@@ -383,19 +383,44 @@ impl Maler für RingeMaler
         }
         wenn ego/mitte/länge > 0
         {
-            ## nur so groß, dass sie in das Innere des letzten Rings passt; die Zeile darunter nur, wenn auch sie hineingeht
+            ## bleibt mit mindestens 4 pt Abstand klar innerhalb des innersten Rings (waagerecht und senkrecht)
             innen | D32 = r/breite - th.
             wenn ego/anteile/länge > 0 { innen = RingRadius(r/breite; th; ego/anteile/länge - 1) * 2,0 - th. }
-            groß | D32 = r/breite * 0,16.
+            frei | D32 = innen - 8,0.
+            wenn frei < 8,0 { ergo. }
+            rad_frei | D32 = frei * 0,5.
+            groß | D32 = Min(r/breite * 0,16; frei * 0,68).
             b | D32 = TextBreite(ui; ego/mitte; /Anzeige; groß).
-            wenn b > innen * 0,82 { groß = groß * Max(innen * 0,82; 1,0) : b. }
+            wenn b > frei * 0,92 { groß = groß * (frei * 0,92) : b. }
             wenn groß < 7,0 { ergo. }
-            fs | D32 = ui/Maße()/text_xs.
-            mit_zusatz | Bool = ego/zusatz/länge > 0 ∧ TextBreite(ui; ego/zusatz; /Fließtext; fs) <= innen * 0,72 ∧ innen > groß + fs * 2,2.
+            fs | D32 = Min(ui/Maße()/text_xs; frei * 0,28).
+            mit_zusatz | Bool = unwahr.
             hoch | D32 = 0,0.
-            wenn mit_zusatz { hoch = 7,0. }
+            wenn ego/zusatz/länge > 0 ∧ fs >= 9,0
+            {
+                ## Zusatzzeile unter der Hauptzahl: an der Kreissehne prüfen und bei Bedarf verkleinern
+                versatz_z | D32 = groß * 0,5 + fs * 0,45.
+                wenn versatz_z + fs * 0,5 <= rad_frei ∧ groß + fs * 1,45 <= frei
+                {
+                    sehne_z | D32 = 2,0 * Wurzel(Max(rad_frei * rad_frei - (versatz_z + fs * 0,4) * (versatz_z + fs * 0,4); 0,0)).
+                    bz | D32 = TextBreite(ui; ego/zusatz; /Fließtext; fs).
+                    wenn bz > sehne_z ∧ bz > 0,0 { fs = fs * sehne_z : bz. }
+                    wenn fs >= 9,0 ∧ sehne_z > 0,0
+                    {
+                        hoch = fs * 0,6.
+                        ## auch die nach oben gerückte Hauptzahl muss in die Sehne passen
+                        oberkante | D32 = hoch + groß * 0,45.
+                        sehne_m | D32 = 2,0 * Wurzel(Max(rad_frei * rad_frei - oberkante * oberkante; 0,0)).
+                        bm | D32 = TextBreite(ui; ego/mitte; /Anzeige; groß).
+                        wenn bm > sehne_m ∧ bm > 0,0 ∧ sehne_m > 0,0 { groß = groß * sehne_m : bm. }
+                        wenn groß >= 7,0 { mit_zusatz = wahr. }
+                        sonst { hoch = 0,0. }
+                    }
+                }
+            }
+            wenn groß < 7,0 { ergo. }
             SchreibeAn(ui; z; ego/mitte; mx; my - hoch; /Mitte; /Anzeige; groß; ui/Farbe(/Vordergrund)).
-            wenn mit_zusatz { SchreibeAn(ui; z; ego/zusatz; mx; my + groß * 0,55; /Mitte; /Fließtext; fs; ui/Farbe(/TextGedämpft)). }
+            wenn mit_zusatz { SchreibeAn(ui; z; ego/zusatz; mx; my + groß * 0,55 - hoch * 0,3; /Mitte; /Fließtext; fs; ui/Farbe(/TextGedämpft)). }
         }
     }
 }

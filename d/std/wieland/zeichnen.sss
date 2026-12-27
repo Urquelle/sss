@@ -286,6 +286,29 @@ impl Zeichner
         ergo { /x = N64(x0); /y = N64(y0); /breite = N64(x1 - x0); /höhe = N64(y1 - y0) }; unwahr.
     }
 
+    ##* Wie `SchiebeSchnitt`, aber mit fertigen physischen Pixelgrenzen (auf das Ziel begrenzt und mit dem aktuellen Schnitt geschnitten)
+    SchiebeSchnittPixel || (*ego; x0 | D32; y0 | D32; x1 | D32; y1 | D32)
+    {
+        ego/stapel/Anhängen(ego/bereich).
+        ego/stapel_leer/Anhängen(ego/leer).
+        wenn ego/leer { ergo. }
+        px0 | D32 = Begrenze(Boden(x0); 0,0; ego/breite).
+        py0 | D32 = Begrenze(Boden(y0); 0,0; ego/höhe).
+        px1 | D32 = Begrenze(Decke(x1); 0,0; ego/breite).
+        py1 | D32 = Begrenze(Decke(y1); 0,0; ego/höhe).
+        wenn px1 <= px0 ∨ py1 <= py0 { ego/leer = wahr. ergo. }
+        links | N64 = ego/bereich/x.
+        wenn N64(px0) > links { links = N64(px0). }
+        oben | N64 = ego/bereich/y.
+        wenn N64(py0) > oben { oben = N64(py0). }
+        rechts | N64 = ego/bereich/x + ego/bereich/breite.
+        wenn N64(px1) < rechts { rechts = N64(px1). }
+        unten | N64 = ego/bereich/y + ego/bereich/höhe.
+        wenn N64(py1) < unten { unten = N64(py1). }
+        wenn rechts <= links ∨ unten <= oben { ego/leer = wahr. ergo. }
+        ego/bereich = { /x = links; /y = oben; /breite = rechts - links; /höhe = unten - oben }.
+    }
+
     ##* Beschränkt das Zeichnen auf den Schnitt des bisherigen Schnittbereichs mit `r`; `PopSchnitt` nimmt es zurück
     SchiebeSchnitt || (*ego; r | Rechteck)
     {
@@ -464,6 +487,88 @@ impl Zeichner
         ## eine Pixelbreite mehr ringsum für die Kantenglättung
         ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb + 1,0; f/hh + 1,0;
                    0,0; 0,0; 1,0; 1,0; /Nichts).
+    }
+
+    ##* Zerlegt eine Pixelspanne `[lo; hi]` in bis zu drei gleichmäßig gedeckte Streifen (teilgedeckter Rand + voller Kern)
+    PixelLäufe || (lo | D32; hi | D32; bei | *[4]D32; deck | *[3]D32) -> N64
+    {
+        a | D32 = Decke(lo - 0,002).
+        b | D32 = Boden(hi + 0,002).
+        n | N64 = 0.
+        wenn a > b
+        {
+            (*bei)[0] = b.
+            (*bei)[1] = a.
+            (*deck)[0] = hi - lo.
+            ergo 1.
+        }
+        wenn a - lo > 0,002
+        {
+            (*bei)[n] = a - 1,0.
+            (*deck)[n] = a - lo.
+            n += 1.
+        }
+        wenn b > a
+        {
+            (*bei)[n] = a.
+            (*deck)[n] = 1,0.
+            n += 1.
+        }
+        (*bei)[n] = b.
+        wenn hi - b > 0,002
+        {
+            (*deck)[n] = hi - b.
+            n += 1.
+            (*bei)[n] = b + 1,0.
+        }
+        ergo n.
+    }
+
+    ##* Zeichnet den Teil eines abgerundeten Rechtecks `r`, der innerhalb von `teil` liegt: die gerundeten Ecken von `r`
+    ##* schneiden die Füllung rund ab, während die eigenen Kanten von `teil` weich bleiben.
+    RundRechteckTeil || (*ego; r | Rechteck; oben_links | D32; oben_rechts | D32; unten_rechts | D32; unten_links | D32;
+                         teil | Rechteck; farbe | Farbe)
+    {
+        wenn ¬(r/breite > 0,0 ∧ r/höhe > 0,0 ∧ teil/breite > 0,0 ∧ teil/höhe > 0,0) ∨ farbe/a == 0 { ergo. }
+        s | D32 = ego/skalierung.
+        x0 | D32 = teil/x * s.
+        x1 | D32 = (teil/x + teil/breite) * s.
+        y0 | D32 = teil/y * s.
+        y1 | D32 = (teil/y + teil/höhe) * s.
+        ## wo `teil` an den Rand von `r` reicht, soll dessen eigene Kantenglättung voll gezeichnet werden
+        wenn teil/x <= r/x + 0,01 { x0 = Boden(Min(x0; r/x * s)) - 2,0. }
+        wenn teil/y <= r/y + 0,01 { y0 = Boden(Min(y0; r/y * s)) - 2,0. }
+        wenn teil/x + teil/breite >= r/x + r/breite - 0,01 { x1 = Decke(Max(x1; (r/x + r/breite) * s)) + 2,0. }
+        wenn teil/y + teil/höhe >= r/y + r/höhe - 0,01 { y1 = Decke(Max(y1; (r/y + r/höhe) * s)) + 2,0. }
+        ax | [4]D32 = {}.
+        ay | [4]D32 = {}.
+        cx | [3]D32 = {}.
+        cy | [3]D32 = {}.
+        nx | N64 = Zeichner/PixelLäufe(x0; x1; &ax; &cx).
+        ny | N64 = Zeichner/PixelLäufe(y0; y1; &ay; &cy).
+        für j | 0..ny
+        {
+            für i | 0..nx
+            {
+                c | Farbe = farbe.
+                c/a = N8(D32(farbe/a) * cx[i] * cy[j] + 0,5).
+                wenn c/a == 0 { weiter. }
+                ego/SchiebeSchnittPixel(ax[i]; ay[j]; ax[i + 1]; ay[j + 1]).
+                ego/RundRechteckEcken(r; oben_links; oben_rechts; unten_rechts; unten_links; c).
+                ego/PopSchnitt().
+            }
+        }
+    }
+
+    ##* Füllt ein konvexes Vieleck aus mindestens drei Punkten in `farbe`
+    Vieleck || (*ego; punkte | []Vek2; farbe | Farbe)
+    {
+        wenn punkte/länge < 3 ∨ farbe/a == 0 { ergo. }
+        farben | [4]Farbe = { farbe; farbe; farbe; farbe }.
+        für i | 1..punkte/länge - 1
+        {
+            ego/FreiesViereck({ punkte[0]; punkte[i]; punkte[i + 1]; punkte[i + 1] }; farben).
+        }
     }
 
     ##* Gefülltes Rechteck mit weichgezeichneten Kanten wie bei `RundRechteck` mit Radius 0

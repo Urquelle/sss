@@ -1,0 +1,958 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Regressionen zu den offenen CUI-PRs
+## Prüft alle 19 in Wieland betroffenen Fehlerbehebungen aus yappologistic/CUI ohne Fenster:
+## #262, #270, #282, #286, #294, #296, #298, #309, #311b, #311c, #316, #323, #328, #337, #338, #339, #340, #341, #344, #345, #347.
+
+#import "std/wieland.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/datum.sss".
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    für i | 0..ui/treffer_vorher/länge
+    {
+        wenn ui/treffer_vorher[N64(i)]/kennung == id { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+Pixel || (e | *Softwaregrafikeinheit; t | Texturkennung; x | N64; y | N64) -> Farbe
+{
+    bild; f |= e/LeseTextur(t).
+    final bild/Freigeben().
+    PrüfeWahr(f == /KeinFehler; »LeseTextur«).
+    weiche bild/Hole(x; y)
+    {
+        /Etwas(c) => { ergo c. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+## ---------------------------------------------------------------------------
+## 1. #262 Datenraster: Umschalt+Klick auf Kästchen wählt Bereich
+## ---------------------------------------------------------------------------
+PrüfeDatenrasterUmschalt || (ui | *Wieland)
+{
+    spalten | [1]Rasterspalte = { { /titel = »Name«; /breite = 180,0 } }.
+    namen | [5]Text = { »A«; »B«; »C«; »D«; »E« }.
+    auswahl | [5]Bool = {}.
+    r_id | Kennung = ui/Kennung(»grid«).
+    körper | Kennung = ui/KennungAus(r_id; »körper«).
+    k_basis | Kennung = ui/KennungAus(körper; »kästchen«).
+    für 0..2
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit g |= ui/Datenraster(»grid«; spalten; 5; { /auswahl = auswahl; /höhe = /Punkt(220,0) })
+            {
+                für r | g/erste..g/letzte { g/Zeile(r). g/Zelle(). ui/Text(namen[r]). }
+            }
+        }
+    }
+    ## Kästchen 1 normal klicken -> Zeile 1 gewählt, Anker = 1
+    r1 | Rechteck = Platz(ui; KennungNr(k_basis; 1)).
+    PrüfeWahr(r1/breite > 0,0; »#262 Kästchen 1 sichtbar«).
+    ui/MausTaste(/Links; /Gedrückt; r1/x + r1/breite * 0,5; r1/y + r1/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r1/x + r1/breite * 0,5; r1/y + r1/höhe * 0,5).
+    für 0..2
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit g |= ui/Datenraster(»grid«; spalten; 5; { /auswahl = auswahl; /höhe = /Punkt(220,0) })
+            {
+                für r | g/erste..g/letzte { g/Zeile(r). g/Zelle(). ui/Text(namen[r]). }
+            }
+        }
+    }
+    PrüfeWahr(¬auswahl[0] ∧ auswahl[1] ∧ ¬auswahl[2]; »#262 Einzelklick«).
+
+    ## Kästchen 4 mit Umschalt klicken -> Bereich 1..4 gewählt
+    r4 | Rechteck = Platz(ui; KennungNr(k_basis; 4)).
+    ui/TasteGedrückt({ /taste = /Umschalt; /umschalt = wahr }).
+    ui/MausTaste(/Links; /Gedrückt; r4/x + r4/breite * 0,5; r4/y + r4/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r4/x + r4/breite * 0,5; r4/y + r4/höhe * 0,5).
+    für 0..2
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit g |= ui/Datenraster(»grid«; spalten; 5; { /auswahl = auswahl; /höhe = /Punkt(220,0) })
+            {
+                für r | g/erste..g/letzte { g/Zeile(r). g/Zelle(). ui/Text(namen[r]). }
+            }
+        }
+    }
+    ui/TasteLosgelassen({ /taste = /Umschalt }).
+    PrüfeWahr(¬auswahl[0] ∧ auswahl[1] ∧ auswahl[2] ∧ auswahl[3] ∧ auswahl[4]; »#262 Umschalt-Bereich«).
+}
+
+## ---------------------------------------------------------------------------
+## 2. #270 Seitenleiste: Auswahlwechsel fordert sofort nächstes Einzelbild an
+## ---------------------------------------------------------------------------
+PrüfeSeitenleisteWeck || (ui | *Wieland)
+{
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    seite | G32 = 0.
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit s |= ui/Seitenleiste(»nav«)
+            {
+                s/Eintrag(»Eins«; { /gewählt = seite == 0 }).
+                s/Eintrag(»Zwei«; { /gewählt = seite == 1 }).
+            }
+        }
+    }
+    PrüfeWahr(ui/wünsche/weck_in < 0,0; »#270 ruht vor Wechsel«).
+    seite = 1.
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+    {
+        mit s |= ui/Seitenleiste(»nav«)
+        {
+            s/Eintrag(»Eins«; { /gewählt = seite == 0 }).
+            s/Eintrag(»Zwei«; { /gewählt = seite == 1 }).
+        }
+    }
+    PrüfeWahr(ui/wünsche/weck_in == 0,0; »#270 fordert sofort Einzelbild bei Wechsel«).
+}
+
+## ---------------------------------------------------------------------------
+## 3. #282 Monatskalender: "+N weitere" schließt offene Liste beim erneuten Klick
+## ---------------------------------------------------------------------------
+PrüfeMonatskalenderMehr || (ui | *Wieland)
+{
+    monat | Datum = { /jahr = 2026; /monat = 5; /tag = 1 }.
+    d10 | Datum = { /jahr = 2026; /monat = 5; /tag = 10 }.
+    termine | [5]Monatstermin = {
+        { /titel = »T1«; /von = d10; /bis = d10 };
+        { /titel = »T2«; /von = d10; /bis = d10 };
+        { /titel = »T3«; /von = d10; /bis = d10 };
+        { /titel = »T4«; /von = d10; /bis = d10 };
+        { /titel = »T5«; /von = d10; /bis = d10 }
+    }.
+    id | Kennung = ui/Kennung(»mkal«).
+    mehr | Kennung = ui/KennungAus(id; »mehr-kasten«).
+    ## Tag 10 steht in Zelle (10 + vorlauf - 1): Mai 2026 beginnt am Freitag (4 Tage Vorlauf) -> Zelle 13
+    mid | Kennung = ui/KennungAus(KennungNr(ui/KennungAus(id; »tag«); 13); »mehr«).
+    für 0..3
+    {
+        mit ui/Einzelbild(640,0; 600,0; 1,0; 0,016)
+        {
+            ui/Monatskalender(»mkal«; &monat; termine).
+        }
+    }
+    mr | Rechteck = Platz(ui; mid).
+    PrüfeWahr(mr/breite > 0,0; »#282 +N weitere gefunden«).
+    PrüfeWahr(¬Da(ui; mehr); »#282 anfangs geschlossen«).
+
+    ## Klick öffnet die Liste
+    ui/MausTaste(/Links; /Gedrückt; mr/x + mr/breite * 0,5; mr/y + mr/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; mr/x + mr/breite * 0,5; mr/y + mr/höhe * 0,5).
+    für 0..2
+    {
+        mit ui/Einzelbild(640,0; 600,0; 1,0; 0,016)
+        {
+            ui/Monatskalender(»mkal«; &monat; termine).
+        }
+    }
+    PrüfeWahr(Da(ui; mehr); »#282 Liste offen und modal registriert«).
+
+    ## Zweiter Klick auf "+N weitere" (auch in zwei getrennten Einzelbildern: Druck, dann Loslassen) schließt und öffnet nicht erneut
+    ui/MausTaste(/Links; /Gedrückt; mr/x + mr/breite * 0,5; mr/y + mr/höhe * 0,5).
+    mit ui/Einzelbild(640,0; 600,0; 1,0; 0,016) { ui/Monatskalender(»mkal«; &monat; termine). }
+    ui/MausTaste(/Links; /Losgelassen; mr/x + mr/breite * 0,5; mr/y + mr/höhe * 0,5).
+    mit ui/Einzelbild(640,0; 600,0; 1,0; 0,016) { ui/Monatskalender(»mkal«; &monat; termine). }
+    PrüfeWahr(¬Da(ui; mehr); »#282 Klick auf +N weitere schließt Liste«).
+}
+
+## ---------------------------------------------------------------------------
+## 4. #286 LeereListe & Stapelspur: Innenabstand und Leer-Meldung
+## ---------------------------------------------------------------------------
+PrüfeLeereMeldungen || (ui | *Wieland)
+{
+    mit ui/Einzelbild(320,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen })
+        {
+            ui/Stapelspur(»leer_spur«; »Fehler«; »Details«; {}).
+        }
+    }
+    ## LeereListe hat 14 pt Innenabstand -> Knoten mit Text „Keine Aufrufe“ liegt mindestens 14 pt vom Rand weg
+    gefunden | Bool = unwahr.
+    für i | 0..ui/anordnung/Anzahl()
+    {
+        k | *Knoten = ui/anordnung/Hole(N32(i)).
+        wenn k/rand_innen/anfang >= 14,0 ∧ k/rand_innen/oben >= 14,0 ∧ k/stil/min_höhe >= 48,0 { gefunden = wahr. }
+    }
+    PrüfeWahr(gefunden; »#286 LeereListe mit 14 pt Innenabstand in leerer Stapelspur«).
+}
+
+## ---------------------------------------------------------------------------
+## 5. #294 & #347 Abgerundete Ecken beschneiden Kind-Hintergründe und Bildvergleich-Trenner
+## ---------------------------------------------------------------------------
+PrüfeRundeEckenUndVergleich || (ui | *Wieland; einheit | *Softwaregrafikeinheit)
+{
+    gz; f |= WielandGrafikzeichner/Neu(einheit).
+    PrüfeWahr(f == /KeinFehler; »#294 Grafikzeichner«).
+    final gz/Freigeben().
+    ziel; g |= einheit/ErstelleTextur(/Rgba8; 80; 80).
+    PrüfeWahr(g == /KeinFehler; »#294 Zieltextur«).
+    final einheit/ZerstöreTextur(ziel).
+
+    ## #294: gerundeter beschneidender Kasten (radius=18) mit rotem Kopf-Hintergrund darin
+    rot | Farbe = { /r = 220; /g = 30; /b = 30; /a = 255 }.
+    hg | Farbe = { /r = 240; /g = 245; /b = 250; /a = 255 }.
+    mit ui/Einzelbild(80,0; 80,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 8,0; /dekor = { /füllung = hg } })
+        {
+            mit ui/Spalte({
+                /breite = /Punkt(64,0); /höhe = /Punkt(64,0); /beschneiden = wahr;
+                /dekor = { /füllung = Farbe/WEISS; /radius = 18,0 }
+            })
+            {
+                mit ui/Zeile({ /breite = /Füllen; /höhe = /Punkt(24,0); /dekor = { /füllung = rot } }) {}
+            }
+        }
+    }
+    einheit/EinzelbildBeginnen().
+    zf1 |= gz/Zeichne(&ui/zeichner/liste; ziel; /Etwas(hg); /Etwas(ui/Schriften())).
+    einheit/EinzelbildBeenden().
+    PrüfeWahr(zf1 == /KeinFehler; »#294 Zeichne«).
+    ## Ecke oben links bei (9, 9) liegt außerhalb des r=18-Bogens -> muss Hintergrund `hg` sein, nicht rot
+    p_aus | Farbe = Pixel(einheit; ziel; 9; 9).
+    PrüfeWahr(Abs(D32(p_aus/r) - D32(hg/r)) <= 2,0 ∧ Abs(D32(p_aus/b) - D32(hg/b)) <= 2,0; »#294 kein Rot außerhalb runder Ecke«).
+    ## Mitte des Kopfes bei (40, 20) -> muss rot sein
+    p_in | Farbe = Pixel(einheit; ziel; 40; 20).
+    PrüfeWahr(p_in/r > 200 ∧ p_in/g < 50; »#294 Kopf innen rot«).
+
+    ## #347: Bildvergleich-Trennlinie nahe teilung = 0,04 ragt nicht aus den abgerundeten Ecken
+    bild; bf |= einheit/ErstelleTextur(/Rgba8; 8; 8).
+    PrüfeWahr(bf == /KeinFehler; »#347 Bildtextur«).
+    final einheit/ZerstöreTextur(bild).
+    teil | D32 = 0,04.
+    mit ui/Einzelbild(80,0; 80,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 8,0; /dekor = { /füllung = hg } })
+        {
+            ui/Bildvergleich(»vgl«; bild; bild; &teil; { /höhe = 64,0 }).
+        }
+    }
+    einheit/EinzelbildBeginnen().
+    zf2 |= gz/Zeichne(&ui/zeichner/liste; ziel; /Etwas(hg); /Etwas(ui/Schriften())).
+    einheit/EinzelbildBeenden().
+    PrüfeWahr(zf2 == /KeinFehler; »#347 Zeichne«).
+    ## bei teilung = 0,04 steht der Trenner bei x = 8 + 64 * 0,04 = 10,56; bei y = 8 liegt das außerhalb der r=18-Ecke
+    p_trenner | Farbe = Pixel(einheit; ziel; 10; 8).
+    PrüfeWahr(Abs(D32(p_trenner/r) - D32(hg/r)) <= 2,0 ∧ Abs(D32(p_trenner/b) - D32(hg/b)) <= 2,0; »#347 Trenner bleibt in runder Ecke«).
+}
+
+## ---------------------------------------------------------------------------
+## 6. #296 Banner-Lücke faltet mit & #298 Faltkörper/Akkordeon öffnet glatt ab Frame 1
+## ---------------------------------------------------------------------------
+PrüfeFalten || (ui | *Wieland)
+{
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    ## #296: Banner in Spalte mit abstand=20 schließt -> nachfolgender Kasten springt am Ende nicht um 20 pt
+    offen | Bool = wahr.
+    nach_id | Kennung = ui/Kennung(»nach«).
+    für 0..12
+    {
+        mit ui/Einzelbild(400,0; 400,0; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 20,0 })
+            {
+                ui/Banner(»Hinweis«; &offen).
+                ui/Blatt({ /kennung = nach_id; /breite = /Füllen; /höhe = /Punkt(20,0) }).
+            }
+        }
+    }
+    offen_y | D32 = Platz(ui; nach_id)/y.
+    offen = unwahr.
+    alt_y | D32 = offen_y.
+    max_sprung_spät | D32 = 0,0.
+    für f | 0..24
+    {
+        mit ui/Einzelbild(400,0; 400,0; 1,0; 0,03)
+        {
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 20,0 })
+            {
+                ui/Banner(»Hinweis«; &offen).
+                ui/Blatt({ /kennung = nach_id; /breite = /Füllen; /höhe = /Punkt(20,0) }).
+            }
+        }
+        jetzt | D32 = Platz(ui; nach_id)/y.
+        d | D32 = Abs(jetzt - alt_y).
+        wenn f > 8 ∧ d > max_sprung_spät { max_sprung_spät = d. }
+        alt_y = jetzt.
+    }
+    PrüfeWahr(alt_y < 1,0 ∧ offen_y > 40,0 ∧ max_sprung_spät < 8,0; »#296 Banner-Lücke faltet ohne Sprung weg«).
+
+    ## #298: Klappbereich öffnet beim allerersten Mal ab Frame 1 glatt (kein 0-Höhe- und kein Vollhöhe-Sprung)
+    klapp | Bool = unwahr.
+    unten_id | Kennung = ui/Kennung(»unten«).
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 400,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Füllen })
+            {
+                mit ui/Klappbereich(»Abschnitt«; &klapp) { ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(100,0) }). }
+                ui/Blatt({ /kennung = unten_id; /breite = /Füllen; /höhe = /Punkt(10,0) }).
+            }
+        }
+    }
+    zu_y | D32 = Platz(ui; unten_id)/y.
+    klapp = wahr.
+    mit ui/Einzelbild(400,0; 400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen })
+        {
+            mit ui/Klappbereich(»Abschnitt«; &klapp) { ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(100,0) }). }
+            ui/Blatt({ /kennung = unten_id; /breite = /Füllen; /höhe = /Punkt(10,0) }).
+        }
+    }
+    frame1_y | D32 = Platz(ui; unten_id)/y.
+    PrüfeWahr(frame1_y > zu_y + 1,0 ∧ frame1_y < zu_y + 80,0; »#298 Klappbereich wächst schon im 1. Frame glatt«).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+}
+
+## ---------------------------------------------------------------------------
+## 7. #309 Aktivitätsringe: Mitteltext bleibt klar innerhalb des innersten Rings
+## ---------------------------------------------------------------------------
+PrüfeAktivitätsringe || (ui | *Wieland)
+{
+    ringe | [4]Diagrammposten = {
+        { /name = »A«; /wert = 0,8; /farbe = /Reihe1 };
+        { /name = »B«; /wert = 0,6; /farbe = /Reihe2 };
+        { /name = »C«; /wert = 0,4; /farbe = /Reihe3 };
+        { /name = »D«; /wert = 0,9; /farbe = /Reihe4 }
+    }.
+    mit ui/Einzelbild(300,0; 300,0; 1,0; 0,016)
+    {
+        ui/Aktivitätsringe(»ringe«; ringe; { /größe = 120,0; /mitte = »8«; /zusatz = »Aktiv«; /ohne_legende = wahr }).
+    }
+    ## prüfen, dass keine Glyphe der Mitte außerhalb des freien Innenkreises liegt
+    innen | D32 = RingRadius(120,0; 12,0; 3) * 2,0 - 12,0.
+    PrüfeWahr(innen > 0,0; »#309 Innenkreis berechnet«).
+    mx | D32 = 60,0.
+    my | D32 = 60,0.
+    rad_max | D32 = innen * 0,5.
+    für i | 0..ui/zeichner/liste/ecken/länge
+    {
+        e | ZeichenEcke = ui/zeichner/liste/ecken[i].
+        wenn e/modus == MODUS_TEXT
+        {
+            dx | D32 = e/x - mx.
+            dy | D32 = e/y - my.
+            PrüfeWahr(Wurzel(dx * dx + dy * dy) <= rad_max + 2,0; »#309 Mitteltext bleibt innerhalb des innersten Rings«).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 8. #311b Zeitleiste: Mausrad-Zoom beim Ziehen verschiebt den Clip nicht
+## ---------------------------------------------------------------------------
+PrüfeZeitleisteZoomBeimZiehen || (ui | *Wieland)
+{
+    clips | [1]ZeitleistenClip = { { /titel = »Clip«; /anfang = 2,0; /ende = 4,0 } }.
+    spuren | [1]ZeitleistenSpur = { { /name = »Spur«; /clips = clips } }.
+    zeit | D32 = 0,0.
+    id | Kennung = ui/Kennung(»ztl«).
+    für 0..3
+    {
+        mit ui/Einzelbild(600,0; 200,0; 1,0; 0,016)
+        {
+            ui/Zeitleiste(»ztl«; spuren; &zeit; { /anfang = 0,0; /ende = 10,0; /höhe = /Punkt(160,0) }).
+        }
+    }
+    r | Rechteck = Platz(ui; id).
+    ## Clip liegt bei [2..4] von [0..10] rechts vom 140pt-Kopf -> Mitte bei zeit=3 => x = r/x + 140 + (r/breite - 140) * 0,3
+    cx | D32 = r/x + 140,0 + (r/breite - 140,0) * 0,3.
+    cy | D32 = r/y + 28,0 + 18,0.
+    ## Clip fassen und leicht ziehen
+    ui/MausBewegt(cx; cy).
+    mit ui/Einzelbild(600,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»ztl«; spuren; &zeit; { /anfang = 0,0; /ende = 10,0; /höhe = /Punkt(160,0) }). }
+    ui/MausTaste(/Links; /Gedrückt; cx; cy).
+    mit ui/Einzelbild(600,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»ztl«; spuren; &zeit; { /anfang = 0,0; /ende = 10,0; /höhe = /Punkt(160,0) }). }
+    ui/MausBewegt(cx + 30,0; cy).
+    mit ui/Einzelbild(600,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»ztl«; spuren; &zeit; { /anfang = 0,0; /ende = 10,0; /höhe = /Punkt(160,0) }). }
+    vor_anfang | D32 = clips[0]/anfang.
+    vor_ende | D32 = clips[0]/ende.
+    PrüfeWahr(vor_anfang > 2,1; »#311b Clip verschoben«).
+
+    ## Strg+Mausrad bei stehendem Zeiger zoomt die Zeitleiste, aber der gezogene Clip bleibt an seiner Zeit
+    ui/TasteGedrückt({ /taste = /Strg; /strg = wahr }).
+    ui/MausRad(0,0; 2,0).
+    mit ui/Einzelbild(600,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»ztl«; spuren; &zeit; { /anfang = 0,0; /ende = 10,0; /höhe = /Punkt(160,0) }). }
+    ui/TasteLosgelassen({ /taste = /Strg }).
+    ui/MausTaste(/Links; /Losgelassen; cx + 30,0; cy).
+    mit ui/Einzelbild(600,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»ztl«; spuren; &zeit; { /anfang = 0,0; /ende = 10,0; /höhe = /Punkt(160,0) }). }
+    PrüfeWahr(Abs(clips[0]/anfang - vor_anfang) < 0,05 ∧ Abs(clips[0]/ende - vor_ende) < 0,05; »#311b Zoom verschiebt gezogenen Clip nicht«).
+}
+
+## ---------------------------------------------------------------------------
+## 9. #311c Kerzendiagramm beim Zeigereintritt & #345 Scroll-Bindung
+## ---------------------------------------------------------------------------
+PrüfeScrollBindungUndEintritt || (ui | *Wieland)
+{
+    kerzen | [20]Kerze = {}.
+    für k | 0..20 { kerzen[k] = { /anfang = 100,0 + D32(k); /hoch = 105,0 + D32(k); /tief = 98,0 + D32(k); /ende = 103,0 + D32(k) }. }
+    seite | Kennung = ui/Kennung(»scroll_seite«).
+    kerze_id | Kennung = ui/Kennung(»kerze_test«).
+    stand | Bildstand = {}.
+    bild | Texturkennung = {}.
+
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 220,0; 1,0; 0,016)
+        {
+            mit ui/Blätterbereich(seite; { /breite = /Füllen; /höhe = /Punkt(220,0) })
+            {
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(80,0) }).
+                ui/Kerzendiagramm(»kerze_test«; kerzen; { /höhe = 180,0 }).
+                ui/Bildbetrachter(»betrachter_test«; bild; 1000,0; 500,0; &stand; { /höhe = 200,0 }).
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(800,0) }).
+            }
+        }
+    }
+    ## #311c: Zeiger tritt aus dem Nichts direkt ins Kerzendiagramm ein UND dreht im selben Einzelbild -> Kerzendiagramm zoomt, Seite bleibt bei 0
+    kr | Rechteck = Platz(ui; kerze_id).
+    kz | *KerzenZustand = Zustand(ui; KerzenZustand; ui/KennungAus(kerze_id; »kerzen«)).
+    spanne_vor | D64 = kz/spanne.
+    ui/MausBewegt(kr/x + kr/breite * 0,5; kr/y + kr/höhe * 0,5).
+    ui/MausRad(0,0; 2,0).
+    mit ui/Einzelbild(400,0; 220,0; 1,0; 0,016)
+    {
+        mit ui/Blätterbereich(seite; { /breite = /Füllen; /höhe = /Punkt(220,0) })
+        {
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(80,0) }).
+            ui/Kerzendiagramm(»kerze_test«; kerzen; { /höhe = 180,0 }).
+            ui/Bildbetrachter(»betrachter_test«; bild; 1000,0; 500,0; &stand; { /höhe = 200,0 }).
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(800,0) }).
+        }
+    }
+    PrüfeWahr(kz/spanne < spanne_vor ∧ Zustand(ui; Blätterzustand; seite)/y == 0,0; »#311c Kerzendiagramm fängt Rad im Eintritts-Frame«).
+
+    ## #345: Scrollen beginnt oben auf der Seite (y=20) und holt den Bildbetrachter unter den Zeiger -> Seite blättert weiter, Bildbetrachter zoomt nicht
+    ui/MausBewegt(200,0; 20,0).
+    ## Pause > 0,5 s, damit eine frische Scroll-Folge beginnt
+    mit ui/Einzelbild(400,0; 220,0; 1,0; 0,6)
+    {
+        mit ui/Blätterbereich(seite; { /breite = /Füllen; /höhe = /Punkt(220,0) })
+        {
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(80,0) }).
+            ui/Kerzendiagramm(»kerze_test«; kerzen; { /höhe = 180,0 }).
+            ui/Bildbetrachter(»betrachter_test«; bild; 1000,0; 500,0; &stand; { /höhe = 200,0 }).
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(800,0) }).
+        }
+    }
+    für 0..8
+    {
+        ui/MausRad(0,0; -1,0).
+        mit ui/Einzelbild(400,0; 220,0; 1,0; 0,05)
+        {
+            mit ui/Blätterbereich(seite; { /breite = /Füllen; /höhe = /Punkt(220,0) })
+            {
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(80,0) }).
+                ui/Kerzendiagramm(»kerze_test«; kerzen; { /höhe = 180,0 }).
+                ui/Bildbetrachter(»betrachter_test«; bild; 1000,0; 500,0; &stand; { /höhe = 200,0 }).
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(800,0) }).
+            }
+        }
+    }
+    PrüfeWahr(Zustand(ui; Blätterzustand; seite)/y > 260,0 ∧ stand/zoom == 0,0; »#345 Seite behält das Rad, Bildbetrachter stiehlt es nicht«).
+    ## Nach > 0,5 s Pause übernimmt der Bildbetrachter unter dem Zeiger
+    mit ui/Einzelbild(400,0; 220,0; 1,0; 0,6)
+    {
+        mit ui/Blätterbereich(seite; { /breite = /Füllen; /höhe = /Punkt(220,0) })
+        {
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(80,0) }).
+            ui/Kerzendiagramm(»kerze_test«; kerzen; { /höhe = 180,0 }).
+            ui/Bildbetrachter(»betrachter_test«; bild; 1000,0; 500,0; &stand; { /höhe = 200,0 }).
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(800,0) }).
+        }
+    }
+    ui/MausRad(0,0; 2,0).
+    mit ui/Einzelbild(400,0; 220,0; 1,0; 0,05)
+    {
+        mit ui/Blätterbereich(seite; { /breite = /Füllen; /höhe = /Punkt(220,0) })
+        {
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(80,0) }).
+            ui/Kerzendiagramm(»kerze_test«; kerzen; { /höhe = 180,0 }).
+            ui/Bildbetrachter(»betrachter_test«; bild; 1000,0; 500,0; &stand; { /höhe = 200,0 }).
+            ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(800,0) }).
+        }
+    }
+    PrüfeWahr(stand/zoom > 0,0; »#345 nach Pause zoomt der Bildbetrachter«).
+}
+
+## ---------------------------------------------------------------------------
+## 10. #316 Wischzeile: außerhalb loslassen & schließen feuern nicht
+## ---------------------------------------------------------------------------
+PrüfeWischzeile || (ui | *Wieland)
+{
+    vorn | [1]Wischaktion = { { /symbol = /Haken; /name = »Archiv«; /farbe = /Erfolg } }.
+    wahl | Wischwahl = /Keine.
+    id | Kennung = ui/Kennung(»wisch_test«).
+    für 0..3
+    {
+        mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016)
+        {
+            mit ui/Wischzeile(»wisch_test«; &wahl; vorn; {}) { ui/Text(»Eintrag«). }
+        }
+    }
+    r | Rechteck = Platz(ui; id).
+    ## über 60% ziehen, dann Zeiger verlässt das Fenster und Fokus geht verloren -> keine Aktion
+    ui/MausBewegt(r/x + 20,0; r/y + 15,0).
+    mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016) { mit ui/Wischzeile(»wisch_test«; &wahl; vorn; {}) { ui/Text(»Eintrag«). } }
+    ui/MausTaste(/Links; /Gedrückt; r/x + 20,0; r/y + 15,0).
+    mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016) { mit ui/Wischzeile(»wisch_test«; &wahl; vorn; {}) { ui/Text(»Eintrag«). } }
+    ui/MausBewegt(r/x + 240,0; r/y + 15,0).
+    mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016) { mit ui/Wischzeile(»wisch_test«; &wahl; vorn; {}) { ui/Text(»Eintrag«). } }
+    ui/MausWeg().
+    ui/MausTaste(/Links; /Losgelassen; r/x + 240,0; r/y + 15,0).
+    ## MausWeg nach Losgelassen simuliert Verlassen vor Loslassen
+    ui/MausWeg().
+    mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016) { mit ui/Wischzeile(»wisch_test«; &wahl; vorn; {}) { ui/Text(»Eintrag«). } }
+    PrüfeWahr(wahl == /Keine; »#316 außerhalb loslassen löst Aktion 0 nicht aus«).
+
+    ## Zeile ist offen -> Klick auf Aktion feuert einmal, während des Schließens feuert ein zweiter Klick nicht
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    aid | Kennung = KennungNr(id; 0).
+    mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016) { mit ui/Wischzeile(»wisch_test«; &wahl; vorn; {}) { ui/Text(»Eintrag«). } }
+    ar | Rechteck = Platz(ui; aid).
+    PrüfeWahr(ar/breite > 10,0; »#316 Aktionsknopf sichtbar«).
+    ui/MausTaste(/Links; /Gedrückt; ar/x + ar/breite * 0,5; ar/y + ar/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; ar/x + ar/breite * 0,5; ar/y + ar/höhe * 0,5).
+    mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016) { mit ui/Wischzeile(»wisch_test«; &wahl; vorn; {}) { ui/Text(»Eintrag«). } }
+    erster_ok | Bool = weiche wahl { /Anfang(k) => k == 0. sonst => unwahr. }.
+    PrüfeWahr(erster_ok; »#316 erster Klick feuert«).
+    ## zweiter Klick während die Feder schließt
+    ui/MausTaste(/Links; /Gedrückt; ar/x + ar/breite * 0,5; ar/y + ar/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; ar/x + ar/breite * 0,5; ar/y + ar/höhe * 0,5).
+    mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016) { mit ui/Wischzeile(»wisch_test«; &wahl; vorn; {}) { ui/Text(»Eintrag«). } }
+    PrüfeWahr(wahl == /Keine; »#316 zweiter Klick beim Schließen feuert nicht«).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+}
+
+## ---------------------------------------------------------------------------
+## 11. #323 Moduswahl zeigt aktives Farbschema auch nach externem Wechsel
+## ---------------------------------------------------------------------------
+PrüfeModuswahl || (ui | *Wieland)
+{
+    ui/palette/SetzeModus(/Hell).
+    vorliebe | Modusvorliebe = /Hell.
+    geändert | Bool = unwahr.
+    mit ui/Einzelbild(400,0; 120,0; 1,0; 0,016) { geändert = ui/Moduswahl(»mw«; &vorliebe). }
+    PrüfeWahr(¬geändert; »#323 unverändert«).
+    ## extern auf Dunkel schalten (z. B. Modusknopf) -> Moduswahl zeigt Dunkel (gewählt auf #dunkel), meldet aber keine Änderung
+    ui/palette/SetzeModus(/Dunkel).
+    geändert = unwahr.
+    mit ui/Einzelbild(400,0; 120,0; 1,0; 0,016) { geändert = ui/Moduswahl(»mw«; &vorliebe). }
+    PrüfeWahr(¬geändert; »#323 externer Wechsel meldet keine Wahl«).
+    dunkel_id | Kennung = ui/KennungAus(ui/Kennung(»mw«); »###dunkel«).
+    gewählt | Bool = unwahr.
+    für i | 0..ui/anordnung/Anzahl()
+    {
+        k | *Knoten = ui/anordnung/Hole(N32(i)).
+        wenn k/stil/kennung == dunkel_id ∧ k/stil/gewählt == /An { gewählt = wahr. }
+    }
+    PrüfeWahr(gewählt; »#323 Moduswahl zeigt aktives Dunkel«).
+    ui/palette/SetzeModus(/Hell).
+}
+
+## ---------------------------------------------------------------------------
+## 12. #328 Kartenstapel: unterbrochenes Ziehen & verdeckte Karten gesperrt
+## ---------------------------------------------------------------------------
+PrüfeKartenstapel || (ui | *Wieland)
+{
+    wurf | Wurf = /Keiner.
+    klicks | [3]G32 = {}.
+    id | Kennung = ui/Kennung(»kstapel«).
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit s |= ui/Kartenstapel(»kstapel«; 3; &wurf; { /höhe = 120,0 })
+            {
+                für k | 0..3
+                {
+                    mit s/Karte(k)
+                    {
+                        wenn ui/Knopf(TextFormat(ui; »KarteKnopf{}«; s/Nr(k))) { klicks[N64(s/Nr(k))] += 1. }
+                    }
+                }
+            }
+        }
+    }
+    ## verdeckte Karten (nr = 1, 2) dürfen nicht in fokus_reihe_vorher landen
+    k0 | Kennung = ui/Kennung(»KarteKnopf0«).
+    k1 | Kennung = ui/Kennung(»KarteKnopf1«).
+    k2 | Kennung = ui/Kennung(»KarteKnopf2«).
+    hat0 | Bool = unwahr.
+    hat12 | Bool = unwahr.
+    für i | 0..ui/fokus_reihe_vorher/länge
+    {
+        f | Kennung = ui/fokus_reihe_vorher[N64(i)].
+        wenn f == k0 { hat0 = wahr. }
+        wenn f == k1 ∨ f == k2 { hat12 = wahr. }
+    }
+    PrüfeWahr(hat0 ∧ ¬hat12; »#328 nur oberste Karte im Tab-Fokus«).
+
+    ## Ziehen über 35 % und Abbruch durch Fokusverlust -> wirft keine Karte
+    r | Rechteck = Platz(ui; id).
+    ui/MausBewegt(r/x + 120,0; r/y + 100,0).
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016) { mit s |= ui/Kartenstapel(»kstapel«; 3; &wurf; { /höhe = 120,0 }) { für k | 0..3 { mit s/Karte(k) {} } } }
+    ui/MausTaste(/Links; /Gedrückt; r/x + 120,0; r/y + 100,0).
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016) { mit s |= ui/Kartenstapel(»kstapel«; 3; &wurf; { /höhe = 120,0 }) { für k | 0..3 { mit s/Karte(k) {} } } }
+    ui/MausBewegt(r/x + 250,0; r/y + 100,0).
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016) { mit s |= ui/Kartenstapel(»kstapel«; 3; &wurf; { /höhe = 120,0 }) { für k | 0..3 { mit s/Karte(k) {} } } }
+    ui/FensterFokus(unwahr).
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016) { mit s |= ui/Kartenstapel(»kstapel«; 3; &wurf; { /höhe = 120,0 }) { für k | 0..3 { mit s/Karte(k) {} } } }
+        PrüfeWahr(wurf == /Keiner; »#328 Fokusverlust wirft keine Karte«).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 13. #337 Drehregler & Fader & #341 Linealregler: dominierende Scroll-Achse
+## ---------------------------------------------------------------------------
+PrüfeScrollAchsen || (ui | *Wieland)
+{
+    dreh | D32 = 0,5.
+    fader | D32 = 0,5.
+    lineal | D32 = 50,0.
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 400,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+            {
+                ui/Drehregler(»dr_achse«; &dreh; 0,0; 1,0).
+                ui/Fader(»fa_achse«; &fader; 0,0; 1,0; { /waagerecht = wahr; /höhe = 140,0 }).
+                ui/Linealregler(»li_achse«; &lineal; 0,0; 100,0).
+            }
+        }
+    }
+    ## Drehregler: dx = +2,0, dy = -0,1 -> große X-Achse gewinnt (Wert steigt!)
+    r | Rechteck = Platz(ui; ui/Kennung(»dr_achse«)).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausRad(2,0; -0,1).
+    mit ui/Einzelbild(400,0; 400,0; 1,0; 0,6)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+        {
+            ui/Drehregler(»dr_achse«; &dreh; 0,0; 1,0).
+            ui/Fader(»fa_achse«; &fader; 0,0; 1,0; { /waagerecht = wahr; /höhe = 140,0 }).
+            ui/Linealregler(»li_achse«; &lineal; 0,0; 100,0).
+        }
+    }
+    PrüfeWahr(dreh > 0,52; »#337 Drehregler folgt größerer X-Achse«).
+
+    ## Fader: dx = +2,0, dy = -0,1 -> große X-Achse gewinnt (Wert steigt!)
+    r = Platz(ui; ui/Kennung(»fa_achse«)).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausRad(2,0; -0,1).
+    mit ui/Einzelbild(400,0; 400,0; 1,0; 0,6)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+        {
+            ui/Drehregler(»dr_achse«; &dreh; 0,0; 1,0).
+            ui/Fader(»fa_achse«; &fader; 0,0; 1,0; { /waagerecht = wahr; /höhe = 140,0 }).
+            ui/Linealregler(»li_achse«; &lineal; 0,0; 100,0).
+        }
+    }
+    PrüfeWahr(fader > 0,52; »#337 Fader folgt größerer X-Achse«).
+
+    ## Linealregler: dx = +2,0, dy = +1,5 -> dominierende X-Achse (+2,0, nach rechts) erhöht Wert auf 51 (Summe dx+dy > 0 hätte -1 ergeben!)
+    r = Platz(ui; ui/Kennung(»li_achse«)).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausRad(2,0; 1,5).
+    mit ui/Einzelbild(400,0; 400,0; 1,0; 0,6)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+        {
+            ui/Drehregler(»dr_achse«; &dreh; 0,0; 1,0).
+            ui/Fader(»fa_achse«; &fader; 0,0; 1,0; { /waagerecht = wahr; /höhe = 140,0 }).
+            ui/Linealregler(»li_achse«; &lineal; 0,0; 100,0).
+        }
+    }
+    PrüfeWahr(lineal == 51,0; »#341 Linealregler nutzt dominierende X-Achse«).
+    ## dx = +0,2, dy = +2,0 -> dominierende Y-Achse (+2,0) senkt Wert zurück auf 50
+    ui/MausRad(0,2; 2,0).
+    mit ui/Einzelbild(400,0; 400,0; 1,0; 0,6)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+        {
+            ui/Drehregler(»dr_achse«; &dreh; 0,0; 1,0).
+            ui/Fader(»fa_achse«; &fader; 0,0; 1,0; { /waagerecht = wahr; /höhe = 140,0 }).
+            ui/Linealregler(»li_achse«; &lineal; 0,0; 100,0).
+        }
+    }
+    PrüfeWahr(lineal == 50,0; »#341 Linealregler nutzt dominierende Y-Achse«).
+}
+
+## ---------------------------------------------------------------------------
+## 14. #338 Bildbetrachter: Zoom-Knöpfe an Grenzen deaktiviert & Fokus bleibt
+## ---------------------------------------------------------------------------
+PrüfeBildbetrachterGrenzen || (ui | *Wieland)
+{
+    bild | Texturkennung = {}.
+    stand | Bildstand = {}.
+    id | Kennung = ui/Kennung(»bv_grenze«).
+    kleiner | Kennung = ui/KennungAus(id; »kleiner«).
+    größer | Kennung = ui/KennungAus(id; »größer«).
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            ui/Bildbetrachter(»bv_grenze«; bild; 800,0; 600,0; &stand; { /höhe = 250,0; /größter = 0,6 }).
+        }
+    }
+    ## bei passend (0,416...) ist kleiner deaktiviert (nicht in fokus_reihe_vorher), größer aktiv
+    PrüfeWahr(¬Da(ui; kleiner) ∧ Da(ui; größer); »#338 Verkleinern an Untergrenze deaktiviert«).
+    ## Fokus auf größer, mit Eingabe bis Obergrenze zoomen -> Fokus wechselt auf id (Bildbetrachter)
+    ui/FordereFokus(größer).
+    für 0..4
+    {
+        ui/TasteGedrückt({ /taste = /Eingabe }).
+        ui/TasteLosgelassen({ /taste = /Eingabe }).
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            ui/Bildbetrachter(»bv_grenze«; bild; 800,0; 600,0; &stand; { /höhe = 250,0; /größter = 0,6 }).
+        }
+    }
+    PrüfeWahr(¬Da(ui; größer) ∧ ui/HatFokus(id); »#338 Fokus geht an Betrachter wenn Vergrößern deaktiviert wird«).
+}
+
+## ---------------------------------------------------------------------------
+## 15. #339 & #340 Karussell: Wischrichtung, 1 Folie je Wisch, Selbstlauf pausiert über Pfeilen
+## ---------------------------------------------------------------------------
+PrüfeKarussell || (ui | *Wieland)
+{
+    blatt | G32 = 0.
+    id | Kennung = ui/Kennung(»kar_test«).
+    weiter_id | Kennung = ui/KennungAus(id; »###weiter«).
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 240,0; 1,0; 0,016)
+        {
+            mit k |= ui/Karussell(»kar_test«; 4; &blatt; { /höhe = 120,0; /selbstlauf = 1,0 })
+            {
+                für n | 0..4 { mit k/Folie() { ui/Text(»F«). } }
+            }
+        }
+    }
+    r | Rechteck = Platz(ui; id).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ## #339: dx > 0 blättert vorwärts (0 -> 1)
+    ui/MausRad(1,0; 0,0).
+    mit ui/Einzelbild(400,0; 240,0; 1,0; 0,016)
+    {
+        mit k |= ui/Karussell(»kar_test«; 4; &blatt; { /höhe = 120,0; /selbstlauf = 1,0 }) { für n | 0..4 { mit k/Folie() { ui/Text(»F«). } } }
+    }
+    PrüfeWahr(blatt == 1; »#339 dx > 0 geht zur nächsten Folie«).
+    ## ein 0-Frame und sofort weiteres dx innerhalb 0,05 s blättern nicht weiter
+    mit ui/Einzelbild(400,0; 240,0; 1,0; 0,02)
+    {
+        mit k |= ui/Karussell(»kar_test«; 4; &blatt; { /höhe = 120,0; /selbstlauf = 1,0 }) { für n | 0..4 { mit k/Folie() { ui/Text(»F«). } } }
+    }
+    ui/MausRad(1,0; 0,0).
+    mit ui/Einzelbild(400,0; 240,0; 1,0; 0,02)
+    {
+        mit k |= ui/Karussell(»kar_test«; 4; &blatt; { /höhe = 120,0; /selbstlauf = 1,0 }) { für n | 0..4 { mit k/Folie() { ui/Text(»F«). } } }
+    }
+    PrüfeWahr(blatt == 1; »#339 ein Wisch bleibt eine Folie«).
+    ## nach 0,2 s Pause geht der nächste Wisch weiter (1 -> 2)
+    mit ui/Einzelbild(400,0; 240,0; 1,0; 0,2)
+    {
+        mit k |= ui/Karussell(»kar_test«; 4; &blatt; { /höhe = 120,0; /selbstlauf = 1,0 }) { für n | 0..4 { mit k/Folie() { ui/Text(»F«). } } }
+    }
+    ui/MausRad(1,0; 0,0).
+    mit ui/Einzelbild(400,0; 240,0; 1,0; 0,02)
+    {
+        mit k |= ui/Karussell(»kar_test«; 4; &blatt; { /höhe = 120,0; /selbstlauf = 1,0 }) { für n | 0..4 { mit k/Folie() { ui/Text(»F«). } } }
+    }
+    PrüfeWahr(blatt == 2; »#339 nächster Wisch nach Pause blättert«).
+
+    ## #340: Zeiger auf #weiter-Pfeil unterhalb der Folien pausiert Selbstlauf
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    wr | Rechteck = Platz(ui; weiter_id).
+    ui/MausBewegt(wr/x + wr/breite * 0,5; wr/y + wr/höhe * 0,5).
+    für 0..10
+    {
+        mit ui/Einzelbild(400,0; 240,0; 1,0; 0,25)
+        {
+            mit k |= ui/Karussell(»kar_test«; 4; &blatt; { /höhe = 120,0; /selbstlauf = 1,0 }) { für n | 0..4 { mit k/Folie() { ui/Text(»F«). } } }
+        }
+    }
+    PrüfeWahr(blatt == 2; »#340 Selbstlauf pausiert über Pfeilknopf«).
+    ## Zeiger weg -> Selbstlauf läuft weiter (1,25 s > 1,0 s -> einmal von 2 auf 3)
+    ui/MausBewegt(1,0; 235,0).
+    für 0..5
+    {
+        mit ui/Einzelbild(400,0; 240,0; 1,0; 0,25)
+        {
+            mit k |= ui/Karussell(»kar_test«; 4; &blatt; { /höhe = 120,0; /selbstlauf = 1,0 }) { für n | 0..4 { mit k/Folie() { ui/Text(»F«). } } }
+        }
+    }
+    PrüfeWahr(blatt == 3; »#340 Selbstlauf läuft nach Verlassen weiter«).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+}
+
+## ---------------------------------------------------------------------------
+## 16. #344 Schneller Tipp vor einem Einzelbild bewegt Schieberegler und Fader
+## ---------------------------------------------------------------------------
+PrüfeTippVorEinzelbild || (ui | *Wieland)
+{
+    s_wert | D32 = 0,0.
+    f_wert | D32 = 0,0.
+    klicks | G32 = 0.
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 12,0; /innenabstand = 20,0 })
+            {
+                ui/Schieberegler(»tipp_s«; &s_wert; 0,0; 100,0).
+                ui/Fader(»tipp_f«; &f_wert; 0,0; 100,0; { /waagerecht = wahr; /höhe = 260,0 }).
+                wenn ui/Knopf(»tipp_k«) { klicks += 1. }
+            }
+        }
+    }
+    sr | Rechteck = Platz(ui; ui/Kennung(»tipp_s«)).
+    ## Druck und Loslassen vor einem einzigen Einzelbild bei 75 % der Bahn
+    tx | D32 = sr/x + sr/breite * 0,75.
+    ty | D32 = sr/y + sr/höhe - 10,0.
+    ui/MausBewegt(tx; ty).
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 12,0; /innenabstand = 20,0 })
+        {
+            ui/Schieberegler(»tipp_s«; &s_wert; 0,0; 100,0).
+            ui/Fader(»tipp_f«; &f_wert; 0,0; 100,0; { /waagerecht = wahr; /höhe = 260,0 }).
+            wenn ui/Knopf(»tipp_k«) { klicks += 1. }
+        }
+    }
+    ui/MausTaste(/Links; /Gedrückt; tx; ty).
+    ui/MausTaste(/Links; /Losgelassen; tx; ty).
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 12,0; /innenabstand = 20,0 })
+        {
+            ui/Schieberegler(»tipp_s«; &s_wert; 0,0; 100,0).
+            ui/Fader(»tipp_f«; &f_wert; 0,0; 100,0; { /waagerecht = wahr; /höhe = 260,0 }).
+            wenn ui/Knopf(»tipp_k«) { klicks += 1. }
+        }
+    }
+    PrüfeWahr(Abs(s_wert - 75,0) < 6,0; »#344 Schieberegler nimmt Tipp vor Einzelbild«).
+    ## danach Maus verschieben: Taste ist im Folge-Einzelbild wieder oben, Schieberegler folgt nicht weiter
+    gemerkt | D32 = s_wert.
+    ui/MausBewegt(sr/x + sr/breite * 0,2; ty).
+    für 0..2
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 12,0; /innenabstand = 20,0 })
+            {
+                ui/Schieberegler(»tipp_s«; &s_wert; 0,0; 100,0).
+                ui/Fader(»tipp_f«; &f_wert; 0,0; 100,0; { /waagerecht = wahr; /höhe = 260,0 }).
+                wenn ui/Knopf(»tipp_k«) { klicks += 1. }
+            }
+        }
+    }
+    PrüfeWahr(Abs(s_wert - gemerkt) < 0,01; »#344 Schieberegler bleibt nach Tipp stehen«).
+
+    ## ebenso für Fader und Knopf (Knopf klickt genau einmal)
+    fr | Rechteck = Platz(ui; ui/Kennung(»tipp_f«)).
+    ui/MausBewegt(fr/x + fr/breite * 0,75; fr/y + fr/höhe * 0,5).
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 12,0; /innenabstand = 20,0 })
+        {
+            ui/Schieberegler(»tipp_s«; &s_wert; 0,0; 100,0).
+            ui/Fader(»tipp_f«; &f_wert; 0,0; 100,0; { /waagerecht = wahr; /höhe = 260,0 }).
+            wenn ui/Knopf(»tipp_k«) { klicks += 1. }
+        }
+    }
+    ui/MausTaste(/Links; /Gedrückt; fr/x + fr/breite * 0,75; fr/y + fr/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; fr/x + fr/breite * 0,75; fr/y + fr/höhe * 0,5).
+    für 0..2
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 12,0; /innenabstand = 20,0 })
+            {
+                ui/Schieberegler(»tipp_s«; &s_wert; 0,0; 100,0).
+                ui/Fader(»tipp_f«; &f_wert; 0,0; 100,0; { /waagerecht = wahr; /höhe = 260,0 }).
+                wenn ui/Knopf(»tipp_k«) { klicks += 1. }
+            }
+        }
+    }
+    PrüfeWahr(Abs(f_wert - 75,0) < 8,0; »#344 Fader nimmt Tipp vor Einzelbild«).
+    kr | Rechteck = Platz(ui; ui/Kennung(»tipp_k«)).
+    ui/MausTaste(/Links; /Gedrückt; kr/x + kr/breite * 0,5; kr/y + kr/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; kr/x + kr/breite * 0,5; kr/y + kr/höhe * 0,5).
+    für 0..2
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 12,0; /innenabstand = 20,0 })
+            {
+                ui/Schieberegler(»tipp_s«; &s_wert; 0,0; 100,0).
+                ui/Fader(»tipp_f«; &f_wert; 0,0; 100,0; { /waagerecht = wahr; /höhe = 260,0 }).
+                wenn ui/Knopf(»tipp_k«) { klicks += 1. }
+            }
+        }
+    }
+    PrüfeWahr(klicks == 1; »#344 Knopf klickt genau einmal beim Tipp«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriftsatz«).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Wieland«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    PrüfeDatenrasterUmschalt(&ui).
+    PrüfeSeitenleisteWeck(&ui).
+    PrüfeMonatskalenderMehr(&ui).
+    PrüfeLeereMeldungen(&ui).
+    PrüfeRundeEckenUndVergleich(&ui; &einheit).
+    PrüfeFalten(&ui).
+    PrüfeAktivitätsringe(&ui).
+    PrüfeZeitleisteZoomBeimZiehen(&ui).
+    PrüfeScrollBindungUndEintritt(&ui).
+    PrüfeWischzeile(&ui).
+    PrüfeModuswahl(&ui).
+    PrüfeKartenstapel(&ui).
+    PrüfeScrollAchsen(&ui).
+    PrüfeBildbetrachterGrenzen(&ui).
+    PrüfeKarussell(&ui).
+    PrüfeTippVorEinzelbild(&ui).
+
+    #ausgabe 1618.
+    ergo 0.
+}

@@ -318,7 +318,9 @@ impl Wieland
             wenn i/schwebt
             {
                 dx; dy |= ego/NimmRad(id).
-                wenn dx + dy > 0,0 { neu -= 1,0. } sonst wenn dx + dy < 0,0 { neu += 1,0. }
+                rad | D32 = dy.
+                wenn Abs(dx) > Abs(dy) { rad = dx * richtung. }
+                wenn rad > 0,0 { neu -= 1,0. } sonst wenn rad < 0,0 { neu += 1,0. }
             }
             wenn i/fokussiert
             {
@@ -354,7 +356,7 @@ impl Wieland
             ego/MeldeZahl(id; { /ist = D64(ist); /klein = D64(klein); /groß = D64(groß); /schritt = D64(schritt) }).
             ego/MeldeWert(id; anzeige).
             ego/Blatt({
-                /breite = /Füllen; /höhe = /Punkt(t/Zeilenhöhe(52,0)); /min_breite = 80,0; /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert;
+                /breite = /Füllen; /höhe = /Punkt(t/Zeilenhöhe(52,0)); /min_breite = 80,0; /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /rad_fänger = ¬stil/deaktiviert;
                 /dekor = { /radius = t/radius_steuerung; /ring = i/Ring() }; /maler = /Etwas(maler)
             }).
         }

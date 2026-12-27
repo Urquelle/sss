@@ -315,7 +315,7 @@ impl Wieland
             wenn offen { winkel = /WinkelOben. }
             ego/Symbolblatt(winkel; 16,0; ego/Farbe(/TextGedämpft)).
         }
-        ## die Höhe des Inhalts: die natürliche Höhe des inneren Kastens aus dem vorigen Einzelbild mal Öffnung
+        ## die Höhe des Inhalts folgt der Öffnung im selben Anordnungsdurchgang (`falt_höhe`)
         ziel | D32 = 0,0.
         wenn offen { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »öffnung«); ziel; DAUER_ÖFFNEN).
@@ -326,16 +326,7 @@ impl Wieland
         }
         innen_id | Kennung = ego/KennungAus(id; »inhalt«).
         außen | Kastenstil = { /art = /Stapel; /breite = /Füllen; /beschneiden = wahr }.
-        wenn a < 0,999
-        {
-            natürlich | D32 = 0,0.
-            weiche ego/Vorbild(innen_id)
-            {
-                /Etwas(r) => { natürlich = r/höhe. }
-                /Nichts => {}
-            }
-            außen/höhe = /Punkt(natürlich * a).
-        }
+        wenn a < 0,999 { außen/falt_höhe = 1,0 - a. }
         ego/anordnung/Öffne(außen).
         ego/anordnung/Öffne({
             /art = /Spalte; /breite = /Füllen; /abstand = 8,0; /kennung = innen_id;

@@ -403,7 +403,8 @@ impl Wieland
 
     ##* Ein Inhalt, dessen Höhe sanft auf- und zugeht, eingerückt an einer Linie; der Kopf darüber gehört dem Aufrufer.
     ##* `kennung` benennt ihn über die Einzelbilder. Der Block läuft, solange er offen ist oder sich noch schließt.
-    Faltkörper || (*ego; kennung | Kennung; stellung | Klappstellung; einzug | D32 = 0,0) -> Option[FaltRahmen]
+    ##* `lücke_falten`: faltet in einer Eltern-Spalte auch den Abstand neben dem Kasten mit weg (Banner, Checkliste).
+    Faltkörper || (*ego; kennung | Kennung; stellung | Klappstellung; einzug | D32 = 0,0; lücke_falten | Bool = unwahr) -> Option[FaltRahmen]
     {
         ziel | D32 = 0,0.
         wenn stellung == /Offen { ziel = 1,0. }
@@ -413,9 +414,8 @@ impl Wieland
         außen | Kastenstil = { /art = /Stapel; /breite = /Füllen; /beschneiden = wahr }.
         wenn a < 0,999
         {
-            natürlich | D32 = 0,0.
-            weiche ego/Vorbild(innen) { /Etwas(r) => { natürlich = r/höhe. } /Nichts => {} }
-            außen/höhe = /Punkt(natürlich * a).
+            außen/falt_höhe = 1,0 - a.
+            wenn lücke_falten { außen/gefaltet = 1,0 - a. }
         }
         k | Kastenstil = { /art = /Spalte; /breite = /Füllen; /abstand = 8,0; /kennung = innen }.
         wenn einzug > 0,0

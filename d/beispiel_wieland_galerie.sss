@@ -85,7 +85,7 @@ Galerie || schablone
     ##* Einstellungen: das Material hinter dem Fenster (0: keins) und ob es hier eines gibt
     material | G32.
     mit_material | Bool.
-    modus | G32.
+    vorliebe | Modusvorliebe = /System.
     richtung | G32.
     ## Einstellungen: Hausfarbe, Dichte und Schriftfaktor (`Palettenvorgabe`)
     mit_hausfarbe | Bool.
@@ -921,12 +921,7 @@ Materialwahl || (ui | *Wieland; g | *Galerie)
 
 EinstellungenSeite || (ui | *Wieland; g | *Galerie)
 {
-    modi | [2]Text = { »Hell«; »Dunkel« }.
-    symbole | [2]SymbolArt = { /Sonne; /Mond }.
-    wenn ui/Segmentauswahl(»Darstellung##modus«; modi; &g/modus; { /symbole = symbole })
-    {
-        wenn g/modus == 1 { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }
-    }
+    ui/Moduswahl(»Darstellung##modus«; &g/vorliebe).
     Materialwahl(ui; g).
     richtungen | [2]Text = { »Von links«; »Von rechts« }.
     wenn ui/Segmentauswahl(»Leserichtung##richtung«; richtungen; &g/richtung)
@@ -2250,7 +2245,11 @@ AktionenSeite || (ui | *Wieland; g | *Galerie)
         Titel(ui; g; »Moduswahl, Modusknopf und Benutzermenü«).
         mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /umbruch = wahr; /quer = /Mitte })
         {
-            ui/Modusknopf().
+            ui/Moduswahl(»Modus##galerie_modus«; &g/vorliebe).
+            wenn ui/Modusknopf()
+            {
+                wenn ui/palette/modus == /Dunkel { g/vorliebe = /Dunkel. } sonst { g/vorliebe = /Hell. }
+            }
             mit m |= ui/Benutzermenü(»Mia Sand«; { /einzelheit = »mia@example.org«; /erreichbarkeit = /Da })
             {
                 wenn m/Eintrag(»Profil«) { Melde(&n/meldung; »Profil«). }
@@ -3117,11 +3116,17 @@ Ausführen || () -> G32
     ## nimmt es gleich zurück; danach lässt es sich in den Einstellungen umschalten
     galerie/mit_material = app/Fenster()/Material() != /Ohne.
     app/Fenster()/SetzeMaterial(/Ohne).
-    wenn ui/palette/modus == /Dunkel { galerie/modus = 1. }
+    folge_system | Bool = wahr.
 
     solange app/NächstesEinzelbild()
     {
         Bauen(ui; &galerie).
+        will_system | Bool = galerie/vorliebe == /System.
+        wenn will_system != folge_system
+        {
+            folge_system = will_system.
+            app/FolgeSystemFarbschema(folge_system).
+        }
     }
     ergo 0.
 }

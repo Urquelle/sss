@@ -295,7 +295,7 @@ impl Wieland
     ##* Wie ein Klick in diesem Einzelbild ausgelöst wurde: mit der Maus (ein Knopf ging hoch) oder mit der Tastatur
     Öffnung || (*ego) -> Öffnungsart
     {
-        wenn ego/eingabe/lösen_links > 0 { ergo /Maus. }
+        wenn ego/eingabe/lösen_links > 0 ∨ ego/eingabe/lösen_nächste_links { ergo /Maus. }
         ergo /Tastatur.
     }
 
@@ -1040,7 +1040,7 @@ impl MenüleistenRahmen
             }
         }
         ## die Maus wirkt schon beim Drücken; ein Klick ohne Maus kommt von einem Hilfsmittel (`LöseAus`)
-        wenn i/geklickt ∧ ui/eingabe/lösen_links == 0
+        wenn i/geklickt ∧ ui/eingabe/lösen_links == 0 ∧ ¬ui/eingabe/lösen_nächste_links
         {
             wenn z/offen == nr + 1
             {

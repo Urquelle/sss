@@ -380,7 +380,7 @@ impl Wieland
         {
             i | Interaktion = ego/KnopfKern(id; b/anzeige; { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }).
             ## eine Taste meldet KnopfKern als Klick; gehalten ist sie, bis sie losgelassen wird
-            wenn i/geklickt ∧ ego/eingabe/lösen_links == 0 { z/taste = wahr. }
+            wenn i/geklickt ∧ ego/eingabe/lösen_links == 0 ∧ ¬ego/eingabe/lösen_nächste_links { z/taste = wahr. }
             wenn ¬i/fokussiert ∨ ¬ego/AktivierungGehalten() { z/taste = unwahr. }
             hält | Bool = ¬stil/deaktiviert ∧ ((i/gedrückt ∧ i/schwebt) ∨ z/taste).
             wenn ¬hält { z/fertig = unwahr. }
@@ -714,9 +714,9 @@ impl Wieland
         symbole | [3]SymbolArt = { /Sonne; /Mond; /Bildschirm }.
         n | N64 = 3.
         wenn stil/ohne_system { n = 2. }
-        stand | G32 = 0.
-        weiche *vorliebe { /Hell => {} /Dunkel => { stand = 1. } /System => { stand = G32(n) - 1. } }
-        wenn stil/ohne_system ∧ *vorliebe == /System { stand = G32(N32(ego/palette/modus == /Dunkel)). }
+        ## zeigt stets den tatsächlich aktiven Modus, außer bei `/System` (wenn die System-Wahl sichtbar ist)
+        stand | G32 = G32(N32(ego/palette/modus == /Dunkel)).
+        wenn ¬stil/ohne_system ∧ *vorliebe == /System { stand = 2. }
         wenn ¬ego/Segmentauswahl(beschriftung; namen[0..n]; &stand; { /symbole = symbole[0..n]; /deaktiviert = stil/deaktiviert }) { ergo unwahr. }
         weiche stand
         {
@@ -929,6 +929,12 @@ impl Wieland
         z | *WischZustand = Zustand(ego; WischZustand; ego/KennungAus(id; »wisch«)).
         wenn ¬z/bereit { z/lage = Feder/Sanft(0,0). z/bereit = wahr. }
         *wahl = /Keine.
+        wenn ego/IstGesperrt() ∨ ego/WarWeg(id)
+        {
+            z/zieht = unwahr.
+            z/lage/ziel = 0,0.
+            z/lage = Feder/Sanft(0,0).
+        }
         i | Interaktion = ego/Interagiere(id).
         breite | D32 = 0,0.
         weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. } /Nichts => {} }
@@ -949,8 +955,10 @@ impl Wieland
         {
             z/zieht = unwahr.
             l | D32 = z/lage/wert.
-            wenn l > breite * 0,6 ∧ vorn > 0,0 { *wahl = /Anfang(0). z/lage/ziel = 0,0. }
-            sonst wenn l < breite * -0,6 ∧ hinten > 0,0 { *wahl = /Ende(0). z/lage/ziel = 0,0. }
+            ## Loslassen außerhalb des Fensters oder bei Fokusverlust löst keine Aktion aus
+            im_fenster | Bool = ego/eingabe/zeiger_da ∧ ego/eingabe/lösen_links > 0.
+            wenn im_fenster ∧ l > breite * 0,6 ∧ vorn > 0,0 { *wahl = /Anfang(0). z/lage/ziel = 0,0. }
+            sonst wenn im_fenster ∧ l < breite * -0,6 ∧ hinten > 0,0 { *wahl = /Ende(0). z/lage/ziel = 0,0. }
             sonst wenn l > vorn * 0,5 ∧ vorn > 0,0 { z/lage/ziel = vorn. }
             sonst wenn l < hinten * -0,5 ∧ hinten > 0,0 { z/lage/ziel = 0,0 - hinten. }
             sonst { z/lage/ziel = 0,0. }
@@ -975,6 +983,7 @@ impl Wieland
         }
         wenn ¬z/zieht ∧ z/lage/Schritt(ego/delta; ego/palette/Bewegung()) { ego/Animiert(). }
         lage | D32 = z/lage/wert.
+        schließt | Bool = ¬z/zieht ∧ z/lage/ziel == 0,0.
         ego/anordnung/Öffne({ /art = /Stapel; /breite = /Füllen; /beschneiden = wahr }).
         ## die Aktionen dahinter
         wenn Abs(lage) > 0,5
@@ -988,11 +997,12 @@ impl Wieland
                 für k | 0..seite/länge
                 {
                     aid | Kennung = KennungNr(id; versatz + k).
-                    ai | Interaktion = ego/Bediene(aid).
-                    wenn ai/geklickt
+                    ai | Interaktion = ego/Bediene(aid; { /deaktiviert = schließt }).
+                    wenn ai/geklickt ∧ ¬schließt
                     {
                         wenn versatz == 0 { *wahl = /Anfang(N32(k)). } sonst { *wahl = /Ende(N32(k)). }
                         z/lage/ziel = 0,0.
+                        schließt = wahr.
                         ego/Animiert().
                     }
                     farbe | Farbe = ego/Farbe(FarbtonToken(seite[k]/farbe)).
@@ -1000,7 +1010,7 @@ impl Wieland
                     ego/MeldeZugang(aid; /Knopf; seite[k]/name).
                     stück | Kastenstil = {
                         /art = /Spalte; /haupt = /Mitte; /quer = /Mitte; /abstand = 2,0; /breite = /Punkt(Abs(lage) : D32(seite/länge)); /höhe = /Füllen;
-                        /kennung = aid; /interaktiv = wahr; /fokussierbar = z/lage/ziel != 0,0; /beschneiden = wahr;
+                        /kennung = aid; /interaktiv = ¬schließt; /fokussierbar = ¬schließt; /beschneiden = wahr;
                         /dekor = { /füllung = farbe; /rand_farbe = schrift }
                     }.
                     wenn ai/fokus_sichtbar { stück/dekor/rand_breite = 2,0. }

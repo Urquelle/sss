@@ -190,6 +190,9 @@ Eingabe || schablone
     halte_links, halte_rechts, halte_mitte | Bool.
     ## Ereignisse im Einzelbild
     drücke_links, lösen_links, drücke_rechts, lösen_rechts, drücke_mitte, lösen_mitte | N32.
+    ##* Druck und Loslassen vor einem Einzelbild (Tipp): Loslassen erst im Folge-Einzelbild melden
+    lösen_nächste_links, lösen_nächste_rechts, lösen_nächste_mitte | Bool.
+    lösen_spät_links, lösen_spät_rechts, lösen_spät_mitte | Bool.
     rad_x, rad_y | D32.
     umschalt, strg, alt, halte_leertaste, halte_eingabe | Bool.
     tasten | Liste[Tastenereignis].
@@ -347,8 +350,8 @@ Treffer || schablone
     sichtbar | Rechteck.
     schicht | N32.
     ##* `blätterbereich`: senkrecht, waagerecht oder beides (der `Blätterzustand` sagt, wo es Platz gibt)
-    ## vier Byte statt sechzehn: Ein `Bool` belegt vier
-    interaktiv, fokussierbar, blätterbereich, modal | Schaltstellung.
+    ## fünf Byte statt zwanzig: Ein `Bool` belegt vier
+    interaktiv, fokussierbar, blätterbereich, modal, rad_fänger | Schaltstellung.
 }
 
 ##* Was eine schwebende Schicht mit dem Fokus tut (`MeldeSchicht`)
@@ -993,6 +996,8 @@ Wieland || schablone
     oberste_schicht, oberste_schicht_vorher | Kennung.
     oberste_art | Schichtart.
     halte_links | Bool.
+    ##* Der schnelle Tipp dieses Einzelbilds hat seinen Klick schon ausgelöst (das verzögerte Loslassen feuert nicht erneut)
+    klick_verzögert | Bool.
     ## Druckpunkt und Zeit des letzten Klicks für Ziehen und Doppelklick
     druck_x, druck_y | D32.
     zieht | Bool.
@@ -1015,6 +1020,14 @@ Wieland || schablone
     tab_fänger, tab_fänger_vorher | Kennung.
     ##* Die innerste Komponente unter dem Zeiger, die das Mausrad selbst auswertet (`NimmRad`)
     rad_fänger, rad_fänger_vorher | Kennung.
+    ##* Bindung einer laufenden Scroll-Folge an die Ziele, die zu Beginn unter dem Zeiger lagen
+    rad_ziele | [16]Kennung.
+    rad_ziele_n | N32.
+    rad_letzte_zeit | D64.
+    rad_alt_x, rad_alt_y | D32.
+    rad_alt_sonder | N8.
+    rad_folge_aktiv | Bool.
+    rad_begann | Bool.
     ##* Die Elemente aller Fokusgruppen dieses und des vorigen Einzelbilds, geordnet wie die Trefferliste
     glieder, glieder_vorher | Liste[Fokusglied].
     gruppenmeldungen | Liste[Gruppenmeldung].
@@ -1258,22 +1271,95 @@ impl Wieland
     {
         gedrückt | Bool = stellung == /Gedrückt.
         ego/MausBewegt(x; y).
+        ein | *Eingabe = &ego/eingabe.
         weiche knopf
         {
             /Links =>
             {
-                ego/eingabe/halte_links = gedrückt.
-                wenn gedrückt { ego/eingabe/drücke_links += 1. } sonst { ego/eingabe/lösen_links += 1. }
+                wenn gedrückt
+                {
+                    wenn ein/lösen_spät_links
+                    {
+                        ein/lösen_links = 0.
+                        ein/lösen_spät_links = unwahr.
+                        ego/aktiv = 0.
+                        ego/klick_verzögert = unwahr.
+                    }
+                    wenn ein/lösen_nächste_links
+                    {
+                        ein/lösen_nächste_links = unwahr.
+                        ein/lösen_links += 1.
+                    }
+                    ein/halte_links = wahr.
+                    ein/drücke_links += 1.
+                }
+                sonst
+                {
+                    wenn ein/halte_links ∧ ein/drücke_links > 0
+                    {
+                        ## Tipp (Druck + Loslassen vor einem Einzelbild): ein Einzelbild lang als gehalten zeigen
+                        ein/lösen_nächste_links = wahr.
+                        ergo.
+                    }
+                    ein/halte_links = unwahr.
+                    ein/lösen_links += 1.
+                }
             }
             /Rechts =>
             {
-                ego/eingabe/halte_rechts = gedrückt.
-                wenn gedrückt { ego/eingabe/drücke_rechts += 1. } sonst { ego/eingabe/lösen_rechts += 1. }
+                wenn gedrückt
+                {
+                    wenn ein/lösen_spät_rechts
+                    {
+                        ein/lösen_rechts = 0.
+                        ein/lösen_spät_rechts = unwahr.
+                    }
+                    wenn ein/lösen_nächste_rechts
+                    {
+                        ein/lösen_nächste_rechts = unwahr.
+                        ein/lösen_rechts += 1.
+                    }
+                    ein/halte_rechts = wahr.
+                    ein/drücke_rechts += 1.
+                }
+                sonst
+                {
+                    wenn ein/halte_rechts ∧ ein/drücke_rechts > 0
+                    {
+                        ein/lösen_nächste_rechts = wahr.
+                        ergo.
+                    }
+                    ein/halte_rechts = unwahr.
+                    ein/lösen_rechts += 1.
+                }
             }
             /Mitte =>
             {
-                ego/eingabe/halte_mitte = gedrückt.
-                wenn gedrückt { ego/eingabe/drücke_mitte += 1. } sonst { ego/eingabe/lösen_mitte += 1. }
+                wenn gedrückt
+                {
+                    wenn ein/lösen_spät_mitte
+                    {
+                        ein/lösen_mitte = 0.
+                        ein/lösen_spät_mitte = unwahr.
+                    }
+                    wenn ein/lösen_nächste_mitte
+                    {
+                        ein/lösen_nächste_mitte = unwahr.
+                        ein/lösen_mitte += 1.
+                    }
+                    ein/halte_mitte = wahr.
+                    ein/drücke_mitte += 1.
+                }
+                sonst
+                {
+                    wenn ein/halte_mitte ∧ ein/drücke_mitte > 0
+                    {
+                        ein/lösen_nächste_mitte = wahr.
+                        ergo.
+                    }
+                    ein/halte_mitte = unwahr.
+                    ein/lösen_mitte += 1.
+                }
             }
             sonst => {}
         }
@@ -1542,17 +1628,27 @@ impl Wieland
         ego/RäumeDoppelte().
         ego/Räume().
         ## Einzelbild-Eingaben leeren
-        ego/eingabe/drücke_links = 0.
-        ego/eingabe/lösen_links = 0.
-        ego/eingabe/drücke_rechts = 0.
-        ego/eingabe/lösen_rechts = 0.
-        ego/eingabe/drücke_mitte = 0.
-        ego/eingabe/lösen_mitte = 0.
-        ego/eingabe/rad_x = 0,0.
-        ego/eingabe/rad_y = 0,0.
-        ego/eingabe/tasten/länge = 0.
-        ego/eingabe/zeichen/länge = 0.
-        ego/eingabe/zeichen_nach/länge = 0.
+        ein | *Eingabe = &ego/eingabe.
+        ein/drücke_links = 0.
+        ein/lösen_links = 0.
+        ein/drücke_rechts = 0.
+        ein/lösen_rechts = 0.
+        ein/drücke_mitte = 0.
+        ein/lösen_mitte = 0.
+        ein/lösen_spät_links = ein/lösen_nächste_links ∧ ein/halte_links.
+        ein/lösen_nächste_links = unwahr.
+        wenn ein/lösen_spät_links { ein/halte_links = unwahr. ein/lösen_links = 1. ego/Animiert(). }
+        ein/lösen_spät_rechts = ein/lösen_nächste_rechts ∧ ein/halte_rechts.
+        ein/lösen_nächste_rechts = unwahr.
+        wenn ein/lösen_spät_rechts { ein/halte_rechts = unwahr. ein/lösen_rechts = 1. ego/Animiert(). }
+        ein/lösen_spät_mitte = ein/lösen_nächste_mitte ∧ ein/halte_mitte.
+        ein/lösen_nächste_mitte = unwahr.
+        wenn ein/lösen_spät_mitte { ein/halte_mitte = unwahr. ein/lösen_mitte = 1. ego/Animiert(). }
+        ein/rad_x = 0,0.
+        ein/rad_y = 0,0.
+        ein/tasten/länge = 0.
+        ein/zeichen/länge = 0.
+        ein/zeichen_nach/länge = 0.
         ego/HoleSpätere().
         ## wer den Wunsch bis hier nicht geholt hat, kennt ihn nicht
         ego/wunsch_klappe_für = 0.
@@ -1613,6 +1709,17 @@ impl Wieland
         ego/tab_fänger = kennung.
     }
 
+    ##* Ob `kennung` Teil der laufenden Scroll-Folge ist (zu Beginn unter dem Zeiger lag)
+    RadErreicht || (*ego; kennung | Kennung) -> Bool
+    {
+        wenn ¬ego/rad_folge_aktiv ∨ ego/rad_ziele_n > 16 { ergo wahr. }
+        für i | 0..N64(ego/rad_ziele_n)
+        {
+            wenn ego/rad_ziele[i] == kennung { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
     ##* Das Mausrad für die Komponente `kennung` (Reinblenden, Drehregler, eigenes Blättern): der Weg dieses Einzelbilds oder 0,
     ##* wenn ihn jemand anders bekommt. Das Rad hat genau einen Empfänger, den innersten unter dem Zeiger; der umgebende
     ##* Blätterbereich steht so lange still. In jedem Einzelbild rufen, in dem der Zeiger über der Komponente ist und sie
@@ -1621,6 +1728,12 @@ impl Wieland
     {
         ego/rad_fänger = kennung.
         wenn ego/rad_ziel != 0 ∧ ego/rad_ziel != kennung { ergo 0,0; 0,0. }
+        wenn ego/rad_ziel == 0 ∧ ¬ego/RadErreicht(kennung)
+        {
+            wenn ¬ego/rad_begann { ergo 0,0; 0,0. }
+            wenn ego/rad_ziele_n < 16 { ego/rad_ziele[N64(ego/rad_ziele_n)] = kennung. }
+            ego/rad_ziele_n += 1.
+        }
         x | D32 = ego/eingabe/rad_x.
         y | D32 = ego/eingabe/rad_y.
         ego/eingabe/rad_x = 0,0.
@@ -1854,6 +1967,7 @@ impl Wieland
             ego/druck_x = ein/x.
             ego/druck_y = ein/y.
             ego/zieht = unwahr.
+            ego/klick_verzögert = unwahr.
             ego/fokus_sichtbar = unwahr.
             ## ein Druck auf eine Leiste blättert nur
             neuer_fokus | Kennung = 0.
@@ -1895,10 +2009,31 @@ impl Wieland
             wenn Abs(dx) >= ZIEH_SCHWELLE ∨ Abs(dy) >= ZIEH_SCHWELLE { ego/zieht = wahr. }
         }
         ego/halte_links = ein/halte_links.
+        ## Ein schneller Tipp (Druck + Loslassen vor diesem Einzelbild) klickt schon in diesem Einzelbild,
+        ## während `aktiv` und `halte_links` ein Einzelbild lang stehen bleiben, damit Regler ihn sehen
+        wenn ein/drücke_links > 0 ∧ ein/lösen_nächste_links
+        {
+            wenn ego/aktiv != 0 ∧ ego/aktiv == ego/schwebt ∧ ego/aktiv_nr == ego/schwebt_nr
+            {
+                ego/klick = ego/aktiv.
+                ego/klick_verzögert = wahr.
+                wenn ego/letzter_klick == ego/aktiv ∧ ego/klick_nr == ego/aktiv_nr ∧ ego/zeit - ego/letzter_klick_zeit <= D64(ego/system/doppelklick)
+                {
+                    ego/doppelklick = ego/aktiv.
+                    ego/letzter_klick = 0.
+                }
+                sonst
+                {
+                    ego/letzter_klick = ego/aktiv.
+                    ego/letzter_klick_zeit = ego/zeit.
+                }
+                ego/klick_nr = ego/aktiv_nr.
+            }
+        }
         ## Loslassen: Klick, wenn der Zeiger noch über dem gedrückten Eintrag ist
         wenn ein/lösen_links > 0
         {
-            wenn ego/aktiv != 0 ∧ ego/aktiv == ego/schwebt ∧ ego/aktiv_nr == ego/schwebt_nr
+            wenn ¬ego/klick_verzögert ∧ ego/aktiv != 0 ∧ ego/aktiv == ego/schwebt ∧ ego/aktiv_nr == ego/schwebt_nr
             {
                 ego/klick = ego/aktiv.
                 wenn ego/letzter_klick == ego/aktiv ∧ ego/klick_nr == ego/aktiv_nr ∧ ego/zeit - ego/letzter_klick_zeit <= D64(ego/system/doppelklick)
@@ -1913,17 +2048,29 @@ impl Wieland
                 }
                 ego/klick_nr = ego/aktiv_nr.
             }
-            ego/aktiv = 0.
-            ego/zieht = unwahr.
-            ego/halte_links = unwahr.
+            ego/klick_verzögert = unwahr.
+            ## wenn im selben Einzelbild noch ein weiterer Druck gehalten wird, bleibt er aktiv
+            wenn ¬ein/halte_links
+            {
+                ego/aktiv = 0.
+                ego/zieht = unwahr.
+                ego/halte_links = unwahr.
+            }
         }
-        wenn ein/lösen_rechts > 0 ∧ ego/schwebt != 0 { ego/rechtsklick = ego/schwebt. }
-        wenn ein/lösen_mitte > 0 ∧ ego/schwebt != 0 { ego/mittelklick = ego/schwebt. }
+        wenn (ein/lösen_rechts > 0 ∧ ¬ein/lösen_spät_rechts) ∨ (ein/drücke_rechts > 0 ∧ ein/lösen_nächste_rechts)
+        {
+            wenn ego/schwebt != 0 { ego/rechtsklick = ego/schwebt. }
+        }
+        wenn (ein/lösen_mitte > 0 ∧ ¬ein/lösen_spät_mitte) ∨ (ein/drücke_mitte > 0 ∧ ein/lösen_nächste_mitte)
+        {
+            wenn ego/schwebt != 0 { ego/mittelklick = ego/schwebt. }
+        }
         wenn ¬ein/halte_links ∧ ein/lösen_links == 0 ∧ ego/aktiv != 0 ∧ ein/drücke_links == 0
         {
             ## Loslassen außerhalb des Fensters ging verloren
             ego/aktiv = 0.
             ego/zieht = unwahr.
+            ego/klick_verzögert = unwahr.
         }
 
         ## Blättern: Mausrad und gezogene Leiste
@@ -1999,6 +2146,55 @@ impl Wieland
         }
     }
 
+    ##* Merkt sich zu Beginn einer Scroll-Folge, welche Scroll-Ziele unter dem Zeiger lagen.
+    ##* Eine Pause von 0,5 s, Zeigerbewegung > 8 pt, ein Mausklick oder geänderte Sondertasten beginnen eine neue Folge.
+    VerfolgeRad || (*ego)
+    {
+        ein | *Eingabe = &ego/eingabe.
+        ego/rad_begann = unwahr.
+        wenn ein/drücke_links > 0 ∨ ein/lösen_links > 0 ∨ ein/drücke_rechts > 0 ∨ ein/lösen_rechts > 0 ∨ ein/drücke_mitte > 0 ∨ ein/lösen_mitte > 0
+        {
+            ego/rad_folge_aktiv = unwahr.
+        }
+        wenn ¬ein/zeiger_da ∨ (ein/rad_x == 0,0 ∧ ein/rad_y == 0,0) { ergo. }
+        sonder | N8 = 0.
+        wenn ein/umschalt { sonder += 1. }
+        wenn ein/strg { sonder += 2. }
+        wenn ein/alt { sonder += 4. }
+        dx | D32 = ein/x - ego/rad_alt_x.
+        dy | D32 = ein/y - ego/rad_alt_y.
+        beginnt | Bool = ¬ego/rad_folge_aktiv ∨ (ego/zeit - ego/rad_letzte_zeit > 0,5) ∨ (dx * dx + dy * dy > 64,0) ∨ (sonder != ego/rad_alt_sonder).
+        darunter | [16]Kennung = {}.
+        anzahl | N32 = 0.
+        bleibt | Bool = unwahr.
+        i | N64 = ego/treffer_vorher/länge.
+        solange i > 0
+        {
+            i -= 1.
+            t | *Treffer = &ego/treffer_vorher[i].
+            wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { raus. }
+            wenn ¬t/sichtbar/Enthält(ein/x; ein/y) { weiter. }
+            ist_ziel | Bool = t/blätterbereich == /An ∨ t/rad_fänger == /An ∨ t/kennung == ego/rad_fänger_vorher.
+            wenn ist_ziel
+            {
+                wenn ego/rad_folge_aktiv ∧ ego/RadErreicht(t/kennung) { bleibt = wahr. }
+                wenn anzahl < 16 { darunter[N64(anzahl)] = t/kennung. }
+                anzahl += 1.
+            }
+        }
+        wenn beginnt ∨ ¬bleibt
+        {
+            ego/rad_ziele = darunter.
+            ego/rad_ziele_n = anzahl.
+            ego/rad_folge_aktiv = wahr.
+            ego/rad_begann = wahr.
+        }
+        ego/rad_letzte_zeit = ego/zeit.
+        ego/rad_alt_x = ein/x.
+        ego/rad_alt_y = ein/y.
+        ego/rad_alt_sonder = sonder.
+    }
+
     ##* Gibt den Weg des Mausrads in einer Achse dem Innersten unter dem Zeiger: einer Komponente, die das Rad selbst nimmt,
     ##* oder einem Blätterbereich mit Platz in dieser Achse. `wahr`, wenn es einen Empfänger gibt.
     RadVerteilen || (*ego; achse | Kastenachse; weg | D32) -> Bool
@@ -2011,7 +2207,8 @@ impl Wieland
             t | *Treffer = &ego/treffer_vorher[i].
             wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { ergo unwahr. }
             wenn ¬t/sichtbar/Enthält(ein/x; ein/y) { weiter. }
-            wenn t/kennung == ego/rad_fänger_vorher
+            wenn ¬ego/RadErreicht(t/kennung) { weiter. }
+            wenn t/rad_fänger == /An ∨ t/kennung == ego/rad_fänger_vorher
             {
                 ego/rad_ziel = t/kennung.
                 ergo wahr.
@@ -2076,6 +2273,7 @@ impl Wieland
     VerarbeiteBlättern || (*ego)
     {
         ein | *Eingabe = &ego/eingabe.
+        ego/VerfolgeRad().
         wenn ein/zeiger_da ∧ (ein/rad_y != 0,0 ∨ ein/rad_x != 0,0)
         {
             ## die größere Bewegung gilt (ein Tastfeld driftet leicht zur Seite); Umschalt legt das Rad quer
@@ -2385,7 +2583,7 @@ impl Wieland
         blätterbereich | Bool = k/stil/blättern ∨ k/stil/blättern_quer.
         innen | Sammelstand = stand.
         stelle | N64 = ego/treffer/länge.
-        wenn k/stil/kennung != 0 ∧ (k/stil/interaktiv ∨ k/stil/fokussierbar ∨ blätterbereich ∨ k/stil/modal)
+        wenn k/stil/kennung != 0 ∧ (k/stil/interaktiv ∨ k/stil/fokussierbar ∨ blätterbereich ∨ k/stil/modal ∨ k/stil/rad_fänger)
         {
             t | Treffer = {
                 /kennung = k/stil/kennung;
@@ -2394,7 +2592,8 @@ impl Wieland
                 /interaktiv = Schaltstellung/Von(k/stil/interaktiv);
                 /fokussierbar = Schaltstellung/Von(k/stil/fokussierbar);
                 /blätterbereich = Schaltstellung/Von(blätterbereich);
-                /modal = Schaltstellung/Von(k/stil/modal)
+                /modal = Schaltstellung/Von(k/stil/modal);
+                /rad_fänger = Schaltstellung/Von(k/stil/rad_fänger)
             }.
             ego/treffer/Anhängen(t).
             wenn k/stil/fokussierbar
@@ -3281,7 +3480,7 @@ impl Wieland
     {
         erg | Interaktion = {}.
         wenn kennung == 0 { ergo erg. }
-        wenn ego/anordnung/sperren > 0
+        wenn ego/anordnung/sperren > 0 ∨ ego/anordnung/verdeckt > 0
         {
             ## wer den Fokus hatte, als die Sperre kam, gibt ihn ab
             wenn ego/fokus == kennung { ego/fokus = 0. }
@@ -3307,7 +3506,7 @@ impl Wieland
 
     HatFokus || (*ego; kennung | Kennung) -> Bool
     {
-        ergo kennung != 0 ∧ ego/fokus == kennung ∧ ego/anordnung/sperren == 0.
+        ergo kennung != 0 ∧ ego/fokus == kennung ∧ ego/anordnung/sperren == 0 ∧ ego/anordnung/verdeckt == 0.
     }
 
     FordereFokus || (*ego; kennung | Kennung)
@@ -3570,10 +3769,232 @@ impl Wieland
     {
         ergo ego/anordnung/Blatt(stil; messer).
     }
+}
 
-    ## -----------------------------------------------------------------------
-    ## Zeichen-Durchgang
-    ## -----------------------------------------------------------------------
+## ---------------------------------------------------------------------------
+## Zeichen-Durchgang
+## ---------------------------------------------------------------------------
+
+##* Ein beschneidender Kasten mit abgerundeten Ecken und der nächste um ihn herum (für Kind-Hintergründe)
+RundRahmen || schablone
+{
+    rechteck | Rechteck.
+    ol, or, ur, ul | D32.
+    oben | Option[*RundRahmen].
+}
+
+RechteckSchnitt || (a | Rechteck; b | Rechteck) -> Rechteck
+{
+    x0 | D32 = Max(a/x; b/x).
+    y0 | D32 = Max(a/y; b/y).
+    x1 | D32 = Min(a/x + a/breite; b/x + b/breite).
+    y1 | D32 = Min(a/y + a/höhe; b/y + b/höhe).
+    ergo { /x = x0; /y = y0; /breite = Max(x1 - x0; 0,0); /höhe = Max(y1 - y0; 0,0) }.
+}
+
+##* Behält die Halbebene `nx * x + ny * y <= d` eines konvexen Umrisses
+SchneideUmriss || (ein | *Liste[Vek2]; aus | *Liste[Vek2]; nx | D32; ny | D32; d | D32)
+{
+    aus/länge = 0.
+    n | N64 = ein/länge.
+    wenn n == 0 { ergo. }
+    für i | 0..n
+    {
+        a | Vek2 = (*ein)[i].
+        b | Vek2 = (*ein)[(i + 1) % n].
+        da | D32 = nx * a/x + ny * a/y - d.
+        db | D32 = nx * b/x + ny * b/y - d.
+        wenn da <= 0,0 { aus/Anhängen(a). }
+        wenn (da < 0,0 ∧ db > 0,0) ∨ (da > 0,0 ∧ db < 0,0)
+        {
+            t | D32 = da : (da - db).
+            aus/Anhängen({ /x = a/x + (b/x - a/x) * t; /y = a/y + (b/y - a/y) * t }).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Füllt den Teil von `r`, der innerhalb aller gerundeten Rahmen liegt, als Vieleck
+    FülleInRahmen || (*ego; rahmen | Option[*RundRahmen]; r | Rechteck; farbe | Farbe)
+    {
+        p | Liste[Vek2] = Liste[Vek2]/Neu(&ego/arena).
+        q | Liste[Vek2] = Liste[Vek2]/Neu(&ego/arena).
+        in_r | Rechteck = r.
+        cur | Option[*RundRahmen] = rahmen.
+        solange cur != /Nichts
+        {
+            weiche cur
+            {
+                /Etwas(f) => { in_r = RechteckSchnitt(in_r; f/rechteck). cur = f/oben. }
+                /Nichts => { raus. }
+            }
+        }
+        wenn in_r/breite <= 0,0 ∨ in_r/höhe <= 0,0 { ergo. }
+        p/Anhängen({ /x = in_r/x; /y = in_r/y }).
+        p/Anhängen({ /x = in_r/x + in_r/breite; /y = in_r/y }).
+        p/Anhängen({ /x = in_r/x + in_r/breite; /y = in_r/y + in_r/höhe }).
+        p/Anhängen({ /x = in_r/x; /y = in_r/y + in_r/höhe }).
+        cur = rahmen.
+        solange cur != /Nichts
+        {
+            weiche cur
+            {
+                /Etwas(f) =>
+                {
+                    rr | Rechteck = f/rechteck.
+                    rad | [4]D32 = { f/ol; f/or; f/ur; f/ul }.
+                    halb | D32 = Min(rr/breite; rr/höhe) * 0,5.
+                    für k | 0..4
+                    {
+                        c | D32 = Min(rad[k]; halb).
+                        wenn c <= 0,0 { weiter. }
+                        sx | D32 = -1,0.
+                        wenn k == 1 ∨ k == 2 { sx = 1,0. }
+                        sy | D32 = -1,0.
+                        wenn k >= 2 { sy = 1,0. }
+                        cx | D32 = rr/x + c.
+                        wenn sx > 0,0 { cx = rr/x + rr/breite - c. }
+                        cy | D32 = rr/y + c.
+                        wenn sy > 0,0 { cy = rr/y + rr/höhe - c. }
+                        für j | 0..16
+                        {
+                            t | D32 = D32(TAU) * 0,25 * (D32(j) + 0,5) : 16,0.
+                            nx | D32 = sx * Kos(t).
+                            ny | D32 = sy * Sin(t).
+                            SchneideUmriss(&p; &q; nx; ny; nx * cx + ny * cy + c).
+                            tmp | Liste[Vek2] = p.
+                            p = q.
+                            q = tmp.
+                        }
+                    }
+                    cur = f/oben.
+                }
+                /Nichts => { raus. }
+            }
+        }
+        ## doppelte Punkte entfernen und Ausdehnung bestimmen
+        lo_x | D32 = 1000000000,0.
+        lo_y | D32 = 1000000000,0.
+        hi_x | D32 = -1000000000,0.
+        hi_y | D32 = -1000000000,0.
+        n | N64 = 0.
+        für i | 0..p/länge
+        {
+            pt | Vek2 = p[i].
+            wenn n > 0
+            {
+                dx | D32 = pt/x - p[n - 1]/x.
+                dy | D32 = pt/y - p[n - 1]/y.
+                wenn Wurzel(dx * dx + dy * dy) <= 0,01 { weiter. }
+            }
+            p[n] = pt.
+            n += 1.
+            lo_x = Min(lo_x; pt/x).
+            lo_y = Min(lo_y; pt/y).
+            hi_x = Max(hi_x; pt/x).
+            hi_y = Max(hi_y; pt/y).
+        }
+        solange n > 1
+        {
+            dx | D32 = p[0]/x - p[n - 1]/x.
+            dy | D32 = p[0]/y - p[n - 1]/y.
+            wenn Wurzel(dx * dx + dy * dy) > 0,01 { raus. }
+            n -= 1.
+        }
+        wenn n < 3 { ergo. }
+        s | D32 = ego/zeichner/skalierung.
+        kx | D32 = Min((hi_x - lo_x) * s; 1,0).
+        ky | D32 = Min((hi_y - lo_y) * s; 1,0).
+        wenn kx * ky < 1,0 : 512,0 { ergo. }
+        wenn kx < 1,0 ∨ ky < 1,0
+        {
+            mx | D32 = (lo_x + hi_x) * 0,5.
+            my | D32 = (lo_y + hi_y) * 0,5.
+            für i | 0..n
+            {
+                p[i] = { /x = mx + (p[i]/x - mx) : kx; /y = my + (p[i]/y - my) : ky }.
+            }
+        }
+        c | Farbe = farbe.
+        c/a = N8(D32(farbe/a) * kx * ky + 0,5).
+        wenn c/a > 0
+        {
+            weiche p/daten
+            {
+                /Etwas(d) => { ego/zeichner/Vieleck({ /daten = d; /länge = n }; c). }
+                /Nichts => {}
+            }
+        }
+    }
+
+    ##* Füllt ein ungerundetes Rechteck `r` so, dass nichts über die abgerundeten Ecken umschließender Schnittkästen ragt
+    FülleImRahmen || (*ego; rahmen | Option[*RundRahmen]; r | Rechteck; farbe | Farbe)
+    {
+        in_r | Rechteck = r.
+        cur | Option[*RundRahmen] = rahmen.
+        solange cur != /Nichts
+        {
+            weiche cur
+            {
+                /Etwas(f) => { in_r = RechteckSchnitt(in_r; f/rechteck). cur = f/oben. }
+                /Nichts => { raus. }
+            }
+        }
+        wenn in_r/breite <= 0,0 ∨ in_r/höhe <= 0,0 { ergo. }
+        eigen | [4]D32 = {}.
+        schnitt_f | Option[*RundRahmen] = /Nichts.
+        mehrere | Bool = unwahr.
+        cur = rahmen.
+        solange cur != /Nichts
+        {
+            weiche cur
+            {
+                /Etwas(f) =>
+                {
+                    rr | Rechteck = f/rechteck.
+                    rad | [4]D32 = { f/ol; f/or; f/ur; f/ul }.
+                    halb | D32 = Min(rr/breite; rr/höhe) * 0,5.
+                    reicht | Bool = unwahr.
+                    teil | Bool = unwahr.
+                    für k | 0..4
+                    {
+                        rechts | Bool = k == 1 ∨ k == 2.
+                        unten | Bool = k >= 2.
+                        c | D32 = Min(rad[k]; halb).
+                        x | D32 = in_r/x - rr/x.
+                        wenn rechts { x = rr/x + rr/breite - in_r/x - in_r/breite. }
+                        y | D32 = in_r/y - rr/y.
+                        wenn unten { y = rr/y + rr/höhe - in_r/y - in_r/höhe. }
+                        wenn x >= c ∨ y >= c ∨ (c - x) * (c - x) + (c - y) * (c - y) <= c * c { weiter. }
+                        reicht = wahr.
+                        eigen[k] = Max(eigen[k]; c).
+                        wenn x > 0,01 ∨ y > 0,01 ∨ c * 2,0 > Min(in_r/breite; in_r/höhe) { teil = wahr. }
+                    }
+                    wenn teil ∧ schnitt_f == /Nichts { schnitt_f = cur. }
+                    sonst wenn reicht { mehrere = wahr. }
+                    cur = f/oben.
+                }
+                /Nichts => { raus. }
+            }
+        }
+        weiche schnitt_f
+        {
+            /Etwas(sf) =>
+            {
+                wenn mehrere { ego/FülleInRahmen(rahmen; r; farbe). }
+                sonst { ego/zeichner/RundRechteckTeil(sf/rechteck; sf/ol; sf/or; sf/ur; sf/ul; r; farbe). }
+            }
+            /Nichts =>
+            {
+                wenn eigen[0] > 0,0 ∨ eigen[1] > 0,0 ∨ eigen[2] > 0,0 ∨ eigen[3] > 0,0
+                {
+                    ego/zeichner/RundRechteckEcken(in_r; eigen[0]; eigen[1]; eigen[2]; eigen[3]; farbe).
+                }
+                sonst { ego/zeichner/Rechteck(r; farbe). }
+            }
+        }
+    }
 
     ##* Wandelt den angeordneten Baum in die `Zeichenliste` um: je Kasten Schatten, Füllung und Rahmen (`dekor`), dann
     ##* der Inhalt (`maler`), dann die Kinder (beschnitten, wo die Kasten es verlangt) und die Blätterleiste; zuerst der
@@ -3587,11 +4008,11 @@ impl Wieland
             ## eine schwebende Ebene liegt über Beliebigem: Erst ihre eigene Füllung zählt
             ego/grundfarbe = {}.
             wenn r == 0 ∧ ¬ego/durchsichtig { ego/grundfarbe = ego/palette/Farbe(/Hintergrund). }
-            ego/MaleKasten(a/wurzeln[r]).
+            ego/MaleKasten(a/wurzeln[r]; /Nichts).
         }
     }
 
-    MaleKasten || (*ego; i | N32)
+    MaleKasten || (*ego; i | N32; rahmen | Option[*RundRahmen])
     {
         z | *Zeichner = &ego/zeichner.
         wenn z/IstLeer() { ergo. }
@@ -3607,7 +4028,29 @@ impl Wieland
             wenn dekor/rundung == /Links { dekor/rundung = /Rechts. }
             sonst wenn dekor/rundung == /Rechts { dekor/rundung = /Links. }
         }
-        z/MaleDekor(r; &dekor; &ego/palette/aktuell).
+        ol; or; ur; ul |= EckenAus(dekor/rundung; dekor/radius).
+        gerundet | Bool = ol > 0,0 ∨ or > 0,0 ∨ ur > 0,0 ∨ ul > 0,0.
+        hat_rahmen | Bool = dekor/rand_breite > 0,0 ∧ dekor/rand_farbe/a > 0.
+        beschnitten | Bool = k/stil/beschneiden ∨ k/stil/blättern ∨ k/stil/blättern_quer.
+        rahmen_danach | Bool = beschnitten ∧ hat_rahmen ∧ ¬dekor/gerastert.
+        im_rahmen | Bool = rahmen != /Nichts ∧ dekor/füllung/a > 0 ∧ ¬gerundet ∧ ¬hat_rahmen ∧ ¬dekor/gerastert ∧ dekor/erhebung == /Ruhend.
+        wenn im_rahmen
+        {
+            ego/FülleImRahmen(rahmen; r; dekor/füllung).
+            wenn dekor/ring != /Keiner { z/MaleRing(r; &dekor; &ego/palette/aktuell). }
+        }
+        sonst wenn rahmen_danach
+        {
+            füll | Dekor = dekor.
+            füll/rand_breite = 0,0.
+            füll/rand_farbe = {}.
+            füll/ring = /Keiner.
+            z/MaleFläche(r; &füll; &ego/palette/aktuell).
+        }
+        sonst
+        {
+            z/MaleDekor(r; &dekor; &ego/palette/aktuell).
+        }
         weiche k/stil/maler
         {
             /Etwas(m) =>
@@ -3621,18 +4064,30 @@ impl Wieland
             }
             /Nichts => {}
         }
-        beschnitten | Bool = k/stil/beschneiden ∨ k/stil/blättern ∨ k/stil/blättern_quer.
-        wenn beschnitten { z/SchiebeSchnitt(Schnittfläche(k)). }
+        kind_rahmen | Option[*RundRahmen] = rahmen.
+        eigen | RundRahmen = { /rechteck = r; /ol = ol; /or = or; /ur = ur; /ul = ul; /oben = rahmen }.
+        wenn beschnitten
+        {
+            z/SchiebeSchnitt(Schnittfläche(k)).
+            wenn gerundet { kind_rahmen = /Etwas(&eigen). }
+        }
         c | N32 = k/erstes.
         solange c != KEIN
         {
-            ego/MaleKasten(c).
+            ego/MaleKasten(c; kind_rahmen).
             c = ego/anordnung/Hole(c)/nächstes.
         }
         wenn beschnitten
         {
             z/PopSchnitt().
             wenn k/stil/leiste/LäuftAus() { ego/MaleAuslauf(k). }
+        }
+        wenn rahmen_danach
+        {
+            rand | Dekor = dekor.
+            rand/erhebung = /Ruhend.
+            rand/füllung = {}.
+            z/MaleDekor(r; &rand; &ego/palette/aktuell).
         }
         wenn k/blättern_max > 0,0 ∨ k/blättern_max_x > 0,0
         {

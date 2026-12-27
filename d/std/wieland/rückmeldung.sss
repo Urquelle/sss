@@ -473,7 +473,7 @@ impl Wieland
         ton | Farbe = ego/Farbe(FarbtonToken(stil/farbe)).
         stellung | Klappstellung = /Zu.
         wenn *sichtbar { stellung = /Offen. }
-        mit ego/Faltkörper(id; stellung)
+        mit ego/Faltkörper(id; stellung; 0,0; wahr)
         {
             mit ego/Zeile({
                 /breite = /Füllen; /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 14,0; /ende = 8,0; /oben = 8,0; /unten = 8,0 }; /min_höhe = t/höhe_groß;
@@ -686,7 +686,7 @@ impl Wieland
                         ego/Textblatt(s/titel; { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; farbe; { /breite = /Füllen }).
                         stellung | Klappstellung = /Zu.
                         wenn k == offen { stellung = /Offen. }
-                        mit ego/Faltkörper(ego/KennungAus(kid; »falten«); stellung)
+                        mit ego/Faltkörper(ego/KennungAus(kid; »falten«); stellung; 0,0; wahr)
                         {
                             wenn s/beschreibung/länge > 0
                             {

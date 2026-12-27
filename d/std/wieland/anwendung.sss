@@ -762,6 +762,29 @@ impl WielandAnwendung
         unerreichbar.
     }
 
+    ##* Schaltet zur Laufzeit um, ob die Anwendung dem Farbschema des Systems folgt (`wahr`) oder beim
+    ##* aktuell gewählten Hell/Dunkel-Modus bleibt (`unwahr`).
+    FolgeSystemFarbschema || (*ego; an | Bool)
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) =>
+            {
+                wenn an
+                {
+                    z/fester_modus = /Nichts.
+                    z/schema = Fenster/SystemFarbschema().
+                    z/ui/palette/SetzeModus(ModusVon(z/schema)).
+                }
+                sonst
+                {
+                    z/fester_modus = /Etwas(z/ui/palette/modus).
+                }
+            }
+            /Nichts => {}
+        }
+    }
+
     ##* Bittet darum, nach dem aktuellen Einzelbild aufzuhören: der nächste Aufruf von `NächstesEinzelbild` zeichnet es
     ##* noch und liefert dann `unwahr`
     Beenden || (*ego)

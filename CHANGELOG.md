@@ -30,6 +30,23 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Mehr Platz für lokale Variablen in der VM (`sss-htn`):** Der Hauptfaden hat 16 MiB wie in nativen Programmen, bisher 1 MiB. Das gilt auch in der REPL; ein `#!` behält 1 MiB. Beispiel `d/beispiel_grosse_felder.sss`.
 
 ### Behoben
+- **Wieland: Fehlerbehebungen nach den offenen CUI-PRs:**
+  - **Abgerundete Beschneidung (`#294`, `#347`):** Kind-Hintergründe in einem beschneidenden Kasten mit Eckenradius sowie die Trennlinie im `Bildvergleich` ragen nicht mehr über abgerundete Ecken hinaus; Rahmen beschneidender Kästen werden nach den Kindern gemalt.
+  - **Glattes Falten ohne Sprünge (`#296`, `#298`):** `Faltkörper` (`Banner`, `Einrichtungsliste`, `Klappkarte`, `Inspektor/Gruppe`, `Überlegung`, `Werkzeugaufruf`) und `KlappKern` (`Akkordeon`, `Klappbereich`) falten ihre Höhe im selben Anordnungsdurchgang (`falt_höhe`) ohne Ein-Frame-Sprung; `Banner` und `Einrichtungsliste` falten zudem ihren Spaltenabstand (`gefaltet`) gleichmäßig mit weg.
+  - **Eingaben & Mausrad (`#311`, `#344`, `#345`):** Schnelle Tipps vor einem Einzelbild (Druck und Loslassen im selben Bild) werden ein Einzelbild lang als gehalten gemeldet, sodass `Schieberegler`, `Fader` und `Unterschriftsfeld` sie nicht mehr verpassen. Eine Scroll-Folge bleibt bei den Zielen unter dem Zeiger bei Beginn (0,5 s Ruhe, > 8 pt Bewegung, Klick oder geänderte Sondertasten starten eine neue Folge). `Kerzendiagramm`, `Bildbetrachter`, `Drehregler`, `Fader` und `Linealregler` melden sich als `rad_fänger` und fangen das Mausrad schon im Einzelbild des Zeigereintritts.
+  - **Komponenten (`#262`, `#270`, `#282`, `#286`, `#309`, `#311`, `#316`, `#323`, `#328`, `#337`, `#338`, `#339`, `#340`, `#341`):**
+    - `Datenraster`: Umschalt+Klick auf ein Zeilenkästchen wählt den Bereich ab dem Anker.
+    - `Seitenleiste`: Ein Auswahlwechsel fordert sofort das nächste Einzelbild für die Hervorhebung an.
+    - `Monatskalender`: Das Überlauf-Menü »+N weitere« ist modal mit Kennung registriert und schließt beim Klick auf »+N weitere« oder außerhalb.
+    - `LeereListe` und `Stapelspur`: Leere Listen erhalten 14 pt Innenabstand rundum; eine leere `Stapelspur` zeigt »Keine Aufrufe«.
+    - `Aktivitätsringe`: Der Mitteltext samt Zusatzzeile passt sich vertikal und an der Kreissehne mit mindestens 4 pt Abstand an den freien Innenkreis an.
+    - `Zeitleiste`: Reinblenden oder Schwenken mit dem Mausrad während des Ziehens verschiebt gezogene Clips und Schlüsselpunkte nicht mehr.
+    - `Wischzeile`: Loslassen außerhalb des Fensters oder nach Fokusverlust löst keine Aktion aus; während des Schließens bleiben Aktionsknöpfe gesperrt.
+    - `Moduswahl`, `WielandAnwendung` und Galerie: `Moduswahl` zeigt den tatsächlich aktiven Modus auch nach externen Wechseln; `WielandAnwendung/FolgeSystemFarbschema` und die Galerie (`d/beispiel_wieland_galerie.sss`) unterstützen nun das System-Farbschema durchgängig.
+    - `Kartenstapel`: Unterbrochenes Ziehen wirft keine Karte; verdeckte Karten (`nr > 0`) nehmen weder Klicks noch Tab-Fokus an.
+    - `Drehregler`, `Fader` und `Linealregler`: Werten beim Mausrad die dominierende Achse aus (statt `dx` zu verwerfen oder `dx + dy` zu addieren).
+    - `Bildbetrachter`: Verkleinern/Vergrößern-Knöpfe deaktivieren sich an den Zoom-Grenzen, lassen sich per Tastatur bedienen und geben den Fokus an den Betrachter zurück.
+    - `Karussell`: Seitliches Wischen blättert in der richtigen Richtung, genau eine Folie je Wisch (0,14 s Pause), und `selbstlauf` pausiert auch über den Pfeilen und Punkten.
 - **`#!` rechnet nur aus, was es braucht (`sss-e0ds`):** `b | G32 = #! Lauf().` rief `Lauf` zweimal auf, und jedes weitere `#!` im Programm rechnete alle globalen Anfangswerte noch einmal aus, samt Ausgaben. Beispiel `d/beispiel_erstellungszeit_anfangswerte.sss`.
   - **Nur nötige Anfangswerte:** die der benutzten Variablen, auch über Routinen, und solche, die eine davon verändern können.
   - **Reihenfolge:** Braucht ein `#!` ein anderes, kommt das zuerst dran, in beliebiger Reihenfolge im Quelltext.

@@ -65,6 +65,7 @@ impl MitRahmen für SeitenleistenRahmen
 {
     Beende || (*ego)
     {
+        wenn ego/zustand/gewählt != ego/zustand/gewählt_vorher { ego/ui/Animiert(). }
         ego/zustand/gewählt_vorher = ego/zustand/gewählt.
         ego/ui/anordnung/Schließe().
     }

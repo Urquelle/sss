@@ -171,10 +171,13 @@ impl Wieland
         ego/Symbolblatt(symbol; 13,0; ego/Farbe(/TextGedämpft)).
     }
 
-    ##* Mittig in einer leeren Liste
+    ##* Mittig in einer leeren Liste, mit Innenabstand rundum damit der Text auch bei schmaler Breite nicht am Rand klebt
     LeereListe || (*ego; höhe | D32; text | Text)
     {
-        mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte }) { ego/Nebentext(text). }
+        mit ego/Zeile({
+            /breite = /Füllen; /min_höhe = höhe; /haupt = /Mitte; /quer = /Mitte;
+            /innen = { /oben = 14,0; /unten = 14,0; /anfang = 14,0; /ende = 14,0 }
+        }) { ego/Nebentext(text). }
     }
 
     ##* Ein kleiner Knopf mit Symbol, dessen Name als Kurzinfo erscheint

@@ -1123,6 +1123,8 @@ impl Wieland
         wenn inter/schwebt ∧ hat_vor ∧ (reinblendet ∨ ego/eingabe/umschalt ∨ ego/eingabe/rad_x != 0,0)
         {
             rx; ry |= ego/NimmRad(id).
+            alt_anfang | D32 = z/sicht_anfang.
+            alt_ende | D32 = z/sicht_ende.
             wenn ry != 0,0 ∧ reinblendet
             {
                 mitte_t | D32 = ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx).
@@ -1140,6 +1142,13 @@ impl Wieland
                 vers | D32 = rx * sp * 0,1.
                 z/sicht_anfang = Begrenze(z/sicht_anfang + vers; anfang; Max(anfang; ende - sp)).
                 z/sicht_ende = z/sicht_anfang + sp.
+            }
+            ## laufendes Ziehen von Schlüsseln oder Clips behält seinen Startzeitpunkt in der neuen Ansicht
+            wenn (z/zieh_modus == 2 ∨ z/zieh_modus == 4 ∨ z/zieh_modus == 5 ∨ z/zieh_modus == 6)
+                 ∧ (z/sicht_anfang != alt_anfang ∨ z/sicht_ende != alt_ende)
+            {
+                start_t | D32 = ZeitleisteXZuZeit(zeit_x; zeit_b; alt_anfang; alt_ende; z/zieh_start_x).
+                z/zieh_start_x = ZeitleisteZeitZuX(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; start_t).
             }
         }
 

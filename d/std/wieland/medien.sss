@@ -44,6 +44,7 @@ Karussellzustand || schablone
     start | D32.
     weiter_um | D64.
     rad | D32.
+    rad_zeit | D64.
     ## die Frist, für die `weiter_um` gilt
     frist | D32.
     bereit, zieht, rad_ruht | Bool.
@@ -160,11 +161,27 @@ KartenstapelRahmen || schablone
     ring | Fokusringart.
 }
 
+##* Rahmen einer einzelnen Karte im Stapel; verdeckte Karten sperren Eingaben und Tab-Fokus, ohne auszubleichen
+StapelkartenRahmen || schablone
+{
+    ui | *Wieland.
+    verdeckt | Bool.
+}
+
+impl MitRahmen für StapelkartenRahmen
+{
+    Beende || (*ego)
+    {
+        wenn ego/verdeckt { ego/ui/anordnung/verdeckt -= 1. }
+        ego/ui/anordnung/Schließe().
+    }
+}
+
 impl KartenstapelRahmen
 {
     Nr || (*ego; k | G32) -> G32 { ergo ego/anzahl - 1 - k. }
 
-    Karte || (*ego; k | G32; stil | Kastenstil = {}) -> Kastenrahmen
+    Karte || (*ego; k | G32; stil | Kastenstil = {}) -> StapelkartenRahmen
     {
         ui | *Wieland = ego/ui.
         t | *Farbtafel = ui/Maße().
@@ -191,8 +208,10 @@ impl KartenstapelRahmen
         s/dekor/rand_breite = 1,0.
         s/dekor/radius = t/radius_fläche.
         wenn nr == 0 { s/dekor/erhebung = /Schwebend. s/dekor/ring = ego/ring. }
+        verdeckt | Bool = nr > 0.
+        wenn verdeckt { ui/anordnung/verdeckt += 1. }
         ui/anordnung/Öffne(s).
-        ergo { /ui = ui }.
+        ergo { /ui = ui; /verdeckt = verdeckt }.
     }
 }
 
@@ -230,7 +249,15 @@ impl Wieland
         wenn abstand <= 0,0 { abstand = 12,0. }
         breite | D32 = 0,0.
         darin | Bool = unwahr.
+        außen_id | Kennung = ego/KennungAus(id; »außen«).
         weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. darin = ego/schwebt != 0 ∧ r/Enthält(ego/MausX(); ego/MausY()). } /Nichts => { ego/Animiert(). } }
+        ## auch Schweben über Pfeilen und Punkten darunter hält den Selbstlauf an
+        darüber | Bool = darin.
+        weiche ego/Vorbild(außen_id)
+        {
+            /Etwas(ar) => { wenn ego/schwebt != 0 ∧ ar/Enthält(ego/MausX(); ego/MausY()) { darüber = wahr. } }
+            /Nichts => {}
+        }
         schritt | D32 = breite + abstand.
         rahmen | KarussellRahmen = { /ui = ego; /kennung = id; /beschriftung = ego/KopiereText(beschriftung); /blatt = blatt; /anzahl = anzahl; /umlauf = stil/umlauf }.
         i | Interaktion = ego/Interagiere(id).
@@ -246,19 +273,27 @@ impl Wieland
             wenn ego/NimmTaste(/Pos1) { *blatt = 0. }
             wenn ego/NimmTaste(/Ende) { *blatt = Max(anzahl - 1; 0). }
         }
-        ## Seitliches Blättern: ein Wisch ist ein Schritt, bis das Rad wieder ruht
+        ## Seitliches Blättern: ein Wisch ist ein Schritt, bis das Rad 0,14 s ruht
         rx | D32 = ego/eingabe/rad_x.
         wenn darin ∧ Abs(rx) > Abs(ego/eingabe/rad_y)
         {
             dx; * |= ego/NimmRad(id).
-            z/rad += dx * richtung.
-            wenn Abs(z/rad) > 0,5 ∧ ¬z/rad_ruht
+            wenn dx != 0,0
             {
-                wenn z/rad < 0,0 { rahmen/Gehe(1). } sonst { rahmen/Gehe(-1). }
-                z/rad_ruht = wahr.
+                z/rad += dx * richtung.
+                z/rad_zeit = ego/zeit.
+                wenn Abs(z/rad) > 0,5 ∧ ¬z/rad_ruht
+                {
+                    wenn z/rad > 0,0 { rahmen/Gehe(1). } sonst { rahmen/Gehe(-1). }
+                    z/rad_ruht = wahr.
+                }
             }
         }
-        sonst wenn rx == 0,0 { z/rad = 0,0. z/rad_ruht = unwahr. }
+        wenn z/rad_ruht ∨ z/rad != 0,0
+        {
+            wenn ego/zeit - z/rad_zeit > 0,14 { z/rad = 0,0. z/rad_ruht = unwahr. }
+            sonst { ego/WeckeNach(D32(0,16 - (ego/zeit - z/rad_zeit))). }
+        }
         wenn ¬z/bereit { z/lage = Feder/Sanft(D32(*blatt)). z/bereit = wahr. z/zuletzt = *blatt. }
         wenn i/ziehen ∧ breite > 0,0 ∧ (z/zieht ∨ Abs(i/zieh_dx) > Abs(i/zieh_dy))
         {
@@ -284,7 +319,7 @@ impl Wieland
         wenn ego/palette/reduzierte_bewegung { frist = 0,0. }
         wenn frist > 0,0 ∧ anzahl > 1
         {
-            wenn frist != z/frist ∨ *blatt != z/zuletzt ∨ darin ∨ i/fokussiert ∨ z/zieht { z/weiter_um = ego/zeit + D64(frist). }
+            wenn frist != z/frist ∨ *blatt != z/zuletzt ∨ darüber ∨ i/fokussiert ∨ z/zieht { z/weiter_um = ego/zeit + D64(frist). }
             sonst wenn ego/zeit >= z/weiter_um
             {
                 *blatt = (*blatt + 1) % anzahl.
@@ -305,7 +340,7 @@ impl Wieland
         rahmen/lage = z/lage/wert * schritt.
         ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/MeldeWert(id; MusterText(ego; ego/Sprache()/seite_nr; *blatt + 1)).
-        ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /abstand = 8,0 }).
+        ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /abstand = 8,0; /kennung = außen_id }).
         ego/anordnung/Öffne({
             /art = /Stapel; /breite = /Füllen; /höhe = /Punkt(höhe); /beschneiden = wahr; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
             /dekor = { /radius = t/radius_fläche; /ring = i/Ring() }
@@ -327,6 +362,12 @@ impl Wieland
         z | *Stapelzustand = Zustand(ego; Stapelzustand; ego/KennungAus(id; »stapel«)).
         wenn ¬z/bereit { z/lage = Feder/Sanft(0,0). z/bereit = wahr. }
         *wurf = /Keiner.
+        wenn ego/IstGesperrt() ∨ ego/WarWeg(id) ∨ anzahl <= 0
+        {
+            z/zieht = unwahr.
+            z/fliegt = unwahr.
+            z/lage/ziel = 0,0.
+        }
         höhe | D32 = stil/höhe.
         wenn höhe <= 0,0 { höhe = 200,0. }
         breite | D32 = 240,0.
@@ -342,7 +383,9 @@ impl Wieland
             sonst wenn z/zieht
             {
                 z/zieht = unwahr.
-                wenn Abs(z/lage/wert) > breite * 0,35
+                ## unterbrochenes Ziehen (Fokusverlust, außerhalb losgelassen, Sperre) wirft keine Karte
+                gültig | Bool = ego/eingabe/zeiger_da ∧ ego/eingabe/lösen_links > 0.
+                wenn gültig ∧ Abs(z/lage/wert) > breite * 0,35
                 {
                     z/fliegt = wahr.
                     z/lage/ziel = breite * 1,4.
@@ -484,7 +527,10 @@ impl Wieland
             z/Bild(nachher; r; radius; Farbe/WEISS; uv).
             x | D32 = r/x + r/breite * anteil.
             mit z/Beschneide({ /x = r/x; /y = r/y; /breite = x - r/x; /höhe = r/höhe }) { z/Bild(vorher; r; radius; Farbe/WEISS; uv). }
-            z/RundRechteck({ /x = x - 1,0; /y = r/y; /breite = 2,0; /höhe = r/höhe }; 0,0; Farbe/WEISS).
+            linie | Rechteck = { /x = x - 1,0; /y = r/y; /breite = 2,0; /höhe = r/höhe }.
+            nahe | Bool = Min(linie/x - r/x; r/x + r/breite - linie/x - linie/breite) < radius.
+            wenn nahe { z/RundRechteckTeil(r; radius; radius; radius; radius; linie; Farbe/WEISS). }
+            sonst { z/RundRechteck(linie; 0,0; Farbe/WEISS). }
             my | D32 = r/y + r/höhe * 0,5.
             z/Schatten({ /x = x - 15,0; /y = my - 14,0; /breite = 30,0; /höhe = 30,0 }; 15,0; 4,0; MitAlpha(BildGrund(); 0,35)).
             z/Kreis(x; my; 15,0; Farbe/WEISS).
@@ -586,12 +632,16 @@ impl Wieland
         sonst { z/zieht = unwahr. }
         ## die Leiste in der Ecke, gebaut wird sie unten; ihre Klicks gelten schon hier
         ids | [3]Kennung = { ego/KennungAus(id; »kleiner«); ego/KennungAus(id; »größer«); ego/KennungAus(id; »einpassen«) }.
+        war_kleinst | Bool = zoom <= kleinster * 1,0001.
+        war_größt | Bool = zoom >= größter * 0,9999.
         wenn ¬stil/ohne_leiste
         {
             für k | 0..3
             {
+                wenn (k == 0 ∧ war_kleinst) ∨ (k == 1 ∧ war_größt) { weiter. }
                 ki | Interaktion = ego/Interagiere(ids[k]).
-                wenn ki/geklickt { weiche k { 0 => { neu = zoom : 1,25. } 1 => { neu = zoom * 1,25. } sonst => { einpassen = wahr. } } }
+                ausgelöst | Bool = ki/geklickt ∨ (ki/fokussiert ∧ (ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste))).
+                wenn ausgelöst { weiche k { 0 => { neu = zoom : 1,25. } 1 => { neu = zoom * 1,25. } sonst => { einpassen = wahr. } } }
             }
         }
         neu = Begrenze(neu; kleinster; größter).
@@ -600,6 +650,13 @@ impl Wieland
             x += fx : zoom - fx : neu.
             y += fy : zoom - fy : neu.
             zoom = neu.
+        }
+        an_kleinstem | Bool = zoom <= kleinster * 1,0001.
+        an_größtem | Bool = zoom >= größter * 0,9999.
+        ## schaltet der fokussierte Zoom-Knopf an der Grenze ab, bleibt der Fokus am Betrachter für + und -
+        wenn ¬stil/ohne_leiste ∧ ((an_kleinstem ∧ ego/HatFokus(ids[0])) ∨ (an_größtem ∧ ego/HatFokus(ids[1])))
+        {
+            ego/FordereFokus(id).
         }
         ## das Bild bleibt in der Fläche: kleiner als sie steht es in der Mitte, sonst reicht es bis an die Ränder
         halb_x | D32 = fläche/breite * 0,5 : zoom.
@@ -635,7 +692,7 @@ impl Wieland
         prozent | Text = TextFormat(ego; »{} %«; G32(Runde(zoom * 100,0))).
         ego/MeldeWert(id; prozent).
         mit ego/Zeile({
-            /breite = /Füllen; /höhe = /Punkt(hoch); /haupt = /Ende; /quer = /Ende; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler);
+            /breite = /Füllen; /höhe = /Punkt(hoch); /haupt = /Ende; /quer = /Ende; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /rad_fänger = wahr; /maler = /Etwas(maler);
             /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_steuerung; /ring = i/Ring() }
         })
         {
@@ -649,13 +706,14 @@ impl Wieland
                     s | *Sprachtafel = ego/Sprache().
                     zeichen | [3]SymbolArt = { SymbolArt/Minus; SymbolArt/Plus; SymbolArt/Vergrößern }.
                     texte | [3]Text = { s/verkleinern; s/vergrößern; s/einpassen }.
+                    gesperrt | [3]Bool = { an_kleinstem; an_größtem; unwahr }.
                     für k | 0..3
                     {
                         wenn k == 1
                         {
                             mit ego/Zeile({ /breite = /Punkt(48,0); /haupt = /Mitte }) { ego/Textblatt(prozent; { /größe = t/text_xs }; ego/Farbe(/TextSekundär)). }
                         }
-                        ki | Interaktion = ego/KnopfKern(ids[k]; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(zeichen[k]) }; { /nur_symbol = wahr }).
+                        ki | Interaktion = ego/KnopfKern(ids[k]; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(zeichen[k]); /deaktiviert = gesperrt[k] }; { /nur_symbol = wahr }).
                         ego/MeldeZugang(ids[k]; /Knopf; texte[k]).
                         ego/MeldeKurzinfo(ids[k]; texte[k]; ki).
                     }

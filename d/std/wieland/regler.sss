@@ -334,7 +334,9 @@ impl Wieland
             }
             wenn i/schwebt
             {
-                *; rad |= ego/NimmRad(id).
+                dx; dy |= ego/NimmRad(id).
+                rad | D32 = dy.
+                wenn Abs(dx) > Abs(dy) { rad = dx. }
                 wenn rad != 0,0 { neu = ReglerWert(ReglerStellung(neu; klein; groß; log) + 0,02 * rad; klein; groß; log). }
             }
             wenn i/doppelt ∧ stil/hat_standard { neu = stil/standard. }
@@ -388,7 +390,7 @@ impl Wieland
             ego/MeldeZugang(id; /Schieberegler; beschriftung).
             ego/MeldeZahl(id; { /ist = D64(neu); /klein = D64(klein); /groß = D64(groß); /schritt = D64(stil/schritt) }).
             ego/Blatt({
-                /breite = /Punkt(g); /höhe = /Punkt(g); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+                /breite = /Punkt(g); /höhe = /Punkt(g); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv; /rad_fänger = aktiv;
                 /maler = /Etwas(maler)
             }).
             wenn stil/mit_wert
@@ -451,7 +453,9 @@ impl Wieland
             }
             wenn i/schwebt
             {
-                *; rad |= ego/NimmRad(id).
+                dx; dy |= ego/NimmRad(id).
+                rad | D32 = dy.
+                wenn Abs(dx) > Abs(dy) { rad = dx. }
                 neu = neu + spanne * 0,02 * rad.
             }
             wenn i/doppelt ∧ stil/hat_standard { neu = stil/standard. }
@@ -513,7 +517,7 @@ impl Wieland
             ego/MeldeZugang(id; /Schieberegler; beschriftung).
             ego/MeldeZahl(id; { /ist = D64(neu); /klein = D64(klein); /groß = D64(groß); /schritt = D64(stil/schritt) }).
             blatt | Kastenstil = {
-                /breite = /Punkt(breite); /höhe = /Punkt(höhe); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+                /breite = /Punkt(breite); /höhe = /Punkt(höhe); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv; /rad_fänger = aktiv;
                 /maler = /Etwas(maler)
             }.
             wenn stil/pegel/länge == 0 { ego/Blatt(blatt). }

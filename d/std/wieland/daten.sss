@@ -925,10 +925,17 @@ impl Wieland
             }
             wenn ki/geklickt
             {
-                auswahl[r] = ¬auswahl[r].
+                wenn ego/eingabe/umschalt ∧ z/cursor > 0
+                {
+                    ego/AuswahlBereich(auswahl; z/anker; r).
+                }
+                sonst
+                {
+                    auswahl[r] = ¬auswahl[r].
+                    z/anker = r.
+                }
                 erg/auswahl_geändert = wahr.
                 z/cursor = r + 1.
-                z/anker = r.
                 ego/fokus = körper.
             }
             sonst wenn ri/doppelt

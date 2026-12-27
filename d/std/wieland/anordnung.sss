@@ -277,6 +277,12 @@ Kastenstil || schablone
     kennung | Kennung.
     interaktiv | Bool.
     fokussierbar | Bool.
+    ##* Nimmt das Mausrad selbst entgegen, auch schon im ersten Einzelbild nach dem Zeigereintritt
+    rad_fänger | Bool.
+    ##* 0..1: wie weit ein klappender Kasten weggefaltet ist; eine Eltern-Spalte faltet ihren Abstand mit weg
+    gefaltet | D32.
+    ##* 0..1: Anteil der Höhe, der weggefaltet ist; Kinder behalten beim Anordnen die volle offene Höhe
+    falt_höhe | D32.
     ##* Was der Zeichen-Durchgang vor dem Inhalt malt (Schatten, Füllung, Rahmen)
     dekor | Dekor.
     ##* Malt den Inhalt der Kasten (nach dem Dekor, vor den Kindern); der Zeiger lebt in der Einzelbild-Arena
@@ -354,6 +360,8 @@ Anordnung || schablone
     ##* Wie viele Sperren gerade offen sind (`Wieland/Sperrbereich`) und die Stelle des ersten Knotens darin
     sperren | N32.
     sperre_ab | N32.
+    ##* Wie viele verdeckte Bereiche offen sind (nicht interaktiv / nicht fokussierbar, aber ohne Ausblassen; z. B. hintere Stapelkarten)
+    verdeckt | N32.
 }
 
 impl Anordnung
@@ -382,6 +390,7 @@ impl Anordnung
         ego/offen/länge = 0.
         ego/hat_rnl = unwahr.
         ego/sperren = 0.
+        ego/verdeckt = 0.
         ego/sicht = sicht.
     }
 
@@ -466,11 +475,12 @@ impl Anordnung
                 k/schicht = ego/knoten[N64(eltern)]/schicht.
             }
         }
-        wenn ego/sperren > 0
+        wenn ego/sperren > 0 ∨ ego/verdeckt > 0
         {
             k/stil/interaktiv = unwahr.
             k/stil/fokussierbar = unwahr.
-            wenn k/eltern == KEIN ∨ k/eltern < ego/sperre_ab { k/blass = /An. }
+            k/stil/rad_fänger = unwahr.
+            wenn ego/sperren > 0 ∧ (k/eltern == KEIN ∨ k/eltern < ego/sperre_ab) { k/blass = /An. }
         }
         ego/knoten/Anhängen(k).
         wenn stil/ebene == /Haupt ∧ k/eltern != KEIN
@@ -673,13 +683,36 @@ QuerGröße || (kind | *Knoten; achse | Kastenachse; innen | D32; lage | Querlag
 ## Verteilen entlang einer Achse (Wachsen und Schrumpfen)
 ## ---------------------------------------------------------------------------
 
+##* Welcher Anteil einer faltenden Höhe sichtbar ist (nie ganz 0, damit die offene Höhe wieder berechenbar bleibt)
+Entfaltet || (k | *Knoten) -> D32
+{
+    ergo Max(1,0 - Begrenze(k/stil/falt_höhe; 0,0; 1,0); 0,0001).
+}
+
+##* Zahl der Lücken zwischen den Kindern einer Spalte: eins weniger als Kinder, anteilig gekürzt für faltende Kinder
+SpaltenLücken || (a | *Anordnung; k | *Knoten) -> D32
+{
+    wenn k/kinder <= 1 { ergo 0,0. }
+    summe | D32 = -1,0.
+    c | N32 = k/erstes.
+    solange c != KEIN
+    {
+        ch | *Knoten = a/Hole(c).
+        summe += 1,0 - Begrenze(ch/stil/gefaltet; 0,0; 1,0).
+        c = ch/nächstes.
+    }
+    ## nie ganz 0, damit `/Verteilen` zwei faltende Kinder bis zum Verschwinden getrennt hält
+    ergo Max(summe; 0,001).
+}
+
 ##* Verteilt `innen` auf `anzahl` Geschwister ab `erstes` entlang von `achse`: feste und passende zuerst,
 ##* der Rest nach Gewicht an die wachsenden; was bei fehlendem Platz geschieht, sagt `mangel`.
-Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | D32; achse | Kastenachse; mangel | Platzmangel)
+Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | D32; achse | Kastenachse; mangel | Platzmangel; lücken_zahl | D32 = -1,0)
 {
     wenn anzahl == 0 { ergo. }
     lücken | D32 = 0,0.
-    wenn anzahl > 1 { lücken = abstand * D32(anzahl - 1). }
+    wenn lücken_zahl >= 0,0 { lücken = abstand * lücken_zahl. }
+    sonst wenn anzahl > 1 { lücken = abstand * D32(anzahl - 1). }
     verfügbar | D32 = innen - lücken.
     belegt | D32 = 0,0.
     gewicht | D32 = 0,0.
@@ -1119,8 +1152,7 @@ MissHöhe || (a | *Anordnung; i | N32)
         {
             /Spalte =>
             {
-                lücken | D32 = 0,0.
-                wenn k/kinder > 1 { lücken = k/stil/abstand * D32(k/kinder - 1). }
+                lücken | D32 = k/stil/abstand * SpaltenLücken(a; k).
                 pref = summe + lücken.
             }
             /Zeile =>
@@ -1153,8 +1185,7 @@ MissHöhe || (a | *Anordnung; i | N32)
         {
             /Spalte =>
             {
-                lücken | D32 = 0,0.
-                wenn k/kinder > 1 { lücken = k/stil/abstand * D32(k/kinder - 1). }
+                lücken | D32 = k/stil/abstand * SpaltenLücken(a; k).
                 kleinste = Min(pref; min_summe + lücken + k/rand_innen/oben + k/rand_innen/unten).
             }
             /Zeile =>
@@ -1169,6 +1200,12 @@ MissHöhe || (a | *Anordnung; i | N32)
     wenn k/stil/art == /Stapel ∧ k/stil/beschneiden ∧ (MaßArt(k/stil/höhe) == 1 ∨ MaßArt(k/stil/höhe) == 2)
     {
         kleinste = k/rand_innen/oben + k/rand_innen/unten.
+    }
+    wenn k/stil/falt_höhe > 0,0
+    {
+        offen | D32 = Entfaltet(k).
+        pref = pref * offen.
+        kleinste = kleinste * offen.
     }
     weiche k/stil/höhe
     {
@@ -1201,8 +1238,10 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
         c = ch/nächstes.
         n += 1.
     }
-    lücken | D32 = 0,0.
-    wenn anzahl > 1 { lücken = eltern/stil/abstand * D32(anzahl - 1). }
+    lücken_zahl | D32 = 0,0.
+    wenn achse == /Senkrecht { lücken_zahl = SpaltenLücken(a; eltern). }
+    sonst wenn anzahl > 1 { lücken_zahl = D32(anzahl - 1). }
+    lücken | D32 = eltern/stil/abstand * lücken_zahl.
     rest | D32 = Max(haupt_innen - gesamt - lücken; 0,0).
     versatz | D32 = 0,0.
     extra | D32 = 0,0.
@@ -1211,11 +1250,12 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
         /Anfang => {}
         /Mitte => { versatz = rest : 2,0. }
         /Ende => { versatz = rest. }
-        /Verteilen => { wenn anzahl > 1 { extra = rest : D32(anzahl - 1). } }
-        /Umgeben => { extra = rest : D32(anzahl). versatz = extra : 2,0. }
-        /Gleichmäßig => { extra = rest : D32(anzahl + 1). versatz = extra. }
+        /Verteilen => { wenn lücken_zahl > 0,0 { extra = rest : lücken_zahl. } }
+        /Umgeben => { extra = rest : (lücken_zahl + 1,0). versatz = extra : 2,0. }
+        /Gleichmäßig => { extra = rest : (lücken_zahl + 2,0). versatz = extra. }
     }
     pos | D32 = haupt_start + versatz.
+    lücken_rest | D32 = lücken_zahl.
     c = erstes.
     n = 0.
     solange c != KEIN ∧ n < anzahl
@@ -1232,7 +1272,16 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
         }
         wenn q < 0,0 { q = 0,0. }
         SetzeOrt(ch; quer; quer_start + q + MargeVorn(ch; quer)).
-        pos += GrößeAchse(ch; achse) + RandAchse(ch; achse) + eltern/stil/abstand + extra.
+        wenn achse == /Senkrecht
+        {
+            anteil | D32 = Min(1,0 - Begrenze(ch/stil/gefaltet; 0,0; 1,0); lücken_rest).
+            pos += GrößeAchse(ch; achse) + RandAchse(ch; achse) + (eltern/stil/abstand + extra) * anteil.
+            lücken_rest -= anteil.
+        }
+        sonst
+        {
+            pos += GrößeAchse(ch; achse) + RandAchse(ch; achse) + eltern/stil/abstand + extra.
+        }
         c = ch/nächstes.
         n += 1.
     }
@@ -1242,7 +1291,9 @@ LöseHöhen || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
     innen_b | D32 = InnenBreite(k).
-    innen_h | D32 = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
+    höhe_offen | D32 = k/rechteck/höhe.
+    wenn k/stil/falt_höhe > 0,0 { höhe_offen = k/rechteck/höhe : Entfaltet(k). }
+    innen_h | D32 = Max(höhe_offen - k/rand_innen/oben - k/rand_innen/unten; 0,0).
     anordnung_h | D32 = innen_h.
     k/blättern_max = 0,0.
     k/blättern_ist = 0,0.
@@ -1262,7 +1313,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
             {
                 mangel | Platzmangel = /Schrumpfen.
                 wenn k/stil/blättern { mangel = /Überlaufen. }
-                Verteile(a; k/stil/abstand; k/erstes; N64(k/kinder); anordnung_h; /Senkrecht; mangel).
+                Verteile(a; k/stil/abstand; k/erstes; N64(k/kinder); anordnung_h; /Senkrecht; mangel; SpaltenLücken(a; k)).
                 PlatziereReihe(a; k; k/erstes; N64(k/kinder); /Senkrecht; y0; x0; anordnung_h; innen_b).
             }
             /Zeile =>
