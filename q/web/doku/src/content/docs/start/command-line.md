@@ -70,8 +70,8 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 | `--syntax <target>` | print syntax output: `vim` (also `nvim`) or `json` (structured keywords, types, directives, operators, literals); `-o` writes it to a file |
 | `--threads <N>` | worker threads for the parallel pipeline; default 1, 0 chooses automatically |
 | `-s`, `--start <name>` | start routine, default `Ausführen` |
-| `--backend <name>` | `vm` (default) or `x64`, see [Modes and backends](../../reference/modes-backends/) |
-| `-o`, `--ausgabe <path>` | output file; required with `--backend x64` |
+| `--backend <name>` | `vm` (default), `x64` or the name of an extension, see [Modes and backends](../../reference/modes-backends/) |
+| `-o`, `--ausgabe <path>` | output file; required with every backend except `vm` |
 | `-c`, `--nur-objekt` | with `--backend x64`: relocatable object file (`.obj` or `.o`) only; link it with `q/rt/sss_rt.c` (on Linux with `-pthread -lm`) |
 | `--bib` | with `--backend x64`: shared C library (`.dll` + `.lib` on Windows, `.so` on Linux) from `#export` routines |
 | `--dekl <path.h>` | write a C header with `<stdint.h>` prototypes and `struct` definitions for all `#export` routines |

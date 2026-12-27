@@ -20,7 +20,7 @@
 
 #import "std/kern.sss".
 
-ERWEITERUNG_VERSION || 3.
+ERWEITERUNG_VERSION || 4.
 
 ## --- Texte und Kennungen ---
 
@@ -45,10 +45,10 @@ Lauf || fremd typ.
 Knoten || fremd typ.
 
 ##* `ende` gehört nicht mehr dazu; Zeile und Spalte ab 1, 0 heißt unbekannt
-Stelle || schablone { datei | CText. anfang | G64. ende | G64. zeile | G32. spalte | G32. }
+Quellstelle || schablone { datei | CText. anfang | G64. ende | G64. zeile | G32. spalte | G32. }
 
 ##* Was `Vorschau` liefert (`SSS_glied_t`). `nummer` ist die eigene; 0: ein Glied von SSS oder einer anderen Erweiterung
-Vorschauglied || schablone { nummer | N32. text | CText. stelle | Stelle. }
+Vorschauglied || schablone { nummer | N32. text | CText. stelle | Quellstelle. }
 
 ##* Nummer des Glieds, mit dem ein Rohblock endet
 GLIED_BLOCKENDE || 4294967295.
@@ -175,6 +175,234 @@ KNOTEN_ANWEISUNG_FEHLER            || 425.
 KNOTEN_ANWEISUNG_MIT_RAHMEN        || 426.
 KNOTEN_ANWEISUNG_ERWEITERUNG       || 427.
 
+## --- Backends ---
+##
+## Bedeutung von allem hier: q/erw/sss_erweiterung.h, Abschnitt »Backends«. Beispiel: d/erweiterungen/aufrufe.sss
+
+## Was ein Backend liefert
+LIEFERT_OBJEKT || 1.
+LIEFERT_DATEI  || 2.
+
+## Was es über die Befehle hinaus kann
+KANN_BIBLIOTHEK      || 1.
+KANN_INSPEKTION      || 2.
+KANN_FREMD           || 3.
+KANN_FREMD_SCHABLONE || 4.
+KANN_GANZ128         || 5.
+KANN_BÜNDEL          || 6.
+
+## Wofür die IR gemacht ist. Zeiger haben immer 64 Bit
+ZIEL_WINDOWS || 1.
+ZIEL_LINUX   || 2.
+ZIEL_WEB     || 3.
+
+## Merkmale einer Routine, zusammengezählt
+ROUTINE_FREMD           || 1.
+ROUTINE_VARIADISCH      || 2.
+ROUTINE_ZEIGER          || 4.
+ROUTINE_EXPORT          || 8.
+ROUTINE_RÜCKGABE_NISCHE || 16.
+
+## Merkmale eines Parameters, zusammengezählt
+PARAMETER_NISCHE || 1.
+PARAMETER_STAPEL || 2.
+
+## Typen der IR. Schmale ganze Zahlen gelten als auf 64 Bit erweitert, mit oder ohne Vorzeichen
+TYP_EINHEIT || 1.
+TYP_BOOL    || 2.
+TYP_G8      || 3.
+TYP_G16     || 4.
+TYP_G32     || 5.
+TYP_G64     || 6.
+TYP_N8      || 7.
+TYP_N16     || 8.
+TYP_N32     || 9.
+TYP_N64     || 10.
+TYP_D32     || 11.
+TYP_D64     || 12.
+TYP_ZEIGER  || 13.
+TYP_TEXT    || 14.
+TYP_G128    || 15.
+TYP_N128    || 16.
+TYP_G8X16   || 20.
+TYP_G16X8   || 21.
+TYP_G32X4   || 22.
+TYP_G64X2   || 23.
+TYP_N8X16   || 24.
+TYP_N16X8   || 25.
+TYP_N32X4   || 26.
+TYP_N64X2   || 27.
+TYP_D32X4   || 28.
+TYP_D64X2   || 29.
+
+## Funktionen von SSS_BEFEHL_MATHE
+MATHE_WURZEL || 0.
+MATHE_SIN    || 1.
+MATHE_KOS    || 2.
+MATHE_TAN    || 3.
+MATHE_ASIN   || 4.
+MATHE_AKOS   || 5.
+MATHE_ATAN   || 6.
+MATHE_EXP    || 7.
+MATHE_LOG    || 8.
+MATHE_LOG2   || 9.
+MATHE_LOG10  || 10.
+MATHE_BODEN  || 11.
+MATHE_DECKE  || 12.
+MATHE_RUNDE  || 13.
+MATHE_ABS    || 14.
+MATHE_ATAN2  || 15.
+MATHE_POTENZ || 16.
+
+## Arten von SSS_BEFEHL_AUSGABE
+AUSGABE_WERT          || 0.
+AUSGABE_ROH           || 1.
+AUSGABE_DEZIMAL_BYTES || 2.
+AUSGABE_ANFANG        || 3.
+AUSGABE_ENDE          || 4.
+AUSGABE_ROH_TEXT      || 5.
+AUSGABE_TEIL          || 6.
+
+## Rechnungen von SSS_BEFEHL_BÜNDEL_RECHNEN
+BÜNDEL_MIN                   || 0.
+BÜNDEL_MAX                   || 1.
+BÜNDEL_ADDIERE_GESÄTTIGT     || 2.
+BÜNDEL_SUBTRAHIERE_GESÄTTIGT || 3.
+BÜNDEL_MITTEL                || 4.
+BÜNDEL_MAL_HOCH              || 5.
+BÜNDEL_MAL_PAARE             || 6.
+BÜNDEL_VERZAHNEN_UNTEN       || 7.
+BÜNDEL_VERZAHNEN_OBEN        || 8.
+BÜNDEL_TAFEL                 || 9.
+BÜNDEL_VERENGEN              || 10.
+BÜNDEL_BETRAG                || 11.
+BÜNDEL_ERWEITERN_UNTEN       || 12.
+BÜNDEL_ERWEITERN_OBEN        || 13.
+BÜNDEL_UMDEUTEN              || 14.
+
+## Befehle der IR
+BEFEHL_KONST_GANZ           || 1.
+BEFEHL_KONST_DEZIMAL        || 2.
+BEFEHL_KONST_BOOL           || 3.
+BEFEHL_KONST_TEXT           || 4.
+BEFEHL_KONST_NICHTS         || 5.
+BEFEHL_PARAMETER            || 6.
+BEFEHL_KOPIE                || 7.
+BEFEHL_WANDELN              || 8.
+BEFEHL_ADD                  || 20.
+BEFEHL_SUB                  || 21.
+BEFEHL_MUL                  || 22.
+BEFEHL_DIV                  || 23.
+BEFEHL_MOD                  || 24.
+BEFEHL_NEG                  || 25.
+BEFEHL_ADD_UMBRUCH          || 26.
+BEFEHL_SUB_UMBRUCH          || 27.
+BEFEHL_MUL_UMBRUCH          || 28.
+BEFEHL_NICHT                || 29.
+BEFEHL_BIT_NICHT            || 30.
+BEFEHL_BIT_UND              || 31.
+BEFEHL_BIT_ODER             || 32.
+BEFEHL_BIT_XOR              || 33.
+BEFEHL_SCHIEBEN_LINKS       || 34.
+BEFEHL_SCHIEBEN_RECHTS      || 35.
+BEFEHL_MATHE                || 36.
+BEFEHL_GLEICH               || 40.
+BEFEHL_UNGLEICH             || 41.
+BEFEHL_KLEINER              || 42.
+BEFEHL_KLEINER_GLEICH       || 43.
+BEFEHL_GRÖSSER              || 44.
+BEFEHL_GRÖSSER_GLEICH       || 45.
+BEFEHL_TEXT_VERGLEICHEN     || 46.
+BEFEHL_ALLOKA               || 60.
+BEFEHL_GLOBAL_ADRESSE       || 61.
+BEFEHL_VTABLE_ADRESSE       || 62.
+BEFEHL_ROUTINE_ADRESSE      || 63.
+BEFEHL_RÜCKRUF_ADRESSE      || 64.
+BEFEHL_ADRESSE_VERSATZ      || 65.
+BEFEHL_ADRESSE_INDEX        || 66.
+BEFEHL_LADEN                || 67.
+BEFEHL_SPEICHERN            || 68.
+BEFEHL_KOPIEREN             || 69.
+BEFEHL_NULLEN               || 70.
+BEFEHL_SPEICHER_KOPIEREN    || 71.
+BEFEHL_SPEICHER_SETZEN      || 72.
+BEFEHL_SPEICHER_VERGLEICHEN || 73.
+BEFEHL_ATOMAR_LADEN         || 80.
+BEFEHL_ATOMAR_SPEICHERN     || 81.
+BEFEHL_ATOMAR_ADDIEREN      || 82.
+BEFEHL_ATOMAR_TAUSCHEN      || 83.
+BEFEHL_ATOMAR_TAUSCHEN_WENN || 84.
+BEFEHL_FADEN_STARTEN        || 90.
+BEFEHL_FADEN_WARTEN         || 91.
+BEFEHL_FADEN_LOSLÖSEN       || 92.
+BEFEHL_AUFRUF               || 100.
+BEFEHL_AUFRUF_INDIREKT      || 101.
+BEFEHL_ERGEBNIS             || 102.
+BEFEHL_UMGEBUNG_LADEN       || 110.
+BEFEHL_UMGEBUNG_SETZEN      || 111.
+BEFEHL_UMGEBUNG_MERKEN      || 112.
+BEFEHL_AUSGABE              || 120.
+BEFEHL_PROTOKOLL_ZEILE      || 121.
+BEFEHL_LECK_MELDEN          || 122.
+BEFEHL_PROGRAMM_ARGUMENTE   || 123.
+BEFEHL_PROZESSOR_KANN       || 124.
+BEFEHL_SPRUNG               || 200.
+BEFEHL_VERZWEIGUNG          || 201.
+BEFEHL_RÜCKGABE             || 202.
+BEFEHL_PANIK                || 203.
+BEFEHL_KONST_BÜNDEL         || 300.
+BEFEHL_BÜNDEL_ALLE          || 301.
+BEFEHL_BÜNDEL_BAHN_LESEN    || 302.
+BEFEHL_BÜNDEL_BAHN_SETZEN   || 303.
+BEFEHL_BÜNDEL_WÄHLEN        || 304.
+BEFEHL_BÜNDEL_BITS          || 305.
+BEFEHL_BÜNDEL_ORDNEN        || 306.
+BEFEHL_BÜNDEL_RECHNEN       || 307.
+BEFEHL_BÜNDEL_FÜGEN         || 308.
+BEFEHL_BÜNDEL_HÄLFTE        || 309.
+
+##* `SSS_programm_t`; -1 bei `start` und `vorbereitung` heißt keine
+IrProgramm || schablone
+{
+    routinen | G64. globale | G64. vtables | G64. texte | G64. bibliotheken | G64.
+    start | G64.
+    vorbereitung | G64.
+    umgebung_bytes | G64.
+    ziel | N32.
+    prüft_überlauf | N32.
+    als_bibliothek | N32.
+    inspektion | N32.
+}
+
+##* `SSS_routine_t`
+IrRoutine || schablone
+{
+    name | CText.
+    symbol | CText.
+    merkmale | N32.
+    rückgabe | N32.
+    rückgabe_bytes | G64.
+    parameter | G64. rückgaben | G64. blöcke | G64. werte | G64.
+    bibliothek | G64.
+    register1 | N32. register2 | N32.
+}
+
+##* `SSS_befehl_t`
+IrBefehl || schablone
+{
+    art | N32.
+    typ | N32.
+    ziel | G64. links | G64. rechts | G64.
+    zahl | G64. hoch | G64.
+    dezimal | D64.
+    dann_block | G64. sonst_block | G64.
+    argumente | G64. sonst_argumente | G64.
+    panik_routine | G64.
+}
+
+##* `SSS_global_t`
+IrGlobal || schablone { name | CText. bytes | G64. ausrichtung | G64. }
+
 ## --- Tabelle ---
 
 ##* Bekommt jeder Rückruf vom Ersteller und gilt, solange der Prozess läuft. Die Reihenfolge der Felder zählt
@@ -187,7 +415,7 @@ Erstellertabelle || schablone
     Kind        | fremd (*Lauf; Option[*Knoten]; G64) -> Option[*Knoten].
     Name        | fremd (*Lauf; Option[*Knoten]) -> CText.
     Quelltext   | fremd (*Lauf; Option[*Knoten]) -> CText.
-    Stelle      | fremd (*Lauf; Option[*Knoten]; *Stelle).
+    Stelle      | fremd (*Lauf; Option[*Knoten]; *Quellstelle).
     Typname     | fremd (*Lauf; Option[*Knoten]) -> CText.
     Melden      | fremd (*Lauf; N32; Option[*Knoten]; CText).
 
@@ -214,4 +442,28 @@ Erstellertabelle || schablone
     Eingriff    | fremd (*Lauf; N32; N32).
     Zieltyp     | fremd (*Lauf) -> CText.
     Zeichen     | fremd (*Lauf; Option[*Knoten]) -> CText.
+
+    ## Ab Version 4
+    Backend           | fremd (*Lauf; N32).
+    Kann              | fremd (*Lauf; N32).
+    KannBefehl        | fremd (*Lauf; N32).
+    Programm          | fremd (*Lauf; *IrProgramm).
+    Routine           | fremd (*Lauf; G64; *IrRoutine) -> N32.
+    ParameterTyp      | fremd (*Lauf; G64; G64) -> N32.
+    ParameterMerkmale | fremd (*Lauf; G64; G64) -> N32.
+    RückgabeTyp       | fremd (*Lauf; G64; G64) -> N32.
+    WertTyp           | fremd (*Lauf; G64; G64) -> N32.
+    Befehlszahl       | fremd (*Lauf; G64; G64) -> G64.
+    Blockparameter    | fremd (*Lauf; G64; G64; G64) -> G64.
+    Befehl            | fremd (*Lauf; G64; G64; G64; *IrBefehl) -> N32.
+    Argument          | fremd (*Lauf; G64; G64; G64; G64) -> G64.
+    BefehlStelle      | fremd (*Lauf; G64; G64; G64; *Quellstelle).
+    Global            | fremd (*Lauf; G64; *IrGlobal) -> N32.
+    Vtablelänge       | fremd (*Lauf; G64) -> G64.
+    Vtableroutine     | fremd (*Lauf; G64; G64) -> G64.
+    Festtext          | fremd (*Lauf; G64) -> CText.
+    Bibliothek        | fremd (*Lauf; G64) -> CText.
+    Ausgabepfad       | fremd (*Lauf) -> CText.
+    Ausgeben          | fremd (*Lauf; CText).
+    MeldenBefehl      | fremd (*Lauf; N32; G64; G64; G64; CText).
 }

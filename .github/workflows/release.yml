@@ -35,6 +35,7 @@ jobs:
           Copy-Item CHANGELOG.md dist\CHANGELOG.md
           Copy-Item -Recurse d\std dist\std
           Copy-Item q\erw\sss_erweiterung.h dist\sss_erweiterung.h
+          Copy-Item q\erw\sss_laufzeit.h dist\sss_laufzeit.h
           Compress-Archive -Path dist\* -DestinationPath "sss-$tag-windows-x64.zip" -Force
 
       - name: Windows-Artefakt hochladen
@@ -67,6 +68,7 @@ jobs:
           cp CHANGELOG.md dist/CHANGELOG.md
           cp -r d/std dist/std
           cp q/erw/sss_erweiterung.h dist/sss_erweiterung.h
+          cp q/erw/sss_laufzeit.h dist/sss_laufzeit.h
           tar -czf "sss-${TAG}-linux-x64.tar.gz" -C dist .
 
       - name: Linux-Artefakt hochladen

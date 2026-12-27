@@ -81,8 +81,8 @@ sss_hilfe_ausgeben(void)
         "      --syntax <Ziel>   Syntaxdatei ausgeben: vim (auch nvim), json; mit -o in eine Datei\n"
         "      --threads <N>     Anzahl Arbeiter-Fäden für parallele Pipeline (Standard: 1, 0 = automatisch)\n"
         "  -s, --start <Name>    Startroutine wählen (Standard: Ausführen)\n"
-        "      --backend <Name>  Backend wählen: vm (Standard), x64 (nativer x86-64-AOT-Ersteller)\n"
-        "  -o, --ausgabe <Pfad>  Ausgabedatei für --backend x64 (erforderlich)\n"
+        "      --backend <Name>  Backend wählen: vm (Standard), x64 (nativer x86-64-AOT-Ersteller) oder eine Erweiterung\n"
+        "  -o, --ausgabe <Pfad>  Ausgabedatei, außer bei vm erforderlich\n"
         "  -c, --nur-objekt      Bei --backend x64 nur relokierbare Objektdatei (.obj/.o) erzeugen\n"
         "      --bib             Bei --backend x64 eine gemeinsame C-Bibliothek (.dll + .lib / .so) erzeugen\n"
         "      --dekl <Pfad.h>   C-Header mit Prototypen und Strukturen für alle #export-Routinen schreiben\n"
@@ -691,25 +691,11 @@ main(int argc, char* argv[])
             }
         }
 
-        // Backend-Auswahl (vm oder x64)
-        w32 nutze_x64 = false;
-        if (dst_kmd_gesetzt(&kmd, "backend"))
+        // Was es für Backends gibt, weiß spf/bau.c
+        const char* backend = dst_kmd_gesetzt(&kmd, "backend") ? dst_kmd_wert(&kmd, "backend") : NULL;
+        if (backend != NULL && strcmp(backend, "vm") != 0 && dst_kmd_gesetzt(&kmd, "datenrennen"))
         {
-            char* b_str = dst_kmd_wert(&kmd, "backend");
-            if (b_str != NULL && (strcmp(b_str, "x64") == 0 || strcmp(b_str, "x86_64") == 0 || strcmp(b_str, "nativ") == 0))
-            {
-                nutze_x64 = true;
-            }
-            else if (b_str != NULL && strcmp(b_str, "vm") != 0)
-            {
-                fprintf(stderr, "Fehler: Unbekanntes Backend '%s' (erlaubt: vm, x64).\n", b_str);
-                rückgabe_code = 1;
-                goto aufräumen;
-            }
-        }
-        if (nutze_x64 && dst_kmd_gesetzt(&kmd, "datenrennen"))
-        {
-            fprintf(stderr, "Fehler: »--datenrennen« gibt es nur für die VM, nicht mit »--backend x64«.\n");
+            fprintf(stderr, "Fehler: »--datenrennen« gibt es nur für die VM, nicht mit »--backend %s«.\n", backend);
             rückgabe_code = 1;
             goto aufräumen;
         }
@@ -752,7 +738,7 @@ main(int argc, char* argv[])
         // Die Standardwerkbank: der Lauf der Kommandozeile
         SPF_bau_einstellungen_t einstellungen = {
             .start = start_name,
-            .x64 = nutze_x64,
+            .backend = backend,
             .ziel_gesetzt = dst_kmd_gesetzt(&kmd, "ziel"), // oben geprüft und im Schöpfer festgehalten
             .ausgabe = ausgabe_pfad,
             .nur_objekt = dst_kmd_gesetzt(&kmd, "c") || dst_kmd_gesetzt(&kmd, "nur-objekt"),
@@ -789,9 +775,13 @@ main(int argc, char* argv[])
                 rückgabe_code = 1;
                 break;
             case SPF_BAU_GEPRÜFT:
-                if (erg.x64)
+                if (erg.backend != NULL && strcmp(erg.backend, "x64") == 0)
                 {
                     fprintf(stdout, "Prüfung erfolgreich (0 Fehler, x64-Backend: %u Bytes Code).\n", (unsigned)erg.bytes);
+                }
+                else if (erg.backend != NULL)
+                {
+                    fprintf(stdout, "Prüfung erfolgreich (0 Fehler, Backend »%s«).\n", erg.backend);
                 }
                 else
                 {
@@ -806,6 +796,9 @@ main(int argc, char* argv[])
                 break;
             case SPF_BAU_PROGRAMM:
                 fprintf(stdout, "Ausführbare Datei erstellt: %s\n", ausgabe_pfad);
+                break;
+            case SPF_BAU_DATEI:
+                fprintf(stdout, "Datei erstellt: %s (%llu Bytes)\n", ausgabe_pfad, (unsigned long long)erg.bytes);
                 break;
             case SPF_BAU_DEKL:
                 break;

@@ -7,6 +7,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Eigene Backends (`sss-4kq.5`, `k/extensions.md`):** `--backend <name>` übersetzt das Programm mit einer Erweiterung. Beispiel `d/beispiel_backend.sss` mit `d/erweiterungen/clang.c` (über C zu Maschinencode) und `aufrufe.sss` (Graph der Aufrufe).
+  - **Ergebnis:** eine Objektdatei, die der Ersteller wie bei `x64` bindet (`-o`, `-c`, `--bib`), oder gleich die fertige Datei.
+  - **Fehlt dem Backend etwas,** was das Programm braucht, etwa das Rechnen mit Bündeln, meldet der Ersteller es vor dem Übersetzen mit der Stelle im Quelltext.
+  - **Werkbank:** `bank/einstellungen/backend = /Erweiterung(»clang«)`. Eine `weiche` über `Backend` ohne `sonst` braucht diesen neuen Fall.
+  - **Schnittstelle:** Version 4 mit `erweiterung_backend` und Funktionen, die das Programm lesen; dazu `sss_laufzeit.h` mit allem, was die Laufzeit bietet. Erweiterungen für ältere Versionen laden weiterhin.
 - **Erweiterungen in SSS schreiben (`sss-4kq.8`):** `#import "std/erweiterung.sss".` bringt die ganze Schnittstelle mit. Bisher musste jede Erweiterung in SSS sie von Hand abschreiben. Beispiel `d/beispiel_fast_gleich.sss` mit `d/erweiterungen/fast_gleich.sss`.
   - **Auch eigene Wörter, Zeichen und Operatoren** gehen aus SSS (`sss-4kq.9`). Dafür bekommt `erweiterung_lexen` seinen Text jetzt über einen Zeiger. Wer dagegen schon eine Erweiterung gebaut hat, passt die Signatur an und baut neu.
 - **Erweiterungen greifen in gewöhnliches SSS ein (`sss-4kq.3`, `k/extensions.md`):** Eine Erweiterung kann jetzt vorhandene Ausdrücke und Anweisungen ersetzen, vor ihrer Prüfung, danach oder statt eines Fehlers. Beispiel `d/beispiel_eingriffe.sss` mit `d/erweiterungen/bequem.c`.

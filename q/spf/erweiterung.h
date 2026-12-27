@@ -18,12 +18,16 @@ struct SPF_glied_t;
 struct SPF_syntax_t;
 struct SYN_knoten_t;
 struct SEM_datentyp_t;
+struct SPF_ir_modul_t;
+struct SPF_diagnostik_t;
 
 #if defined(_WIN32) || defined(WIN32)
 #define SPF_ERWEITERUNG_ENDUNG ".dll"
 #else
 #define SPF_ERWEITERUNG_ENDUNG ".so"
 #endif
+
+#define SPF_ERWEITERUNG_BEFEHLE 512 // größer als jede Nummer in SSS_befehl_art_e
 
 typedef enum ERW_auslöser_art_e
 {
@@ -63,10 +67,14 @@ typedef struct SPF_erweiterung_t
     SSS_knoten_t* (*Eingreifen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t zeitpunkt, uint32_t fehler,
         SSS_knoten_t* knoten);
     void (*Datei)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* datei);
+    void (*Übersetzen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf); // »erweiterung_backend«
     BIS_SegmentFeld(SPF_auslöser_t) auslöser;
     BIS_SegmentFeld(SPF_eigener_operator_t) operatoren;
     BIS_SegmentFeld(SPF_eingriff_t) eingriffe;
     BIS_SegmentFeld(BIS_text_t) namen; // `Benutzt` beim Anmelden: für jede Konstante und jedes `#wenn` der Datei
+    n32 liefert; // SSS_liefert_e; 0: kein Backend
+    n32 kann;    // Bit k: SSS_kann_e k
+    n8 befehle[SPF_ERWEITERUNG_BEFEHLE]; // je SSS_befehl_art_e
 } SPF_erweiterung_t;
 
 // Was der Prozess geladen hat und woher. Alle Schöpfer eines Prozesses teilen es sich, auch über Fäden hinweg.
@@ -167,5 +175,21 @@ SPF_datei_erweiterung_t* spf_erweiterung_der_datei(
 
 // Feste Nummer aus erw/sss_erweiterung.h zu einer inneren Knotenart
 g32 spf_erweiterung_knotenart(g32 art);
+
+// Backends (spf/erweiterung_backend.c)
+typedef struct SPF_backend_auftrag_t
+{
+    struct SPF_ir_modul_t* modul; // optimiert, `haupt_routine_id` ist die Startroutine
+    BIS_text_t ausgabe;           // leer: nur prüfen
+    n32 ziel;                     // SSS_ziel_e
+    w32 bib;
+    struct SPF_diagnostik_t* diagnostik;
+} SPF_backend_auftrag_t;
+
+// NULL mit `meldung`, wenn es keins mit diesem Namen gibt
+SPF_erweiterung_t* spf_erweiterung_backend_laden(struct SPF_schöpfer_t* schöpfer, BIS_text_t name, BIS_text_t* meldung);
+// `unwahr`: Der Grund steht in der Diagnostik
+w32 spf_erweiterung_übersetzen(struct SPF_schöpfer_t* schöpfer, SPF_erweiterung_t* erweiterung,
+    const SPF_backend_auftrag_t* auftrag, BIS_text_t* ergebnis);
 
 #endif

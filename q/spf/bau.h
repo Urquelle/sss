@@ -21,8 +21,8 @@ struct SPF_bau_einstellungen_t
     w32 datenrennen;        // die VM sucht Datenrennen zwischen Fäden
     w32 inspektion;         // Optimierung aus: jede Variable behält ihren Platz; geht vor »opt«
     const char* start;   // NULL: Ausführen
-    w32 x64;             // sonst die Bytecode-VM
-    w32 ziel_gesetzt;    // »--ziel«: das x64-Ziel folgt dem Schöpfer statt dem Rechner
+    const char* backend; // NULL: vm. Sonst x64 oder der Name einer Erweiterung
+    w32 ziel_gesetzt;    // »--ziel«: das Ziel folgt dem Schöpfer statt dem Rechner
     const char* ausgabe; // NULL oder leer: keine
     w32 nur_objekt;
     w32 bib;
@@ -59,6 +59,7 @@ typedef enum SPF_bau_art_e
     SPF_BAU_OBJEKT,
     SPF_BAU_BIBLIOTHEK,
     SPF_BAU_PROGRAMM,
+    SPF_BAU_DATEI, // Ergebnis eines Backends aus einer Erweiterung
     SPF_BAU_BEREIT, // für die VM übersetzt; `spf_bau_ausführen` startet es
 } SPF_bau_art_e;
 
@@ -68,8 +69,8 @@ struct SPF_bau_ergebnis_t
     SPF_bau_art_e art;
     BIS_text_t meldung; // Fehler ohne Diagnose, sonst leer
     w32 dekl_geschrieben;
-    w32 x64;            // bei GEPRÜFT: das x64-Backend hat übersetzt
-    n64 bytes;          // Codegröße (x64, GEPRÜFT) oder Objektgröße
+    const char* backend; // bei GEPRÜFT: dieses hat übersetzt; NULL: die VM
+    n64 bytes;          // Codegröße (x64, GEPRÜFT), sonst Größe des Ergebnisses
     void* artefakt;     // nur BEREIT
     struct SPF_senker_t* senker; // nur BEREIT mit `inspektion`: reicht der Inspektor Aufrufe nach
     BIS_text_t dateiname;

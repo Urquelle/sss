@@ -8884,6 +8884,7 @@ senker_ausgabe_helfer_rumpf_senken(SPF_senker_t* s, SPF_senker_ausgabe_helfer_t*
                 .typ = SPF_IR_TYP_N64,
                 .op1 = byte_n8,
                 .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ganz_wert = (g64)SPF_IR_TYP_N8,
             };
             g32 byte_n64 = senker_emit(s, byte_w, true);
             SPF_ir_anweisung_t hi_a = {

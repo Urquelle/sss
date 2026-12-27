@@ -115,7 +115,7 @@ erw_operator(SSS_lauf_t* lauf, uint32_t nummer, uint32_t stärke)
 
 // Unter `e->sperre`; unwahr, wenn sie Unbrauchbares anmeldet
 static w32
-erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32* eingriff_falsch)
+erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32* eingriff_falsch, w32* backend_falsch)
 {
     if (erweiterung->Anmelden == NULL)
     {
@@ -125,7 +125,8 @@ erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32*
     erweiterung->Anmelden(&erw_ersteller, &lauf);
     *eingriff_falsch = lauf.eingriff_falsch ||
         (bis_sf_anzahl(&erweiterung->eingriffe) > 0 && erweiterung->Eingreifen == NULL);
-    return !*eingriff_falsch && !lauf.fehlerhaft && (bis_sf_anzahl(&erweiterung->auslöser) == 0 || erweiterung->Lexen != NULL ||
+    *backend_falsch = lauf.backend_falsch || (erweiterung->liefert != 0 && erweiterung->Übersetzen == NULL);
+    return !*eingriff_falsch && !*backend_falsch && !lauf.fehlerhaft && (bis_sf_anzahl(&erweiterung->auslöser) == 0 || erweiterung->Lexen != NULL ||
         erweiterung->Lesen != NULL);
 }
 

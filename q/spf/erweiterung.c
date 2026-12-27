@@ -4,6 +4,7 @@
 #include "spf/asb_kinder.h"
 #include "spf/bedingt.h"
 #include "spf/diagnostik.h"
+#include "spf/ir.h"
 #include "spf/lexer.h"
 #include "spf/quelle.h"
 #include "spf/schöpfer.h"
@@ -12,13 +13,15 @@
 #include "spf/zeichen.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define SPF_ERWEITERUNG_NAME_MAX 64
 
 static BIS_text_t sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt);
 static void sem_überladung_argument_vorab(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* arg);
-static w32 erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32* eingriff_falsch);
+static w32 erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32* eingriff_falsch,
+    w32* backend_falsch);
 static BIS_text_t erw_doppelbelegung(const SPF_erweiterung_t* a, const SPF_erweiterung_t* b);
 
 static BIS_text_t
@@ -163,6 +166,7 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
     *(void**)&neu.Ersetzen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_ersetzen");
     *(void**)&neu.Eingreifen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_eingreifen");
     *(void**)&neu.Datei = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_datei");
+    *(void**)&neu.Übersetzen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_backend");
     if (Version == NULL || (neu.Datei == NULL && neu.Anmelden == NULL))
     {
         *meldung = spf_diagnostik_formatieren(speicher,
@@ -188,8 +192,17 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
     bis_sf_init(&erg->eingriffe);
     bis_sf_init(&erg->namen);
     w32 eingriff_falsch = false;
-    if (!erw_anmelden_lassen(e, erg, &eingriff_falsch))
+    w32 backend_falsch = false;
+    if (!erw_anmelden_lassen(e, erg, &eingriff_falsch, &backend_falsch))
     {
+        if (backend_falsch)
+        {
+            *meldung = spf_diagnostik_formatieren(speicher,
+                "Die Erweiterung »%s« meldet ein Backend an, das nicht geht: Es braucht »erweiterung_backend«, eine Angabe, was "
+                "es liefert, und Nummern aus der Kopfdatei für das, was es kann.", name.daten);
+            bis_bs_bibliothek_schließen(bibliothek);
+            return NULL;
+        }
         if (eingriff_falsch)
         {
             *meldung = spf_diagnostik_formatieren(speicher,
@@ -345,6 +358,7 @@ typedef enum ERW_phase_e
     ERW_PHASE_LESEN,
     ERW_PHASE_ERSETZEN,
     ERW_PHASE_EINGREIFEN,
+    ERW_PHASE_BACKEND,
 } ERW_phase_e;
 
 // Ein Aufruf einer Erweiterung. Was die Phase nicht hat, ist NULL
@@ -363,6 +377,7 @@ struct SSS_lauf_t
     SSS_knoten_t datei;
     w32 fehlerhaft; // sie hat Unzulässiges verlangt
     w32 eingriff_falsch;
+    w32 backend_falsch;
 
     SPF_lexer_t* lexer;
     BIS_feld_t* glieder;
@@ -378,6 +393,8 @@ struct SSS_lauf_t
     uint32_t zeitpunkt;
     SEM_datentyp_t* ziel; // SSS_FEHLER_UMWANDLUNG
     n8 stempel[4];        // SYN_knoten_t.eingriffe für neue Knoten
+
+    struct ERW_bau_t* bau; // Backend
 };
 
 static SEM_datentyp_t* erw_typ_vorab(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
@@ -638,6 +655,7 @@ erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t 
 
 #include "spf/erweiterung_syntax.c"
 #include "spf/erweiterung_eingriff.c"
+#include "spf/erweiterung_backend.c"
 
 static const SSS_ersteller_t erw_ersteller = {
     .version = SSS_ERWEITERUNG_VERSION,
@@ -670,6 +688,28 @@ static const SSS_ersteller_t erw_ersteller = {
     .Eingriff = erw_eingriff,
     .Zieltyp = erw_zieltyp,
     .Zeichen = erw_zeichen,
+    .Backend = erw_backend,
+    .Kann = erw_kann,
+    .KannBefehl = erw_kann_befehl,
+    .Programm = erw_programm,
+    .Routine = erw_routine,
+    .ParameterTyp = erw_parameter_typ,
+    .ParameterMerkmale = erw_parameter_merkmale,
+    .RückgabeTyp = erw_rückgabe_typ,
+    .WertTyp = erw_wert_typ,
+    .Befehlszahl = erw_befehlszahl,
+    .Blockparameter = erw_blockparameter,
+    .Befehl = erw_befehl,
+    .Argument = erw_argument,
+    .BefehlStelle = erw_befehl_stelle,
+    .Global = erw_global,
+    .Vtablelänge = erw_vtable_länge,
+    .Vtableroutine = erw_vtable_routine,
+    .Festtext = erw_festtext,
+    .Bibliothek = erw_bibliothek,
+    .Ausgabepfad = erw_ausgabepfad,
+    .Ausgeben = erw_ausgeben,
+    .MeldenBefehl = erw_melden_befehl,
 };
 
 // --- Ausführen -----------------------------------------------------------------------------------

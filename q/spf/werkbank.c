@@ -17,6 +17,7 @@ enum
     WB_TEXT_AUSGABE,
     WB_TEXT_DEKL,
     WB_TEXT_ARBEITSVERZEICHNIS,
+    WB_TEXT_BACKEND, // Name der Erweiterung, wenn WB_ZAHL_BACKEND 2 ist
     WB_TEXT_ANZAHL,
 };
 
@@ -684,7 +685,8 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
     g64 opt = bank->zahlen[WB_ZAHL_OPT];
     SPF_bau_einstellungen_t einstellungen = {
         .start = start.größe > 0 ? start.daten : NULL,
-        .x64 = bank->zahlen[WB_ZAHL_BACKEND] == 1,
+        .backend = bank->zahlen[WB_ZAHL_BACKEND] == 1 ? "x64"
+            : bank->zahlen[WB_ZAHL_BACKEND] == 2 ? werkbank_kopie(pspeicher, bank->texte[WB_TEXT_BACKEND]).daten : NULL,
         .ziel_gesetzt = bank->zahlen[WB_ZAHL_ZIEL] != 0,
         .ausgabe = ausgabe.größe > 0 ? ausgabe.daten : NULL,
         .nur_objekt = bank->zahlen[WB_ZAHL_NUR_OBJEKT] != 0,
@@ -753,7 +755,8 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
             werkbank_fehler(bank, "Fehler", erg.meldung);
         }
         ab.erfolg = erg.art != SPF_BAU_FEHLER;
-        if (erg.art == SPF_BAU_OBJEKT || erg.art == SPF_BAU_BIBLIOTHEK || erg.art == SPF_BAU_PROGRAMM)
+        if (erg.art == SPF_BAU_OBJEKT || erg.art == SPF_BAU_BIBLIOTHEK || erg.art == SPF_BAU_PROGRAMM ||
+            erg.art == SPF_BAU_DATEI)
         {
             ab.ausgabe = ausgabe;
         }

@@ -1,0 +1,47 @@
+## Beispielprogramm: dasselbe Programm mit einem eigenen Backend übersetzen (k/extensions.md)
+##
+## »clang« macht aus der IR ein C-Programm, »aufrufe« zeichnet statt eines Programms den Graphen der Aufrufe.
+##
+## Bauen (Windows; unter Linux ».so«, bei clang dazu -fPIC):
+##   clang -shared -fexec-charset=utf-8 -Iq/erw -o e/clang.dll d/erweiterungen/clang.c
+##   e/sss --backend x64 --bib -o e/aufrufe.dll d/erweiterungen/aufrufe.sss
+##
+## Aufrufe:
+##   e/sss d/beispiel_backend.sss
+##   e/sss --erweiterungen e --backend clang -o e/beispiel_backend.exe d/beispiel_backend.sss
+##   e/sss --erweiterungen e --backend aufrufe --opt 0 -o e/beispiel_backend.dot d/beispiel_backend.sss
+
+#import "std/ea.sss".
+
+Punkt || schablone { x | G64. y | G64. }
+
+Spiegle || (p | Punkt) -> Punkt { ergo { /x = p/y; /y = p/x }. }
+
+Teile || (a | G64; b | G64) -> (G64; G64) { ergo a : b; a % b. }
+
+Fibonacci || (n | G64) -> G64
+{
+    wenn n < 2 { ergo n. }
+    ergo Fibonacci(n - 1) + Fibonacci(n - 2).
+}
+
+Doppelt || (x | G64) -> G64 { ergo x * 2. }
+Quadrat || (x | G64) -> G64 { ergo x * x. }
+
+Ausführen || () -> G32
+{
+    p |= Spiegle({ /x = 3; /y = 4 }).
+    AusgabeZeile(»gespiegelt: {} {}«; p/x; p/y).
+
+    ganz; rest |= Teile(17; 5).
+    AusgabeZeile(»17 : 5 = {}, Rest {}«; ganz; rest).
+    AusgabeZeile(»Fibonacci(20) = {}«; Fibonacci(20)).
+
+    rechnungen | [2](G64) -> G64 = { Doppelt; Quadrat }.
+    für r | rechnungen { AusgabeZeile(»aus 12 wird {}«; r(12)). }
+
+    groß | N128 = N128(1) <| 100.
+    AusgabeZeile(»2 hoch 100 = {}«; groß).
+    AusgabeZeile(»halb = {}«; 0,5 * 1,0).
+    ergo 0.
+}

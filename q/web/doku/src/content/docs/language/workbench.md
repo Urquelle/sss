@@ -58,7 +58,7 @@ same defaults:
 | Field | Switch |
 |---|---|
 | `start` | `--start` |
-| `backend` (`/Vm`, `/X64`) | `--backend` |
+| `backend` (`/Vm`, `/X64`, `/Erweiterung(»name«)`) | `--backend` |
 | `ausgabe` | `-o` |
 | `nur_objekt`, `bib`, `dekl` | `-c`, `--bib`, `--dekl` |
 | `ziel` (`/Rechner`, `/Windows`, `/Linux`, `/Web`) | `--ziel` |

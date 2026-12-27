@@ -1,6 +1,6 @@
 ---
 title: Extensions
-description: Native libraries that add syntax to SSS, change its meaning or check its source while the compiler runs.
+description: Native libraries that add syntax to SSS, change its meaning, check its source or translate the program with a backend of their own.
 sidebar:
   order: 4
 ---
@@ -10,6 +10,7 @@ An **extension** (`Erweiterung`) is a native library that the compiler loads whi
 - add **syntax of its own**: blocks such as `#sql { … }`, words, operators and statements
 - **replace** ordinary expressions and statements, for example where there would be an error
 - **check** the source: read the finished syntax tree and report errors and warnings, for example rules of a team
+- **translate** the finished program as a [backend](#backends) of its own
 
 ## Using an extension
 
@@ -102,6 +103,25 @@ extensions of the file in which it is written.
 
 `d/beispiel_eingriffe.sss` shows all three.
 
+## Backends
+
+`--backend <name>` translates a program with an extension instead of the VM or `x64`. No file has to name it with
+`#erweiterung`. The search order for the library is the same as above.
+
+```bash
+sss --backend clang -o program.exe program.sss      # the example extension: translates through C
+sss --backend aufrufe -o calls.dot program.sss      # another one: draws who calls whom
+```
+
+- **An object file or the final file:** a backend such as `clang` delivers an object file. The compiler links it with the
+  SSS runtime, so `-o`, `-c` and `--bib` work as with `x64`. A backend such as `aufrufe` delivers the final file for `-o`.
+- **Missing capabilities:** if a program needs something the backend does not know, such as
+  [bundles](../../library/bundles/), the compiler reports it with its place in the source before the backend starts.
+- **`#!` still runs in the VM,** so what it computes does not depend on the backend.
+- **From a [workbench](../../language/workbench/):** `bank/einstellungen/backend = /Erweiterung(»clang«).`
+
+`d/beispiel_backend.sss` says how to build both examples and try them.
+
 ## Writing an extension
 
 An extension exports C functions. `sss_erweiterung.h` declares them; it lies next to the compiler in a release and
@@ -116,6 +136,7 @@ in `q/erw/` in the repository. `erweiterung_version` is always there, the others
 | `erweiterung_ersetzen` | in the semantic analysis; turns an own node into ordinary SSS |
 | `erweiterung_eingreifen` | in the semantic analysis; may replace an ordinary node |
 | `erweiterung_datei` | once for each file, when the program has no errors |
+| `erweiterung_backend` | for `--backend <name>`: translates the whole program |
 
 They never run in two threads at once.
 
@@ -281,6 +302,71 @@ erweiterung_eingreifen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t zeit
 - **Constants and `#wenn`:** call `Benutzt` in `erweiterung_anmelden` for each routine that a replacement needs.
 - **Declarations** can only be replaced before the check, and not at file level.
 
+### Writing a backend
+
+In `erweiterung_anmelden` a backend says what it delivers and what it can do. This one counts the instructions of each
+routine and writes a text file. It also exports `erweiterung_version`:
+
+```c
+#include "sss_erweiterung.h"
+
+#include <stdio.h>
+
+SSS_ERWEITERUNG_EXPORT void
+erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
+{
+    e->Backend(lauf, SSS_LIEFERT_DATEI);
+    for (uint32_t art = 1; art < 512; ++art)
+    {
+        e->KannBefehl(lauf, art); // it only counts, so it can handle every instruction
+    }
+}
+
+SSS_ERWEITERUNG_EXPORT void
+erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
+{
+    SSS_programm_t p;
+    e->Programm(lauf, &p);
+    for (int64_t i = 0; i < p.routinen; ++i)
+    {
+        SSS_routine_t r;
+        if (!e->Routine(lauf, i, &r))
+        {
+            continue; // the program never reaches this one
+        }
+        int64_t anzahl = 0;
+        for (int64_t b = 0; b < r.blöcke; ++b)
+        {
+            anzahl += e->Befehlszahl(lauf, i, b);
+        }
+        char zahl[32];
+        int n = snprintf(zahl, sizeof(zahl), ": %lld\n", (long long)anzahl);
+        e->Ausgeben(lauf, r.name);
+        e->Ausgeben(lauf, (SSS_text_t){ zahl, n });
+    }
+}
+```
+
+| Function | Use |
+|---|---|
+| `Backend` | `SSS_LIEFERT_OBJEKT` or `SSS_LIEFERT_DATEI`; without this call the extension is no backend |
+| `KannBefehl`, `Kann` | each instruction it can translate, and other capabilities such as `SSS_KANN_BÜNDEL` |
+| `Programm`, `Routine`, `Global`, `Festtext`, `Bibliothek` | what the program consists of |
+| `ParameterTyp`, `ParameterMerkmale`, `RückgabeTyp`, `WertTyp` | the types in a routine |
+| `Befehlszahl`, `Befehl`, `Argument`, `Blockparameter` | the instructions of a block |
+| `Vtablelänge`, `Vtableroutine` | the tables behind `*dyn` |
+| `BefehlStelle`, `MeldenBefehl` | the place of an instruction in the source, and an error or a warning there |
+| `Ausgabepfad`, `Ausgeben` | the path from `-o`, empty with `--check`; adds bytes to the result |
+
+- **Everything has a number,** counted from 0. A routine consists of blocks, a block of instructions, and the last
+  instruction of a block jumps, returns or stops the program. Each value is set in one place only. A block can have
+  parameters; a jump gives them their values.
+- **The meaning of each instruction** is described in `sss_erweiterung.h`.
+- **For object files,** `sss_laufzeit.h` lists the functions of the runtime and what the object file must define.
+- **Errors:** after `Melden` or `MeldenBefehl` with an error the compiler writes no file.
+
+`d/erweiterungen/clang.c` is a complete backend for object files, `aufrufe.sss` one in SSS.
+
 ### In SSS
 
 `std/erweiterung.sss` has the same interface for SSS. This extension replaces `a == b` by `FastGleich(a; b)` when both are
@@ -315,4 +401,4 @@ Build it as a C library: `sss --backend x64 --bib -o fast_gleich.dll fast_gleich
 
 Examples in SSS lie in `d/erweiterungen`: `fast_gleich.sss` and `namen.sss`, which warns about routine names that start with
 a small letter. Examples in C lie next to them: `dezimalvergleich.c` warns about `==` between decimal numbers, `sql.c` and
-`rechnen.c` add syntax, `bequem.c` replaces ordinary code.
+`rechnen.c` add syntax, `bequem.c` replaces ordinary code, `clang.c` is a backend. `aufrufe.sss` is a backend in SSS.

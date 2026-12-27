@@ -45,6 +45,7 @@ steps:
       cp CHANGELOG.md dist/CHANGELOG.md
       cp -r d/std dist/std
       cp q/erw/sss_erweiterung.h dist/sss_erweiterung.h
+      cp q/erw/sss_laufzeit.h dist/sss_laufzeit.h
 
       ARCHIVE="sss-${TAG}-linux-x64.tar.gz"
       tar -czf "artifacts/${ARCHIVE}" -C dist .

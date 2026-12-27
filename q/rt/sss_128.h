@@ -4,7 +4,7 @@
 #include <string.h>
 
 // Portable 128-Bit-Arithmetik für VM und native Laufzeit (ohne __int128 und compiler-rt).
-typedef struct { uint64_t lo, hi; } sss_u128;
+typedef struct sss_u128 { uint64_t lo, hi; } sss_u128;
 
 #define SSS_128_ADD 0
 #define SSS_128_SUB 1

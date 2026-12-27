@@ -1389,6 +1389,10 @@ spf_ir_erreichbar(
                 {
                     return r;
                 }
+                if (a->panik_routine > 0)
+                {
+                    IR_VORMERKEN(a->panik_routine - 1);
+                }
                 if (a->op == SPF_IR_OP_AUFRUF || a->op == SPF_IR_OP_ROUTINE_ADRESSE || a->op == SPF_IR_OP_RÜCKRUF_ADRESSE)
                 {
                     IR_VORMERKEN(a->ganz_wert);

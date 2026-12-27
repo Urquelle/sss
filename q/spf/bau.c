@@ -124,12 +124,98 @@ bau_dekl_schreiben(
     return true;
 }
 
-static SPF_bau_ergebnis_t
-bau_x64(
-    SPF_schöpfer_t* schöpfer, const SPF_bau_einstellungen_t* e, SEM_t* semantik, SPF_ir_modul_t* modul,
-    SPF_diagnostik_t* diag, BIS_text_t dateiname, const char* start)
+typedef enum BAU_liefert_e
 {
-    SPF_bau_ergebnis_t erg = { .x64 = true };
+    BAU_LIEFERT_LAUF = 0, // Bytecode, den die VM gleich ausführt
+    BAU_LIEFERT_OBJEKT,
+    BAU_LIEFERT_DATEI,
+} BAU_liefert_e;
+
+typedef struct BAU_backend_t
+{
+    const char* name;
+    BAU_liefert_e liefert;
+    SPF_erweiterung_t* erweiterung; // NULL: eingebaut
+} BAU_backend_t;
+
+static const BAU_backend_t bau_eingebaute[] = {
+    { "vm", BAU_LIEFERT_LAUF, NULL },
+    { "x64", BAU_LIEFERT_OBJEKT, NULL },
+};
+
+// Eingebaute gehen vor: Eine Erweiterung kann `vm` und `x64` nicht ersetzen
+static w32
+bau_backend_wählen(SPF_schöpfer_t* schöpfer, const char* name, BAU_backend_t* erg, BIS_text_t* meldung)
+{
+    if (name == NULL)
+    {
+        name = "vm";
+    }
+    else if (strcmp(name, "x86_64") == 0 || strcmp(name, "nativ") == 0)
+    {
+        name = "x64";
+    }
+    for (size_t i = 0; i < sizeof(bau_eingebaute) / sizeof(bau_eingebaute[0]); ++i)
+    {
+        if (strcmp(bau_eingebaute[i].name, name) == 0)
+        {
+            *erg = bau_eingebaute[i];
+            return true;
+        }
+    }
+    SPF_erweiterung_t* erweiterung = spf_erweiterung_backend_laden(schöpfer, bis_text((char*)name), meldung);
+    if (erweiterung == NULL)
+    {
+        return false;
+    }
+    *erg = (BAU_backend_t){
+        .name = erweiterung->name.daten,
+        .liefert = erweiterung->liefert == SSS_LIEFERT_OBJEKT ? BAU_LIEFERT_OBJEKT : BAU_LIEFERT_DATEI,
+        .erweiterung = erweiterung,
+    };
+    return true;
+}
+
+// Übersetzt mit einer Erweiterung. Ihre Objektdatei geht danach denselben Weg wie die von x64
+static SPF_x64_artefakt_t*
+bau_erweiterung_übersetzen(
+    SPF_schöpfer_t* schöpfer, const SPF_bau_einstellungen_t* e, const BAU_backend_t* backend, SPF_ir_modul_t* modul,
+    SPF_x64_ziel_e ziel, SPF_diagnostik_t* diag)
+{
+    SPF_backend_auftrag_t auftrag = {
+        .modul = modul,
+        .ausgabe = bis_text(e->nur_prüfen || e->ausgabe == NULL ? "" : (char*)e->ausgabe),
+        .ziel = schöpfer->ziel_web ? SSS_ZIEL_WEB : ziel == SPF_X64_ZIEL_WIN64 ? SSS_ZIEL_WINDOWS : SSS_ZIEL_LINUX,
+        .bib = e->bib,
+        .diagnostik = diag,
+    };
+    BIS_text_t bytes = {0};
+    if (!spf_erweiterung_übersetzen(schöpfer, backend->erweiterung, &auftrag, &bytes))
+    {
+        return NULL;
+    }
+    SPF_x64_artefakt_t* erg = spf_x64_artefakt_erstellen(schöpfer->pspeicher);
+    spf_x64_artefakt_init(erg, ziel);
+    erg->objekt = (SPF_x64_objekt_puffer_t){ .daten = (n8*)bytes.daten, .größe = (n64)bytes.größe };
+    erg->statistik.code_bytes = (n32)bytes.größe;
+    erg->haupt_routine_id = modul->haupt_routine_id;
+    erg->hat_einstieg = modul->haupt_routine_id >= 0 && (n64)modul->haupt_routine_id < bis_sf_anzahl(&modul->routinen);
+    erg->modul = modul;
+    for (n64 i = 0; i < bis_sf_anzahl(&modul->routinen); ++i)
+    {
+        erg->export_anzahl += bis_sf_element(&modul->routinen, i)->ist_export ? 1U : 0U;
+    }
+    return erg;
+}
+
+// Alle Backends außer der VM: Sie schreiben eine Datei
+static SPF_bau_ergebnis_t
+bau_datei(
+    SPF_schöpfer_t* schöpfer, const SPF_bau_einstellungen_t* e, const BAU_backend_t* wahl, SEM_t* semantik,
+    SPF_ir_modul_t* modul, SPF_diagnostik_t* diag, BIS_text_t dateiname, const char* start)
+{
+    SPF_bau_ergebnis_t erg = { .backend = wahl->name };
+    w32 objekt = wahl->liefert == BAU_LIEFERT_OBJEKT;
     w32 hat_ausgabe = e->ausgabe != NULL && e->ausgabe[0] != '\0';
     if (e->bib && e->nur_objekt)
     {
@@ -137,7 +223,11 @@ bau_x64(
     }
     if (!e->nur_prüfen && !hat_ausgabe)
     {
-        return bau_fehler(schöpfer, "--backend x64 erfordert eine Ausgabedatei über -o <datei>.");
+        return bau_fehler(schöpfer, "--backend %s erfordert eine Ausgabedatei über -o <datei>.", wahl->name);
+    }
+    if (e->nur_objekt && !objekt)
+    {
+        return bau_fehler(schöpfer, "Das Backend »%s« liefert keine Objektdatei; -c geht damit nicht.", wahl->name);
     }
     if (start[0] != '\0')
     {
@@ -159,7 +249,7 @@ bau_x64(
     }
 
     SPF_x64_ziel_e ziel = spf_x64_ziel_host();
-    if (schöpfer->ziel_web)
+    if (schöpfer->ziel_web && objekt)
     {
         return bau_fehler(schöpfer,
             "Für das Ziel web gibt es kein natives Backend; dort laufen Programme in der VM (Playground).");
@@ -182,9 +272,12 @@ bau_x64(
         }
     }
     spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEGONNEN, dateiname);
-    SPF_backend_t backend = spf_x64_backend_für_ziel(ziel);
-    SPF_x64_artefakt_t* art = backend.Übersetzen(schöpfer->pspeicher, modul, diag);
-    if (art != NULL)
+    // Was bisher in `diag` steht, ist schon ausgegeben
+    diag = spf_diagnostik(schöpfer->pspeicher);
+    SPF_x64_artefakt_t* art = wahl->erweiterung != NULL
+        ? bau_erweiterung_übersetzen(schöpfer, e, wahl, modul, ziel, diag)
+        : spf_x64_backend_für_ziel(ziel).Übersetzen(schöpfer->pspeicher, modul, diag);
+    if (art != NULL && wahl->erweiterung == NULL)
     {
         bau_routinen_übersetzt(schöpfer, modul, 1);
     }
@@ -193,6 +286,8 @@ bau_x64(
     {
         return bau_abbruch(e, diag);
     }
+    bau_melden(e, diag, true);
+    diag = spf_diagnostik(schöpfer->pspeicher);
     if (spf_schöpfer_ist_abgebrochen(schöpfer))
     {
         return bau_gescheitert();
@@ -211,6 +306,17 @@ bau_x64(
     {
         erg.art = SPF_BAU_GEPRÜFT;
         erg.bytes = art->statistik.code_bytes;
+        return erg;
+    }
+    if (!objekt)
+    {
+        if (!bis_bs_datei_schreiben(&schöpfer->bs, bis_text((char*)e->ausgabe),
+                (BIS_text_t){ .daten = (char*)art->objekt.daten, .größe = (g64)art->objekt.größe }))
+        {
+            return bau_fehler(schöpfer, "Datei '%s' konnte nicht geschrieben werden.", e->ausgabe);
+        }
+        erg.art = SPF_BAU_DATEI;
+        erg.bytes = art->objekt.größe;
         return erg;
     }
     if (e->nur_objekt)
@@ -261,6 +367,12 @@ spf_bau_übersetzen_quellen(
     g32 quellen_anzahl)
 {
     const char* start = e->start != NULL ? e->start : "Ausführen";
+    BAU_backend_t backend = {0};
+    BIS_text_t backend_meldung = {0};
+    if (!bau_backend_wählen(schöpfer, e->backend, &backend, &backend_meldung))
+    {
+        return bau_fehler(schöpfer, "%s", backend_meldung.daten);
+    }
     if (quellen == NULL || quellen_anzahl <= 0)
     {
         return bau_fehler(schöpfer, "Keine Eingabequelle vorhanden.");
@@ -537,9 +649,9 @@ spf_bau_übersetzen_quellen(
         return bau_gescheitert();
     }
 
-    if (e->x64)
+    if (backend.liefert != BAU_LIEFERT_LAUF)
     {
-        return bau_x64(schöpfer, e, semantik, modul, diag, dateiname, start);
+        return bau_datei(schöpfer, e, &backend, semantik, modul, diag, dateiname, start);
     }
     if (e->bib)
     {
@@ -561,8 +673,7 @@ spf_bau_übersetzen_quellen(
 
     // IR-Verifier & Bytecode-Übersetzung über SPF_backend_t
     spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEGONNEN, dateiname);
-    SPF_backend_t backend = spf_vm_backend();
-    erg.artefakt = backend.Übersetzen(schöpfer->pspeicher, modul, diag);
+    erg.artefakt = spf_vm_backend().Übersetzen(schöpfer->pspeicher, modul, diag);
     erg.senker = e->inspektion ? senker : NULL;
     if (erg.artefakt != NULL)
     {

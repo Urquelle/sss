@@ -1,6 +1,6 @@
 # Concept: Extensions (`Erweiterung`)
 
-**Status:** Designed (grilled 2026-12-27); stages 1 to 3 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`), stages 4 to 7 open  
+**Status:** Designed (grilled 2026-12-27); stages 1 to 3 and 5 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`, `q/spf/erweiterung_backend.c`), stages 4, 6 and 7 open  
 **Related Issues:** `sss-4kq` (epic), `sss-ew0.4` (IR access from a workbench, shares the C functions of stage 6), `sss-zq4` (Ersteller as a library, shares the header)
 
 ---
@@ -22,10 +22,10 @@ Extensions need not be written in C: `--bib` builds a C library from the `#expor
 
 ### 1.1 Interface
 
-- One public header, `sss_erweiterung.h`. It contains only opaque handles (`Kennung`: node, type, symbol, IR routine, block, instruction) and a table of functions which the Ersteller passes on every call. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
+- One public header, `sss_erweiterung.h`. It contains only opaque handles for nodes, numbers for everything in the IR (routine, block, instruction, value) and a table of functions which the Ersteller passes on every call. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
 - The table carries a version and only grows at its end.
-- Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle, so a test in `qs` compares both lists.
-- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Each is optional.
+- Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle: a test in `qs` compares the node kinds, and for the IR a `switch` without `default` makes the C compiler complain about a missing entry.
+- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Stage 5 (version 4): `erweiterung_backend`. Each is optional.
 - Callbacks never run in two threads at once: one lock per process covers all extensions, because one can call the Ersteller and thereby another extension.
 - `std/erweiterung.sss` is the same interface for extensions written in SSS. A test in `qs` generates its table and numbers from the header and compares them. No callback takes a `schablone` by value, because `#export` cannot (`sss-4kq.9`).
 - An extension built for an older version of the header still loads; one built for a newer version is an error.
@@ -106,12 +106,16 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 
 ## 4. Backends
 
-- A backend reads the optimised IR through handles and cannot change it.
-- On loading it states what it delivers: `/Objekt` (the Ersteller links it with `sss_rt`, as for x64, so `-o`, `-c` and `--bib` work) or `/Datei` (its output is the final result).
-- It also states its capabilities: IR operations and switches (threads, `Bündel`, 128 bit, `--bib`, `--inspektion`). If a program needs more, the Ersteller reports that beforehand with a position. An old backend thus survives new IR operations.
-- `#!` always runs in the built-in VM, so the result of a translation does not depend on the backend.
-- `bau.c` chooses backends from a table instead of `w32 x64`; VM and x64 are entries of it.
-- Names and signatures in `sss_rt` become part of the public interface for `/Objekt`.
+- A backend reads the optimised IR through numbers and cannot change it. It sees only what the program reaches.
+- In `erweiterung_anmelden` it states what it delivers: `/Objekt` (the Ersteller links it with `sss_rt`, as for x64, so `-o`, `-c` and `--bib` work) or `/Datei` (its output is the final result). The output goes through `Ausgeben`; the Ersteller writes the file, and only if the backend reports no error.
+- It also states its capabilities: every IR operation it knows (this covers threads and atomics) and what cannot be seen from operations (`Bündel`, 128 bit, calls into C, structs by value in them, `--bib`, `--inspektion`). If a program needs more, the Ersteller reports that beforehand with a position, once per capability. An old backend thus survives new IR operations.
+- Vectors of 32 bytes are split into halves of 16 before a backend sees them.
+- 128-bit numbers and vectors are not exotic: `std/ea.sss` formats numbers with `N128`, and `std/text.sss` searches with vectors. A backend without vectors cannot translate programs that search texts.
+- `#!` always runs in the built-in VM, so the result of a translation does not depend on the backend. Built-in names win: an extension cannot replace `vm` or `x64`.
+- `bau.c` chooses backends from a table; VM and x64 are entries of it.
+- Names and signatures in `sss_rt` are part of the public interface for `/Objekt`: `q/erw/sss_laufzeit.h`. `sss_rt.c` includes this header, so both cannot differ.
+- There is no `RoutineÜbersetzt` event for backends from extensions: they translate the program as a whole.
+- Examples: `d/erweiterungen/clang.c` (`/Objekt`: C source, then Clang) and `aufrufe.sss` (`/Datei`: call graph).
 - The IR is already lowered for 64 bit and Win64 or SysV (structs by value in the FFI). A 32-bit target needs work in the lowering first.
 
 ---
@@ -141,7 +145,7 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 | 2 | Own syntax: lexer triggers, raw block, parser, extension nodes with their replacement, colours in the editor | 1 |
 | 3 | Existing semantics: before, after, instead of an error | 1 |
 | 4 | Frontends | 2 |
-| 5 | Backends | 1 |
+| 5 | Backends (done) | 1 |
 | 6 | IR passes (shared C functions with `sss-ew0.4`) | 5 |
 | 7 | Editor services: hover, go to definition, completion | 2 |
 

@@ -1,6 +1,6 @@
 ---
 title: Modes and backends
-description: Safety profiles, optimization levels and the two backends.
+description: Safety profiles, optimization levels and backends.
 sidebar:
   order: 3
 ---
@@ -59,6 +59,7 @@ option also adds [data for native debuggers](../../start/inspector/#native-progr
 |---|---|---|
 | `vm` (default) | runs the program at once | register bytecode VM; also used for `#!`, the REPL and the language server |
 | `x64` | native x86-64 program or object file | COFF `.obj` and ELF64 `.o`; `--ziel` picks Windows or System V |
+| the name of an extension | whatever it delivers | see [Extensions](../extensions/#backends) |
 
 ```bash
 e/sss --backend x64 --modus schnell -o prog program.sss      # executable
@@ -76,7 +77,7 @@ Native programs run on every x86-64 processor unless they use [bundles](../../li
 JPEG and software rendering use bundles, so a program that imports one of them needs SSE4.2 too.
 Routines marked with `#prozessor /Avx2` need [AVX2](../../library/bundles/#32-bytes-and-avx2); the rest of the program does not.
 
-Both backends use the same IR, so a program behaves the same on either. Threads and foreign calls
+Both built-in backends use the same IR, so a program behaves the same on either. Threads and foreign calls
 in the VM need the same permission; `--ohne-fremd` forbids both.
 
 ### JIT

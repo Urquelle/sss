@@ -373,7 +373,7 @@ werkbank_prüfer_statistik_prüfen(BIS_betriebssystem_t* bs)
         "      Zeile(z; »D {} {}«; d/pass; d/routine).\n"
         "    }\n"
         "    /RoutineÜbersetzt(u) => {\n"
-        "      backend |= weiche u/backend { /Vm => »vm«. /X64 => »x64«. }.\n"
+        "      backend |= weiche u/backend { /Vm => »vm«. /X64 => »x64«. /Erweiterung(name) => name. }.\n"
         "      Zeile(z; »U {} {} {}«; u/routine; backend; u/bytes > 0).\n"
         "    }\n"
         "    sonst => { }\n"

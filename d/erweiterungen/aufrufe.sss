@@ -1,0 +1,91 @@
+## Beispiel für ein Backend, das kein Programm erzeugt: Es zeichnet, wer wen ruft, als Graph für Graphviz (k/extensions.md)
+##
+## Bauen:
+##   Windows: e/sss --backend x64 --bib -o <Ordner>/aufrufe.dll d/erweiterungen/aufrufe.sss
+##   Linux:   e/sss --backend x64 --bib -o <Ordner>/aufrufe.so d/erweiterungen/aufrufe.sss
+##
+## Benutzen: `sss --erweiterungen <Ordner> --backend aufrufe -o graph.dot datei.sss`, danach `dot -Tsvg graph.dot`
+##
+## Zu sehen ist das Programm, wie es übersetzt würde: Was der Ersteller eingebettet hat, fehlt darin. Mit `--opt 0` stehen
+## alle Aufrufe da. Gestrichelt ist, wessen Adresse eine Routine nur nimmt.
+
+#import "std/erweiterung.sss".
+#import "std/kern.sss".
+
+Graph || schablone
+{
+    e    | *Erstellertabelle.
+    lauf | *Lauf.
+}
+
+impl Graph
+{
+    Schreibe || (*ego; text | Text)
+    {
+        ego/e/Ausgeben(ego/lauf; CText/Aus(text)).
+    }
+
+    ## Generische Namen enthalten manchmal Anführungszeichen
+    SchreibeName || (*ego; routine | G64)
+    {
+        r | IrRoutine = undefiniert.
+        ego/e/Routine(ego/lauf; routine; &r).
+        name |= r/name/AlsText().
+        ego/Schreibe(»"«).
+        für i | 0..name/länge
+        {
+            zeichen |= r/name/daten[i].
+            wenn zeichen == 34 ∨ zeichen == 92 { ego/Schreibe(»\\«). }
+            ego/Schreibe(name[i..i + 1]).
+        }
+        ego/Schreibe(»"«).
+    }
+
+    Kante || (*ego; von | G64; nach | G64; stil | Text)
+    {
+        ego/Schreibe(»  «).
+        ego/SchreibeName(von).
+        ego/Schreibe(» -> «).
+        ego/SchreibeName(nach).
+        ego/Schreibe(stil).
+        ego/Schreibe(»;\n«).
+    }
+}
+
+ErweiterungVersion || () -> N32 #export »erweiterung_version« { ergo ERWEITERUNG_VERSION. }
+
+ErweiterungAnmelden || (e | *Erstellertabelle; lauf | *Lauf) #export »erweiterung_anmelden«
+{
+    e/Backend(lauf; LIEFERT_DATEI).
+    ## Der Graph übersetzt nichts, also gibt es nichts, was er nicht kann
+    für k | N32(KANN_BIBLIOTHEK)..KANN_BÜNDEL + 1 { e/Kann(lauf; k). }
+    für art | N32(1)..512 { e/KannBefehl(lauf; art). }
+}
+
+ErweiterungBackend || (e | *Erstellertabelle; lauf | *Lauf) #export »erweiterung_backend«
+{
+    g | Graph = { /e = e; /lauf = lauf }.
+    p | IrProgramm.
+    e/Programm(lauf; &p).
+    ## `strict`: gleiche Kanten nur einmal
+    g/Schreibe(»strict digraph {\n«).
+    für i | 0..p/routinen
+    {
+        r | IrRoutine = undefiniert.
+        wenn e/Routine(lauf; i; &r) == 0 { weiter. }
+        für block | 0..r/blöcke
+        {
+            für k | 0..e/Befehlszahl(lauf; i; block)
+            {
+                b | IrBefehl.
+                e/Befehl(lauf; i; block; k; &b).
+                wenn b/art == BEFEHL_AUFRUF { g/Kante(i; b/zahl; »«). }
+                sonst wenn b/art == BEFEHL_ROUTINE_ADRESSE ∨ b/art == BEFEHL_RÜCKRUF_ADRESSE
+                {
+                    g/Kante(i; b/zahl; » [style=dashed]«).
+                }
+            }
+        }
+    }
+    g/Schreibe(»}\n«).
+}

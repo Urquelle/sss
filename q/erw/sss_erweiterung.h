@@ -20,7 +20,7 @@ extern "C" {
 
 // Fassung der Schnittstelle. Jede Ergänzung erhöht sie; sie steht immer am Ende, darum lädt ein Ersteller auch
 // Erweiterungen für frühere Fassungen. Eine für eine spätere lehnt er ab.
-#define SSS_ERWEITERUNG_VERSION 3
+#define SSS_ERWEITERUNG_VERSION 4
 
 #if defined(_WIN32)
 #define SSS_ERWEITERUNG_EXPORT __declspec(dllexport)
@@ -206,6 +206,290 @@ typedef enum SSS_fehler_e
     SSS_FEHLER_UMWANDLUNG = 4,  // der Wert hat nicht den Typ, den die Stelle verlangt (`Zieltyp`). Knoten: der Wert
 } SSS_fehler_e;
 
+// --- Backends ---
+//
+// Ein Backend übersetzt das fertige Programm: `--backend name` ruft erweiterung_backend. Es liest die optimierte
+// Zwischensprache (IR) über Nummern, ab 0 gezählt, und kann sie nicht ändern. Was es liefert und kann, nennt es in
+// erweiterung_anmelden; braucht ein Programm mehr, meldet der Ersteller das vorher mit der Stelle im Quelltext.
+
+// Was ein Backend liefert
+typedef enum SSS_liefert_e
+{
+    SSS_LIEFERT_OBJEKT = 1, // eine Objektdatei; der Ersteller bindet sie mit seiner Laufzeit (sss_laufzeit.h)
+    SSS_LIEFERT_DATEI = 2, // das fertige Ergebnis für `-o`
+} SSS_liefert_e;
+
+// Was es über die Befehle hinaus kann
+typedef enum SSS_kann_e
+{
+    SSS_KANN_BIBLIOTHEK = 1, // --bib
+    SSS_KANN_INSPEKTION = 2, // --inspektion: Zeilen und Variablen für Debugger
+    SSS_KANN_FREMD = 3, // Routinen aus C rufen
+    SSS_KANN_FREMD_SCHABLONE = 4, // dabei Schablonen als Wert: SSS_PARAMETER_STAPEL und `register1`
+    SSS_KANN_GANZ128 = 5, // G128 und N128
+    SSS_KANN_BÜNDEL = 6, // die Typen ab SSS_TYP_G8X16
+} SSS_kann_e;
+
+// Wofür die IR gemacht ist. Zeiger haben immer 64 Bit
+typedef enum SSS_ziel_e
+{
+    SSS_ZIEL_WINDOWS = 1, // x86-64
+    SSS_ZIEL_LINUX = 2, // x86-64
+    SSS_ZIEL_WEB = 3, // nur mit SSS_LIEFERT_DATEI
+} SSS_ziel_e;
+
+// Merkmale einer Routine, zusammengezählt
+typedef enum SSS_routine_merkmal_e
+{
+    SSS_ROUTINE_FREMD = 1, // aus C, ohne Blöcke; `symbol` ist ihr Name
+    SSS_ROUTINE_VARIADISCH = 2, // aus C mit `...`: Aufrufe haben oft mehr Argumente als Parameter
+    SSS_ROUTINE_ZEIGER = 4, // nur die Signatur eines Funktionszeigers aus C
+    SSS_ROUTINE_EXPORT = 8, // C ruft sie unter `symbol`
+    SSS_ROUTINE_RÜCKGABE_NISCHE = 16, // nach C geht statt der gelieferten Adresse der Zeiger, der dort steht
+} SSS_routine_merkmal_e;
+
+// Merkmale eines Parameters, zusammengezählt
+typedef enum SSS_parameter_merkmal_e
+{
+    SSS_PARAMETER_NISCHE = 1, // C übergibt einen Zeiger, die Routine erwartet die Adresse, an der er steht
+    SSS_PARAMETER_STAPEL = 2, // ein Stück einer Schablone, das unter Linux immer auf dem Stapel liegt
+} SSS_parameter_merkmal_e;
+
+// Typen der IR. Schmale ganze Zahlen gelten als auf 64 Bit erweitert, mit oder ohne Vorzeichen
+typedef enum SSS_typ_e
+{
+    SSS_TYP_EINHEIT = 1, // kein Wert
+    SSS_TYP_BOOL = 2, // 0 oder 1, ein Byte
+    SSS_TYP_G8 = 3,
+    SSS_TYP_G16 = 4,
+    SSS_TYP_G32 = 5,
+    SSS_TYP_G64 = 6,
+    SSS_TYP_N8 = 7,
+    SSS_TYP_N16 = 8,
+    SSS_TYP_N32 = 9,
+    SSS_TYP_N64 = 10,
+    SSS_TYP_D32 = 11,
+    SSS_TYP_D64 = 12,
+    SSS_TYP_ZEIGER = 13, // 8 Bytes, verglichen ohne Vorzeichen
+    SSS_TYP_TEXT = 14, // Adresse eines Verbunds { Adresse; Bytes | N64 }
+    SSS_TYP_G128 = 15, // mit SSS_KANN_GANZ128
+    SSS_TYP_N128 = 16,
+    SSS_TYP_G8X16 = 20, // Bündel zu 16 Bytes, mit SSS_KANN_BÜNDEL; größere teilt der Ersteller vorher
+    SSS_TYP_G16X8 = 21,
+    SSS_TYP_G32X4 = 22,
+    SSS_TYP_G64X2 = 23,
+    SSS_TYP_N8X16 = 24,
+    SSS_TYP_N16X8 = 25,
+    SSS_TYP_N32X4 = 26,
+    SSS_TYP_N64X2 = 27,
+    SSS_TYP_D32X4 = 28,
+    SSS_TYP_D64X2 = 29,
+} SSS_typ_e;
+
+// Funktionen von SSS_BEFEHL_MATHE
+typedef enum SSS_mathe_e
+{
+    SSS_MATHE_WURZEL = 0,
+    SSS_MATHE_SIN = 1,
+    SSS_MATHE_KOS = 2,
+    SSS_MATHE_TAN = 3,
+    SSS_MATHE_ASIN = 4,
+    SSS_MATHE_AKOS = 5,
+    SSS_MATHE_ATAN = 6,
+    SSS_MATHE_EXP = 7,
+    SSS_MATHE_LOG = 8,
+    SSS_MATHE_LOG2 = 9,
+    SSS_MATHE_LOG10 = 10,
+    SSS_MATHE_BODEN = 11,
+    SSS_MATHE_DECKE = 12,
+    SSS_MATHE_RUNDE = 13, // halbe weg von der Null
+    SSS_MATHE_ABS = 14,
+    SSS_MATHE_ATAN2 = 15, // atan2(links, rechts)
+    SSS_MATHE_POTENZ = 16, // links hoch rechts
+} SSS_mathe_e;
+
+// Arten von SSS_BEFEHL_AUSGABE
+typedef enum SSS_ausgabe_e
+{
+    SSS_AUSGABE_WERT = 0, // links in der Schreibweise von #ausgabe, mit Zeilenende
+    SSS_AUSGABE_ROH = 1, // links ist die Adresse eines Verbunds { Adresse; Bytes }
+    SSS_AUSGABE_DEZIMAL_BYTES = 2, // wandelt eine Kommazahl im Puffer links (sss_rt_dezimal_bytes)
+    SSS_AUSGABE_ANFANG = 3, // Beginn einer zusammengesetzten Zeile
+    SSS_AUSGABE_ENDE = 4, // ihr Ende
+    SSS_AUSGABE_ROH_TEXT = 5, // TEXT links ohne »«
+    SSS_AUSGABE_TEIL = 6, // wie WERT, ohne Zeilenende
+} SSS_ausgabe_e;
+
+// Rechnungen von SSS_BEFEHL_BÜNDEL_RECHNEN
+typedef enum SSS_bündel_e
+{
+    SSS_BÜNDEL_MIN = 0,
+    SSS_BÜNDEL_MAX = 1,
+    SSS_BÜNDEL_ADDIERE_GESÄTTIGT = 2,
+    SSS_BÜNDEL_SUBTRAHIERE_GESÄTTIGT = 3,
+    SSS_BÜNDEL_MITTEL = 4,
+    SSS_BÜNDEL_MAL_HOCH = 5,
+    SSS_BÜNDEL_MAL_PAARE = 6,
+    SSS_BÜNDEL_VERZAHNEN_UNTEN = 7,
+    SSS_BÜNDEL_VERZAHNEN_OBEN = 8,
+    SSS_BÜNDEL_TAFEL = 9,
+    SSS_BÜNDEL_VERENGEN = 10,
+    SSS_BÜNDEL_BETRAG = 11, // ab hier nur links
+    SSS_BÜNDEL_ERWEITERN_UNTEN = 12,
+    SSS_BÜNDEL_ERWEITERN_OBEN = 13,
+    SSS_BÜNDEL_UMDEUTEN = 14,
+} SSS_bündel_e;
+
+// Befehle der IR. `ziel`, `links` und `rechts` sind Nummern von Werten; jeder Wert entsteht genau einmal, durch einen
+// Befehl oder als Parameter eines Blocks. Eine Falle ruft `panik_routine` mit ihrer Nummer als G64, ohne eine
+// sss_rt_panik_grund. Neue Befehle kommen dazu; der Ersteller gibt einem Backend nur, was es mit `KannBefehl` nennt
+typedef enum SSS_befehl_art_e
+{
+    // Werte
+    SSS_BEFEHL_KONST_GANZ = 1, // ziel = zahl; bei 128 Bit ist `hoch` die obere Hälfte
+    SSS_BEFEHL_KONST_DEZIMAL = 2, // ziel = dezimal
+    SSS_BEFEHL_KONST_BOOL = 3, // ziel = zahl != 0
+    SSS_BEFEHL_KONST_TEXT = 4, // ziel = Adresse eines Verbunds { Adresse; Bytes } zu Text Nummer `zahl`
+    SSS_BEFEHL_KONST_NICHTS = 5, // ziel = 0
+    SSS_BEFEHL_PARAMETER = 6, // ziel = Parameter Nummer `zahl`
+    SSS_BEFEHL_KOPIE = 7, // ziel = links
+    // ziel = links; `zahl` ist der Typ, als der links gilt. Kommazahlen runden zur Null hin; was in 64 Bit nicht
+    // passt, wird G64s kleinste Zahl. Danach zählen die unteren Bits
+    SSS_BEFEHL_WANDELN = 8,
+    // Rechnen. Läuft es über und `prüft_überlauf` ist gesetzt: Falle 1
+    SSS_BEFEHL_ADD = 20,
+    SSS_BEFEHL_SUB = 21,
+    SSS_BEFEHL_MUL = 22,
+    SSS_BEFEHL_DIV = 23, // durch 0: Falle 2, auch bei Kommazahlen. Kleinste Zahl : -1 bricht immer um
+    SSS_BEFEHL_MOD = 24, // durch 0: Falle 3. Vorzeichen wie links
+    SSS_BEFEHL_NEG = 25, // ziel = -links, bricht immer um
+    SSS_BEFEHL_ADD_UMBRUCH = 26, // bricht immer um
+    SSS_BEFEHL_SUB_UMBRUCH = 27,
+    SSS_BEFEHL_MUL_UMBRUCH = 28,
+    SSS_BEFEHL_NICHT = 29, // ziel = links == 0
+    SSS_BEFEHL_BIT_NICHT = 30,
+    SSS_BEFEHL_BIT_UND = 31,
+    SSS_BEFEHL_BIT_ODER = 32,
+    SSS_BEFEHL_BIT_XOR = 33,
+    SSS_BEFEHL_SCHIEBEN_LINKS = 34, // Weite in rechts, davon zählen die unteren 6 Bits, bei 128 Bit 7
+    SSS_BEFEHL_SCHIEBEN_RECHTS = 35, // ebenso; mit Vorzeichen, wenn der Typ eins hat
+    SSS_BEFEHL_MATHE = 36, // ziel = Funktion `zahl` (SSS_mathe_e) von links und rechts
+    // Vergleiche liefern BOOL; wie verglichen wird, sagt der Typ von links
+    SSS_BEFEHL_GLEICH = 40,
+    SSS_BEFEHL_UNGLEICH = 41, // mit NaN wahr, alle anderen mit NaN unwahr
+    SSS_BEFEHL_KLEINER = 42,
+    SSS_BEFEHL_KLEINER_GLEICH = 43,
+    SSS_BEFEHL_GRÖSSER = 44,
+    SSS_BEFEHL_GRÖSSER_GLEICH = 45,
+    SSS_BEFEHL_TEXT_VERGLEICHEN = 46, // ziel = -1, 0 oder 1 nach Bytes; links und rechts sind TEXT
+    // Speicher. Ein Zugriff auf Adresse 0 ist Falle 5; ausgerichtet sind Adressen nicht immer
+    SSS_BEFEHL_ALLOKA = 60, // ziel = Adresse von `zahl` genullten Bytes, auf 8 ausgerichtet. Sie gehören der Routine
+    SSS_BEFEHL_GLOBAL_ADRESSE = 61, // von Global Nummer `zahl`
+    SSS_BEFEHL_VTABLE_ADRESSE = 62, // von Vtable Nummer `zahl`: einem Feld von Routinenadressen
+    SSS_BEFEHL_ROUTINE_ADRESSE = 63, // von Routine Nummer `zahl`, nie 0
+    SSS_BEFEHL_RÜCKRUF_ADRESSE = 64, // eines Einstiegs, über den C die Routine `zahl` ruft
+    SSS_BEFEHL_ADRESSE_VERSATZ = 65, // ziel = links + zahl
+    SSS_BEFEHL_ADRESSE_INDEX = 66, // ziel = links + rechts * zahl
+    SSS_BEFEHL_LADEN = 67, // ziel = *links
+    SSS_BEFEHL_SPEICHERN = 68, // *links = rechts, beide vom Typ `typ`
+    SSS_BEFEHL_KOPIEREN = 69, // `zahl` Bytes von rechts nach links; dürfen sich überlappen
+    SSS_BEFEHL_NULLEN = 70, // `zahl` Bytes ab links
+    SSS_BEFEHL_SPEICHER_KOPIEREN = 71, // wie KOPIEREN, Bytes in Argument 0
+    SSS_BEFEHL_SPEICHER_SETZEN = 72, // ab links Byte rechts, Bytes in Argument 0
+    SSS_BEFEHL_SPEICHER_VERGLEICHEN = 73, // ziel = -1, 0 oder 1, Bytes in Argument 0
+    // Atomar und sequentiell konsistent; links ist die Adresse
+    SSS_BEFEHL_ATOMAR_LADEN = 80,
+    SSS_BEFEHL_ATOMAR_SPEICHERN = 81,
+    SSS_BEFEHL_ATOMAR_ADDIEREN = 82, // liefert den alten Wert
+    SSS_BEFEHL_ATOMAR_TAUSCHEN = 83, // liefert den alten Wert
+    SSS_BEFEHL_ATOMAR_TAUSCHEN_WENN = 84, // rechts wird erwartet, Argument 0 ist der neue Wert; liefert den alten
+    // Fäden
+    // ziel = Kennung; links Routine, rechts Daten, Argument 0 Stapelgröße. Die umgebung wird kopiert
+    SSS_BEFEHL_FADEN_STARTEN = 90,
+    SSS_BEFEHL_FADEN_WARTEN = 91, // auf Kennung links
+    SSS_BEFEHL_FADEN_LOSLÖSEN = 92,
+    // Aufrufe. Die umgebung der Routine geht an jede gerufene mit. Kennt eine Routine `rückgabe_bytes` oder liefert
+    // Adressen eigener ALLOKA, müssen diese Bytes nur bis zur nächsten ALLOKA oder dem nächsten Aufruf des Rufers
+    // halten
+    SSS_BEFEHL_AUFRUF = 100, // Routine Nummer `zahl` mit Argumenten; bei SSS_ROUTINE_ZEIGER steht ihre Adresse in links
+    // links ist die Adresse; 0 ist Falle 5. `hoch`: `rückgabe_bytes` aller möglichen Ziele
+    SSS_BEFEHL_AUFRUF_INDIREKT = 101,
+    SSS_BEFEHL_ERGEBNIS = 102, // ziel = Ergebnis Nummer `zahl` des Aufrufs davor
+    // Umgebung: ein Verbund, den jede Routine geerbt bekommt
+    SSS_BEFEHL_UMGEBUNG_LADEN = 110, // ziel = ihre Adresse
+    SSS_BEFEHL_UMGEBUNG_SETZEN = 111, // = links, bis diese Routine endet
+    SSS_BEFEHL_UMGEBUNG_MERKEN = 112, // links gilt für Rückrufe aus C
+    // Ausgabe und Betriebssystem
+    SSS_BEFEHL_AUSGABE = 120, // links nach SSS_ausgabe_e in `zahl`
+    SSS_BEFEHL_PROTOKOLL_ZEILE = 121, // Stufe links, Nachricht rechts
+    SSS_BEFEHL_LECK_MELDEN = 122, // offene Blöcke links, doppelte Freigaben rechts
+    SSS_BEFEHL_PROGRAMM_ARGUMENTE = 123, // ziel = 0: Das Programm fragt das Betriebssystem selbst
+    SSS_BEFEHL_PROZESSOR_KANN = 124, // ziel = Stufe `zahl` vorhanden? 0 immer, 1 ist AVX2
+    // Enden: genau einer als letzter Befehl eines Blocks
+    SSS_BEFEHL_SPRUNG = 200, // nach `dann_block`; die Argumente werden dessen Parameter, alle zugleich
+    SSS_BEFEHL_VERZWEIGUNG = 201, // links wahr: `dann_block` mit `argumente`, sonst `sonst_block` mit `sonst_argumente`
+    SSS_BEFEHL_RÜCKGABE = 202, // die Argumente; ohne sie links, wenn es eins gibt
+    SSS_BEFEHL_PANIK = 203, // Meldung ist TEXT links oder Text Nummer `zahl`. hoch != 0: schon gemeldet, nur beenden
+    // Bündel. Auch Rechnen, Vergleiche, LADEN, SPEICHERN, MATHE und WANDELN gelten je Bahn. Eine Maske hat Bahnen aus
+    // lauter Einsen oder Nullen
+    SSS_BEFEHL_KONST_BÜNDEL = 300, // die 16 Bytes in `zahl` und `hoch`
+    SSS_BEFEHL_BÜNDEL_ALLE = 301, // links in jede Bahn
+    SSS_BEFEHL_BÜNDEL_BAHN_LESEN = 302, // Bahn `zahl`
+    SSS_BEFEHL_BÜNDEL_BAHN_SETZEN = 303, // links, mit rechts in Bahn `zahl`
+    SSS_BEFEHL_BÜNDEL_WÄHLEN = 304, // wo Maske links wahr ist rechts, sonst Argument 0
+    // von Maske links; `zahl` 0: Bit i ist Bahn i, 1: Anzahl, 2: die erste, ohne eine die Zahl der Bahnen
+    SSS_BEFEHL_BÜNDEL_BITS = 305,
+    SSS_BEFEHL_BÜNDEL_ORDNEN = 306, // je Byte die Quellstelle in `zahl` und `hoch`, über 15 wird 0
+    SSS_BEFEHL_BÜNDEL_RECHNEN = 307, // SSS_bündel_e in `zahl`
+    SSS_BEFEHL_BÜNDEL_FÜGEN = 308, // kommt in geteilten Bündeln nicht vor
+    SSS_BEFEHL_BÜNDEL_HÄLFTE = 309, // ebenso
+} SSS_befehl_art_e;
+
+typedef struct SSS_programm_t
+{
+    int64_t routinen, globale, vtables, texte, bibliotheken; // Anzahlen
+    int64_t start;           // Nummer der Startroutine; -1: keine. Parameter vom Typ ZEIGER bekommen 64 genullte Bytes
+    int64_t vorbereitung;    // läuft einmal davor; -1: keine
+    int64_t umgebung_bytes;
+    uint32_t ziel;           // SSS_ziel_e
+    uint32_t prüft_überlauf; // siehe SSS_BEFEHL_ADD
+    uint32_t als_bibliothek; // `--bib`: Einstiege sind die Routinen mit SSS_ROUTINE_EXPORT
+    uint32_t inspektion;
+} SSS_programm_t;
+
+typedef struct SSS_routine_t
+{
+    SSS_text_t name;
+    SSS_text_t symbol;      // Name in C, sonst leer
+    uint32_t merkmale;      // SSS_routine_merkmal_e
+    uint32_t rückgabe;      // SSS_typ_e, bei mehreren Werten der erste
+    int64_t rückgabe_bytes; // so groß ist der Verbund, dessen Adresse sie liefert; 0: keiner oder unbekannt
+    int64_t parameter, rückgaben, blöcke, werte; // Anzahlen; `rückgaben` ist nur bei mehreren nicht 0
+    int64_t bibliothek;     // aus der sie kommt; -1: keine
+    // SSS_KANN_FREMD_SCHABLONE: Eine Schablone kommt in diesen Registern zurück (1: ganze Zahl, 2: Kommazahl, 0: keins),
+    // je 8 Bytes. Das letzte Argument des Aufrufs geht dann nicht an C, sondern ist die Adresse für sie
+    uint32_t register1, register2;
+} SSS_routine_t;
+
+typedef struct SSS_befehl_t
+{
+    uint32_t art;           // SSS_befehl_art_e
+    uint32_t typ;           // SSS_typ_e
+    int64_t ziel, links, rechts; // -1: keiner
+    int64_t zahl, hoch;
+    double dezimal;
+    int64_t dann_block, sonst_block; // -1: keiner
+    int64_t argumente, sonst_argumente; // Anzahlen
+    int64_t panik_routine;  // -1: keine
+} SSS_befehl_t;
+
+typedef struct SSS_global_t
+{
+    SSS_text_t name;
+    int64_t bytes; // zu Beginn genullt
+    int64_t ausrichtung;
+} SSS_global_t;
+
 // Die Tabelle, die jeder Rückruf bekommt; sie gilt, solange der Prozess läuft. Neue Funktionen kommen ans Ende
 typedef struct SSS_ersteller_t
 {
@@ -233,7 +517,7 @@ typedef struct SSS_ersteller_t
     // liefert 0 oder NULL. `Melden` geht in allen außer erweiterung_anmelden; mit NULL trifft es die laufende Stelle ---
 
     // Null Bytes, die für diese Datei bleiben: beim ersten Aufruf angelegt und genullt, danach dieselben. Der Lexer
-    // beginnt mit neuen. (alle außer erweiterung_anmelden)
+    // beginnt mit neuen. (alle außer erweiterung_anmelden und erweiterung_backend)
     void* (*Speicher)(SSS_lauf_t* lauf, int64_t größe);
 
     // Auslöser: Dort fragt der Lexer erweiterung_lexen, bevor er selbst liest. `nummer` ist nicht 0. Von mehreren gilt der
@@ -290,6 +574,48 @@ typedef struct SSS_ersteller_t
     SSS_text_t (*Zieltyp)(SSS_lauf_t* lauf);
     // Das Zeichen von BINÄR, UNÄR und ZUWEISUNG, etwa `+`, `∧` oder `+=`; sonst leer. (überall)
     SSS_text_t (*Zeichen)(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
+
+    // --- Ab Version 4 ---
+
+    // Meldet ein Backend an: SSS_liefert_e. (erweiterung_anmelden)
+    void (*Backend)(SSS_lauf_t* lauf, uint32_t liefert);
+    // SSS_kann_e. (erweiterung_anmelden)
+    void (*Kann)(SSS_lauf_t* lauf, uint32_t fähigkeit);
+    // SSS_befehl_art_e, je Befehl ein Aufruf. (erweiterung_anmelden)
+    void (*KannBefehl)(SSS_lauf_t* lauf, uint32_t art);
+    // Alles Folgende nur in erweiterung_backend. Eine Nummer außerhalb liefert 0, bei Nummern als Ergebnis -1
+    void (*Programm)(SSS_lauf_t* lauf, SSS_programm_t* erg);
+    // 0 auch für Routinen, die das Programm nie erreicht; auf sie zeigt höchstens eine Vtable
+    uint32_t (*Routine)(SSS_lauf_t* lauf, int64_t routine, SSS_routine_t* erg);
+    uint32_t (*ParameterTyp)(SSS_lauf_t* lauf, int64_t routine, int64_t index);
+    // SSS_parameter_merkmal_e
+    uint32_t (*ParameterMerkmale)(SSS_lauf_t* lauf, int64_t routine, int64_t index);
+    // Bei mehreren Rückgabewerten der Typ von jedem
+    uint32_t (*RückgabeTyp)(SSS_lauf_t* lauf, int64_t routine, int64_t index);
+    uint32_t (*WertTyp)(SSS_lauf_t* lauf, int64_t routine, int64_t wert);
+    // Block 0 ist der Einstieg
+    int64_t (*Befehlszahl)(SSS_lauf_t* lauf, int64_t routine, int64_t block);
+    // Der Wert, der Parameter `index` des Blocks ist; -1 hinter dem letzten
+    int64_t (*Blockparameter)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index);
+    uint32_t (*Befehl)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index, SSS_befehl_t* erg);
+    // Der Wert von Argument `k`; hinter `argumente` folgen die für `sonst_block`
+    int64_t (*Argument)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index, int64_t k);
+    // Woher der Befehl stammt; index -1: die Routine
+    void (*BefehlStelle)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index, SSS_stelle_t* erg);
+    uint32_t (*Global)(SSS_lauf_t* lauf, int64_t index, SSS_global_t* erg);
+    int64_t (*Vtablelänge)(SSS_lauf_t* lauf, int64_t vtable);
+    // Nummer der Routine; -1: bleibt leer
+    int64_t (*Vtableroutine)(SSS_lauf_t* lauf, int64_t vtable, int64_t index);
+    // Ein fester Text. Im Programm liegt er auf 8 Bytes ausgerichtet, dahinter steht ein Nullbyte
+    SSS_text_t (*Festtext)(SSS_lauf_t* lauf, int64_t index);
+    // Bibliothek, die ein `fremd`-Block nennt; bei SSS_LIEFERT_OBJEKT bindet der Ersteller sie
+    SSS_text_t (*Bibliothek)(SSS_lauf_t* lauf, int64_t index);
+    // Was hinter `-o` steht; leer bei `--check`: Dann genügt es, alles bis auf das Ergebnis zu prüfen
+    SSS_text_t (*Ausgabepfad)(SSS_lauf_t* lauf);
+    // Hängt Bytes an das Ergebnis an. Der Ersteller schreibt es, wenn die Erweiterung keinen Fehler meldet
+    void (*Ausgeben)(SSS_lauf_t* lauf, SSS_text_t bytes);
+    // Wie `Melden`, an der Stelle des Befehls
+    void (*MeldenBefehl)(SSS_lauf_t* lauf, uint32_t schwere, int64_t routine, int64_t block, int64_t index, SSS_text_t text);
 } SSS_ersteller_t;
 
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---
@@ -303,7 +629,7 @@ SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void);
 
 // Die folgenden Funktionen sind einzeln freiwillig, eine davon muss da sein. Sie laufen nie in zwei Fäden zugleich
 
-// Läuft einmal nach dem Laden und nennt Auslöser, Operatoren und Eingriffe
+// Läuft einmal nach dem Laden und nennt Auslöser, Operatoren, Eingriffe und das Backend
 SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf);
 
 // An einem Auslöser: `text` ist der Rest der Datei ab dort, bei einem Rohblock sein Inhalt. Liefert, wie viele Bytes davon
@@ -344,6 +670,10 @@ SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_eingreifen(
 // Syntaxbaums
 SSS_ERWEITERUNG_EXPORT void erweiterung_datei(
     const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* datei);
+
+// `--backend name`: übersetzt das ganze Programm und gibt das Ergebnis mit `Ausgeben` ab. Fehler nennt sie mit `Melden`
+// oder `MeldenBefehl`. Keine Datei muss die Erweiterung dafür einschalten
+SSS_ERWEITERUNG_EXPORT void erweiterung_backend(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf);
 
 #ifdef __cplusplus
 }

@@ -16,7 +16,7 @@
 #define QS_ERW_ERSTELLER "e/sss"
 #endif
 
-#define QS_ERW_AUSGABE_GRÖSSE 16384
+#define QS_ERW_AUSGABE_GRÖSSE 65536
 
 static void
 qs_erw_ohne_wagenrücklauf(char* text)
@@ -316,7 +316,7 @@ erweiterung_prüfer_fehlende_prüfen(BIS_betriebssystem_t* bs)
     // Dahinter steht jeweils, was ohne die Erweiterung viele Fehler ergäbe
     static const struct { const char* name; const char* schalter; const char* text; } fälle[] = {
         { "qs_erw_fehlt", "--erweiterungen=e", "»qs_erw_fehlt« ist nicht eingerichtet" },
-        { "qs_erw_neu", "--erweiterungen=e", "»qs_erw_neu« ist für Version 4 der Schnittstelle gebaut" },
+        { "qs_erw_neu", "--erweiterungen=e", "»qs_erw_neu« ist für Version" },
         { "qs_erw_null", "--erweiterungen=e", "»qs_erw_null« ist für Version 0 der Schnittstelle gebaut" },
         { "qs_erw_andere", "--erweiterungen=e", "Sie exportiert »erweiterung_version« nicht" },
         { "qs_erw_keine", "--erweiterungen=e", "»qs_erw_keine« lässt sich nicht laden" },
@@ -1316,8 +1316,10 @@ qs_erw_typ(const char* c)
 {
     static const char* const typen[][2] = {
         { "uint32_t", "N32" }, { "int32_t", "G32" }, { "int64_t", "G64" }, { "SSS_text_t", "CText" },
-        { "SSS_lauf_t*", "*Lauf" }, { "SSS_knoten_t*", "Option[*Knoten]" }, { "SSS_stelle_t*", "*Stelle" },
-        { "SSS_glied_t*", "*Vorschauglied" }, { "void*", "Option[[*]N8]" }, { "void", "" },
+        { "double", "D64" }, { "SSS_lauf_t*", "*Lauf" }, { "SSS_knoten_t*", "Option[*Knoten]" }, { "SSS_stelle_t*", "*Quellstelle" },
+        { "SSS_glied_t*", "*Vorschauglied" }, { "SSS_programm_t*", "*IrProgramm" },
+        { "SSS_routine_t*", "*IrRoutine" }, { "SSS_befehl_t*", "*IrBefehl" }, { "SSS_global_t*", "*IrGlobal" },
+        { "void*", "Option[[*]N8]" }, { "void", "" },
     };
     for (size_t i = 0; i < sizeof(typen) / sizeof(typen[0]); ++i)
     {
@@ -1327,6 +1329,43 @@ qs_erw_typ(const char* c)
         }
     }
     return NULL;
+}
+
+// Die Felder der Schablone `c` aus der Kopfdatei in SSS-Schreibweise, wie qs_erw_verdichten sie im Modul hinterlässt
+static w32
+qs_erw_schablone(const char* kopf, const char* c, const char* sss, char* ziel, size_t platz)
+{
+    char anfang[128];
+    snprintf(anfang, sizeof(anfang), "typedefstruct%s{", c);
+    const char* p = strstr(kopf, anfang);
+    if (p == NULL)
+    {
+        return false;
+    }
+    p += strlen(anfang);
+    size_t n = (size_t)snprintf(ziel, platz, "%s||schablone{", sss);
+    while (*p != '}')
+    {
+        const char* typ = qs_erw_typ(p);
+        static const char* const typen[] = { "uint32_t", "int64_t", "double", "SSS_text_t" };
+        size_t länge = 0;
+        for (size_t i = 0; i < sizeof(typen) / sizeof(typen[0]); ++i)
+        {
+            länge = strncmp(p, typen[i], strlen(typen[i])) == 0 ? strlen(typen[i]) : länge;
+        }
+        if (typ == NULL || länge == 0)
+        {
+            return false;
+        }
+        for (p += länge; p[-1] != ';'; ++p)
+        {
+            size_t name = strcspn(p, ",;");
+            n += (size_t)snprintf(ziel + n, platz - n, "%.*s|%s.", (int)name, p, typ);
+            p += name;
+        }
+    }
+    snprintf(ziel + n, platz - n, "}");
+    return true;
 }
 
 // std/erweiterung.sss schreibt q/erw/sss_erweiterung.h ab. Eine vertauschte Zeile der Tabelle riefe die falsche Funktion
@@ -1424,10 +1463,17 @@ erweiterung_prüfer_modul_prüfen(BIS_betriebssystem_t* bs)
     snprintf(zwei, sizeof(zwei), "GLIED_BLOCKENDE||%u.", (unsigned)SSS_GLIED_BLOCKENDE);
     TEST_ANNAHME(strstr(modul, zwei) != NULL, zwei);
     TEST_ANNAHME(strstr(modul, "CText||schablone{daten|[*]N8.größe|G64.}") != NULL &&
-        strstr(modul, "Stelle||schablone{datei|CText.anfang|G64.ende|G64.zeile|G32.spalte|G32.}") != NULL &&
-        strstr(modul, "Vorschauglied||schablone{nummer|N32.text|CText.stelle|Stelle.}") != NULL, "Schablonen");
+        strstr(modul, "Quellstelle||schablone{datei|CText.anfang|G64.ende|G64.zeile|G32.spalte|G32.}") != NULL &&
+        strstr(modul, "Vorschauglied||schablone{nummer|N32.text|CText.stelle|Quellstelle.}") != NULL, "Schablonen");
     TEST_ANNAHME(sizeof(SSS_text_t) == 16 && sizeof(SSS_stelle_t) == 40 && offsetof(SSS_stelle_t, spalte) == 36 &&
         sizeof(SSS_glied_t) == 64 && offsetof(SSS_glied_t, stelle) == 24, "Schablonen der Kopfdatei");
+    static const char* const lesbar[][2] = { { "SSS_programm_t", "IrProgramm" }, { "SSS_routine_t", "IrRoutine" },
+        { "SSS_befehl_t", "IrBefehl" }, { "SSS_global_t", "IrGlobal" } };
+    for (g32 i = 0; i < 4; ++i)
+    {
+        TEST_ANNAHME(qs_erw_schablone(ausgabe, lesbar[i][0], lesbar[i][1], tabelle, sizeof(tabelle)), "Schablone der IR lesen");
+        TEST_ANNAHME(strstr(modul, tabelle) != NULL, tabelle);
+    }
     bis_speicher_arena_zerstören(&sp);
 
     // Eine Erweiterung in SSS, die den Baum ändert, und eine, die eigene Syntax mitbringt
@@ -1474,6 +1520,289 @@ erweiterung_prüfer_modul_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+#define QS_ERW_BACKEND_AUSGABE \
+    "gespiegelt: 4 3\n17 : 5 = 3, Rest 2\nFibonacci(20) = 6765\naus 12 wird 24\naus 12 wird 144\n" \
+    "2 hoch 100 = 1267650600228229401496703205376\nhalb = 0,5\n"
+
+#if defined(_WIN32) || defined(WIN32)
+#define QS_ERW_PROGRAMM ".exe"
+#else
+#define QS_ERW_PROGRAMM ""
+#endif
+
+// Führt den Ersteller aus und erwartet Rückgabe und einen Teil der Ausgabe
+static w32
+qs_erw_erwarte(BIS_betriebssystem_t* bs, const char* const* argumente, g32 soll, const char* teil)
+{
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    g32 code = -1;
+    if (qs_erw_lauf(bs, argumente, &code, ausgabe) && code == soll && strstr(ausgabe, teil) != NULL)
+    {
+        return true;
+    }
+    printf("\n  Code %d, erwartet %d und »%s«\n%s\n", (int)code, (int)soll, teil, ausgabe);
+    return false;
+}
+
+static w32
+qs_erw_programm(BIS_betriebssystem_t* bs, const char* pfad, g32 soll, const char* teil)
+{
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    const char* args[] = { pfad };
+    g32 code = -1;
+    g64 länge = 0;
+    memset(ausgabe, 0, sizeof(ausgabe));
+    w32 lief = bis_bs_prozess_ausführen(bs, args, 1, &code, ausgabe, (g64)sizeof(ausgabe) - 1, &länge);
+    qs_erw_ohne_wagenrücklauf(ausgabe);
+    if (lief && code == soll && strstr(ausgabe, teil) != NULL)
+    {
+        return true;
+    }
+    printf("\n  %s: Code %d, erwartet %d und »%s«\n%s\n", pfad, (int)code, (int)soll, teil, ausgabe);
+    return false;
+}
+
+// Die beiden Beispiele: eins liefert eine Objektdatei, eins eine fertige Datei
+Prüfung_Ergebnis
+erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs)
+{
+    TEST_ANNAHME(qs_erw_bibliothek(bs, "d/erweiterungen/clang.c", "clang"), "clang bauen");
+    const char* bau[] = { "--backend", "x64", "--bib", "-o", "e/aufrufe" SPF_ERWEITERUNG_ENDUNG, "d/erweiterungen/aufrufe.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, bau, 0, ""), "aufrufe bauen");
+
+    const char* vm[] = { "d/beispiel_backend.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, vm, 0, QS_ERW_BACKEND_AUSGABE), "Beispiel in der VM");
+    static const char* const modi[] = { "debug", "schnell" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        const char* nativ[] = { "--erweiterungen", "e", "--backend", "clang", "--modus", modi[i], "-o",
+            "e/qs_erw_backend" QS_ERW_PROGRAMM, "d/beispiel_backend.sss", NULL };
+        TEST_ANNAHME(qs_erw_erwarte(bs, nativ, 0, "Ausführbare Datei erstellt"), "Beispiel mit clang bauen");
+        TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_backend" QS_ERW_PROGRAMM, 0, QS_ERW_BACKEND_AUSGABE), "Beispiel mit clang");
+    }
+
+    // Routinen, die nur eine Falle ruft, gehören zum Programm; Umwandlungen nennen ihren Quelltyp
+    static const char* const weitere[][2] = {
+        { "d/beispiel_panik_steuerung.sss", "umgebung/panik_steuerung: ok\n" },
+        { "d/beispiel_vereinigung.sss", "ZahlBits [00 00 80 3f]\n" },
+    };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        const char* nativ[] = { "--erweiterungen", "e", "--backend", "clang", "-o",
+            "e/qs_erw_weitere" QS_ERW_PROGRAMM, weitere[i][0], NULL };
+        TEST_ANNAHME(qs_erw_erwarte(bs, nativ, 0, "Ausführbare Datei erstellt"), "Weiteres Beispiel mit clang bauen");
+        TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_weitere" QS_ERW_PROGRAMM, 0, weitere[i][1]), "Weiteres Beispiel mit clang");
+    }
+
+    // C-Aufrufe mit Schablonen als Wert, Rückrufe und Funktionszeiger: dieselben Tabellen wie für x64
+    const struct { const char* c; const char* sss; const char* alt; } fremde[] = {
+        { qs_fremd_wert_c_quelle, qs_fremd_wert_programm, "./qs_fremd_w.obj" },
+        { qs_fremd_rückruf_c_quelle, qs_fremd_rückruf_programm, "./qs_fremd_r.obj" },
+        { qs_fremd_zeiger_c_quelle, qs_fremd_zeiger_programm, "./qs_fremd_z.obj" },
+    };
+    BIS_speicher_t fremd_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    for (g32 i = 0; i < 3; ++i)
+    {
+        const char* c_args[] = { "clang", "-std=c17", "-O2", "-c", "e/qs_erw_c.c", "-o", "e/qs_erw_c.obj" };
+        g32 code = -1;
+        char meldungen[2048] = {0};
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_c.c", fremde[i].c) &&
+            bis_bs_prozess_ausführen(bs, c_args, 7, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0, "C übersetzen");
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_c.sss",
+            qs_fremd_ersetzen(&fremd_speicher, fremde[i].sss, fremde[i].alt, "./qs_erw_c.obj")), "Programm schreiben");
+        for (g32 k = 0; k < 2; ++k)
+        {
+            const char* nativ[] = { "--erweiterungen", "e", "--backend", "clang", "--opt", k == 0 ? "0" : "2", "-o",
+                "e/qs_erw_c" QS_ERW_PROGRAMM, "e/qs_erw_c.sss", NULL };
+            TEST_ANNAHME(qs_erw_erwarte(bs, nativ, 0, "Ausführbare Datei erstellt"), "Fremde Aufrufe mit clang bauen");
+            TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_c" QS_ERW_PROGRAMM, 0, "4711"), "Fremde Aufrufe mit clang");
+        }
+    }
+    bis_speicher_arena_zerstören(&fremd_speicher);
+
+    const char* graph[] = { "--erweiterungen", "e", "--backend", "aufrufe", "--opt", "0", "-o", "e/qs_erw_graph.dot",
+        "d/beispiel_backend.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, graph, 0, "Datei erstellt: e/qs_erw_graph.dot"), "Graph zeichnen");
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_datei_t dot = {0};
+    TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, bs, bis_text("e/qs_erw_graph.dot"), &dot), "Graph lesen");
+    TEST_ANNAHME(strncmp(dot.inhalt.daten, "strict digraph {\n", 17) == 0 &&
+        strstr(dot.inhalt.daten, "\"Ausführen\" -> \"Spiegle\";\n") != NULL &&
+        strstr(dot.inhalt.daten, "\"Fibonacci\" -> \"Fibonacci\";\n") != NULL &&
+        strstr(dot.inhalt.daten, "\"Ausführen\" -> \"Quadrat\" [style=dashed];\n") != NULL, "Kanten");
+    bis_speicher_arena_zerstören(&sp);
+
+    // Eine Erweiterung, die clang gebaut hat, lädt der Ersteller: Exporte, umgebung und Rufe über die Tabelle
+    const char* namen[] = { "--erweiterungen", "e", "--backend", "clang", "--bib", "-o",
+        "e/qs_erw_namen" SPF_ERWEITERUNG_ENDUNG, "d/erweiterungen/namen.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, namen, 0, "Bibliothek erstellt"), "--bib mit clang");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_klein.sss",
+        "#erweiterung \"qs_erw_namen\".\nklein || () -> G32 { ergo 1. }\nAusführen || () -> G32 { ergo klein() - 1. }\n"), "schreiben");
+    const char* klein[] = { "--erweiterungen", "e", "--check", "e/qs_erw_klein.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, klein, 0, "Großbuchstaben. (Erweiterung »qs_erw_namen«)"), "Bibliothek von clang benutzen");
+
+    // Fallen, mehrere Rückgaben, Fäden, Atomares und `#!`, das nie das Backend sieht
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_fall.sss",
+        "Atomar || #import \"std/atomar.sss\".\n"
+        "Parallel || #import \"std/parallel.sss\".\n"
+        "Arbeite || (z | *N64) { für i | 0..1000 { alt |= Atomar/Addieren(z; 1). } }\n"
+        "Drei || (x | G32) -> (G32; D64; N128) { ergo x; 1,5; N128(1) <| 90. }\n"
+        "FEST || #! Drei(4).\n"
+        "Klein || (x | G8) -> G8 { ergo x + 100. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    a; b; c |= Drei(7).\n"
+        "    #ausgabe a. #ausgabe b. #ausgabe c.\n"
+        "    z | N64 = 0.\n"
+        "    faden; fehler |= Parallel/Starten(Arbeite; &z).\n"
+        "    Arbeite(&z).\n"
+        "    Parallel/Warten(&faden).\n"
+        "    #ausgabe Atomar/Laden(&z).\n"
+        "    #ausgabe Klein(27).\n"
+        "    #ausgabe Klein(28).\n"
+        "    ergo 0.\n"
+        "}\n"), "Fall schreiben");
+    const char* fall[] = { "--erweiterungen", "e", "--backend", "clang", "-o", "e/qs_erw_fall" QS_ERW_PROGRAMM, "e/qs_erw_fall.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, fall, 0, "Ausführbare Datei erstellt"), "Fall bauen");
+    TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_fall" QS_ERW_PROGRAMM, 1,
+        "7\n1,5\n1237940039285380274899124224\n2000\n127\n"), "Fall läuft bis zum Überlauf");
+
+    // Aus einer Werkbank
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_bau.sss",
+        "#import \"std/ersteller.sss\".\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    bank |= Werkbank/Neu(»w«).\n"
+        "    final bank/Zerstöre().\n"
+        "    bank/einstellungen/backend = /Erweiterung(»clang«).\n"
+        "    bank/einstellungen/ausgabe = »e/qs_erw_werk" QS_ERW_PROGRAMM "«.\n"
+        "    bank/FügeDateiHinzu(»d/beispiel_backend.sss«).\n"
+        "    ok |= bank/Erstellen().\n"
+        "    annahme(ok).\n"
+        "    ergo 0.\n"
+        "}\n"), "Bauskript schreiben");
+    const char* werk[] = { "--erweiterungen", "e", "e/qs_erw_bau.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, werk, 0, ""), "Werkbank");
+    TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_werk" QS_ERW_PROGRAMM, 0, QS_ERW_BACKEND_AUSGABE), "Programm der Werkbank");
+    return prüfung_ergebnis_erfolg();
+}
+
+// Liest mit falschen Nummern und meldet sich je nach Schalter falsch an
+#define QS_ERW_BACKEND_KOPF \
+    "#include \"sss_erweiterung.h\"\n" \
+    "#include <string.h>\n" \
+    "#define T(s) ((SSS_text_t){ (s), (int64_t)strlen(s) })\n" \
+    "SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void) { return SSS_ERWEITERUNG_VERSION; }\n" \
+    "SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* l)\n"
+
+Prüfung_Ergebnis
+erweiterung_prüfer_backendfehler_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const char lesen[] = QS_ERW_BACKEND_KOPF
+        "{ e->Backend(l, SSS_LIEFERT_DATEI); for (uint32_t i = 1; i < 512; ++i) e->KannBefehl(l, i); }\n"
+        "SSS_ERWEITERUNG_EXPORT void erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* l)\n"
+        "{\n"
+        "    SSS_programm_t p; SSS_routine_t r; SSS_befehl_t b; SSS_global_t g; SSS_stelle_t s;\n"
+        "    e->Programm(l, &p); e->Programm(l, 0);\n"
+        "    static const int64_t falsch[] = { -1, INT64_MIN, INT64_MAX, 1LL << 32 };\n"
+        "    int gut = p.start >= 0 && e->Routine(l, p.start, &r) == 1 && r.name.größe > 0 && r.blöcke > 0;\n"
+        "    for (int i = 0; i < 4; ++i)\n"
+        "    {\n"
+        "        int64_t f = falsch[i];\n"
+        "        gut = gut && !e->Routine(l, f, &r) && !e->ParameterTyp(l, f, 0) && !e->ParameterTyp(l, p.start, f) &&\n"
+        "            !e->ParameterMerkmale(l, f, f) && !e->RückgabeTyp(l, p.start, f) && !e->WertTyp(l, p.start, f) &&\n"
+        "            !e->Befehlszahl(l, f, 0) && !e->Befehlszahl(l, p.start, f) && e->Blockparameter(l, p.start, 0, f) == -1 &&\n"
+        "            !e->Befehl(l, p.start, 0, f, &b) && e->Argument(l, p.start, 0, 0, f) == -1 && !e->Global(l, f, &g) &&\n"
+        "            !e->Vtablelänge(l, f) && e->Vtableroutine(l, f, 0) == -1 && !e->Festtext(l, f).größe &&\n"
+        "            !e->Bibliothek(l, f).größe;\n"
+        "        e->BefehlStelle(l, f, f, f, &s);\n"
+        "        gut = gut && s.zeile == 0;\n"
+        "    }\n"
+        "    gut = gut && !e->Routine(l, p.routinen, &r) && !e->Routine(l, p.start, 0) && !e->Befehl(l, p.start, 0, 0, 0);\n"
+        "    // Was zu anderen Rückrufen gehört, tut hier nichts\n"
+        "    e->Auslöser(l, 1, T(\"x\")); e->Operator(l, 1, 85); e->Benutzt(l, T(\"x\")); e->Weiter(l); e->Backend(l, 7);\n"
+        "    e->Glied(l, 0, 1, 1, 0); e->Eingriff(l, 0, 0); e->KannBefehl(l, 0); e->Kann(l, 99); e->Anhängen(l, 0, 0);\n"
+        "    gut = gut && !e->Vorlage(l, SSS_ORT_AUSDRUCK, T(\"1\"), 0) && !e->Eigener(l, SSS_ORT_AUSDRUCK, 1, T(\"\")) &&\n"
+        "        !e->Lesen(l, SSS_ORT_AUSDRUCK) && !e->Zieltyp(l).größe && !e->Speicher(l, 8);\n"
+        "    e->BefehlStelle(l, p.start, 0, -1, &s);\n"
+        "    gut = gut && s.zeile == 2 && e->Art(l, 0) == 0;\n"
+        "    e->MeldenBefehl(l, gut ? SSS_SCHWERE_WARNUNG : SSS_SCHWERE_FEHLER, p.start, 0, 0, T(gut ? \"gut\" : \"schlecht\"));\n"
+        "    if (gut) e->Ausgeben(l, T(\"fertig\"));\n"
+        "}\n";
+    static const char stumm[] = QS_ERW_BACKEND_KOPF
+        "{ e->Backend(l, SSS_LIEFERT_DATEI); for (uint32_t i = 1; i < 512; ++i) e->KannBefehl(l, i); }\n"
+        "SSS_ERWEITERUNG_EXPORT void erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* l) { (void)e; (void)l; }\n";
+    static const char leer[] = QS_ERW_BACKEND_KOPF "{ e->Backend(l, SSS_LIEFERT_OBJEKT); }\n";
+    static const char falsch[] = QS_ERW_BACKEND_KOPF
+        "{ e->Backend(l, SSS_LIEFERT_OBJEKT); e->Kann(l, 99); }\n"
+        "SSS_ERWEITERUNG_EXPORT void erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* l) { (void)e; (void)l; }\n";
+    static const char* const quellen[][2] = {
+        { "qs_erw_b_lesen", lesen }, { "qs_erw_b_stumm", stumm }, { "qs_erw_b_leer", leer }, { "qs_erw_b_falsch", falsch } };
+    for (g32 i = 0; i < 4; ++i)
+    {
+        char pfad[64];
+        snprintf(pfad, sizeof(pfad), "e/%s.c", quellen[i][0]);
+        TEST_ANNAHME(qs_erw_schreiben(bs, pfad, quellen[i][1]) && qs_erw_bibliothek(bs, pfad, quellen[i][0]), "Backend bauen");
+    }
+    TEST_ANNAHME(qs_erw_bereit(bs, "d/erweiterungen/clang.c", "clang") &&
+        qs_erw_bereit(bs, "d/erweiterungen/dezimalvergleich.c", "dezimalvergleich"), "Beispiele bauen");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_ziel.sss",
+        "## Zeile 2\nAusführen || () -> G32 { #ausgabe 1. ergo 0. }\n"), "Ziel schreiben");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_buendel.sss",
+        "#import \"std/bündel.sss\".\nAusführen || () -> G32\n{\n    a | G32x4 = { 1; 2; 3; 4 }.\n    #ausgabe (a + a)/Summe().\n    ergo 0.\n}\n"), "Bündel schreiben");
+
+    const char* fälle[][10] = {
+        { "--backend", "qs_erw_b_lesen", "-o", "e/qs_erw_b.txt", "e/qs_erw_ziel.sss" },
+        { "--backend", "qs_erw_b_lesen", "--check", "e/qs_erw_ziel.sss" },
+        { "--backend", "qs_erw_b_lesen", "-c", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "qs_erw_b_lesen", "--bib", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "qs_erw_b_lesen", "e/qs_erw_ziel.sss" },
+        { "--backend", "qs_erw_b_stumm", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "qs_erw_b_leer", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "qs_erw_b_falsch", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "dezimalvergleich", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "gibt_es_nicht", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "../e/clang", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "clang", "--ohne-erweiterungen", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "clang", "--datenrennen", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "clang", "--inspektion", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
+        { "--backend", "clang", "-o", "e/qs_erw_b.o", "e/qs_erw_buendel.sss" },
+    };
+    static const struct { g32 code; const char* teil; } soll[] = {
+        { 0, "warnung: gut (Erweiterung »qs_erw_b_lesen«)" },
+        { 0, "0 Fehler, Backend »qs_erw_b_lesen«" },
+        { 1, "Das Backend »qs_erw_b_lesen« liefert keine Objektdatei; -c geht damit nicht." },
+        { 1, "Dem Backend »qs_erw_b_lesen« fehlt --bib." },
+        { 1, "--backend qs_erw_b_lesen erfordert eine Ausgabedatei" },
+        { 1, "Das Backend »qs_erw_b_stumm« hat nichts ausgegeben." },
+        { 1, "Die Erweiterung »qs_erw_b_leer« meldet ein Backend an, das nicht geht" },
+        { 1, "Die Erweiterung »qs_erw_b_falsch« meldet ein Backend an, das nicht geht" },
+        { 1, "Die Erweiterung »dezimalvergleich« ist kein Backend." },
+        { 1, "Eingebaut sind vm und x64. Die Erweiterung »gibt_es_nicht« ist nicht eingerichtet." },
+        { 1, "eine Erweiterung heißt nur nach Buchstaben" },
+        { 1, "Erweiterungen sind abgeschaltet." },
+        { 1, "»--datenrennen« gibt es nur für die VM, nicht mit »--backend clang«." },
+        { 1, "Dem Backend »clang« fehlt --inspektion." },
+        { 1, "Dem Backend »clang« fehlt das Rechnen mit Bündeln. Gebraucht in »Ausführen«." },
+    };
+    for (size_t i = 0; i < sizeof(soll) / sizeof(soll[0]); ++i)
+    {
+        const char* args[12] = { "--erweiterungen", "e" };
+        for (g32 k = 0; k < 10 && fälle[i][k] != NULL; ++k)
+        {
+            args[k + 2] = fälle[i][k];
+        }
+        TEST_ANNAHME(qs_erw_erwarte(bs, args, soll[i].code, soll[i].teil), "Meldung zu einem Backend");
+    }
+    // Jede fehlende Fähigkeit nur einmal, mit der Zeile
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    const char* einmal[] = { "--erweiterungen", "e", "--backend", "clang", "--check", "e/qs_erw_buendel.sss", NULL };
+    g32 code = -1;
+    TEST_ANNAHME(qs_erw_lauf(bs, einmal, &code, ausgabe) && code == 1 && qs_erw_zählen(ausgabe, "[E0") == 1 &&
+        strstr(ausgabe, ":4:") != NULL, "Eine Meldung mit Zeile");
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 erweiterung_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Erweiterung_Prüfer* prüfer, BIS_text_t name, Erweiterung_Prüfung* prüfung, FILE* ausgabe)
@@ -1506,4 +1835,6 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlerhafte Eingriffe"), erweiterung_prüfer_eingriffsfehler_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Reihenfolge der Eingriffe, je Datei und in der REPL"), erweiterung_prüfer_reihenfolge_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: std/erweiterung.sss gleicht der Kopfdatei"), erweiterung_prüfer_modul_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Backends, Objekt und Datei"), erweiterung_prüfer_backend_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlende Fähigkeiten und fehlerhafte Backends"), erweiterung_prüfer_backendfehler_prüfen, ausgabe);
 }

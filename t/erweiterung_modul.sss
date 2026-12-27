@@ -111,7 +111,7 @@ ErweiterungEingreifen || (e | *Erstellertabelle; lauf | *Lauf; zeitpunkt | N32; 
 
 ErweiterungDatei || (e | *Erstellertabelle; lauf | *Lauf; datei | Option[*Knoten]) #export »erweiterung_datei«
 {
-    stelle | Stelle = undefiniert.
+    stelle | Quellstelle = undefiniert.
     erstes |= e/Kind(lauf; datei; 0).
     e/Stelle(lauf; erstes; &stelle).
     wenn e/Art(lauf; datei) == KNOTEN_DATEI ∧ e/Art(lauf; e/Eltern(lauf; erstes)) == KNOTEN_DATEI ∧ stelle/zeile > 0

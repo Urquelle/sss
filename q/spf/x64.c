@@ -5829,7 +5829,7 @@ x64_laufzeit_objekt_pfad(
     }
     else
     {
-        static const char* const quellen[] = { "q/rt/sss_rt.c", "q/rt/sss_128.h" };
+        static const char* const quellen[] = { "q/rt/sss_rt.c", "q/rt/sss_128.h", "q/erw/sss_laufzeit.h" };
         for (size_t i = 0; i < sizeof(quellen) / sizeof(quellen[0]); ++i)
         {
             BIS_datei_t datei = {0};

@@ -34,7 +34,7 @@ erfolg |= bank/Erstellen().
 
 ## 3. Settings, rights, isolation
 
-- `einstellungen` holds every command line switch that affects translation, with the command line defaults. With backend `/Vm`, `Erstellen` runs the start routine of the target.
+- `einstellungen` holds every command line switch that affects translation, with the command line defaults. With backend `/Vm`, `Erstellen` runs the start routine of the target. `/Erweiterung(»name«)` chooses a backend from an extension (`k/extensions.md` 4).
 - Rights are not inherited: `--ohne-fremd` on the outer run does not apply inside; the workbench has `einstellungen/ohne_fremd`. This is a deliberate decision.
 - `bank/SetzeProgrammparameter(datei; name; quelltext)` sets a `#programmparameter` (`k/module-parameters.md`, section 3.1), like `--programmparameter datei:NAME=value`. It wins over the main program and is locked while `Erstellen` runs.
 - `arbeitsverzeichnis` only decides how the Ersteller resolves relative paths. The process directory never changes, so a program that runs in the workbench opens files relative to the process.

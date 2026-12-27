@@ -3,6 +3,7 @@
 #if !defined(_WIN32) && !defined(WIN32)
 #define _DEFAULT_SOURCE // pthread und flockfile bei -std=c17
 #endif
+#include "../erw/sss_laufzeit.h" // so steht dort nur, was hier stimmt
 #include "sss_128.h" // weitere eigene Dateien auch in x64_laufzeit_objekt_pfad (q/spf/x64.c) eintragen
 #include <math.h>
 #include <stdint.h>
@@ -733,12 +734,6 @@ sss_rt_ausgabe_bool(int64_t wert)
 }
 
 // Ein `Text`-Wert liegt wie `[]N8` als Verbund im Speicher; die Funktionen bekommen seine Adresse
-typedef struct
-{
-    const char* daten;
-    int64_t länge;
-} sss_rt_text_t;
-
 void
 sss_rt_ausgabe_roh_text(const sss_rt_text_t* text)
 {
@@ -846,7 +841,6 @@ static pthread_mutex_t sss_faden_sperre = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
 // Vom Ersteller erzeugt: setzt R15 auf die umgebung und ruft die SSS-Routine
-extern void sss_faden_schale(void* routine, void* daten, void* umgebung);
 
 enum { SSS_FADEN_OFFEN = 1, SSS_FADEN_WIRD_ERWARTET, SSS_FADEN_LOSGELÖST, SSS_FADEN_BEENDET };
 
@@ -1102,16 +1096,7 @@ sss_faden_abschluss(int64_t ergebnis)
 // }}}
 
 // Export-Laufzeit (k/ffi.md 5.6) {{{
-// Modulbeschreibung vom x64-Backend (festes 40-Byte-Layout: fünf 8-Byte-Felder).
-typedef struct sss_rt_modul_t
-{
-    int64_t umgebung_größe;
-    const char* const* texte_daten;
-    const int64_t* texte_längen;
-    int64_t texte_anzahl;
-    void (*init_routine)(void* umgebung);
-} sss_rt_modul_t;
-
+// Die Modulbeschreibung vom Backend ist sss_rt_modul_t: fünf Felder zu 8 Bytes.
 #if defined(_WIN32) || defined(WIN32)
 static SRWLOCK sss_export_sperre = SRWLOCK_INIT;
 #define SSS_EXPORT_SPERREN()    AcquireSRWLockExclusive(&sss_export_sperre)
@@ -1387,8 +1372,6 @@ DllMain(HINSTANCE instanz, DWORD grund, LPVOID reserviert)
 // }}}
 
 #if !defined(SSS_RT_BIBLIOTHEK)
-extern int64_t sss_einstieg(void);
-
 // Lokale Verbunde liegen auf dem Systemstapel statt in der Arena. Unter Windows reserviert der Verknüpfer mehr
 // (x64_verknüpfen_kern); Linux lässt den Stapel des Hauptfadens bis zur weichen Grenze wachsen, auch zur Laufzeit
 static void
