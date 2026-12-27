@@ -1028,7 +1028,7 @@ erweiterung_prüfer_eingriffe_prüfen(BIS_betriebssystem_t* bs)
     TEST_ANNAHME(qs_erw_bibliothek(bs, "t/erweiterung_eingriffe.c", "qs_erw_griff"), "Erweiterung bauen");
     const char* beispiel[] = { "--erweiterungen", "e", "d/beispiel_eingriffe.sss", NULL };
     TEST_ANNAHME(qs_erw_lauf(bs, beispiel, &code, ausgabe) && code == 0, "Beispiel läuft");
-    TEST_ANNAHME(strstr(ausgabe, "a * 2 ist 14\na : null_wert ist 0\nHalbiere(9,0) ist 4,5\nHalbiere(a) ist 3\nHÄLFTE ist 42\n"
+    TEST_ANNAHME(strstr(ausgabe, "a * 2 ist 14\n»Hallo« == \"Welt\" ist unwahr\na : null_wert ist 0\nHalbiere(9,0) ist 4,5\nHalbiere(a) ist 3\nHÄLFTE ist 42\n"
         "a/Quadrat()/Plus(1) ist 50\nt ist 7\nNr. 5 von 7\nsprache aus der Datei\n") != NULL, "Ausgabe des Beispiels");
 
     // Zeile und was sie ausgibt

@@ -61,6 +61,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Gesucht wird jetzt** in `sss.lsp.path`, dann im `PATH`. Die Einstellung zählt nur noch in den Benutzereinstellungen, nicht in denen eines Projekts.
   - **Wer SSS selbst baut,** trägt den vollständigen Pfad zu seinem `sss` in `sss.lsp.path` ein. Unter Windows wird `C:/Entwicklung/c/sss/e/sss.exe` weiterhin von selbst gefunden.
 - **Feld mit dem Namen eines Typs (`sss-grnw`):** `T || schablone { Punkt | G32. q | Punkt. }` meldete »Unbekannter Datentyp 'Punkt'«, weil das Feld den Typ in den folgenden Feldern verdeckte. Ebenso ging es Konstanten in Feldgrößen (`[N]G32`) und Fällen einer `variante`. Beispiel `d/beispiel_feld_wie_typ.sss`.
+- **Quelltext eines Knotens mit Text am Rand (`sss-qmig`):** `Quelltext` und `Stelle` in Erweiterungen und `Text()` und `Spanne()` der Werkbank ließen das Anführungszeichen weg, aus `»a« + b` wurde `a« + b`. Fehler an einem Text markieren jetzt auch seine Anführungszeichen.
+  - **Achtung:** Bei einem einzelnen Text gehören sie jetzt ebenfalls dazu. Wer den Quelltext mit dem bloßen Inhalt vergleicht, passt das an.
 - **Überladene Routinen in der Modulliste (`sss-dzr`):** `Selbst/EigenesModul()` und `Selbst/Info(Modul)` nannten für jede Überladung die Signatur der ersten.
 - **Wieland: Fehlerbehebungen nach den offenen CUI-PRs:**
   - **Abgerundete Beschneidung (`#294`, `#347`):** Kind-Hintergründe in einem beschneidenden Kasten mit Eckenradius sowie die Trennlinie im `Bildvergleich` ragen nicht mehr über abgerundete Ecken hinaus; Rahmen beschneidender Kästen werden nach den Kindern gemalt.

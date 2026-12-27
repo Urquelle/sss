@@ -945,8 +945,9 @@ spf_lexer_text_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
         spf_diagnostik_melden_fehler(speicher, &lexer->diagnostik, spf_spanne_zeichen(anfang, inhalt_ende), fehler);
     }
 
-    SPF_spanne_t spanne = spf_spanne_zeichen(inhalt_anfang, inhalt_ende);
-    BIS_text_t dekodiert = spf_lexer_text_escapes_dekodieren(speicher, spanne);
+    BIS_text_t dekodiert = spf_lexer_text_escapes_dekodieren(speicher, spf_spanne_zeichen(inhalt_anfang, inhalt_ende));
+    // Die Anführungszeichen gehören dazu, damit der Quelltext eines Knotens am Rand vollständig ist
+    SPF_spanne_t spanne = spf_spanne_zeichen(anfang, spf_lexer_nächstes_zeichen(lexer, 0));
     SPF_glied_t glied = spf_glied_mit_text(++lexer->nächste_glied_id, SPF_GLIED_TEXT, spanne, dekodiert);
     bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
 }

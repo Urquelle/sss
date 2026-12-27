@@ -503,7 +503,6 @@ typedef struct SSS_ersteller_t
     // Was der Knoten nennt oder einführt, bei der Datei ihr Pfad; leer, wenn er keinen Namen hat
     SSS_text_t (*Name)(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
     // Wie es in der Datei steht. Was eine Erweiterung eingesetzt hat, steht dort nicht: Es nennt die Stelle, die es ersetzt.
-    // Ein Text am Rand kommt ohne sein Anführungszeichen
     SSS_text_t (*Quelltext)(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
     void (*Stelle)(SSS_lauf_t* lauf, SSS_knoten_t* knoten, SSS_stelle_t* erg);
     // Der Typ, den der Ersteller bestimmt hat, z. B. `G32` oder `*Punkt`. Leer, wenn der Knoten keinen hat oder er

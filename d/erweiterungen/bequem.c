@@ -27,12 +27,6 @@ ist(SSS_text_t a, SSS_text_t b)
     return a.größe == b.größe && memcmp(a.daten, b.daten, (size_t)a.größe) == 0;
 }
 
-static int
-enthält(SSS_text_t text, char zeichen)
-{
-    return text.größe > 0 && memchr(text.daten, zeichen, (size_t)text.größe) != NULL;
-}
-
 SSS_ERWEITERUNG_EXPORT uint32_t
 erweiterung_version(void)
 {
@@ -57,13 +51,23 @@ zeigen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, SSS_knoten_t* aufruf)
 {
     SSS_text_t quelltext = e->Quelltext(lauf, e->Kind(lauf, aufruf, 1));
     if (!ist(e->Name(lauf, e->Kind(lauf, aufruf, 0)), TEXT("Zeige")) || e->Kinderzahl(lauf, aufruf) != 2 ||
-        quelltext.größe > VORLAGE_MAX / 2 || enthält(quelltext, '"') || enthält(quelltext, '\\') || enthält(quelltext, '\n'))
+        quelltext.größe > VORLAGE_MAX / 4)
     {
         return NULL;
     }
+    // Der Quelltext wird selbst zu einem Text, auch wenn darin einer steht
+    char inhalt[VORLAGE_MAX / 2 + 1];
+    int länge = 0;
+    for (int64_t i = 0; i < quelltext.größe; ++i)
+    {
+        if (quelltext.daten[i] == '"' || quelltext.daten[i] == '\\')
+        {
+            inhalt[länge++] = '\\';
+        }
+        inhalt[länge++] = quelltext.daten[i];
+    }
     char vorlage[VORLAGE_MAX];
-    int n = snprintf(vorlage, sizeof(vorlage), "ZeigeWert(\"%.*s\"; FormatiereTemp(\"{}\"; $2))", (int)quelltext.größe,
-        quelltext.daten);
+    int n = snprintf(vorlage, sizeof(vorlage), "ZeigeWert(\"%.*s\"; FormatiereTemp(\"{}\"; $2))", länge, inhalt);
     return e->Vorlage(lauf, SSS_ORT_AUSDRUCK, (SSS_text_t){ vorlage, n }, aufruf);
 }
 

@@ -171,6 +171,11 @@ lexer_prüfer_text_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
     TEST_ANNAHME_TXTGL("Hallo Welt", ERG(0)->text.daten, "Wrong text content");
     TEST_ANNAHME_GL_G32(SPF_GLIED_TEXT, ERG(1)->art, "Falsche Gliedart");
     TEST_ANNAHME_TXTGL("Escaped \" Quote", ERG(1)->text.daten, "Wrong text content");
+    // Die Spanne umfasst die Anführungszeichen (sss-qmig)
+    TEST_ANNAHME_GL_G32(0, ERG(0)->spanne.von.versatz, "Anfang mit »");
+    TEST_ANNAHME_GL_G32((g32)strlen("»Hallo Welt«"), ERG(0)->spanne.bis.versatz, "Ende mit «");
+    TEST_ANNAHME_GL_G32((g32)strlen("»Hallo Welt« "), ERG(1)->spanne.von.versatz, "Anfang des zweiten Texts");
+    TEST_ANNAHME_GL_G32((g32)strlen("»Escaped \\\" Quote«"), ERG(1)->spanne.länge, "Länge des zweiten Texts");
 
     lexer_prüfer_aufräumen(prüfer, &erg);
 

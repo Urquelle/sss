@@ -99,7 +99,7 @@ SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_eingreifen(
     if (art == SSS_KNOTEN_AUSDRUCK_BINÄR) { return ist(e->Zeichen(l, k), "|>") ? V(A, "$1 - $2", k) : NULL; }
     if (art == SSS_KNOTEN_AUSDRUCK_TEXT)
     {
-        return ist(e->Quelltext(l, k), "neu") ? V(A, "»alt«", k) : NULL;
+        return ist(e->Quelltext(l, k), "»neu«") ? V(A, "»alt«", k) : NULL;
     }
     SSS_text_t q = e->Quelltext(l, k), w = e->Quelltext(l, e->Kind(l, k, 0));
     if (art == SSS_KNOTEN_ANWEISUNG_AUSGABE)
