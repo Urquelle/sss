@@ -11,7 +11,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Selbst schreiben:** in C mit `q/erw/sss_erweiterung.h` oder in SSS mit `--bib`. Je ein Beispiel liegt in `d/erweiterungen/`.
   - **Gesucht wird nur in eingerichteten Ordnern,** nie im Projekt: `--erweiterungen <Ordner>`, der Ordner des Benutzers und `erweiterungen/` neben dem Ersteller. `--ohne-erweiterungen` schaltet das Laden ab.
   - **Fehlt eine Erweiterung oder passt ihre Version nicht,** gibt es genau eine Meldung statt vieler Folgefehler.
-  - **Im Editor:** Der Language-Server lädt dieselben Erweiterungen. VS-Code-Erweiterung 0.5.0 kennt dafür die Einstellung `sss.erweiterungen`.
+  - **Im Editor:** Der Language-Server lädt dieselben Erweiterungen. VS-Code-Erweiterung 0.5.1 kennt dafür die Einstellung `sss.erweiterungen`.
 - **Routinen über ihre Metadaten rufen (`sss-dzr`):** `Selbst/Rufe(symbol; ergebnisse; ..argumente)` ruft eine Routine, deren Signatur das Programm erst beim Laufen kennt. Ist sie bekannt, macht `Selbst/AlsRoutine(T; symbol)` daraus einen Routinenwert. Beispiel `d/beispiel_routine_rufen.sss`.
   - **Typen müssen genau passen**, sonst bricht das Programm ab. `KannRufen` und `IstRoutine` fragen vorher.
   - **Programmgröße:** Wer eine der vier Routinen benutzt, behält alle Routinen im Programm, die seine Metadaten beschreiben. Sonst ändert sich nichts.
@@ -38,6 +38,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Mehr Platz für lokale Variablen in der VM (`sss-htn`):** Der Hauptfaden hat 16 MiB wie in nativen Programmen, bisher 1 MiB. Das gilt auch in der REPL; ein `#!` behält 1 MiB. Beispiel `d/beispiel_grosse_felder.sss`.
 
 ### Behoben
+- **VS Code startet kein Programm aus dem geöffneten Projekt mehr (`sss-8i2m`):** Bisher suchte die Erweiterung den Ersteller zuerst in `e/` des Projekts. Ein fremdes Projekt konnte dort ein eigenes Programm mitbringen, das beim Öffnen einer Datei lief. Behoben in VS-Code-Erweiterung 0.5.1.
+  - **Gesucht wird jetzt** in `sss.lsp.path`, dann im `PATH`. Die Einstellung zählt nur noch in den Benutzereinstellungen, nicht in denen eines Projekts.
+  - **Wer SSS selbst baut,** trägt den vollständigen Pfad zu seinem `sss` in `sss.lsp.path` ein. Unter Windows wird `C:/Entwicklung/c/sss/e/sss.exe` weiterhin von selbst gefunden.
 - **Überladene Routinen in der Modulliste (`sss-dzr`):** `Selbst/EigenesModul()` und `Selbst/Info(Modul)` nannten für jede Überladung die Signatur der ersten.
 - **Wieland: Fehlerbehebungen nach den offenen CUI-PRs:**
   - **Abgerundete Beschneidung (`#294`, `#347`):** Kind-Hintergründe in einem beschneidenden Kasten mit Eckenradius sowie die Trennlinie im `Bildvergleich` ragen nicht mehr über abgerundete Ecken hinaus; Rahmen beschneidender Kästen werden nach den Kindern gemalt.

@@ -160,13 +160,18 @@ After editing `extension.js` or the grammar, run **Developer: Reload Window** in
 
 The extension starts the first server it finds:
 
-1. the path in `sss.lsp.path` (`${workspaceFolder}` is replaced)
-2. `e/sss.exe` or `e/sss` in the first workspace folder
+1. the program in `sss.lsp.path`: an absolute path (`${workspaceFolder}` is replaced) or a name on the `PATH`
+2. on Windows `C:/Entwicklung/c/sss/e/sss.exe`
 3. `sss` on the `PATH`
+
+It never looks in the project you open, because a cloned project could bring its own program. To work on SSS
+itself, set `sss.lsp.path` to the `sss` you build. `sss.lsp.path` and `sss.erweiterungen` only work in the user
+settings, not in the settings of a project.
 
 | Setting | Meaning |
 |---|---|
-| `sss.lsp.path` | path to the `sss` executable |
+| `sss.lsp.path` | absolute path to the `sss` executable |
+| `sss.erweiterungen` | more folders for [extensions of the compiler](../../reference/extensions/), as absolute paths |
 | `sss.lsp.threads` | number of worker threads (`--threads`); `0` keeps the default |
 | `sss.lsp.trace.server` | log the messages between editor and server: `off`, `messages`, `verbose` |
 

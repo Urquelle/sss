@@ -96,7 +96,7 @@ e/qs --zeiten          # zusätzlich die längsten Aufträge nennen
 e/qs --teil 1/4        # nur das erste Viertel; alle Teile zusammen sind die ganze Suite
 ```
 
-`node s/inspektor_prüfen.mjs` prüft `sss inspizieren` als eigenen Prozess, so wie ein Editor es startet.
+`node s/inspektor_prüfen.mjs` prüft `sss inspizieren` als eigenen Prozess, so wie ein Editor es startet. `node s/vscode_prüfen.mjs` prüft, welches Programm die VS-Code-Erweiterung startet (ohne VS Code).
 
 Linux lässt sich auch von Windows aus prüfen: `docker build -f Dockerfile.linux -t sss-linux .` und `docker run --rm sss-linux`.
 
@@ -1276,7 +1276,7 @@ Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller be
 
 ## Editor-Integration (LSP und Inspektor)
 
-- **VS Code** ([`editors/vscode-sss/`](editors/vscode-sss/)): Erweiterung `urquelle.sss-lsp` mit TextMate-Syntaxhervorhebung (`syntaxes/sss.tmLanguage.json`), Sprachkonfiguration (`language-configuration.json`) und Language-Client für `sss --lsp` (konfigurierbar über `sss.lsp.path`, `sss.lsp.threads` und `sss.erweiterungen`). Mit F5 läuft die offene Datei im Inspektor (`sss inspizieren`): Haltepunkte (auch mit Bedingung, Trefferzahl oder Protokolltext), Schritte, Aufrufstapel, Variablen und Ausdrücke, auch mit Aufrufen von Routinen. Was man in die Debugging-Konsole tippt, während das Programm läuft, ist dessen Standardeingabe.
+- **VS Code** ([`editors/vscode-sss/`](editors/vscode-sss/)): Erweiterung `urquelle.sss-lsp` mit TextMate-Syntaxhervorhebung (`syntaxes/sss.tmLanguage.json`), Sprachkonfiguration (`language-configuration.json`) und Language-Client für `sss --lsp` (konfigurierbar über `sss.lsp.path`, `sss.lsp.threads` und `sss.erweiterungen`). Den Ersteller sucht sie nie im geöffneten Projekt, sondern in `sss.lsp.path` (nur Benutzereinstellungen) und im `PATH`. Mit F5 läuft die offene Datei im Inspektor (`sss inspizieren`): Haltepunkte (auch mit Bedingung, Trefferzahl oder Protokolltext), Schritte, Aufrufstapel, Variablen und Ausdrücke, auch mit Aufrufen von Routinen. Was man in die Debugging-Konsole tippt, während das Programm läuft, ist dessen Standardeingabe.
 - **Inspektor in anderen Editoren:** `sss inspizieren` spricht das Debug Adapter Protocol über stdio, für Neovim etwa mit `nvim-dap`: `dap.adapters.sss = { type = 'executable', command = 'sss', args = { 'inspizieren' } }`.
 - **Syntaxhervorhebung für Neovim/Vim:** `sss --syntax vim -o <nvim-config>/syntax/sss.vim` erzeugt die Syntaxdatei passend zum Ersteller (Zielordner muss existieren). Zusätzlich braucht es die Dateityp-Erkennung in `ftdetect/sss.vim`: `autocmd BufRead,BufNewFile *.sss setfiletype sss`.
 - **Strukturierte Syntaxdaten (JSON):** `sss --syntax json [-o <Pfad>]` gibt Schlüsselwörter (nach Kategorie gruppiert), eingebaute Datentypen, Direktiven, Operatoren, Kommentare, Texte, Zahlen und Präfixe als maschinenlesbares UTF-8-JSON aus derselben Quelle (`q/spf/schlüsselwörter.h`, `q/spf/datentypen.h`) aus.

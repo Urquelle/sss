@@ -2,7 +2,7 @@
   "name": "sss-lsp",
   "displayName": "SSS Language Support (LSP)",
   "description": "Sprachunterstützung, Syntaxhervorhebung, Language-Server (sss --lsp) und Inspektor (sss inspizieren) für SSS",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "publisher": "urquelle",
   "engines": {
     "vscode": "^1.85.0"
@@ -141,7 +141,8 @@
         "sss.lsp.path": {
           "type": "string",
           "default": "",
-          "description": "Pfad zum SSS-Ersteller (sss / sss.exe). Leer lassen für automatische Suche im Workspace (e/sss.exe, e/sss), PATH oder C:/Entwicklung/c/sss/e/sss.exe."
+          "scope": "machine",
+          "description": "Vollständiger Pfad zum SSS-Ersteller (sss / sss.exe) oder der Name eines Programms im PATH. Leer: C:/Entwicklung/c/sss/e/sss.exe, sonst sss im PATH. Gilt nur in den Benutzereinstellungen, und im geöffneten Projekt wird nie gesucht: Ein Projekt kann kein eigenes Programm unterschieben."
         },
         "sss.lsp.threads": {
           "type": "integer",
@@ -156,7 +157,7 @@
           },
           "default": [],
           "scope": "machine",
-          "description": "Weitere Ordner für Erweiterungen des Erstellers (--erweiterungen). Gilt nur in den Benutzereinstellungen: Ein Projekt kann keine Ordner mit nativem Code vorgeben."
+          "description": "Weitere Ordner für Erweiterungen des Erstellers (--erweiterungen), als vollständige Pfade. Gilt nur in den Benutzereinstellungen: Ein Projekt kann keine Ordner mit nativem Code vorgeben."
         },
         "sss.lsp.trace.server": {
           "type": "string",

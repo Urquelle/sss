@@ -106,6 +106,9 @@ jobs:
       - name: Inspektor als Prozess prüfen
         run: node s/inspektor_prüfen.mjs
 
+      - name: Suche der VS-Code-Erweiterung nach dem Ersteller prüfen
+        run: node s/vscode_prüfen.mjs
+
       - name: Beispielprogramme ausführen (Debug & ReleaseSchnell)
         shell: bash
         run: |
