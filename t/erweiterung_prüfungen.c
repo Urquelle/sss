@@ -1287,6 +1287,180 @@ erweiterung_prüfer_reihenfolge_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Ohne Kommentare, die bis zum Zeilenende reichen, und ohne Leerraum
+static void
+qs_erw_verdichten(BIS_text_t quelle, const char* kommentar, char* ziel, size_t platz)
+{
+    size_t n = 0;
+    size_t länge = strlen(kommentar);
+    for (g64 i = 0; i < (g64)quelle.größe && n + 1 < platz; ++i)
+    {
+        if (i + (g64)länge <= (g64)quelle.größe && memcmp(quelle.daten + i, kommentar, länge) == 0)
+        {
+            while (i < (g64)quelle.größe && quelle.daten[i] != '\n')
+            {
+                i += 1;
+            }
+        }
+        else if (strchr(" \t\r\n", quelle.daten[i]) == NULL)
+        {
+            ziel[n++] = quelle.daten[i];
+        }
+    }
+    ziel[n] = '\0';
+}
+
+// SSS-Schreibweise des Typs, mit dem `c` beginnt; NULL, wenn er hier nicht vorgesehen ist
+static const char*
+qs_erw_typ(const char* c)
+{
+    static const char* const typen[][2] = {
+        { "uint32_t", "N32" }, { "int32_t", "G32" }, { "int64_t", "G64" }, { "SSS_text_t", "CText" },
+        { "SSS_lauf_t*", "*Lauf" }, { "SSS_knoten_t*", "Option[*Knoten]" }, { "SSS_stelle_t*", "*Stelle" },
+        { "SSS_glied_t*", "*Vorschauglied" }, { "void*", "Option[[*]N8]" }, { "void", "" },
+    };
+    for (size_t i = 0; i < sizeof(typen) / sizeof(typen[0]); ++i)
+    {
+        if (strncmp(c, typen[i][0], strlen(typen[i][0])) == 0)
+        {
+            return typen[i][1];
+        }
+    }
+    return NULL;
+}
+
+// std/erweiterung.sss schreibt q/erw/sss_erweiterung.h ab. Eine vertauschte Zeile der Tabelle riefe die falsche Funktion
+Prüfung_Ergebnis
+erweiterung_prüfer_modul_prüfen(BIS_betriebssystem_t* bs)
+{
+    static char modul[65536];
+    static char tabelle[16384];
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_datei_t kopf = {0};
+    BIS_datei_t sss = {0};
+    TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, bs, bis_text("q/erw/sss_erweiterung.h"), &kopf) &&
+        bis_speicher_datei_einlesen(&sp, bs, bis_text("d/std/erweiterung.sss"), &sss), "Dateien lesen");
+    qs_erw_verdichten(sss.inhalt, "##", modul, sizeof(modul));
+
+    size_t n = (size_t)snprintf(tabelle, sizeof(tabelle), "Erstellertabelle||schablone{version|N32.");
+    g32 nummern = 0;
+    g32 funktionen = 0;
+    for (g64 i = 0; i < (g64)kopf.inhalt.größe;)
+    {
+        char zeile[512];
+        size_t z = 0;
+        for (; i < (g64)kopf.inhalt.größe && kopf.inhalt.daten[i] != '\n'; ++i)
+        {
+            if (z + 1 < sizeof(zeile) && (z > 0 || kopf.inhalt.daten[i] != ' '))
+            {
+                zeile[z++] = kopf.inhalt.daten[i];
+            }
+        }
+        i += 1;
+        zeile[z] = '\0';
+        char* kommentar = strstr(zeile, "//");
+        if (kommentar != NULL)
+        {
+            *kommentar = '\0';
+        }
+        char* gleich = strstr(zeile, " = ");
+        char* funktion = strstr(zeile, "(*");
+        if (strncmp(zeile, "SSS_", 4) == 0 && gleich != NULL && funktion == NULL)
+        {
+            char soll[256];
+            snprintf(soll, sizeof(soll), ".%.*s||%d.", (int)(gleich - zeile - 4), zeile + 4, atoi(gleich + 3));
+            TEST_ANNAHME(strstr(modul, soll) != NULL, soll);
+            nummern += 1;
+        }
+        else if (funktion != NULL)
+        {
+            char* klammer = strstr(funktion, ")(");
+            const char* ergebnis = qs_erw_typ(zeile);
+            TEST_ANNAHME(klammer != NULL && ergebnis != NULL && strstr(klammer, ");") != NULL, zeile);
+            n += (size_t)snprintf(tabelle + n, sizeof(tabelle) - n, "%.*s|fremd(", (int)(klammer - funktion - 2), funktion + 2);
+            for (char* p = klammer + 1; p != NULL && *p != '\0'; p = strchr(p + 1, ','))
+            {
+                const char* parameter = qs_erw_typ(p + (*p == ',' ? 2 : 1));
+                TEST_ANNAHME(parameter != NULL, p);
+                n += (size_t)snprintf(tabelle + n, sizeof(tabelle) - n, "%s%s", *p == ',' ? ";" : "", parameter);
+            }
+            n += (size_t)snprintf(tabelle + n, sizeof(tabelle) - n, ")%s%s.", ergebnis[0] != '\0' ? "->" : "", ergebnis);
+            funktionen += 1;
+        }
+    }
+    snprintf(tabelle + n, sizeof(tabelle) - n, "}");
+    TEST_ANNAHME_GL_G32((g32)((sizeof(SSS_ersteller_t) - offsetof(SSS_ersteller_t, Art)) / sizeof(void*)), funktionen,
+        "Jede Funktion der Kopfdatei gelesen");
+    if (strstr(modul, tabelle) == NULL)
+    {
+        printf("\n%s\n", tabelle);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Tabelle in std/erweiterung.sss"));
+    }
+
+    // Keine Nummer im Modul, die es in der Kopfdatei nicht gibt
+    g32 konstanten = 0;
+    for (const char* k = strstr(modul, "||"); k != NULL; k = strstr(k + 2, "||"))
+    {
+        konstanten += k[2] >= '0' && k[2] <= '9';
+    }
+    TEST_ANNAHME_GL_G32(nummern + 2, konstanten, "Nummern, dazu Version und Blockende");
+    char zwei[128];
+    snprintf(zwei, sizeof(zwei), "ERWEITERUNG_VERSION||%d.", SSS_ERWEITERUNG_VERSION);
+    TEST_ANNAHME(strstr(modul, zwei) != NULL, zwei);
+    snprintf(zwei, sizeof(zwei), "GLIED_BLOCKENDE||%u.", (unsigned)SSS_GLIED_BLOCKENDE);
+    TEST_ANNAHME(strstr(modul, zwei) != NULL, zwei);
+    TEST_ANNAHME(strstr(modul, "CText||schablone{daten|[*]N8.größe|G64.}") != NULL &&
+        strstr(modul, "Stelle||schablone{datei|CText.anfang|G64.ende|G64.zeile|G32.spalte|G32.}") != NULL &&
+        strstr(modul, "Vorschauglied||schablone{nummer|N32.text|CText.stelle|Stelle.}") != NULL, "Schablonen");
+    TEST_ANNAHME(sizeof(SSS_text_t) == 16 && sizeof(SSS_stelle_t) == 40 && offsetof(SSS_stelle_t, spalte) == 36 &&
+        sizeof(SSS_glied_t) == 64 && offsetof(SSS_glied_t, stelle) == 24, "Schablonen der Kopfdatei");
+    bis_speicher_arena_zerstören(&sp);
+
+    // Eine Erweiterung in SSS, die den Baum ändert, und eine, die eigene Syntax mitbringt
+    static const char* const erweiterungen[][2] = {
+        { "e/fast_gleich" SPF_ERWEITERUNG_ENDUNG, "d/erweiterungen/fast_gleich.sss" },
+        { "e/qs_erw_modul" SPF_ERWEITERUNG_ENDUNG, "t/erweiterung_modul.sss" },
+    };
+    g32 code = -1;
+    for (g32 i = 0; i < 2; ++i)
+    {
+        const char* bib[] = { "--backend", "x64", "--bib", "-o", erweiterungen[i][0], erweiterungen[i][1], NULL };
+        if (!qs_erw_lauf(bs, bib, &code, ausgabe) || code != 0)
+        {
+            printf("\n%s\n", ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Erweiterung in SSS bauen"));
+        }
+    }
+    const char* beispiel[] = { "--erweiterungen", "e", "d/beispiel_fast_gleich.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, beispiel, &code, ausgabe) && code == 0, "Beispiel läuft");
+    TEST_ANNAHME(strstr(ausgabe, "Zehnmal 0,1 ist 1: wahr\nZehnmal 0,1 ist nicht 1: unwahr\n0,1 + 0,2 == 0,3: wahr\n"
+        "1,0 == 1,1: unwahr\nGanze Zahlen bleiben genau: wahr\n") != NULL, "Ausgabe des Beispiels");
+
+    // Die Erweiterung verlangt den Block in Zeile 9
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_fall.sss",
+        "#erweiterung \"qs_erw_modul\".\n"
+        "Punkt || schablone { a | G64. }\n"
+        "AlsPunkt || (x | G64) -> Punkt { ergo { /a = x }. }\n"
+        "Potenz || (b | G64; n | G64) -> G64 { erg | G64 = 1. für i | 0..n { erg *= b. } ergo erg. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    x | G64 = 2.\n"
+        "    p | Punkt = x.\n"
+        "    #ausgabe p/a + #potenz { 3 } x.\n"
+        "    ergo 0.\n"
+        "}\n"), "Datei schreiben");
+    const char* lauf[] = { "--erweiterungen", "e", "e/qs_erw_fall.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, lauf, &code, ausgabe), "Ersteller starten");
+    if (code != 0 || strstr(ausgabe, "\n10\n") == NULL || strstr(ausgabe, ":2:1 [E0066] warnung: alles gut") == NULL ||
+        qs_erw_zählen(ausgabe, "[E0") != 1)
+    {
+        printf("\n%s\n", ausgabe);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Eigene Syntax aus SSS"));
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 erweiterung_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Erweiterung_Prüfer* prüfer, BIS_text_t name, Erweiterung_Prüfung* prüfung, FILE* ausgabe)
@@ -1318,4 +1492,5 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Eingriffe vor, nach und statt eines Fehlers"), erweiterung_prüfer_eingriffe_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlerhafte Eingriffe"), erweiterung_prüfer_eingriffsfehler_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Reihenfolge der Eingriffe, je Datei und in der REPL"), erweiterung_prüfer_reihenfolge_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: std/erweiterung.sss gleicht der Kopfdatei"), erweiterung_prüfer_modul_prüfen, ausgabe);
 }

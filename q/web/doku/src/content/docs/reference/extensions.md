@@ -283,8 +283,37 @@ erweiterung_eingreifen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t zeit
 
 ### In SSS
 
-The functions can also come from an SSS program with `#export`, built with `--backend x64 --bib`. Their names
-must not start with `sss_`. `d/erweiterungen/namen.sss` warns about routine names that start with a small letter.
+`std/erweiterung.sss` has the same interface for SSS. This extension replaces `a == b` by `FastGleich(a; b)` when both are
+`D64`:
 
-Examples in C lie next to it: `dezimalvergleich.c` warns about `==` between decimal numbers, `sql.c` and `rechnen.c` add
-syntax, `bequem.c` replaces ordinary code.
+```sss fragment
+#import "std/erweiterung.sss".
+#import "std/kern.sss".
+
+ErweiterungVersion || () -> N32 #export »erweiterung_version« { ergo ERWEITERUNG_VERSION. }
+
+ErweiterungAnmelden || (e | *Erstellertabelle; lauf | *Lauf) #export »erweiterung_anmelden«
+{
+    e/Eingriff(lauf; NACH_PRÜFUNG; KNOTEN_AUSDRUCK_BINÄR).
+}
+
+ErweiterungEingreifen || (e | *Erstellertabelle; lauf | *Lauf; zeitpunkt | N32; fehler | N32; knoten | Option[*Knoten])
+    -> Option[*Knoten] #export »erweiterung_eingreifen«
+{
+    links |= e/Typname(lauf; e/Kind(lauf; knoten; 0)).
+    zeichen |= e/Zeichen(lauf; knoten).
+    wenn links/AlsText() != »D64« ∨ zeichen/AlsText() != »==« { ergo /Nichts. }
+    ergo e/Vorlage(lauf; ORT_AUSDRUCK; CText/Aus(»FastGleich($1; $2)«); knoten).
+}
+```
+
+Build it as a C library: `sss --backend x64 --bib -o fast_gleich.dll fast_gleich.sss`.
+
+- **Names** are those of the header without `SSS_`, such as `KNOTEN_AUSDRUCK_BINÄR`. The table is called `Erstellertabelle`.
+- **Texts** are a `CText`: `CText/Aus(text)` makes one, `t/AlsText()` turns it into a `Text`.
+- **Not yet possible in SSS:** `erweiterung_lexen`, so words and operators of your own need C. Blocks (`Rohblock`),
+  replacements and checks work.
+
+Examples in SSS lie in `d/erweiterungen`: `fast_gleich.sss` and `namen.sss`, which warns about routine names that start with
+a small letter. Examples in C lie next to them: `dezimalvergleich.c` warns about `==` between decimal numbers, `sql.c` and
+`rechnen.c` add syntax, `bequem.c` replaces ordinary code.

@@ -58,6 +58,7 @@ for every one of them.
 | `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` and the metadata of types and routines, `Beliebig` for values of any type | [Introspection](../../language/introspection/) |
 | `std/ersteller.sss` | `Ersteller \|\| #import` | calls into the compiler: `Werkbank` (`Werkbank/Neu`), `Einstellungen`, `Ereignis` | [Workbenches](../../language/workbench/) |
 | `std/ersteller_statistik.sss` | `#import` | a report of a build in a workbench: `Statistik` | [Workbenches](../../language/workbench/#statistics) |
+| `std/erweiterung.sss` | `#import` | the interface for compiler extensions written in SSS: `Erstellertabelle`, `CText`, all numbers | [Extensions](../../reference/extensions/#in-sss) |
 | `std/c.sss` | `#import` | platform-dependent C types (`CGanz`, `CLang`, …) and C string helpers | [C types](../c-types/) |
 | `std/c_win64.sss`, `std/c_sysv.sss`, `std/c_text.sss`, `std/c_fehler.sss` | part of `c.sss` | the Windows, System V, text and error-code (`errno`) parts of `c.sss` | [C types](../c-types/) |
 

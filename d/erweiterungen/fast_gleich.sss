@@ -1,0 +1,32 @@
+## Beispiel einer Erweiterung in SSS, die gewöhnliches SSS ersetzt (k/extensions.md)
+##
+## Dezimalzahlen sind gerundet, darum ist 0,1 + 0,2 nicht genau 0,3. Mit dieser Erweiterung vergleicht eine Datei sie mit
+## etwas Spielraum: Aus `a == b` wird `FastGleich(a; b)` und aus `a != b` das Gegenteil, wenn beide D64 sind. Die Routine
+## bringt das Programm mit, siehe d/beispiel_fast_gleich.sss.
+##
+## Bauen:
+##   Windows: e/sss --backend x64 --bib -o <Ordner>/fast_gleich.dll d/erweiterungen/fast_gleich.sss
+##   Linux:   e/sss --backend x64 --bib -o <Ordner>/fast_gleich.so d/erweiterungen/fast_gleich.sss
+
+#import "std/erweiterung.sss".
+#import "std/kern.sss".
+
+ErweiterungVersion || () -> N32 #export »erweiterung_version« { ergo ERWEITERUNG_VERSION. }
+
+ErweiterungAnmelden || (e | *Erstellertabelle; lauf | *Lauf) #export »erweiterung_anmelden«
+{
+    ## Erst nach der Prüfung steht der Typ fest
+    e/Eingriff(lauf; NACH_PRÜFUNG; KNOTEN_AUSDRUCK_BINÄR).
+    e/Benutzt(lauf; CText/Aus(»FastGleich«)). ## damit es auch in einer Konstanten geht
+}
+
+ErweiterungEingreifen || (e | *Erstellertabelle; lauf | *Lauf; zeitpunkt | N32; fehler | N32; knoten | Option[*Knoten])
+    -> Option[*Knoten] #export »erweiterung_eingreifen«
+{
+    links |= e/Typname(lauf; e/Kind(lauf; knoten; 0)).
+    wenn links/AlsText() != »D64« { ergo /Nichts. }
+    zeichen |= e/Zeichen(lauf; knoten).
+    wenn zeichen/AlsText() == »==« { ergo e/Vorlage(lauf; ORT_AUSDRUCK; CText/Aus(»FastGleich($1; $2)«); knoten). }
+    wenn zeichen/AlsText() == »!=« { ergo e/Vorlage(lauf; ORT_AUSDRUCK; CText/Aus(»¬FastGleich($1; $2)«); knoten). }
+    ergo /Nichts.
+}

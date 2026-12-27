@@ -1,0 +1,30 @@
+## Beispielprogramm: Eine Erweiterung in SSS ändert, wie Dezimalzahlen verglichen werden (k/extensions.md)
+##
+## Zuerst bauen (unter Linux ».so«):
+##   e/sss --backend x64 --bib -o e/fast_gleich.dll d/erweiterungen/fast_gleich.sss
+##
+## Aufruf: e/sss --erweiterungen e d/beispiel_fast_gleich.sss
+
+#erweiterung "fast_gleich".
+
+#import "std/ea.sss".
+
+FastGleich || (a | D64; b | D64) -> Bool
+{
+    abstand |= a - b.
+    ergo abstand < 0,000000001 ∧ abstand > -0,000000001.
+}
+
+STIMMT || 0,1 + 0,2 == 0,3.
+
+Ausführen || () -> G32
+{
+    summe | D64 = 0.
+    für i | 0..10 { summe += 0,1. }
+    AusgabeZeile(»Zehnmal 0,1 ist 1: {}«; summe == 1,0).
+    AusgabeZeile(»Zehnmal 0,1 ist nicht 1: {}«; summe != 1,0).
+    AusgabeZeile(»0,1 + 0,2 == 0,3: {}«; STIMMT).
+    AusgabeZeile(»1,0 == 1,1: {}«; summe == 1,1).
+    AusgabeZeile(»Ganze Zahlen bleiben genau: {}«; 7 == 7).
+    ergo 0.
+}

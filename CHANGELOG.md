@@ -7,6 +7,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Erweiterungen in SSS schreiben (`sss-4kq.8`):** `#import "std/erweiterung.sss".` bringt die ganze Schnittstelle mit. Bisher musste jede Erweiterung in SSS sie von Hand abschreiben. Beispiel `d/beispiel_fast_gleich.sss` mit `d/erweiterungen/fast_gleich.sss`.
+  - **Eigene Wörter, Zeichen und Operatoren** gehen aus SSS noch nicht (`sss-4kq.9`), Blöcke wie `#sql { … }`, Eingriffe und Prüfungen schon.
 - **Erweiterungen greifen in gewöhnliches SSS ein (`sss-4kq.3`, `k/extensions.md`):** Eine Erweiterung kann jetzt vorhandene Ausdrücke und Anweisungen ersetzen, vor ihrer Prüfung, danach oder statt eines Fehlers. Beispiel `d/beispiel_eingriffe.sss` mit `d/erweiterungen/bequem.c`.
   - **Statt eines Fehlers** geht bei unbekannten Namen, fehlenden Feldern und Methoden, Operatoren und Umwandlungen. So wird `x/Quadrat()` zu `Quadrat(x)` oder `»Nr. « + 5` zu einem Text.
   - **Den Ersatz prüft der Ersteller** wie jeden anderen Quelltext. Ist er falsch, steht der Fehler an der ersetzten Stelle.

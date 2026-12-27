@@ -295,7 +295,7 @@ typedef struct SSS_ersteller_t
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---
 //
 // Keine Funktionszeiger zum Eintragen, damit sich eine Erweiterung in jeder Sprache schreiben lässt, die C-Funktionen
-// exportiert, auch in SSS mit `#export` (dort sind Namen mit »sss_« vergeben)
+// exportiert, auch in SSS mit `#export` und d/std/erweiterung.sss. Nur erweiterung_lexen geht dort noch nicht
 
 // Liefert SSS_ERWEITERUNG_VERSION. Wird zuerst gerufen: passt sie nicht, geschieht nichts weiter
 SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void);

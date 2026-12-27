@@ -1,0 +1,94 @@
+## Erweiterung für t/erweiterung_prüfungen.c: Ruft aus SSS, was std/erweiterung.sss an Tabelle bereitstellt, und prüft
+## dabei, was zurückkommt. Stimmt etwas nicht, meldet sie es oder liefert nichts
+##
+##     #potenz { 3 } x    wird zu Potenz(x; 3)
+##     p | Punkt = 5      wird zu AlsPunkt(5)
+
+#import "std/erweiterung.sss".
+#import "std/kern.sss".
+
+POTENZ || 7.
+
+Falsch || (e | *Erstellertabelle; lauf | *Lauf; was | Text) -> Option[*Knoten]
+{
+    e/Melden(lauf; SCHWERE_FEHLER; /Nichts; CText/Aus(was)).
+    ergo /Nichts.
+}
+
+ErweiterungVersion || () -> N32 #export »erweiterung_version« { ergo ERWEITERUNG_VERSION. }
+
+ErweiterungAnmelden || (e | *Erstellertabelle; lauf | *Lauf) #export »erweiterung_anmelden«
+{
+    wenn e/version != ERWEITERUNG_VERSION { ergo. }
+    e/Rohblock(lauf; POTENZ; CText/Aus(»#potenz«)).
+    e/Eingriff(lauf; STATT_FEHLER; FEHLER_UMWANDLUNG).
+}
+
+ErweiterungLesen || (e | *Erstellertabelle; lauf | *Lauf; ort | N32; links | Option[*Knoten])
+    -> Option[*Knoten] #export »erweiterung_lesen«
+{
+    glied | Vorschauglied = undefiniert.
+    wenn ort != ORT_AUSDRUCK { ergo /Nichts. }
+
+    ## Anfang, Inhalt, Ende
+    wenn e/Vorschau(lauf; 2; &glied) == 0 ∨ glied/nummer != GLIED_BLOCKENDE { ergo Falsch(e; lauf; »Ende des Blocks«). }
+    wenn e/Vorschau(lauf; 1; &glied) == 0 ∨ glied/nummer != POTENZ { ergo Falsch(e; lauf; »Inhalt des Blocks«). }
+    datei |= glied/stelle/datei.
+    wenn datei/größe == 0 ∨ glied/stelle/zeile != 9 ∨ glied/stelle/ende - glied/stelle/anfang != glied/text/größe
+    {
+        ergo Falsch(e; lauf; »Stelle des Inhalts«).
+    }
+    knoten |= e/Eigener(lauf; ORT_AUSDRUCK; POTENZ; glied/text).
+    e/Weiter(lauf).
+    e/Weiter(lauf).
+    e/Weiter(lauf).
+    e/Anhängen(lauf; knoten; e/Lesen(lauf; ORT_AUSDRUCK)).
+    e/Benutzt(lauf; CText/Aus(»Potenz«)).
+    ergo knoten.
+}
+
+ErweiterungErsetzen || (e | *Erstellertabelle; lauf | *Lauf; knoten | Option[*Knoten])
+    -> Option[*Knoten] #export »erweiterung_ersetzen«
+{
+    typname |= e/Typname(lauf; e/Kind(lauf; knoten; 0)).
+    wenn e/Nummer(lauf; knoten) != POTENZ ∨ e/Kinderzahl(lauf; knoten) != 1 ∨ typname/AlsText() != »G64«
+    {
+        ergo Falsch(e; lauf; »Knoten«).
+    }
+    inhalt |= e/Name(lauf; knoten).
+    wenn inhalt/AlsText() != » 3 « { ergo Falsch(e; lauf; »Text des Knotens«). }
+
+    ## Der zweite Aufruf muss dieselben Bytes liefern
+    weiche e/Speicher(lauf; 8)
+    {
+        /Etwas(a) => { a[0] = 42. }
+        /Nichts => { ergo Falsch(e; lauf; »Speicher«). }
+    }
+    weiche e/Speicher(lauf; 8)
+    {
+        /Etwas(b) => { wenn b[0] != 42 { ergo Falsch(e; lauf; »Speicher behält nichts«). } }
+        /Nichts => { ergo Falsch(e; lauf; »Speicher«). }
+    }
+    ergo e/Vorlage(lauf; ORT_AUSDRUCK; CText/Aus(»Potenz($1; 3)«); knoten).
+}
+
+ErweiterungEingreifen || (e | *Erstellertabelle; lauf | *Lauf; zeitpunkt | N32; fehler | N32; knoten | Option[*Knoten])
+    -> Option[*Knoten] #export »erweiterung_eingreifen«
+{
+    ziel |= e/Zieltyp(lauf).
+    wenn zeitpunkt != STATT_FEHLER ∨ fehler != FEHLER_UMWANDLUNG ∨ ziel/AlsText() != »Punkt« { ergo /Nichts. }
+    teile |= e/Eigener(lauf; ORT_AUSDRUCK; 0; CText/Aus(»«)).
+    e/Anhängen(lauf; teile; knoten).
+    ergo e/Vorlage(lauf; ORT_AUSDRUCK; CText/Aus(»AlsPunkt($1)«); teile).
+}
+
+ErweiterungDatei || (e | *Erstellertabelle; lauf | *Lauf; datei | Option[*Knoten]) #export »erweiterung_datei«
+{
+    stelle | Stelle = undefiniert.
+    erstes |= e/Kind(lauf; datei; 0).
+    e/Stelle(lauf; erstes; &stelle).
+    wenn e/Art(lauf; datei) == KNOTEN_DATEI ∧ e/Art(lauf; e/Eltern(lauf; erstes)) == KNOTEN_DATEI ∧ stelle/zeile > 0
+    {
+        e/Melden(lauf; SCHWERE_WARNUNG; erstes; CText/Aus(»alles gut«)).
+    }
+}

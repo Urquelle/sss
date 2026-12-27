@@ -1,0 +1,217 @@
+## Standardmodul: Schnittstelle für Erweiterungen des Erstellers (k/extensions.md)
+##
+## Eine Erweiterung ist eine Bibliothek, die der Ersteller beim Übersetzen lädt. In SSS baut man sie mit
+## »--backend x64 --bib« und exportiert die Routinen, die sie braucht:
+##
+##     #import "std/erweiterung.sss".
+##     #import "std/kern.sss".   ## Option
+##
+##     ErweiterungVersion || () -> N32 #export »erweiterung_version« { ergo ERWEITERUNG_VERSION. }
+##
+##     ErweiterungDatei || (e | *Erstellertabelle; lauf | *Lauf; datei | Option[*Knoten]) #export »erweiterung_datei«
+##     {
+##         e/Melden(lauf; SCHWERE_WARNUNG; datei; CText/Aus(»gesehen«)).
+##     }
+##
+## Alles hier entspricht q/erw/sss_erweiterung.h, dort steht auch, was jede Funktion tut und welche Routinen es gibt.
+## Die Namen der Nummern sind dieselben ohne »SSS_«. Beispiele: d/erweiterungen/namen.sss und fast_gleich.sss.
+##
+## Nicht zu verwechseln mit std/ersteller.sss: Dort steuert ein Programm den Ersteller über eine Werkbank.
+
+#import "std/kern.sss".
+
+ERWEITERUNG_VERSION || 3.
+
+## --- Texte und Kennungen ---
+
+##* Text in Bytes, wie C ihn übergibt. Was aus der Tabelle kommt, gilt, bis der laufende Rückruf zurückkehrt
+CText || schablone
+{
+    daten | [*]N8.
+    größe | G64.
+}
+
+impl CText
+{
+    Aus || (text | Text) -> CText { ergo { /daten = text/daten; /größe = G64(text/länge) }. }
+
+    ##* Sicht ohne Kopie; dahinter steht nicht unbedingt ein Nullbyte
+    AlsText || (*ego) -> Text { ergo { /daten = ego/daten; /länge = N64(ego/größe) }. }
+}
+
+##* Eine Datei, an der die Erweiterung gerade arbeitet
+Lauf || fremd typ.
+##* Ein Knoten ihres Syntaxbaums; /Nichts ist überall erlaubt
+Knoten || fremd typ.
+
+##* `ende` gehört nicht mehr dazu; Zeile und Spalte ab 1, 0 heißt unbekannt
+Stelle || schablone { datei | CText. anfang | G64. ende | G64. zeile | G32. spalte | G32. }
+
+##* Was `Vorschau` liefert (`SSS_glied_t`). `nummer` ist die eigene; 0: ein Glied von SSS oder einer anderen Erweiterung
+Vorschauglied || schablone { nummer | N32. text | CText. stelle | Stelle. }
+
+##* Nummer des Glieds, mit dem ein Rohblock endet
+GLIED_BLOCKENDE || 4294967295.
+
+## --- Nummern ---
+
+SCHWERE_FEHLER  || 0. ##* beendet die Übersetzung
+SCHWERE_WARNUNG || 1.
+
+ORT_AUSDRUCK  || 1.
+ORT_ANWEISUNG || 2. ##* auch Deklarationen
+ORT_TYP       || 3.
+ORT_OPERATOR  || 4.
+
+KLASSE_ZIFFERN || 1.
+KLASSE_WÖRTER  || 2.
+
+FARBE_KEINE         || 0.
+FARBE_SCHLÜSSELWORT || 1.
+FARBE_TEXT          || 2.
+FARBE_ZAHL          || 3.
+FARBE_KOMMENTAR     || 4.
+FARBE_OPERATOR      || 5.
+FARBE_VARIABLE      || 6.
+FARBE_FELD          || 7.
+FARBE_TYP           || 8.
+FARBE_ROUTINE       || 9.
+
+VOR_PRÜFUNG  || 1.
+NACH_PRÜFUNG || 2.
+STATT_FEHLER || 3.
+
+FEHLER_NAME        || 1.
+FEHLER_EIGENSCHAFT || 2.
+FEHLER_OPERATOR    || 3.
+FEHLER_UMWANDLUNG  || 4.
+
+## Arten der Knoten. Neue kommen dazu: Eine Erweiterung muss mit Nummern rechnen, die sie nicht kennt
+KNOTEN_DATEI                       || 1.
+
+KNOTEN_AUSDRUCK_UNGÜLTIG           || 100.
+KNOTEN_AUSDRUCK_GANZZAHL           || 101.
+KNOTEN_AUSDRUCK_DEZIMALZAHL        || 102.
+KNOTEN_AUSDRUCK_TEXT               || 103.
+KNOTEN_AUSDRUCK_BEZEICHNER         || 104.
+KNOTEN_AUSDRUCK_KLAMMER            || 105.
+KNOTEN_AUSDRUCK_BINÄR              || 106.
+KNOTEN_AUSDRUCK_UNÄR               || 107.
+KNOTEN_AUSDRUCK_EIGENSCHAFT        || 108.
+KNOTEN_AUSDRUCK_INDEX              || 109.
+KNOTEN_AUSDRUCK_AUFRUF             || 110.
+KNOTEN_AUSDRUCK_REIHE              || 111.
+KNOTEN_AUSDRUCK_IMPORT             || 112.
+KNOTEN_AUSDRUCK_KOMPOSITUM         || 113.
+KNOTEN_AUSDRUCK_AUSFÜHREN          || 114.
+KNOTEN_AUSDRUCK_ROUTINE            || 115.
+KNOTEN_AUSDRUCK_VARIANTE           || 116.
+KNOTEN_AUSDRUCK_SCHABLONE          || 117.
+KNOTEN_AUSDRUCK_ZERLEGEN           || 118.
+KNOTEN_AUSDRUCK_WEICHE             || 119.
+KNOTEN_AUSDRUCK_VARIANTE_KURZ      || 120.
+KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT || 121.
+KNOTEN_AUSDRUCK_ODER_ERGO          || 122.
+KNOTEN_AUSDRUCK_VERTRAG            || 123.
+KNOTEN_AUSDRUCK_TYP_ALIAS          || 124.
+KNOTEN_AUSDRUCK_GENERIK_INSTANZ    || 125.
+KNOTEN_AUSDRUCK_TYP_ALS            || 126.
+KNOTEN_AUSDRUCK_UNDEFINIERT        || 127.
+KNOTEN_AUSDRUCK_VARIADISCH         || 128.
+KNOTEN_AUSDRUCK_TYP                || 129.
+KNOTEN_AUSDRUCK_EINBETTEN          || 130.
+KNOTEN_AUSDRUCK_VEREINIGUNG        || 131.
+KNOTEN_AUSDRUCK_ERWEITERUNG        || 132.
+
+KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG     || 200.
+KNOTEN_SPEZIFIZIERUNG_BEZEICHNER   || 201.
+KNOTEN_SPEZIFIZIERUNG_FELD         || 202.
+KNOTEN_SPEZIFIZIERUNG_ZEIGER       || 203.
+KNOTEN_SPEZIFIZIERUNG_ROUTINE      || 204.
+KNOTEN_SPEZIFIZIERUNG_DYN          || 205.
+KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT   || 206.
+
+KNOTEN_DEKLARATION_UNGÜLTIG        || 300.
+KNOTEN_DEKLARATION_VARIABLE        || 301.
+KNOTEN_DEKLARATION_SCHABLONE       || 302.
+KNOTEN_DEKLARATION_ROUTINE         || 303.
+KNOTEN_DEKLARATION_IMPORT          || 304.
+KNOTEN_DEKLARATION_VARIANTE        || 305.
+KNOTEN_DEKLARATION_VERTRAG         || 306.
+KNOTEN_DEKLARATION_TYP_ALIAS       || 307.
+KNOTEN_DEKLARATION_IMPL            || 308.
+KNOTEN_DEKLARATION_UMGEBUNG_FELD   || 309.
+KNOTEN_DEKLARATION_BIBLIOTHEK      || 310.
+KNOTEN_DEKLARATION_FREMD_TYP       || 311.
+KNOTEN_DEKLARATION_KONSTANTE       || 312.
+KNOTEN_DEKLARATION_VEREINIGUNG     || 313.
+
+KNOTEN_ANWEISUNG_UNGÜLTIG          || 400.
+KNOTEN_ANWEISUNG_ZUWEISUNG         || 401.
+KNOTEN_ANWEISUNG_WENN              || 402.
+KNOTEN_ANWEISUNG_FÜR               || 403.
+KNOTEN_ANWEISUNG_BLOCK             || 404.
+KNOTEN_ANWEISUNG_DEKLARATION       || 405.
+KNOTEN_ANWEISUNG_IMPORT            || 406.
+KNOTEN_ANWEISUNG_LADE              || 407.
+KNOTEN_ANWEISUNG_AUSDRUCK          || 408.
+KNOTEN_ANWEISUNG_FINAL             || 409.
+KNOTEN_ANWEISUNG_WEICHE            || 410.
+KNOTEN_ANWEISUNG_ERGO              || 411.
+KNOTEN_ANWEISUNG_SOLANGE           || 412.
+KNOTEN_ANWEISUNG_WEITER            || 413.
+KNOTEN_ANWEISUNG_SPRUNG            || 414.
+KNOTEN_ANWEISUNG_RAUS              || 415.
+KNOTEN_ANWEISUNG_MARKIERUNG        || 416.
+KNOTEN_ANWEISUNG_AUSGABE           || 417.
+KNOTEN_ANWEISUNG_WERT              || 418.
+KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG  || 419.
+KNOTEN_ANWEISUNG_ANNAHME           || 420.
+KNOTEN_ANWEISUNG_UNERREICHBAR      || 421.
+KNOTEN_ANWEISUNG_MIT_UMGEBUNG      || 422.
+KNOTEN_ANWEISUNG_MIT               || 423.
+KNOTEN_ANWEISUNG_BEDINGT           || 424.
+KNOTEN_ANWEISUNG_FEHLER            || 425.
+KNOTEN_ANWEISUNG_MIT_RAHMEN        || 426.
+KNOTEN_ANWEISUNG_ERWEITERUNG       || 427.
+
+## --- Tabelle ---
+
+##* Bekommt jeder Rückruf vom Ersteller und gilt, solange der Prozess läuft. Die Reihenfolge der Felder zählt
+Erstellertabelle || schablone
+{
+    version     | N32. ##* ERWEITERUNG_VERSION des Erstellers
+    Art         | fremd (*Lauf; Option[*Knoten]) -> N32.
+    Eltern      | fremd (*Lauf; Option[*Knoten]) -> Option[*Knoten].
+    Kinderzahl  | fremd (*Lauf; Option[*Knoten]) -> G64.
+    Kind        | fremd (*Lauf; Option[*Knoten]; G64) -> Option[*Knoten].
+    Name        | fremd (*Lauf; Option[*Knoten]) -> CText.
+    Quelltext   | fremd (*Lauf; Option[*Knoten]) -> CText.
+    Stelle      | fremd (*Lauf; Option[*Knoten]; *Stelle).
+    Typname     | fremd (*Lauf; Option[*Knoten]) -> CText.
+    Melden      | fremd (*Lauf; N32; Option[*Knoten]; CText).
+
+    ## Ab Version 2
+    Speicher    | fremd (*Lauf; G64) -> Option[[*]N8].
+    Auslöser    | fremd (*Lauf; N32; CText).
+    Klasse      | fremd (*Lauf; N32; N32).
+    Rohblock    | fremd (*Lauf; N32; CText).
+    Operator    | fremd (*Lauf; N32; N32).
+    Glied       | fremd (*Lauf; G64; G64; N32; N32).
+    Sss         | fremd (*Lauf; G64; G64) -> G64.
+    Stattdessen | fremd (*Lauf; G64; G64; CText).
+    Vorschau    | fremd (*Lauf; G64; *Vorschauglied) -> N32.
+    Weiter      | fremd (*Lauf).
+    Erwarte     | fremd (*Lauf; CText) -> N32.
+    Lesen       | fremd (*Lauf; N32) -> Option[*Knoten].
+    Eigener     | fremd (*Lauf; N32; N32; CText) -> Option[*Knoten].
+    Anhängen    | fremd (*Lauf; Option[*Knoten]; Option[*Knoten]).
+    Nummer      | fremd (*Lauf; Option[*Knoten]) -> N32.
+    Benutzt     | fremd (*Lauf; CText).
+    Vorlage     | fremd (*Lauf; N32; CText; Option[*Knoten]) -> Option[*Knoten].
+
+    ## Ab Version 3
+    Eingriff    | fremd (*Lauf; N32; N32).
+    Zieltyp     | fremd (*Lauf) -> CText.
+    Zeichen     | fremd (*Lauf; Option[*Knoten]) -> CText.
+}
