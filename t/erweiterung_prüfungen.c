@@ -1450,6 +1450,31 @@ erweiterung_prüfer_modul_prüfen(BIS_betriebssystem_t* bs)
         }
     }
 
+    // Die Tabelle, gegen die `#export` geprüft wird, nennt genau diese Rückrufe
+    const SPF_erweiterung_rückruf_t* r = spf_erweiterung_rückrufe;
+    static const char vorsatz[] = "SSS_ERWEITERUNG_EXPORT";
+    for (const char* p = rückrufe; p != NULL; p = strstr(p + 1, vorsatz), ++r)
+    {
+        TEST_ANNAHME(r->name != NULL, "Rückruf der Kopfdatei fehlt in spf_erweiterung_rückrufe");
+        const char* ergebnis = qs_erw_typ(p + strlen(vorsatz));
+        const char* klammer = strchr(p, '(');
+        size_t länge = strlen(r->name);
+        TEST_ANNAHME(ergebnis != NULL && strcmp(ergebnis, r->rückgabe != NULL ? r->rückgabe : "") == 0 &&
+            memcmp(klammer - länge, r->name, länge) == 0, (char*)r->name);
+        g32 k = 0;
+        for (const char* q = klammer; *q != ')' && strncmp(klammer, "(void)", 6) != 0; ++k)
+        {
+            q += 1;
+            q += strncmp(q, "const", 5) == 0 ? 5 : 0;
+            const char* typ = strncmp(q, "SSS_ersteller_t*", 16) == 0 ? "*Erstellertabelle"
+                : strncmp(q, "SSS_text_t*", 11) == 0 ? "*CText" : qs_erw_typ(q);
+            TEST_ANNAHME(typ != NULL && r->parameter[k] != NULL && strcmp(typ, r->parameter[k]) == 0, (char*)r->name);
+            q += strcspn(q, ",)");
+        }
+        TEST_ANNAHME(r->parameter[k] == NULL, (char*)r->name);
+    }
+    TEST_ANNAHME(r->name == NULL, "Rückruf, den es in der Kopfdatei nicht gibt");
+
     // Keine Nummer im Modul, die es in der Kopfdatei nicht gibt
     g32 konstanten = 0;
     for (const char* k = strstr(modul, "||"); k != NULL; k = strstr(k + 2, "||"))
@@ -1803,6 +1828,53 @@ erweiterung_prüfer_backendfehler_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Namen und Signaturen der Exporte (sss-4kq.10): Beim Laden sieht sie niemand mehr
+Prüfung_Ergebnis
+erweiterung_prüfer_exporte_prüfen(BIS_betriebssystem_t* bs)
+{
+#define VERSION "Version || () -> N32 #export »erweiterung_version« { ergo 4. }\n"
+#define LEER " { ergo /Nichts. }\n"
+    static const struct { const char* quelle; g32 fehler; const char* teil; } fälle[] = {
+        { VERSION "D || (e | *Erstellertabelle; l | *Lauf; k | Option[*Knoten]) #export »erweiterung_dateien« { }\n", 0,
+            "warnung: Export 'D': Der Ersteller kennt »erweiterung_dateien« nicht und ruft es nie. Bekannt sind erweiterung_version," },
+        // Eigene Namen für die Typen und eine Zahl gleicher Breite gehen
+        { VERSION "D || (e | *N8; l | *N8; k | *N8) #export »erweiterung_datei« { }\n"
+            "L || (e | *N8; l | *N8; ort | G32; k | Option[*N8]) -> Option[*N8] #export »erweiterung_lesen«" LEER, 0, NULL },
+        { VERSION "A || (l | *Lauf; e | *Erstellertabelle) #export »erweiterung_anmelden« { }\n", 1,
+            "Export 'A': Der Ersteller ruft »erweiterung_anmelden« als (*Erstellertabelle; *Lauf); diese Signatur passt nicht" },
+        { VERSION "L || (e | *Erstellertabelle; l | *Lauf; n | N64; t | *CText) -> G64 #export »erweiterung_lexen« { ergo 0. }\n", 1,
+            "als (*Erstellertabelle; *Lauf; N32; *CText) -> G64;" },
+        { VERSION "L || (e | *Erstellertabelle; l | *Lauf; n | N32; t | *Knoten) -> G64 #export »erweiterung_lexen« { ergo 0. }\n", 1,
+            "als (*Erstellertabelle; *Lauf; N32; *CText) -> G64;" },
+        { VERSION "E || (e | *Erstellertabelle; l | *Lauf) -> Option[*Knoten] #export »erweiterung_ersetzen«" LEER, 1,
+            "»erweiterung_ersetzen« als (*Erstellertabelle; *Lauf; Option[*Knoten]) -> Option[*Knoten];" },
+        { VERSION "B || (e | *Erstellertabelle; l | *Lauf; n | N32) #export »erweiterung_backend« { }\n", 1, "»erweiterung_backend«" },
+        { VERSION "B || (e | *Erstellertabelle; l | *Lauf) -> G32 #export »erweiterung_backend« { ergo 0. }\n", 1, "»erweiterung_backend«" },
+        { "V || () #export »erweiterung_version« { }\n", 1, "»erweiterung_version« als () -> N32;" },
+        // Kein bekannter Name: eine gewöhnliche Bibliothek
+        { "D || (x | G32) -> G32 #export »erweiterung_des_hauses« { ergo x. }\n", 0, NULL },
+    };
+#undef VERSION
+#undef LEER
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        char quelle[2048];
+        snprintf(quelle, sizeof(quelle), "#import \"std/erweiterung.sss\".\n#import \"std/kern.sss\".\n%s", fälle[i].quelle);
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_export.sss", quelle), "Quelle schreiben");
+        const char* args[] = { "--backend", "x64", "--bib", "--check", "e/qs_erw_export.sss", NULL };
+        g32 code = -1;
+        TEST_ANNAHME(qs_erw_lauf(bs, args, &code, ausgabe), "Ersteller starten");
+        if (code != fälle[i].fehler || qs_erw_zählen(ausgabe, "[E0") != (fälle[i].teil != NULL) ||
+            (fälle[i].teil != NULL && strstr(ausgabe, fälle[i].teil) == NULL))
+        {
+            printf("\n  Fall %d\n%s\n", (int)i, ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Export einer Erweiterung"));
+        }
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 erweiterung_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Erweiterung_Prüfer* prüfer, BIS_text_t name, Erweiterung_Prüfung* prüfung, FILE* ausgabe)
@@ -1835,6 +1907,7 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlerhafte Eingriffe"), erweiterung_prüfer_eingriffsfehler_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Reihenfolge der Eingriffe, je Datei und in der REPL"), erweiterung_prüfer_reihenfolge_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: std/erweiterung.sss gleicht der Kopfdatei"), erweiterung_prüfer_modul_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Namen und Signaturen der Exporte"), erweiterung_prüfer_exporte_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Backends, Objekt und Datei"), erweiterung_prüfer_backend_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlende Fähigkeiten und fehlerhafte Backends"), erweiterung_prüfer_backendfehler_prüfen, ausgabe);
 }

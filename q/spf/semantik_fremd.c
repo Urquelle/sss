@@ -852,8 +852,109 @@ sem_export_melden(
 typedef struct SEM_export_eintrag_t
 {
     BIS_text_t c_name;
+    BIS_text_t name;
     SPF_spanne_t spanne;
+    SEM_datentyp_t* signatur; // NULL: schon als Fehler gemeldet
 } SEM_export_eintrag_t;
+
+// Kommt `dt` bei C so an wie `soll` aus spf_erweiterung_rückrufe? Eigene Namen für die Typen der Schnittstelle gehen,
+// ihre Namen untereinander zu vertauschen nicht
+static w32
+sem_export_typ_passt(const SEM_datentyp_t* dt, const char* soll)
+{
+    if (!Datentyp_Gültig(dt))
+    {
+        return true; // gemeldet
+    }
+    if (soll == NULL)
+    {
+        return dt->art == SPF_DATENTYP_ART_EINHEIT;
+    }
+    if (strcmp(soll, "N32") == 0 || strcmp(soll, "G64") == 0)
+    {
+        return dt->art == SPF_DATENTYP_ART_GANZE_ZAHL && dt->größe == (soll[0] == 'N' ? 4 : 8);
+    }
+    if (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.ist_nische)
+    {
+        dt = dt->variante.nische_typ;
+    }
+    if (dt == NULL || dt->art != SPF_DATENTYP_ART_ZEIGER)
+    {
+        return false;
+    }
+    const SEM_symbol_t* ziel = dt->zeiger.basis != NULL ? dt->zeiger.basis->symbol : NULL;
+    static const char* const namen[] = { "Erstellertabelle", "Lauf", "CText", "Knoten" };
+    for (size_t i = 0; ziel != NULL && i < sizeof(namen) / sizeof(namen[0]); ++i)
+    {
+        if (bis_text_ist_gleich(ziel->name, bis_text((char*)namen[i])))
+        {
+            const char* stern = strchr(soll, '*') + 1;
+            size_t länge = strlen(namen[i]);
+            return strncmp(stern, namen[i], länge) == 0 && (stern[länge] == '\0' || stern[länge] == ']');
+        }
+    }
+    return true;
+}
+
+// Ein Export einer Erweiterung des Erstellers (k/extensions.md): Der Ersteller sucht ihn nach dem Namen und ruft ihn mit
+// der Signatur aus erw/sss_erweiterung.h. Beides prüft beim Laden niemand mehr
+static void
+sem_export_erweiterung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_export_eintrag_t* e)
+{
+    static const char vorsatz[] = "erweiterung_";
+    if (e->c_name.größe < (g64)sizeof(vorsatz) - 1 || memcmp(e->c_name.daten, vorsatz, sizeof(vorsatz) - 1) != 0)
+    {
+        return;
+    }
+    const SPF_erweiterung_rückruf_t* soll = spf_erweiterung_rückruf(e->c_name);
+    char puffer[768];
+    size_t n = 0;
+#define ANHÄNGEN(...)                                                           \
+    do                                                                          \
+    {                                                                           \
+        int neu = snprintf(puffer + n, sizeof(puffer) - n, __VA_ARGS__);        \
+        n = neu < 0 || n + (size_t)neu >= sizeof(puffer) ? sizeof(puffer) - 1 : n + (size_t)neu; \
+    } while (0)
+    if (soll == NULL)
+    {
+        ANHÄNGEN("Export '%.*s': Der Ersteller kennt »%.*s« nicht und ruft es nie. Bekannt sind",
+            (int)(e->name.größe < 120 ? e->name.größe : 120), e->name.daten,
+            (int)(e->c_name.größe < 120 ? e->c_name.größe : 120), e->c_name.daten);
+        for (const SPF_erweiterung_rückruf_t* r = spf_erweiterung_rückrufe; r->name != NULL; ++r)
+        {
+            ANHÄNGEN("%s %s", r == spf_erweiterung_rückrufe ? "" : ",", r->name);
+        }
+        ANHÄNGEN(".");
+        spf_diagnostik_melden_warnung(speicher, semantik->diagnostik, e->spanne,
+            sem_texte_verbinden(speicher, bis_text(puffer), bis_text("")), SPF_FEHLER_KENNUNG_ERWEITERUNG);
+        return;
+    }
+    if (e->signatur == NULL)
+    {
+        return;
+    }
+    g32 anzahl = 0;
+    w32 passt = sem_export_typ_passt(e->signatur->routine.rückgabe, soll->rückgabe);
+    for (; soll->parameter[anzahl] != NULL; ++anzahl)
+    {
+        passt = passt && anzahl < bis_feld_anzahl(e->signatur->routine.parameter) &&
+            sem_export_typ_passt(
+                *(SEM_datentyp_t**)bis_feld_zgr_element(e->signatur->routine.parameter, anzahl), soll->parameter[anzahl]);
+    }
+    if (passt && anzahl == bis_feld_anzahl(e->signatur->routine.parameter))
+    {
+        return;
+    }
+    ANHÄNGEN("Der Ersteller ruft »%s« als (", soll->name);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        ANHÄNGEN("%s%s", i > 0 ? "; " : "", soll->parameter[i]);
+    }
+    ANHÄNGEN(")%s%s; diese Signatur passt nicht dazu.", soll->rückgabe != NULL ? " -> " : "",
+        soll->rückgabe != NULL ? soll->rückgabe : "");
+#undef ANHÄNGEN
+    sem_export_melden(speicher, semantik, e->spanne, e->name, puffer);
+}
 
 // Prüft jede Routine der obersten Ebene mit `#export`: Rumpf, keine Methode, keine Generik, Signatur wie bei
 // Callbacks (die Argumente kommen von C), C-Name, keine zwei gleichen C-Namen
@@ -862,6 +963,7 @@ sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
 {
     BIS_SegmentFeld(SEM_export_eintrag_t) bekannt;
     bis_sf_init(&bekannt);
+    w32 ist_erweiterung = false;
 
     g32 anzahl = bis_feld_anzahl(semantik->asb->anweisungen);
     for (g32 i = 0; i < anzahl; ++i)
@@ -918,6 +1020,7 @@ sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
 
         // Signatur: Argumente kommen von C, das Ergebnis geht an C
         SEM_symbol_t* symbol = dekl->symbol;
+        SEM_datentyp_t* signatur = NULL;
         if (symbol != NULL && symbol->datentyp != NULL && symbol->datentyp->art == SPF_DATENTYP_ART_ROUTINE)
         {
             SEM_fremd_prüfung_t p = {.speicher = speicher};
@@ -941,6 +1044,7 @@ sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
                     sem_export_melden(speicher, semantik, spanne, name, grund);
                 }
             }
+            signatur = grund == NULL ? symbol->datentyp : NULL;
         }
 
         // Zwei Exports mit demselben C-Namen
@@ -953,7 +1057,14 @@ sem_export_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
                 break;
             }
         }
-        SEM_export_eintrag_t neu = {.c_name = c_name, .spanne = spanne};
+        SEM_export_eintrag_t neu = {.c_name = c_name, .name = name, .spanne = spanne, .signatur = signatur};
         bis_sf_hinzufügen(speicher, &bekannt, neu);
+        ist_erweiterung = ist_erweiterung || spf_erweiterung_rückruf(c_name) != NULL;
+    }
+
+    // Ohne einen einzigen bekannten Namen ist es nur eine Bibliothek, deren Namen zufällig so beginnen
+    for (n64 k = 0; ist_erweiterung && k < bis_sf_anzahl(&bekannt); ++k)
+    {
+        sem_export_erweiterung_prüfen(speicher, semantik, bis_sf_element(&bekannt, k));
     }
 }

@@ -56,6 +56,17 @@ typedef struct SPF_eingriff_t
     n32 art;       // SSS_knoten_art_e, bei SSS_STATT_FEHLER SSS_fehler_e
 } SPF_eingriff_t;
 
+// Was eine Erweiterung exportieren kann, mit den Typen aus std/erweiterung.sss (qs vergleicht mit der Kopfdatei)
+typedef struct SPF_erweiterung_rückruf_t
+{
+    const char* name;
+    const char* rückgabe;     // NULL: keine
+    const char* parameter[6]; // endet mit NULL
+} SPF_erweiterung_rückruf_t;
+
+extern const SPF_erweiterung_rückruf_t spf_erweiterung_rückrufe[]; // endet mit `name` NULL
+const SPF_erweiterung_rückruf_t* spf_erweiterung_rückruf(BIS_text_t name); // NULL: gibt es nicht
+
 // Die Funktionen heißen wie die Exporte in erw/sss_erweiterung.h; jede kann fehlen
 typedef struct SPF_erweiterung_t
 {

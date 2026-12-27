@@ -36,6 +36,32 @@ erw_text_kopieren(BIS_speicher_t* speicher, const char* daten, g64 größe)
     return bis_text(kopie);
 }
 
+const SPF_erweiterung_rückruf_t spf_erweiterung_rückrufe[] = {
+    { "erweiterung_version", "N32", { NULL } },
+    { "erweiterung_anmelden", NULL, { "*Erstellertabelle", "*Lauf" } },
+    { "erweiterung_lexen", "G64", { "*Erstellertabelle", "*Lauf", "N32", "*CText" } },
+    { "erweiterung_lesen", "Option[*Knoten]", { "*Erstellertabelle", "*Lauf", "N32", "Option[*Knoten]" } },
+    { "erweiterung_ersetzen", "Option[*Knoten]", { "*Erstellertabelle", "*Lauf", "Option[*Knoten]" } },
+    { "erweiterung_eingreifen", "Option[*Knoten]",
+        { "*Erstellertabelle", "*Lauf", "N32", "N32", "Option[*Knoten]" } },
+    { "erweiterung_datei", NULL, { "*Erstellertabelle", "*Lauf", "Option[*Knoten]" } },
+    { "erweiterung_backend", NULL, { "*Erstellertabelle", "*Lauf" } },
+    { NULL, NULL, { NULL } },
+};
+
+const SPF_erweiterung_rückruf_t*
+spf_erweiterung_rückruf(BIS_text_t name)
+{
+    for (const SPF_erweiterung_rückruf_t* r = spf_erweiterung_rückrufe; r->name != NULL; ++r)
+    {
+        if (bis_text_ist_gleich(name, bis_text((char*)r->name)))
+        {
+            return r;
+        }
+    }
+    return NULL;
+}
+
 // --- Laden ---------------------------------------------------------------------------------------
 
 SPF_erweiterungen_t*

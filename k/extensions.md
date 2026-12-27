@@ -28,6 +28,7 @@ Extensions need not be written in C: `--bib` builds a C library from the `#expor
 - An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Stage 5 (version 4): `erweiterung_backend`. Each is optional.
 - Callbacks never run in two threads at once: one lock per process covers all extensions, because one can call the Ersteller and thereby another extension.
 - `std/erweiterung.sss` is the same interface for extensions written in SSS. A test in `qs` generates its table and numbers from the header and compares them. No callback takes a `schablone` by value, because `#export` cannot (`sss-4kq.9`).
+- For `#export` in SSS the Ersteller knows the names and signatures of all callbacks: an unknown `erweiterung_…` next to a known one is a warning, a wrong signature an error. Loading cannot check either.
 - An extension built for an older version of the header still loads; one built for a newer version is an error.
 - The price: an extension can only do what the table offers.
 

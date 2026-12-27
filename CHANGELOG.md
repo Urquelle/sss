@@ -54,6 +54,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Null in Zeigerfeldern, die C füllt (`sss-16r`):** Schreibt C null in ein `*T`-Feld, nennt SSS beim Lesen das Feld, in der VM auch die Zeile. Bisher stürzten native Programme ohne Meldung ab. Gilt mit `--modus debug` und `sicher`. Beispiel `d/beispiel_fremd_null.sss`.
 
 ### Geändert
+- **Vertippte Exporte einer Erweiterung fallen auf (`sss-4kq.10`):** Heißt ein `#export` einer Erweiterung etwa »erweiterung_dateien« statt »erweiterung_datei«, warnt der Ersteller und nennt die bekannten Namen. Passt die Signatur nicht, ist das ein Fehler. Bisher lud die Erweiterung ohne Hinweis, und die Routine lief nie oder bekam falsche Werte. Beispiel `d/beispiel_erweiterung_exporte.sss`.
 - **Mehr Platz für lokale Variablen in der VM (`sss-htn`):** Der Hauptfaden hat 16 MiB wie in nativen Programmen, bisher 1 MiB. Das gilt auch in der REPL; ein `#!` behält 1 MiB. Beispiel `d/beispiel_grosse_felder.sss`.
 
 ### Behoben

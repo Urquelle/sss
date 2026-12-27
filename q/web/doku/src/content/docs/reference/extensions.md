@@ -140,6 +140,10 @@ in `q/erw/` in the repository. `erweiterung_version` is always there, the others
 
 They never run in two threads at once.
 
+The compiler finds these functions by name. In an extension written in SSS it warns about an export such as
+`erweiterung_dateien`, which it would never call, and a wrong signature is an error. In C the header reports a wrong
+signature; `clang -Wmissing-prototypes` also finds a wrong name.
+
 ### Checking a file
 
 ```c

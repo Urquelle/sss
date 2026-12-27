@@ -7,6 +7,7 @@
 #include "spf/asb.h"
 #include "spf/datentyp.h"
 #include "spf/diagnostik.h"
+#include "spf/erweiterung.h"
 #include "spf/lexer.h"
 #include "spf/quelle.h"
 #include "spf/schöpfer.h"

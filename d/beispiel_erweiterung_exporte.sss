@@ -1,0 +1,23 @@
+## Namen und Signaturen der Exporte einer Erweiterung (sss-4kq.10, k/extensions.md)
+##
+## Ausführen: `e/sss d/beispiel_erweiterung_exporte.sss`
+##
+## Der Ersteller sucht die Routinen einer Erweiterung nach ihrem Namen. Hier ist »erweiterung_datei« vertippt; er warnt
+## schon beim Übersetzen, denn später fiele nur auf, dass nichts geschieht. Stimmt der Name, aber die Signatur nicht, ist
+## das ein Fehler.
+
+#import "std/erweiterung.sss".
+#import "std/kern.sss".
+
+ErweiterungVersion || () -> N32 #export »erweiterung_version« { ergo ERWEITERUNG_VERSION. }
+
+ErweiterungDatei || (e | *Erstellertabelle; lauf | *Lauf; datei | Option[*Knoten]) #export »erweiterung_dateien«
+{
+    e/Melden(lauf; SCHWERE_WARNUNG; datei; CText/Aus(»gesehen«)).
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe ErweiterungVersion() == ERWEITERUNG_VERSION.
+    ergo 0.
+}
