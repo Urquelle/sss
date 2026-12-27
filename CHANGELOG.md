@@ -60,6 +60,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **VS Code startet kein Programm aus dem geöffneten Projekt mehr (`sss-8i2m`):** Bisher suchte die Erweiterung den Ersteller zuerst in `e/` des Projekts. Ein fremdes Projekt konnte dort ein eigenes Programm mitbringen, das beim Öffnen einer Datei lief. Behoben in VS-Code-Erweiterung 0.5.1.
   - **Gesucht wird jetzt** in `sss.lsp.path`, dann im `PATH`. Die Einstellung zählt nur noch in den Benutzereinstellungen, nicht in denen eines Projekts.
   - **Wer SSS selbst baut,** trägt den vollständigen Pfad zu seinem `sss` in `sss.lsp.path` ein. Unter Windows wird `C:/Entwicklung/c/sss/e/sss.exe` weiterhin von selbst gefunden.
+- **Feld mit dem Namen eines Typs (`sss-grnw`):** `T || schablone { Punkt | G32. q | Punkt. }` meldete »Unbekannter Datentyp 'Punkt'«, weil das Feld den Typ in den folgenden Feldern verdeckte. Ebenso ging es Konstanten in Feldgrößen (`[N]G32`) und Fällen einer `variante`. Beispiel `d/beispiel_feld_wie_typ.sss`.
 - **Überladene Routinen in der Modulliste (`sss-dzr`):** `Selbst/EigenesModul()` und `Selbst/Info(Modul)` nannten für jede Überladung die Signatur der ersten.
 - **Wieland: Fehlerbehebungen nach den offenen CUI-PRs:**
   - **Abgerundete Beschneidung (`#294`, `#347`):** Kind-Hintergründe in einem beschneidenden Kasten mit Eckenradius sowie die Trennlinie im `Bildvergleich` ragen nicht mehr über abgerundete Ecken hinaus; Rahmen beschneidender Kästen werden nach den Kindern gemalt.

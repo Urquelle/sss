@@ -3089,6 +3089,7 @@ sem_variante_analysieren(
         symbol->zone = spf_sem_zone(speicher, symbol->name, semantik->zone);
     }
     symbol->zone->über = semantik->zone;
+    symbol->zone->nur_mitglieder = true;
 
     SYN_knoten_t* var_ausdruck = deklaration->deklaration->variante.ausdruck;
     if (var_ausdruck == NULL || var_ausdruck->art != AST_KNOTEN_AUSDRUCK_VARIANTE || var_ausdruck->ausdruck == NULL)
@@ -3157,7 +3158,8 @@ sem_variante_analysieren(
             if (syn_e->diskriminante != NULL && Ausdruck_Gültig(syn_e->diskriminante))
             {
                 sem_ausdruck_analysieren(speicher, semantik, syn_e->diskriminante, tag_typ);
-                if (!sem_konstante_ganzzahl_auswerten(syn_e->diskriminante, &tag_wert))
+                if (!sem_konstante_ganzzahl_auswerten(syn_e->diskriminante, &tag_wert)
+                    && Datentyp_Gültig(syn_e->diskriminante->datentyp)) // sonst ist es schon gemeldet
                 {
                     spf_diagnostik_melden_fehler_variante(
                         speicher, semantik->diagnostik, syn_e->diskriminante->spanne,
@@ -3445,6 +3447,7 @@ sem_schablone_analysieren(
     }
     SEM_zone_t* z = symbol->zone;
     z->über = semantik->zone;
+    z->nur_mitglieder = true;
 
     BIS_feld_t eigenschaften_liste = ist_vereinigung
         ? knoten->deklaration->vereinigung.eigenschaften

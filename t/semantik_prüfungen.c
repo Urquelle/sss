@@ -133,6 +133,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Rückgabe, benamtes ergo & oder_ergo"), semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Werte ohne Anfangswert: nullbare Typen, Zuweisung vor dem Lesen"), semantik_prüfer_wert_vor_lesen_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Felder und Fälle verdecken keine Typen und Konstanten"), semantik_prüfer_mitglieder_verdecken_nichts_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Vertrag, impl, dyn, Generics & Typ-Aliase"), semantik_prüfer_vertrag_impl_und_generiks_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speichersicherheit, Unveränderlichkeit, [*]T & Umgebung"), semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Tiefengrenze: Meldung statt stillem Abschneiden (sss-r3l)"), semantik_prüfer_tiefengrenze_prüfen, ausgabe);
@@ -1690,6 +1691,35 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem8->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),
         "oder_ergo kann einen Zeiger ohne Standardwert nicht füllen");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+// sss-grnw: Ein Feld oder Fall ist nur über seinen Typ erreichbar und verdeckt darum in den folgenden nichts
+Prüfung_Ergebnis
+semantik_prüfer_mitglieder_verdecken_nichts_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define QM_K "Punkt || schablone { a | G32. }\nN || 4.\n"
+    static const struct { const char* text; g32 kennung; } fälle[] = {
+        { QM_K "T || schablone { Punkt | G32. q | Punkt. r | *Punkt. s | []Punkt. }", 0 },
+        { QM_K "T || schablone { Punkt | Punkt. q | Punkt = { /a = 1 }. }", 0 },
+        { QM_K "T || schablone { N | G32. q | [N]G32. }", 0 },
+        { QM_K "T || vereinigung { Punkt | G32. q | Punkt. }", 0 },
+        { QM_K "T || variante { Punkt | Punkt. B | Punkt. C | *Punkt. }", 0 },
+        { QM_K "T || variante { N = 5. B = N. }", 0 },
+        { "T || schablone { a | G32. b | a. }", SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP },
+        { "T || variante { A = 3. B = A. }", SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER },
+    };
+#undef QM_K
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text((char*)fälle[i].text));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+        TEST_ANNAHME_IST_NICHT_NULL(sem, "Semantik fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(fälle[i].kennung != 0, bis_feld_anzahl(sem->diagnostik->meldungen), (char*)fälle[i].text);
+        TEST_ANNAHME(fälle[i].kennung == 0 || spf_diagnostik_hat_meldung(*sem->diagnostik, fälle[i].kennung),
+            (char*)fälle[i].text);
+    }
     return prüfung_ergebnis_erfolg();
 }
 

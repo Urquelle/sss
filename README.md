@@ -1162,6 +1162,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |
 | [`d/beispiel_lokal.sss`](d/beispiel_lokal.sss) | Namen im Modul zurückhalten mit `#lokal` | `e/sss d/beispiel_lokal.sss` |
 | [`d/beispiel_lokale_namen.sss`](d/beispiel_lokale_namen.sss) | Konstanten, die wie lokale Namen benutzter Routinen heißen | `e/sss d/beispiel_lokale_namen.sss` |
+| [`d/beispiel_feld_wie_typ.sss`](d/beispiel_feld_wie_typ.sss) | Felder und Fälle, die wie ein Typ oder eine Konstante heißen | `e/sss d/beispiel_feld_wie_typ.sss` |
 | [`d/beispiel_zahlenhelfer.sss`](d/beispiel_zahlenhelfer.sss) | `Min`, `Max`, `Begrenze`, `GanzePotenz`, `Gerundet` und `Rechteck` | `e/sss d/beispiel_zahlenhelfer.sss` |
 | [`d/beispiel_teilsicht.sss`](d/beispiel_teilsicht.sss) | Teilsichten `b[a..c]` auf Feld, Sicht, Mehrfach-Zeiger und Text | `e/sss d/beispiel_teilsicht.sss` |
 | [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss) | Modulparameter: `#parameter`, Ausprägungen mit `#import "…" { /NAME = Wert }` | `e/sss d/beispiel_modulparameter.sss` |

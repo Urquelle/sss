@@ -137,6 +137,10 @@ lsp_ähnliche_namen(
     *anzahl = 0;
     for (SEM_zone_t* zone = k->zone; zone != NULL; zone = k->nur_zone ? NULL : zone->über)
     {
+        if (zone->nur_mitglieder && !k->nur_zone)
+        {
+            continue;
+        }
         for (g32 i = 0; i < bis_feld_anzahl(zone->symbole); ++i)
         {
             SEM_symbol_t* s = spf_sem_zone_symbol(zone, i);

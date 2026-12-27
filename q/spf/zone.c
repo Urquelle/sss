@@ -18,6 +18,7 @@ spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über)
         erg->über = über;
         erg->ist_routine = false;
         erg->ist_lambda = false;
+        erg->nur_mitglieder = false;
         erg->symbole = bis_feld_zgr(speicher, sizeof(SEM_symbol_t));
         erg->schranken = bis_feld_zgr(speicher, sizeof(SEM_schranke_t));
         erg->index = bis_tabelle_erstellen(speicher);
@@ -87,7 +88,7 @@ spf_sem_zone_symbol_suchen(SEM_zone_t* zone, BIS_text_t name, w32 über_suche)
 
     while (z != NULL)
     {
-        if (z->index != NULL)
+        if (z->index != NULL && !(über_suche && z->nur_mitglieder))
         {
             SEM_symbol_t* gefunden = (SEM_symbol_t*)bis_tabelle_suchen(z->index, name);
             if (gefunden != NULL)

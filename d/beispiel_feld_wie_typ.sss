@@ -1,0 +1,37 @@
+## Beispielprogramm: Ein Feld darf heißen wie ein Typ oder eine Konstante
+## Ausführen: e/sss d/beispiel_feld_wie_typ.sss
+##
+## Ein Feld ist nur über seinen Wert erreichbar (`form/Punkt`). In den Feldern dahinter meint `Punkt` darum weiter den Typ.
+
+Punkt || schablone { x | G32. y | G32. }
+ECKEN || 3.
+
+Form || schablone
+{
+    Punkt | Punkt.
+    ziel  | Punkt = { /x = 7 }.
+    ECKEN | G32.
+    ecken | [ECKEN]Punkt.
+}
+
+## Bei den Fällen einer Variante ebenso
+Treffer || variante { Keiner. Punkt | Punkt. Strecke | (Punkt; Punkt). }
+
+Ausführen || () -> G32
+{
+    form | Form = { /Punkt = { /x = 1; /y = 2 }; /ECKEN = 5 }.
+    form/ecken[2]/y = 4.
+    #ausgabe form/Punkt/y       ## 2
+    #ausgabe form/ziel/x        ## 7
+    #ausgabe form/ECKEN         ## 5
+    #ausgabe form/ecken[2]/y    ## 4
+
+    treffer | Treffer = /Punkt(form/Punkt).
+    weiche treffer
+    {
+        /Keiner => { }
+        /Punkt(p) => { #ausgabe p/x }    ## 1
+        /Strecke(*; *) => { }
+    }
+    ergo 0.
+}

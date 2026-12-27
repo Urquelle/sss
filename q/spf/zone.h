@@ -26,6 +26,7 @@ struct SEM_zone_t
     w32 ist_routine; // Parameter und Rumpf einer Routine
     BIS_Feld(SEM_schranke_t) schranken; // der Typparameter in dieser Zone (semantik_schranke.c)
     w32 ist_lambda;  // ebenso, eines Lambdas: lokale Variablen darüber sind sichtbar, aber nicht benutzbar
+    w32 nur_mitglieder; // Felder oder Fälle eines Typs: nur über ihn erreichbar, nie über die Kette
 };
 
 SEM_zone_t* spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über);
