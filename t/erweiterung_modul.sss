@@ -2,12 +2,14 @@
 ## dabei, was zurückkommt. Stimmt etwas nicht, meldet sie es oder liefert nichts
 ##
 ##     #potenz { 3 } x    wird zu Potenz(x; 3)
+##     x hoch 3           wird zu Potenz(x; 3)
 ##     p | Punkt = 5      wird zu AlsPunkt(5)
 
 #import "std/erweiterung.sss".
 #import "std/kern.sss".
 
 POTENZ || 7.
+HOCH   || 8.
 
 Falsch || (e | *Erstellertabelle; lauf | *Lauf; was | Text) -> Option[*Knoten]
 {
@@ -21,13 +23,34 @@ ErweiterungAnmelden || (e | *Erstellertabelle; lauf | *Lauf) #export »erweiteru
 {
     wenn e/version != ERWEITERUNG_VERSION { ergo. }
     e/Rohblock(lauf; POTENZ; CText/Aus(»#potenz«)).
+    e/Auslöser(lauf; HOCH; CText/Aus(»hoch«)).
+    e/Operator(lauf; HOCH; 85).
     e/Eingriff(lauf; STATT_FEHLER; FEHLER_UMWANDLUNG).
+}
+
+ErweiterungLexen || (e | *Erstellertabelle; lauf | *Lauf; nummer | N32; text | *CText) -> G64
+    #export »erweiterung_lexen«
+{
+    ## Den Inhalt des Blocks nimmt der Ersteller als ein Glied
+    wenn nummer != HOCH ∨ text/größe < 4 ∨ text/daten[0] != 104 { ergo 0. }
+    e/Glied(lauf; 0; 4; HOCH; FARBE_OPERATOR).
+    ergo 4.
 }
 
 ErweiterungLesen || (e | *Erstellertabelle; lauf | *Lauf; ort | N32; links | Option[*Knoten])
     -> Option[*Knoten] #export »erweiterung_lesen«
 {
     glied | Vorschauglied = undefiniert.
+    wenn ort == ORT_OPERATOR
+    {
+        wenn e/Vorschau(lauf; 0; &glied) == 0 ∨ glied/nummer != HOCH { ergo Falsch(e; lauf; »Operator«). }
+        e/Weiter(lauf).
+        operator |= e/Eigener(lauf; ORT_AUSDRUCK; HOCH; glied/text).
+        e/Anhängen(lauf; operator; links).
+        e/Anhängen(lauf; operator; e/Lesen(lauf; ORT_AUSDRUCK)).
+        e/Benutzt(lauf; CText/Aus(»Potenz«)).
+        ergo operator.
+    }
     wenn ort != ORT_AUSDRUCK { ergo /Nichts. }
 
     ## Anfang, Inhalt, Ende
@@ -50,6 +73,10 @@ ErweiterungLesen || (e | *Erstellertabelle; lauf | *Lauf; ort | N32; links | Opt
 ErweiterungErsetzen || (e | *Erstellertabelle; lauf | *Lauf; knoten | Option[*Knoten])
     -> Option[*Knoten] #export »erweiterung_ersetzen«
 {
+    wenn e/Nummer(lauf; knoten) == HOCH
+    {
+        ergo e/Vorlage(lauf; ORT_AUSDRUCK; CText/Aus(»Potenz($1; $2)«); knoten).
+    }
     typname |= e/Typname(lauf; e/Kind(lauf; knoten; 0)).
     wenn e/Nummer(lauf; knoten) != POTENZ ∨ e/Kinderzahl(lauf; knoten) != 1 ∨ typname/AlsText() != »G64«
     {

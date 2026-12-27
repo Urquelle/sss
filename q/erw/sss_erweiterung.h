@@ -295,7 +295,8 @@ typedef struct SSS_ersteller_t
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---
 //
 // Keine Funktionszeiger zum Eintragen, damit sich eine Erweiterung in jeder Sprache schreiben lässt, die C-Funktionen
-// exportiert, auch in SSS mit `#export` und d/std/erweiterung.sss. Nur erweiterung_lexen geht dort noch nicht
+// exportiert, auch in SSS mit `#export` und d/std/erweiterung.sss. Darum bekommt keine eine
+// Schablone per Wert: Das kann `#export` nicht
 
 // Liefert SSS_ERWEITERUNG_VERSION. Wird zuerst gerufen: passt sie nicht, geschieht nichts weiter
 SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void);
@@ -308,7 +309,7 @@ SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* erstelle
 // An einem Auslöser: `text` ist der Rest der Datei ab dort, bei einem Rohblock sein Inhalt. Liefert, wie viele Bytes davon
 // gelesen sind; 0 lehnt ab, dann liest der Lexer selbst. Ein Rohblock ist immer ganz gelesen
 SSS_ERWEITERUNG_EXPORT int64_t erweiterung_lexen(
-    const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t text);
+    const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text);
 
 // Der Parser steht vor einem Glied dieser Erweiterung, bei SSS_ORT_OPERATOR hinter dem Ausdruck `links`. Liefert einen
 // Knoten aus `Eigener`, `Vorlage` oder `Lesen`. NULL an SSS_ORT_ANWEISUNG, ohne etwas zu lesen: Hier beginnt ein Ausdruck.

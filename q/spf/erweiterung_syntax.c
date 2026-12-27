@@ -437,8 +437,8 @@ erw_lexen_lassen(SSS_lauf_t* lauf, uint32_t nummer, g64 ab, g64 länge, w32 ganz
     lauf->zuletzt = 0;
     lauf->fehlerhaft = false;
     g32 glied_ab = bis_feld_anzahl(*lauf->glieder);
-    int64_t gelesen = lauf->erweiterung->Lexen(&erw_ersteller, lauf, nummer,
-        (SSS_text_t){ .daten = lauf->lexer->inhalt.daten + ab, .größe = länge });
+    SSS_text_t text = { .daten = lauf->lexer->inhalt.daten + ab, .größe = länge };
+    int64_t gelesen = lauf->erweiterung->Lexen(&erw_ersteller, lauf, nummer, &text);
     if (gelesen == 0 && !lauf->fehlerhaft)
     {
         bis_feld_kürzen(lauf->glieder, glied_ab);

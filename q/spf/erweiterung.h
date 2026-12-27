@@ -57,7 +57,7 @@ typedef struct SPF_erweiterung_t
 {
     BIS_text_t name;
     void (*Anmelden)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf);
-    int64_t (*Lexen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t text);
+    int64_t (*Lexen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text);
     SSS_knoten_t* (*Lesen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t ort, SSS_knoten_t* links);
     SSS_knoten_t* (*Ersetzen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* eigener);
     SSS_knoten_t* (*Eingreifen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t zeitpunkt, uint32_t fehler,

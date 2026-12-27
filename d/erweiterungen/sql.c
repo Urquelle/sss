@@ -71,12 +71,12 @@ farbe(const char* wort, int64_t größe)
 }
 
 SSS_ERWEITERUNG_EXPORT int64_t
-erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t text)
+erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text)
 {
     (void)nummer;
-    for (int64_t i = 0; i < text.größe;)
+    for (int64_t i = 0; i < text->größe;)
     {
-        char z = text.daten[i];
+        char z = text->daten[i];
         int64_t ende = i + 1;
         if (z == ' ' || z == '\t' || z == '\r' || z == '\n')
         {
@@ -87,11 +87,11 @@ erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, S
         {
             // Dazwischen liest der Ersteller; er hört vor der Klammer auf, die zu dieser gehört
             e->Glied(lauf, i, i + 1, SQL_WERT_AUF, SSS_FARBE_OPERATOR);
-            ende = e->Sss(lauf, i + 1, text.größe);
-            if (ende >= text.größe || text.daten[ende] != '}')
+            ende = e->Sss(lauf, i + 1, text->größe);
+            if (ende >= text->größe || text->daten[ende] != '}')
             {
                 e->Melden(lauf, SSS_SCHWERE_FEHLER, NULL, TEXT("In der Abfrage fehlt eine Klammer '}'."));
-                return text.größe;
+                return text->größe;
             }
             e->Glied(lauf, ende, ende + 1, SQL_WERT_ZU, SSS_FARBE_OPERATOR);
             i = ende + 1;
@@ -100,25 +100,25 @@ erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, S
         uint32_t f = SSS_FARBE_KEINE;
         if (z == '\'')
         {
-            while (ende < text.größe && text.daten[ende] != '\'')
+            while (ende < text->größe && text->daten[ende] != '\'')
             {
                 ende += 1;
             }
-            ende += ende < text.größe;
+            ende += ende < text->größe;
             f = SSS_FARBE_TEXT;
         }
         else if (ist_wort(z))
         {
-            while (ende < text.größe && ist_wort(text.daten[ende]))
+            while (ende < text->größe && ist_wort(text->daten[ende]))
             {
                 ende += 1;
             }
-            f = farbe(text.daten + i, ende - i);
+            f = farbe(text->daten + i, ende - i);
         }
         e->Glied(lauf, i, ende, SQL_STÜCK, f);
         i = ende;
     }
-    return text.größe;
+    return text->größe;
 }
 
 // --- Parser ---

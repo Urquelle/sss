@@ -28,7 +28,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 
 // Der Auslöser ist schon das ganze Glied
 SSS_ERWEITERUNG_EXPORT int64_t
-erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t text)
+erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text)
 {
     (void)text;
     int64_t größe = nummer == HOCH ? TEXT("hoch").größe : TEXT("wiederhole").größe;

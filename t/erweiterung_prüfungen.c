@@ -580,10 +580,10 @@ static const char qs_erw_eigen_quelle[] =
     "    e->Auslöser(l, 1, T(\"§\")); e->Rohblock(l, 2, T(\"#roh\"));\n"
     "}\n"
     "SSS_ERWEITERUNG_EXPORT int64_t erweiterung_lexen(\n"
-    "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t nummer, SSS_text_t t)\n"
+    "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t nummer, const SSS_text_t* t)\n"
     "{\n"
     "    if (nummer == 2) { return 0; }\n"
-    "    char f = t.größe > 2 ? t.daten[2] : 0;\n"
+    "    char f = t->größe > 2 ? t->daten[2] : 0;\n"
     "    int64_t *z = e->Speicher(l, 16); if (z != e->Speicher(l, 8)) { return -1; } *z += 1;\n"
     "    if (alles_verboten(e, l, 1, 0, 0)) { return -1; }\n"
     "    switch (f)\n"
@@ -591,12 +591,12 @@ static const char qs_erw_eigen_quelle[] =
     "        case '0': return 0;\n"
     "        case '1': e->Glied(l, 0, 3, 3, 0); e->Glied(l, 2, 3, 3, 0); return 3;\n"
     "        case '2': e->Glied(l, 2, 3, 3, 0); e->Glied(l, 0, 2, 3, 0); return 3;\n"
-    "        case '3': e->Glied(l, 0, t.größe + 1, 3, 0); return 3;\n"
+    "        case '3': e->Glied(l, 0, t->größe + 1, 3, 0); return 3;\n"
     "        case '4': e->Glied(l, 0, 3, 3, 0); return 2;\n"
     "        case '5': e->Glied(l, 0, 1, 3, 0); return 3;\n"
     "        case '6': e->Glied(l, 0, 3, 0, 0); return 3;\n"
     "        case '7': return -5;\n"
-    "        case '8': return t.größe + 5;\n"
+    "        case '8': return t->größe + 5;\n"
     "        case '9': e->Stattdessen(l, 0, 3, T(\"(40 + 2)\")); return 3;\n"
     "        default: e->Glied(l, 0, 3, 3, SSS_FARBE_SCHLÜSSELWORT); return 3;\n"
     "    }\n"
@@ -755,11 +755,11 @@ erweiterung_prüfer_auslöser_prüfen(BIS_betriebssystem_t* bs)
             "SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void) { return SSS_ERWEITERUNG_VERSION; }\n"
             "SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* l) { %s }\n"
             "SSS_ERWEITERUNG_EXPORT int64_t erweiterung_lexen(\n"
-            "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t n, SSS_text_t t)\n"
+            "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t n, const SSS_text_t* t)\n"
             "{\n"
             "    int64_t i = 0; (void)n;\n"
-            "    if (t.daten[0] >= '0' && t.daten[0] <= '9' && t.daten[0] != '7') { return 0; }\n"
-            "    while (i < t.größe && (t.daten[i] == '_' || t.daten[i] == '7' || (t.daten[i] >= 'a' && t.daten[i] <= 'z'))) { ++i; }\n"
+            "    if (t->daten[0] >= '0' && t->daten[0] <= '9' && t->daten[0] != '7') { return 0; }\n"
+            "    while (i < t->größe && (t->daten[i] == '_' || t->daten[i] == '7' || (t->daten[i] >= 'a' && t->daten[i] <= 'z'))) { ++i; }\n"
             "    e->Stattdessen(l, 0, i, (SSS_text_t){ \"%s\", 1 }); return i;\n"
             "}\n", bauen[i].anmelden, bauen[i].wert);
         TEST_ANNAHME(qs_erw_schreiben(bs, pfad, quelle) && qs_erw_bibliothek(bs, pfad, bauen[i].name), "Erweiterung bauen");
@@ -1398,6 +1398,19 @@ erweiterung_prüfer_modul_prüfen(BIS_betriebssystem_t* bs)
         return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Tabelle in std/erweiterung.sss"));
     }
 
+    // `#export` nimmt keine Schablone per Wert; ein Rückruf mit einer ließe sich nicht in SSS schreiben
+    qs_erw_verdichten(kopf.inhalt, "//", ausgabe, sizeof(ausgabe));
+    const char* rückrufe = strstr(ausgabe, "SSS_ERWEITERUNG_EXPORTuint32_terweiterung_version");
+    TEST_ANNAHME(rückrufe != NULL, "Rückrufe in der Kopfdatei");
+    static const char* const schablonen[] = { "SSS_text_t", "SSS_stelle_t", "SSS_glied_t" };
+    for (g32 i = 0; i < 3; ++i)
+    {
+        for (const char* p = strstr(rückrufe, schablonen[i]); p != NULL; p = strstr(p + 1, schablonen[i]))
+        {
+            TEST_ANNAHME(p[strlen(schablonen[i])] == '*', "Ein Rückruf bekommt eine Schablone nur über einen Zeiger");
+        }
+    }
+
     // Keine Nummer im Modul, die es in der Kopfdatei nicht gibt
     g32 konstanten = 0;
     for (const char* k = strstr(modul, "||"); k != NULL; k = strstr(k + 2, "||"))
@@ -1447,12 +1460,12 @@ erweiterung_prüfer_modul_prüfen(BIS_betriebssystem_t* bs)
         "{\n"
         "    x | G64 = 2.\n"
         "    p | Punkt = x.\n"
-        "    #ausgabe p/a + #potenz { 3 } x.\n"
+        "    #ausgabe 2 hoch 5 + p/a + #potenz { 3 } x.\n"
         "    ergo 0.\n"
         "}\n"), "Datei schreiben");
     const char* lauf[] = { "--erweiterungen", "e", "e/qs_erw_fall.sss", NULL };
     TEST_ANNAHME(qs_erw_lauf(bs, lauf, &code, ausgabe), "Ersteller starten");
-    if (code != 0 || strstr(ausgabe, "\n10\n") == NULL || strstr(ausgabe, ":2:1 [E0066] warnung: alles gut") == NULL ||
+    if (code != 0 || strstr(ausgabe, "\n42\n") == NULL || strstr(ausgabe, ":2:1 [E0066] warnung: alles gut") == NULL ||
         qs_erw_zählen(ausgabe, "[E0") != 1)
     {
         printf("\n%s\n", ausgabe);

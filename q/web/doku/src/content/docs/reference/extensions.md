@@ -189,7 +189,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 }
 
 SSS_ERWEITERUNG_EXPORT int64_t
-erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t text)
+erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text)
 {
     e->Glied(lauf, 0, 4, nummer, SSS_FARBE_OPERATOR);
     return 4; // bytes read; 0 would decline
@@ -311,8 +311,7 @@ Build it as a C library: `sss --backend x64 --bib -o fast_gleich.dll fast_gleich
 
 - **Names** are those of the header without `SSS_`, such as `KNOTEN_AUSDRUCK_BINÄR`. The table is called `Erstellertabelle`.
 - **Texts** are a `CText`: `CText/Aus(text)` makes one, `t/AlsText()` turns it into a `Text`.
-- **Not yet possible in SSS:** `erweiterung_lexen`, so words and operators of your own need C. Blocks (`Rohblock`),
-  replacements and checks work.
+- **Pointers:** the text of `erweiterung_lexen` is a `*CText`; a node is an `Option[*Knoten]`.
 
 Examples in SSS lie in `d/erweiterungen`: `fast_gleich.sss` and `namen.sss`, which warns about routine names that start with
 a small letter. Examples in C lie next to them: `dezimalvergleich.c` warns about `==` between decimal numbers, `sql.c` and
