@@ -27,8 +27,8 @@ dependencies:
     - git
 
 steps:
-  # Der Spindle bricht nach 15 Minuten ab, die ganze Suite dauert dort länger. Sie läuft zum selben Tag auf
-  # GitHub; hier nur, was am Clang von Nix hängt: Erstellen, Verknüpfen, Umlaute in Dateinamen
+  # Der Spindle bricht nach 15 Minuten ab; die Suite normal und mit ASan passt da nicht hinein. Sie läuft zum
+  # selben Tag auf GitHub; hier nur, was am Clang von Nix hängt: Erstellen, Verknüpfen, Umlaute in Dateinamen
   - name: "Erstellen & kurz prüfen"
     command: |
       set -euo pipefail

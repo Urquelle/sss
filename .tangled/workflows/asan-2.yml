@@ -1,0 +1,40 @@
+# Teil 2 von 2 der Testsuite mit ASan/UBSan. Der Spindle bricht jede Datei nach 15 Minuten ab, darum die Aufteilung
+when:
+  - event: ["push", "pull_request"]
+    branch: ["master", "main"]
+
+engine: "nixery"
+
+# Ohne UTF-8 verfremdet der Clang-Wrapper von Nix Umlaute in Dateinamen (printf %q), und Clang findet sie nicht
+environment:
+  LC_ALL: "C.UTF-8"
+
+dependencies:
+  nixpkgs:
+    - clang
+    - bash
+    - coreutils
+
+steps:
+  - name: "Erstellen & Testsuite ausführen (ASan + UBSan, Teil 2 von 2)"
+    command: |
+      set -euo pipefail
+      bash s/c.sh asan optimiert ohne-tests
+      e/qs --zeiten --teil 2/2
+
+  - name: "Beispielprogramme unter ASan/UBSan ausführen"
+    command: |
+      for datei in \
+        d/beispiel_variante_weiche.sss \
+        d/beispiel_mehrfach_rueckgabe.sss \
+        d/beispiel_vertrag_impl_generiks.sss \
+        d/beispiel_sicherheit_umgebung_ea.sss \
+        d/beispiel_plattform_pfade.sss \
+        d/beispiel_robustheit_verschachtelung.sss \
+        d/beispiel_ereignisse_pipeline.sss \
+        d/beispiel_ssa_optimierung.sss \
+        d/beispiel_lsp_parallel.sss \
+        d/beispiel_natives_backend.sss; do
+        echo "=== ASan: $datei ==="
+        ./e/sss "$datei"
+      done

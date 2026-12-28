@@ -1,3 +1,4 @@
+# Der Spindle bricht jede Datei nach 15 Minuten ab; mit ASan/UBSan läuft die Suite darum in asan-1.yml und asan-2.yml
 when:
   - event: ["push", "pull_request"]
     branch: ["master", "main"]
@@ -40,23 +41,3 @@ steps:
       ./e/sss --backend x64 --modus schnell -o e/ci_nativ d/beispiel_natives_backend.sss
       ./e/ci_nativ
       rm -f e/ci_nativ
-
-  - name: "Erstellen & Testsuite ausführen (ASan + UBSan)"
-    command: "bash s/c.sh asan optimiert"
-
-  - name: "Beispielprogramme unter ASan/UBSan ausführen"
-    command: |
-      for datei in \
-        d/beispiel_variante_weiche.sss \
-        d/beispiel_mehrfach_rueckgabe.sss \
-        d/beispiel_vertrag_impl_generiks.sss \
-        d/beispiel_sicherheit_umgebung_ea.sss \
-        d/beispiel_plattform_pfade.sss \
-        d/beispiel_robustheit_verschachtelung.sss \
-        d/beispiel_ereignisse_pipeline.sss \
-        d/beispiel_ssa_optimierung.sss \
-        d/beispiel_lsp_parallel.sss \
-        d/beispiel_natives_backend.sss; do
-        echo "=== ASan: $datei ==="
-        ./e/sss "$datei"
-      done

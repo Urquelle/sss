@@ -1995,7 +1995,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/sammlung: Liste, Tabelle, Menge, Ring, Algorithmen"), stdlib_prüfer_sammlungen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/text: Textwirt, Suchen, Teilen, Zahlen lesen"), stdlib_prüfer_text_modul_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bidi: Gemischte Schreibrichtungen und arabische Buchstabenformen"), stdlib_prüfer_bidi_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/akzente: Zerlegte Akzente zusammensetzen, auch in Wieland"), stdlib_prüfer_akzente_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/akzente: Zerlegte Akzente zusammensetzen, auch in Wieland"), stdlib_prüfer_akzente_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/diff & std/syntax: Eigenständige Module (Myers-Diff, Syntax-Tokenizer)"), stdlib_prüfer_diff_syntax_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/datei, pfad, zeit, system und Standardfehler"), stdlib_prüfer_system_modul_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Programmargumente in der VM"), stdlib_prüfer_argumente_prüfen, ausgabe);
