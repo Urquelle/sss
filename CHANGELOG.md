@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.65.1] - 2026-12-28
+
+### Behoben
+- **Ausgaben auf Tangled ohne Archive (`sss-roxu`):** Seit v0.6.1 scheiterte dort die Testsuite, darum fehlten an den Tags das Linux-Archiv und `SHA256SUMS.txt`. Der Clang-Wrapper von Nix verfremdet ohne UTF-8-Locale Umlaute in Dateinamen; die Workflows setzen jetzt `LC_ALL=C.UTF-8`. Am Ersteller selbst ändert sich nichts.
+
 ## [0.65.0] - 2026-12-28
 
 ### Hinzugefügt
