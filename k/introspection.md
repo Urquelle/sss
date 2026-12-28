@@ -191,8 +191,8 @@ Konto || schablone
 
 Each is a separate concept or ticket:
 
-- Generating code, as in Jai, starting with `#einfügen` of a `Text` built at creation time. The representation of section 3 must be usable by it without change.
-- Access to routine bodies (`sss-e88`, waits for `sss-4qj`).
+- Generating code with `#einfügen` and `#code` (`sss-4qj`): `k/code-generation.md`. It uses the representation of section 3 without change.
+- Access to routine bodies (`sss-e88`, after `sss-4qj`): `k/code-generation.md` section 5.
 - Values on marks (for example `#marke name »id«`).
 
 ---

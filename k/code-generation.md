@@ -1,0 +1,142 @@
+# Concept: Generating Code (`#einfügen`, `#code`)
+
+**Status:** Designed (grilled 2026-12-28); not implemented  
+**Related Issues:** `sss-4qj` (this concept), `sss-e88` (reading routine bodies, builds on stage 4), `sss-2e7` (introspection), `sss-ew0.3` (node handles)
+
+---
+
+## 1. Overview
+
+A program builds code at creation time and inserts it, as with Jai's `#insert`:
+
+```sss
+#einfügen BaueSchreiber(Selbst/Info(Punkt)).
+```
+
+`BaueSchreiber` is an ordinary routine. It returns a `Text` or a `Code`. The Ersteller runs it, parses the result and puts it in place of the `#einfügen`.
+
+---
+
+## 2. `#einfügen`
+
+### 2.1 Places
+
+- **Lists**, the same as for `#wenn` (`k/conditional-compilation.md` section 2): file level, routine bodies, `schablone`, `variante`, `impl` and `fremd` blocks. The result is any number of elements, also none.
+- **Expressions**: `x |= 2 * #einfügen »a + b«.` The result must be exactly one expression. It counts as if it stood in parentheses, so this is `2 * (a + b)`. In an expression `#einfügen` binds like `#!`.
+- Where a statement can start, `#einfügen` is the list form.
+- Not in type positions and not in a `vertrag`.
+
+### 2.2 Names
+
+Inserted code means what it would mean if it had been typed there by hand.
+
+- It sees everything visible at that place, including local variables.
+- Its declarations stay visible afterwards. Like the braces of `#wenn`, it opens no scope.
+- A name clash is the ordinary error.
+
+### 2.3 The operand
+
+- An expression of type `Text` or `Code`, known at creation time, under the rules for conditions: constants, literals, `#!`, calls. It needs no `#!` of its own.
+- It **never reaches foreign code**. `--check` and the language server have to produce the same code as a build.
+- It cannot use run-time values. It can ask for the type of a local name with `Selbst/Info(name)`, as in `#wenn`.
+- `Selbst/EigenesModul()` is an error, as in `#wenn`: the module is incomplete there.
+
+### 2.4 Order of resolution
+
+- `#einfügen` takes part in the rounds of `#wenn` (`k/conditional-compilation.md` section 5).
+- What it will declare is unknown until it has run. A condition, constant or other `#einfügen` waits for it only if it needs a name that nothing else declares.
+- If everything left waits for something else, the Ersteller reports the cycle.
+- It is an error if inserted code changes a decision already taken.
+- Inserted code may contain `#wenn`, `#lade`, `#import`, constants and `#einfügen`. Nested insertions are limited in depth; exceeding the limit is an error that names the chain.
+- The result never depends on file order or threads.
+
+### 2.5 Generics
+
+An `#einfügen` whose operand names a type or value parameter is *dependent*, like such a `#wenn`: it runs for every instance, and the generic routine is checked per instance instead of at its definition. `#lade` and `#import` are errors there.
+
+---
+
+## 3. `Code`
+
+### 3.1 `#code`
+
+```sss
+Schutz || #code
+{
+    wenn n == 0 { ergo 0. }
+}
+```
+
+- `#code { … }` is a value of the built-in type `Code`. `Code` exists only at creation time; a value that reaches the finished program is an error.
+- The content is a list of statements and declarations. If it is a single expression without a final period, it is an expression and may be inserted as one.
+- When it is written, **only the syntax is checked**. Names and types are resolved where the code is inserted (section 2.2), not where it was written.
+
+### 3.2 Gaps: `#(…)`
+
+```sss
+Setze || (feld | Text; anfang | Code) -> Code
+{
+    ergo #code { x/#(feld) = #(anfang). }.
+}
+```
+
+- `#(expression)` is computed where the `#code` stands, with the variables of the routine that builds the code. Its value, a `Text` or a `Code`, takes the place of the gap.
+- A gap may stand for an expression, or for a single name, also behind `/` and in a declaration (`#(name) || …`).
+- A `Code` in the place of an expression counts as if in parentheses.
+- Outside `#code` a gap is an error.
+
+There is no `$1`: the character is not used in SSS. The templates of C extensions (`k/extensions.md` 2.2) keep it.
+
+### 3.3 Nodes
+
+There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench.md` 4.3).
+
+- `code/Knoten() -> Knotenkennung` gives the root of the code, `k/Code() -> Code` goes back. Both are declared in `std/ersteller.sss`; programs that only insert do not need the module.
+- Such nodes are read-only and have no `Typ()` and `Bezug()`, because the code has not been checked anywhere yet.
+
+---
+
+## 4. Generated Files
+
+- Every build, also `--check`, writes each inserted text to a file in the folder `.sss/` next to the main file. Diagnostics and the Inspektor point into that file; a diagnostic also names the `#einfügen` it came from.
+- The file name is made of source file, line and column, plus the instance for dependent insertions. It does not change between builds.
+- A file is written only if its content changes. Files of insertions that no longer exist are removed; the Ersteller removes only files it has written itself.
+- Projects should ignore the folder in version control.
+
+**Without a file** the text stays in memory and diagnostics show it from there:
+
+- in WebAssembly and in the REPL,
+- in the language server, whose texts may be unsaved,
+- if the folder cannot be written. This is a hint, not an error.
+
+---
+
+## 5. Reading Bodies (`sss-e88`)
+
+`Ersteller/Rumpf(Selbst/Info(f)) -> Option[Knotenkennung]` works in `#!`, in the operand of `#einfügen` and for symbols from a workbench. At run time it is an error of the Ersteller; the tree never enters the finished program. With `k/Code()` a body, or part of it, can be inserted elsewhere.
+
+---
+
+## 6. Stages
+
+1. `#einfügen` of a `Text` in lists, including rounds, generics, generated files and diagnostics.
+2. `#einfügen` in expressions.
+3. `Code`, `#code` and gaps.
+4. `code/Knoten()` and `k/Code()`: node handles in the program's own creation time, without a workbench. `sss-e88` follows.
+
+---
+
+## 7. Rejected
+
+- **Names in `#code` bound where it is written**: protects from accidental clashes, but such code could not use local variables of the place of insertion, and `Text` and `Code` would follow different rules.
+- **`Code` as another name for `Knotenkennung`**: every program with `#code` would need `std/ersteller.sss`.
+- **Generated files in the cache of the Ersteller**: keeps projects clean, but the files are hard to find.
+
+---
+
+## 8. Findings
+
+- `#!` runs after the semantic analysis and is too late for inserting. Conditions and constants run before it in small programs (`q/spf/bedingt.c`), dependent ones during it (`q/spf/semantik_bedingt.c`). `#einfügen` uses these two paths.
+- Checked on 2026-12-28 with v0.65.3: a constant `QUELLE || #! BaueSchreiber(Selbst/Info(Punkt)).` already builds the text of a routine from the fields of `Punkt`, with `PufferSchreiber` and `BytesAlsText`.
+- `#(` was a syntax error in expressions up to now, so gaps take no notation away.
+- A run is limited to 100000 steps (`SPF_COMPTIME_STANDARD_FUEL`). Whether that is enough for longer texts is to be measured in stage 1.
