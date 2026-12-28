@@ -6,6 +6,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.65.2] - 2026-12-28
+
+### Behoben
+- **Ausgaben auf Tangled ohne Archive, zweiter Teil (`sss-roxu`):** Auch v0.65.1 bekam dort keine Archive, weil der Spindle nach 15 Minuten abbricht und die ganze Testsuite länger dauert. Der Release-Lauf auf Tangled prüft jetzt nur kurz, die ganze Suite läuft zum selben Tag auf GitHub. Am Ersteller selbst ändert sich nichts.
+
 ## [0.65.1] - 2026-12-28
 
 ### Behoben
