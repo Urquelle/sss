@@ -1608,6 +1608,15 @@ erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs)
         TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_backend" QS_ERW_PROGRAMM, 0, QS_ERW_BACKEND_AUSGABE), "Beispiel mit clang");
     }
 
+    // Dieses Programm hält jede Bahn gegen die Rechnung mit einzelnen Zahlen
+    for (g32 i = 0; i < 2; ++i)
+    {
+        const char* nativ[] = { "--erweiterungen", "e", "--backend", "clang", "--modus", modi[i], "-o",
+            "e/qs_erw_buendel" QS_ERW_PROGRAMM, "t/stdlib/bündel.sss", NULL };
+        TEST_ANNAHME(qs_erw_erwarte(bs, nativ, 0, "Ausführbare Datei erstellt"), "Bündel mit clang bauen");
+        TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_buendel" QS_ERW_PROGRAMM, 0, "1618\n"), "Bündel mit clang");
+    }
+
     // Routinen, die nur eine Falle ruft, gehören zum Programm; Umwandlungen nennen ihren Quelltyp
     static const char* const weitere[][2] = {
         { "d/beispiel_panik_steuerung.sss", "umgebung/panik_steuerung: ok\n" },
@@ -1793,7 +1802,7 @@ erweiterung_prüfer_backendfehler_prüfen(BIS_betriebssystem_t* bs)
         { "--backend", "clang", "--ohne-erweiterungen", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
         { "--backend", "clang", "--datenrennen", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
         { "--backend", "clang", "--inspektion", "-o", "e/qs_erw_b.o", "e/qs_erw_ziel.sss" },
-        { "--backend", "clang", "-o", "e/qs_erw_b.o", "e/qs_erw_buendel.sss" },
+        { "--backend", "qs_erw_b_stumm", "-o", "e/qs_erw_b.o", "e/qs_erw_buendel.sss" },
     };
     static const struct { g32 code; const char* teil; } soll[] = {
         { 0, "warnung: gut (Erweiterung »qs_erw_b_lesen«)" },
@@ -1810,7 +1819,7 @@ erweiterung_prüfer_backendfehler_prüfen(BIS_betriebssystem_t* bs)
         { 1, "Erweiterungen sind abgeschaltet." },
         { 1, "»--datenrennen« gibt es nur für die VM, nicht mit »--backend clang«." },
         { 1, "Dem Backend »clang« fehlt --inspektion." },
-        { 1, "Dem Backend »clang« fehlt das Rechnen mit Bündeln. Gebraucht in »Ausführen«." },
+        { 1, "Dem Backend »qs_erw_b_stumm« fehlt das Rechnen mit Bündeln. Gebraucht in »Ausführen«." },
     };
     for (size_t i = 0; i < sizeof(soll) / sizeof(soll[0]); ++i)
     {
@@ -1823,7 +1832,7 @@ erweiterung_prüfer_backendfehler_prüfen(BIS_betriebssystem_t* bs)
     }
     // Jede fehlende Fähigkeit nur einmal, mit der Zeile
     static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
-    const char* einmal[] = { "--erweiterungen", "e", "--backend", "clang", "--check", "e/qs_erw_buendel.sss", NULL };
+    const char* einmal[] = { "--erweiterungen", "e", "--backend", "qs_erw_b_stumm", "--check", "e/qs_erw_buendel.sss", NULL };
     g32 code = -1;
     TEST_ANNAHME(qs_erw_lauf(bs, einmal, &code, ausgabe) && code == 1 && qs_erw_zählen(ausgabe, "[E0") == 1 &&
         strstr(ausgabe, ":4:") != NULL, "Eine Meldung mit Zeile");

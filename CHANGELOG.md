@@ -20,7 +20,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Mehrere Durchläufe** laufen in der Reihenfolge der Befehlszeile. `#!`, REPL, Inspektor und Language-Server bleiben unberührt.
   - **Werkbank:** `bank/einstellungen/durchläufe`, ein `[]Text` mit den Namen.
   - **Schnittstelle:** Version 5 mit `erweiterung_durchlauf` und Funktionen, die Befehle, Werte, Blöcke, Texte und Globale anlegen oder ändern. Erweiterungen für ältere Versionen laden weiterhin.
-- **Eigene Backends (`sss-4kq.5`, `k/extensions.md`):** `--backend <name>` übersetzt das Programm mit einer Erweiterung. Beispiel `d/beispiel_backend.sss` mit `d/erweiterungen/clang.c` (über C zu Maschinencode) und `aufrufe.sss` (Graph der Aufrufe).
+- **Eigene Backends (`sss-4kq.5`, `k/extensions.md`):** `--backend <name>` übersetzt das Programm mit einer Erweiterung. Beispiel `d/beispiel_backend.sss` mit `d/erweiterungen/clang.c` (über C zu Maschinencode, auch Bündel) und `aufrufe.sss` (Graph der Aufrufe).
   - **Ergebnis:** eine Objektdatei, die der Ersteller wie bei `x64` bindet (`-o`, `-c`, `--bib`), oder gleich die fertige Datei.
   - **Fehlt dem Backend etwas,** was das Programm braucht, etwa das Rechnen mit Bündeln, meldet der Ersteller es vor dem Übersetzen mit der Stelle im Quelltext.
   - **Werkbank:** `bank/einstellungen/backend = /Erweiterung(»clang«)`. Eine `weiche` über `Backend` ohne `sonst` braucht diesen neuen Fall.

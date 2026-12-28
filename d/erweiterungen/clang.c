@@ -3,8 +3,7 @@
 //     clang -shared -fexec-charset=utf-8 -Iq/erw -o clang.dll d/erweiterungen/clang.c     (Linux: -fPIC, clang.so)
 //     sss --erweiterungen . --backend clang -o programm.exe programm.sss
 //
-// `-c` und `--bib` gehen auch. Es kann keine Bündel und kein `--inspektion`; braucht ein Programm das, meldet es der Ersteller
-// vorher mit der Stelle.
+// `-c` und `--bib` gehen auch. Es kann kein `--inspektion`; braucht ein Programm das, meldet es der Ersteller vorher.
 //
 // So sieht das erzeugte C aus: Jeder Wert der IR ist eine Variable `v3`, jeder Block eine Sprungmarke `b1`, jede Routine eine
 // Funktion `f7`. Die umgebung ist ihr letzter Parameter `u`: Dort stört sie auch dann nicht, wenn über einen Routinenwert
@@ -89,6 +88,9 @@ static const char vorspann[] =
     "typedef unsigned char N8; typedef unsigned short N16; typedef unsigned N32; typedef __UINT64_TYPE__ N64;\n"
     "typedef __int128 G128; typedef unsigned __int128 N128;\n"
     "typedef float D32; typedef double D64; typedef N8 B; typedef N64 Z;\n"
+    "#define BÜNDEL(T, N) typedef T T##X##N __attribute__((vector_size(16)));\n"
+    "BÜNDEL(G8, 16) BÜNDEL(G16, 8) BÜNDEL(G32, 4) BÜNDEL(G64, 2) BÜNDEL(D32, 4) BÜNDEL(D64, 2)\n"
+    "BÜNDEL(N8, 16) BÜNDEL(N16, 8) BÜNDEL(N32, 4) BÜNDEL(N64, 2)\n"
     "typedef struct { const char* daten; G64 bytes; } Text;\n"
     "typedef struct { G64 umgebung; const char* const* daten; const G64* bytes; G64 anzahl; void (*init)(void*); } Modul;\n"
     // Schablonen, die C als Wert liefert, nach Registern: 1 ganze Zahl, 2 Kommazahl
@@ -97,7 +99,7 @@ static const char vorspann[] =
     // 8 Bytes, die unter Linux nie in ein Register kommen, weil `b` schief liegt: ein Stück einer großen Schablone
     "typedef struct __attribute__((packed)) { N8 a; N32 b; N8 c[3]; } Stapel;\n"
     // Adressen sind nicht immer ausgerichtet, und derselbe Platz wird mit verschiedenen Typen gelesen
-    "#define AN(T, x) (*(T __attribute__((aligned(1), may_alias))*)(x))\n"
+    "#define AN(T, x) (((struct __attribute__((packed, may_alias)) { T w; }*)(x))->w)\n"
     "#define P(x) ((void*)(x))\n"
     "#define ENDET __attribute__((noreturn))\n"
     "void sss_rt_panik_grund(G64) ENDET; void sss_rt_panik_ende(void) ENDET;\n"
@@ -157,6 +159,16 @@ typ(uint32_t t)
         case SSS_TYP_TEXT: return "Z";
         case SSS_TYP_G128: return "G128";
         case SSS_TYP_N128: return "N128";
+        case SSS_TYP_G8X16: return "G8X16";
+        case SSS_TYP_G16X8: return "G16X8";
+        case SSS_TYP_G32X4: return "G32X4";
+        case SSS_TYP_G64X2: return "G64X2";
+        case SSS_TYP_N8X16: return "N8X16";
+        case SSS_TYP_N16X8: return "N16X8";
+        case SSS_TYP_N32X4: return "N32X4";
+        case SSS_TYP_N64X2: return "N64X2";
+        case SSS_TYP_D32X4: return "D32X4";
+        case SSS_TYP_D64X2: return "D64X2";
         default: return "void";
     }
 }
@@ -177,6 +189,26 @@ static int
 ist_ganz(uint32_t t)
 {
     return (t >= SSS_TYP_G8 && t <= SSS_TYP_N64) || ist_128(t);
+}
+
+static int
+ist_bündel(uint32_t t)
+{
+    return t >= SSS_TYP_G8X16 && t <= SSS_TYP_D64X2;
+}
+
+// Der Typ einer Bahn: Die Bündel stehen in der Reihenfolge der Zahlentypen
+static uint32_t
+bahn(uint32_t t)
+{
+    return t - SSS_TYP_G8X16 + SSS_TYP_G8;
+}
+
+static int
+bahnen(uint32_t t)
+{
+    static const int anzahl[] = { 16, 8, 4, 2, 16, 8, 4, 2, 4, 2 };
+    return anzahl[t - SSS_TYP_G8X16];
 }
 
 // So wird verglichen und geschoben: auf 64 Bit erweitert
@@ -273,6 +305,12 @@ static void
 ergebnis_ablegen(bau_t* b, const routine_t* f, int64_t k, int64_t wert)
 {
     uint32_t t = b->e->WertTyp(b->lauf, f->nummer, wert);
+    if (ist_bündel(t))
+    {
+        schreib(b, "erg[%lld] = ((N64X2)v%lld)[0]; erg[%lld] = ((N64X2)v%lld)[1]; ", (long long)k, (long long)wert,
+            (long long)k + 16, (long long)wert);
+        return;
+    }
     schreib(b, ist_dezimal(t) ? "erg[%lld] = bits_%s(v%lld); " : "erg[%lld] = (Z)(%s)v%lld; ", (long long)k, typ(t), (long long)wert);
     if (ist_128(t))
     {
@@ -378,7 +416,7 @@ rückgabe(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_
     }
     else
     {
-        schreib(b, "return 0;");
+        schreib(b, "return (%s){0};", typ(f->r.rückgabe));
     }
 }
 
@@ -488,6 +526,189 @@ wandeln(bau_t* b, const routine_t* f, const SSS_befehl_t* a)
     else schreib(b, "v%lld = (%s)(%s)v%lld;", z, typ(a->typ), typ(von), l);
 }
 
+// --- Bündel ---
+// Was Clang mit ganzen Vektoren genau so rechnet wie SSS, steht als eine Rechnung da, der Rest als Schleife über die Bahnen
+
+// Schneidet `x` auf den Zahlenbereich einer schmalen Bahn ab
+static void
+gesättigt(bau_t* b, uint32_t t)
+{
+    int vorzeichen = t <= SSS_TYP_G64;
+    int bits = 8 << (t - (vorzeichen ? SSS_TYP_G8 : SSS_TYP_N8));
+    long long oben = (1LL << (bits - vorzeichen)) - 1;
+    if (vorzeichen) schreib(b, "x < %lldLL ? %lldLL : ", -oben - 1, -oben - 1);
+    else schreib(b, "x < 0 ? 0 : ");
+    schreib(b, "x > %lldLL ? %lldLL : x", oben, oben);
+}
+
+static void
+bündel_rechnen(bau_t* b, const SSS_befehl_t* a, uint32_t quelle)
+{
+    long long z = (long long)a->ziel, l = (long long)a->links, r = (long long)a->rechts;
+    int n = bahnen(a->typ);
+    const char* t = typ(bahn(a->typ));
+    const char* von = typ(bahn(quelle));
+    if (a->zahl == SSS_BÜNDEL_UMDEUTEN)
+    {
+        schreib(b, "v%lld = (%s)v%lld;", z, typ(a->typ), l);
+        return;
+    }
+    if (a->zahl == SSS_BÜNDEL_TAFEL)
+    {
+        schreib(b, "{ N8X16 x = (N8X16)v%lld, y = (N8X16)v%lld, e; for (int i = 0; i < 16; ++i) e[i] = y[i] > 15 ? 0 : x[y[i] & 15]; "
+            "v%lld = (%s)e; }", l, r, z, typ(a->typ));
+        return;
+    }
+    schreib(b, "for (int i = 0; i < %d; ++i) ", n);
+    switch (a->zahl)
+    {
+        // Mit NaN gilt keins von beiden, dann zählt rechts
+        case SSS_BÜNDEL_MIN: schreib(b, "v%lld[i] = v%lld[i] < v%lld[i] ? v%lld[i] : v%lld[i];", z, l, r, l, r); break;
+        case SSS_BÜNDEL_MAX: schreib(b, "v%lld[i] = v%lld[i] > v%lld[i] ? v%lld[i] : v%lld[i];", z, l, r, l, r); break;
+        case SSS_BÜNDEL_ADDIERE_GESÄTTIGT:
+        case SSS_BÜNDEL_SUBTRAHIERE_GESÄTTIGT:
+            schreib(b, "{ G64 x = (G64)v%lld[i] %c (G64)v%lld[i]; v%lld[i] = (%s)(", l,
+                a->zahl == SSS_BÜNDEL_ADDIERE_GESÄTTIGT ? '+' : '-', r, z, t);
+            gesättigt(b, bahn(a->typ));
+            schreib(b, "); }");
+            break;
+        case SSS_BÜNDEL_MITTEL: schreib(b, "v%lld[i] = (%s)(((G64)v%lld[i] + v%lld[i] + 1) >> 1);", z, t, l, r); break;
+        case SSS_BÜNDEL_MAL_HOCH: schreib(b, "v%lld[i] = (%s)((G64)v%lld[i] * v%lld[i] >> 16);", z, t, l, r); break;
+        case SSS_BÜNDEL_MAL_PAARE:
+            schreib(b, "v%lld[i] = (%s)((G64)v%lld[2 * i] * v%lld[2 * i] + (G64)v%lld[2 * i + 1] * v%lld[2 * i + 1]);", z, t, l, r, l, r);
+            break;
+        case SSS_BÜNDEL_VERZAHNEN_UNTEN:
+        case SSS_BÜNDEL_VERZAHNEN_OBEN:
+        {
+            int ab = a->zahl == SSS_BÜNDEL_VERZAHNEN_OBEN ? n / 2 : 0;
+            schreib(b, "v%lld[i] = i %% 2 == 0 ? v%lld[i / 2 + %d] : v%lld[i / 2 + %d];", z, l, ab, r, ab);
+        } break;
+        case SSS_BÜNDEL_VERENGEN:
+            // N64 bleibt ohne Vorzeichen, sonst wäre das Größte negativ
+            schreib(b, "{ %s x = i < %d ? v%lld[i] : v%lld[i - %d]; v%lld[i] = (%s)(",
+                ist_dezimal(bahn(quelle)) ? von : bahn(quelle) == SSS_TYP_N64 ? "N64" : "G64", n / 2, l, r, n / 2, z, t);
+            if (ist_dezimal(bahn(quelle))) schreib(b, "x");
+            else gesättigt(b, bahn(a->typ));
+            schreib(b, "); }");
+            break;
+        case SSS_BÜNDEL_BETRAG: schreib(b, "v%lld[i] = (%s)(v%lld[i] < 0 ? 0 - (N64)v%lld[i] : (N64)v%lld[i]);", z, t, l, l, l); break;
+        case SSS_BÜNDEL_ERWEITERN_UNTEN: schreib(b, "v%lld[i] = v%lld[i];", z, l); break;
+        case SSS_BÜNDEL_ERWEITERN_OBEN: schreib(b, "v%lld[i] = v%lld[i + %d];", z, l, n); break;
+        default: break;
+    }
+}
+
+// Alles, was mit Bündeln anders geht als mit einzelnen Werten; 0: Das gibt es auch so
+static int
+bündel(bau_t* b, const routine_t* f, const SSS_befehl_t* a, long long arg)
+{
+    long long z = (long long)a->ziel, l = (long long)a->links, r = (long long)a->rechts;
+    uint32_t quelle = a->links >= 0 ? b->e->WertTyp(b->lauf, f->nummer, a->links) : 0;
+    if (!ist_bündel(a->typ) && !ist_bündel(quelle))
+    {
+        return 0;
+    }
+    const char* g = typ(a->typ); // das ganze Bündel
+    const char* t = ist_bündel(a->typ) ? typ(bahn(a->typ)) : g;
+    int n = ist_bündel(a->typ) ? bahnen(a->typ) : 0;
+    int komma = ist_bündel(a->typ) && ist_dezimal(bahn(a->typ));
+    switch (a->art)
+    {
+        case SSS_BEFEHL_KONST_NICHTS: schreib(b, "v%lld = (%s){0};", z, g); return 1;
+        case SSS_BEFEHL_KONST_BÜNDEL:
+            schreib(b, "v%lld = (%s)(N64X2){ 0x%llxULL, 0x%llxULL };", z, g, (unsigned long long)a->zahl, (unsigned long long)a->hoch);
+            return 1;
+        case SSS_BEFEHL_ERGEBNIS:
+            schreib(b, "v%lld = (%s)(N64X2){ erg[%lld], erg[%lld] };", z, g, (long long)a->zahl, (long long)a->zahl + 16);
+            return 1;
+
+        case SSS_BEFEHL_ADD:
+        case SSS_BEFEHL_SUB:
+        case SSS_BEFEHL_MUL:
+            if (!komma && b->p.prüft_überlauf)
+            {
+                schreib(b, "{ int zu_groß = 0; for (int i = 0; i < %d; ++i) { %s t; zu_groß |= __builtin_%s_overflow(v%lld[i], v%lld[i], &t); "
+                    "v%lld[i] = t; } if (zu_groß) ", n, t, a->art == SSS_BEFEHL_ADD ? "add" : a->art == SSS_BEFEHL_SUB ? "sub" : "mul", l, r, z);
+                falle(b, a, 1);
+                schreib(b, " }");
+                return 1;
+            }
+            schreib(b, "v%lld = v%lld %c v%lld;", z, l, a->art == SSS_BEFEHL_ADD ? '+' : a->art == SSS_BEFEHL_SUB ? '-' : '*', r);
+            return 1;
+        case SSS_BEFEHL_ADD_UMBRUCH: schreib(b, "v%lld = v%lld + v%lld;", z, l, r); return 1;
+        case SSS_BEFEHL_SUB_UMBRUCH: schreib(b, "v%lld = v%lld - v%lld;", z, l, r); return 1;
+        case SSS_BEFEHL_MUL_UMBRUCH: schreib(b, "v%lld = v%lld * v%lld;", z, l, r); return 1;
+        case SSS_BEFEHL_DIV: // nur Kommazahlen
+            schreib(b, "for (int i = 0; i < %d; ++i) if (v%lld[i] == 0) ", n, r);
+            falle(b, a, 2);
+            schreib(b, " v%lld = v%lld / v%lld;", z, l, r);
+            return 1;
+        case SSS_BEFEHL_NEG: schreib(b, "v%lld = -v%lld;", z, l); return 1;
+        case SSS_BEFEHL_MATHE:
+            // Die Wurzel ist ein Maschinenbefehl; fürs Runden riefe Clang eine C-Bibliothek, die es hier nicht gibt
+            schreib(b, "for (int i = 0; i < %d; ++i) v%lld[i] = (%s)%s%s(v%lld[i]);", n, z, t,
+                a->zahl == SSS_MATHE_WURZEL || a->zahl == SSS_MATHE_ABS ? "" : "sss_rt_mathe_",
+                a->zahl == SSS_MATHE_WURZEL ? "__builtin_sqrt" : a->zahl == SSS_MATHE_ABS ? "__builtin_fabs" : mathe[a->zahl], l);
+            return 1;
+        case SSS_BEFEHL_WANDELN:
+            schreib(b, ist_dezimal(bahn(quelle)) && !komma ? "for (int i = 0; i < %d; ++i) v%lld[i] = (%s)ganz(v%lld[i]);"
+                : "for (int i = 0; i < %d; ++i) v%lld[i] = (%s)v%lld[i];", n, z, t, l);
+            return 1;
+
+        case SSS_BEFEHL_BIT_NICHT: schreib(b, "v%lld = (%s)~(N64X2)v%lld;", z, g, l); return 1;
+        case SSS_BEFEHL_BIT_UND: schreib(b, "v%lld = (%s)((N64X2)v%lld & (N64X2)v%lld);", z, g, l, r); return 1;
+        case SSS_BEFEHL_BIT_ODER: schreib(b, "v%lld = (%s)((N64X2)v%lld | (N64X2)v%lld);", z, g, l, r); return 1;
+        case SSS_BEFEHL_BIT_XOR: schreib(b, "v%lld = (%s)((N64X2)v%lld ^ (N64X2)v%lld);", z, g, l, r); return 1;
+        // Die Weite zählt modulo 64, auch wenn die Bahn schmaler ist
+        case SSS_BEFEHL_SCHIEBEN_LINKS:
+            schreib(b, "for (int i = 0; i < %d; ++i) v%lld[i] = (%s)((N64)v%lld[i] << (v%lld & 63));", n, z, t, l, r);
+            return 1;
+        case SSS_BEFEHL_SCHIEBEN_RECHTS:
+            schreib(b, "for (int i = 0; i < %d; ++i) v%lld[i] = (%s)((%s)v%lld[i] >> (v%lld & 63));", n, z, t, breit(bahn(a->typ)), l, r);
+            return 1;
+
+        case SSS_BEFEHL_GLEICH:
+        case SSS_BEFEHL_UNGLEICH:
+        case SSS_BEFEHL_KLEINER:
+        case SSS_BEFEHL_KLEINER_GLEICH:
+        case SSS_BEFEHL_GRÖSSER:
+        case SSS_BEFEHL_GRÖSSER_GLEICH:
+        {
+            static const char* const zeichen[] = { "==", "!=", "<", "<=", ">", ">=" };
+            schreib(b, "v%lld = (%s)(v%lld %s v%lld);", z, typ(b->e->WertTyp(b->lauf, f->nummer, a->ziel)), l,
+                zeichen[a->art - SSS_BEFEHL_GLEICH], r);
+        } return 1;
+
+        case SSS_BEFEHL_BÜNDEL_ALLE: schreib(b, "for (int i = 0; i < %d; ++i) v%lld[i] = (%s)v%lld;", n, z, t, l); return 1;
+        case SSS_BEFEHL_BÜNDEL_BAHN_LESEN: schreib(b, "v%lld = (%s)v%lld[%lld];", z, t, l, (long long)a->zahl); return 1;
+        case SSS_BEFEHL_BÜNDEL_BAHN_SETZEN:
+            schreib(b, "v%lld = v%lld; v%lld[%lld] = (%s)v%lld;", z, l, z, (long long)a->zahl, t, r);
+            return 1;
+        case SSS_BEFEHL_BÜNDEL_WÄHLEN:
+            schreib(b, "v%lld = (%s)(((N64X2)v%lld & (N64X2)v%lld) | (~(N64X2)v%lld & (N64X2)v%lld));", z, g, l, r, l, arg);
+            return 1;
+        case SSS_BEFEHL_BÜNDEL_BITS:
+        {
+            int m = bahnen(quelle);
+            // Es zählt das oberste Bit jeder Bahn
+            schreib(b, "{ N32 m = 0; for (int i = 0; i < %d; ++i) m |= (N32)(((N8X16)v%lld)[i * %d + %d] >> 7) << i; v%lld = (%s)",
+                m, l, 16 / m, 16 / m - 1, z, t);
+            schreib(b, a->zahl == 0 ? "m; }" : a->zahl == 1 ? "__builtin_popcount(m); }" : "(m != 0 ? __builtin_ctz(m) : %d); }", m);
+        } return 1;
+        case SSS_BEFEHL_BÜNDEL_ORDNEN:
+            schreib(b, "v%lld = (%s)__builtin_shufflevector((N8X16)v%lld, (N8X16){0}", z, g, l);
+            for (int i = 0; i < 16; ++i)
+            {
+                unsigned stelle = (unsigned)((uint64_t)(i < 8 ? a->zahl : a->hoch) >> (i % 8 * 8)) & 255U;
+                schreib(b, ", %u", stelle > 15 ? 16U : stelle);
+            }
+            schreib(b, ");");
+            return 1;
+        case SSS_BEFEHL_BÜNDEL_RECHNEN: bündel_rechnen(b, a, quelle); return 1;
+        default: return 0;
+    }
+}
+
 static void
 befehl(bau_t* b, const routine_t* f, int64_t block, int64_t index)
 {
@@ -501,6 +722,11 @@ befehl(bau_t* b, const routine_t* f, int64_t block, int64_t index)
     int weite = ist_128(a.typ) ? 127 : 63;
     int komma = a.links >= 0 && ist_dezimal(b->e->WertTyp(b->lauf, f->nummer, a.links));
     schreib(b, "    ");
+    if (bündel(b, f, &a, arg))
+    {
+        schreib(b, "\n");
+        return;
+    }
     switch (a.art)
     {
         case SSS_BEFEHL_KONST_GANZ:
@@ -933,7 +1159,7 @@ static void
     gut = datei != NULL && fclose(datei) == 0 && gut;
     // -fwrapv und Genossen: SSS sagt genau, was geschieht, wo C es offen lässt
     const char* argumente[] = { "clang", "-c", "-O2", "-w", "-std=gnu17", "-fwrapv", "-fno-strict-aliasing",
-        "-fno-delete-null-pointer-checks", "-ffp-contract=off",
+        "-fno-delete-null-pointer-checks", "-ffp-contract=off", "-fno-math-errno",
         b->p.ziel == SSS_ZIEL_WINDOWS ? "--target=x86_64-pc-windows-msvc" : "--target=x86_64-linux-gnu",
         b->p.ziel == SSS_ZIEL_WINDOWS ? "-fms-extensions" : "-fPIC", "-o", objekt, quelle, NULL };
     if (!gut)
@@ -975,6 +1201,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
     e->Kann(lauf, SSS_KANN_FREMD);
     e->Kann(lauf, SSS_KANN_FREMD_SCHABLONE);
     e->Kann(lauf, SSS_KANN_GANZ128);
+    e->Kann(lauf, SSS_KANN_BÜNDEL);
     // Alles, was `befehl` behandelt. Kommt ein neuer Befehl hinzu, fehlt er hier und wird gemeldet statt falsch übersetzt
     static const struct { uint32_t von, bis; } können[] = {
         { SSS_BEFEHL_KONST_GANZ, SSS_BEFEHL_WANDELN },
@@ -987,6 +1214,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
         { SSS_BEFEHL_UMGEBUNG_LADEN, SSS_BEFEHL_UMGEBUNG_MERKEN },
         { SSS_BEFEHL_AUSGABE, SSS_BEFEHL_PROZESSOR_KANN },
         { SSS_BEFEHL_SPRUNG, SSS_BEFEHL_PANIK },
+        { SSS_BEFEHL_KONST_BÜNDEL, SSS_BEFEHL_BÜNDEL_RECHNEN },
     };
     for (size_t i = 0; i < sizeof(können) / sizeof(können[0]); ++i)
     {

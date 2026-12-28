@@ -122,7 +122,7 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 - `bau.c` chooses backends from a table; VM and x64 are entries of it.
 - Names and signatures in `sss_rt` are part of the public interface for `/Objekt`: `q/erw/sss_laufzeit.h`. `sss_rt.c` includes this header, so both cannot differ.
 - There is no `RoutineÜbersetzt` event for backends from extensions: they translate the program as a whole.
-- Examples: `d/erweiterungen/clang.c` (`/Objekt`: C source, then Clang) and `aufrufe.sss` (`/Datei`: call graph).
+- Examples: `d/erweiterungen/clang.c` (`/Objekt`: C source, then Clang; `Bündel` become its vector types) and `aufrufe.sss` (`/Datei`: call graph).
 - The IR is already lowered for 64 bit and Win64 or SysV (structs by value in the FFI). A 32-bit target needs work in the lowering first.
 
 ---
