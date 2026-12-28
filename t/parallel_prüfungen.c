@@ -327,6 +327,13 @@ parallel_prüfer_json_parser_und_schreiber_prüfen(SPF_schöpfer_t* schöpfer, P
     TEST_ANNAHME_GL_G32(BIS_JSON_NULL, bis_json_feld_element(liste, 2)->art, "Element 2 muss null sein");
     TEST_ANNAHME_GL_G32(-42, bis_json_ganz_wert(bis_json_feld_element(liste, 3), 0), "Element 3 muss -42 sein");
 
+    // Zu groß für G64: ein festgelegter Wert statt undefiniertem Verhalten (sss-ched)
+    w32 groß_ok = false;
+    BIS_json_wert_t* groß = bis_json_parsen(&sp, bis_text("[1e400,-1e400,2.75]"), &groß_ok);
+    TEST_ANNAHME(groß_ok, "JSON mit großen Zahlen");
+    TEST_ANNAHME(bis_json_feld_element(groß, 0)->ganz == INT64_MIN && bis_json_feld_element(groß, 1)->ganz == INT64_MIN &&
+        bis_json_feld_element(groß, 2)->ganz == 2, "Ganzzahl aus einer Kommazahl");
+
     // 2. Schreiber-Roundtrip
     BIS_json_schreiber_t s;
     bis_json_schreiber_init(&s, schöpfer->bs);

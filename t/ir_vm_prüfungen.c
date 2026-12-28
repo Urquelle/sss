@@ -5034,6 +5034,31 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
             "    #ausgabe s.\n"
             "    ergo 0.\n"
             "}\n" },
+        // Was nicht in G64 passt, wird -2^63 und dann auf den Zieltyp zugeschnitten (sss-ched)
+        { "jit_wandeln.sss", true,
+            "Ganz || (x | D64) -> G64 { ergo G64(x). }\n"
+            "Ganz32 || (x | D32) -> G64 { ergo G64(x). }\n"
+            "Schmal || (x | D64) -> G32 { ergo G32(x). }\n"
+            "Byte || (x | D64) -> N8 { ergo N8(x). }\n"
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "    für i | 0..60\n"
+            "    {\n"
+            "        groß | D64 = 100000000000000000000,0.\n"
+            "        unendlich | D64 = groß.\n"
+            "        für k | 0..5 { unendlich = unendlich * unendlich. }\n"
+            "        nan | D64 = unendlich - unendlich.\n"
+            "        annahme(Ganz(unendlich) == G64/MIN ∧ Ganz(-unendlich) == G64/MIN ∧ Ganz(nan) == G64/MIN).\n"
+            "        annahme(Ganz(groß) == G64/MIN ∧ Ganz(-groß) == G64/MIN).\n"
+            "        annahme(Ganz32(D32(unendlich)) == G64/MIN ∧ Ganz32(D32(nan)) == G64/MIN).\n"
+            "        annahme(Schmal(unendlich) == 0 ∧ Schmal(nan) == 0 ∧ Byte(-unendlich) == 0).\n"
+            // Die Grenzen selbst: 2^63 passt nicht, die nächstkleinere Kommazahl und -2^63 schon
+            "        annahme(Ganz(9223372036854775808,0) == G64/MIN ∧ Ganz(-9223372036854775808,0) == G64/MIN).\n"
+            "        annahme(Ganz(9223372036854774784,0) == 9223372036854774784).\n"
+            "        annahme(Ganz(-2,9) == -2 ∧ Ganz(2,9) == 2 ∧ Schmal(4294967297,5) == 1 ∧ Byte(-1,5) == 255).\n"
+            "    }\n"
+            "    ergo 0.\n"
+            "}\n" },
         { "jit_gleit.sss", true,
             "Ausführen || () -> G32\n"
             "{\n"

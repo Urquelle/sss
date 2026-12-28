@@ -34,5 +34,13 @@
 
 #define Annahme(Ausdruck) assert(Ausdruck)
 
+// Schneidet die Nachkommastellen ab. In C ist (g64)d undefiniert, wenn d nicht passt (auch NaN und unendlich);
+// hier kommt dann -2^63 heraus, wie bei CVTTSD2SI im nativen Backend und im JIT
+static inline g64
+bis_dezimal_nach_ganz(d64 d)
+{
+    return d >= -9223372036854775808.0 && d < 9223372036854775808.0 ? (g64)d : INT64_MIN;
+}
+
 #endif
 

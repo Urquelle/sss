@@ -446,7 +446,8 @@ spf_ir_bündel_rechnen(
                 }
                 else
                 {
-                    spf_ir_bündel_bahn_ganz_setzen(&neu, bahn, i, (g64)spf_ir_bündel_bahn_dezimal(a, von, i));
+                    spf_ir_bündel_bahn_ganz_setzen(
+                        &neu, bahn, i, bis_dezimal_nach_ganz(spf_ir_bündel_bahn_dezimal(a, von, i)));
                 }
             }
             break;

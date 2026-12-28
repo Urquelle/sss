@@ -873,7 +873,7 @@ vm_wert_wandeln(SPF_vm_wert_t wert, SPF_ir_typ_e von, SPF_ir_typ_e nach)
     g64 ganz = 0;
     if (spf_ir_typ_ist_dezimal(von))
     {
-        ganz = (g64)wert.d;
+        ganz = bis_dezimal_nach_ganz(wert.d);
     }
     else if (spf_ir_typ_ist_vorzeichenlos(von))
     {

@@ -321,7 +321,7 @@ bis_json_zahl_lesen(BIS_json_leser_t* l)
     if (ist_dez)
     {
         w->dezimal = strtod(tmp, NULL);
-        w->ganz = (g64)w->dezimal;
+        w->ganz = bis_dezimal_nach_ganz(w->dezimal);
     }
     else
     {
