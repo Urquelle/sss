@@ -546,6 +546,14 @@ qs_fremd_meldet(BIS_betriebssystem_t bs, const char* quelle, const char* teil)
     {
         fprintf(stderr, "\n  nicht wie erwartet (%s): %s\n", teil != NULL ? teil : "fehlerfrei", quelle);
     }
+    // Der größte Fall lädt ganz std/wieland und braucht 735 MiB. Weit mehr heißt: eine Rekursion ohne wirksame
+    // Grenze (sss-oo2g)
+    g64 belegt_mib = bis_speicher_statistik(&sp).gesamt_reserviert >> 20;
+    if (belegt_mib > 2048)
+    {
+        fprintf(stderr, "\n  braucht %lld MiB: %s\n", (long long)belegt_mib, quelle);
+        erg = false;
+    }
     bis_speicher_arena_zerstören(&sp);
     return erg;
 }

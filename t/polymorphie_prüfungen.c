@@ -344,6 +344,9 @@ polymorphie_prüfer_anpassen_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
         { "F || (x | ?T) #anpassen { ergo 3. } { }" QS_R, "nicht kompatibel" },
         { "F || (x | ?T) #anpassen { #fehler »eigener« } { }" QS_R, "eigener" },
         { "F || (x | ?T) #anpassen { G(1). } { }\nG || (x | ?T) #anpassen { F(1). } { }" QS_R, "ruft sich selbst auf" },
+        { "F || (x | ?T) #anpassen { F(1). } { }" QS_R, "ruft sich selbst auf" },
+        // Danach laufen die übrigen Aufrufe im Hauptprogramm weiter
+        { "S || (x | ?T) #anpassen { S(1). } { }\n" QS_N "R || () { S(1). F(-1). }", "nicht negativ" },
         { "C || #bibliothek »c«.\nfremd C { abs || (x | G32) -> G32. }\n"
           "F || (?n | G32) #anpassen { n = abs(n). } { }" QS_R, "keinen fremden Code" },
         // Das Ergebnis gilt wie geschrieben: Argumente und Schranken müssen dazu passen

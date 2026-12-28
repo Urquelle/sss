@@ -11,6 +11,7 @@ typedef struct SEM_anpassung_ergebnis_t
     BIS_text_t grund; // leer: angenommen
     SEM_datentyp_t** typen;
     g64* konst;
+    w32 zu_tief; // der Block ruft sich selbst auf; die übrigen Felder sind leer
 } SEM_anpassung_ergebnis_t;
 
 // --- Das Teilprogramm ---------------------------------------------------------------------------
@@ -310,6 +311,8 @@ sem_schranke_im_hauptprogramm(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp
 
 // --- Ausführen ----------------------------------------------------------------------------------
 
+#define ANPASSEN_ZU_TIEF "Dieses '#anpassen' ruft sich selbst auf.%.*s"
+
 static void
 anpassen_melden(SEM_t* semantik, SPF_spanne_t spanne, const char* format, BIS_text_t name)
 {
@@ -560,6 +563,10 @@ sem_anpassen(
     SEM_anpassung_ergebnis_t* erg = bis_tabelle_suchen(semantik->anpassungen, schlüssel);
     if (erg == NULL)
     {
+        if (semantik->anpassung_zu_tief)
+        {
+            return SEM_ANPASSUNG_FEHLER; // schon gemeldet; sonst ginge jeder weitere Aufruf wieder bis zur Grenze
+        }
         BIS_Feld(SYN_generik_param_t*) gparams = dekl->deklaration->generik_parameter;
         SEM_zone_t* vorher_zone = semantik->zone;
         SEM_zone_t* vorher_global = semantik->global;
@@ -579,19 +586,31 @@ sem_anpassen(
         if (semantik->anpassung_zu_tief)
         {
             bis_feld_kürzen(&semantik->diagnostik->meldungen, gemeldet);
-            anpassen_melden(semantik, semantik->bedingt_wenn->spanne,
-                "Dieses '#anpassen' ruft sich selbst auf.%.*s", bis_text(""));
-            semantik->anpassung_zu_tief = false;
+            anpassen_melden(semantik, semantik->bedingt_wenn->spanne, ANPASSEN_ZU_TIEF, bis_text(""));
+            // Ein Teilprogramm ist damit gescheitert und läuft nicht weiter; im Hauptprogramm gilt es nur dieser
+            // Ausprägung
+            semantik->anpassung_zu_tief = semantik->haupt != NULL;
+            erg = sp->Anfordern(sp, sizeof(SEM_anpassung_ergebnis_t));
+            *erg = (SEM_anpassung_ergebnis_t){ .zu_tief = true };
+            bis_tabelle_setzen(sp, semantik->anpassungen, schlüssel, erg);
         }
         anpassen_meldungen_glätten(semantik, gemeldet, knoten->ausdruck);
         semantik->in_definitionsprüfung = vorher_prüfung;
         semantik->bedingt_wenn = vorher_wenn;
         semantik->zone = vorher_zone;
-        if (erg == NULL)
+        if (erg == NULL || erg->zu_tief)
         {
             return SEM_ANPASSUNG_FEHLER;
         }
         bis_tabelle_setzen(sp, semantik->anpassungen, schlüssel, erg);
+    }
+    if (erg->zu_tief)
+    {
+        // Noch einmal melden: Die erste Meldung kann aus einem verworfenen Versuch stammen
+        g32 gemeldet = bis_feld_anzahl(semantik->diagnostik->meldungen);
+        anpassen_melden(semantik, knoten->ausdruck->routine.anpassen->spanne, ANPASSEN_ZU_TIEF, bis_text(""));
+        anpassen_meldungen_glätten(semantik, gemeldet, knoten->ausdruck);
+        return SEM_ANPASSUNG_FEHLER;
     }
     if (erg->grund.größe > 0)
     {
