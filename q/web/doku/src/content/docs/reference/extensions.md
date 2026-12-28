@@ -1,6 +1,6 @@
 ---
 title: Extensions
-description: Native libraries that add syntax to SSS, change its meaning, check its source, rewrite its instructions or translate the program with a backend of their own.
+description: Native libraries that add syntax to SSS, change its meaning, read files in other languages, check the source, rewrite its instructions or translate the program with a backend of their own.
 sidebar:
   order: 4
 ---
@@ -9,6 +9,7 @@ An **extension** (`Erweiterung`) is a native library that the compiler loads whi
 
 - add **syntax of its own**: blocks such as `#sql { … }`, words, operators and statements
 - **replace** ordinary expressions and statements, for example where there would be an error
+- **read** files in a language of its own as a [frontend](#files-in-another-language)
 - **check** the source: read the finished syntax tree and report errors and warnings, for example rules of a team
 - **translate** the finished program as a [backend](#backends) of its own
 - **rewrite** the instructions of the finished program in an [IR pass](#ir-passes)
@@ -104,6 +105,38 @@ extensions of the file in which it is written.
 
 `d/beispiel_eingriffe.sss` shows all three.
 
+## Files in another language
+
+A frontend is an extension that reads whole files that are not SSS. The file ending names it: `rules.matrix` needs the
+extension `matrix`, and no file has to name it with `#erweiterung`. With the example extension, `rules.matrix` contains
+decision tables. The first matching row counts, and `-` matches everything:
+
+```text
+typ Zone = Home, Abroad
+
+regel Postage(zone | Zone; grams | N32) -> N32
+    /Home | <= 500 | 390
+    /Home | -      | 690
+    -     | -      | 1990
+```
+
+For the rest of the program the file is an ordinary module with types, routines and generic routines:
+
+```sss fragment
+#import "rules.matrix".
+
+LETTER || #! Postage(/Home; 20).
+```
+
+- **Errors** are reported at their place in the foreign file, also type errors in a cell.
+- **`#lade` works too,** and so does passing the foreign file itself to `sss`.
+- **In the editor:** go to definition and rename cross from SSS into the foreign file. Quick fixes and refactorings are not
+  offered there, because they would write SSS.
+- **Files ending in `.sss`** or without an ending are always SSS. Any other ending needs a frontend, also with `#lade`; upper
+  and lower case do not matter.
+
+`d/beispiel_frontend.sss` says how to build the example and try it.
+
 ## Backends
 
 `--backend <name>` translates a program with an extension instead of the VM or `x64`. No file has to name it with
@@ -150,8 +183,8 @@ in `q/erw/` in the repository. `erweiterung_version` is always there, the others
 | Function | When it runs |
 |---|---|
 | `erweiterung_version` | first; returns `SSS_ERWEITERUNG_VERSION` |
-| `erweiterung_anmelden` | once after loading; names the words, operators and interventions of the extension |
-| `erweiterung_lexen` | where one of them stands in the source; splits the text into tokens |
+| `erweiterung_anmelden` | once after loading; names the words, operators and interventions of the extension and says whether it is a frontend, a backend or an IR pass |
+| `erweiterung_lexen` | where one of its words stands in the source, or for a whole file of a frontend; splits the text into tokens |
 | `erweiterung_lesen` | when the parser reaches such a token; returns a node |
 | `erweiterung_ersetzen` | in the semantic analysis; turns an own node into ordinary SSS |
 | `erweiterung_eingreifen` | in the semantic analysis; may replace an ordinary node |
@@ -326,6 +359,62 @@ erweiterung_eingreifen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t zeit
 - **Called more than once:** the same source text can come up several times, for example in each instance of a generic routine.
 - **Constants and `#wenn`:** call `Benutzt` in `erweiterung_anmelden` for each routine that a replacement needs.
 - **Declarations** can only be replaced before the check, and not at file level.
+
+### Writing a frontend
+
+A frontend calls `Frontend` in `erweiterung_anmelden`. `erweiterung_lexen` then gets each file with its ending as a whole
+and turns it into tokens, with the same functions as for [syntax of its own](#adding-syntax). Built as `werte.dll` or
+`werte.so`, this one reads files such as `prices.werte` with a line `RATE = 19` for each constant. It also exports
+`erweiterung_version`:
+
+```c
+#include "sss_erweiterung.h"
+
+#define TEXT(LITERAL) ((SSS_text_t){ (LITERAL), (int64_t)sizeof(LITERAL) - 1 })
+
+SSS_ERWEITERUNG_EXPORT void
+erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
+{
+    e->Frontend(lauf, 1);
+}
+
+// `RATE = 19` becomes `RATE || 19.`
+SSS_ERWEITERUNG_EXPORT int64_t
+erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text)
+{
+    (void)nummer;
+    for (int64_t start = 0, end; start < text->größe; start = end + 1)
+    {
+        int64_t sign = -1;
+        for (end = start; end < text->größe && text->daten[end] != '\n'; ++end)
+        {
+            sign = sign < 0 && text->daten[end] == '=' ? end : sign;
+        }
+        if (sign >= 0)
+        {
+            e->Sss(lauf, start, sign);
+            e->Stattdessen(lauf, sign, sign + 1, TEXT("||"));
+            e->Sss(lauf, sign + 1, end);
+            e->Stattdessen(lauf, end, end, TEXT("."));
+        }
+        else if (end > start)
+        {
+            e->MeldenBereich(lauf, SSS_SCHWERE_FEHLER, start, end, TEXT("this line has no »=«"));
+        }
+    }
+    return text->größe;
+}
+```
+
+- **`Sss`** passes on what the user has written. It keeps its place, so errors, rename and go to definition work there.
+- **`Stattdessen`** adds SSS that is not in the file. An empty range such as `end, end` inserts it at that place.
+- **`Glied`** makes a token of its own. The compiler then calls `erweiterung_lesen` once for each statement that starts with
+  such a token.
+- **Text between the tokens** is ignored. Without `erweiterung_lexen`, the whole file is one token of its own.
+- **`MeldenBereich`** reports an error or a warning at a range of the text.
+- **Interventions** of the same extension also apply to its files.
+
+`d/erweiterungen/matrix.c` is a complete frontend.
 
 ### Writing a backend
 

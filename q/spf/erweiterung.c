@@ -31,6 +31,7 @@ typedef enum ERW_anmeldung_e
     ERW_ANMELDUNG_EINGRIFF,
     ERW_ANMELDUNG_BACKEND,
     ERW_ANMELDUNG_DURCHLAUF,
+    ERW_ANMELDUNG_FRONTEND,
 } ERW_anmeldung_e;
 
 static ERW_anmeldung_e erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung);
@@ -256,6 +257,11 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
                 "Die Erweiterung »%s« meldet einen Durchlauf an, der nicht geht: Er braucht »erweiterung_durchlauf« und als "
                 "Zeitpunkt SSS_VOR_OPTIMIERUNG oder SSS_NACH_OPTIMIERUNG.", name.daten);
             break;
+        case ERW_ANMELDUNG_FRONTEND:
+            *meldung = spf_diagnostik_formatieren(speicher,
+                "Die Erweiterung »%s« meldet ein Frontend an, das nicht geht: Es braucht genau eine Nummer über 0 und "
+                "»erweiterung_lexen« oder »erweiterung_lesen«.", name.daten);
+            break;
     }
     if (falsch != ERW_ANMELDUNG_GUT)
     {
@@ -294,8 +300,9 @@ erw_bereitstellen(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t n
     return NULL;
 }
 
-BIS_text_t
-spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t name)
+// `frontend`: Sie soll die ganze Datei lesen
+static BIS_text_t
+erw_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t name, w32 frontend)
 {
     BIS_speicher_t* sp = schöpfer->pspeicher;
     SPF_erweiterungen_t* e = schöpfer->erweiterungen;
@@ -322,6 +329,16 @@ spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_
         bis_bs_sperre_sperren(&e->sperre);
         geladen = erw_bereitstellen(e, sp, name, &meldung);
         bis_bs_sperre_entsperren(&e->sperre);
+        if (frontend && geladen != NULL && geladen->frontend == 0)
+        {
+            meldung = spf_diagnostik_formatieren(sp, "Die Erweiterung »%s« hat kein Frontend.", name.daten);
+            geladen = NULL;
+        }
+    }
+    if (frontend && meldung.größe > 0)
+    {
+        meldung = spf_diagnostik_formatieren(
+            sp, "Dateien mit der Endung ».%s« liest die Erweiterung gleichen Namens. %s", name.daten, meldung.daten);
     }
 
     for (n64 i = 0; geladen != NULL && i < bis_sf_anzahl(&lexer->aktive); ++i)
@@ -353,6 +370,12 @@ spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_
     return meldung;
 }
 
+BIS_text_t
+spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t name)
+{
+    return erw_einschalten(schöpfer, lexer, name, false);
+}
+
 void
 spf_erweiterungen_datei_beginnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
 {
@@ -379,6 +402,56 @@ spf_erweiterung_fehlt(const SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
         }
     }
     return false;
+}
+
+static char
+erw_klein(char z)
+{
+    return z >= 'A' && z <= 'Z' ? (char)(z - 'A' + 'a') : z;
+}
+
+BIS_text_t
+spf_erweiterung_endung(BIS_speicher_t* speicher, BIS_text_t quelle)
+{
+    g64 punkt = quelle.größe - 1;
+    while (punkt >= 0 && quelle.daten[punkt] != '.' && !bis_bs_pfad_ist_trenner(quelle.daten[punkt]))
+    {
+        punkt -= 1;
+    }
+    // `.name` ist eine versteckte Datei ohne Endung, `<name>` keine Datei
+    if (punkt <= 0 || quelle.daten[punkt] != '.' || bis_bs_pfad_ist_trenner(quelle.daten[punkt - 1]) || quelle.daten[0] == '<')
+    {
+        return bis_text("");
+    }
+    BIS_text_t erg = erw_text_kopieren(speicher, quelle.daten + punkt + 1, quelle.größe - punkt - 1);
+    for (g64 i = 0; i < erg.größe; ++i)
+    {
+        erg.daten[i] = erw_klein(erg.daten[i]);
+    }
+    return erw_name_erlaubt(erg) && !bis_text_ist_gleich(erg, bis_text("sss")) ? erg : bis_text("");
+}
+
+w32
+spf_erweiterungen_lesen_datei(SPF_erweiterungen_t* e, BIS_text_t dateiname)
+{
+    if (e == NULL)
+    {
+        return false;
+    }
+    w32 erg = false;
+    bis_bs_sperre_sperren(&e->sperre);
+    for (n64 i = 0; !erg && i < bis_sf_anzahl(&e->geladene); ++i)
+    {
+        const SPF_erweiterung_t* da = bis_sf_wert(&e->geladene, i);
+        g64 punkt = dateiname.größe - da->name.größe - 1;
+        erg = da->frontend != 0 && punkt > 0 && dateiname.daten[punkt] == '.';
+        for (g64 k = 0; erg && k < da->name.größe; ++k)
+        {
+            erg = erw_klein(dateiname.daten[punkt + 1 + k]) == da->name.daten[k];
+        }
+    }
+    bis_bs_sperre_entsperren(&e->sperre);
+    return erg;
 }
 
 // --- Syntaxbaum für Erweiterungen ----------------------------------------------------------------
@@ -424,6 +497,7 @@ struct SSS_lauf_t
     w32 eingriff_falsch;
     w32 backend_falsch;
     w32 durchlauf_falsch;
+    w32 frontend_falsch;
 
     SPF_lexer_t* lexer;
     BIS_feld_t* glieder;
@@ -678,16 +752,11 @@ erw_typname(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
 }
 
 static void
-erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t text)
+erw_melden_an(SSS_lauf_t* lauf, uint32_t schwere, SPF_spanne_t spanne, SSS_text_t text)
 {
     if (lauf->diagnostik == NULL)
     {
         return;
-    }
-    SPF_spanne_t spanne = lauf->hier;
-    if (knoten != NULL && knoten->knoten != NULL)
-    {
-        spanne = knoten->knoten->spanne;
     }
     BIS_speicher_t* sp = lauf->schöpfer->pspeicher;
     g64 größe = text.daten != NULL && text.größe > 0 ? text.größe : 0;
@@ -697,6 +766,12 @@ erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t 
     spf_diagnostik_melden_fehler(sp, lauf->diagnostik, spanne,
         spf_fehler_mit_schwere(sp, bis_text(kopie), SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG,
             schwere == SSS_SCHWERE_WARNUNG ? SPF_DIAGNOSTIK_SCHWERE_WARNUNG : SPF_DIAGNOSTIK_SCHWERE_FEHLER));
+}
+
+static void
+erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t text)
+{
+    erw_melden_an(lauf, schwere, knoten != NULL && knoten->knoten != NULL ? knoten->knoten->spanne : lauf->hier, text);
 }
 
 #include "spf/erweiterung_syntax.c"
@@ -768,6 +843,8 @@ static const SSS_ersteller_t erw_ersteller = {
     .ErsetzeWert = erw_ersetze_wert,
     .NeuerText = erw_neuer_text,
     .NeuesGlobal = erw_neues_global,
+    .Frontend = erw_frontend,
+    .MeldenBereich = erw_melden_bereich,
 };
 
 // --- Ausführen -----------------------------------------------------------------------------------

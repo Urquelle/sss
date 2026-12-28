@@ -701,7 +701,9 @@ lsp_code_action_behandeln(
         };
         bis_tabelle_init(&speicher, k.gesehen, 32);
 
-        for (g32 i = 0; i < bis_feld_anzahl(dok->diagnostik->meldungen); ++i)
+        // Alle Vorschläge schreiben SSS. In der Datei eines Frontends hieße das etwas anderes
+        w32 ist_sss = spf_erweiterung_endung(&speicher, dok->quelle->name).größe == 0;
+        for (g32 i = 0; ist_sss && i < bis_feld_anzahl(dok->diagnostik->meldungen); ++i)
         {
             SPF_meldung_t* m = bis_feld_zgr_element(dok->diagnostik->meldungen, i);
             if (m == NULL || m->fehler == NULL || m->korrektur == NULL ||
@@ -725,7 +727,10 @@ lsp_code_action_behandeln(
                 default: break;
             }
         }
-        lsp_umbauten_anbieten(&k, bis_json_objekt_feld(params, "context"), von, bis);
+        if (ist_sss)
+        {
+            lsp_umbauten_anbieten(&k, bis_json_objekt_feld(params, "context"), von, bis);
+        }
         bis_speicher_arena_zerstören(&speicher);
     }
 

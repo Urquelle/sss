@@ -20,7 +20,7 @@
 
 #import "std/kern.sss".
 
-ERWEITERUNG_VERSION || 5.
+ERWEITERUNG_VERSION || 6.
 
 ## --- Texte und Kennungen ---
 
@@ -513,4 +513,8 @@ Erstellertabelle || schablone
     ErsetzeWert         | fremd (*Lauf; G64; G64; G64) -> G64.
     NeuerText           | fremd (*Lauf; CText) -> G64.
     NeuesGlobal         | fremd (*Lauf; CText; G64; G64) -> G64.
+
+    ## Ab Version 6
+    Frontend      | fremd (*Lauf; N32).
+    MeldenBereich | fremd (*Lauf; N32; G64; G64; CText).
 }

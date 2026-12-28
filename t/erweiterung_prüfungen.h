@@ -35,5 +35,7 @@ Prüfung_Ergebnis erweiterung_prüfer_reihenfolge_prüfen(BIS_betriebssystem_t* 
 Prüfung_Ergebnis erweiterung_prüfer_modul_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_backendfehler_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis erweiterung_prüfer_frontend_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis erweiterung_prüfer_frontendfehler_prüfen(BIS_betriebssystem_t* bs);
 
 #endif

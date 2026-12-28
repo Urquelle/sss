@@ -1,0 +1,20 @@
+-- Entscheidungstabellen für d/beispiel_frontend.sss, gelesen von d/erweiterungen/matrix.c
+--
+-- Die erste Zeile, die passt, gilt. Ein - passt auf alles, eine Zelle ohne Vergleich verlangt denselben Wert.
+
+typ Zone = Inland, Ausland, Übersee
+
+-- Porto in Cent
+regel Porto(zone | Zone; gramm | N32; eilig | Bool) -> N32
+    /Inland  | <= 500     | unwahr | 390
+    /Inland  | <= 500     | wahr   | 390 + 250
+    /Inland  | -          | -      | 690
+    /Ausland | <= 20 * 25 | -      | 890
+    /Ausland | -          | -      | 1590
+    -        | -          | -      | 1990 + gramm : 100
+
+-- Für jeden Typ, der sich vergleichen lässt
+regel Lage(messung | ?T; von | T; bis | T) -> Text
+    < von | -     | -     | »darunter«
+    > bis | -     | -     | »darüber«
+    -     | -     | -     | »im Bereich«

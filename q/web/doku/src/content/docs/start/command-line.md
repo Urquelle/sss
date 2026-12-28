@@ -86,7 +86,7 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 | `--check` | lexer, parser, semantics, compile-time execution and IR verifier only |
 | `--ohne-fremd` | never execute foreign code |
 | `--erweiterungen <folder>` | also look for [extensions](../../reference/extensions/) in this folder; may be repeated |
-| `--ohne-erweiterungen` | load no extensions; a file that needs one is an error |
+| `--ohne-erweiterungen` | load no extensions; a file that needs one is an error, also one with another ending than `.sss` |
 | `--datenrennen` | the VM looks for data races between threads; exit code 1 if it finds one, see [Threads and atomics](../../language/concurrency/#finding-data-races) |
 | `--ohne-jit` | the VM only interprets, see [Modes and backends](../../reference/modes-backends/#jit) |
 | `--ohne-sw` | no metadata at run time, see [Introspection](../../language/introspection/) |

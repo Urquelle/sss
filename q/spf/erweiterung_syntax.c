@@ -113,6 +113,18 @@ erw_operator(SSS_lauf_t* lauf, uint32_t nummer, uint32_t stärke)
     bis_sf_hinzufügen(lauf->speicher, &lauf->erweiterung->operatoren, neu);
 }
 
+static void
+erw_frontend(SSS_lauf_t* lauf, uint32_t nummer)
+{
+    if (lauf->phase != ERW_PHASE_ANMELDEN)
+    {
+        return;
+    }
+    lauf->frontend_falsch = lauf->frontend_falsch || nummer == 0 || nummer == SSS_GLIED_BLOCKENDE ||
+        (lauf->erweiterung->frontend != 0 && lauf->erweiterung->frontend != nummer);
+    lauf->erweiterung->frontend = nummer;
+}
+
 // Unter `e->sperre`
 static ERW_anmeldung_e
 erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung)
@@ -124,7 +136,8 @@ erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung)
     SSS_lauf_t lauf = { .phase = ERW_PHASE_ANMELDEN, .speicher = &e->speicher, .erweiterung = erweiterung };
     erweiterung->Anmelden(&erw_ersteller, &lauf);
     w32 kann_lesen = erweiterung->Lexen != NULL || erweiterung->Lesen != NULL;
-    return lauf.durchlauf_falsch || (erweiterung->durchlauf != 0 && erweiterung->Durchlaufen == NULL) ? ERW_ANMELDUNG_DURCHLAUF
+    return lauf.frontend_falsch || (erweiterung->frontend != 0 && !kann_lesen) ? ERW_ANMELDUNG_FRONTEND
+        : lauf.durchlauf_falsch || (erweiterung->durchlauf != 0 && erweiterung->Durchlaufen == NULL) ? ERW_ANMELDUNG_DURCHLAUF
         : lauf.backend_falsch || (erweiterung->liefert != 0 && erweiterung->Übersetzen == NULL) ? ERW_ANMELDUNG_BACKEND
         : lauf.eingriff_falsch || (bis_sf_anzahl(&erweiterung->eingriffe) > 0 && erweiterung->Eingreifen == NULL)
             ? ERW_ANMELDUNG_EINGRIFF
@@ -302,6 +315,34 @@ erw_sss(SSS_lauf_t* lauf, int64_t anfang, int64_t ende)
     return lauf->zuletzt;
 }
 
+static void
+erw_melden_bereich(SSS_lauf_t* lauf, uint32_t schwere, int64_t anfang, int64_t ende, SSS_text_t text)
+{
+    w32 lexen = lauf->phase == ERW_PHASE_LEXEN;
+    if (!lexen && lauf->phase != ERW_PHASE_LESEN)
+    {
+        return;
+    }
+    SPF_spanne_t s = lexen ? erw_spanne(lauf->lexer, lauf->ab, lauf->ab + lauf->länge) : lauf->anfang->spanne;
+    g64 ab = s.von.versatz;
+    g64 länge = s.bis.versatz - ab;
+    // Ein Bereich außerhalb ist kein Grund, die Meldung zu verschlucken: Dann gilt sie dem nächsten Zeichen darin
+    anfang = anfang < 0 ? 0 : anfang > länge ? länge : anfang;
+    ende = ende < anfang ? anfang : ende > länge ? länge : ende;
+    while (anfang > 0 && !erw_zeichengrenze(s.von.text, ab + anfang))
+    {
+        anfang -= 1;
+    }
+    while (ende < länge && !erw_zeichengrenze(s.von.text, ab + ende))
+    {
+        ende += 1;
+    }
+    s.von.versatz = (g32)(ab + anfang);
+    s.bis.versatz = (g32)(ab + ende);
+    spf_spanne_länge_berechnen(&s);
+    erw_melden_an(lauf, schwere, s, text);
+}
+
 // Glieder aus einem Text, den der Quelltext nicht enthält; alle bekommen dieselbe Spanne
 static void
 erw_text_lexen(SSS_lauf_t* lauf, BIS_text_t text, SPF_spanne_t spanne, w32 vorlage, SPF_diagnostik_t* diagnostik,
@@ -459,6 +500,33 @@ erw_lexen_lassen(SSS_lauf_t* lauf, uint32_t nummer, g64 ab, g64 länge, w32 ganz
         return länge > 0 ? länge : 1; // der Rest wären nur Folgefehler
     }
     return gelesen;
+}
+
+BIS_text_t
+spf_erweiterung_datei_lexen(
+    SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t endung, BIS_feld_t* glieder, SPF_spanne_t* spanne)
+{
+    *spanne = erw_spanne(lexer, 0, 0);
+    BIS_text_t meldung = erw_einschalten(schöpfer, lexer, endung, true);
+    lexer->index = (n32)lexer->inhalt.größe;
+    if (meldung.größe > 0 || lexer->inhalt.größe == 0)
+    {
+        return meldung;
+    }
+    SPF_datei_erweiterung_t* von = bis_sf_letztes(&schöpfer->datei_erweiterungen->liste);
+    SSS_lauf_t lauf = {
+        .phase = ERW_PHASE_LEXEN, .speicher = schöpfer->pspeicher, .schöpfer = schöpfer, .von = von,
+        .erweiterung = von->erweiterung, .lexer = lexer, .glieder = glieder, .diagnostik = &lexer->diagnostik,
+        .quelle = lexer->quelle, .inhalt = lexer->inhalt, .hier = *spanne,
+    };
+    n32 nummer = von->erweiterung->frontend;
+    erw_betreten(schöpfer->erweiterungen);
+    if (erw_lexen_lassen(&lauf, nummer, 0, lexer->inhalt.größe, true) == 0)
+    {
+        erw_eigenes_glied(&lauf, 0, lexer->inhalt.größe, nummer, SSS_FARBE_KEINE);
+    }
+    erw_verlassen(schöpfer->erweiterungen);
+    return meldung;
 }
 
 static w32

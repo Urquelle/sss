@@ -362,9 +362,9 @@ erweiterung_prüfer_kopf_prüfen(BIS_betriebssystem_t* bs)
 {
     static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
     static const struct { const char* quelle; const char* text; } fälle[] = {
-        { "Ausführen || () -> G32 { ergo 0. }\n#erweiterung \"x\".\n", "steht am Anfang der Datei" },
-        { "Ausführen || () -> G32 { #erweiterung \"x\". ergo 0. }\n", "steht am Anfang der Datei" },
-        { "#wenn wahr { #erweiterung \"x\". }\nAusführen || () -> G32 { ergo 0. }\n", "steht am Anfang der Datei" },
+        { "Ausführen || () -> G32 { ergo 0. }\n#erweiterung \"x\".\n", "steht am Anfang einer SSS-Datei" },
+        { "Ausführen || () -> G32 { #erweiterung \"x\". ergo 0. }\n", "steht am Anfang einer SSS-Datei" },
+        { "#wenn wahr { #erweiterung \"x\". }\nAusführen || () -> G32 { ergo 0. }\n", "steht am Anfang einer SSS-Datei" },
         { "#erweiterung x.\nAusführen || () -> G32 { ergo 0. }\n", "Glied 'Text' erwartet" },
         { "## Kommentar\n##( mehr davon ##)\n#erweiterung \"qs_erw_fehlt\".\nAusführen || () -> G32 { ergo 0. }\n",
             "»qs_erw_fehlt« ist nicht eingerichtet" },
@@ -2178,6 +2178,286 @@ erweiterung_prüfer_durchlauffehler_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// --- Frontends -----------------------------------------------------------------------------------
+
+typedef struct QS_erw_frontendfall_t
+{
+    const char* pfad;    // die fremde Datei
+    const char* inhalt;
+    const char* text;    // steht in der Ausgabe
+    g32 meldungen;
+} QS_erw_frontendfall_t;
+
+// Ohne die Verweise auf Dateien, die der Ersteller für das Terminal in seine Meldungen schreibt (OSC 8)
+static void
+qs_erw_ohne_verweise(char* text)
+{
+    char* ziel = text;
+    for (const char* z = text; *z != '\0';)
+    {
+        const char* ende = strncmp(z, "\x1b]8;;", 5) == 0 ? strchr(z, '\a') : NULL;
+        if (ende != NULL)
+        {
+            z = ende + 1;
+        }
+        else
+        {
+            *ziel++ = *z++;
+        }
+    }
+    *ziel = '\0';
+}
+
+// Importiert jede Datei und zählt die Meldungen
+static w32
+qs_erw_frontendfälle(BIS_betriebssystem_t* bs, const QS_erw_frontendfall_t* fälle, g32 anzahl, const char* schalter)
+{
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        char haupt[512];
+        snprintf(haupt, sizeof(haupt), "#import \"%s\".\nAusführen || () -> G32 { ergo 0. }\n", fälle[i].pfad + 2);
+        const char* lauf[] = { "--check", "--erweiterungen", "e", "e/qs_erw_f_haupt.sss", schalter, NULL };
+        g32 code = -1;
+        w32 gut = qs_erw_schreiben(bs, fälle[i].pfad, fälle[i].inhalt) && qs_erw_schreiben(bs, "e/qs_erw_f_haupt.sss", haupt) &&
+            qs_erw_lauf(bs, lauf, &code, ausgabe);
+        qs_erw_ohne_verweise(ausgabe);
+        w32 fehler = strstr(ausgabe, "] fehler:") != NULL;
+        if (!gut || code != fehler || strstr(ausgabe, fälle[i].text) == NULL ||
+            qs_erw_zählen(ausgabe, " [E0") != fälle[i].meldungen)
+        {
+            printf("\n  %s, Code %d\n%s\n%s\n", fälle[i].pfad, (int)code, fälle[i].inhalt, ausgabe);
+            return false;
+        }
+    }
+    return true;
+}
+
+// Das Beispiel, und was ein Modul aus einer fremden Datei können muss: Konstanten, `#wenn`, `#lade`, Meldungen an ihrer Stelle
+Prüfung_Ergebnis
+erweiterung_prüfer_frontend_prüfen(BIS_betriebssystem_t* bs)
+{
+    TEST_ANNAHME(qs_erw_bibliothek(bs, "d/erweiterungen/matrix.c", "matrix"), "»matrix« bauen");
+    static const char soll[] = "Brief im Inland: 390\nEilig: 640\nSchwer ins Ausland: 1590\nNach Übersee: 2002\n"
+        "37,2 Grad sind im Bereich\n3 Stück sind darunter\n";
+    const char* vm[] = { "--erweiterungen", "e", "d/beispiel_frontend.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, vm, 0, soll), "Beispiel in der VM");
+    const char* bau[] = { "--erweiterungen", "e", "--backend", "x64", "--inspektion", "-o",
+        "e/qs_erw_frontend" QS_ERW_PROGRAMM, "d/beispiel_frontend.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, bau, 0, "erstellt"), "Beispiel nativ übersetzen");
+    TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_frontend" QS_ERW_PROGRAMM, 0, soll), "Beispiel nativ");
+
+    // Ohne Zeilenende am Schluss, mit CRLF, und die Endung in Großbuchstaben
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_stufen.MATRIX",
+        "typ Farbe = Rot, Grün\r\nregel Stufe(n | G64) -> G64\r\n   <= 2 | 10 ## ein Kommentar von SSS\r\n   3 | 20\r\n   - | 30") &&
+        qs_erw_schreiben(bs, "e/qs_erw_f_haupt.sss",
+        "#lade \"qs_erw_stufen.MATRIX\".\n"
+        "GRENZE || #! Stufe(3) * 2.\n"
+        "#wenn GRENZE == 40 { X || 1. } sonst { X || 0. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    feld | [GRENZE]G32 = {}.\n"
+        "    f | Farbe = /Grün.\n"
+        "    #ausgabe X + 100. #ausgabe feld/länge. #ausgabe f == /Grün. #ausgabe Stufe(1) + Stufe(9).\n"
+        "    ergo 0.\n"
+        "}\n"), "Dateien schreiben");
+    const char* lade[] = { "--erweiterungen", "e", "e/qs_erw_f_haupt.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, lade, 0, "101\n40\nwahr\n40\n"), "#lade, Konstanten und #wenn");
+
+    static const QS_erw_frontendfall_t fälle[] = {
+        { "e/qs_erw_fall.matrix", "typ Z = A, B\nregel P(z | Z; n | N32) -> N32\n    /A | - | gibts\n    - | - | 1\n",
+            "qs_erw_fall.matrix:3:14 [E0014] fehler: Unbekannter Bezeichner 'gibts'", 1 },
+        { "e/qs_erw_fall.matrix", "typ Z = A, B\nregel P(z | Z; n | N32) -> N32\n    /C | - | 1\n    - | - | 1\n",
+            "qs_erw_fall.matrix:3:5 [E0023]", 1 },
+        { "e/qs_erw_fall.matrix", "regel P(n | N32) -> N32\n    - | »x«\n", "qs_erw_fall.matrix:2:9 [E0016]", 1 },
+        { "e/qs_erw_fall.matrix", "regel P(n | Nichts9) -> N32\n    - | 1\n", "qs_erw_fall.matrix:1:13 [E0030]", 2 },
+        { "e/qs_erw_fall.matrix", "regel P(n | N32) -> N32\n    1 | 2 | 3\n    - | 1\n",
+            "qs_erw_fall.matrix:2:5 [E0066] fehler: Diese Zeile braucht mit dem Ergebnis 2 Zellen, hat aber 3.", 1 },
+        { "e/qs_erw_fall.matrix", "\nregel P(n | N32) -> N32\n    1 | 2\n",
+            "qs_erw_fall.matrix:2:1 [E0066] fehler: Dieser Regel fehlt eine letzte Zeile", 1 },
+        { "e/qs_erw_fall.matrix", "regel P(n | N32) -> N32\n    - | 2\n    3 | 4\n",
+            "qs_erw_fall.matrix:3:5 [E0066] warnung: Diese Zeile gilt nie", 1 },
+        { "e/qs_erw_fall.matrix", "typ X = A), B\n", "qs_erw_fall.matrix:1:10 [E0066] fehler: Diese Klammer schließt nichts.", 1 },
+        { "e/qs_erw_fall.matrix", "quatsch \"", "qs_erw_fall.matrix:1:1 [E0066] fehler: Hier beginnt »typ« oder »regel«", 1 },
+        { "e/qs_erw_fall.matrix", "", "erfolgreich", 0 },
+        { "e/qs_erw_fall.matrix", "-- nur ein Kommentar\n", "erfolgreich", 0 },
+        { "e/qs_erw_fall.gibtsnicht", "egal \" »\n", "qs_erw_fall.gibtsnicht:1:1 [E0065] fehler: Dateien mit der Endung "
+            "».gibtsnicht« liest die Erweiterung gleichen Namens. Die Erweiterung »gibtsnicht« ist nicht eingerichtet.", 1 },
+        // Keine Endung, die eine Erweiterung sein könnte
+        { "e/qs_erw_fall", "K || 1.\n", "erfolgreich", 0 },
+        { "e/qs_erw_fall.SSS", "K || 1.\n", "erfolgreich", 0 },
+    };
+    TEST_ANNAHME(qs_erw_frontendfälle(bs, fälle, (g32)(sizeof(fälle) / sizeof(fälle[0])), NULL), "Fremde Dateien");
+    static const QS_erw_frontendfall_t ohne[] = {
+        { "e/qs_erw_fall.matrix", "quatsch\n", "Diese Datei braucht die Erweiterung »matrix«, aber Erweiterungen sind abgeschaltet.", 1 },
+    };
+    TEST_ANNAHME(qs_erw_frontendfälle(bs, ohne, 1, "--ohne-erweiterungen"), "Abgeschaltet");
+
+    // REPL
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t fs = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_erweiterungen_t* erweiterungen = spf_erweiterungen_erstellen(&sp);
+    spf_erweiterungen_init(erweiterungen, *bs);
+    spf_erweiterungen_ordner_hinzufügen(erweiterungen, bis_text("e"));
+    SPF_repl_t* repl = spf_repl_erstellen(&sp);
+    spf_repl_init(&sp, &fs, *bs, repl);
+    repl->erweiterungen = erweiterungen;
+    static const char* const eingaben[][2] = {
+        { "#import \"e/qs_erw_stufen.MATRIX\".", "" }, { "Stufe(3)", "20" }, { "x |= Stufe(4) + 1.", "" }, { "x", "31" } };
+    for (g32 i = 0; i < 4; ++i)
+    {
+        SPF_ausgabe_puffer_t puffer = {0};
+        bis_sf_init(&puffer);
+        SPF_repl_ergebnis_t erg = spf_repl_zeile_ausführen(repl, bis_text((char*)eingaben[i][0]), NULL, &puffer);
+        char zeile[256] = {0};
+        for (g64 n = 0; n < (g64)bis_sf_anzahl(&puffer) && n < 255; ++n)
+        {
+            zeile[n] = bis_sf_wert(&puffer, (n64)n);
+        }
+        TEST_ANNAHME(erg.erfolgreich && strstr(zeile, eingaben[i][1]) != NULL, (char*)eingaben[i][0]);
+    }
+    spf_repl_freigeben(repl);
+    bis_speicher_arena_zerstören(&fs);
+
+    // Editor: Springen und Umbenennen gehen über beide Dateien, geändert wird nur, was dasteht
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, *bs, 1);
+    server.erweiterungen = erweiterungen;
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/preise.matrix", bis_text(
+        "regel Preis(menge | N32) -> N32\n"
+        "    < 10 | menge * 3\n"
+        "    -    | menge * 2 + gibts\n"));
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/kasse.sss", bis_text(
+        "#import \"preise.matrix\".\n"
+        "Summe || () -> N32 { ergo Preis(3) + Preis(30). }\n"));
+    BIS_text_t roh = qs_lsp_an_stelle(&sp, &server, "definition", "file:///virt/kasse.sss", "Preis(3)", 1, NULL);
+    TEST_ANNAHME(strstr(roh.daten, "preise.matrix") != NULL &&
+        strstr(roh.daten, "\"start\":{\"line\":0,\"character\":6}") != NULL, "Sprung in die fremde Datei");
+    roh = qs_lsp_an_stelle(&sp, &server, "rename", "file:///virt/kasse.sss", "Preis(3)", 1, "Kosten");
+    TEST_ANNAHME_GL_G32(3, qs_erw_zählen(roh.daten, "\"Kosten\""), "Deklaration und zwei Aufrufe");
+    TEST_ANNAHME_GL_G32(1, qs_erw_zählen(roh.daten, "\"start\":{\"line\":0,\"character\":6}"), "Stelle der Deklaration");
+    // `menge` steht auch vor dem Vergleich `< 10`, aber nur im erzeugten SSS
+    roh = qs_lsp_an_stelle(&sp, &server, "rename", "file:///virt/preise.matrix", "menge | N32", 1, "anzahl");
+    TEST_ANNAHME_GL_G32(3, qs_erw_zählen(roh.daten, "\"anzahl\""), "Parameter und zwei Ergebnisse");
+    TEST_ANNAHME(qs_erw_zählen(roh.daten, "\"start\":{\"line\":1,\"character\":4}") == 0, "Nichts Erzeugtes");
+    // Vorschläge schreiben SSS, darum gibt es hier keine
+    BIS_json_wert_t* antwort = qs_lsp_senden(&sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/codeAction\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/preise.matrix\"},\"range\":{\"start\":{\"line\":2,\"character\":23},"
+        "\"end\":{\"line\":2,\"character\":28}},\"context\":{\"diagnostics\":[]}}}");
+    BIS_json_wert_t* vorschläge = bis_json_objekt_feld(antwort, "result");
+    TEST_ANNAHME(vorschläge != NULL && bis_json_feld_anzahl(vorschläge) == 0, "Keine Vorschläge");
+    spf_lsp_server_zerstören(&server);
+    spf_erweiterungen_freigeben(erweiterungen);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Ein Frontend ohne Lexer, mit eigenen Knoten und Eingriffen. Der erste Buchstabe der Datei sagt, was es tut
+static const char qs_erw_frontend_quelle[] =
+    "#include \"sss_erweiterung.h\"\n"
+    "#define T(X) ((SSS_text_t){ X, (int64_t)sizeof(X) - 1 })\n"
+    "SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void) { return SSS_ERWEITERUNG_VERSION; }\n"
+    "SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* l)\n"
+    "{\n"
+    "    e->Frontend(l, 5); e->Frontend(l, 5); e->MeldenBereich(l, SSS_SCHWERE_FEHLER, 0, 1, T(\"nie\"));\n"
+    "    e->Eingriff(l, SSS_VOR_PRÜFUNG, SSS_KNOTEN_AUSDRUCK_GANZZAHL);\n"
+    "}\n"
+    "SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_lesen(\n"
+    "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t ort, SSS_knoten_t* links)\n"
+    "{\n"
+    "    SSS_glied_t g; (void)links; e->Frontend(l, 9);\n"
+    "    if (!e->Vorschau(l, 0, &g) || g.nummer != 5 || ort != SSS_ORT_ANWEISUNG) { return NULL; }\n"
+    "    char f = g.text.daten[0];\n"
+    "    if (f == 'n') { return NULL; }\n"
+    "    e->Weiter(l);\n"
+    "    if (f == 'm') { e->MeldenBereich(l, SSS_SCHWERE_FEHLER, 2, 4, T(\"hier\")); return NULL; }\n"
+    "    if (f == 'a') { e->MeldenBereich(l, SSS_SCHWERE_WARNUNG, -7, 999999, T(\"alles\")); }\n"
+    "    if (f == 'r') { e->MeldenBereich(l, SSS_SCHWERE_WARNUNG, 50, 40, T(\"dahinter\")); }\n"
+    "    if (f == 'e') { return e->Eigener(l, ort, 7, T(\"x\")); }\n"
+    "    if (f == 'k') { return e->Vorlage(l, ort, T(\"#erweiterung \\\"sql\\\"\"), NULL); }\n"
+    "    return e->Vorlage(l, ort, T(\"Sieben || () -> G32 { ergo 7. }\"), NULL);\n"
+    "}\n"
+    "SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_ersetzen(const SSS_ersteller_t* e, SSS_lauf_t* l, SSS_knoten_t* k)\n"
+    "{\n"
+    "    e->MeldenBereich(l, SSS_SCHWERE_FEHLER, 0, 1, T(\"nie\"));\n"
+    "    return e->Vorlage(l, SSS_ORT_ANWEISUNG, T(\"#ausgabe 30.\"), k);\n"
+    "}\n"
+    "SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_eingreifen(\n"
+    "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t zeitpunkt, uint32_t fehler, SSS_knoten_t* k)\n"
+    "{\n"
+    "    (void)zeitpunkt; (void)fehler; SSS_knoten_t* liste = e->Eigener(l, SSS_ORT_AUSDRUCK, 1, T(\"\"));\n"
+    "    e->Anhängen(l, liste, k); return e->Vorlage(l, SSS_ORT_AUSDRUCK, T(\"$1 + 1\"), liste);\n"
+    "}\n";
+
+Prüfung_Ergebnis
+erweiterung_prüfer_frontendfehler_prüfen(BIS_betriebssystem_t* bs)
+{
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_f.c", qs_erw_frontend_quelle) &&
+        qs_erw_bibliothek(bs, "e/qs_erw_f.c", "qs_erw_f"), "Frontend bauen");
+    static const char anmelden[] = "#include \"sss_erweiterung.h\"\n"
+        "SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void) { return SSS_ERWEITERUNG_VERSION; }\n"
+        "SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* l) { %s }\n%s";
+    static const char lexen[] =
+        "SSS_ERWEITERUNG_EXPORT int64_t erweiterung_lexen(\n"
+        "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t n, const SSS_text_t* t)\n"
+        "{\n"
+        "    char f = t->größe > 0 && n == 3 ? t->daten[0] : 0;\n"
+        "    if (f == 'a') { e->Glied(l, 0, t->größe + 1, 3, 0); }\n"
+        "    if (f == 'r') { e->Glied(l, 2, 3, 3, 0); e->Stattdessen(l, 0, 1, (SSS_text_t){ \"x\", 1 }); }\n"
+        "    if (f == 'k') { e->Stattdessen(l, 0, 1, (SSS_text_t){ \"#erweiterung \\\"sql\\\".\", 19 }); }\n"
+        "    if (f == 'g') { e->Glied(l, 0, 1, 3, 0); }\n"
+        "    if (f == 's') { e->Sss(l, 1, t->größe); }\n"
+        "    return f == '0' ? 0 : 1;\n"
+        "}\n";
+    static const struct { const char* name; const char* anmelden; const char* rest; } bauen[] = {
+        { "qs_erw_f_null", "e->Frontend(l, 0);", lexen },
+        { "qs_erw_f_zwei", "e->Frontend(l, 1); e->Frontend(l, 2);", lexen },
+        { "qs_erw_f_stumm", "e->Frontend(l, 1);", "" },
+        { "qs_erw_f_keins", "(void)e; (void)l;", lexen },
+        { "qs_erw_f_lexer", "e->Frontend(l, 3);", lexen },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(bauen) / sizeof(bauen[0])); ++i)
+    {
+        char quelle[2048];
+        char pfad[64];
+        snprintf(pfad, sizeof(pfad), "e/%s.c", bauen[i].name);
+        snprintf(quelle, sizeof(quelle), anmelden, bauen[i].anmelden, bauen[i].rest);
+        TEST_ANNAHME(qs_erw_schreiben(bs, pfad, quelle) && qs_erw_bibliothek(bs, pfad, bauen[i].name), "Frontend bauen");
+    }
+    static const char falsch[] = "meldet ein Frontend an, das nicht geht: Es braucht genau eine Nummer über 0";
+    static const char außerhalb[] = "»qs_erw_f_lexer« liefert hier Glieder außerhalb ihres Bereichs.";
+    static const char nicht_gelesen[] = "kann ihr Glied hier nicht lesen.";
+    static const QS_erw_frontendfall_t fälle[] = {
+        { "e/x.qs_erw_f_null", "x", falsch, 1 },
+        { "e/x.qs_erw_f_zwei", "x", falsch, 1 },
+        { "e/x.qs_erw_f_stumm", "x", falsch, 1 },
+        { "e/x.qs_erw_f_keins", "x", "Die Erweiterung »qs_erw_f_keins« hat kein Frontend.", 1 },
+        { "e/x.qs_erw_f_lexer", "a", außerhalb, 1 },
+        { "e/x.qs_erw_f_lexer", "rest", außerhalb, 1 },
+        { "e/x.qs_erw_f_lexer", "k", "#erweiterung steht am Anfang einer SSS-Datei, vor allem anderen.", 1 },
+        { "e/x.qs_erw_f_lexer", "g", nicht_gelesen, 1 },
+        { "e/x.qs_erw_f_lexer", "0", nicht_gelesen, 1 },
+        { "e/x.qs_erw_f_lexer", "s K || 1.", "erfolgreich", 0 },
+        { "e/x.qs_erw_f_lexer", "s K || (1.", "x.qs_erw_f_lexer:1:", 1 },
+        { "e/x.qs_erw_f_lexer", "nichts davon zählt »", "erfolgreich", 0 },
+        { "e/x.qs_erw_f", "märz", "x.qs_erw_f:1:2 [E0066] fehler: hier", 1 }, // ab der Mitte des ä
+        { "e/x.qs_erw_f", "alles", "x.qs_erw_f:1:1 [E0066] warnung: alles", 1 },
+        { "e/x.qs_erw_f", "r", "[E0066] warnung: dahinter", 1 },
+        { "e/x.qs_erw_f", "nichts", "[E0", 1 },
+        { "e/x.qs_erw_f", "kopf", "ist kein gültiges SSS", 1 },
+    };
+    TEST_ANNAHME(qs_erw_frontendfälle(bs, fälle, (g32)(sizeof(fälle) / sizeof(fälle[0])), NULL), "Fehlerhafte Frontends");
+
+    // Eingriffe gelten in den eigenen Dateien und nur dort; ein eigener Knoten geht wie in SSS
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/y.qs_erw_f", "sieben") && qs_erw_schreiben(bs, "e/z.qs_erw_f", "eigen") &&
+        qs_erw_schreiben(bs, "e/qs_erw_f_haupt.sss", "#import \"y.qs_erw_f\".\n#lade \"z.qs_erw_f\".\n"
+        "Ausführen || () -> G32 { #ausgabe Sieben() + 100. ergo 0. }\n"), "Dateien schreiben");
+    const char* lauf[] = { "--erweiterungen", "e", "e/qs_erw_f_haupt.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, lauf, 0, "31\n108\n"), "Eingriffe und eigene Knoten");
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 erweiterung_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Erweiterung_Prüfer* prüfer, BIS_text_t name, Erweiterung_Prüfung* prüfung, FILE* ausgabe)
@@ -2215,4 +2495,6 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlende Fähigkeiten und fehlerhafte Backends"), erweiterung_prüfer_backendfehler_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Durchläufe in VM, nativ und Werkbank"), erweiterung_prüfer_durchlauf_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: ungültige IR und fehlerhafte Durchläufe"), erweiterung_prüfer_durchlauffehler_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Frontends, fremde Dateien als Modul"), erweiterung_prüfer_frontend_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlerhafte Frontends"), erweiterung_prüfer_frontendfehler_prüfen, ausgabe);
 }

@@ -206,7 +206,8 @@ lsp_suche_eintrag(const char* name, w32 ist_verzeichnis, void* kontext)
     }
 
     size_t länge = strlen(name);
-    if (!ist_verzeichnis && (länge < 4 || strcmp(name + länge - 4, ".sss") != 0))
+    if (!ist_verzeichnis && (länge < 4 || strcmp(name + länge - 4, ".sss") != 0) &&
+        !spf_erweiterungen_lesen_datei(d->suche->server->erweiterungen, bis_text((char*)name)))
     {
         return;
     }
@@ -293,7 +294,9 @@ lsp_suche_einbindungen(LSP_suche_t* suche, g32 nummer, BIS_text_t name)
         return;
     }
     datei->enthält_name = strstr(datei->inhalt.daten, name.daten) != NULL;
-    if (strstr(datei->inhalt.daten, "#lade") == NULL && strstr(datei->inhalt.daten, "#import") == NULL)
+    // In der Datei eines Frontends kann eine Einbindung anders geschrieben sein
+    if (strstr(datei->inhalt.daten, "#lade") == NULL && strstr(datei->inhalt.daten, "#import") == NULL &&
+        spf_erweiterung_endung(suche->speicher, datei->pfad).größe == 0)
     {
         return;
     }

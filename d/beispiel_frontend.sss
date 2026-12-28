@@ -1,0 +1,29 @@
+## Beispielprogramm: Dateien in einer eigenen Sprache (k/extensions.md 3)
+##
+## »regeln.matrix« enthält Entscheidungstabellen, kein SSS. Die Endung nennt das Frontend: Der Ersteller lädt die
+## Erweiterung »matrix« und bekommt von ihr ein gewöhnliches Modul mit einem Typ, einer Routine und einer generischen
+## Routine. Zuerst bauen (Windows; unter Linux ».so« und -fPIC):
+##   clang -shared -fexec-charset=utf-8 -Iq/erw -o e/matrix.dll d/erweiterungen/matrix.c
+##
+## Aufruf: e/sss --erweiterungen e d/beispiel_frontend.sss
+
+#import "std/ea.sss".
+#import "regeln.matrix".
+Regeln || #import "regeln.matrix".
+
+## Auch beim Erstellen
+BRIEF || #! Porto(/Inland; 20; unwahr).
+
+Ausführen || () -> G32
+{
+    AusgabeZeile(»Brief im Inland: {}«; BRIEF).
+    AusgabeZeile(»Eilig: {}«; Porto(/Inland; 500; wahr)).
+    AusgabeZeile(»Schwer ins Ausland: {}«; Regeln/Porto(/Ausland; 501; unwahr)).
+
+    ziel | Zone = /Übersee.
+    AusgabeZeile(»Nach Übersee: {}«; Porto(ziel; 1200; unwahr)).
+
+    AusgabeZeile(»37,2 Grad sind {}«; Lage(37,2; 36,1; 37,4)).
+    AusgabeZeile(»3 Stück sind {}«; Lage(3; 5; 10)).
+    ergo 0.
+}

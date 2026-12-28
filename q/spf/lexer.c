@@ -104,6 +104,19 @@ spf_lexer_steht_erweiterung(const SPF_lexer_t* lexer)
         memcmp(hier + 1, wort.daten, (size_t)wort.größe) == 0;
 }
 
+// Unwahr, wenn ein Empfänger abbricht
+static w32
+lexer_glieder_bekanntgeben(SPF_schöpfer_t* schöpfer, const SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t) glieder, g32 ab)
+{
+    w32 weiter = true;
+    for (g32 i = ab; schöpfer->empfänger.stamm != NULL && weiter && i < bis_feld_anzahl(glieder); ++i)
+    {
+        SPF_glied_t* g = bis_feld_zgr_element(glieder, i);
+        weiter = spf_schöpfer_glied_erstellt(schöpfer, lexer->quelle, g) != SPF_EREIGNIS_ANTWORT_ABBRECHEN;
+    }
+    return weiter;
+}
+
 BIS_Feld(SPF_glied_t*)
 spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
 {
@@ -128,7 +141,16 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
     g32 kopf_gelesen = 0;
     BIS_text_t fehlende_meldung = bis_text("");
     SPF_spanne_t fehlende_spanne = spf_spanne();
-    for (;;)
+    BIS_text_t endung = position <= 0 ? spf_erweiterung_endung(schöpfer->pspeicher, lexer->quelle) : bis_text("");
+    w32 weiter = true;
+    if (endung.größe > 0)
+    {
+        // Diese Datei liest ein Frontend. Danach fehlt nur noch das Glied für ihr Ende
+        kopf = LEX_KOPF_ENDE;
+        fehlende_meldung = spf_erweiterung_datei_lexen(schöpfer, lexer, endung, &erg, &fehlende_spanne);
+        weiter = lexer_glieder_bekanntgeben(schöpfer, lexer, erg, 0);
+    }
+    while (weiter)
     {
         if (spf_schöpfer_ist_abgebrochen(schöpfer))
         {
@@ -153,18 +175,10 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
         spf_lexer_leerzeichen_einlesen(lexer);
         SPF_zeichen_t z = spf_lexer_nächstes_zeichen(lexer, 0);
         g32 vorher = bis_feld_anzahl(erg);
-        w32 weiter = ((kopf == LEX_KOPF_ENDE || kopf == LEX_KOPF_ANFANG) && z.codepunkt != '\0' &&
+        weiter = ((kopf == LEX_KOPF_ENDE || kopf == LEX_KOPF_ANFANG) && z.codepunkt != '\0' &&
                 !spf_lexer_steht_erweiterung(lexer) && spf_erweiterung_auslösen(schöpfer, lexer, &erg))
             || spf_lexer_glied_einlesen(schöpfer->pspeicher, lexer, &erg, z);
-        for (g32 i = vorher; schöpfer->empfänger.stamm != NULL && weiter && i < bis_feld_anzahl(erg); ++i)
-        {
-            SPF_glied_t* g = bis_feld_zgr_element(erg, i);
-            weiter = spf_schöpfer_glied_erstellt(schöpfer, lexer->quelle, g) != SPF_EREIGNIS_ANTWORT_ABBRECHEN;
-        }
-        if (!weiter)
-        {
-            break;
-        }
+        weiter = weiter && lexer_glieder_bekanntgeben(schöpfer, lexer, erg, vorher);
     }
 
     // Ohne ihre Erweiterung wären alle anderen Fehler der Datei nur Folgen

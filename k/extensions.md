@@ -1,6 +1,6 @@
 # Concept: Extensions (`Erweiterung`)
 
-**Status:** Designed (grilled 2026-12-27); stages 1 to 3, 5 and 6 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`, `q/spf/erweiterung_backend.c`, `q/spf/erweiterung_durchlauf.c`), stages 4 and 7 open  
+**Status:** Designed (grilled 2026-12-27); stages 1 to 6 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`, `q/spf/erweiterung_backend.c`, `q/spf/erweiterung_durchlauf.c`), stage 7 open  
 **Related Issues:** `sss-4kq` (epic), `sss-ew0.4` (IR access from a workbench, shares the C functions of stage 6), `sss-zq4` (Ersteller as a library, shares the header)
 
 ---
@@ -25,7 +25,7 @@ Extensions need not be written in C: `--bib` builds a C library from the `#expor
 - One public header, `sss_erweiterung.h`. It contains only opaque handles for nodes, numbers for everything in the IR (routine, block, instruction, value) and a table of functions which the Ersteller passes on every call. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
 - The table carries a version and only grows at its end.
 - Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle: a test in `qs` compares the node kinds, and for the IR a `switch` without `default` makes the C compiler complain about a missing entry.
-- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Stage 5 (version 4): `erweiterung_backend`. Stage 6 (version 5): `erweiterung_durchlauf`. Each is optional.
+- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Stage 5 (version 4): `erweiterung_backend`. Stage 6 (version 5): `erweiterung_durchlauf`. Stage 4 (version 6) has no callback of its own: a frontend uses `erweiterung_lexen` and `erweiterung_lesen`. Each is optional.
 - Callbacks never run in two threads at once: one lock per process covers all extensions, because one can call the Ersteller and thereby another extension.
 - `std/erweiterung.sss` is the same interface for extensions written in SSS. A test in `qs` generates its table and numbers from the header and compares them. No callback takes a `schablone` by value, because `#export` cannot (`sss-4kq.9`).
 - For `#export` in SSS the Ersteller knows the names and signatures of all callbacks: an unknown `erweiterung_…` next to a known one is a warning, a wrong signature an error. Loading cannot check either.
@@ -100,8 +100,14 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 
 - A frontend returns an SSS syntax tree, built with the same functions as in 2.2, including extension nodes. It never returns IR. It can hand SSS text for parts of it to the normal parser.
 - The file is then an ordinary module: `#import "regeln.matrix"` provides types, routines and generics with full checking. Positions are file plus offset, so diagnostics and inspector point into the foreign file.
-- The ending names the frontend: `regeln.matrix` loads the extension `matrix`. `.sss` is reserved.
-- The interventions of the same library into the semantics also hold for its own files.
+- The ending names the frontend: `regeln.matrix` loads the extension `matrix`. `.sss` is reserved. The ending is compared in lower case. A file without an ending, or with one that cannot be the name of an extension, is SSS, and so are sources without a file (`<repl>`).
+- Any other ending needs a frontend, for `#import`, `#lade` and the files of the command line alike. Without one there is exactly one diagnostic, as with `#erweiterung`.
+- The extension registers with `Frontend(number)`. `erweiterung_lexen` then gets the whole file under this number, like the content of a raw block. It passes on what the user has written with `Sss` and adds the rest with `Stattdessen`; own tokens reach `erweiterung_lesen`, one call per statement. Without `erweiterung_lexen` the file is a single own token.
+- The decision is made in the lexer (`spf_lexer_starten`). Parser, `#wenn`, constants, module cache, REPL and language server need no special case.
+- `MeldenBereich` reports at a range of the text, because before parsing there is no node to report at.
+- The interventions and triggers of the same library also hold for its own files. A foreign file has no head: `#erweiterung` in it is an error.
+- In the editor, quick fixes and refactorings are not offered in foreign files, because they write SSS. The search for references includes files of every frontend that is already loaded.
+- Example: `d/erweiterungen/matrix.c` (decision tables).
 
 ---
 
@@ -150,7 +156,7 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 | 1 | Foundation: header, version, loading, `#erweiterung`, `--erweiterungen`, `--ohne-erweiterungen`, reading the checked tree and reporting | – |
 | 2 | Own syntax: lexer triggers, raw block, parser, extension nodes with their replacement, colours in the editor | 1 |
 | 3 | Existing semantics: before, after, instead of an error | 1 |
-| 4 | Frontends | 2 |
+| 4 | Frontends (done) | 2 |
 | 5 | Backends (done) | 1 |
 | 6 | IR passes (done; `sss-ew0.4` can share the C functions) | 5 |
 | 7 | Editor services: hover, go to definition, completion | 2 |

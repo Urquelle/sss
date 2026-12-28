@@ -67,8 +67,8 @@ const andersAlsNativ = {
     wuerfel: ohneFenster,
 };
 // Baut eine ausführbare Datei und braucht dafür den Linker des Rechners; ersteller_statistik gibt gemessene Zeiten
-// aus, die sich von Lauf zu Lauf unterscheiden; erweiterung, eigene_syntax, eingriffe und fast_gleich brauchen gebaute Bibliotheken
-const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik', 'erweiterung', 'eigene_syntax', 'eingriffe', 'fast_gleich']);
+// aus, die sich von Lauf zu Lauf unterscheiden; erweiterung, eigene_syntax, eingriffe, fast_gleich und frontend brauchen gebaute Bibliotheken
+const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik', 'erweiterung', 'eigene_syntax', 'eingriffe', 'fast_gleich', 'frontend']);
 // Hier steht jeder fremde Aufruf in `annahme` und entfällt mit »--modus schnell«
 const schnellOhneFremd = new Set(['bedingte_generik', 'fremd_bereich']);
 

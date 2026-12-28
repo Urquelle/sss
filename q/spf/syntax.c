@@ -2062,7 +2062,9 @@ static void
 spf_syn_kopf_einlesen(SPF_syntax_t* syntax)
 {
     BIS_speicher_t* speicher = syntax->schöpfer->pspeicher;
-    while (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ERWEITERUNG))
+    // Eine Datei eines Frontends hat keinen Kopf
+    w32 kopf = spf_erweiterung_endung(speicher, syntax->quelle).größe == 0;
+    while (kopf && spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ERWEITERUNG))
     {
         spf_syn_weiter(syntax, 2);
         if (spf_syn_erwarte(speicher, syntax, SPF_GLIED_TEXT) != NULL)
@@ -2809,12 +2811,13 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             SPF_spanne_t spanne = spf_syn_glied(syntax, 0)->spanne;
             spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik,
                 spf_spanne_bereich(spanne, nächstes_glied->spanne), spf_fehler(speicher,
-                    bis_text("#erweiterung steht am Anfang der Datei, vor allem anderen."),
+                    bis_text("#erweiterung steht am Anfang einer SSS-Datei, vor allem anderen."),
                     SPF_FEHLER_KENNUNG_ERWEITERUNG));
             spf_syn_weiter(syntax, 2);
             spf_syn_passt(syntax, SPF_GLIED_TEXT);
             spf_syn_passt(syntax, SPF_GLIED_PUNKT);
             anweisung = syn_anweisung_ungültig(speicher, spanne);
+            anweisung->fehler_gemeldet = true;
         }
 
         else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))

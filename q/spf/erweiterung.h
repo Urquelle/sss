@@ -88,6 +88,7 @@ typedef struct SPF_erweiterung_t
     n32 kann;    // Bit k: SSS_kann_e k
     n8 befehle[SPF_ERWEITERUNG_BEFEHLE]; // je SSS_befehl_art_e
     n32 durchlauf; // Bit k: läuft zum Zeitpunkt SSS_durchlauf_e k; 0: kein Durchlauf
+    n32 frontend;  // Nummer, unter der sie die Dateien mit ihrer Endung bekommt; 0: kein Frontend
 } SPF_erweiterung_t;
 
 // Was der Prozess geladen hat und woher. Alle Schöpfer eines Prozesses teilen es sich, auch über Fäden hinweg.
@@ -148,6 +149,15 @@ w32 spf_erweiterung_fehlt(const struct SPF_schöpfer_t* schöpfer, BIS_text_t qu
 // Nach der Semantik eines Programms oder Moduls: Jede Datei darin geht an ihre Erweiterungen. Hat eine Datei die
 // ihre nicht, bleibt von den Meldungen nur diese übrig, denn alles andere wären meist Folgefehler
 void spf_erweiterungen_ausführen(struct SPF_schöpfer_t* schöpfer, struct SEM_t* semantik);
+
+// Frontends. Die Endung von `quelle` in Kleinbuchstaben, wenn ein Frontend die Datei liest; leer bei SSS: keine Endung,
+// »sss« oder keine Datei
+BIS_text_t spf_erweiterung_endung(BIS_speicher_t* speicher, BIS_text_t quelle);
+// Lexer: Die Glieder der ganzen Datei. Leer, wenn es ihr Frontend gibt, sonst der Text der Meldung an `spanne`
+BIS_text_t spf_erweiterung_datei_lexen(
+    struct SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, BIS_text_t endung, BIS_feld_t* glieder, SPF_spanne_t* spanne);
+// Hat ein schon geladenes Frontend diese Endung?
+w32 spf_erweiterungen_lesen_datei(SPF_erweiterungen_t* e, BIS_text_t dateiname);
 
 // Eigene Syntax. Lexer: Hat an dieser Stelle eine Erweiterung Glieder geliefert?
 w32 spf_erweiterung_auslösen(struct SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, BIS_feld_t* glieder);

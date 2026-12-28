@@ -23,7 +23,7 @@ semantik_prüfer()
 BIS_Feld(SPF_glied_t)
 semantik_prüfer_lex(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe)
 {
-    SPF_lexer_t* lexer = spf_lexer(schöpfer->fspeicher, bis_text("test.txt"), eingabe);
+    SPF_lexer_t* lexer = spf_lexer(schöpfer->fspeicher, bis_text("test.sss"), eingabe);
 
     BIS_Feld(SPF_glied_t) erg = spf_lexer_starten(schöpfer, lexer, 0);
 
@@ -35,7 +35,7 @@ semantik_prüfer_asb_erstellen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe)
 {
     BIS_Feld(SPF_glied_t) glieder = semantik_prüfer_lex(schöpfer, eingabe);
 
-    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.txt"), glieder);
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.sss"), glieder);
     SYN_asb_t* erg = spf_syn_starten(syntax, 0);
 
     return erg;
@@ -2243,7 +2243,7 @@ semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen(SPF_schöpfer_t* schö
     {
         // die Meldung kommt aus dem Parser
         BIS_Feld(SPF_glied_t) glieder = semantik_prüfer_lex(schöpfer, bis_text(konst_quellen[i]));
-        SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.txt"), glieder);
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.sss"), glieder);
         (void)spf_syn_starten(syntax, 0);
         TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGE_SPEZIFIZIERUNG),
             "konst muss als ungueltige Spezifizierung gemeldet werden");
@@ -2315,7 +2315,7 @@ semantik_prüfer_tiefengrenze_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüf
         }
         sprintf(q, ".\n    ergo 0.\n}\n");
         BIS_Feld(SPF_glied_t) glieder = semantik_prüfer_lex(schöpfer, bis_text(quelle));
-        SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.txt"), glieder);
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.sss"), glieder);
         (void)spf_syn_starten(syntax, 0);
         TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
             "Zu viele Operatoren müssen gemeldet werden");

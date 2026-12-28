@@ -4,6 +4,8 @@
 //
 //     #erweiterung "namen".
 //
+// Ein Frontend braucht das nicht: Es liest die Dateien mit seiner Endung (`Frontend`).
+//
 // Der Ersteller sucht dann `namen.dll` (Windows) oder `namen.so` in den Ordnern hinter `--erweiterungen`, im
 // Erweiterungsordner des Benutzers und im Ordner `erweiterungen` neben dem Ersteller, aber nie im Projekt.
 //
@@ -20,7 +22,7 @@ extern "C" {
 
 // Fassung der Schnittstelle. Jede Ergänzung erhöht sie; sie steht immer am Ende, darum lädt ein Ersteller auch
 // Erweiterungen für frühere Fassungen. Eine für eine spätere lehnt er ab.
-#define SSS_ERWEITERUNG_VERSION 5
+#define SSS_ERWEITERUNG_VERSION 6
 
 #if defined(_WIN32)
 #define SSS_ERWEITERUNG_EXPORT __declspec(dllexport)
@@ -692,6 +694,19 @@ typedef struct SSS_ersteller_t
     // Genullter Speicher für das ganze Programm, für GLOBAL_ADRESSE. Unter demselben Namen liefert dieselbe Erweiterung
     // dieselbe Nummer. `ausrichtung` ist 1, 2, 4, 8 oder 16
     int64_t (*NeuesGlobal)(SSS_lauf_t* lauf, SSS_text_t name, int64_t bytes, int64_t ausrichtung);
+
+    // --- Ab Version 6 ---
+
+    // Meldet ein Frontend an: Dateien, deren Endung in Kleinbuchstaben so heißt wie die Erweiterung, liest sie statt SSS.
+    // `#import "regeln.matrix"` lädt also `matrix` und bekommt ein gewöhnliches Modul. erweiterung_lexen bekommt die ganze
+    // Datei unter `nummer` und liefert Glieder wie an einem Auslöser: eigene, für die der Parser je Anweisung
+    // erweiterung_lesen ruft, und gewöhnliche aus `Sss` und `Stattdessen`, die der Ersteller selbst liest. Was dazwischen
+    // liegt, zählt nicht. Fehlt erweiterung_lexen oder lehnt es ab, ist die Datei ein Glied `nummer`; eine leere hat keins.
+    // Eingriffe und Auslöser der Erweiterung gelten auch in ihren Dateien. (erweiterung_anmelden)
+    void (*Frontend)(SSS_lauf_t* lauf, uint32_t nummer);
+    // Wie `Melden`, am Bereich [anfang, ende) des Texts, den erweiterung_lexen bekommen hat; in erweiterung_lesen des Glieds,
+    // an dem es gerufen wurde
+    void (*MeldenBereich)(SSS_lauf_t* lauf, uint32_t schwere, int64_t anfang, int64_t ende, SSS_text_t text);
 } SSS_ersteller_t;
 
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---
@@ -705,11 +720,12 @@ SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void);
 
 // Die folgenden Funktionen sind einzeln freiwillig, eine davon muss da sein. Sie laufen nie in zwei Fäden zugleich
 
-// Läuft einmal nach dem Laden und nennt Auslöser, Operatoren, Eingriffe, das Backend und den Durchlauf
+// Läuft einmal nach dem Laden und nennt Auslöser, Operatoren, Eingriffe, das Frontend, das Backend und den Durchlauf
 SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf);
 
-// An einem Auslöser: `text` ist der Rest der Datei ab dort, bei einem Rohblock sein Inhalt. Liefert, wie viele Bytes davon
-// gelesen sind; 0 lehnt ab, dann liest der Lexer selbst. Ein Rohblock ist immer ganz gelesen
+// An einem Auslöser: `text` ist der Rest der Datei ab dort, bei einem Rohblock sein Inhalt, bei einem Frontend die ganze
+// Datei. Liefert, wie viele Bytes davon gelesen sind; 0 lehnt ab, dann liest der Lexer selbst. Rohblock und Datei sind
+// immer ganz gelesen
 SSS_ERWEITERUNG_EXPORT int64_t erweiterung_lexen(
     const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text);
 

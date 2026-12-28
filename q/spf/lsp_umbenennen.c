@@ -375,7 +375,7 @@ lsp_unsichere_stellen(
         for (g32 i = 0; i < bis_feld_anzahl(glieder); ++i)
         {
             SPF_glied_t* g = bis_feld_zgr_element(glieder, i);
-            if (g->art != SPF_GLIED_BEZEICHNER || !bis_text_ist_gleich(g->text, name))
+            if (g->art != SPF_GLIED_BEZEICHNER || g->spanne.erzeugt || !bis_text_ist_gleich(g->text, name))
             {
                 continue;
             }

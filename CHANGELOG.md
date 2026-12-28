@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Dateien in einer eigenen Sprache (`sss-4kq.4`, `k/extensions.md`):** Eine Erweiterung kann jetzt ein Frontend sein. `#import "regeln.matrix".` lädt die Erweiterung `matrix` und bekommt von ihr ein gewöhnliches Modul mit Typen, Routinen und Generik. Beispiel `d/beispiel_frontend.sss` mit `d/erweiterungen/matrix.c` (Entscheidungstabellen).
+  - **Fehler** stehen an ihrer Stelle in der fremden Datei. Im Editor gehen Sprungziel und Umbenennen über beide Dateien.
+  - **Andere Endungen als `.sss` brauchen jetzt ein Frontend.** Bisher las der Ersteller jede Datei als SSS. Wer SSS unter einer anderen Endung abgelegt hat, benennt die Datei um; Dateien ohne Endung bleiben SSS.
+  - **Schnittstelle:** Version 6 mit `Frontend` und `MeldenBereich`. Erweiterungen für ältere Versionen laden weiterhin.
 - **Eigene Durchläufe über die IR (`sss-4kq.6`, `k/extensions.md`):** `--durchlauf <name>` lässt eine Erweiterung die Zwischensprache des Programms ändern, vor oder nach der Optimierung und mit jedem Backend. Beispiel `d/beispiel_durchlauf.sss` mit `d/erweiterungen/spur.sss` (meldet jede betretene Routine) und `teilen.c` (Schieben statt Teilen).
   - **Danach prüft der Ersteller die IR,** strenger als bei eigenen Durchläufen. Ist sie ungültig, endet der Bau mit einem Fehler, der Erweiterung, Routine und Befehl nennt.
   - **Mehrere Durchläufe** laufen in der Reihenfolge der Befehlszeile. `#!`, REPL, Inspektor und Language-Server bleiben unberührt.

@@ -181,7 +181,7 @@ spf_verzeichnis_glied_suchen(
     for (g32 i = links; i < anzahl && i < links + SPF_VERZEICHNIS_SUCHWEITE; ++i)
     {
         SPF_glied_t* g = bis_feld_zgr_element(datei->glieder, i);
-        if (g->art == SPF_GLIED_BEZEICHNER && bis_text_ist_gleich(g->text, name))
+        if (g->art == SPF_GLIED_BEZEICHNER && !g->spanne.erzeugt && bis_text_ist_gleich(g->text, name))
         {
             *bis = g->spanne.bis.versatz;
             *von = *bis - (g32)name.größe; // ohne das `@` eines geschützten Namens

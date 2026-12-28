@@ -20,7 +20,7 @@ syntax_prüfer()
 BIS_Feld(SPF_glied_t)
 syntax_prüfer_lex(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe)
 {
-    SPF_lexer_t* lexer = spf_lexer(schöpfer->fspeicher, bis_text("test.txt"), eingabe);
+    SPF_lexer_t* lexer = spf_lexer(schöpfer->fspeicher, bis_text("test.sss"), eingabe);
 
     BIS_Feld(SPF_glied_t) erg = spf_lexer_starten(schöpfer, lexer, 0);
 
@@ -32,7 +32,7 @@ syntax_prüfer_ausdruck_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe)
 {
     BIS_Feld(SPF_glied_t) glieder = syntax_prüfer_lex(schöpfer, eingabe);
 
-    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.txt"), glieder);
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.sss"), glieder);
     SYN_knoten_t* erg = spf_syn_ausdruck_einlesen(schöpfer->fspeicher, syntax);
     TEST_ANNAHME_NULL(erg->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG, FEHLER_PARSEN_AUSDRUCK);
 
@@ -44,7 +44,7 @@ syntax_prüfer_anweisung_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t eingabe
 {
     BIS_Feld(SPF_glied_t) glieder = syntax_prüfer_lex(schöpfer, eingabe);
 
-    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.txt"), glieder);
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.sss"), glieder);
     SYN_knoten_t* erg = spf_syn_anweisung_einlesen(schöpfer->fspeicher, syntax);
     TEST_ANNAHME_NULL(erg->art != AST_KNOTEN_ANWEISUNG_UNGÜLTIG, FEHLER_PARSEN_ANWEISUNG);
     TEST_ANNAHME_GL_G32_NULL(SPF_GLIED_ENDE, spf_syn_glied(syntax, 0)->art, "Falsches Glied");
@@ -57,7 +57,7 @@ syntax_prüfer_spezifizierung_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t ei
 {
     BIS_Feld(SPF_glied_t) glieder = syntax_prüfer_lex(schöpfer, eingabe);
 
-    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.txt"), glieder);
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.sss"), glieder);
     SYN_knoten_t* erg = spf_syn_spezifizierung_einlesen(schöpfer->fspeicher, syntax);
     TEST_ANNAHME_NULL(erg->art != AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG, FEHLER_PARSEN_SPEZIFIZIERUNG);
 
