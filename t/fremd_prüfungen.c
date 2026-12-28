@@ -2887,10 +2887,12 @@ fremd_prüfer_vereinigung_und_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Pr�
             "int f(Ereignis* e) { ZahlBits z; z.komma = 1.0f; e->daten = z; return (int)e->daten.ganz; }\n";
         BIS_text_t pc = { .daten = (char*)pruef_c, .größe = (g32)strlen(pruef_c) };
         TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_u_dekl_test.c"), pc), "Prüf-C schreiben");
-        const char* cc[] = {"clang", "-std=c17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-Ie", "e/qs_u_dekl_test.c"};
+        // Der Clang-Wrapper von Nix hängt auch hier Argumente für den Linker an; ungenutzt sind sie kein Fehler
+        const char* cc[] = {"clang", "-std=c17", "-Wall", "-Wextra", "-Werror", "-Wno-unused-command-line-argument",
+            "-fsyntax-only", "-Ie", "e/qs_u_dekl_test.c"};
         code = -1;
         meldungen[0] = '\0';
-        TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, cc, 8, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
+        TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, cc, 9, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0,
             "Erzeugter Union-Header muss streng mit Clang C17 kompilieren");
         bis_bs_datei_löschen(&bs, bis_text("e/qs_u_dekl.h"));
         bis_bs_datei_löschen(&bs, bis_text("e/qs_u_dekl_test.c"));

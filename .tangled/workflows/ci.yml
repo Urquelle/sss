@@ -4,6 +4,10 @@ when:
 
 engine: "nixery"
 
+# Ohne UTF-8 verfremdet der Clang-Wrapper von Nix Umlaute in Dateinamen (printf %q), und Clang findet sie nicht
+environment:
+  LC_ALL: "C.UTF-8"
+
 dependencies:
   nixpkgs:
     - clang
