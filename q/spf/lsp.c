@@ -562,6 +562,7 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok, w32 
 
     // 1. Lexer
     SPF_lexer_t* lexer = spf_lexer(sp, pfad, inhalt);
+    dok->lexer = lexer;
     dok->glieder = spf_lexer_starten(&dok->schöpfer, lexer, 0);
     spf_diagnostik_übernehmen(sp, dok->diagnostik, &lexer->diagnostik);
 
@@ -1666,6 +1667,23 @@ lsp_dok_mitglied(LSP_dok_t* doku, const SEM_datentyp_t* datentyp, BIS_text_t nam
     return (BIS_text_t){0};
 }
 
+// --- Erweiterungen -----------------------------------------------------------------------------------
+
+static w32
+lsp_erweiterung_fragen(
+    SPF_lsp_dokument_t* dok, n32 dienst, g32 byte_pos, BIS_speicher_t* speicher, SPF_editor_antwort_t* antwort)
+{
+    return dok->hat_analyse && dok->lexer != NULL && spf_erweiterung_editor_fragen(
+        &dok->schöpfer, dok->semantik, dok->lexer, dok->glieder, dienst, byte_pos, speicher, antwort);
+}
+
+// Steht der Name nur in einer Vorlage, hat ihn die Erweiterung erfunden, und er geht niemanden etwas an
+static w32
+lsp_ist_erfunden(const SEM_symbol_t* sym)
+{
+    return sem_symbol_anker(sym).erzeugt;
+}
+
 // --- LSP Handler: hover, definition, completion, documentSymbol ---
 
 static void
@@ -1689,13 +1707,26 @@ lsp_hover_behandeln(
 
     SPF_lsp_dokument_t* dok = spf_lsp_dokument_suchen_uri(server, uri);
     LSP_fund_t fund = {0};
+    BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_editor_antwort_t antwort = {0};
+    w32 eigen = false; // Die Stelle gehört einer Erweiterung
     if (dok != NULL && dok->hat_analyse && zeile >= 0 && zeichen >= 0)
     {
         g32 byte_pos = spf_lsp_position_zu_byte(dok->quelle, zeile, zeichen);
-        lsp_symbol_an_position_auflösen(dok, byte_pos, &fund);
+        eigen = lsp_erweiterung_fragen(dok, SSS_DIENST_HOVER, byte_pos, &speicher, &antwort);
+        if (!eigen)
+        {
+            lsp_symbol_an_position_auflösen(dok, byte_pos, &fund);
+        }
     }
 
-    if (!fund.gefunden)
+    if (eigen && antwort.hover.größe > 0)
+    {
+        bis_json_schreiber_cstr(&body, "{\"contents\":{\"kind\":\"markdown\",\"value\":");
+        bis_json_schreiber_str(&body, antwort.hover);
+        bis_json_schreiber_cstr(&body, "}}");
+    }
+    else if (!fund.gefunden)
     {
         bis_json_schreiber_null(&body);
     }
@@ -1744,6 +1775,14 @@ lsp_hover_behandeln(
     bis_json_schreiber_zeichen(&body, '}');
     lsp_frame_anhängen(ausgabe, &body);
     bis_json_schreiber_zerstören(&body);
+    bis_speicher_arena_zerstören(&speicher);
+}
+
+// Eine Erweiterung darf jede Zahl nennen; ans Ende der Datei bringt sie erst spf_quelle_position_aus_text
+static g32
+lsp_byte_begrenzen(g64 byte)
+{
+    return byte < 0 ? 0 : byte > INT32_MAX ? INT32_MAX : (g32)byte;
 }
 
 static void
@@ -1767,21 +1806,35 @@ lsp_definition_behandeln(
 
     SPF_lsp_dokument_t* dok = spf_lsp_dokument_suchen_uri(server, uri);
     LSP_fund_t fund = {0};
+    BIS_speicher_t ziel_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_editor_antwort_t antwort = {0};
+    g32 von_byte = 0;
+    g32 bis_byte = 0;
     if (dok != NULL && dok->hat_analyse && zeile >= 0 && zeichen >= 0)
     {
         g32 byte_pos = spf_lsp_position_zu_byte(dok->quelle, zeile, zeichen);
-        lsp_symbol_an_position_auflösen(dok, byte_pos, &fund);
+        if (lsp_erweiterung_fragen(dok, SSS_DIENST_SPRUNGZIEL, byte_pos, &ziel_speicher, &antwort))
+        {
+            fund.gefunden = fund.hat_ziel_datei = antwort.hat_ziel;
+            fund.ziel_datei = antwort.ziel_datei;
+            von_byte = lsp_byte_begrenzen(antwort.ziel_anfang);
+            bis_byte = lsp_byte_begrenzen(antwort.ziel_ende);
+        }
+        else
+        {
+            lsp_symbol_an_position_auflösen(dok, byte_pos, &fund);
+            von_byte = fund.stelle != NULL ? fund.stelle->dekl_von : 0;
+            bis_byte = fund.stelle != NULL ? fund.stelle->dekl_bis : 0;
+        }
     }
 
     w32 hat_ort = fund.gefunden &&
         (fund.hat_ziel_datei || !spf_spanne_ist_leer(fund.ziel_spanne));
     // Der Name an der Deklaration, in deren Datei
     BIS_datei_t ziel = {0};
-    BIS_speicher_t ziel_speicher = {0};
-    w32 hat_stelle = hat_ort && fund.stelle != NULL;
+    w32 hat_stelle = hat_ort && (fund.stelle != NULL || antwort.hat_ziel);
     if (hat_stelle)
     {
-        ziel_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
         if (lsp_pfade_gleich(fund.ziel_datei, dok->quelle->name))
         {
             ziel.inhalt = dok->quelle->inhalt;
@@ -1814,8 +1867,8 @@ lsp_definition_behandeln(
         bis_json_schreiber_cstr(&body, ",\"range\":");
         if (hat_stelle)
         {
-            SPF_quelle_position_t von = spf_quelle_position_aus_text(ziel.inhalt, fund.stelle->dekl_von);
-            SPF_quelle_position_t bis = spf_quelle_position_aus_text(ziel.inhalt, fund.stelle->dekl_bis);
+            SPF_quelle_position_t von = spf_quelle_position_aus_text(ziel.inhalt, von_byte);
+            SPF_quelle_position_t bis = spf_quelle_position_aus_text(ziel.inhalt, bis_byte);
             lsp_bereich_schreiben(
                 &body, von.zeile - 1, von.spalte_utf16 - 1, bis.zeile - 1, bis.spalte_utf16 - 1);
         }
@@ -1833,10 +1886,7 @@ lsp_definition_behandeln(
     bis_json_schreiber_zeichen(&body, '}');
     lsp_frame_anhängen(ausgabe, &body);
     bis_json_schreiber_zerstören(&body);
-    if (hat_stelle)
-    {
-        bis_speicher_arena_zerstören(&ziel_speicher);
-    }
+    bis_speicher_arena_zerstören(&ziel_speicher);
 }
 
 static w32
@@ -1917,6 +1967,23 @@ lsp_completion_kind_für_symbol(const SEM_symbol_t* sym)
             return 25; // TypeParameter / Type
         default:
             return 1;
+    }
+}
+
+static g32
+lsp_completion_kind_für_farbe(n32 farbe)
+{
+    switch (farbe)
+    {
+        case SSS_FARBE_SCHLÜSSELWORT: return 14; // Keyword
+        case SSS_FARBE_TEXT:
+        case SSS_FARBE_ZAHL:          return 12; // Value
+        case SSS_FARBE_OPERATOR:      return 24; // Operator
+        case SSS_FARBE_VARIABLE:      return 6;  // Variable
+        case SSS_FARBE_FELD:          return 5;  // Field
+        case SSS_FARBE_TYP:           return 22; // Struct
+        case SSS_FARBE_ROUTINE:       return 3;  // Function
+        default:                      return 1;  // Text
     }
 }
 
@@ -2116,8 +2183,21 @@ lsp_completion_behandeln(
         LSP_dok_t doku;
         lsp_dok_öffnen(&doku, dok);
 
+        SPF_editor_antwort_t eigene = {0};
+        if (lsp_erweiterung_fragen(dok, SSS_DIENST_VERVOLLSTÄNDIGUNG, byte_pos, &doku.speicher, &eigene))
+        {
+            for (n64 i = 0; i < bis_sf_anzahl(&eigene.vorschläge); ++i)
+            {
+                const SPF_vorschlag_t* v = bis_sf_element(&eigene.vorschläge, i);
+                if (lsp_präfix_passt(v->text, präfix))
+                {
+                    lsp_completion_eintrag_schreiben(
+                        &body, &erstes, v->text, lsp_completion_kind_für_farbe(v->farbe), v->einzelheit, (BIS_text_t){0});
+                }
+            }
+        }
         // Direktiven-Vervollständigung nach '#'
-        if (p_start > 0 && src[p_start - 1] == '#')
+        else if (p_start > 0 && src[p_start - 1] == '#')
         {
             static const char* direktiven[] = { "import", "lade", "parameter", "programmparameter", "lokal", "umgebung", "wenn", "annahme", "fehler",
                 "erweiterung", "!" };
@@ -2195,7 +2275,7 @@ lsp_completion_behandeln(
                 for (g32 i = 0; i < s_anz; ++i)
                 {
                     SEM_symbol_t* ms = spf_sem_symbol_eigenes(spf_sem_zone_symbol(basis_sym->zone, i));
-                    if (ms != NULL && !ms->ist_lokal && lsp_präfix_passt(ms->name, präfix))
+                    if (ms != NULL && !ms->ist_lokal && !lsp_ist_erfunden(ms) && lsp_präfix_passt(ms->name, präfix))
                     {
                         BIS_json_schreiber_t det;
                         bis_json_schreiber_init(&det, server->bs);
@@ -2377,7 +2457,7 @@ lsp_completion_behandeln(
                     for (g32 i = 0; i < s_anz; ++i)
                     {
                         SEM_symbol_t* sym = spf_sem_zone_symbol(z, i);
-                        if (sym == NULL || sym->name.größe <= 0 || !lsp_präfix_passt(sym->name, präfix))
+                        if (sym == NULL || sym->name.größe <= 0 || lsp_ist_erfunden(sym) || !lsp_präfix_passt(sym->name, präfix))
                         {
                             continue;
                         }
@@ -2497,6 +2577,10 @@ lsp_document_symbol_behandeln(
                 SYN_knoten_t* nk = (SYN_knoten_t*)bis_feld_zgr_element(dekl->deklaration->namen, 0);
                 if (nk != NULL && nk->ausdruck != NULL)
                 {
+                    if (nk->spanne.erzeugt)
+                    {
+                        continue; // ein Name, den nur eine Erweiterung kennt
+                    }
                     name = nk->ausdruck->bezeichner.wert;
                     sel_spanne = nk->spanne;
                 }

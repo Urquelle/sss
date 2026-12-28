@@ -60,6 +60,7 @@ const SPF_erweiterung_rückruf_t spf_erweiterung_rückrufe[] = {
     { "erweiterung_datei", NULL, { "*Erstellertabelle", "*Lauf", "Option[*Knoten]" } },
     { "erweiterung_backend", NULL, { "*Erstellertabelle", "*Lauf" } },
     { "erweiterung_durchlauf", NULL, { "*Erstellertabelle", "*Lauf", "N32" } },
+    { "erweiterung_editor", NULL, { "*Erstellertabelle", "*Lauf", "N32", "G64", "Option[*Knoten]" } },
     { NULL, NULL, { NULL } },
 };
 
@@ -208,6 +209,7 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
     *(void**)&neu.Datei = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_datei");
     *(void**)&neu.Übersetzen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_backend");
     *(void**)&neu.Durchlaufen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_durchlauf");
+    *(void**)&neu.Editor = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_editor");
     if (Version == NULL || (neu.Datei == NULL && neu.Anmelden == NULL))
     {
         *meldung = spf_diagnostik_formatieren(speicher,
@@ -360,6 +362,7 @@ erw_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t name,
 
     SPF_datei_erweiterungen_t* dateien = schöpfer->datei_erweiterungen;
     SPF_datei_erweiterung_t neu = { .quelle = lexer->quelle, .erweiterung = geladen, .ab = lexer->index };
+    bis_sf_init(&neu.bereiche);
     bis_sf_hinzufügen(sp, &dateien->liste, neu);
     dateien->fehlt = dateien->fehlt || geladen == NULL;
     if (geladen != NULL)
@@ -477,6 +480,7 @@ typedef enum ERW_phase_e
     ERW_PHASE_EINGREIFEN,
     ERW_PHASE_BACKEND,
     ERW_PHASE_DURCHLAUF,
+    ERW_PHASE_EDITOR,
 } ERW_phase_e;
 
 // Ein Aufruf einer Erweiterung. Was die Phase nicht hat, ist NULL
@@ -515,6 +519,10 @@ struct SSS_lauf_t
     n8 stempel[4];        // SYN_knoten_t.eingriffe für neue Knoten
 
     struct ERW_bau_t* bau; // Backend und Durchlauf
+
+    uint32_t dienst; // Editor
+    g32 glied_ab;    // Nummer des Glieds für `Vorschau` 0
+    SPF_editor_antwort_t* antwort;
 };
 
 static SEM_datentyp_t* erw_typ_vorab(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
@@ -778,6 +786,7 @@ erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t 
 #include "spf/erweiterung_eingriff.c"
 #include "spf/erweiterung_backend.c"
 #include "spf/erweiterung_durchlauf.c"
+#include "spf/erweiterung_editor.c"
 
 static const SSS_ersteller_t erw_ersteller = {
     .version = SSS_ERWEITERUNG_VERSION,
@@ -845,6 +854,9 @@ static const SSS_ersteller_t erw_ersteller = {
     .NeuesGlobal = erw_neues_global,
     .Frontend = erw_frontend,
     .MeldenBereich = erw_melden_bereich,
+    .Zeige = erw_zeige,
+    .Sprungziel = erw_sprungziel,
+    .Vorschlag = erw_vorschlag,
 };
 
 // --- Ausführen -----------------------------------------------------------------------------------

@@ -77,9 +77,9 @@ sem_überladung_anhängen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_
     }
     ende->überladung_nächste = kopie;
     sem_überladung_kette_kennzeichnen(kopf);
-    sem_verweis(semantik, kopie->spanne, kopie);
+    sem_verweis(semantik, sem_symbol_anker(kopie), kopie);
     // Umbenennen und Verweise behandeln alle Überladungen als eine Routine
-    sem_verweis_gruppe(semantik, kopie->name, kopie->spanne, kopf->spanne);
+    sem_verweis_gruppe(semantik, kopie->name, sem_symbol_anker(kopie), sem_symbol_anker(kopf));
     return kopie;
 }
 
@@ -317,7 +317,7 @@ sem_überladung_importieren(
             kopf = kopie;
             spf_sem_zone_symbol_voranstellen(speicher, semantik->zone, kopie);
         }
-        sem_verweis(semantik, kopie->spanne, kopie);
+        sem_verweis(semantik, sem_symbol_anker(kopie), kopie);
         sem_überladung_kette_kennzeichnen(kopf);
     }
     return true;

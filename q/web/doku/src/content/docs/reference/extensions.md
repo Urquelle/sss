@@ -67,7 +67,8 @@ So own syntax works in the VM, in native programs, in `#!` and in generic routin
 - **Braces in a block:** `#sql { … }` ends at the matching brace. If the content has single braces, write
   `#sql {{ … }}`; it ends at the next `}}`.
 - **In the editor:** go to definition, rename and refactorings work inside `{limit}`. The extension chooses the colours of
-  its block.
+  its block and can offer hover, go to definition and completion for the rest of it. `sql` does this for tables and columns
+  if the file describes the table: `People || schablone { name | Text. age | N32. }`.
 - **Two extensions** in one file must not claim the same word. That is an error, whatever their order.
 
 `d/beispiel_eigene_syntax.sss` uses this block, an operator `hoch` (power) and a statement `wiederhole 3 { … }` (repeat).
@@ -131,7 +132,8 @@ LETTER || #! Postage(/Home; 20).
 - **Errors** are reported at their place in the foreign file, also type errors in a cell.
 - **`#lade` works too,** and so does passing the foreign file itself to `sss`.
 - **In the editor:** go to definition and rename cross from SSS into the foreign file. Quick fixes and refactorings are not
-  offered there, because they would write SSS.
+  offered there, because they would write SSS. To get errors, hover and completion in the foreign file itself, tell the editor
+  to treat its ending as SSS, in VS Code with `"files.associations": { "*.matrix": "sss" }`.
 - **Files ending in `.sss`** or without an ending are always SSS. Any other ending needs a frontend, also with `#lade`; upper
   and lower case do not matter.
 
@@ -191,6 +193,7 @@ in `q/erw/` in the repository. `erweiterung_version` is always there, the others
 | `erweiterung_datei` | once for each file, when the program has no errors |
 | `erweiterung_backend` | for `--backend <name>`: translates the whole program |
 | `erweiterung_durchlauf` | for `--durchlauf <name>`: changes the IR of the whole program |
+| `erweiterung_editor` | when the editor asks for hover, go to definition or completion in the text of the extension |
 
 They never run in two threads at once.
 
@@ -415,6 +418,45 @@ erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, c
 - **Interventions** of the same extension also apply to its files.
 
 `d/erweiterungen/matrix.c` is a complete frontend.
+
+### Editor services
+
+The editor asks an extension only about text that belongs to it: its own tokens, the content of its raw blocks and the files
+of its frontend. What it has passed on with `Sss` belongs to the compiler, which answers there as usual. This one suggests two
+words in the block `#color { … }` and explains them:
+
+```c
+SSS_ERWEITERUNG_EXPORT void
+erweiterung_editor(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t dienst, int64_t stelle, SSS_knoten_t* datei)
+{
+    (void)stelle; // the byte in the file
+    (void)datei;  // the syntax tree, as in erweiterung_datei
+    SSS_glied_t wort;
+    if (dienst == SSS_DIENST_VERVOLLSTÄNDIGUNG)
+    {
+        e->Vorschlag(lauf, TEXT("red"), TEXT("#ff0000"), SSS_FARBE_SCHLÜSSELWORT);
+        e->Vorschlag(lauf, TEXT("green"), TEXT("#00ff00"), SSS_FARBE_SCHLÜSSELWORT);
+    }
+    else if (dienst == SSS_DIENST_HOVER && e->Vorschau(lauf, 0, &wort) && wort.text.größe == 3)
+    {
+        e->Zeige(lauf, TEXT("**red** is `#ff0000`"));
+    }
+}
+```
+
+| Service | Answer |
+|---|---|
+| `SSS_DIENST_HOVER` | `Zeige`: Markdown |
+| `SSS_DIENST_SPRUNGZIEL` | `Sprungziel`: a file and a range of bytes, for example from `Stelle` of a node |
+| `SSS_DIENST_VERVOLLSTÄNDIGUNG` | `Vorschlag`, once for each entry; the compiler leaves out what does not fit the word being typed |
+
+- **`Vorschau`** with 0 gives the token at the cursor, with negative numbers the ones before it.
+- **The file often has errors** while someone types. The tree then lacks types or whole parts.
+- **Without an answer** the editor shows nothing. In particular, it does not suggest names of SSS there.
+- **Names that only a template contains** never appear in completion or in the outline. To declare a name the user has written,
+  insert its node: `$1 || schablone { … }`.
+
+`d/erweiterungen/sql.c` offers all three services.
 
 ### Writing a backend
 

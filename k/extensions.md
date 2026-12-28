@@ -1,6 +1,6 @@
 # Concept: Extensions (`Erweiterung`)
 
-**Status:** Designed (grilled 2026-12-27); stages 1 to 6 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`, `q/spf/erweiterung_backend.c`, `q/spf/erweiterung_durchlauf.c`), stage 7 open  
+**Status:** Designed (grilled 2026-12-27); stages 1 to 7 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`, `q/spf/erweiterung_backend.c`, `q/spf/erweiterung_durchlauf.c`, `q/spf/erweiterung_editor.c`)  
 **Related Issues:** `sss-4kq` (epic), `sss-ew0.4` (IR access from a workbench, shares the C functions of stage 6), `sss-zq4` (Ersteller as a library, shares the header)
 
 ---
@@ -25,7 +25,7 @@ Extensions need not be written in C: `--bib` builds a C library from the `#expor
 - One public header, `sss_erweiterung.h`. It contains only opaque handles for nodes, numbers for everything in the IR (routine, block, instruction, value) and a table of functions which the Ersteller passes on every call. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
 - The table carries a version and only grows at its end.
 - Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle: a test in `qs` compares the node kinds, and for the IR a `switch` without `default` makes the C compiler complain about a missing entry.
-- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Stage 5 (version 4): `erweiterung_backend`. Stage 6 (version 5): `erweiterung_durchlauf`. Stage 4 (version 6) has no callback of its own: a frontend uses `erweiterung_lexen` and `erweiterung_lesen`. Each is optional.
+- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Stage 5 (version 4): `erweiterung_backend`. Stage 6 (version 5): `erweiterung_durchlauf`. Stage 4 (version 6) has no callback of its own: a frontend uses `erweiterung_lexen` and `erweiterung_lesen`. Stage 7 (version 7): `erweiterung_editor`. Each is optional.
 - Callbacks never run in two threads at once: one lock per process covers all extensions, because one can call the Ersteller and thereby another extension.
 - `std/erweiterung.sss` is the same interface for extensions written in SSS. A test in `qs` generates its table and numbers from the header and compares them. No callback takes a `schablone` by value, because `#export` cannot (`sss-4kq.9`).
 - For `#export` in SSS the Ersteller knows the names and signatures of all callbacks: an unknown `erweiterung_…` next to a known one is a warning, a wrong signature an error. Loading cannot check either.
@@ -144,8 +144,11 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 ## 6. Editor
 
 - Go to definition, references, rename and hover come from the name directory and work by themselves for everything that follows from ordinary nodes, such as `{grenze}` in the SQL block.
-- For its own ranges an extension can offer services: colours (a class per token, delivered through `semanticTokens`; done), hover, go to definition, completion (stage 7). It has no access to the protocol itself.
-- Names that exist only in a replacement appear neither in references nor in rename, as with the generated text of `#anpassen`.
+- For its own ranges an extension can offer services: colours (a class per token, delivered through `semanticTokens`; done), hover, go to definition, completion (`erweiterung_editor`; done). It has no access to the protocol itself.
+- **Whose text is it?** The lexer remembers per file the ranges it gave to an extension (a trigger, the content of a raw block, a file of a frontend) and the ranges the extension gave back with `Sss`. The innermost range decides. At the edge of a block or of an `Sss` range someone who types is still inside it; at the edge of a trigger not.
+- In its own range only the extension answers. Without an answer there is none, because names of SSS mean nothing there.
+- The callback gets the byte, the tokens around it (`Vorschau`, also backwards) and the syntax tree, even if the file has errors. It answers with `Zeige`, `Sprungziel` and `Vorschlag`.
+- Names that exist only in a replacement appear neither in references nor in rename, completion or the outline, as with the generated text of `#anpassen`.
 
 ---
 
@@ -159,7 +162,7 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 | 4 | Frontends (done) | 2 |
 | 5 | Backends (done) | 1 |
 | 6 | IR passes (done; `sss-ew0.4` can share the C functions) | 5 |
-| 7 | Editor services: hover, go to definition, completion | 2 |
+| 7 | Editor services: hover, go to definition, completion (done) | 2 |
 
 Every stage has an example extension that `qs` builds and loads. At least one is written in SSS and built with `--bib`.
 

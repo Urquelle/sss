@@ -10835,7 +10835,7 @@ sem_registrieren_symbol(
     // Jede Registrierung ist eine Deklaration; »mit«-Namen sind nur Zweitnamen
     if (semantik != NULL && erg != NULL && !erg->ist_mit_alias && !erg->ist_implizit)
     {
-        sem_verweis(semantik, erg->spanne, erg);
+        sem_verweis(semantik, sem_symbol_anker(erg), erg);
     }
     return erg;
 }
@@ -10871,6 +10871,30 @@ sem_panik_benutzung_merken(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker)
     }
 }
 
+// Wo die Deklaration steht. Kommt sie aus der Vorlage einer Erweiterung, gibt es sie so im Quelltext nicht, den Namen aber
+// vielleicht doch: `$1 || …` setzt einen geschriebenen ein
+SPF_spanne_t
+sem_symbol_anker(const SEM_symbol_t* symbol)
+{
+    const SYN_knoten_t* k = symbol->spanne.erzeugt ? symbol->knoten : NULL;
+    if (k != NULL && k->art == AST_KNOTEN_ANWEISUNG_DEKLARATION && k->anweisung != NULL)
+    {
+        k = k->anweisung->deklaration.deklaration;
+    }
+    if (k != NULL && k->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION && k->deklaration != NULL)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(k->deklaration->namen); ++i)
+        {
+            const SYN_knoten_t* nk = bis_feld_zgr_element(k->deklaration->namen, i);
+            if (nk != NULL && nk->ausdruck != NULL && bis_text_ist_gleich(nk->ausdruck->bezeichner.wert, symbol->name))
+            {
+                return nk->spanne;
+            }
+        }
+    }
+    return symbol->spanne;
+}
+
 void
 sem_verweis(SEM_t* semantik, SPF_spanne_t anker, const SEM_symbol_t* symbol)
 {
@@ -10882,7 +10906,7 @@ sem_verweis(SEM_t* semantik, SPF_spanne_t anker, const SEM_symbol_t* symbol)
     {
         return;
     }
-    SPF_spanne_t dekl_anker = symbol->spanne;
+    SPF_spanne_t dekl_anker = sem_symbol_anker(symbol);
     if (symbol->ist_implizit || bis_text_ist_gleich(symbol->name, bis_text(SCHLÜSSELWORT_EGO_TYP)))
     {
         dekl_anker = spf_spanne();

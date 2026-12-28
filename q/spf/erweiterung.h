@@ -80,6 +80,7 @@ typedef struct SPF_erweiterung_t
     void (*Datei)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* datei);
     void (*Übersetzen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf); // »erweiterung_backend«
     void (*Durchlaufen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t zeitpunkt); // »erweiterung_durchlauf«
+    void (*Editor)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t dienst, int64_t stelle, SSS_knoten_t* datei);
     BIS_SegmentFeld(SPF_auslöser_t) auslöser;
     BIS_SegmentFeld(SPF_eigener_operator_t) operatoren;
     BIS_SegmentFeld(SPF_eingriff_t) eingriffe;
@@ -107,6 +108,15 @@ typedef struct SPF_erweiterungen_t
     g32 lauf_tiefe;
 } SPF_erweiterungen_t;
 
+// Wem ein Stück der Datei gehört, für den Editor
+typedef struct SPF_eigener_bereich_t
+{
+    g32 von, bis;
+    g32 tiefe; // von mehreren gilt der tiefste
+    w32 sss;   // die Erweiterung hat ihn mit `Sss` an den Ersteller weitergegeben
+    w32 offen; // Rohblock oder ganze Datei: Auch wer an seinem Rand schreibt, schreibt darin
+} SPF_eigener_bereich_t;
+
 // Die Erweiterungen der Dateien einer Übersetzung. Jeder Lauf des Lexers über eine Datei legt eigene Einträge an
 typedef struct SPF_datei_erweiterung_t
 {
@@ -118,6 +128,7 @@ typedef struct SPF_datei_erweiterung_t
     struct SPF_datei_erweiterung_t* für;
     void* merken;                   // `Speicher` der Schnittstelle
     g64 merken_größe;
+    BIS_SegmentFeld(SPF_eigener_bereich_t) bereiche;
 } SPF_datei_erweiterung_t;
 
 typedef struct SPF_datei_erweiterungen_t
@@ -167,6 +178,27 @@ struct SYN_knoten_t* spf_erweiterung_lesen(struct SPF_syntax_t* syntax, g32 ort,
 struct SYN_knoten_t* spf_erweiterung_einsatz(struct SPF_syntax_t* syntax, g32 kategorie);
 // Semantik: aus dem eigenen Knoten wird an Ort und Stelle ein gewöhnlicher
 void spf_erweiterung_knoten_ersetzen(struct SEM_t* semantik, struct SYN_knoten_t* knoten);
+
+// Editor (spf/erweiterung_editor.c)
+typedef struct SPF_vorschlag_t
+{
+    BIS_text_t text, einzelheit;
+    n32 farbe; // SSS_farbe_e
+} SPF_vorschlag_t;
+
+typedef struct SPF_editor_antwort_t
+{
+    BIS_text_t hover; // leer: keiner
+    w32 hat_ziel;
+    BIS_text_t ziel_datei;
+    g64 ziel_anfang, ziel_ende;
+    BIS_SegmentFeld(SPF_vorschlag_t) vorschläge;
+} SPF_editor_antwort_t;
+
+// Gehört `stelle` einer Erweiterung? Dann ist die Antwort allein ihre, auch wenn sie keine hat, und liegt in `speicher`.
+// `glieder` stammen von `lexer`; später kann die Datei noch einmal eingelesen worden sein
+w32 spf_erweiterung_editor_fragen(struct SPF_schöpfer_t* schöpfer, struct SEM_t* semantik, const struct SPF_lexer_t* lexer,
+    BIS_feld_t glieder, n32 dienst, g32 stelle, BIS_speicher_t* speicher, SPF_editor_antwort_t* antwort);
 
 // Eingriffe in gewöhnliche Knoten (spf/erweiterung_eingriff.c). Je Knoten zählt SYN_knoten_t.eingriffe, wie viele
 // Erweiterungen seiner Datei schon gefragt sind

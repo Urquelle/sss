@@ -20,7 +20,7 @@
 
 #import "std/kern.sss".
 
-ERWEITERUNG_VERSION || 6.
+ERWEITERUNG_VERSION || 7.
 
 ## --- Texte und Kennungen ---
 
@@ -76,6 +76,10 @@ FARBE_VARIABLE      || 6.
 FARBE_FELD          || 7.
 FARBE_TYP           || 8.
 FARBE_ROUTINE       || 9.
+
+DIENST_HOVER             || 1. ##* Antwort: `Zeige`
+DIENST_SPRUNGZIEL        || 2. ##* Antwort: `Sprungziel`
+DIENST_VERVOLLSTÄNDIGUNG || 3. ##* Antwort: je Eintrag ein `Vorschlag`
 
 VOR_PRÜFUNG  || 1.
 NACH_PRÜFUNG || 2.
@@ -517,4 +521,9 @@ Erstellertabelle || schablone
     ## Ab Version 6
     Frontend      | fremd (*Lauf; N32).
     MeldenBereich | fremd (*Lauf; N32; G64; G64; CText).
+
+    ## Ab Version 7
+    Zeige      | fremd (*Lauf; CText).
+    Sprungziel | fremd (*Lauf; CText; G64; G64).
+    Vorschlag  | fremd (*Lauf; CText; CText; N32).
 }

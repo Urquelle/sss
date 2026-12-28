@@ -22,7 +22,7 @@ extern "C" {
 
 // Fassung der Schnittstelle. Jede Ergänzung erhöht sie; sie steht immer am Ende, darum lädt ein Ersteller auch
 // Erweiterungen für frühere Fassungen. Eine für eine spätere lehnt er ab.
-#define SSS_ERWEITERUNG_VERSION 6
+#define SSS_ERWEITERUNG_VERSION 7
 
 #if defined(_WIN32)
 #define SSS_ERWEITERUNG_EXPORT __declspec(dllexport)
@@ -190,6 +190,16 @@ typedef struct SSS_glied_t
     SSS_text_t text;
     SSS_stelle_t stelle;
 } SSS_glied_t;
+
+// --- Editor ---
+
+// Wonach der Editor an einer Stelle fragt
+typedef enum SSS_dienst_e
+{
+    SSS_DIENST_HOVER = 1,             // was steht hier? Antwort: `Zeige`
+    SSS_DIENST_SPRUNGZIEL = 2,        // wo ist es deklariert? Antwort: `Sprungziel`
+    SSS_DIENST_VERVOLLSTÄNDIGUNG = 3, // was kann hier stehen? Antwort: je Eintrag ein `Vorschlag`
+} SSS_dienst_e;
 
 // --- Eingriffe in gewöhnliche Knoten ---
 
@@ -583,7 +593,8 @@ typedef struct SSS_ersteller_t
     // statt des Bereichs gewöhnliche Glieder aus `text`
     void (*Stattdessen)(SSS_lauf_t* lauf, int64_t anfang, int64_t ende, SSS_text_t text);
 
-    // Die Glieder ab der laufenden Stelle; `versatz` 0 ist das nächste. Liefert 0 am Ende der Datei. (erweiterung_lesen)
+    // Die Glieder ab der laufenden Stelle; `versatz` 0 ist das nächste. Liefert 0 am Ende der Datei. (erweiterung_lesen,
+    // erweiterung_editor; dort geht es mit negativem `versatz` auch zurück)
     uint32_t (*Vorschau)(SSS_lauf_t* lauf, int64_t versatz, SSS_glied_t* erg);
     void (*Weiter)(SSS_lauf_t* lauf);
     // Überspringt das nächste Glied, wenn es diesen Text hat; sonst eine Meldung und 0
@@ -707,6 +718,17 @@ typedef struct SSS_ersteller_t
     // Wie `Melden`, am Bereich [anfang, ende) des Texts, den erweiterung_lexen bekommen hat; in erweiterung_lesen des Glieds,
     // an dem es gerufen wurde
     void (*MeldenBereich)(SSS_lauf_t* lauf, uint32_t schwere, int64_t anfang, int64_t ende, SSS_text_t text);
+
+    // --- Ab Version 7 ---
+
+    // Antworten auf SSS_dienst_e, nur in erweiterung_editor; zu einem anderen Dienst tun sie nichts.
+    // Markdown. Von mehreren gilt das letzte
+    void (*Zeige)(SSS_lauf_t* lauf, SSS_text_t markdown);
+    // Bytes [anfang, ende) in `datei`, wie sie `Stelle` nennt; eine leere `datei` ist diese. Von mehreren gilt das letzte
+    void (*Sprungziel)(SSS_lauf_t* lauf, SSS_text_t datei, int64_t anfang, int64_t ende);
+    // `text` ersetzt das Wort vor der Stelle; was nicht so beginnt, lässt der Ersteller weg. `einzelheit` steht daneben und
+    // darf leer sein. `farbe` (SSS_farbe_e) wählt das Zeichen in der Liste
+    void (*Vorschlag)(SSS_lauf_t* lauf, SSS_text_t text, SSS_text_t einzelheit, uint32_t farbe);
 } SSS_ersteller_t;
 
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---
@@ -770,6 +792,18 @@ SSS_ERWEITERUNG_EXPORT void erweiterung_backend(const SSS_ersteller_t* ersteller
 // `--durchlauf name`: ändert die IR des ganzen Programms, zu jedem angemeldeten `zeitpunkt` (SSS_durchlauf_e) einmal.
 // Mehrere Durchläufe kommen in der Reihenfolge der Befehlszeile dran. Nach einem Fehler aus `Melden` endet der Bau
 SSS_ERWEITERUNG_EXPORT void erweiterung_durchlauf(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t zeitpunkt);
+
+// Der Editor fragt nach `dienst` (SSS_dienst_e) am Byte `stelle` der Datei, aber nur, wo der Text dieser Erweiterung gehört:
+// auf ihren Gliedern, in ihren Rohblöcken und in den Dateien ihres Frontends. Was sie mit `Sss` weitergegeben hat, gehört
+// dem Ersteller; dort antwortet er wie überall. Ohne Antwort zeigt der Editor nichts.
+//
+// - `Vorschau` 0 ist das Glied an der Stelle, bei SSS_DIENST_VERVOLLSTÄNDIGUNG das, dessen Wort dort gerade entsteht. Steht
+//   dort keins, ist es das nächste
+// - `datei` ist die Wurzel des Syntaxbaums wie in erweiterung_datei, hier aber auch mit Fehlern. Eigene Knoten sind darin
+//   schon ersetzt. `Quelltext` von ihr ist der ganze Text
+// - `Speicher` ist der, den erweiterung_lexen und erweiterung_lesen für diese Datei gefüllt haben
+SSS_ERWEITERUNG_EXPORT void erweiterung_editor(
+    const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t dienst, int64_t stelle, SSS_knoten_t* datei);
 
 #ifdef __cplusplus
 }

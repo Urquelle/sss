@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Editor-Dienste für Erweiterungen (`sss-4kq.7`, `k/extensions.md`):** Eine Erweiterung kann in ihrem eigenen Text Hover, Sprungziel und Vervollständigung anbieten, also in ihren Blöcken und in den Dateien ihres Frontends. Beispiel: `d/erweiterungen/sql.c` kennt Tabellen und Spalten aus den Schablonen der Datei (`d/beispiel_eigene_syntax.sss`), `matrix.c` erklärt seine Wörter.
+  - **Im Text einer Erweiterung schlägt der Editor keine Namen von SSS mehr vor,** außer in Ausdrücken wie `{grenze}`.
+  - **Erfundene Namen,** die nur in einer Vorlage stehen, fehlen jetzt in Vervollständigung und Gliederung. Einen geschriebenen Namen, den eine Vorlage mit `$1 || …` deklariert, findet der Editor dagegen jetzt auch: mit Hover, Sprungziel, Verweisen und Umbenennen.
+  - **Schnittstelle:** Version 7 mit `erweiterung_editor`, `Zeige`, `Sprungziel` und `Vorschlag`.
 - **Dateien in einer eigenen Sprache (`sss-4kq.4`, `k/extensions.md`):** Eine Erweiterung kann jetzt ein Frontend sein. `#import "regeln.matrix".` lädt die Erweiterung `matrix` und bekommt von ihr ein gewöhnliches Modul mit Typen, Routinen und Generik. Beispiel `d/beispiel_frontend.sss` mit `d/erweiterungen/matrix.c` (Entscheidungstabellen).
   - **Fehler** stehen an ihrer Stelle in der fremden Datei. Im Editor gehen Sprungziel und Umbenennen über beide Dateien.
   - **Andere Endungen als `.sss` brauchen jetzt ein Frontend.** Bisher las der Ersteller jede Datei als SSS. Wer SSS unter einer anderen Endung abgelegt hat, benennt die Datei um; Dateien ohne Endung bleiben SSS.

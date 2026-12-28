@@ -312,6 +312,7 @@ void sem_system_zone_init(BIS_speicher_t* speicher, SEM_zone_t* zone);
 void sem_vorspann_registrieren(SPF_schöpfer_t* schöpfer, SEM_zone_t* system);
 
 // Namensverzeichnis: an `anker` (Anfang des Knotens) meint der Name von `symbol` dessen Deklaration
+SPF_spanne_t sem_symbol_anker(const SEM_symbol_t* symbol); // die Stelle der Deklaration für den Editor
 void sem_verweis(SEM_t* semantik, SPF_spanne_t anker, const SEM_symbol_t* symbol);
 // Wie `sem_verweis`, mit eigenem Namen, Art und Deklarationsanker (Felder, Methoden, Marken)
 void sem_verweis_auf(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker, SPF_spanne_t dekl_anker, g32 art, SEM_datentyp_t* datentyp);

@@ -9,6 +9,10 @@
 // So gelangt ein Wert nie in den Text der Abfrage, und einen Typ, den die Datenbank nicht kennt, meldet schon der
 // Ersteller.
 //
+// Im Editor beschreibt eine Schablone der Datei eine Tabelle: `Personen || schablone { name | Text. alter | N32. }`. In der
+// Abfrage gehen dann Vervollständigung, Hover und Sprungziel für Tabellen und Spalten; Groß- und Kleinschreibung zählt
+// dabei nicht. Für die Übersetzung spielen solche Schablonen keine Rolle.
+//
 // Bauen, von der Wurzel des Projekts aus:
 //   Windows: clang -shared -fexec-charset=utf-8 -Iq/erw -o <Ordner>/sql.dll d/erweiterungen/sql.c
 //   Linux:   clang -shared -fPIC -Iq/erw -o <Ordner>/sql.so d/erweiterungen/sql.c
@@ -50,12 +54,13 @@ ist_wort(char z)
     return (z >= 'a' && z <= 'z') || (z >= 'A' && z <= 'Z') || (z >= '0' && z <= '9') || z == '_' || (z & 0x80) != 0;
 }
 
+static const char* const wörter[] = {
+    "select", "from", "where", "and", "or", "not", "order", "by", "insert", "into", "values", "update", "set",
+    "delete", "as", "join", "on", "limit" };
+
 static uint32_t
 farbe(const char* wort, int64_t größe)
 {
-    static const char* const wörter[] = {
-        "select", "from", "where", "and", "or", "not", "order", "by", "insert", "into", "values", "update", "set",
-        "delete", "as", "join", "on", "limit" };
     if (wort[0] >= '0' && wort[0] <= '9')
     {
         return SSS_FARBE_ZAHL;
@@ -237,6 +242,200 @@ erweiterung_ersetzen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, SSS_knoten_t* e
     }
     vorlage[länge++] = ')';
     return e->Vorlage(lauf, SSS_ORT_AUSDRUCK, (SSS_text_t){ vorlage, (int64_t)länge }, eigener);
+}
+
+// --- Editor ---
+
+static int
+gleich(SSS_text_t a, SSS_text_t b)
+{
+    int erg = a.größe == b.größe;
+    for (int64_t i = 0; erg && i < a.größe; ++i)
+    {
+        char x = a.daten[i];
+        char y = b.daten[i];
+        erg = (x >= 'A' && x <= 'Z' ? x + 32 : x) == (y >= 'A' && y <= 'Z' ? y + 32 : y);
+    }
+    return erg;
+}
+
+// Hinter diesen Wörtern steht eine Tabelle
+static int
+vor_tabelle(SSS_text_t wort)
+{
+    return gleich(wort, TEXT("from")) || gleich(wort, TEXT("join")) || gleich(wort, TEXT("into")) ||
+        gleich(wort, TEXT("update"));
+}
+
+typedef struct Blick
+{
+    const SSS_ersteller_t* e;
+    SSS_lauf_t* lauf;
+    SSS_knoten_t* datei;
+} Blick;
+
+// Die Schablone Nummer `index` der Datei; NULL, wenn dort etwas anderes deklariert ist
+static SSS_knoten_t*
+schablone(const Blick* b, int64_t index)
+{
+    SSS_knoten_t* dekl = b->e->Kind(b->lauf, b->e->Kind(b->lauf, b->datei, index), 0);
+    return b->e->Art(b->lauf, dekl) == SSS_KNOTEN_DEKLARATION_SCHABLONE ? dekl : NULL;
+}
+
+static SSS_knoten_t*
+tabelle(const Blick* b, SSS_text_t name)
+{
+    for (int64_t i = 0; i < b->e->Kinderzahl(b->lauf, b->datei); ++i)
+    {
+        SSS_knoten_t* t = schablone(b, i);
+        if (t != NULL && gleich(b->e->Name(b->lauf, t), name))
+        {
+            return t;
+        }
+    }
+    return NULL;
+}
+
+// Die Tabelle Nummer `index`, die der Block um die Stelle nennt. Andere Blöcke darin oder darum zählen nicht mit
+static SSS_knoten_t*
+tabelle_der_abfrage(const Blick* b, int64_t index)
+{
+    SSS_glied_t g;
+    int64_t i = 0;
+    for (int tiefe = 1; b->e->Vorschau(b->lauf, i - 1, &g);)
+    {
+        i -= 1;
+        tiefe += g.nummer == SSS_GLIED_BLOCKENDE ? 1 : g.nummer == SQL ? -1 : 0;
+        if (tiefe == 0)
+        {
+            break;
+        }
+    }
+    SSS_text_t davor = TEXT("");
+    for (int tiefe = 0; b->e->Vorschau(b->lauf, i, &g); ++i)
+    {
+        tiefe += g.nummer == SQL ? 1 : g.nummer == SSS_GLIED_BLOCKENDE ? -1 : 0;
+        if (tiefe <= 0)
+        {
+            break;
+        }
+        if (tiefe == 1 && g.nummer == SQL_STÜCK)
+        {
+            SSS_knoten_t* t = vor_tabelle(davor) ? tabelle(b, g.text) : NULL;
+            if (t != NULL && index-- == 0)
+            {
+                return t;
+            }
+            davor = g.text;
+        }
+    }
+    return NULL;
+}
+
+// Der Name der Spalte in der Tabelle `t`; NULL, wenn sie keine solche hat
+static SSS_knoten_t*
+spalte(const Blick* b, SSS_knoten_t* t, SSS_text_t name)
+{
+    for (int64_t i = 1; i < b->e->Kinderzahl(b->lauf, t); ++i)
+    {
+        SSS_knoten_t* feld = b->e->Kind(b->lauf, t, i);
+        for (int64_t k = 0; k < b->e->Kinderzahl(b->lauf, feld); ++k)
+        {
+            SSS_knoten_t* n = b->e->Kind(b->lauf, feld, k);
+            if (b->e->Art(b->lauf, n) == SSS_KNOTEN_AUSDRUCK_BEZEICHNER && gleich(b->e->Name(b->lauf, n), name))
+            {
+                return n;
+            }
+        }
+    }
+    return NULL;
+}
+
+static void
+vorschlagen(const Blick* b)
+{
+    SSS_glied_t davor;
+    SSS_glied_t punkt;
+    b->e->Vorschau(b->lauf, -1, &davor);
+    if (vor_tabelle(davor.text))
+    {
+        for (int64_t i = 0; i < b->e->Kinderzahl(b->lauf, b->datei); ++i)
+        {
+            b->e->Vorschlag(b->lauf, b->e->Name(b->lauf, schablone(b, i)), TEXT("Tabelle"), SSS_FARBE_TYP);
+        }
+        return;
+    }
+    // Hinter `personen.` nur deren Spalten, sonst die aller Tabellen der Abfrage
+    int qualifiziert = gleich(davor.text, TEXT(".")) && b->e->Vorschau(b->lauf, -2, &punkt);
+    SSS_knoten_t* t;
+    for (int64_t i = 0; (t = tabelle_der_abfrage(b, i)) != NULL; ++i)
+    {
+        for (int64_t k = 1; k < b->e->Kinderzahl(b->lauf, t); ++k)
+        {
+            SSS_knoten_t* feld = b->e->Kind(b->lauf, t, k);
+            for (int64_t n = 0; n < b->e->Kinderzahl(b->lauf, feld); ++n)
+            {
+                SSS_knoten_t* name = b->e->Kind(b->lauf, feld, n);
+                if (b->e->Art(b->lauf, name) == SSS_KNOTEN_AUSDRUCK_BEZEICHNER &&
+                    b->e->Art(b->lauf, feld) == SSS_KNOTEN_DEKLARATION_VARIABLE &&
+                    (!qualifiziert || gleich(b->e->Name(b->lauf, t), punkt.text)))
+                {
+                    b->e->Vorschlag(
+                        b->lauf, b->e->Name(b->lauf, name), b->e->Typname(b->lauf, name), SSS_FARBE_FELD);
+                }
+            }
+        }
+    }
+    for (size_t i = 0; !qualifiziert && i < sizeof(wörter) / sizeof(wörter[0]); ++i)
+    {
+        b->e->Vorschlag(
+            b->lauf, (SSS_text_t){ wörter[i], (int64_t)strlen(wörter[i]) }, TEXT("SQL"), SSS_FARBE_SCHLÜSSELWORT);
+    }
+}
+
+SSS_ERWEITERUNG_EXPORT void
+erweiterung_editor(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t dienst, int64_t stelle, SSS_knoten_t* datei)
+{
+    Blick b = { e, lauf, datei };
+    if (dienst == SSS_DIENST_VERVOLLSTÄNDIGUNG)
+    {
+        vorschlagen(&b);
+        return;
+    }
+    SSS_glied_t g;
+    if (!e->Vorschau(lauf, 0, &g) || g.nummer != SQL_STÜCK || g.stelle.anfang > stelle)
+    {
+        return;
+    }
+    SSS_knoten_t* t = tabelle(&b, g.text);
+    SSS_knoten_t* gefunden = e->Kind(lauf, t, 0); // ihr Name
+    for (int64_t i = 0; gefunden == NULL && (t = tabelle_der_abfrage(&b, i)) != NULL; ++i)
+    {
+        gefunden = spalte(&b, t, g.text);
+    }
+    if (gefunden == NULL)
+    {
+        return;
+    }
+    if (dienst == SSS_DIENST_SPRUNGZIEL)
+    {
+        SSS_stelle_t s;
+        e->Stelle(lauf, gefunden, &s);
+        e->Sprungziel(lauf, s.datei, s.anfang, s.ende);
+        return;
+    }
+    int ist_tabelle = gefunden == e->Kind(lauf, t, 0);
+    SSS_text_t text = ist_tabelle ? e->Quelltext(lauf, t) : e->Name(lauf, gefunden);
+    SSS_text_t typ = ist_tabelle ? TEXT("") : e->Typname(lauf, gefunden);
+    SSS_text_t name = e->Name(lauf, t);
+    char zeigen[2048];
+    int größe = snprintf(zeigen, sizeof(zeigen), "```sss\n%.*s%s%.*s\n```\n\n%s `%.*s`", (int)text.größe, text.daten,
+        ist_tabelle ? "" : " | ", (int)typ.größe, typ.daten, ist_tabelle ? "Tabelle" : "Spalte von", (int)name.größe,
+        name.daten);
+    if (größe > 0 && größe < (int)sizeof(zeigen))
+    {
+        e->Zeige(lauf, (SSS_text_t){ zeigen, größe });
+    }
 }
 
 SSS_ERWEITERUNG_EXPORT uint32_t

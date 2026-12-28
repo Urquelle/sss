@@ -36,7 +36,8 @@ struct SPF_lsp_dokument_t
     w32 hat_analyse;
     BIS_speicher_t analyse_arena;
     SPF_quelle_t* quelle;
-    BIS_Feld(SPF_glied_t*) glieder;
+    struct SPF_lexer_t* lexer;
+    BIS_Feld(SPF_glied_t*) glieder; // von `lexer`
     SYN_asb_t* asb;
     SEM_t* semantik;
     SPF_schöpfer_t schöpfer;

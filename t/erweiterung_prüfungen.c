@@ -2458,6 +2458,232 @@ erweiterung_prüfer_frontendfehler_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// --- Editor-Dienste ------------------------------------------------------------------------------
+
+typedef struct QS_erw_dienstfall_t
+{
+    const char* methode;
+    const char* stelle; // dort steht der Cursor, `vor` Bytes weiter
+    g32 vor;
+    const char* soll[3]; // steht in der Antwort
+    const char* nicht;
+} QS_erw_dienstfall_t;
+
+static w32
+qs_erw_dienstfälle(
+    BIS_speicher_t* sp, SPF_lsp_server_t* server, const char* uri, const QS_erw_dienstfall_t* fälle, g32 anzahl)
+{
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        BIS_text_t roh = qs_lsp_an_stelle(sp, server, fälle[i].methode, uri, fälle[i].stelle, fälle[i].vor, NULL);
+        w32 gut = roh.größe > 0 && (fälle[i].nicht == NULL || strstr(roh.daten, fälle[i].nicht) == NULL);
+        for (g32 k = 0; k < 3 && fälle[i].soll[k] != NULL; ++k)
+        {
+            gut = gut && strstr(roh.daten, fälle[i].soll[k]) != NULL;
+        }
+        if (!gut)
+        {
+            printf("\n  Fall %d: %s an »%s« + %d\n%.2000s\n", (int)i, fälle[i].methode, fälle[i].stelle, (int)fälle[i].vor,
+                roh.daten);
+            return false;
+        }
+    }
+    return true;
+}
+
+#define QS_NICHTS "\"result\":null"
+#define QS_LEER "\"items\":[]"
+
+// »sql« und »matrix«: Die Dienste gelten nur für ihren Text, dazwischen und daneben antwortet der Ersteller
+Prüfung_Ergebnis
+erweiterung_prüfer_editordienste_prüfen(BIS_betriebssystem_t* bs)
+{
+    TEST_ANNAHME(qs_erw_bereit(bs, "d/erweiterungen/sql.c", "sql") && qs_erw_bereit(bs, "d/erweiterungen/rechnen.c", "rechnen") &&
+        qs_erw_bereit(bs, "d/erweiterungen/matrix.c", "matrix"), "Erweiterungen bauen");
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_erweiterungen_t* erweiterungen = spf_erweiterungen_erstellen(&sp);
+    spf_erweiterungen_init(erweiterungen, *bs);
+    spf_erweiterungen_ordner_hinzufügen(erweiterungen, bis_text("e"));
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, *bs, 1);
+    server.erweiterungen = erweiterungen;
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/dienste.sss", bis_text(
+        "#erweiterung \"sql\".\n"
+        "#erweiterung \"rechnen\".\n"
+        "Wert || variante { Zahl | G64. Wort | Text. }\n"
+        "Abfrage || (text | Text; werte | ..Wert) -> Text { ergo text. }\n"
+        "Potenz || (a | G64; b | G64) -> G64 { ergo a * b. }\n"
+        "Personen || schablone { name, größe | Text. alter | N32. }\n"
+        "Orte || schablone { plz | N32. }\n"
+        "Finde || (alterung | G64) -> Text\n"
+        "{\n"
+        "    ä |= #sql { select al, größe from personen where alter > {alterung hoch 2} and  }.\n"
+        "    b |= #sql { select x from  }.\n"
+        "    c |= #sql { select personen.n, plz from personen join orte where x = {} }.\n"
+        "    d |= #sql { select a from orte where x = {#sql { select nix, alter from personen }} }.\n"
+        "    ergo ä.\n"
+        "}\n"));
+    static const QS_erw_dienstfall_t fälle[] = {
+        { "completion", "al, größe", 2, { "\"label\":\"alter\",\"kind\":5,\"detail\":\"N32\"" }, "alterung" },
+        { "completion", "al, größe", 0, { "\"label\":\"größe\"", "\"label\":\"name\"", "\"label\":\"select\"" }, "Abfrage" },
+        { "completion", "and  }", 4, { "\"label\":\"größe\"", "\"label\":\"limit\"" }, "\"plz\"" },
+        { "completion", "from  }", 5, { "\"label\":\"Personen\"", "\"label\":\"Orte\"" }, "\"select\"" },
+        { "completion", "n, plz", 1, { "\"label\":\"name\"" }, "\"plz\"" },
+        { "completion", "plz from", 2, { "\"label\":\"plz\"" }, "\"name\"" },
+        { "completion", "nix, alter", 0, { "\"label\":\"alter\"" }, "\"plz\"" }, // der innere Block
+        // Ausdrücke in Klammern und alles außerhalb des Blocks gehören dem Ersteller
+        { "completion", "alterung hoch", 2, { "\"label\":\"alterung\"" }, "\"label\":\"alter\"" },
+        { "completion", "x = {} }", 5, { "\"label\":\"Abfrage\"", "\"label\":\"schablone\"" }, "\"limit\"" },
+        { "completion", "#sql { select al", 0, { "\"label\":\"Abfrage\"" }, "\"limit\"" },
+        { "completion", "ergo ä.", 5, { "\"label\":\"Abfrage\"" }, "\"limit\"" },
+        { "hover", "personen where", 3, { "Tabelle `Personen`", "Personen || schablone { name" }, NULL },
+        { "hover", "alter > ", 0, { "alter | N32", "Spalte von `Personen`" }, NULL },
+        { "hover", "alter > ", 5, { "alter | N32" }, NULL }, // der Cursor hinter dem Wort
+        { "hover", "größe from", 7, { "größe | Text" }, NULL },
+        { "hover", "select al", 1, { QS_NICHTS }, NULL },
+        { "hover", "#sql { select al", 2, { QS_NICHTS }, NULL },
+        { "hover", "alter from personen }}", 1, { "alter | N32" }, NULL },
+        { "hover", "alterung hoch", 1, { "parameter alterung | G64" }, NULL },
+        { "hover", "hoch 2", 1, { QS_NICHTS }, NULL }, // »rechnen« bietet keine Dienste an
+        { "definition", "personen where", 1, { "\"start\":{\"line\":5,\"character\":0},\"end\":{\"line\":5,\"character\":8}" }, NULL },
+        { "definition", "größe from", 0, { "\"start\":{\"line\":5,\"character\":30},\"end\":{\"line\":5,\"character\":35}" }, NULL },
+        { "definition", "x from", 0, { QS_NICHTS }, NULL },
+        { "definition", "alterung hoch", 1, { "\"start\":{\"line\":7,\"character\":10}" }, NULL },
+    };
+    TEST_ANNAHME(qs_erw_dienstfälle(&sp, &server, "file:///virt/dienste.sss", fälle, (g32)(sizeof(fälle) / sizeof(fälle[0]))),
+        "Dienste von »sql«");
+
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/dienste.matrix", bis_text(
+        "typ Zone = Inland, Ausland\n"
+        "regel Porto(zone | Zone; gramm | N32) -> N32\n"
+        "    /Inland | -   | gramm * 2\n"
+        "    -       | -   | 5\n"
+        "re"));
+    static const QS_erw_dienstfall_t matrix[] = {
+        { "completion", "\nre", 3, { "\"label\":\"regel\"" }, "\"label\":\"typ\"" },
+        { "completion", "gramm * 2", 2, { "\"label\":\"gramm\"" }, "regel" },
+        { "hover", "-   | gramm", 0, { "passt immer" }, NULL },
+        { "hover", "typ Zone", 1, { "`variante`" }, NULL },
+        { "hover", "gramm * 2", 1, { "gramm | N32" }, NULL },
+        { "definition", "gramm * 2", 1, { "\"start\":{\"line\":1,\"character\":25}" }, NULL },
+    };
+    TEST_ANNAHME(qs_erw_dienstfälle(
+        &sp, &server, "file:///virt/dienste.matrix", matrix, (g32)(sizeof(matrix) / sizeof(matrix[0]))), "Dienste von »matrix«");
+    spf_lsp_server_zerstören(&server);
+    spf_erweiterungen_freigeben(erweiterungen);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Der erste Buchstabe im Block sagt, was die Erweiterung tut. Auf Dateiebene deklariert sie `Erfunden` und den Namen dahinter
+static const char qs_erw_dienst_quelle[] =
+    "#include \"sss_erweiterung.h\"\n"
+    "#define T(X) ((SSS_text_t){ X, (int64_t)sizeof(X) - 1 })\n"
+    "SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void) { return SSS_ERWEITERUNG_VERSION; }\n"
+    "SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* l)\n"
+    "{\n"
+    "    e->Rohblock(l, 1, T(\"blk\")); e->Auslöser(l, 2, T(\"wörtlich\"));\n"
+    "    e->Zeige(l, T(\"nie\")); e->Sprungziel(l, T(\"\"), 0, 1); e->Vorschlag(l, T(\"nie\"), T(\"\"), 0);\n"
+    "}\n"
+    "SSS_ERWEITERUNG_EXPORT int64_t erweiterung_lexen(\n"
+    "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t n, const SSS_text_t* t)\n"
+    "{\n"
+    "    if (n == 2) { e->Glied(l, 0, 9, 2, 0); return 9; }\n"
+    "    *(int64_t*)e->Speicher(l, 8) += 1;\n"
+    "    e->Zeige(l, T(\"nie\")); e->Sprungziel(l, T(\"\"), 0, 1); e->Vorschlag(l, T(\"nie\"), T(\"\"), 0);\n"
+    "    if (t->größe > 0 && t->daten[0] == 'v') { e->Sss(l, 1, t->größe); return 0; }\n"
+    "    e->Glied(l, 0, 1, 3, 0); if (t->größe > 1) { e->Sss(l, 1, t->größe); } return t->größe;\n"
+    "}\n"
+    "SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_lesen(\n"
+    "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t ort, SSS_knoten_t* links)\n"
+    "{\n"
+    "    SSS_glied_t g; (void)links;\n"
+    "    if (ort != SSS_ORT_ANWEISUNG || !e->Vorschau(l, 0, &g) || g.nummer != 1) { return NULL; }\n"
+    "    SSS_knoten_t* k = e->Eigener(l, SSS_ORT_ANWEISUNG, 1, T(\"\"));\n"
+    "    e->Weiter(l); e->Weiter(l); e->Vorschau(l, 0, &g);\n"
+    "    if (g.nummer == SSS_GLIED_BLOCKENDE) { e->Weiter(l); return e->Vorlage(l, ort, T(\"Erfunden || () -> G32 { ergo 1. }\"), k); }\n"
+    "    e->Anhängen(l, k, e->Lesen(l, SSS_ORT_AUSDRUCK)); e->Weiter(l);\n"
+    "    return e->Vorlage(l, ort, T(\"$1 || () -> G32 { ergo 1. }\"), k);\n"
+    "}\n"
+    "SSS_ERWEITERUNG_EXPORT void erweiterung_%s(\n"
+    "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t dienst, int64_t stelle, SSS_knoten_t* datei)\n"
+    "{\n"
+    "    SSS_glied_t g, h; SSS_text_t q = e->Quelltext(l, datei);\n"
+    "    int gut = e->Vorschau(l, 0, &g) && !e->Vorschau(l, INT64_MIN, &h) && !e->Vorschau(l, INT64_MAX, &h) &&\n"
+    "        !e->Vorschau(l, 0, NULL) && stelle >= 0 && stelle <= q.größe && *(int64_t*)e->Speicher(l, 8) > 0;\n"
+    "    e->Weiter(l); e->Benutzt(l, T(\"x\")); e->Anhängen(l, datei, datei); e->Glied(l, 0, 1, 3, 0); e->Sss(l, 0, 1);\n"
+    "    e->Stattdessen(l, 0, 1, T(\"x\")); e->Frontend(l, 1); e->Auslöser(l, 9, T(\"nie\")); e->Ausgeben(l, T(\"nie\"));\n"
+    "    e->Melden(l, 0, datei, T(\"nie\")); e->MeldenBereich(l, 0, 0, 1, T(\"nie\")); e->Durchlauf(l, 1);\n"
+    "    gut = gut && !e->Erwarte(l, T(\"x\")) && !e->Lesen(l, 1) && !e->Eigener(l, 1, 1, T(\"x\")) &&\n"
+    "        !e->Vorlage(l, 1, T(\"1\"), NULL) && e->NeuerBlock(l, 0) < 0;\n"
+    "    if (!gut) { return; }\n"
+    "    if (g.nummer == 3 && g.text.daten[0] == 's') { return; }\n"
+    "    e->Zeige(l, T(\"erst\")); e->Zeige(l, dienst == SSS_DIENST_HOVER ? T(\"dann \\\"so\\\"\") : T(\"nie\"));\n"
+    "    e->Vorschlag(l, T(\"\"), T(\"leer\"), 1); e->Vorschlag(l, T(\"eigen\"), T(\"\"), 99);\n"
+    "    if (g.nummer == 3 && g.text.daten[0] == 'f') { e->Sprungziel(l, T(\"/virt/gibt_es_nicht.txt\"), 0, 1); return; }\n"
+    "    e->Sprungziel(l, T(\"\"), INT64_MIN, INT64_MAX);\n"
+    "}\n";
+
+Prüfung_Ergebnis
+erweiterung_prüfer_dienstfehler_prüfen(BIS_betriebssystem_t* bs)
+{
+    static char quelle[sizeof(qs_erw_dienst_quelle) + 64];
+    snprintf(quelle, sizeof(quelle), qs_erw_dienst_quelle, "editor");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_editor.c", quelle) &&
+        qs_erw_bibliothek(bs, "e/qs_erw_editor.c", "qs_erw_editor"), "Erweiterung bauen");
+    snprintf(quelle, sizeof(quelle), qs_erw_dienst_quelle, "ohne");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_editor_ohne.c", quelle) &&
+        qs_erw_bibliothek(bs, "e/qs_erw_editor_ohne.c", "qs_erw_editor_ohne"), "Erweiterung ohne Dienste bauen");
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_erweiterungen_t* erweiterungen = spf_erweiterungen_erstellen(&sp);
+    spf_erweiterungen_init(erweiterungen, *bs);
+    spf_erweiterungen_ordner_hinzufügen(erweiterungen, bis_text("e"));
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, *bs, 1);
+    server.erweiterungen = erweiterungen;
+    static const char datei[] = "#erweiterung \"%s\".\nblk {a}.\nblk {s Echt}.\nblk {f Fern}.\nblk {v Ganz}.\nK || 1.\nF || () -> G32\n{\n"
+        "    ergo  1.\n}\nwörtlich.\n";
+    char text[1024];
+    snprintf(text, sizeof(text), datei, "qs_erw_editor");
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/dienst.sss", bis_text(text));
+    static const QS_erw_dienstfall_t fälle[] = {
+        { "hover", "a}", 0, { "\"value\":\"dann \\\"so\\\"\"" }, NULL },
+        { "hover", "blk {a", 1, { "dann" }, NULL },
+        { "hover", "s Echt", 0, { QS_NICHTS }, NULL },
+        { "hover", "Echt", 1, { "Echt | " }, "dann" },
+        { "hover", "K || 1", 0, { "K | " }, "dann" },
+        { "hover", "wörtlich.", 3, { "dann" }, NULL },
+        { "completion", "a}", 1, { "\"items\":[]" }, NULL }, // `a` ist nicht der Anfang von `eigen`
+        { "completion", "a}", 0, { "[{\"label\":\"eigen\",\"kind\":1}]" }, NULL },
+        { "completion", "s Echt", 0, { QS_LEER }, NULL },
+        { "completion", "Echt}", 1, { "\"label\":\"Echt\"" }, "eigen" },
+        // Was abgelehnt ist, hat auch keine Bereiche von SSS
+        { "completion", "Ganz}", 0, { "\"label\":\"eigen\"" }, "Echt" },
+        // Nur was im Quelltext steht: `Erfunden` gibt es bloß in einer Vorlage
+        { "completion", "  1.\n}", 1, { "\"label\":\"Echt\"", "\"label\":\"Fern\"" }, "Erfunden" },
+        { "definition", "a}", 0, { "\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":11,\"character\":0}" }, NULL },
+        { "definition", "f Fern", 0, { QS_NICHTS }, NULL },
+        { "definition", "s Echt", 0, { QS_NICHTS }, NULL },
+        { "documentSymbol", "K || 1", 0, { "\"name\":\"Echt\"", "\"name\":\"K\"" }, "Erfunden" },
+    };
+    TEST_ANNAHME(qs_erw_dienstfälle(&sp, &server, "file:///virt/dienst.sss", fälle, (g32)(sizeof(fälle) / sizeof(fälle[0]))),
+        "Antworten");
+    snprintf(text, sizeof(text), datei, "qs_erw_editor_ohne");
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/ohne.sss", bis_text(text));
+    static const QS_erw_dienstfall_t ohne[] = {
+        { "hover", "a}", 0, { QS_NICHTS }, NULL },
+        { "completion", "a}", 1, { QS_LEER }, NULL }, // Namen von SSS bedeuten hier nichts
+        { "completion", "Echt}", 1, { "\"label\":\"Echt\"" }, NULL },
+        { "definition", "a}", 0, { QS_NICHTS }, NULL },
+    };
+    TEST_ANNAHME(qs_erw_dienstfälle(&sp, &server, "file:///virt/ohne.sss", ohne, (g32)(sizeof(ohne) / sizeof(ohne[0]))),
+        "Ohne »erweiterung_editor«");
+    spf_lsp_server_zerstören(&server);
+    spf_erweiterungen_freigeben(erweiterungen);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 erweiterung_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Erweiterung_Prüfer* prüfer, BIS_text_t name, Erweiterung_Prüfung* prüfung, FILE* ausgabe)
@@ -2497,4 +2723,6 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: ungültige IR und fehlerhafte Durchläufe"), erweiterung_prüfer_durchlauffehler_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Frontends, fremde Dateien als Modul"), erweiterung_prüfer_frontend_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlerhafte Frontends"), erweiterung_prüfer_frontendfehler_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Hover, Sprungziel und Vervollständigung"), erweiterung_prüfer_editordienste_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Dienste ohne Antwort und mit falscher"), erweiterung_prüfer_dienstfehler_prüfen, ausgabe);
 }

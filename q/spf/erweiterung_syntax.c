@@ -231,6 +231,14 @@ erw_spanne(const SPF_lexer_t* lexer, g64 anfang, g64 ende)
 }
 
 static void
+erw_bereich_merken(SSS_lauf_t* lauf, g64 von, g64 bis, w32 sss, w32 offen)
+{
+    SPF_eigener_bereich_t neu = {
+        .von = (g32)von, .bis = (g32)bis, .tiefe = 2 * (g32)lauf->lexer->tiefe + (sss ? 1 : 0), .sss = sss, .offen = offen };
+    bis_sf_hinzufügen(lauf->schöpfer->pspeicher, &lauf->von->bereiche, neu);
+}
+
+static void
 erw_eigenes_glied(SSS_lauf_t* lauf, g64 anfang, g64 ende, uint32_t nummer, uint32_t farbe)
 {
     BIS_speicher_t* sp = lauf->schöpfer->pspeicher;
@@ -312,6 +320,7 @@ erw_sss(SSS_lauf_t* lauf, int64_t anfang, int64_t ende)
     lexer->diagnostik = innen.diagnostik;
     lexer->nächste_glied_id = innen.nächste_glied_id;
     lauf->zuletzt = (g64)innen.index - lauf->ab;
+    erw_bereich_merken(lauf, lauf->ab + anfang, innen.index, true, true);
     return lauf->zuletzt;
 }
 
@@ -481,11 +490,16 @@ erw_lexen_lassen(SSS_lauf_t* lauf, uint32_t nummer, g64 ab, g64 länge, w32 ganz
     lauf->zuletzt = 0;
     lauf->fehlerhaft = false;
     g32 glied_ab = bis_feld_anzahl(*lauf->glieder);
+    n64 bereich_ab = bis_sf_anzahl(&lauf->von->bereiche);
     SSS_text_t text = { .daten = lauf->lexer->inhalt.daten + ab, .größe = länge };
     int64_t gelesen = lauf->erweiterung->Lexen(&erw_ersteller, lauf, nummer, &text);
     if (gelesen == 0 && !lauf->fehlerhaft)
     {
         bis_feld_kürzen(lauf->glieder, glied_ab);
+        for (n64 i = bereich_ab; i < bis_sf_anzahl(&lauf->von->bereiche); ++i)
+        {
+            bis_sf_element(&lauf->von->bereiche, i)->bis = -1; // gilt nirgends
+        }
         return 0;
     }
     if (ganz)
@@ -520,6 +534,7 @@ spf_erweiterung_datei_lexen(
         .quelle = lexer->quelle, .inhalt = lexer->inhalt, .hier = *spanne,
     };
     n32 nummer = von->erweiterung->frontend;
+    erw_bereich_merken(&lauf, 0, lexer->inhalt.größe, false, true);
     erw_betreten(schöpfer->erweiterungen);
     if (erw_lexen_lassen(&lauf, nummer, 0, lexer->inhalt.größe, true) == 0)
     {
@@ -558,6 +573,7 @@ erw_auslöser_bedienen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_Feld(
                     a->text.daten, a->text.daten), SPF_FEHLER_KENNUNG_GLIED_ERWARTET));
         }
         erw_eigenes_glied(&lauf, hier, hier + a->text.größe, a->nummer, SSS_FARBE_SCHLÜSSELWORT);
+        erw_bereich_merken(&lauf, block.anfang, block.ende, false, true);
         if (erw_lexen_lassen(&lauf, a->nummer, block.anfang, block.ende - block.anfang, true) == 0)
         {
             erw_eigenes_glied(&lauf, block.anfang, block.ende, a->nummer, SSS_FARBE_KEINE);
@@ -568,6 +584,7 @@ erw_auslöser_bedienen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_Feld(
     else
     {
         bis += erw_lexen_lassen(&lauf, a->nummer, hier, lexer->inhalt.größe - hier, false);
+        erw_bereich_merken(&lauf, hier, bis, false, false);
     }
     erw_verlassen(schöpfer->erweiterungen);
     lexer->index = (n32)bis;
@@ -641,6 +658,7 @@ spf_erweiterungen_übernehmen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BI
         {
             bis_sf_hinzufügen(schöpfer->pspeicher, &lexer->aktive, da);
             SPF_datei_erweiterung_t bruchstück = { .quelle = lexer->quelle, .erweiterung = da->erweiterung, .für = da };
+            bis_sf_init(&bruchstück.bereiche);
             bis_sf_hinzufügen(schöpfer->pspeicher, &dateien->liste, bruchstück);
         }
     }
@@ -892,13 +910,18 @@ erw_vorschau(SSS_lauf_t* lauf, int64_t versatz, SSS_glied_t* erg)
     {
         *erg = (SSS_glied_t){ .text = { .daten = "" }, .stelle = { .datei = { .daten = "" } } };
     }
-    if (lauf->phase != ERW_PHASE_LESEN || erg == NULL || versatz < 0 ||
-        versatz >= bis_feld_anzahl(lauf->syntax->glieder) - lauf->syntax->glied_index)
+    const SPF_glied_t* g = NULL;
+    if (erg != NULL && lauf->phase == ERW_PHASE_LESEN && versatz >= 0 &&
+        versatz < bis_feld_anzahl(lauf->syntax->glieder) - lauf->syntax->glied_index)
     {
-        return 0;
+        g = spf_syn_glied(lauf->syntax, (g32)versatz);
     }
-    const SPF_glied_t* g = spf_syn_glied(lauf->syntax, (g32)versatz);
-    if (g->art == SPF_GLIED_ENDE)
+    else if (erg != NULL && lauf->phase == ERW_PHASE_EDITOR && versatz >= -(int64_t)lauf->glied_ab &&
+        versatz < bis_feld_anzahl(*lauf->glieder) - lauf->glied_ab)
+    {
+        g = bis_feld_zgr_element(*lauf->glieder, lauf->glied_ab + (g32)versatz);
+    }
+    if (g == NULL || g->art == SPF_GLIED_ENDE)
     {
         return 0;
     }

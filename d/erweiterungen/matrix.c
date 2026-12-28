@@ -306,6 +306,36 @@ erweiterung_lesen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t ort, SSS_
     return e->Lesen(lauf, ort);
 }
 
+// Den Inhalt der Zellen und Typen liest der Ersteller, dort antwortet er auch dem Editor. Hier geht es um den Rest
+SSS_ERWEITERUNG_EXPORT void
+erweiterung_editor(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t dienst, int64_t stelle, SSS_knoten_t* datei)
+{
+    SSS_text_t text = e->Quelltext(lauf, datei);
+    int64_t wort = stelle;
+    while (wort > 0 && !ist_eins_von(text.daten[wort - 1], " \t\r\n|"))
+    {
+        wort -= 1;
+    }
+    int am_anfang = wort == 0 || text.daten[wort - 1] == '\n';
+    if (dienst == SSS_DIENST_VERVOLLSTÄNDIGUNG && am_anfang)
+    {
+        e->Vorschlag(lauf, TEXT("typ"), TEXT("typ Name = A, B"), SSS_FARBE_SCHLÜSSELWORT);
+        e->Vorschlag(lauf, TEXT("regel"), TEXT("regel Name(spalte | Typ) -> Typ"), SSS_FARBE_SCHLÜSSELWORT);
+    }
+    else if (dienst == SSS_DIENST_HOVER && am_anfang && text.daten[wort] == 't')
+    {
+        e->Zeige(lauf, TEXT("`typ Name = A, B` ist eine `variante` mit diesen Fällen."));
+    }
+    else if (dienst == SSS_DIENST_HOVER && am_anfang && text.daten[wort] == 'r')
+    {
+        e->Zeige(lauf, TEXT("`regel` ist eine Routine: Es gilt die erste Zeile, die passt."));
+    }
+    else if (dienst == SSS_DIENST_HOVER && !am_anfang && text.daten[wort] == '-')
+    {
+        e->Zeige(lauf, TEXT("`-` passt immer."));
+    }
+}
+
 SSS_ERWEITERUNG_EXPORT uint32_t
 erweiterung_version(void)
 {

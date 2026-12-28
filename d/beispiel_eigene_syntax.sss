@@ -14,6 +14,9 @@
 
 Wert || variante { Zahl | G64. Wort | Text. }
 
+## Nur für den Editor: Damit kennt »sql« die Spalten der Tabelle, schlägt sie in der Abfrage vor und springt hierher
+Personen || schablone { name, ort, art | Text. alter | N32. }
+
 ## Hier stünde die Anbindung an eine Datenbank. Text und Werte bleiben getrennt
 Abfrage || (text | Text; werte | ..Wert) -> N64
 {
