@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.65.0] - 2026-12-28
+
 ### Hinzugefügt
 - **Editor-Dienste für Erweiterungen (`sss-4kq.7`, `k/extensions.md`):** Eine Erweiterung kann in ihrem eigenen Text Hover, Sprungziel und Vervollständigung anbieten, also in ihren Blöcken und in den Dateien ihres Frontends. Beispiel: `d/erweiterungen/sql.c` kennt Tabellen und Spalten aus den Schablonen der Datei (`d/beispiel_eigene_syntax.sss`), `matrix.c` erklärt seine Wörter.
   - **Im Text einer Erweiterung schlägt der Editor keine Namen von SSS mehr vor,** außer in Ausdrücken wie `{grenze}`.
