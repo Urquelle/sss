@@ -6,6 +6,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.65.3] - 2026-12-28
+
+### Behoben
+- **`#anpassen`, das sich selbst aufruft (`sss-oo2g`):** `F || (x | ?T) #anpassen { F(1). } { }` brauchte über 7 GB Speicher und mehrere Sekunden, bis »ruft sich selbst auf« erschien, auch im Editor. Die Meldung kommt jetzt sofort.
+- **Kommazahlen, die in keine Ganzzahl passen (`sss-ched`):** `G64(x)` mit unendlichem, zu großem oder NaN-Wert ergibt jetzt auch in der VM ohne JIT immer −2⁶³, wie nativ. Bisher hing das vom C-Übersetzer ab, mit dem der Ersteller gebaut war.
+- **CI auf Tangled brach nach 15 Minuten ab (`sss-f08q`):** Die Testsuite mit ASan/UBSan läuft dort jetzt in zwei eigenen Workflows (`asan-1.yml`, `asan-2.yml`).
+
 ## [0.65.2] - 2026-12-28
 
 ### Behoben
