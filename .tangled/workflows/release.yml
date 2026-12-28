@@ -27,12 +27,19 @@ dependencies:
     - git
 
 steps:
-  - name: "Erstellen & Prüfen (Standard, ASan/UBSan & Release-Binary)"
+  # Der Spindle bricht nach 15 Minuten ab, die ganze Suite dauert dort länger. Sie läuft zum selben Tag auf
+  # GitHub; hier nur, was am Clang von Nix hängt: Erstellen, Verknüpfen, Umlaute in Dateinamen
+  - name: "Erstellen & kurz prüfen"
     command: |
       set -euo pipefail
-      bash s/c.sh optimiert
-      bash s/c.sh asan optimiert
       bash s/c.sh ohne-tests
+      e/qs --gleichzeitig 2 \
+        --nur "ohne Verzeichnisanteil" \
+        --nur "Vereinigungen per Zeiger" \
+        --nur "Überladung" \
+        --nur "Bündel"
+      e/sss --backend x64 --modus schnell -o e/kurz_nativ d/beispiel_natives_backend.sss
+      e/kurz_nativ
 
   - name: "Linux-Release-Archiv & SHA-256-Prüfsumme erzeugen"
     command: |
