@@ -54,7 +54,7 @@ sem_lokal_herkunft(SEM_t* quelle, const SEM_symbol_t* symbol)
             return spf_syn_modulname(import->modul->pfad);
         }
     }
-    return spf_syn_modulname(symbol->spanne.von.quelldatei);
+    return spf_syn_modulname(spf_stelle_ursprung(&symbol->spanne.von)->quelldatei);
 }
 
 // Ist `name` nicht unbekannt, sondern lokal in `modul` (NULL: in einem Modul, das ohne Namen importiert ist)?

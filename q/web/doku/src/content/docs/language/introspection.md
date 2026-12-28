@@ -497,4 +497,4 @@ Ausführen || () -> G32
 
 ## Not available
 
-Routine bodies are not described, and code cannot be generated from metadata yet.
+Routine bodies are not described. To turn metadata into code, see [Generating code](../code-generation/).

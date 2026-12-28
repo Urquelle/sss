@@ -6,6 +6,15 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Code erzeugen mit `#einfügen` (`sss-4qj.1`, `k/code-generation.md`):** `#einfügen BaueZeige(Selbst/Info(Punkt)).` lässt eine gewöhnliche Routine beim Erstellen laufen und liest den `Text`, den sie liefert, an dieser Stelle als Code ein. Beispiel `d/beispiel_einfuegen.sss`.
+  - **Wo:** auf Dateiebene, in Rümpfen und in den Listen von `schablone`, `variante`, `impl` und `fremd`. Der Code bedeutet dasselbe, als wäre er dort getippt: Er sieht lokale Namen, und seine Deklarationen gelten danach weiter. In Ausdrücken geht es noch nicht.
+  - **Generik:** Hängt der Text von einem Typparameter ab, entsteht er je Ausprägung.
+  - **Nachlesen:** Der erzeugte Code liegt in `.sss/` neben dem Hauptprogramm, und Meldungen zeigen dorthin sowie auf das `#einfügen`. Der Ordner gehört nicht in die Versionsverwaltung. Browser, REPL und Editor schreiben keine Dateien.
+
+### Geändert
+- **Schrittgrenze für Konstanten und Bedingungen:** 50 Millionen statt 100000 Schritte, damit auch lange erzeugte Texte fertig werden. Für `#!` und im Editor bleibt es bei den bisherigen Grenzen.
+
 ## [0.65.3] - 2026-12-28
 
 ### Behoben

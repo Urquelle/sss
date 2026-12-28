@@ -379,7 +379,7 @@ lsp_suche_c_namen(LSP_suche_t* suche, const SPF_lsp_dokument_t* dok)
             ausdruck->ausdruck->routine.ist_export && ausdruck->ausdruck->routine.export_name.größe == 0);
 
         SYN_knoten_t* name = bis_feld_zgr_element(dekl->deklaration->namen, 0);
-        if (!gebunden || name->spanne.von.quelldatei.daten == NULL ||
+        if (!gebunden || name->spanne.von.quelldatei.daten == NULL || name->spanne.von.eingefügt != NULL ||
             !bis_text_ist_gleich(name->ausdruck->bezeichner.wert, suche->namen[0]))
         {
             continue;
@@ -448,12 +448,12 @@ lsp_suche_analysieren(LSP_suche_t* suche, g32 nummer)
         {
             continue;
         }
+        const SPF_stelle_t* stelle = spf_stelle_ursprung(&m->spanne.von);
         LSP_fehler_t f = {
             .text = lsp_text_ablegen(suche->speicher, m->fehler->text.daten, m->fehler->text.größe),
-            .datei = m->spanne.von.quelldatei.daten != NULL
-                ? lsp_suche_datei(suche, m->spanne.von.quelldatei) : nummer,
-            .zeile = m->spanne.von.text.daten != NULL
-                ? (g32)spf_quelle_position_aus_text(m->spanne.von.text, m->spanne.von.versatz).zeile : 0,
+            .datei = stelle->quelldatei.daten != NULL ? lsp_suche_datei(suche, stelle->quelldatei) : nummer,
+            .zeile = stelle->text.daten != NULL
+                ? (g32)spf_quelle_position_aus_text(stelle->text, stelle->versatz).zeile : 0,
         };
         bis_sf_hinzufügen(suche->speicher, &suche->fehler, f);
     }

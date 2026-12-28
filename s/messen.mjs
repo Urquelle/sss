@@ -59,7 +59,7 @@ if (gegen) {
     commit_alt = jj('log', '--no-graph', '-r', gegen, '-T', 'commit_id ++ "\n"').toString('utf8').trim();
     if (!/^[0-9a-f]+$/.test(commit_alt)) abbrechen(`--gegen ${gegen} muss genau eine Revision bezeichnen`, 2);
     const quelle = auspacken(commit_alt, `ersteller_${commit_alt.slice(0, 12)}`,
-        ['b', 'q/bis', 'q/dst', 'q/rt', 'q/spf']);
+        ['b', 'q/bis', 'q/dst', 'q/erw', 'q/rt', 'q/spf']);
     exe_alt = join(quelle, `sss${endung}`);
     if (!existsSync(exe_alt)) {
         console.log(`Baue den Ersteller aus ${commit_alt.slice(0, 12)} mit -O2 ...`);

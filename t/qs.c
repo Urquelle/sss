@@ -43,6 +43,7 @@
 #include "spf/x64_objekt.c"
 #include "spf/x64.c"
 #include "spf/comptime.c"
+#include "spf/einfügung.c"
 #include "spf/bedingt.c"
 #include "spf/anpassen.c"
 #include "spf/parallel.c"
@@ -85,6 +86,7 @@
 #include "opt_prüfungen.c"
 #include "parallel_prüfungen.c"
 #include "lsp_prüfungen.c"
+#include "einfügen_prüfungen.c"
 #include "fuzz_prüfungen.c"
 #include "werkbank_prüfungen.c"
 #include "erweiterung_prüfungen.c"
@@ -135,6 +137,7 @@ QS_ABSCHNITT(Erstellungszeit_Prüfer, erstellungszeit_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Stdlib_Prüfer, stdlib_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Namen_Prüfer, namen_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Bedingt_Prüfer, bedingt_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Einfügen_Prüfer, einfügen_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Atomar_Prüfer, atomar_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Opt_Prüfer, opt_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Parallel_Prüfer, parallel_prüfer, &k->schöpfer)
@@ -180,6 +183,7 @@ static const QS_abschnitt_t qs_abschnitte[] = {
     { "Standardbibliothek-Prüfungen", qs_abschnitt_stdlib_prüfer, true, QS_ANSPRUCH_NORMAL },
     { "Namen-Prüfungen", qs_abschnitt_namen_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Bedingte Übersetzung (#wenn) Prüfungen", qs_abschnitt_bedingt_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Eingefügter Code (#einfügen) Prüfungen", qs_abschnitt_einfügen_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Atomare Operationen & #eingebaut Prüfungen", qs_abschnitt_atomar_prüfer, true, QS_ANSPRUCH_NORMAL },
     { "SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining)", qs_abschnitt_opt_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Nebenläufigkeit, Parallele Pipeline & JSON Prüfungen", qs_abschnitt_parallel_prüfer, false, QS_ANSPRUCH_NORMAL },

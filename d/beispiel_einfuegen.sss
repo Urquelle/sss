@@ -1,0 +1,80 @@
+## Beispielprogramm: Code erzeugen mit `#einfügen` (k/code-generation.md)
+## Aufruf: e/sss d/beispiel_einfuegen.sss
+## Nativ:  e/sss --backend x64 -o e/einfuegen d/beispiel_einfuegen.sss
+## Der erzeugte Code liegt danach in d/.sss/beispiel_einfuegen/
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/speicher.sss".
+Selbst || #import "std/selbst.sss".
+
+speicher | [4096]N8.
+
+Punkt || schablone
+{
+    x | G32.
+    y | G32.
+    #einfügen Achse(»z«).      ## auch in Schablonen, Varianten, `impl` und `fremd`
+}
+
+Buchung || schablone
+{
+    betrag | G32.
+    zweck  | Text.
+}
+
+Achse || (name | Text) -> Text
+{
+    ziel | PufferSchreiber = PufferSchreiber/Neu(speicher).
+    f | Fehler = ziel/Schreibe(»{} | G32.«; name).
+    ergo BytesAlsText(ziel/Inhalt()).
+}
+
+## Eine gewöhnliche Routine: Sie liest die Felder eines Typs und schreibt den Quelltext von `Zeige` für ihn
+BaueZeige || (s | *Selbst/Symbol) -> Text
+{
+    ziel | PufferSchreiber = PufferSchreiber/Neu(speicher).
+    f | Fehler = ziel/Schreibe(»Zeige || (v | {})\n{{\n«; s/name).
+    weiche s/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder
+            {
+                f = ziel/Schreibe(»    AusgabeZeile("  {} = {{}}"; v/{}).\n«; feld/name; feld/name).
+            }
+        }
+        sonst => { }
+    }
+    f = ziel/Schreibe(»}}\n«).
+    ergo BytesAlsText(ziel/Inhalt()).
+}
+
+#einfügen BaueZeige(Selbst/Info(Punkt)).
+#einfügen BaueZeige(Selbst/Info(Buchung)).
+
+## Hängt der Text von einem Typparameter ab, entsteht er je Ausprägung
+Beschreibe || (w | ?T) -> Text
+{
+    #einfügen Rumpf(TypGröße(T)).
+}
+
+Rumpf || (größe | N64) -> Text
+{
+    wenn größe > 4 { ergo "ergo »groß«.". }
+    ergo "ergo »klein«.".
+}
+
+Ausführen || ()
+{
+    AusgabeZeile("Punkt").
+    p | Punkt = { 1; 2; 3 }.
+    Zeige(p).
+    AusgabeZeile("Buchung").
+    b | Buchung = { 25; "Miete" }.
+    Zeige(b).
+
+    ## Der Code sieht lokale Namen, und was er deklariert, gilt danach weiter
+    #einfügen "summe | G32 = p/x + p/y + p/z.".
+    AusgabeZeile("Summe {}, {}, {}"; summe; Beschreibe(p/x); Beschreibe(p)).
+}

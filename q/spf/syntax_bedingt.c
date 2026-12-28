@@ -1,4 +1,5 @@
-// Bedingte Übersetzung (k/conditional-compilation.md): `#wenn`, `sonst #wenn`, `#fehler`, `#annahme`.
+// Bedingte Übersetzung (k/conditional-compilation.md): `#wenn`, `sonst #wenn`, `#fehler`, `#annahme`; dazu
+// `#einfügen` (k/code-generation.md), das denselben Knoten benutzt und in denselben Runden drankommt.
 // Wird von syntax.c eingebunden.
 //
 // Der Parser entscheidet nichts: er legt eigene Knoten an und trägt sie in die Auflösung der
@@ -232,21 +233,148 @@ spf_syn_annahme_direktive_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* synta
     return erg;
 }
 
+static void spf_syn_herkunft_block(SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*) liste, g32 ab, g32 anfang, g32 ende);
+static void spf_syn_lokal_vermerken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten);
+
+// --- `#einfügen` (k/code-generation.md) -----------------------------------------------------------
+
+BIS_text_t
+spf_syn_quelle_ursprung(const SPF_syntax_t* syntax)
+{
+    while (syntax->einfügung != NULL)
+    {
+        syntax = syntax->einfügung->knoten->herkunft;
+    }
+    return syntax->quelle;
+}
+
+// `#einfügen Text.`: Der Ausdruck wird ausgewertet wie die Bedingung eines `#wenn`, sein Text danach an dieser Stelle
+// gelesen
+static SYN_knoten_t*
+spf_syn_einfügen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art)
+{
+    SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
+    g32 anfang = syntax->glied_index;
+    SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+    SYN_knoten_t* erg = syn_anweisung_bedingt(speicher, spf_spanne_bereich(raute->spanne, ausdruck->spanne));
+    spf_syn_herkunft_setzen(syntax, erg, anfang);
+    erg->anweisung->bedingt.bedingung = ausdruck;
+    erg->anweisung->bedingt.varianten = art == SPF_LISTE_VARIANTE;
+    spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+
+    SPF_einfügung_t* e = speicher->Anfordern(speicher, sizeof(SPF_einfügung_t));
+    *e = (SPF_einfügung_t){
+        .knoten = erg,
+        .art = art,
+        .fremd_bibliothek = syntax->fremd_bibliothek,
+        .fremd_bibliothek_spanne = syntax->fremd_bibliothek_spanne,
+        .fremd_bereich = syntax->fremd_bereich,
+        .hat_block_parameter = syntax->block_parameter != NULL,
+        .export_sperre = syntax->export_sperre,
+        .in_vertrag = syntax->in_vertrag,
+    };
+    if (e->hat_block_parameter)
+    {
+        e->block_parameter = *syntax->block_parameter;
+    }
+    erg->anweisung->bedingt.einfügung = e;
+
+    if (!syntax->nachlesen)
+    {
+        spf_auflösung_bedingt_merken(speicher, syntax, erg);
+        return erg;
+    }
+    spf_auflösung_entscheidung_übernehmen(syntax, erg);
+    if (erg->anweisung->bedingt.entschieden && e->syntax != NULL)
+    {
+        spf_syn_einfügung_einlesen(speicher, erg, true);
+    }
+    return erg;
+}
+
+void
+spf_syn_einfügung_einlesen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 nachlesen)
+{
+    SPF_einfügung_t* e = knoten->anweisung->bedingt.einfügung;
+    SPF_syntax_t* syntax = e->syntax;
+    SPF_liste_e art = (SPF_liste_e)e->art;
+    BIS_feld_t* liste = &knoten->anweisung->bedingt.dann;
+    *liste = bis_feld_zgr(speicher, art == SPF_LISTE_VARIANTE ? sizeof(SYN_variante_eintrag_t) : sizeof(SYN_knoten_t));
+
+    // Beim Nachlesen kann derselbe Text schon weiter außen gelesen werden
+    SPF_syntax_t vorher = *syntax;
+    syntax->glied_index = 0;
+    syntax->bedingt_tiefe = 0;
+    syntax->rekursion_tiefe = 0;
+    syntax->nachlesen = nachlesen;
+    syntax->fremd_bibliothek = e->fremd_bibliothek;
+    syntax->fremd_bibliothek_spanne = e->fremd_bibliothek_spanne;
+    syntax->fremd_bereich = e->fremd_bereich;
+    syntax->block_parameter = e->hat_block_parameter ? &e->block_parameter : NULL;
+    syntax->export_sperre = e->export_sperre;
+    syntax->in_vertrag = e->in_vertrag;
+    if (nachlesen)
+    {
+        syntax->diagnostik.meldungen = bis_feld_zgr(speicher, sizeof(SPF_meldung_t));
+    }
+
+    if (art == SPF_LISTE_ANWEISUNGEN || art == SPF_LISTE_DATEI)
+    {
+        while (!spf_syn_dateiende(syntax))
+        {
+            spf_syn_element_einlesen(speicher, syntax, liste, art == SPF_LISTE_DATEI);
+        }
+    }
+    else
+    {
+        while (spf_syn_listen_element(speicher, syntax, liste, art))
+        {
+        }
+        if (!spf_syn_dateiende(syntax))
+        {
+            spf_syn_bedingt_melden(speicher, syntax, spf_syn_glied(syntax, 0)->spanne,
+                bis_text("Diese '}' schließt nichts: Eingefügter Code endet in der Klammer, in der er steht."));
+        }
+    }
+    if (e->block != NULL)
+    {
+        spf_syn_herkunft_block(e->block, *liste, 0, e->block_anfang, e->block_ende);
+    }
+    for (g32 i = 0; e->ist_lokal && i < bis_feld_anzahl(*liste); ++i)
+    {
+        spf_syn_lokal_vermerken(speicher, syntax, bis_feld_zgr_element(*liste, i));
+    }
+
+    if (nachlesen)
+    {
+        *syntax = vorher;
+        return;
+    }
+    syntax->block_parameter = NULL;
+}
+
 // Die Mitglieder eines `fremd`-Blocks reichen für das erneute Einlesen bis zum Blockanfang zurück
 static void
-spf_syn_herkunft_block(SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*) liste, g32 ab, g32 anfang)
+spf_syn_herkunft_block(SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*) liste, g32 ab, g32 anfang, g32 ende)
 {
     for (g32 i = ab; i < bis_feld_anzahl(liste); ++i)
     {
         SYN_knoten_t* k = bis_feld_zgr_element(liste, i);
         if (k->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
         {
-            spf_syn_herkunft_block(syntax, k->anweisung->bedingt.dann, 0, anfang);
-            spf_syn_herkunft_block(syntax, k->anweisung->bedingt.sonst, 0, anfang);
+            if (k->anweisung->bedingt.einfügung != NULL)
+            {
+                k->anweisung->bedingt.einfügung->block = syntax;
+                k->anweisung->bedingt.einfügung->block_anfang = anfang;
+                k->anweisung->bedingt.einfügung->block_ende = ende;
+            }
+            spf_syn_herkunft_block(syntax, k->anweisung->bedingt.dann, 0, anfang, ende);
+            spf_syn_herkunft_block(syntax, k->anweisung->bedingt.sonst, 0, anfang, ende);
         }
         else if (k->art != AST_KNOTEN_ANWEISUNG_FEHLER)
         {
             spf_syn_herkunft_setzen(syntax, k, anfang);
+            k->glied_ende = ende;
         }
     }
 }
@@ -405,11 +533,14 @@ spf_syn_parameter_liste_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax,
     w32 programmweit = spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PROGRAMMPARAMETER);
     w32* schon_da = programmweit ? &syntax->hat_programmparameter : &syntax->hat_parameter;
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
-    if (liste == NULL || syntax->bedingt_tiefe > 0)
+    if (liste == NULL || syntax->bedingt_tiefe > 0 || syntax->einfügung != NULL)
     {
-        spf_syn_parameter_melden(speicher, syntax, raute->spanne, programmweit
-            ? "#programmparameter steht nur auf Dateiebene und nicht in einem #wenn."
-            : "#parameter steht nur auf Dateiebene und nicht in einem #wenn.");
+        const char* grund = syntax->einfügung != NULL
+            ? (programmweit ? "#programmparameter steht nicht in eingefügtem Code: Wer importiert, muss ihn vorher kennen."
+                : "#parameter steht nicht in eingefügtem Code: Wer importiert, muss die Parameter vorher kennen.")
+            : programmweit ? "#programmparameter steht nur auf Dateiebene und nicht in einem #wenn."
+            : "#parameter steht nur auf Dateiebene und nicht in einem #wenn.";
+        spf_syn_parameter_melden(speicher, syntax, raute->spanne, grund);
         liste = NULL;
     }
     else if (*schon_da)
@@ -506,6 +637,10 @@ spf_syn_lokal_vermerken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knot
     switch (knoten->art)
     {
         case AST_KNOTEN_ANWEISUNG_BEDINGT:
+            if (knoten->anweisung->bedingt.einfügung != NULL)
+            {
+                knoten->anweisung->bedingt.einfügung->ist_lokal = true;
+            }
             for (g32 i = 0; i < bis_feld_anzahl(knoten->anweisung->bedingt.dann); ++i)
             {
                 spf_syn_lokal_vermerken(speicher, syntax, bis_feld_zgr_element(knoten->anweisung->bedingt.dann, i));
@@ -612,13 +747,19 @@ spf_syn_element_einlesen(
     {
         g32 vorher_anzahl = bis_feld_anzahl(*liste);
         spf_syn_fremd_block_einlesen(speicher, syntax, liste);
-        spf_syn_herkunft_block(syntax, *liste, vorher_anzahl, vorher_index);
+        spf_syn_herkunft_block(syntax, *liste, vorher_anzahl, vorher_index, syntax->glied_index);
         return;
     }
     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
     {
         g32 art = dateiebene ? SPF_LISTE_DATEI : SPF_LISTE_ANWEISUNGEN;
         bis_feld_zgr_hinzufügen(speicher, liste, spf_syn_bedingt_einlesen(speicher, syntax, art, 2));
+        return;
+    }
+    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINFÜGEN))
+    {
+        g32 art = dateiebene ? SPF_LISTE_DATEI : SPF_LISTE_ANWEISUNGEN;
+        bis_feld_zgr_hinzufügen(speicher, liste, spf_syn_einfügen_einlesen(speicher, syntax, art));
         return;
     }
     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
@@ -670,9 +811,16 @@ spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
         return false;
     }
     w32 annahme = spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME);
-    if (annahme || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
+    w32 einfügen = spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINFÜGEN);
+    if (annahme || einfügen || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN)
+        || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
     {
         spf_syn_marken_verboten(speicher, syntax, marken);
+    }
+    if (einfügen)
+    {
+        spf_syn_bedingt_anfügen(speicher, liste, art, spf_syn_einfügen_einlesen(speicher, syntax, art));
+        return true;
     }
     if (annahme)
     {

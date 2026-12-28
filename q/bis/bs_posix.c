@@ -823,6 +823,19 @@ bis_bs_hat_verknüpfungen(void)
 }
 
 w32
+bis_bs_verzeichnis_anlegen(const char* pfad)
+{
+    struct stat art;
+    return pfad != NULL && (mkdir(pfad, 0777) == 0 || (errno == EEXIST && stat(pfad, &art) == 0 && S_ISDIR(art.st_mode)));
+}
+
+w32
+bis_bs_verzeichnis_löschen(const char* pfad)
+{
+    return pfad != NULL && rmdir(pfad) == 0;
+}
+
+w32
 bis_bs_verzeichnis_auflisten(const char* pfad, BIS_Verzeichnis_Besuch* besuchen, void* kontext)
 {
     if (pfad == NULL || pfad[0] == '\0' || besuchen == NULL)

@@ -722,6 +722,37 @@ sem_bedingt_entscheiden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t*
     return true;
 }
 
+// Der gewählte Zweig; bei einem `#einfügen` der Code, den sein Text ergibt. `unwahr` wie bei sem_bedingt_entscheiden
+static w32
+sem_bedingt_zweig(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, BIS_feld_t* zweig)
+{
+    if (knoten->anweisung->bedingt.einfügung == NULL)
+    {
+        w32 wahr = false;
+        if (!sem_bedingt_entscheiden(speicher, semantik, knoten, &wahr))
+        {
+            return false;
+        }
+        *zweig = wahr ? knoten->anweisung->bedingt.dann : knoten->anweisung->bedingt.sonst;
+        return true;
+    }
+    SEM_bedingt_wert_t wert = {0};
+    SYN_knoten_t* vorher = semantik->bedingt_wenn;
+    semantik->bedingt_wenn = knoten;
+    w32 bekannt = sem_bedingt_auswerten(speicher, semantik, knoten->anweisung->bedingt.bedingung, &wert);
+    semantik->bedingt_wenn = vorher;
+    if (!bekannt)
+    {
+        return false;
+    }
+    if (wert.art != SEM_BEDINGT_TEXT)
+    {
+        sem_bedingt_melden(speicher, semantik, knoten->spanne, "#einfügen erwartet einen Text.");
+        return false;
+    }
+    return spf_bedingt_abhängig_einfügen(semantik, knoten, wert.text, zweig);
+}
+
 static void
 sem_bedingt_fehler_knoten(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
 {
@@ -738,11 +769,10 @@ sem_bedingt_knoten_anfügen(
         SYN_knoten_t* k = bis_feld_zgr_element(quelle, i);
         if (k->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
         {
-            w32 wahr = false;
-            if (sem_bedingt_entscheiden(speicher, semantik, k, &wahr))
+            BIS_Feld(SYN_knoten_t*) zweig = {0};
+            if (sem_bedingt_zweig(speicher, semantik, k, &zweig))
             {
-                sem_bedingt_knoten_anfügen(
-                    speicher, semantik, wahr ? k->anweisung->bedingt.dann : k->anweisung->bedingt.sonst, ziel);
+                sem_bedingt_knoten_anfügen(speicher, semantik, zweig, ziel);
             }
         }
         else if (k->art == AST_KNOTEN_ANWEISUNG_FEHLER)
@@ -775,10 +805,9 @@ sem_bedingt_ersetzen(BIS_speicher_t* speicher, SEM_t* semantik, BIS_Feld(SYN_kno
             sem_bedingt_fehler_knoten(speicher, semantik, k);
             continue;
         }
-        w32 wahr = false;
-        if (sem_bedingt_entscheiden(speicher, semantik, k, &wahr))
+        BIS_Feld(SYN_knoten_t*) zweig = {0};
+        if (sem_bedingt_zweig(speicher, semantik, k, &zweig))
         {
-            BIS_Feld(SYN_knoten_t*) zweig = wahr ? k->anweisung->bedingt.dann : k->anweisung->bedingt.sonst;
             for (g32 z = 0; z < bis_feld_anzahl(zweig); ++z)
             {
                 bis_feld_zgr_hinzufügen(speicher, &neu, bis_feld_zgr_element(zweig, z));
@@ -839,11 +868,10 @@ sem_bedingt_einträge_anfügen(
             sem_bedingt_fehler_knoten(speicher, semantik, e->bedingt);
             continue;
         }
-        w32 wahr = false;
-        if (sem_bedingt_entscheiden(speicher, semantik, e->bedingt, &wahr))
+        BIS_Feld(SYN_variante_eintrag_t*) zweig = {0};
+        if (sem_bedingt_zweig(speicher, semantik, e->bedingt, &zweig))
         {
-            sem_bedingt_einträge_anfügen(speicher, semantik,
-                wahr ? e->bedingt->anweisung->bedingt.dann : e->bedingt->anweisung->bedingt.sonst, ziel);
+            sem_bedingt_einträge_anfügen(speicher, semantik, zweig, ziel);
         }
     }
 }

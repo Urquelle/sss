@@ -1,6 +1,6 @@
 # Concept: Generating Code (`#einfügen`, `#code`)
 
-**Status:** Designed (grilled 2026-12-28); not implemented  
+**Status:** Stage 1 implemented (`#einfügen` of `Text` in lists, 2026-12-28); the rest is designed  
 **Related Issues:** `sss-4qj` (this concept), `sss-e88` (reading routine bodies, builds on stage 4), `sss-2e7` (introspection), `sss-ew0.3` (node handles)
 
 ---
@@ -98,7 +98,7 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 
 ## 4. Generated Files
 
-- Every build, also `--check`, writes each inserted text to a file in the folder `.sss/` next to the main file. Diagnostics and the Inspektor point into that file; a diagnostic also names the `#einfügen` it came from.
+- Every build, also `--check`, writes each inserted text to a file in the folder `.sss/<main file>/` next to the main file. The subfolder keeps programs in the same folder from removing each other's files. Diagnostics and the Inspektor point into that file; a diagnostic also names the `#einfügen` it came from.
 - The file name is made of source file, line and column, plus the instance for dependent insertions. It does not change between builds.
 - A file is written only if its content changes. Files of insertions that no longer exist are removed; the Ersteller removes only files it has written itself.
 - Projects should ignore the folder in version control.
@@ -139,4 +139,6 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 - `#!` runs after the semantic analysis and is too late for inserting. Conditions and constants run before it in small programs (`q/spf/bedingt.c`), dependent ones during it (`q/spf/semantik_bedingt.c`). `#einfügen` uses these two paths.
 - Checked on 2026-12-28 with v0.65.3: a constant `QUELLE || #! BaueSchreiber(Selbst/Info(Punkt)).` already builds the text of a routine from the fields of `Punkt`, with `PufferSchreiber` and `BytesAlsText`.
 - `#(` was a syntax error in expressions up to now, so gaps take no notation away.
-- A run is limited to 100000 steps (`SPF_COMPTIME_STANDARD_FUEL`). Whether that is enough for longer texts is to be measured in stage 1.
+- Steps, measured in stage 1: a line with two gaps, written with `PufferSchreiber/Schreibe`, costs more than 2500 steps: under the former limit of 100000 (`SPF_COMPTIME_STANDARD_FUEL`) 10 such lines worked and 40 did not. Constants, conditions and `#einfügen` now have 50 million (`BED_MAX_SCHRITTE`), enough for the 3000 routines of the test program (0.4 s); an endless loop in the operand was reported after less than 0.1 s; purely interpreted, two seconds are expected (calculated, not measured). In the language server an `#einfügen` gets at least 1 million.
+- `#einfügen` is tried, not predicted: while another one is open, a failed evaluation is put aside and repeated in the next round. Only when a round decides nothing are the messages shown.
+- Extensions switched on with `#erweiterung` do not reach into inserted text yet.

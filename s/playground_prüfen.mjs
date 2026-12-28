@@ -39,7 +39,7 @@ prüfe('Schlüsselwörter', ['für', 'schablone', 'ergo', 'oder_ergo'].every((w)
     [...wörter].join(' '));
 
 // Zerlegung: lückenlos, und die Arten stimmen an bekannten Stellen
-for (const name of readdirSync(join(wurzel, 'd'), { recursive: true }).filter((n) => n.endsWith('.sss'))) {
+for (const name of readdirSync(join(wurzel, 'd'), { recursive: true }).filter((n) => n.endsWith('.sss') && !n.startsWith('.sss'))) {
     const text = readFileSync(join(wurzel, 'd', name), 'utf8');
     prüfe(`Zerlegung ${name}`, tokenisieren(text, wörter).map((t) => t.text).join('') === text, 'Teile ergeben nicht den Text');
 }

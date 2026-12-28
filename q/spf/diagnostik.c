@@ -765,6 +765,17 @@ spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe)
         }
         fputc('\n', ausgabe);
     }
+
+    // Bei tiefer Schachtelung genügen die inneren
+    const SPF_spanne_t* eingefügt = m.spanne.von.eingefügt;
+    for (g32 i = 0; eingefügt != NULL && i < 4; ++i)
+    {
+        SPF_quelle_position_t ort = spf_quelle_position_aus_text(eingefügt->von.text, eingefügt->von.versatz);
+        fprintf(ausgabe, "       = eingefügt von ");
+        spf_diagnostik_datei_verknüpfung_ausgeben(eingefügt->von.quelldatei.daten, eingefügt->von.versatz, ausgabe);
+        fprintf(ausgabe, ":%d:%d\n", ort.zeile, ort.spalte_utf8);
+        eingefügt = eingefügt->von.eingefügt;
+    }
 }
 
 void

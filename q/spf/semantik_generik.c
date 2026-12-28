@@ -1408,9 +1408,9 @@ sem_impl_eintrag_vorbereiten(
     if (impl->vertrag_typ != NULL && impl->modul_quelle.größe > 0)
     {
         BIS_text_t v_datei = (impl->vertrag_typ->deklaration != NULL)
-            ? impl->vertrag_typ->deklaration->spanne.von.quelldatei : bis_text("");
+            ? spf_stelle_ursprung(&impl->vertrag_typ->deklaration->spanne.von)->quelldatei : bis_text("");
         BIS_text_t t_datei = (impl->ziel_typ->deklaration != NULL)
-            ? impl->ziel_typ->deklaration->spanne.von.quelldatei : bis_text("");
+            ? spf_stelle_ursprung(&impl->ziel_typ->deklaration->spanne.von)->quelldatei : bis_text("");
         w32 vertrag_lokal = (v_datei.größe == 0 || bis_text_ist_gleich(v_datei, impl->modul_quelle));
         w32 typ_lokal = (t_datei.größe > 0 && bis_text_ist_gleich(t_datei, impl->modul_quelle));
         w32 argument_lokal = false;
@@ -1418,7 +1418,7 @@ sem_impl_eintrag_vorbereiten(
         {
             SEM_datentyp_t* arg = *(SEM_datentyp_t**)bis_feld_zgr_element(impl->vertrag_typ->generik_typ_args, i);
             argument_lokal = arg != NULL && arg->deklaration != NULL &&
-                bis_text_ist_gleich(arg->deklaration->spanne.von.quelldatei, impl->modul_quelle);
+                bis_text_ist_gleich(spf_stelle_ursprung(&arg->deklaration->spanne.von)->quelldatei, impl->modul_quelle);
         }
         if (!vertrag_lokal && !typ_lokal && !argument_lokal)
         {

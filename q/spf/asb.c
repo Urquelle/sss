@@ -1301,7 +1301,8 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
         case AST_KNOTEN_ANWEISUNG_BEDINGT:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
-            syn_ausgabe(ausgabe, anweisung->bedingt.ist_annahme ? "#annahme (je Ausprägung)\n" : "#wenn (je Ausprägung)\n");
+            syn_ausgabe(ausgabe, anweisung->bedingt.einfügung != NULL ? "#einfügen (je Ausprägung)\n"
+                : anweisung->bedingt.ist_annahme ? "#annahme (je Ausprägung)\n" : "#wenn (je Ausprägung)\n");
         } break;
 
         case AST_KNOTEN_ANWEISUNG_FEHLER:

@@ -71,10 +71,11 @@ sem_selbst_deklaration(SYN_knoten_t* k)
 static w32
 sem_selbst_enthält_datei(const SYN_asb_t* asb, BIS_text_t quelldatei)
 {
+    // Eingefügter Code gehört zu dem Modul, in dem das `#einfügen` steht
     for (g32 i = 0; asb != NULL && i < bis_feld_anzahl(asb->anweisungen); ++i)
     {
         SYN_knoten_t* k = bis_feld_zgr_element(asb->anweisungen, i);
-        if (bis_text_ist_gleich(k->spanne.von.quelldatei, quelldatei))
+        if (bis_text_ist_gleich(spf_stelle_ursprung(&k->spanne.von)->quelldatei, quelldatei))
         {
             return true;
         }
@@ -92,13 +93,14 @@ sem_selbst_liegt_in(const SEM_zone_t* innen, const SEM_zone_t* außen)
     return innen != NULL;
 }
 
-// Modul (Syntaxbaum und globale Zone), in dessen Datei `quelldatei` die oberste Ebene steht; `#lade`
+// Modul (Syntaxbaum und globale Zone), in dessen Datei `stelle` liegt; `#lade`
 // gehört zum ladenden Modul. Kommt die Datei mehrfach vor (Ausprägungen mit verschiedenen Parametern,
 // `#lade` in mehreren Modulen), zählt das Modul, in dem `innen` liegt.
 static void
 sem_selbst_modul_zu_datei(
-    SEM_t* semantik, BIS_text_t quelldatei, const SEM_zone_t* innen, SYN_asb_t** asb, SEM_zone_t** zone)
+    SEM_t* semantik, const SPF_stelle_t* stelle, const SEM_zone_t* innen, SYN_asb_t** asb, SEM_zone_t** zone)
 {
+    BIS_text_t quelldatei = spf_stelle_ursprung(stelle)->quelldatei;
     SPF_modul_speicher_t* ms = semantik->schöpfer != NULL ? semantik->schöpfer->module : NULL;
     SPF_modul_t* erstes = NULL;
     // Das Modul, das gerade analysiert wird, steht noch ohne Syntaxbaum im Modulspeicher
@@ -146,7 +148,7 @@ sem_selbst_vertrag_beschreiben(BIS_speicher_t* speicher, SEM_t* semantik, SEM_da
     SYN_asb_t* asb = NULL;
     SEM_zone_t* global = NULL;
     sem_selbst_modul_zu_datei(
-        semantik, vertrag->deklaration->spanne.von.quelldatei, vertrag->modul_zone, &asb, &global);
+        semantik, &vertrag->deklaration->spanne.von, vertrag->modul_zone, &asb, &global);
 
     SEM_zone_t* vorher_zone = semantik->zone;
     SEM_zone_t* vorher_global = semantik->global;
@@ -625,7 +627,7 @@ sem_selbst_eigenes_modul_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, 
     }
     SYN_asb_t* asb = NULL;
     SEM_zone_t* zone = NULL;
-    sem_selbst_modul_zu_datei(semantik, knoten->spanne.von.quelldatei, semantik->zone, &asb, &zone);
+    sem_selbst_modul_zu_datei(semantik, &knoten->spanne.von, semantik->zone, &asb, &zone);
     aufruf->aufruf.info_symbol =
         sem_symbol_zone(speicher, knoten->spanne, SYM_MODUL, SYM_BEHANDELT, zone->name, zone);
     aufruf->aufruf.ist_info = true;

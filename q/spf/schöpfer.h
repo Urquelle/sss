@@ -16,6 +16,15 @@
 typedef struct SPF_eingespeister_quelltext_t SPF_eingespeister_quelltext_t;
 typedef struct SPF_schöpfer_t                SPF_schöpfer_t;
 
+// Der Text eines `#einfügen` (spf/einfügung.c)
+typedef struct SPF_eingefügter_text_t
+{
+    BIS_text_t name; // Pfad der Datei in `.sss/`; `<…>`, wenn der Text im Speicher bleibt
+    BIS_text_t inhalt;
+    BIS_text_t ursprung; // Quelldatei und Stelle des `#einfügen`
+    g32 versatz;
+} SPF_eingefügter_text_t;
+
 typedef w32 (*SPF_datei_leser_fn)(
     BIS_speicher_t* speicher,
     BIS_text_t dateiname,
@@ -81,13 +90,15 @@ struct SPF_schöpfer_t
     SPF_modul_speicher_t* module;
     SPF_programmparameter_liste_t programmparameter; // gilt für alle Module, auch die der Teilprogramme
     BIS_SegmentFeld(SPF_eingespeister_quelltext_t) eingespeiste_quelltexte;
+    BIS_SegmentFeld(SPF_eingefügter_text_t) eingefügte;
+    BIS_text_t einfügen_haupt; // das Hauptprogramm, neben dem eingefügter Code abgelegt wird; leer: nirgends
     g32 nächste_generiert_id;
     g32 einspeisung_runden;
     g64 nächste_glied_id;
     g64 nächste_knoten_id;
     BIS_pool_t* pool;
     g32 fäden;
-    n64 max_schritte;    // Schrittgrenze für Konstanten und `#wenn` (0: Standard)
+    n64 max_schritte;    // Schrittgrenze für Konstanten und `#wenn` (0: Standard, siehe bedingt.c)
     g32 auflösung_tiefe; // verschachtelte Auflösung (Module in Teilprogrammen)
     w32 ohne_sw;   // »--ohne-sw«: keine Selbstwahrnehmung zur Laufzeit (k/introspection.md)
     w32 ziel_sysv; // Ziel (sysv = Linux): bestimmt BETRIEBSSYSTEM in `#wenn` und die Aufrufkonvention

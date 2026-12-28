@@ -295,6 +295,20 @@ bis_bs_hat_verknüpfungen(void)
     return false;
 }
 
+w32
+bis_bs_verzeichnis_anlegen(const char* pfad)
+{
+    (void)pfad;
+    return false;
+}
+
+w32
+bis_bs_verzeichnis_löschen(const char* pfad)
+{
+    (void)pfad;
+    return false;
+}
+
 // Ein Arbeitsordner ist hier nicht zu durchsuchen; so braucht der Wirt auch kein `fd_readdir`
 w32
 bis_bs_verzeichnis_auflisten(const char* pfad, BIS_Verzeichnis_Besuch* besuchen, void* kontext)

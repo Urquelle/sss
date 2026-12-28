@@ -858,6 +858,29 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
 
 // --- publishDiagnostics ---
 
+// Der Text einer Meldung. Eingefügten Code sieht der Editor nicht, darum steht die Zeile dabei
+static void
+lsp_meldungstext_schreiben(BIS_json_schreiber_t* body, const SPF_meldung_t* m)
+{
+    const SPF_stelle_t* stelle = &m->spanne.von;
+    if (stelle->eingefügt == NULL)
+    {
+        bis_json_schreiber_str(body, m->fehler->text);
+        return;
+    }
+    SPF_quelle_position_t ort = spf_quelle_position_aus_text(stelle->text, stelle->versatz);
+    char puffer[2048];
+    int n = snprintf(puffer, sizeof(puffer), "%.*s (im eingefügten Code: %.*s)",
+        (int)m->fehler->text.größe, m->fehler->text.daten,
+        (int)(ort.zeilen_ende_byte - ort.zeilen_anfang_byte), stelle->text.daten + ort.zeilen_anfang_byte);
+    if (n < 0 || n >= (int)sizeof(puffer))
+    {
+        bis_json_schreiber_str(body, m->fehler->text);
+        return;
+    }
+    bis_json_schreiber_str(body, (BIS_text_t){ .daten = puffer, .größe = n });
+}
+
 // Inaktive `#wenn`-Zweige als Hinweis (severity 4) mit DiagnosticTag.Unnecessary (1) ausgrauen.
 // Nur echt entschiedene `#wenn` dieser Datei: fehlerhafte, zyklische, in verworfenen Zweigen
 // verschachtelte und von Typparametern abhängige Bedingungen haben nicht den Zustand FERTIG.
@@ -1000,8 +1023,14 @@ lsp_diagnosen_senden(
                 if (!erstes) bis_json_schreiber_zeichen(&body, ',');
                 erstes = false;
 
+                // Was in eingefügtem Code steht, zeigt der Editor am `#einfügen`
+                const SPF_spanne_t* sichtbar = &m->spanne;
+                while (sichtbar->von.eingefügt != NULL)
+                {
+                    sichtbar = sichtbar->von.eingefügt;
+                }
                 bis_json_schreiber_cstr(&body, "{\"range\":");
-                lsp_spanne_als_bereich_schreiben(&body, dok->quelle, m->spanne);
+                lsp_spanne_als_bereich_schreiben(&body, dok->quelle, *sichtbar);
 
                 g64 sev = 1; // Error
                 if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_WARNUNG) sev = 2;
@@ -1012,7 +1041,7 @@ lsp_diagnosen_senden(
                 bis_json_schreiber_cstr(&body, ",\"code\":");
                 bis_json_schreiber_ganz(&body, (g64)m->fehler->kennung);
                 bis_json_schreiber_cstr(&body, ",\"source\":\"sss\",\"message\":");
-                bis_json_schreiber_str(&body, m->fehler->text);
+                lsp_meldungstext_schreiben(&body, m);
                 bis_json_schreiber_zeichen(&body, '}');
             }
         }
@@ -2199,7 +2228,7 @@ lsp_completion_behandeln(
         // Direktiven-Vervollständigung nach '#'
         else if (p_start > 0 && src[p_start - 1] == '#')
         {
-            static const char* direktiven[] = { "import", "lade", "parameter", "programmparameter", "lokal", "umgebung", "wenn", "annahme", "fehler",
+            static const char* direktiven[] = { "import", "lade", "parameter", "programmparameter", "lokal", "umgebung", "wenn", "annahme", "einfügen", "fehler",
                 "erweiterung", "!" };
             for (g32 i = 0; i < (g32)(sizeof(direktiven) / sizeof(direktiven[0])); ++i)
             {

@@ -94,6 +94,7 @@ static void sem_selbst_abschluss(BIS_speicher_t* speicher, SEM_t* semantik);
 // In spf/bedingt.c: Teilausdruck mit Aufrufen eines abhängigen `#wenn` ausführen; liefert den Knoten
 // mit Wert und Typ, NULL bei Fehler oder noch offenen Parametern
 static SYN_knoten_t* spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck);
+static w32 spf_bedingt_abhängig_einfügen(SEM_t* semantik, SYN_knoten_t* knoten, BIS_text_t text, BIS_feld_t* zweig);
 // In spf/anpassen.c: führt den Block von `#anpassen` der generischen Routine `vorlage` aus und setzt Typen und Werte neu
 typedef enum SEM_anpassung_e
 {
@@ -1753,7 +1754,7 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
                 sem_verweise_impl_kopf(semantik, deklaration);
             }
             imp->modul_quelle = dekl_knoten->spanne.von.quelldatei.größe > 0
-                ? dekl_knoten->spanne.von.quelldatei
+                ? spf_stelle_ursprung(&dekl_knoten->spanne.von)->quelldatei
                 : (semantik->asb != NULL ? semantik->asb->dateiname : bis_text(""));
             imp->modul_zone = semantik->global;
             bis_sf_init(&imp->methoden);
@@ -6881,7 +6882,7 @@ sem_einbetten_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_
     if (quellpfad.größe <= 0)
     {
         quellpfad = knoten->spanne.von.quelldatei.größe > 0
-            ? knoten->spanne.von.quelldatei
+            ? spf_stelle_ursprung(&knoten->spanne.von)->quelldatei
             : (semantik->asb != NULL ? semantik->asb->dateiname : bis_text(""));
     }
 

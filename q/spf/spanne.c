@@ -61,6 +61,16 @@ spf_spanne_zeichen(SPF_zeichen_t von, SPF_zeichen_t bis)
     return erg;
 }
 
+const SPF_stelle_t*
+spf_stelle_ursprung(const SPF_stelle_t* stelle)
+{
+    while (stelle != NULL && stelle->eingefügt != NULL)
+    {
+        stelle = &stelle->eingefügt->von;
+    }
+    return stelle;
+}
+
 const char*
 spf_spanne_daten(SPF_spanne_t spanne)
 {

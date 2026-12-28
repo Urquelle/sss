@@ -1011,6 +1011,8 @@ struct SYN_anweisung_t
             w32 abhängig;  // von einem Typ- oder Wertparameter: erst je Ausprägung entschieden
             w32 varianten; // die Zweige enthalten Einträge einer `variante`, keine Knoten
             w32 ist_annahme; // `#annahme`: `dann` ist leer, `sonst` enthält nur die Meldung
+            // `#einfügen`: `bedingung` liefert den Text, `dann` enthält danach, was er ergibt; sonst NULL
+            struct SPF_einfügung_t* einfügung;
         } bedingt;
 
         struct

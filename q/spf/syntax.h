@@ -17,6 +17,27 @@
 
 typedef struct SPF_syntax_t SPF_syntax_t;
 
+// Ein `#einfügen` (k/code-generation.md). Der Text wird gelesen, als stünde er dort: mit dem, was der Parser an dieser
+// Stelle über die Umgebung weiß
+typedef struct SPF_einfügung_t
+{
+    struct SYN_knoten_t* knoten;
+    SPF_syntax_t* syntax; // die Analyse des Texts; NULL: noch nicht ausgewertet
+    g32 art;              // die Liste, in der es steht (SPF_liste_e in syntax.c)
+    w32 ist_lokal;        // `#lokal #einfügen …`
+    BIS_text_t fremd_bibliothek;
+    SPF_spanne_t fremd_bibliothek_spanne;
+    struct SYN_knoten_t* fremd_bereich;
+    BIS_feld_t block_parameter;
+    w32 hat_block_parameter;
+    g32 export_sperre;
+    w32 in_vertrag;
+    // In einem `fremd`-Block: Dorthin zurück reicht das erneute Einlesen (spf_syn_herkunft_block)
+    SPF_syntax_t* block;
+    g32 block_anfang;
+    g32 block_ende;
+} SPF_einfügung_t;
+
 struct SPF_syntax_t
 {
     SPF_diagnostik_t diagnostik;
@@ -53,10 +74,16 @@ struct SPF_syntax_t
     w32* einsätze_benutzt;
     BIS_feld_t* eingesetzt; // SYN_knoten_t.id dessen, was für Platzhalter eingesetzt ist; NULL: wird nicht gebraucht
     w32 in_vertrag;        // Mitglieder eines `vertrag` oder `impl … für …`
+    const SPF_einfügung_t* einfügung; // der Text stammt aus diesem `#einfügen`; NULL: aus einer Datei
 };
 
 SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder);
 SYN_asb_t* spf_syn_starten(SPF_syntax_t* syntax, g32 index);
+// Liest den vorbereiteten Text eines `#einfügen` (spf/einfügung.h) als Elemente seiner Liste nach `dann`.
+// `nachlesen` wie bei der Datei: Entscheidungen übernehmen, nichts eintragen
+void spf_syn_einfügung_einlesen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 nachlesen);
+// Die Datei, in der jemand den Text geschrieben oder das `#einfügen` gesetzt hat: Darauf beziehen sich Pfade
+BIS_text_t spf_syn_quelle_ursprung(const SPF_syntax_t* syntax);
 // Liegt die Datei in der mitgelieferten Standardbibliothek?
 w32 spf_syn_pfad_ist_mitgeliefert(BIS_text_t pfad);
 // Wie ein Programm das Modul der Datei nennt: das der Standardbibliothek als »std/…«

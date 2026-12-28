@@ -1344,6 +1344,33 @@ bis_bs_hat_verknüpfungen(void)
 }
 
 w32
+bis_bs_verzeichnis_anlegen(const char* pfad)
+{
+    WCHAR* weit = pfad != NULL ? bis_win32_utf8_zu_weit(bis_text((char*)pfad)) : NULL;
+    if (weit == NULL)
+    {
+        return false;
+    }
+    w32 erg = CreateDirectoryW(weit, NULL) != 0;
+    if (!erg && GetLastError() == ERROR_ALREADY_EXISTS)
+    {
+        DWORD art = GetFileAttributesW(weit);
+        erg = art != INVALID_FILE_ATTRIBUTES && (art & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    }
+    bis_betriebssystem_speicher_freigeben(weit);
+    return erg;
+}
+
+w32
+bis_bs_verzeichnis_löschen(const char* pfad)
+{
+    WCHAR* weit = pfad != NULL ? bis_win32_utf8_zu_weit(bis_text((char*)pfad)) : NULL;
+    w32 erg = weit != NULL && RemoveDirectoryW(weit) != 0;
+    bis_betriebssystem_speicher_freigeben(weit);
+    return erg;
+}
+
+w32
 bis_bs_verzeichnis_auflisten(const char* pfad, BIS_Verzeichnis_Besuch* besuchen, void* kontext)
 {
     if (pfad == NULL || pfad[0] == '\0' || besuchen == NULL)

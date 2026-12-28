@@ -50,7 +50,9 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
         .erweiterungen = NULL,
         .datei_erweiterungen = spf_datei_erweiterungen(pspeicher),
         .wachsende_quelle = { .daten = "" },
+        .einfügen_haupt = { .daten = "" },
     };
+    bis_sf_init(&erg.eingefügte);
     bis_sf_init(&erg.eingespeiste_quelltexte);
     bis_sf_init(&erg.programmparameter);
 
@@ -106,6 +108,7 @@ spf_schöpfer_schon_gelaufen(const SPF_schöpfer_t* schöpfer, const SPF_modul_t
         const n64* prägung = (const n64*)bis_tabelle_suchen(f->module, modul->schlüssel);
         return prägung != NULL && *prägung == modul->prägung;
     }
+    stelle = spf_stelle_ursprung(stelle);
     if (bis_text_ist_gleich(stelle->quelldatei, f->quelle))
     {
         return stelle->versatz < f->bis;

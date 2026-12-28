@@ -1,4 +1,5 @@
 #include "spf/bau.h"
+#include "spf/einfügung.h"
 
 #include "bis/bs.h"
 #include "spf/asb.h"
@@ -391,8 +392,8 @@ spf_bau_übersetzen(
     return spf_bau_übersetzen_quellen(schöpfer, e, &quelle, 1);
 }
 
-SPF_bau_ergebnis_t
-spf_bau_übersetzen_quellen(
+static SPF_bau_ergebnis_t
+bau_übersetzen_quellen(
     SPF_schöpfer_t* schöpfer,
     const SPF_bau_einstellungen_t* e,
     const SPF_bau_quelle_t* quellen,
@@ -778,6 +779,32 @@ spf_bau_übersetzen_quellen(
             (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start);
     }
     erg.art = SPF_BAU_BEREIT;
+    return erg;
+}
+
+SPF_bau_ergebnis_t
+spf_bau_übersetzen_quellen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_einstellungen_t* e,
+    const SPF_bau_quelle_t* quellen,
+    g32 quellen_anzahl)
+{
+#ifndef __wasm__
+    // Neben einem Hauptprogramm, das nur im Speicher steht, gibt es keinen Ordner
+    if (quellen != NULL && quellen_anzahl > 0 && quellen[0].inhalt == NULL)
+    {
+        schöpfer->einfügen_haupt = quellen[0].name;
+    }
+#endif
+    SPF_bau_ergebnis_t erg = bau_übersetzen_quellen(schöpfer, e, quellen, quellen_anzahl);
+
+    // Auch nach Fehlern: Die Meldungen zeigen in diese Dateien
+    SPF_diagnostik_t* diag = spf_diagnostik(schöpfer->pspeicher);
+    spf_einfügungen_ablegen(schöpfer, erg.art != SPF_BAU_FEHLER, diag);
+    for (g32 i = 0; e->Melden != NULL && i < bis_feld_anzahl(diag->meldungen); ++i)
+    {
+        e->Melden(e->melden_kontext, bis_feld_zgr_element(diag->meldungen, i));
+    }
     return erg;
 }
 

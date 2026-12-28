@@ -6575,7 +6575,7 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
     }
     SPF_ir_bibliothek_t eintrag = {
         .name = bibliothek->deklaration->fremd_bibliothek,
-        .quelldatei = bibliothek->spanne.von.quelldatei,
+        .quelldatei = spf_stelle_ursprung(&bibliothek->spanne.von)->quelldatei, // daneben wird sie gesucht
     };
     n64 anz = bis_sf_anzahl(&s->modul->bibliotheken);
     for (n64 i = 0; i < anz; ++i)

@@ -173,7 +173,7 @@ anpassen_deklaration_suchen(SEM_t* semantik, const SPF_teilprogramm_t* t, SEM_da
     }
     SYN_asb_t* asb = NULL;
     SEM_zone_t* modul = NULL;
-    sem_selbst_modul_zu_datei(semantik, dt->deklaration->spanne.von.quelldatei, semantik->zone, &asb, &modul);
+    sem_selbst_modul_zu_datei(semantik, &dt->deklaration->spanne.von, semantik->zone, &asb, &modul);
     SEM_zone_t* vorher = semantik->zone;
     semantik->zone = modul;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(modul, dt->symbol->name, false) != NULL
@@ -409,7 +409,7 @@ anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN
 
     SYN_asb_t* asb = NULL;
     SEM_zone_t* modul = NULL;
-    sem_selbst_modul_zu_datei(semantik, block->spanne.von.quelldatei, semantik->zone, &asb, &modul);
+    sem_selbst_modul_zu_datei(semantik, &block->spanne.von, semantik->zone, &asb, &modul);
     SEM_t sicht = *semantik;
     sicht.asb = asb;
 

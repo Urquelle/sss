@@ -1,0 +1,89 @@
+---
+title: Generating code
+description: Build code with ordinary routines and insert it with #einfügen.
+sidebar:
+  order: 10
+---
+
+`#einfügen` runs an expression at compile time and reads the `Text` it returns as code at that place.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/speicher.sss".
+Selbst || #import "std/selbst.sss".
+
+Punkt || schablone { x | G32. y | G32. }
+
+speicher | [4096]N8.
+
+BaueZeige || (s | *Selbst/Symbol) -> Text
+{
+    ziel | PufferSchreiber = PufferSchreiber/Neu(speicher).
+    f | Fehler = ziel/Schreibe(»Zeige || (v | {}) {{«; s/name).
+    weiche s/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder { f = ziel/Schreibe(» AusgabeZeile("{} = {{}}"; v/{}).«; feld/name; feld/name). }
+        }
+        sonst => { }
+    }
+    f = ziel/Schreibe(» }}«).
+    ergo BytesAlsText(ziel/Inhalt()).
+}
+
+#einfügen BaueZeige(Selbst/Info(Punkt)).    ## declares Zeige || (v | Punkt)
+
+Ausführen || ()
+{
+    p | Punkt = { 3; 4 }.
+    Zeige(p).
+}
+```
+
+- It stands at file level, in routine bodies and in the member lists of `schablone`, `variante`, `impl` and
+  `fremd` blocks, but not in a `vertrag`. The text may contain any number of elements, also none.
+- The code means what it would mean if it had been typed there by hand: it sees local names, and what it declares
+  stays visible afterwards. A name clash is the ordinary error.
+- The operand follows the rules for the conditions of [`#wenn`](../conditional-compilation/): it needs no `#!`, must be
+  known at compile time and never reaches foreign code.
+- Inserted code may contain `#wenn`, `#lade`, `#import`, constants and further `#einfügen`, up to 16 levels deep.
+  Paths in it count from the file that contains the `#einfügen`.
+- `#parameter` and `#programmparameter` cannot be inserted.
+
+### Order
+
+The order in the file does not matter. An `#einfügen` that needs a name nobody has declared yet waits until another
+`#einfügen` has declared it. If all that are left wait for each other, the compiler reports the cycle.
+
+### Generics
+
+If the text depends on a type parameter, it is built for every instance:
+
+```sss
+Rumpf || (größe | N64) -> Text
+{
+    wenn größe > 4 { ergo "ergo »groß«.". }
+    ergo "ergo »klein«.".
+}
+
+Beschreibe || (w | ?T) -> Text
+{
+    #einfügen Rumpf(TypGröße(T)).
+}
+```
+
+`#lade` and `#import` are errors in such a text.
+
+### Reading the generated code
+
+Every build, also `--check`, stores the inserted texts in the folder `.sss/` next to the main program, in a subfolder
+named after it: `.sss/haupt/haupt_12_1.sss` comes from line 12, column 1 of `haupt.sss`. Messages point into these
+files and also name the `#einfügen`. The next build overwrites changes and removes files that are no longer needed, so
+put `.sss/` on the ignore list of your version control.
+
+The editor, the REPL and the playground write no files. The editor shows a message at the `#einfügen`, together with
+the line of generated code.
+
+`d/beispiel_einfuegen.sss` is the complete program.

@@ -46,6 +46,7 @@
 #include "spf/x64_vektor.c"
 #include "spf/vm_fremd.c"
 #include "spf/comptime.c"
+#include "spf/einfügung.c"
 #include "spf/bedingt.c"
 #include "spf/anpassen.c"
 

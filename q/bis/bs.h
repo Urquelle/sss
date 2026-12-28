@@ -153,6 +153,11 @@ w32 bis_bs_erweiterungen_verzeichnis(char* ziel, g64 ziel_größe);
 typedef void BIS_Verzeichnis_Besuch(const char* name, w32 ist_verzeichnis, void* kontext);
 w32 bis_bs_verzeichnis_auflisten(const char* pfad, BIS_Verzeichnis_Besuch* besuchen, void* kontext);
 
+// Legt ein Verzeichnis an, dessen übergeordnetes es gibt; wahr auch, wenn es schon da ist
+w32 bis_bs_verzeichnis_anlegen(const char* pfad);
+// Löscht ein leeres Verzeichnis; `unwahr`, wenn noch etwas darin liegt
+w32 bis_bs_verzeichnis_löschen(const char* pfad);
+
 // Gemeinsame Bibliotheken (DLL bzw. .so); `pfad` ist UTF-8
 void* bis_bs_bibliothek_laden(const char* pfad);
 // Genau diese Datei. `pfad` ist vollständig; was sie selbst braucht, sucht Windows neben ihr und im System, aber weder
