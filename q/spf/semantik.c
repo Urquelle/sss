@@ -6127,7 +6127,6 @@ sem_untypisiert_umtypen(
         case AST_KNOTEN_AUSDRUCK_GANZZAHL:
         {
             knoten->datentyp = ziel;
-            knoten->symbol = ziel->symbol;
             sem_literal_bereich_prüfen(speicher, semantik, knoten);
             knoten->wert = bis_wert_g64(speicher, knoten->ausdruck->ganzzahl.normiert);
         } return;
@@ -6135,7 +6134,6 @@ sem_untypisiert_umtypen(
         case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
         {
             knoten->datentyp = ziel;
-            knoten->symbol = ziel->symbol;
         } return;
 
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
@@ -9630,6 +9628,7 @@ sem_ausdruck_analysieren_kern(
     }
 
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
+    // Literale bekommen kein `symbol`: Mit dem des Typs gälte `"abc"/M()` als Ruf am Typ
     switch (knoten->art)
     {
         case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
@@ -9638,7 +9637,6 @@ sem_ausdruck_analysieren_kern(
             knoten->datentyp = (erwarteter_datentyp != NULL && erwarteter_datentyp->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
                 ? erwarteter_datentyp
                 : semantik->typen.literal_dezimalzahl;
-            knoten->symbol = knoten->datentyp != NULL ? knoten->datentyp->symbol : NULL;
             knoten->wert = bis_wert_d64(speicher, ausdruck->dezimalzahl.wert);
         } break;
 
@@ -9674,7 +9672,6 @@ sem_ausdruck_analysieren_kern(
                 }
             }
             sem_literal_bereich_prüfen(speicher, semantik, knoten);
-            knoten->symbol = knoten->datentyp != NULL ? knoten->datentyp->symbol : NULL;
             knoten->wert = bis_wert_g64(speicher, ausdruck->ganzzahl.normiert);
         } break;
 
@@ -9682,7 +9679,6 @@ sem_ausdruck_analysieren_kern(
         {
             knoten->merkmale |= SPF_SEM_OPERAND_MERKMAL_LITERAL;
             knoten->datentyp = semantik->typen.text;
-            knoten->symbol = semantik->typen.text != NULL ? semantik->typen.text->symbol : NULL;
             knoten->wert = bis_wert_text(speicher, ausdruck->text.wert);
         } break;
 

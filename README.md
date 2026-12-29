@@ -1156,6 +1156,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_schranke_vertragsargument.sss`](d/beispiel_schranke_vertragsargument.sss) | Schranke mit Vertragsargument (`?Q \| Quelle[G32]`), auch über einen Obervertrag | `e/sss d/beispiel_schranke_vertragsargument.sss` |
 | [`d/beispiel_generik_eigener_typ.sss`](d/beispiel_generik_eigener_typ.sss) | Methoden generischer Typen nennen ihren Typ in Signaturen (`-> Kiste[T]`, `-> Paar[B; A]`) | `e/sss d/beispiel_generik_eigener_typ.sss` |
 | [`d/beispiel_generische_methoden.sss`](d/beispiel_generische_methoden.sss) | Methoden mit eigenen `?`-Parametern in `impl`, `impl[T]` und Verträgen | `e/sss d/beispiel_generische_methoden.sss` |
+| [`d/beispiel_methoden_an_literalen.sss`](d/beispiel_methoden_an_literalen.sss) | Methoden direkt an Text- und Zahlliteralen | `e/sss d/beispiel_methoden_an_literalen.sss` |
 | [`d/beispiel_generik_verschachtelt.sss`](d/beispiel_generik_verschachtelt.sss) | Verschachtelte Generik hinter Zeigern (`*Stufe[Stufe[T]]`) | `e/sss d/beispiel_generik_verschachtelt.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `Systemspeicherwirt` mit `VirtualAlloc`/`mmap`, `Arenawirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_standardwirt.sss`](d/beispiel_standardwirt.sss) | `umgebung/speicherwirt` ab Programmstart, in `{}` und in Fäden | `e/sss d/beispiel_standardwirt.sss` |

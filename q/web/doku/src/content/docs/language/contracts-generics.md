@@ -32,6 +32,9 @@ Bewertbar || vertrag
 
 `ego` is the receiver, `Ego` the implementing type.
 
+A literal can be the receiver as well, also for `*ego`: `»abc«/Length()`, `6/Times(7)`, `(2,5)/Half()`.
+Functions without `ego` belong to the type: `Text/New()`, not `»abc«/New()`.
+
 `Ordnung || vertrag | Gleich` requires `Gleich`: a type with `impl Ordnung` also needs its own
 `impl Gleich`, which may stand anywhere in the program. Generic `impl` blocks are checked for every
 concrete type they are used with.

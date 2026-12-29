@@ -1,0 +1,31 @@
+## Beispielprogramm: Methoden direkt an einem Literal aufrufen (sss-8kb1)
+## Aufruf: e/sss d/beispiel_methoden_an_literalen.sss
+## Nativ: e/sss --backend x64 -o e/beispiel_methoden_an_literalen.exe d/beispiel_methoden_an_literalen.sss
+##
+## Ein Literal ist ein Wert wie jeder andere: Methoden mit `ego` und mit `*ego` gehen ohne Umweg über eine
+## Variable. `*ego` zeigt dann auf einen Platz, den es nur für diesen Aufruf gibt.
+
+impl Text
+{
+    Leerzeichen || (*ego) -> G32
+    {
+        erg | G32 = 0.
+        für i | 0..ego/länge { wenn ego/daten[i] == 32 { erg += 1. } }
+        ergo erg.
+    }
+    ## Ohne `ego`: gehört dem Typ, nicht einem Wert
+    Gruß || () -> Text { ergo »Guten Tag«. }
+}
+impl G32 { Mal || (ego; n | G32) -> G32 { ergo ego * n. } }
+impl D32 { Halb || (*ego) -> D32 { ergo *ego * 0,5. } }
+
+Ausführen || () -> G32
+{
+    #ausgabe »ein Satz mit Wörtern«/Leerzeichen().
+    #ausgabe 6/Mal(7).
+    #ausgabe (2,5)/Halb().
+
+    ## Der Typ ruft auf, was kein `ego` hat; »abc«/Gruß() ist ein Fehler
+    #ausgabe Text/Gruß().
+    ergo 0.
+}

@@ -1,0 +1,53 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Methoden direkt an Literalen, denn das Literal ist ein Wert, nicht sein Typ (sss-8kb1)
+
+#import "std/kern.sss".
+#import "std/prüf.sss".
+
+Zeig || vertrag { Z || (*ego; n | G32) -> G32. }
+impl Zeig für G64 { Z || (*ego; n | G32) -> G32 { ergo G32(*ego) + n. } }
+
+impl Text
+{
+    Drei || (*ego) -> G32 { ergo 3. }
+    Lang || (ego) -> N64 { ergo ego/länge. }
+    Gleich || (*ego; b | Text) -> Bool { ergo *ego == b. }
+    Neu || () -> Text { ergo »neu«. }
+}
+impl G32
+{
+    Doppelt || (ego) -> G32 { ergo ego * 2. }
+    Plus || (*ego; n | G32) -> G32 { *ego += n. ergo *ego. }
+}
+impl D32 { Halb || (*ego) -> D32 { ergo *ego * 0,5. } }
+impl Bool { Kehr || (*ego) -> Bool { ergo ¬*ego. } }
+
+Form || variante { Leer. Quadrat | G32. Kreis | { radius | G32. }. }
+impl Form { Wert || (*ego) -> G32 { ergo weiche *ego { /Leer => 1. /Quadrat(n) => n. /Kreis { /radius } => radius. }. } }
+
+WORT || »konst«.
+ZAHL || 4.
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(»abc«/Drei() == 3 ∧ (»abc«)/Drei() == 3; »Text mit *ego«).
+    PrüfeWahr(»abc«/Lang() == 3 ∧ »abc«/länge == 3; »Text mit ego«).
+    PrüfeWahr(»abc«/Gleich(»abc«) ∧ ¬»abc«/Gleich(»abd«); »Text mit Argument«).
+    PrüfeWahr(WORT/Drei() == 3 ∧ WORT/Lang() == 5; »Textkonstante«).
+    PrüfeWahr(Text/Neu() == »neu«; »Ruf am Typ«).
+
+    PrüfeWahr(5/Doppelt() == 10 ∧ (5)/Doppelt() == 10 ∧ ZAHL/Doppelt() == 8; »Ganzzahl«).
+    ## `*ego` ist ein eigener Platz je Aufruf: Schreiben ändert kein Literal
+    summe | G32 = 0.
+    für i | 0..3 { summe += 5/Plus(1). }
+    PrüfeWahr(summe == 18; »Schreiben durch *ego«).
+    PrüfeWahr((2,5)/Halb() == 1,25; »Kommazahl«).
+    PrüfeWahr(unwahr/Kehr() ∧ ¬wahr/Kehr(); »Bool«).
+
+    PrüfeWahr(Form/Leer/Wert() == 1 ∧ Form/Quadrat(3)/Wert() == 3; »Variante«).
+    PrüfeWahr(Form/Kreis { /radius = 9 }/Wert() == 9; »Variante mit Feldern«).
+    g | G64 = 4.
+    PrüfeWahr(g/Z(1) == 5 ∧ G64/Z(&g; 1) == 5; »Ruf am Typ mit Zeiger«).
+    #! PrüfeWahr(»abcd«/Lang() == 4 ∧ 5/Plus(1) == 6; »Beim Erstellen«).
+    #ausgabe 1618
+    ergo 0.
+}

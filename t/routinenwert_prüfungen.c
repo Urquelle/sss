@@ -663,6 +663,9 @@ routinenwert_prüfer_aufrufziel_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert
         // Funktionen ohne `ego` ruft der Typ auf
         { QS_S "R || (s | *S) { s/N(1). }", "»N« hat kein »ego« und wird über den Typ aufgerufen: S/N(…)." },
         { QS_V "R || (d | *?T | V) { d/N(1). }", "»N« hat kein »ego« und wird über den Typ aufgerufen: T/N(…)." },
+        { "impl Text { N || () { } }\nR || () { »t«/N(). }", "»N« hat kein »ego« und wird über den Typ aufgerufen: Text/N(…)." },
+        { "impl Text { M || (*ego; x | G32) { } }\nR || () { »t«/M(). }", "»M« erwartet 1 Argument, hier steht keines. Es fehlt »x«." },
+        { "R || () { a |= 5(3). }", "Dieser Ausdruck ist vom Typ »G32« und keine Routine." },
         { QS_S "R || (s | *S) { s/Fehlt(1). }", "'Fehlt' wurde in der Schablone nicht gefunden" },
         // Argumente über eine Schranke, schon in der Definition (sss-j4yn)
         { QS_V "R || (d | *?T | V) { d/M(»t«; d). }", "nicht kompatibel" },

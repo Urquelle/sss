@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Behoben
+- **Methoden an Literalen (`sss-8kb1`):** `»abc«/Drei()`, `5/Doppelt()` und `(2,5)/Halb()` scheiterten mit »Es fehlt ego«, weil der Ersteller das Literal für seinen Typ hielt. Jetzt ist es dort ein Wert wie eine Variable. Umgekehrt gingen `»abc«/Neu()` ohne `ego` und `5(3)` durch; beides ist nun ein Fehler. Beispiel `d/beispiel_methoden_an_literalen.sss`.
 - **Wieland: Ecken verbundener Knöpfe:** In `Teilknopf`, `Knopfgruppe` und `Umschaltgruppe` war jeder Knopf ringsum rund, auch wo zwei aneinanderstoßen. Das war zu sehen, sobald einer überfahren, gedrückt oder eingeschaltet war. Jetzt sind nur noch die äußeren Ecken rund, auch beim Fokusring.
 - **Wieland: gesperrte Regler:** Bei `Schieberegler` und `Bereichsregler` lief die Bahn unter dem Knopf weiter und schien durch, wenn er gesperrt und damit halb durchsichtig war, auch in einem `Sperrbereich`. Jetzt endet sie an seiner Kante. Der Ring des gesperrten Knopfs ist beim `Schieberegler` nun ebenfalls abgeblendet.
 
