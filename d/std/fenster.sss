@@ -530,7 +530,7 @@ impl Fenster
     ##* Wie `WarteAufEreignis`, gibt aber nach `wartezeit` auf: `unwahr`, wenn bis dahin nichts
     ##* kam, und sofort, wenn die Zeit nicht positiv ist oder das Fenster fehlt. Damit schläft eine
     ##* Anwendung bis zur nächsten Animationsmarke, ohne Rechenzeit zu verbrauchen.
-    WarteAufEreignisBis || (*ego; ereignis | *Ereignis; wartezeit | Dauer) -> Bool
+    WarteAufEreignisBis || (*ego; ereignis | *Ereignis; wartezeit | Zeitspanne) -> Bool
     {
         beginn | Uhr = Uhr/Starten().
         solange wahr

@@ -44,7 +44,7 @@ Parallel/Warten(&faden).
 
 - Zero-initialised values are ready to use; there is no `Neu` or `Zerstören`.
 - `Sperre`: `Sperren`, `Entsperren`. No recursive locking.
-- `Bedingung`: `Warten` (with a `Sperre`), `Wecken`, `AlleWecken`. `WartenBis(&sperre; dauer)` gives up after a `Dauer` and returns `unwahr` (monotonic clock: Windows `SleepConditionVariableSRW` rounded up to milliseconds, Linux `pthread_cond_clockwait`). `Sperre`, `Semaphor` and `Kanal` have no timeouts.
+- `Bedingung`: `Warten` (with a `Sperre`), `Wecken`, `AlleWecken`. `WartenBis(&sperre; dauer)` gives up after a `Zeitspanne` and returns `unwahr` (monotonic clock: Windows `SleepConditionVariableSRW` rounded up to milliseconds, Linux `pthread_cond_clockwait`). `Sperre`, `Semaphor` and `Kanal` have no timeouts.
 - Written in SSS over operating system functions, selected with `#wenn` (Windows `SRWLOCK` / `CONDITION_VARIABLE`, Linux pthread).
 - Copying a lock is the programmer's responsibility.
 

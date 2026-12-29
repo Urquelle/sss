@@ -12,6 +12,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Mehr Mitglieder in `#code` (`sss-insv`):** `#code { mit b | B. }`, `#code { #marke gut a | G32. }` und `#code { Drei | { a | G32. }. }` waren Syntaxfehler. Jetzt gehen Felder mit `mit` und `#marke`, Einträge mit `#marke` und Einträge mit Feldern, auch mit Lücken und in `#wenn`. `code/Knoten()` liest sie ebenfalls, also auch den Code, den `Code()` aus solchen Feldern macht. Beispiel `d/beispiel_code_knoten.sss`.
 
 ### Geändert
+- **`std/zeit.sss`: `Dauer` heißt jetzt `Zeitspanne` (`sss-295`):** Konstanten und Methoden bleiben gleich, etwa `Zeitspanne/AusMillisekunden(16)`. Den alten Namen gibt es nicht mehr; Programme, die ihn nennen, müssen ihn ersetzen.
 - **Werkbank mit Abonnenten viel schneller (`sss-iuoe`):** Liest ein Abonnent Texte aus Ereignissen, durchsuchte die VM dafür bei jedem Ruf alle bisherigen Texte. Jetzt merkt sie sich diese für den ganzen Lauf. Ein Bauskript mit einem Abo auf Deklarationen über `t/stdlib/wieland_raster.sss` braucht 4,3 s statt 33 s.
 - **Werkbank: Deklarationen melden (`sss-ert`):** Hört ein Bauskript auf Deklarationen, berechnet der Ersteller den Schlüssel des Zieltyps je `impl` nur noch einmal je Durchgang statt für jeden Typ neu. Bei `t/stdlib/wieland_raster.sss` spart das 1,8 von 34 Sekunden; der größte Rest liegt an anderer Stelle (`sss-iuoe`).
 

@@ -59,12 +59,12 @@ PfadePrüfen || ()
 
 ZeitPrüfen || ()
 {
-    d | Dauer = Dauer/AusSekunden(2).
-    Prüfe(d/AlsMillisekunden() == 2000; »Dauer«).
-    Prüfe(d/AlsSekunden() == 2,0; »Dauer in Sekunden«).
-    Prüfe(Dauer/NULL/nanos == 0 ∧ Dauer/MIN/nanos == G64/MIN ∧ Dauer/MAX/nanos == G64/MAX; »Dauer-Konstanten«).
+    d | Zeitspanne = Zeitspanne/AusSekunden(2).
+    Prüfe(d/AlsMillisekunden() == 2000; »Zeitspanne«).
+    Prüfe(d/AlsSekunden() == 2,0; »Zeitspanne in Sekunden«).
+    Prüfe(Zeitspanne/NULL/nanos == 0 ∧ Zeitspanne/MIN/nanos == G64/MIN ∧ Zeitspanne/MAX/nanos == G64/MAX; »Zeitspanne-Konstanten«).
     u | Uhr = Uhr/Starten().
-    v | Dauer = u/Vergangen().
+    v | Zeitspanne = u/Vergangen().
     Prüfe(v/nanos >= 0; »Uhr läuft rückwärts«).
     jetzt | Zeitpunkt = Zeitpunkt/Jetzt().
     ## nach 2025 und vor 2100
@@ -103,7 +103,7 @@ DateienPrüfen || ()
     info; inf |= Datei/Info(name).
     Prüfe(inf == /KeinFehler ∧ info/größe == inhalt/länge ∧ info/art == /Datei; »Info«).
     jetzt | Zeitpunkt = Zeitpunkt/Jetzt().
-    alter | Dauer = jetzt/Seit(info/geändert).
+    alter | Zeitspanne = jetzt/Seit(info/geändert).
     Prüfe(alter/nanos < 600000000000 ∧ alter/nanos > -600000000000; »Änderungszeit«).
     vinfo; vf |= Datei/Info(»e/qs_dateien«).
     Prüfe(vf == /KeinFehler ∧ vinfo/art == /Verzeichnis; »Info Verzeichnis«).

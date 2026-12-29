@@ -91,7 +91,7 @@ when nothing is pending.
 | `OffenHalten()` | discard the request to close, for example after asking the user |
 | `NächstesEreignis(&e)` | next event without waiting; `unwahr` if there is none |
 | `WarteAufEreignis(&e)` | wait for the next event; `unwahr` only without a window |
-| `WarteAufEreignisBis(&e; wartezeit)` | like `WarteAufEreignis`, but gives up after a `Dauer`; `unwahr` if nothing came |
+| `WarteAufEreignisBis(&e; wartezeit)` | like `WarteAufEreignis`, but gives up after a `Zeitspanne`; `unwahr` if nothing came |
 | `Größe()` | `(breite; höhe)` of the client area in pixels |
 | `Skalierung()` | display scale factor as `D32`: `1,0` at 96 dpi, `1,5`, `2,0`, … |
 | `SetzeZeiger(form)` | mouse pointer shape over the window |
@@ -240,7 +240,7 @@ wenn f/ZwischenablageLesen(&t)/IstIo() { … t/AlsText() … }
 f/ZwischenablageSchreiben(»Hello, wörld«).
 ```
 
-**Waiting.** `WarteAufEreignisBis(&e; Dauer/AusMillisekunden(16))` sleeps until an event or the
+**Waiting.** `WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(16))` sleeps until an event or the
 time is up, so a program that animates only wakes when needed and costs no processor time while idle.
 
 **System settings.** `Fenster/SystemFarbschema()` reads the light or dark choice (the registry on

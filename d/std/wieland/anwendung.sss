@@ -463,7 +463,7 @@ impl AnwendungsZustand
             }
             sonst
             {
-                bekommen = ego/fenster/WarteAufEreignisBis(&e; Dauer/AusMikrosekunden(G64(wartezeit * 1000000,0))).
+                bekommen = ego/fenster/WarteAufEreignisBis(&e; Zeitspanne/AusMikrosekunden(G64(wartezeit * 1000000,0))).
             }
             wenn bekommen
             {

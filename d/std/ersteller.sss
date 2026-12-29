@@ -105,7 +105,7 @@ Prüfmeldung || schablone
     name  | Text.
     datei | Text.
     zeile | G32.
-    dauer | Dauer.
+    dauer | Zeitspanne.
     zeit  | G64.
     faden | G32.
 }
@@ -117,7 +117,7 @@ Erzeugungsmeldung || schablone
     blöcke      | G32.
     befehle     | G32.
     komplexität | G32.
-    dauer       | Dauer.
+    dauer       | Zeitspanne.
     zeit        | G64.
     faden       | G32.
 }
@@ -129,7 +129,7 @@ Durchlaufmeldung || schablone
     routine         | Text.
     befehle_vorher  | G32.
     befehle_nachher | G32.
-    dauer           | Dauer.
+    dauer           | Zeitspanne.
     zeit            | G64.
     faden           | G32.
 }
@@ -140,7 +140,7 @@ Durchlaufmeldung || schablone
     routine | Text.
     backend | Backend.
     bytes   | N64.
-    dauer   | Dauer.
+    dauer   | Zeitspanne.
     zeit    | G64.
     faden   | G32.
 }
@@ -598,7 +598,7 @@ WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
     art |= WerkbankEreignisZahl(kennung; FELD_ART).
     zeit |= WerkbankEreignisZahl(kennung; FELD_ZEIT).
     faden |= G32(WerkbankEreignisZahl(kennung; FELD_FADEN)).
-    dauer |= Dauer/AusNanosekunden(WerkbankEreignisZahl(kennung; FELD_DAUER)).
+    dauer |= Zeitspanne/AusNanosekunden(WerkbankEreignisZahl(kennung; FELD_DAUER)).
     wenn art == 0 ∨ art == 1
     {
         abschnitt | Abschnitt.

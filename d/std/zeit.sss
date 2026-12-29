@@ -1,4 +1,4 @@
-## Standardmodul: Dauer, monotone Uhr und Zeitpunkte (k/stdlib.md 5)
+## Standardmodul: Zeitspanne, monotone Uhr und Zeitpunkte (k/stdlib.md 5)
 ##
 ## Einbinden mit:  #import "std/zeit.sss".
 ##
@@ -6,22 +6,22 @@
 
 #lade "zeit_system.sss"
 
-##* Eine Zeitspanne
-Dauer || schablone
+##* Die Zeit zwischen zwei Zeitpunkten, in Nanosekunden; darf negativ sein
+Zeitspanne || schablone
 {
     nanos | G64.
 }
 
-impl Dauer
+impl Zeitspanne
 {
-    NULL | Dauer = { /nanos = 0 }.
-    MIN  | Dauer = { /nanos = G64/MIN }.
-    MAX  | Dauer = { /nanos = G64/MAX }.
+    NULL | Zeitspanne = { /nanos = 0 }.
+    MIN  | Zeitspanne = { /nanos = G64/MIN }.
+    MAX  | Zeitspanne = { /nanos = G64/MAX }.
 
-    AusNanosekunden  || (n | G64) -> Dauer { ergo { /nanos = n }. }
-    AusMikrosekunden || (n | G64) -> Dauer { ergo { /nanos = n * 1000 }. }
-    AusMillisekunden || (n | G64) -> Dauer { ergo { /nanos = n * 1000000 }. }
-    AusSekunden      || (n | G64) -> Dauer { ergo { /nanos = n * 1000000000 }. }
+    AusNanosekunden  || (n | G64) -> Zeitspanne { ergo { /nanos = n }. }
+    AusMikrosekunden || (n | G64) -> Zeitspanne { ergo { /nanos = n * 1000 }. }
+    AusMillisekunden || (n | G64) -> Zeitspanne { ergo { /nanos = n * 1000000 }. }
+    AusSekunden      || (n | G64) -> Zeitspanne { ergo { /nanos = n * 1000000000 }. }
 
     AlsNanosekunden  || (*ego) -> G64 { ergo ego/nanos. }
     AlsMillisekunden || (*ego) -> G64 { ergo ego/nanos : 1000000. }
@@ -39,13 +39,13 @@ impl Uhr
     Starten || () -> Uhr { ergo { /beginn = ZeitOsMonoton() }. }
 
     ##* Zeit seit `Starten` bzw. dem letzten `Neustarten`
-    Vergangen || (*ego) -> Dauer { ergo { /nanos = ZeitOsMonoton() - ego/beginn }. }
+    Vergangen || (*ego) -> Zeitspanne { ergo { /nanos = ZeitOsMonoton() - ego/beginn }. }
 
     ##* Liefert die vergangene Zeit und beginnt neu
-    Neustarten || (*ego) -> Dauer
+    Neustarten || (*ego) -> Zeitspanne
     {
         jetzt | G64 = ZeitOsMonoton().
-        seit | Dauer = { /nanos = jetzt - ego/beginn }.
+        seit | Zeitspanne = { /nanos = jetzt - ego/beginn }.
         ego/beginn = jetzt.
         ergo seit.
     }
@@ -79,5 +79,5 @@ impl Zeitpunkt
     Ortsversatz || (*ego) -> G64 { ergo ZeitOsOrtsversatz(ego/UnixSekunden()). }
 
     ##* Zeit von `früher` bis hierher; negativ, wenn `früher` später liegt
-    Seit || (*ego; früher | Zeitpunkt) -> Dauer { ergo { /nanos = ego/nanos - früher/nanos }. }
+    Seit || (*ego; früher | Zeitpunkt) -> Zeitspanne { ergo { /nanos = ego/nanos - früher/nanos }. }
 }

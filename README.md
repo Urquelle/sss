@@ -197,7 +197,7 @@ Rechne || (x | G32; y | G32) -> G32
 Alle eingebauten Zahltypen bringen passende Typkonstanten über `Typ/KONSTANTE` mit (auch über Typ-Aliase, in `#wenn`, `weiche`, `#!`, HLSL-Shadern und im LSP):
 - `N8`–`N128` und `G8`–`G128`: `MIN`, `MAX`, `BITS` (`N64`)
 - `D32` und `D64`: `MIN` / `MAX` (endliche Grenzen), `MIN_POSITIV`, `EPSILON`, `UNENDLICH`, `NEG_UNENDLICH`, `NAN`, `BITS`, `MANTISSE_BITS`, `STELLEN`
-- Standardbibliothek & eigene `impl`-Blöcke: assoziierte Konstanten beliebiger Erstellungszeit-Typen (z. B. `Farbe/TRANSPARENT`/`SCHWARZ`/`WEISS`, `Dauer/NULL`/`MIN`/`MAX`, `Vek2`/`Vek3`/`Vek4` mit `NULL`/`EINS`/`X`/`Y`/`Z`/`W`). Beispiel: [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss).
+- Standardbibliothek & eigene `impl`-Blöcke: assoziierte Konstanten beliebiger Erstellungszeit-Typen (z. B. `Farbe/TRANSPARENT`/`SCHWARZ`/`WEISS`, `Zeitspanne/NULL`/`MIN`/`MAX`, `Vek2`/`Vek3`/`Vek4` mit `NULL`/`EINS`/`X`/`Y`/`Z`/`W`). Beispiel: [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss).
 
 ### 2. Schablonen, Vereinigungen & Varianten (`schablone`, `vereinigung`, `variante`)
 
@@ -555,7 +555,7 @@ Beispiele: [`d/beispiel_sammlungen.sss`](d/beispiel_sammlungen.sss), [`d/beispie
 
 #### Dateien, Zeit & System (`std/datei.sss`, `std/pfad.sss`, `std/zeit.sss`, `std/system.sss`)
 
-Dateien sind `SchreiberQuelle`, `LeserQuelle` und `Suchbar`; dazu kommen Verzeichnisse, Pfade als reine Textverarbeitung, `Dauer`/`Uhr`/`Zeitpunkt`, Umgebungsvariablen, Prozesse ohne Shell und `StandardEingabe`/`StandardFehler`. Fehler sind `Fehler` aus `std/kern.sss`. Programmargumente liefert `Argumente()`; in der VM stehen sie hinter `--`:
+Dateien sind `SchreiberQuelle`, `LeserQuelle` und `Suchbar`; dazu kommen Verzeichnisse, Pfade als reine Textverarbeitung, `Zeitspanne`/`Uhr`/`Zeitpunkt`, Umgebungsvariablen, Prozesse ohne Shell und `StandardEingabe`/`StandardFehler`. Fehler sind `Fehler` aus `std/kern.sss`. Programmargumente liefert `Argumente()`; in der VM stehen sie hinter `--`:
 
 ```bash
 e/sss d/beispiel_dateisystem.sss -- Ada
@@ -1174,7 +1174,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss) | Modulparameter: `#parameter`, Ausprägungen mit `#import "…" { /NAME = Wert }` | `e/sss d/beispiel_modulparameter.sss` |
 | [`d/beispiel_programmparameter.sss`](d/beispiel_programmparameter.sss) | Programmparameter: `#programmparameter`, vom Hauptprogramm oder mit `--programmparameter` gesetzt | `e/sss d/beispiel_programmparameter.sss` |
 | [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss) | Typparameter eines Moduls mit Schranke: `Eintrag \| typ \| Kern/Ordnung = G32`, eigener Typ des Importeurs | `e/sss d/beispiel_modultypen.sss` |
-| [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss) | Eingebaute Typkonstanten (`MIN`, `MAX`, `BITS`, `EPSILON`, `UNENDLICH`, `NAN`, …) & assoziierte `impl`-Konstanten (`Farbe`, `Vek3`, `Dauer`) | `e/sss d/beispiel_typkonstanten.sss` |
+| [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss) | Eingebaute Typkonstanten (`MIN`, `MAX`, `BITS`, `EPSILON`, `UNENDLICH`, `NAN`, …) & assoziierte `impl`-Konstanten (`Farbe`, `Vek3`, `Zeitspanne`) | `e/sss d/beispiel_typkonstanten.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |
 | [`d/beispiel_inspektion.sss`](d/beispiel_inspektion.sss) | Quellorte und Variablen in der IR | `e/sss --ir --inspektion d/beispiel_inspektion.sss` |

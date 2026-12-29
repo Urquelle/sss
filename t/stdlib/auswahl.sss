@@ -86,7 +86,7 @@ Sammle || (bahn | *Bahn)
         ## Einer der Fäden lässt die Zeit immer wieder ablaufen
         wenn bahn/nummer == 0
         {
-            weiche WähleBis(Dauer/AusMikrosekunden(50); &fall_a; &fall_b)
+            weiche WähleBis(Zeitspanne/AusMikrosekunden(50); &fall_a; &fall_b)
             {
                 /Etwas(n) => { nummer = n. }
                 /Nichts   => { weiter. }
@@ -281,7 +281,7 @@ PrüfeZeitgrenzen || ()
     ## Ohne Wecken läuft die Zeit ab, und zwar nie zu früh
     z | Zeichen = {}.
     uhr |= Uhr/Starten().
-    grenze |= Dauer/AusMikrosekunden(12500).
+    grenze |= Zeitspanne/AusMikrosekunden(12500).
     z/sperre/Sperren().
     solange z/bedingung/WartenBis(&z/sperre; grenze) {}
     vergangen |= uhr/Vergangen().
@@ -290,13 +290,13 @@ PrüfeZeitgrenzen || ()
     annahme(¬sofort).
     z/sperre/Entsperren().
 
-    ## Geweckt lange vor Ablauf; Dauer/MAX läuft nicht über
+    ## Geweckt lange vor Ablauf; Zeitspanne/MAX läuft nicht über
     faden; fehler |= Starten(SetzeSpäter; &z).
     annahme(fehler == /KeinFehler).
     z/sperre/Sperren().
     solange ¬z/gesetzt
     {
-        rechtzeitig |= z/bedingung/WartenBis(&z/sperre; Dauer/MAX).
+        rechtzeitig |= z/bedingung/WartenBis(&z/sperre; Zeitspanne/MAX).
         annahme(rechtzeitig).
     }
     z/sperre/Entsperren().
@@ -308,13 +308,13 @@ PrüfeZeitgrenzen || ()
     ruhend |= k/Empfangsfall(&aus).
     ruhend/ruht = wahr.
     k/Senden(4).
-    keiner |= IstLeer(WähleBis(Dauer/AusMillisekunden(2); &ruhend)).
+    keiner |= IstLeer(WähleBis(Zeitspanne/AusMillisekunden(2); &ruhend)).
     annahme(keiner).
 
     ## Ohne zu warten; negativ zählt wie null
     da |= IstLeer(WähleBis({ /nanos = -1 }; k/Empfangsfall(&aus))).
     zahl |= Zahl(aus).
-    nichts_da |= IstLeer(WähleBis(Dauer/NULL; k/Empfangsfall(&aus))).
+    nichts_da |= IstLeer(WähleBis(Zeitspanne/NULL; k/Empfangsfall(&aus))).
     annahme(¬da ∧ zahl == 4 ∧ nichts_da).
     PrüfeAbgemeldet(&k).
     k/Freigeben().

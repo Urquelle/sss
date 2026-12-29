@@ -164,7 +164,7 @@ WarteMitGrenze || ()
 
     ## Es kommt nichts: Die Zeit läuft ab, »zahl« bleibt, wie sie war
     uhr |= Uhr/Starten().
-    grenze |= Dauer/AusMillisekunden(30).
+    grenze |= Zeitspanne/AusMillisekunden(30).
     leer |= IstAbgelaufen(Parallel/WähleBis(grenze; kanal/Empfangsfall(&zahl))).
     vergangen |= uhr/Vergangen().
     annahme(leer ∧ vergangen/nanos >= grenze/nanos).
@@ -177,7 +177,7 @@ WarteMitGrenze || ()
     ## Rechtzeitig
     faden; f2 |= Parallel/Starten(SendeSpäter; &kanal).
     annahme(f2 == /KeinFehler).
-    zu_spät |= IstAbgelaufen(Parallel/WähleBis(Dauer/AusSekunden(60); kanal/Empfangsfall(&zahl))).
+    zu_spät |= IstAbgelaufen(Parallel/WähleBis(Zeitspanne/AusSekunden(60); kanal/Empfangsfall(&zahl))).
     annahme(¬zu_spät).
     weiche zahl
     {
@@ -186,11 +186,11 @@ WarteMitGrenze || ()
     }
     Parallel/Warten(&faden).
 
-    ## Dauer/NULL wartet gar nicht
+    ## Zeitspanne/NULL wartet gar nicht
     gesendet | Bool.
-    frei |= IstAbgelaufen(Parallel/WähleBis(Dauer/NULL; kanal/Sendefall(1; &gesendet))).
+    frei |= IstAbgelaufen(Parallel/WähleBis(Zeitspanne/NULL; kanal/Sendefall(1; &gesendet))).
     annahme(¬frei ∧ gesendet).
-    voll |= IstAbgelaufen(Parallel/WähleBis(Dauer/NULL; kanal/Sendefall(2; &gesendet))).
+    voll |= IstAbgelaufen(Parallel/WähleBis(Zeitspanne/NULL; kanal/Sendefall(2; &gesendet))).
     annahme(voll).
 
     ## Geschlossen: Der Sendefall ist bereit, sendet aber nicht

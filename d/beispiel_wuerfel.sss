@@ -183,7 +183,7 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
         ziel | Texturkennung = einheit/AktuelleTextur(fläche).
         zb; zh |= einheit/TexturGröße(ziel).
 
-        jetzt | Dauer = uhr/Vergangen().
+        jetzt | Zeitspanne = uhr/Vergangen().
         sekunden | D64 = jetzt/AlsSekunden().
         drehung += D32(sekunden - bisher) * 0,8.
         bisher = sekunden.

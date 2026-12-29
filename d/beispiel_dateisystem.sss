@@ -74,7 +74,7 @@ Ausführen || () -> G32
 
     ## 7. Zeit: monotone Uhr für Messungen, Zeitpunkt für das Datum
     uhr | Uhr = Uhr/Starten().
-    dauer | Dauer = uhr/Vergangen().
+    dauer | Zeitspanne = uhr/Vergangen().
     jetzt | Zeitpunkt = Zeitpunkt/Jetzt().
     AusgabeZeile(»Uhr läuft vorwärts: {}, nach 2025: {}«; dauer/nanos >= 0; jetzt/UnixSekunden() > 1735689600).
 

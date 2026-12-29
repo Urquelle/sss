@@ -210,7 +210,7 @@ Ausführen || () -> G32
     AusgabeZeile(»adresse {} {}«; ÖffneAdresse(»https://example.org/ä?b=1«)/IstIo(); ÖffneAdresse(»javascript:alert(1)«)/IstIo()).
 
     e | Ereignis = {}.
-    AusgabeZeile(»nichts {}«; f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(30))).
+    AusgabeZeile(»nichts {}«; f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(30))).
 
     b | Bild = Bild/Neu(40; 20; Farbe/Rgb(1; 2; 3)).
     final b/Freigeben().

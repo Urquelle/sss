@@ -553,13 +553,13 @@ PrüfeUriListe || ()
         Leeren(f).
         e | Ereignis = {}.
         uhr | Uhr = Uhr/Starten().
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(60))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(60))).
         PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusNanosekunden(0))).
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusSekunden(-1))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusNanosekunden(0))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(-1))).
         Prüfer/PostMessageW(hwnd; 256; 112; 1).   ## F1
         uhr = Uhr/Starten().
-        PrüfeWahr(f/WarteAufEreignisBis(&e; Dauer/AusSekunden(10))).
+        PrüfeWahr(f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(10))).
         PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() < 5000).
         weiche e
         {
@@ -569,7 +569,7 @@ PrüfeUriListe || ()
         ## Eine Nachricht, die kein Ereignis ergibt, beendet das Warten nicht vorzeitig
         Prüfer/PostMessageW(hwnd; 1024; 0; 0).   ## WM_USER
         uhr = Uhr/Starten().
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(60))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(60))).
         PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
 
         ## Systemeinstellungen
@@ -1737,13 +1737,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         Leeren(f).
         e | Ereignis = {}.
         uhr | Uhr = Uhr/Starten().
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(60))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(60))).
         PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusNanosekunden(0))).
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Dauer/AusSekunden(-1))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusNanosekunden(0))).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(-1))).
         TippeTaste(z; 2; 65470; 0).   ## F1
         uhr = Uhr/Starten().
-        PrüfeWahr(f/WarteAufEreignisBis(&e; Dauer/AusSekunden(10))).
+        PrüfeWahr(f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(10))).
         PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() < 5000).
         weiche e
         {

@@ -104,7 +104,7 @@ Loslösen || (faden | *Faden)
 
         ##* Wie `Warten`, gibt aber nach `wartezeit` auf: `unwahr`, wenn sie abgelaufen ist. Die Sperre hält der
         ##* Faden danach in jedem Fall wieder. Ist sie nicht positiv, wartet er nicht.
-        WartenBis  || (*ego; sperre | *Sperre; wartezeit | Dauer) -> Bool
+        WartenBis  || (*ego; sperre | *Sperre; wartezeit | Zeitspanne) -> Bool
         {
             ## Aufrunden, sonst dreht sich eine Schleife im letzten Bruchteil einer Millisekunde
             millisekunden | G64 = wartezeit/nanos : 1000000.
@@ -171,7 +171,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 
         ##* Wie `Warten`, gibt aber nach `wartezeit` auf: `unwahr`, wenn sie abgelaufen ist. Die Sperre hält der
         ##* Faden danach in jedem Fall wieder. Ist sie nicht positiv, wartet er nicht.
-        WartenBis  || (*ego; sperre | *Sperre; wartezeit | Dauer) -> Bool
+        WartenBis  || (*ego; sperre | *Sperre; wartezeit | Zeitspanne) -> Bool
         {
             ende | G64 = ZeitOsMonoton().
             wenn wartezeit/nanos > G64/MAX - ende { ende = G64/MAX. }
@@ -686,7 +686,7 @@ AuswahlVersuchen || (fälle | []*dyn Auswahlfall) -> Option[N64]
 }
 
 ## Schläft auf dem Zeichen, bis ein Fall bereit ist oder die Zeit um ist; ohne `wartezeit` beliebig lange
-AuswahlWarten || (fälle | []*dyn Auswahlfall; wartezeit | Option[Dauer]) -> Option[N64]
+AuswahlWarten || (fälle | []*dyn Auswahlfall; wartezeit | Option[Zeitspanne]) -> Option[N64]
 {
     beginn | Uhr = Uhr/Starten().
     zeichen | Auswahlzeichen = {}.
@@ -765,7 +765,7 @@ Wähle || (fälle | ..*dyn Auswahlfall) -> N64
 
 ##* Wie `Wähle`, gibt aber nach `wartezeit` auf: `/Nichts`, wenn bis dahin kein Fall bereit war. Ist sie nicht
 ##* positiv, wartet es gar nicht. Anders als bei `Wähle` dürfen alle Fälle ruhen, dann läuft nur die Zeit ab.
-WähleBis || (wartezeit | Dauer; fälle | ..*dyn Auswahlfall) -> Option[N64]
+WähleBis || (wartezeit | Zeitspanne; fälle | ..*dyn Auswahlfall) -> Option[N64]
 {
     weiche AuswahlVersuchen(fälle)
     {

@@ -1,6 +1,6 @@
 ---
 title: Files, time and system
-description: Datei, Verzeichnis, Pfad, Dauer, Uhr, Zeitpunkt, program arguments and processes.
+description: Datei, Verzeichnis, Pfad, Zeitspanne, Uhr, Zeitpunkt, program arguments and processes.
 sidebar:
   order: 7
 ---
@@ -111,14 +111,14 @@ Ausführen || () -> G32
 Ausführen || () -> G32
 {
     uhr | Uhr = Uhr/Starten().              ## monotonic, for measuring
-    dauer | Dauer = uhr/Vergangen().
+    dauer | Zeitspanne = uhr/Vergangen().
     jetzt | Zeitpunkt = Zeitpunkt/Jetzt().  ## UTC
     AusgabeZeile(»{} ms, {} s seit 1970«; dauer/AlsMillisekunden(); jetzt/UnixSekunden()).
     ergo 0.
 }
 ```
 
-`Dauer` has the constants `NULL`, `MIN`, `MAX` and methods `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`, `AusSekunden` and
+`Zeitspanne` has the constants `NULL`, `MIN`, `MAX` and methods `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`, `AusSekunden` and
 `AlsNanosekunden`, `AlsMillisekunden`, `AlsSekunden` (`D64`). `Zeitpunkt` has `AusUnixSekunden`,
 `UnixSekunden`, `UnixNanosekunden` and `Seit(früher)`.
 

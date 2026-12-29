@@ -144,7 +144,7 @@ Ausführen || () -> G32
     annahme(summe == 42).
 
     ## Give up after 5 ms
-    weiche Parallel/WähleBis(Dauer/AusMillisekunden(5); aufträge/Empfangsfall(&auftrag))
+    weiche Parallel/WähleBis(Zeitspanne/AusMillisekunden(5); aufträge/Empfangsfall(&auftrag))
     {
         /Etwas(*) => { annahme(unwahr). }
         /Nichts   => {}
@@ -163,7 +163,7 @@ Ausführen || () -> G32
 - **Leaving a case out:** keep it in a variable, pass it with `&` and set `ruht`. At least one case of
   `Wähle` must not rest.
 - **Time limit:** `WähleBis(dauer; …)` returns `Option[N64]`, `/Nichts` when the time is up.
-  `Dauer/NULL` does not wait at all.
+  `Zeitspanne/NULL` does not wait at all.
 
 ```sss fragment
 fall_links |= links/Empfangsfall(&von_links).

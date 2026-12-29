@@ -2644,7 +2644,7 @@ x64_prüfer_typkonstanten_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüf
         "    annahme(D32/UNENDLICH > D32/MAX ∧ D32/NEG_UNENDLICH < D32/MIN ∧ D32/NAN != D32/NAN).\n"
         "    z | Vek3 = Vek3/X/Kreuz(Vek3/Y).\n"
         "    annahme(z == Vek3/Z ∧ Farbe/SCHWARZ/a == N8/MAX ∧ Farbe/TRANSPARENT/a == 0 ∧ Farbe/WEISS/r == N8/MAX).\n"
-        "    annahme(Dauer/NULL/nanos == 0 ∧ Dauer/MIN/nanos == G64/MIN ∧ Dauer/MAX/nanos == G64/MAX).\n"
+        "    annahme(Zeitspanne/NULL/nanos == 0 ∧ Zeitspanne/MIN/nanos == G64/MIN ∧ Zeitspanne/MAX/nanos == G64/MAX).\n"
         "    AusgabeZeile(»{}:{}:{}«; z/z; Farbe/SCHWARZ/a; D64/MANTISSE_BITS).\n"
         "    ergo 0.\n"
         "}\n";
