@@ -175,6 +175,8 @@ These names matter for expressions. The variable view shows the contents instead
 applies.
 
 - **Visual Studio and `cppvsdbg`:** works without setup, the PDB describes it.
+- **WinDbg:** shows `variante` values this way. The others stay empty, because WinDbg accepts neither
+  umlauts in expressions (`länge`) nor `char8_t` pointers.
 - **gdb:** the program carries a Python script. gdb only runs it from directories you trust, so add
   this to `~/.config/gdb/gdbinit`:
 
@@ -189,6 +191,14 @@ applies.
 
   With CodeLLDB in VS Code, put the same line into `"initCommands": ["…"]` of the launch
   configuration.
+
+  If CodeLLDB reports `Could not initialize Python interpreter`, an old `pyreadline3` among your own
+  Python 3.12 packages may be the cause: lldb loads it and fails.
+  Update it (5.0.5 works) or keep your packages out in the VS Code settings:
+
+  ```json
+  "lldb.adapterEnv": { "PYTHONNOUSERSITE": "1" }
+  ```
 
   On Windows, lldb 22 and 23 (CodeLLDB 1.12.2 contains 22) can crash when an expression converts an
   enumeration to a number, as in `expr (int)lieferung.art`. This happens with C++ programs too and
