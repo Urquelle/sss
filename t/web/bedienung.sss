@@ -1,0 +1,44 @@
+## Prüfprogramm (s/web_browser_prüfen.mjs): Ein echter Browser bedient es und liest mit, was es ausgibt.
+## Das Textfeld liegt bei y = 20 bis 56, der Knopf darunter bei y = 72 bis 108, dann kommt die Liste.
+
+#import "std/wieland.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Bedienung«; /breite = 400; /höhe = 300 }).
+    wenn f/IstNio() { AusgabeZeile(»kein Fenster«). ergo 1. }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    text | Textwirt = Textwirt/Neu().
+    final text/Freigeben().
+    klicks | G32 = 0.
+    breite | N64 = 0.
+    höhe | N64 = 0.
+    ende | Bool = unwahr.
+
+    solange ¬ende ∧ app/NächstesEinzelbild()
+    {
+        b; h |= app/Fenster()/Größe().
+        wenn b != breite ∨ h != höhe
+        {
+            breite = b.
+            höhe = h.
+            AusgabeZeile(»größe {} {} {}«; b; h; app/Fenster()/Skalierung()).
+        }
+        mit ui/Spalte({ /innenabstand = 20,0; /abstand = 16,0; /breite = /Füllen; /höhe = /Füllen })
+        {
+            e | TextfeldErgebnis = ui/Textfeld(»Text##text«; &text; { /breite = /Füllen }).
+            wenn e/geändert { AusgabeZeile(»text [{}]«; text/AlsText()). }
+            wenn e/bestätigt { AusgabeZeile(»bestätigt«). }
+            wenn ui/Knopf(»Klick mich##klick«) { klicks += 1. AusgabeZeile(»klicks {}«; klicks). }
+            mit ui/Blätterbereich(ui/Kennung(»Liste##liste«); { /breite = /Füllen; /abstand = 4,0 })
+            {
+                für i | 0..40 { ui/TextFormat(»Zeile {}«; i). }
+            }
+        }
+        wenn klicks == 3 { ende = wahr. }
+    }
+    ergo klicks.
+}

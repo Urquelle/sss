@@ -45,8 +45,10 @@ function normalisiere(pfad) {
 // `dateien`: Map von absolutem Pfad auf Uint8Array; `schreibe(kanal, bytes)` mit Kanal 1 oder 2;
 // `eingabe`: Bytes der Standardeingabe; `browser`: der Wirt der Bibliothek »browser« (FensterWirt aus
 // fenster_wirt.js). Seine Routinen dürfen ein Promise liefern: dann hält das Programm an, bis es erfüllt ist.
+// `übersetzt`: Das Modul ist nicht der Ersteller, sondern ein fertiges Programm (s/web_bauen.mjs). Es kann seinen Stand nicht
+// selbst sichern, darum hält der Browser es an (JSPI).
 // Liefert den Rückgabewert des Programms.
-export async function führeAus(modul, { argumente, dateien, schreibe, eingabe = new Uint8Array(0), browser = new FensterWirt() }) {
+export async function führeAus(modul, { argumente, dateien, schreibe, eingabe = new Uint8Array(0), browser = new FensterWirt(), übersetzt = false }) {
     const kodierer = new TextEncoder();
     const dekodierer = new TextDecoder();
     const argumentBytes = argumente.map((a) => kodierer.encode(`${a}\0`));
@@ -218,6 +220,12 @@ export async function führeAus(modul, { argumente, dateien, schreibe, eingabe =
             const werte = Array.from({ length: anzahl }, (_, i) => sicht().getBigInt64(argumenteAb + 8 * i, true));
             const ergebnis = browser.rufe(name, werte, speicher);
             if (ergebnis instanceof Promise) {
+                if (übersetzt) {
+                    return ergebnis.then((wert) => {
+                        sicht().setBigInt64(ergebnisAb, BigInt(wert ?? 0), true);
+                        return 0;
+                    });
+                }
                 ausstehend = ergebnis;
                 return 1;
             }
@@ -229,14 +237,16 @@ export async function führeAus(modul, { argumente, dateien, schreibe, eingabe =
         },
     };
 
+    const einfuhr = vorzeichenlos(wirt);
+    if (übersetzt) einfuhr.rufe = new WebAssembly.Suspending(einfuhr.rufe);
     const instanz = await WebAssembly.instantiate(modul, {
         wasi_snapshot_preview1: vorzeichenlos(wasi),
-        sss_browser: vorzeichenlos(wirt),
+        sss_browser: einfuhr,
     });
     speicher = instanz.exports.memory;
     try {
         try {
-            instanz.exports._start();
+            await (übersetzt ? WebAssembly.promising(instanz.exports._start) : instanz.exports._start)();
             return 0;
         } catch (fehler) {
             if (!(fehler instanceof Angehalten)) throw fehler;

@@ -17,7 +17,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
 
 ---
 
-**Dokumentation (englisch):** Quelltext in [`q/web/doku/`](q/web/doku/), nach dem Aktivieren von GitHub Pages unter <https://urquelle.github.io/sss/>. Lokal: `s\wasm.bat` bzw. `bash s/wasm.sh`, einmal `npm ci` in `q/web/doku`, dann `node s/doku.mjs --server`.
+**Dokumentation (englisch):** Quelltext in [`q/web/doku/`](q/web/doku/), nach dem Aktivieren von GitHub Pages unter <https://urquelle.github.io/sss/>. Lokal: `s\c.bat` bzw. `bash s/c.sh`, `s\wasm.bat` bzw. `bash s/wasm.sh`, einmal `npm ci` in `q/web/doku`, dann `node s/doku.mjs --server`.
 
 ---
 
@@ -115,6 +115,26 @@ node s/wasm_prüfen.mjs                  # alle Beispiele nativ und als WebAssem
 - `#wenn` sieht als Ziel `/Web`. Nativ prüft `--check --ziel web` diese Zweige.
 - Diagnosen erscheinen ohne Terminal-Verknüpfungen.
 - `s\c.bat` löscht `e/` und damit auch `e/wasm/`; danach neu bauen.
+
+### Programme nach WebAssembly übersetzen (Prototyp)
+
+Ein Programm läuft im Browser auch ohne den Ersteller und die VM (`sss-r3v`). Das Beispiel-Backend [`clang.c`](d/erweiterungen/clang.c) macht C daraus, `zig cc` übersetzt es mit der Laufzeit [`q/rt/sss_rt_web.c`](q/rt/sss_rt_web.c):
+
+```bash
+node s/web_bauen.mjs --modus schnell d/beispiel_wieland_hallo.sss e/web/hallo.wasm
+node s/web_seite.mjs e/web/hallo.wasm e/web/hallo   # fertiger Ordner für jeden Webserver
+node s/web_seite.mjs                    # zeigt e/web auf diesem Rechner: http://127.0.0.1:8010/?programm=hallo
+node s/web_lauf.mjs e/web/hallo.wasm    # unter Node, ohne Fenster
+node s/web_prüfen.mjs                   # Beispiele übersetzen und mit der VM vergleichen
+node s/web_browser_prüfen.mjs           # ein Programm in einem echten Chrome bedienen
+node s/galerie_prüfen.mjs               # nach s/doku.mjs: jede Komponente der Galerie-Seiten öffnen und bedienen
+```
+
+- Braucht Clang, Zig 0.15 und Node; der Browser muss Programme anhalten können (JSPI, etwa Chrome).
+- Das erste Fenster füllt die Seite und gibt ihr Titel und Symbol. In eine andere Seite kommt es mit einem `<iframe>`. Ausgaben gehen an die Konsole des Browsers.
+- `index.html?argument=…` gibt dem Programm ein Argument. In einem `<iframe>` nimmt es Tastatur und Mausrad erst nach einem Klick.
+- Unter `/gallery/` zeigt die Dokumentation jede Wieland-Komponente laufend, mit Beschreibung und Quelltext. Die Seiten entstehen aus [`d/beispiel_wieland_galerie.sss`](d/beispiel_wieland_galerie.sss) und den Kommentaren der Standardbibliothek.
+- Fäden und eigener fremder Code gehen nicht, `Stapelverlauf` ist leer.
 
 ### Playground
 

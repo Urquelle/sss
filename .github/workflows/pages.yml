@@ -38,18 +38,29 @@ jobs:
           cache: npm
           cache-dependency-path: q/web/doku/package-lock.json
 
-      - name: Ersteller als WebAssembly erstellen
-        run: bash s/wasm.sh
+      - name: Clang installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      # Der native übersetzt die Galerie, die in den Seiten unter /gallery/ läuft
+      - name: Ersteller nativ und als WebAssembly erstellen
+        run: |
+          bash s/c.sh optimiert nur-sss
+          bash s/wasm.sh
 
       - name: Abhängigkeiten der Dokumentation installieren
         run: npm ci
         working-directory: q/web/doku
 
-      - name: Dokumentation samt Playground bauen und Verweise prüfen
+      - name: Dokumentation samt Playground und Galerie bauen und Verweise prüfen
         run: node s/doku.mjs
 
       - name: WASI-Wirt des Playgrounds prüfen
         run: node s/playground_prüfen.mjs
+
+      - name: Jede Komponente der Galerie öffnen und bedienen
+        run: node s/galerie_prüfen.mjs
 
       - name: Seite für Pages ablegen
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'

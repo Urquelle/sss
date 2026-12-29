@@ -1,0 +1,83 @@
+---
+// Eine Komponente: laufend, beschrieben und mit dem Quelltext ihres Abschnitts
+import { Code } from '@astrojs/starlight/components';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Galerievorschau from '../../components/Galerievorschau.astro';
+import { GALERIE, komponenten } from '../../galerie.mjs';
+
+export function getStaticPaths() {
+	return komponenten.map((k) => ({ params: { adresse: k.adresse }, props: { k } }));
+}
+
+const { k } = Astro.props;
+const basis = import.meta.env.BASE_URL.replace(/\/$/, '');
+const quellen = 'https://github.com/Urquelle/sss/blob/master/';
+const abschnitt = komponenten.filter((a) => a.quelltext === k.quelltext);
+// `Code` in Kommentaren steht zwischen Akzenten
+const stücke = (text: string) => text.split('`');
+const klartext = k.beschreibung.find((b) => b.art === 'text')?.text.replaceAll('`', '') ?? '';
+const nachSeite = Map.groupBy(komponenten, (a) => a.seite);
+const sidebar = [
+	{ label: 'All components', link: '/gallery/' },
+	...[...nachSeite].map(([seite, liste]) =>
+		seite === k.seite
+			? { label: seite, items: liste.map((a) => ({ label: a.name, link: `/gallery/${a.adresse}/` })) }
+			: { label: seite, link: `/gallery/${liste[0].adresse}/` },
+	),
+];
+const headings = [
+	{ depth: 2, slug: 'description', text: 'Description' },
+	{ depth: 2, slug: 'source', text: 'Source' },
+];
+---
+
+<StarlightPage frontmatter={{ title: k.name, description: klartext, editUrl: false }} headings={headings} sidebar={sidebar}>
+	<Galerievorschau name={k.name} hoch={abschnitt.length > 3} />
+	{
+		abschnitt.length > 1 && (
+			<p>
+				Shown together with{' '}
+				{abschnitt
+					.filter((a) => a !== k)
+					.map((a, i) => (
+						<>
+							{i > 0 && ', '}
+							<a href={`${basis}/gallery/${a.adresse}/`} lang="de">{a.name}</a>
+						</>
+					))}
+				.
+			</p>
+		)
+	}
+
+	<h2 id="description">Description</h2>
+	<Code code={k.kopf} lang="sss" />
+	<div lang="de">
+		{
+			k.beschreibung.map((b) =>
+				b.art === 'code' ? (
+					<Code code={b.text} lang="sss" />
+				) : (
+					<p>{stücke(b.text).map((s, i) => (i % 2 === 1 ? <code>{s}</code> : s))}</p>
+				),
+			)
+		}
+	</div>
+	<p><a href={quellen + k.ort}>{k.ort.replace(/#L.*/, '')}</a></p>
+
+	<h2 id="source">Source</h2>
+	<p>
+		The part of the gallery that draws the preview, from
+		<a href={`${quellen}${GALERIE}#L${k.zeile}`}>{GALERIE}</a>. <code>ui</code> is the <code>*Wieland</code>, <code>g</code> the
+		state of the program.
+	</p>
+	<Code code={k.quelltext} lang="sss" mark={[`/${k.routine}(`]} />
+	{
+		k.helfer.length > 0 && (
+			<>
+				<p>It uses:</p>
+				<Code code={k.helfer.join('\n\n')} lang="sss" mark={[`/${k.routine}(`]} />
+			</>
+		)
+	}
+</StarlightPage>

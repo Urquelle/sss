@@ -9,7 +9,7 @@ sidebar:
 standard library. It knows neither windows nor a graphics unit: input and time come in from outside, the
 laid-out boxes (the `Kasten` tree), the `Zeichenliste` to draw and a few wishes for the host (pointer shape,
 clipboard, wake-up time) come out. That makes every interaction, layout and render test deterministic and
-headless. The basic components and the app shell `WielandAnwendung`, which runs it in a window, are described below.
+headless. The [gallery](/sss/gallery/) shows every component running in the browser. The basic components and the app shell `WielandAnwendung`, which runs it in a window, are described below.
 
 Wieland is one module. The files below `std/wieland/` are its parts and are not imported one by one: their types would
 not match those of `std/wieland.sss`.
@@ -150,6 +150,7 @@ values and `SageAn` are announced on their own.
 On Windows, `Textfeld` and `Textbereich` show Chinese, Japanese and Korean text while it is being composed: underlined at
 the cursor, with the candidate window next to it. The text of the field changes only when the user confirms. If the focus
 moves on, the field keeps what was composed so far. The code editor uses the small composition window of Windows.
+In the browser, the page shows the composed text at the cursor.
 
 Outside of text fields and in password fields the input method is off, so it cannot swallow shortcuts. Your own component
 that reads typed text (`ui/eingabe/zeichen`) calls `ui/SchreibtText()` in each frame in which it has the focus.

@@ -20,7 +20,13 @@
 #if defined(_WIN32) || defined(WIN32)
 #include <windows.h>
 #endif
+#if defined(__x86_64__) // sonst ist es WebAssembly (q/rt/sss_rt_web.c)
 #include <cpuid.h>
+#endif
+#if defined(__wasm__)
+#define flockfile(strom)   ((void)(strom)) // dort gibt es nur einen Faden
+#define funlockfile(strom) ((void)(strom))
+#endif
 
 #define SSS_RT_ARENA_GRÖSSE (16ULL * 1024ULL * 1024ULL)
 
@@ -103,6 +109,7 @@ sss_rt_panik(int64_t text_id)
 void
 sss_rt_prozessor_pruefen(void)
 {
+#if defined(__x86_64__)
     static int geprüft = 0; // zwei Fäden zugleich prüfen höchstens doppelt
     if (geprüft)
     {
@@ -119,12 +126,14 @@ sss_rt_prozessor_pruefen(void)
         exit(1);
     }
     geprüft = 1;
+#endif
 }
 
 // `Prozessor/Kann`. Stufen wie SPF_prozessor_stufe_e: 0 kann jeder, 1 ist AVX2
 int64_t
 sss_rt_prozessor_kann(int64_t stufe)
 {
+#if defined(__x86_64__)
     static int avx2 = -1; // unbekannt; zwei Fäden zugleich fragen höchstens doppelt
     if (stufe != 1)
     {
@@ -146,6 +155,9 @@ sss_rt_prozessor_kann(int64_t stufe)
         avx2 = kann;
     }
     return avx2;
+#else
+    return stufe == 0;
+#endif
 }
 
 void
@@ -611,16 +623,16 @@ sss_rt_ausgabe_dezimal(double wert)
 void
 sss_rt_roh_ausgabe(const uint8_t* sicht)
 {
-    const uint8_t* daten = NULL;
+    uint64_t daten = 0; // auch mit 32 Bit breiten Zeigern liegen im Speicher 8 Bytes
     uint64_t länge = 0;
     if (sicht != NULL)
     {
         memcpy(&daten, sicht, 8);
         memcpy(&länge, sicht + 8, 8);
     }
-    if (länge > 0 && daten != NULL)
+    if (länge > 0 && daten != 0)
     {
-        fwrite(daten, 1, (size_t)länge, stdout);
+        fwrite((const void*)(uintptr_t)daten, 1, (size_t)länge, stdout);
     }
 }
 
@@ -849,6 +861,7 @@ typedef struct sss_rt_ruftafel_t
     const sss_rt_rufstelle_t* stellen;
 } sss_rt_ruftafel_t;
 
+#if !defined(__wasm__) // dort ist der Aufrufstapel nicht zu lesen
 // Folgt den Rahmenzeigern ab `rahmen`, dem des Aufrufers: Dort steht der Zeiger des nächsten Rahmens, darüber die
 // Rücksprungadresse. Liegt die nicht in der Tafel, rief C (Start, Faden, Rückruf), und sein RBP muss kein Rahmen sein
 int64_t
@@ -892,6 +905,7 @@ sss_rt_stapelverlauf(sss_rt_ruf_t* ziel, int64_t platz, void* const* rahmen, con
         rahmen = (void* const*)rahmen[0];
     }
 }
+#endif
 
 // -1, 0 oder 1; byteweise, bei UTF-8 also in der Reihenfolge der Codepunkte
 int64_t
@@ -916,8 +930,27 @@ static SRWLOCK sss_faden_sperre = SRWLOCK_INIT;
 #define SSS_FADEN_SPERREN()    AcquireSRWLockExclusive(&sss_faden_sperre)
 #define SSS_FADEN_ENTSPERREN() ReleaseSRWLockExclusive(&sss_faden_sperre)
 #else
+#if defined(__wasm__)
+// Dort gibt es nur einen Faden: Die Sperren tun nichts, und keiner lässt sich starten
+typedef int pthread_t;
+typedef int pthread_mutex_t;
+typedef int pthread_attr_t;
+typedef int pthread_key_t;
+#define PTHREAD_MUTEX_INITIALIZER 0
+#define pthread_mutex_lock(sperre)        ((void)(sperre))
+#define pthread_mutex_unlock(sperre)      ((void)(sperre))
+#define pthread_attr_init(merkmale)       (*(merkmale) = 0)
+#define pthread_attr_setstacksize(merkmale, größe) ((void)(größe), 0)
+#define pthread_attr_destroy(merkmale)    ((void)(merkmale))
+#define pthread_create(kennung, merkmale, einstieg, faden) ((void)(einstieg), 1)
+#define pthread_join(kennung, ergebnis)   ((void)(kennung))
+#define pthread_detach(kennung)           ((void)(kennung))
+#define pthread_key_create(schlüssel, destruktor) ((void)(destruktor), 1)
+#define pthread_setspecific(schlüssel, wert) ((void)(wert))
+#else
 #include <pthread.h>
 #include <sys/resource.h>
+#endif
 typedef pthread_t sss_faden_os_kennung_t;
 static pthread_mutex_t sss_faden_sperre = PTHREAD_MUTEX_INITIALIZER;
 #define SSS_FADEN_SPERREN()    pthread_mutex_lock(&sss_faden_sperre)

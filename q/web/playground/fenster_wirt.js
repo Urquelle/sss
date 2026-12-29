@@ -6,6 +6,7 @@
 // Zur Seite:  { was: 'öffnen', fenster, titel, breite, höhe } · { was: 'schließen', fenster }
 //             { was: 'bild', fenster, breite, höhe, pixel }   · { was: 'zeiger', fenster, form }
 //             { was: 'titel', fenster, titel } · { was: 'symbol', fenster, breite, höhe, pixel }
+//             { was: 'eingabe', fenster, an, x, y, höhe }
 //             { was: 'vollbild', fenster, an } · { was: 'adresse', adresse }
 //             { was: 'ablage_schreiben', text } · { was: 'ablage_lesen' }
 // Von dort:   { was: 'offen', fenster, breite, höhe, skalierung } · { was: 'gezeigt', fenster }
@@ -37,7 +38,7 @@ const FUNKTIONEN = new Set([
     'fenster_zeigen', 'fenster_zeiger', 'abholen', 'warten', 'schlafen', 'ereignis', 'zwischenablage_lesen',
     'zwischenablage_holen', 'zwischenablage_schreiben', 'farbschema', 'reduzierte_bewegung', 'ortsversatz',
     'ablage_name', 'ablage_groesse', 'ablage_holen', 'textfaktor', 'hoher_kontrast', 'fenster_titel', 'fenster_symbol',
-    'fenster_vollbild', 'adresse_oeffnen',
+    'fenster_vollbild', 'fenster_eingabe', 'adresse_oeffnen',
 ]);
 
 const ABGABE_ABSTAND = 4; // ms: so lange darf ein Programm Ereignisse abfragen, ohne dass die Seite drankommt
@@ -158,6 +159,9 @@ export class FensterWirt {
             case 'fenster_vollbild':
                 this.#anSeite(zahl(0), { was: 'vollbild', an: zahl(1) !== 0 });
                 return 0;
+            case 'fenster_eingabe':
+                this.#anSeite(zahl(0), { was: 'eingabe', an: zahl(1) !== 0, x: zahl(2), y: zahl(3), höhe: zahl(4) });
+                return 0;
             case 'adresse_oeffnen':
                 this.#sende?.({ was: 'adresse', adresse: new TextDecoder().decode(bytes(0, 1).slice()) });
                 return 0;
@@ -209,6 +213,10 @@ export class FensterWirt {
                 this.#wenigBewegung = n.wenigBewegung;
                 this.#textfaktor = n.textfaktor ?? 1;
                 this.#hoherKontrast = n.hoherKontrast ?? false;
+                // Weckt die Programme; Wieland liest bei neuer Skalierung alles neu, was das System vorgibt
+                for (const [nummer, g] of this.#fenster) {
+                    if (g.sichtbar) this.#einreihen(nummer, [EREIGNIS.SKALIERUNG, Math.round(g.skalierung * 1000)], g);
+                }
                 return;
             default:
         }

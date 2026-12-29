@@ -12,6 +12,33 @@ a.sss-playground-link {
     font-size: var(--sl-text-sm);
 }
 
+/* Ein laufendes Programm auf den Seiten der Galerie; die Ecke unten rechts zieht es größer */
+.sss-vorschau {
+    height: 26rem;
+    min-height: 12rem;
+    overflow: hidden;
+    resize: vertical;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+}
+.sss-vorschau.hoch {
+    height: 42rem;
+}
+.sss-vorschau iframe {
+    display: block;
+    width: 100%;
+    /* unten bleibt der Griff frei */
+    height: calc(100% - 1rem);
+    border: 0;
+}
+/* Hell oder dunkel wie die Seite: Danach richtet sich im Rahmen `prefers-color-scheme` */
+:root[data-theme='light'] .sss-vorschau iframe {
+    color-scheme: light;
+}
+:root[data-theme='dark'] .sss-vorschau iframe {
+    color-scheme: dark;
+}
+
 /* Das Logo hat einen dunklen Grund: abgerundet wirkt es auch im hellen Thema */
 .site-title img,
 .hero img {

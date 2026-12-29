@@ -37,6 +37,7 @@ export default defineConfig({
                 { label: 'Language', items: [{ autogenerate: { directory: 'language' } }] },
                 { label: 'Standard library', items: [{ autogenerate: { directory: 'library' } }] },
                 { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
+                { label: 'Wieland gallery', link: '/gallery/' },
                 { label: 'Playground', link: '/playground/' },
             ],
         }),

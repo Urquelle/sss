@@ -5,6 +5,11 @@
 //
 // `-c` und `--bib` gehen auch. Es kann kein `--inspektion`; braucht ein Programm das, meldet es der Ersteller vorher.
 //
+// Mit -DSSS_CLANG_WEB gebaut (als web.dll), liefert es für `--ziel web` das erzeugte C selbst. s/web_bauen.mjs übersetzt es
+// samt Laufzeit (q/rt/sss_rt_web.c) nach WebAssembly. Dort hat C nur 32 Bit breite Zeiger; die Zahlen `Z` und alles, was im
+// Speicher steht, bleiben 64 Bit breit. Mit -DTEILE=8 -DTEIL=0 bis 7 entstehen acht Objektdateien, die zusammengehören: So
+// übersetzt ein großes Programm auf mehreren Kernen.
+//
 // So sieht das erzeugte C aus: Jeder Wert der IR ist eine Variable `v3`, jeder Block eine Sprungmarke `b1`, jede Routine eine
 // Funktion `f7`. Die umgebung ist ihr letzter Parameter `u`: Dort stört sie auch dann nicht, wenn über einen Routinenwert
 // in Wahrheit eine Funktion aus C gerufen wird. Zeiger sind Zahlen (`Z`), das spart fast alle Umwandlungen.
@@ -127,7 +132,8 @@ static const char vorspann[] =
     "D64 sss_rt_128_nach_d64(const void*, G64); void sss_rt_128_von_d64(G64, void*, G64);\n"
     "void sss_rt_ausgabe_128(const void*, G64); void sss_rt_ausgabe_teil_128(const void*, G64);\n"
     // Mehrere Rückgabewerte gehen hier durch, ab 16 obere Hälften; der Rufer holt sie gleich nach dem Aufruf ab
-    "static _Thread_local Z erg[32];\n"
+    "#if TEIL == 0\nLOKAL _Thread_local Z erg[32];\n#else\nextern _Thread_local Z erg[32];\n#endif\n"
+    "Z sss_rt_web_rufen(const char*, const char*, const Z*, G64); G64 sss_rt_web_argumente(char*, G64);\n" // nur mit SSS_ZIEL_WEB
     "static inline Z bits_D64(D64 x) { Z z; __builtin_memcpy(&z, &x, 8); return z; }\n"
     "static inline Z bits_D32(D32 x) { N32 z; __builtin_memcpy(&z, &x, 4); return z; }\n"
     "static inline D64 aus_D64(Z z) { D64 x; __builtin_memcpy(&x, &z, 8); return x; }\n"
@@ -318,6 +324,64 @@ ergebnis_ablegen(bau_t* b, const routine_t* f, int64_t k, int64_t wert)
     }
 }
 
+// Im Browser gibt es nur die Bibliotheken »c« und »browser«, und beide stellt die Laufzeit: Sie sucht die Routine nach ihrem
+// Namen und nimmt jedes Argument in 64 Bit
+static void
+web_ruf(bau_t* b, const SSS_routine_t* ziel)
+{
+    SSS_text_t bibliothek = b->e->Bibliothek(b->lauf, ziel->bibliothek);
+    schreib(b, "sss_rt_web_rufen(\"%.*s\", \"%.*s\", a, sizeof(a) / 8 - 1)", (int)bibliothek.größe, bibliothek.daten,
+        (int)ziel->symbol.größe, ziel->symbol.daten);
+}
+
+static void
+web_wert(bau_t* b, uint32_t t, char art, long long nummer)
+{
+    schreib(b, ist_dezimal(t) ? "bits_%s(%c%lld), " : "(Z)(%s)%c%lld, ", typ(t), art, nummer);
+}
+
+static void
+web_aufruf(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_befehl_t* a, const SSS_routine_t* ziel)
+{
+    schreib(b, "{ Z a[] = { ");
+    for (int64_t k = 0; k < a->argumente; ++k)
+    {
+        int64_t w = b->e->Argument(b->lauf, f->nummer, block, index, k);
+        web_wert(b, b->e->WertTyp(b->lauf, f->nummer, w), 'v', (long long)w);
+    }
+    schreib(b, "0 }; ");
+    if (a->ziel >= 0)
+    {
+        uint32_t t = b->e->WertTyp(b->lauf, f->nummer, a->ziel);
+        schreib(b, ist_dezimal(t) ? "v%lld = aus_%s(" : "v%lld = (%s)(", (long long)a->ziel, typ(t));
+    }
+    web_ruf(b, ziel);
+    schreib(b, "%s; }", a->ziel >= 0 ? ")" : "");
+    if (f->ergebnis && a->ziel >= 0)
+    {
+        schreib(b, " ");
+        ergebnis_ablegen(b, f, 0, a->ziel);
+    }
+}
+
+// Ihre Adresse als Routinenwert. WebAssembly bricht bei einem indirekten Aufruf ab, wenn die Signatur nicht genau stimmt;
+// darum nimmt sie die umgebung wie eine Routine aus SSS
+static void
+web_hülle(bau_t* b, int64_t nummer, const SSS_routine_t* r)
+{
+    schreib(b, "static ");
+    kopf(b, nummer, r, 'f');
+    schreib(b, " { Z a[] = { ");
+    for (int64_t i = 0; i < r->parameter; ++i)
+    {
+        web_wert(b, b->e->ParameterTyp(b->lauf, nummer, i), 'p', (long long)i);
+    }
+    schreib(b, "0 }; ");
+    if (r->rückgabe != SSS_TYP_EINHEIT) schreib(b, ist_dezimal(r->rückgabe) ? "return aus_%s(" : "return (%s)(", typ(r->rückgabe));
+    web_ruf(b, r);
+    schreib(b, "%s; }\n", r->rückgabe != SSS_TYP_EINHEIT ? ")" : "");
+}
+
 static void
 aufruf(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_befehl_t* a)
 {
@@ -327,6 +391,11 @@ aufruf(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_bef
     {
         b->e->Routine(b->lauf, a->zahl, &ziel);
         fremd = (ziel.merkmale & SSS_ROUTINE_FREMD) != 0;
+    }
+    if (fremd && b->p.ziel == SSS_ZIEL_WEB && (ziel.merkmale & SSS_ROUTINE_ZEIGER) == 0)
+    {
+        web_aufruf(b, f, block, index, a, &ziel);
+        return;
     }
     if (a->art == SSS_BEFEHL_AUFRUF_INDIREKT || ziel.merkmale & SSS_ROUTINE_ZEIGER)
     {
@@ -790,7 +859,8 @@ befehl(bau_t* b, const routine_t* f, int64_t block, int64_t index)
         {
             SSS_routine_t ziel = {0};
             b->e->Routine(b->lauf, a.zahl, &ziel);
-            schreib(b, "v%lld = (Z)%c%lld;", z, ziel.merkmale & SSS_ROUTINE_FREMD ? 'x' : 'f', zahl);
+            schreib(b, "v%lld = (Z)%c%lld;", z,
+                ziel.merkmale & SSS_ROUTINE_FREMD && b->p.ziel != SSS_ZIEL_WEB ? 'x' : 'f', zahl);
         } break;
         case SSS_BEFEHL_RÜCKRUF_ADRESSE: schreib(b, "v%lld = (Z)c%lld;", z, zahl); break;
         case SSS_BEFEHL_ADRESSE_VERSATZ: schreib(b, "v%lld = v%lld + (Z)%lldLL;", z, l, zahl); break;
@@ -858,6 +928,9 @@ befehl(bau_t* b, const routine_t* f, int64_t block, int64_t index)
         case SSS_BEFEHL_PROTOKOLL_ZEILE: schreib(b, "sss_rt_protokoll_zeile(P(v%lld), P(v%lld));", l, r); break;
         case SSS_BEFEHL_LECK_MELDEN: schreib(b, "sss_rt_leck_melden(v%lld, v%lld);", l, r); break;
         case SSS_BEFEHL_PROGRAMM_ARGUMENTE:
+            if (b->p.ziel == SSS_ZIEL_WEB) schreib(b, "v%lld = (%s)sss_rt_web_argumente(P(v%lld), v%lld);", z, t, l, r);
+            else schreib(b, "v%lld = 0;", z);
+            break;
         case SSS_BEFEHL_STAPELVERLAUF: // Aus C heraus sind die Rahmen der Routinen nicht zu finden
             schreib(b, "v%lld = 0;", z);
             break;
@@ -897,7 +970,7 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
     // fort, in der Arena hält er lange genug
     f.arena = liefert_adresse && (r->rückgabe_bytes <= 0 || r->rückgabe_bytes > ARENA_AB || r->rückgaben > 1);
 
-    schreib(b, "static ");
+    schreib(b, "LOKAL ");
     kopf(b, nummer, r, 'f');
     schreib(b, "\n{\n");
     for (int64_t w = 0; w < r->werte; ++w)
@@ -940,7 +1013,7 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
 static void
 einstieg(bau_t* b, int64_t nummer, const SSS_routine_t* r, char art)
 {
-    schreib(b, "%s", art == 'c' ? "static " : "__attribute__((visibility(\"default\"))) ");
+    schreib(b, "%s", art == 'c' ? "LOKAL " : "__attribute__((visibility(\"default\"))) ");
     kopf(b, nummer, r, art);
     schreib(b, " { Z u = (Z)%s; ", art == 'c' ? "sss_rt_callback_betreten()" : "sss_rt_export_betreten(&modul)");
     int nische = (r->merkmale & SSS_ROUTINE_RÜCKGABE_NISCHE) != 0;
@@ -955,9 +1028,20 @@ einstieg(bau_t* b, int64_t nummer, const SSS_routine_t* r, char art)
 
 // --- Programm ---
 
+// Alle Daten stehen in Teil 0, die anderen kennen nur, was `befehl` davon nennt
 static void
 feste_daten(bau_t* b)
 {
+    schreib(b, "#if TEIL != 0\nextern const Text texte[];\n");
+    for (int64_t i = 0; i < b->p.globale; ++i)
+    {
+        schreib(b, "extern char g%lld[];\n", (long long)i);
+    }
+    for (int64_t i = 0; i < b->p.vtables; ++i)
+    {
+        schreib(b, "extern const char w%lld[];\n", (long long)i);
+    }
+    schreib(b, "#else\n");
     for (int64_t i = 0; i < b->p.texte; ++i)
     {
         SSS_text_t t = b->e->Festtext(b->lauf, i);
@@ -970,7 +1054,7 @@ feste_daten(bau_t* b)
         }
         schreib(b, "\";\n");
     }
-    schreib(b, "static const Text texte[] = {");
+    schreib(b, "LOKAL const Text texte[] = {");
     for (int64_t i = 0; i < b->p.texte; ++i)
     {
         schreib(b, " { t%lld, %lld },", (long long)i, (long long)b->e->Festtext(b->lauf, i).größe);
@@ -990,25 +1074,29 @@ feste_daten(bau_t* b)
     {
         SSS_global_t g;
         b->e->Global(b->lauf, i, &g);
-        schreib(b, "static _Alignas(%lld) char g%lld[%lld];\n", (long long)g.ausrichtung, (long long)i, (long long)g.bytes);
+        schreib(b, "LOKAL _Alignas(%lld) char g%lld[%lld];\n", (long long)g.ausrichtung, (long long)i, (long long)g.bytes);
     }
+    // Mit 32 Bit breiten Zeigern ist `(Z)f1` keine Konstante; dort steht die obere Hälfte für sich
+    int web = b->p.ziel == SSS_ZIEL_WEB;
     for (int64_t i = 0; i < b->p.vtables; ++i)
     {
-        schreib(b, "static const Z w%lld[] = {", (long long)i);
+        schreib(b, "LOKAL const _Alignas(8) %s w%lld[] = {", web ? "struct { void* f; N32 oben; }" : "Z", (long long)i);
         for (int64_t k = 0; k < b->e->Vtablelänge(b->lauf, i); ++k)
         {
             int64_t ziel = b->e->Vtableroutine(b->lauf, i, k);
-            if (ziel >= 0) schreib(b, " (Z)f%lld,", (long long)ziel);
-            else schreib(b, " 0,");
+            if (ziel >= 0) schreib(b, web ? " { f%lld }," : " (Z)f%lld,", (long long)ziel);
+            else schreib(b, web ? " { 0 }," : " 0,");
         }
-        schreib(b, " 0 };\n");
+        schreib(b, web ? " { 0 } };\n" : " 0 };\n");
     }
+    schreib(b, "#endif\n");
 }
 
 static void
 programm(bau_t* b)
 {
-    schreib(b, "%s", vorspann);
+    schreib(b, "#ifndef TEILE\n#define TEILE 1\n#define TEIL 0\n#endif\n"
+        "#if TEILE == 1\n#define LOKAL static\n#else\n#define LOKAL __attribute__((visibility(\"hidden\")))\n#endif\n%s", vorspann);
     for (size_t i = 0; i < sizeof(mathe) / sizeof(mathe[0]); ++i)
     {
         schreib(b, "D64 sss_rt_mathe_%s(D64%s);\n", mathe[i], i >= SSS_MATHE_ATAN2 ? ", D64" : "");
@@ -1020,6 +1108,11 @@ programm(bau_t* b)
         {
             continue;
         }
+        if (r.merkmale & SSS_ROUTINE_FREMD && b->p.ziel == SSS_ZIEL_WEB)
+        {
+            web_hülle(b, i, &r);
+            continue;
+        }
         if (r.merkmale & (SSS_ROUTINE_FREMD | SSS_ROUTINE_EXPORT))
         {
             // Unter eigenem Namen, damit sich zwei Deklarationen derselben Funktion nicht streiten
@@ -1028,31 +1121,36 @@ programm(bau_t* b)
         }
         if ((r.merkmale & SSS_ROUTINE_FREMD) == 0)
         {
-            schreib(b, "static ");
+            schreib(b, "LOKAL ");
             kopf(b, i, &r, 'f');
-            schreib(b, ";\nstatic ");
+            schreib(b, ";\nLOKAL ");
             kopf(b, i, &r, 'c');
             schreib(b, ";\n");
         }
     }
     feste_daten(b);
+    schreib(b, "#if TEIL == 0\n");
     if (b->p.vorbereitung >= 0)
     {
         schreib(b, "static void vorbereiten(void* u) { f%lld((Z)u); }\n", (long long)b->p.vorbereitung);
     }
     schreib(b, "static const Modul modul = { %lld, texte_daten, texte_bytes, %lld, %s };\n", (long long)b->p.umgebung_bytes,
         (long long)b->p.texte, b->p.vorbereitung >= 0 ? "vorbereiten" : "0");
+    schreib(b, "#endif\n");
     for (int64_t i = 0; i < b->p.routinen; ++i)
     {
         if (b->e->Routine(b->lauf, i, &r) && (r.merkmale & SSS_ROUTINE_FREMD) == 0)
         {
+            schreib(b, "#if %lld %% TEILE == TEIL\n", (long long)i);
             routine(b, i, &r);
             einstieg(b, i, &r, 'c');
             if (r.merkmale & SSS_ROUTINE_EXPORT) einstieg(b, i, &r, 'x');
+            schreib(b, "#endif\n");
         }
     }
 
     // Diese beiden ruft die Laufzeit
+    schreib(b, "#if TEIL == 0\n");
     schreib(b, "void sss_faden_schale(void* f, void* daten, void* u) { ((void(*)(Z, Z))f)((Z)daten, (Z)u); }\n");
     if (b->p.start >= 0 && b->e->Routine(b->lauf, b->p.start, &r))
     {
@@ -1066,8 +1164,16 @@ programm(bau_t* b)
         }
         schreib(b, "u);\n%s}\n", r.rückgabe == SSS_TYP_EINHEIT ? "    return 0;\n" : "");
     }
+    schreib(b, "#endif\n");
 }
 
+#if defined(SSS_CLANG_WEB)
+static void
+übersetzen(bau_t* b)
+{
+    b->e->Ausgeben(b->lauf, (SSS_text_t){ b->c, (int64_t)b->länge });
+}
+#else
 // --- Clang ---
 
 #if defined(_WIN32)
@@ -1188,6 +1294,8 @@ static void
     free(objekt);
 }
 
+#endif
+
 // --- Exporte ---
 
 SSS_ERWEITERUNG_EXPORT uint32_t
@@ -1199,8 +1307,12 @@ erweiterung_version(void)
 SSS_ERWEITERUNG_EXPORT void
 erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 {
+#if defined(SSS_CLANG_WEB)
+    e->Backend(lauf, SSS_LIEFERT_DATEI);
+#else
     e->Backend(lauf, SSS_LIEFERT_OBJEKT);
     e->Kann(lauf, SSS_KANN_BIBLIOTHEK);
+#endif
     e->Kann(lauf, SSS_KANN_FREMD);
     e->Kann(lauf, SSS_KANN_FREMD_SCHABLONE);
     e->Kann(lauf, SSS_KANN_GANZ128);

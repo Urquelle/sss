@@ -1,0 +1,49 @@
+---
+// Alle Komponenten von Wieland, darüber die ganze Galerie
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Galerievorschau from '../../components/Galerievorschau.astro';
+import { komponenten } from '../../galerie.mjs';
+
+const basis = import.meta.env.BASE_URL.replace(/\/$/, '');
+const seiten = Map.groupBy(komponenten, (k) => k.seite);
+---
+
+<StarlightPage
+	frontmatter={{
+		title: 'Wieland gallery',
+		description: 'Every component of the Wieland GUI library, running in the browser.',
+		editUrl: false,
+	}}
+	headings={[...seiten.keys()].map((s) => ({ depth: 2, slug: s.toLowerCase(), text: s }))}
+>
+	<p>
+		Every component of <a href={`${basis}/library/wieland/`}>Wieland</a> has a page with the running component, its description
+		and the code that draws it. The previews are the example program <code>d/beispiel_wieland_galerie.sss</code>, compiled to
+		WebAssembly; Wieland paints them itself. They need a browser with JSPI, such as Chrome or Edge.
+	</p>
+	<p>Click into a preview to use the keyboard and the mouse wheel in it. Names and texts are German, like the library.</p>
+	<Galerievorschau hoch />
+	{
+		[...seiten].map(([seite, liste]) => (
+			<>
+				<h2 id={seite.toLowerCase()} lang="de">{seite}</h2>
+				<ul class="komponenten" lang="de">
+					{liste.map((k) => <li><a href={`${basis}/gallery/${k.adresse}/`}>{k.name}</a></li>)}
+				</ul>
+			</>
+		))
+	}
+</StarlightPage>
+
+<style>
+	.komponenten {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+		gap: 0.25rem 1rem;
+		padding: 0;
+		list-style: none;
+	}
+	.komponenten li {
+		margin: 0;
+	}
+</style>

@@ -8,8 +8,8 @@ export const GLEICHZEITIG = Math.max(1, Math.min(
     Number(process.env.SSS_GLEICHZEITIG) || Math.min(8, Math.floor(availableParallelism() / 2)),
     availableParallelism(), Math.floor(freemem() / 2 ** 31)));
 
-// Ruft `tu` für jedes Element, höchstens GLEICHZEITIG zugleich; liefert die Ergebnisse in der Reihenfolge der Liste
-export async function gleichzeitig(liste, tu) {
+// Ruft `tu` für jedes Element, höchstens `höchstens` zugleich; liefert die Ergebnisse in der Reihenfolge der Liste
+export async function gleichzeitig(liste, tu, höchstens = GLEICHZEITIG) {
     const ergebnisse = new Array(liste.length);
     let nächstes = 0;
     const arbeiten = async () => {
@@ -19,14 +19,14 @@ export async function gleichzeitig(liste, tu) {
             ergebnisse[i] = await tu(liste[i]);
         }
     };
-    await Promise.all(Array.from({ length: GLEICHZEITIG }, arbeiten));
+    await Promise.all(Array.from({ length: höchstens }, arbeiten));
     return ergebnisse;
 }
 
-// Startet ein Programm und liefert { code, aus, fehler }; nach 60 Sekunden wird es beendet (code null)
-export function starte(programm, argumente, ordner) {
+// Startet ein Programm und liefert { code, aus, fehler }; nach `frist` Millisekunden wird es beendet (code null)
+export function starte(programm, argumente, ordner, frist = 60000) {
     return new Promise((fertig) => {
-        const kind = spawn(programm, argumente, { cwd: ordner, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+        const kind = spawn(programm, argumente, { cwd: ordner, stdio: ['ignore', 'pipe', 'pipe'], timeout: frist });
         const teile = { aus: [], fehler: [] };
         kind.stdout.on('data', (d) => teile.aus.push(d));
         kind.stderr.on('data', (d) => teile.fehler.push(d));

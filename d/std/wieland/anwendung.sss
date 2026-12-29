@@ -342,7 +342,8 @@ impl AnwendungsZustand
         wenn ego/hat_fenster { ego/fenster/Freigeben(). ego/hat_fenster = unwahr. }
     }
 
-    ## Der Benutzer hat vielleicht etwas im System umgestellt (beim Zurückkehren zum Fenster)
+    ## Der Benutzer hat vielleicht etwas im System umgestellt (beim Zurückkehren zum Fenster und bei neuer Skalierung; der
+    ## Browser meldet damit auch, dass sich Farbschema oder Textgröße der Seite geändert haben)
     SystemPrüfen || (*ego)
     {
         schema | Farbschema = Fenster/SystemFarbschema().
@@ -387,6 +388,7 @@ impl AnwendungsZustand
             /SkalierungGeändert(s) =>
             {
                 wenn s > 0,0 { ego/skalierung = s. ego/Begrenzen(). }
+                ego/SystemPrüfen().
                 ego/ui/Ereignis(*e).
             }
             /Fokus(da) =>

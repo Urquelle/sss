@@ -48,6 +48,8 @@ BrowserOs || fremd »browser«
     fenster_titel            || (fenster | N64; titel | [*]N8; länge | N64).
     fenster_symbol           || (fenster | N64; pixel | [*]Farbe; breite | N64; höhe | N64).
     fenster_vollbild         || (fenster | N64; an | G32).
+    ##* Ob Text gefragt ist, und der Cursor in Pixeln der Fläche: Dort zeigt der Browser, was eine Eingabemethode entstehen lässt
+    fenster_eingabe          || (fenster | N64; an | G32; x | G64; y | G64; höhe | G64).
 }
 
 BrowserNummer || (z | *FensterZustand) -> N64
@@ -301,8 +303,18 @@ FensterOsFarbschema || () -> Farbschema
     ergo /Unbekannt.
 }
 
-FensterOsEingabemethode || (z | *FensterZustand) {}
-FensterOsEingabelage || (z | *FensterZustand) {}
+## Wird sie eingeschaltet, folgt gleich die Lage
+FensterOsEingabemethode || (z | *FensterZustand)
+{
+    wenn z/eingabemethode == /Ohne { BrowserOs/fenster_eingabe(BrowserNummer(z); 0; 0; 0; 0). }
+}
+
+FensterOsEingabelage || (z | *FensterZustand)
+{
+    l | Eingabelage = z/eingabelage.
+    BrowserOs/fenster_eingabe(BrowserNummer(z); 1; G64(l/x); G64(l/y); G64(l/höhe)).
+}
+
 FensterOsEingabeVerwerfen || (z | *FensterZustand) {}
 FensterOsReduzierteBewegung || () -> Bool { ergo BrowserOs/reduzierte_bewegung() != 0. }
 

@@ -13,6 +13,9 @@ const RASTE = [100, 3, 1]; // so viel `delta` ist eine Raste, je `deltaMode`
 const EINFÜGEN_WARTET = 100; // ms: so lange wartet Strg+V auf den Text des Browsers
 const ABLAGE_WARTET = 5000; // ms: so lange darf der Browser um Erlaubnis fragen
 
+// In eine andere Seite eingebettet (<iframe>): Tastatur und Mausrad gehören ihr, bis jemand das Fenster anklickt
+const EINGEBETTET = parent !== window;
+
 class Seitenfenster {
     #nummer;
     #sende;
@@ -75,7 +78,7 @@ class Seitenfenster {
         this.#beobachter.observe(this.#fläche);
         // Andere Skalierung (Bildschirmwechsel, Seitenzoom) ohne andere CSS-Größe
         addEventListener('resize', () => this.#größePrüfen(), { signal: this.#ende.signal });
-        this.fokussieren();
+        if (!EINGEBETTET) this.fokussieren();
     }
 
     fokussieren() {
@@ -108,6 +111,15 @@ class Seitenfenster {
         }
         Object.assign(this.#symbol, { width: breite, height: höhe });
         this.#symbol.getContext('2d').putImageData(new ImageData(pixel, breite, höhe), 0, 0);
+    }
+
+    // Das Textfeld steht am Cursor: Daneben zeigt das System die Vorschläge einer Eingabemethode, und dorthin blättert ein
+    // Telefon. Ist kein Text gefragt, bleibt die Bildschirmtastatur zu.
+    eingabe({ an, x, y, höhe }) {
+        this.#eingabe.inputMode = an ? 'text' : 'none';
+        if (!an) return;
+        const punkte = (pixel) => `${pixel / this.#skalierung}px`;
+        Object.assign(this.#eingabe.style, { left: punkte(x), top: punkte(y), height: punkte(höhe), lineHeight: punkte(höhe) });
     }
 
     // Ohne eine frische Eingabe lehnt der Browser ab; dann erfährt das Programm, dass es beim Fenster bleibt
@@ -210,7 +222,7 @@ class Seitenfenster {
         l.addEventListener('mouseup', (e) => e.preventDefault());
         l.addEventListener('contextmenu', (e) => e.preventDefault());
         l.addEventListener('wheel', (e) => {
-            if (e.ctrlKey) return; // Seitenzoom
+            if (e.ctrlKey || (EINGEBETTET && !document.hasFocus())) return; // Seitenzoom, Blättern der äußeren Seite
             e.preventDefault();
             const tausendstel = (d) => Math.round((d / RASTE[e.deltaMode]) * 1000);
             this.#melde(EREIGNIS.RAD, tausendstel(e.deltaX), -tausendstel(e.deltaY), ...this.#ort(e));
@@ -268,7 +280,16 @@ class Seitenfenster {
         t.addEventListener('input', (e) => {
             if (!e.isComposing) schreiben();
         });
-        t.addEventListener('compositionend', schreiben);
+        // Was gerade entsteht, kennt das Programm noch nicht; so lange zeigt es das Textfeld selbst
+        t.addEventListener('compositionstart', () => t.classList.add('entsteht'));
+        t.addEventListener('compositionupdate', (e) => {
+            t.style.width = `${2 * [...e.data].length + 1}ch`;
+        });
+        t.addEventListener('compositionend', () => {
+            t.classList.remove('entsteht');
+            t.style.width = '';
+            schreiben();
+        });
         t.addEventListener('keydown', (e) => {
             // Strg+Enter startet sonst das Programm neu
             e.stopPropagation();
@@ -384,6 +405,9 @@ export class Fensterseite {
                 break;
             case 'symbol':
                 f?.symbol(n);
+                break;
+            case 'eingabe':
+                f?.eingabe(n);
                 break;
             case 'vollbild':
                 f?.vollbild(n.an);
