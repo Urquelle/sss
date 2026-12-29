@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.66.0] - 2026-12-29
+
 ### Hinzugefügt
 - **Code erzeugen mit `#einfügen` und `#code` (`sss-4qj.1` bis `sss-4qj.6`, `sss-527n`, `k/code-generation.md`):** `#einfügen BaueZeige(Selbst/Info(Punkt)).` lässt eine gewöhnliche Routine beim Erstellen laufen und liest den `Text` oder `Code`, den sie liefert, an dieser Stelle ein. Beispiele `d/beispiel_einfuegen.sss`, `d/beispiel_code.sss` und `d/beispiel_code_knoten.sss`.
   - **Wo:** auf Dateiebene, in Rümpfen und in den Listen von `schablone`, `variante`, `impl` und `fremd`. Der Code bedeutet dasselbe, als wäre er dort getippt: Er sieht lokale Namen, und seine Deklarationen gelten danach weiter.
