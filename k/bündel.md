@@ -4,7 +4,7 @@
 **Related Issues:** `sss-520` (concept), `sss-6unh` (implementation, one issue per stage)  
 **Builds on:** [contracts-impl-generics.md](contracts-impl-generics.md), [overloading.md](overloading.md), [memory-safety-and-context.md](memory-safety-and-context.md), [stdlib.md](stdlib.md)
 
-**Decided by the user on 2026-12-25:** a built-in type with operators (not arithmetic on `[N]T`, not `#asm` blocks as in Jai); the name `Bündel`; x86-64-v2 as the minimum for programs that use it; AVX2 later and selectable per routine. Everything else follows from these and from existing rules.
+**Decided by the user on 2026-12-25:** a built-in type with operators (not arithmetic on `[N]T`, not `#asm` blocks); the name `Bündel`; x86-64-v2 as the minimum for programs that use it; AVX2 later and selectable per routine. Everything else follows from these and from existing rules.
 
 ---
 

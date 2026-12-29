@@ -42,7 +42,7 @@ ereignis_prüfer_alle_prüfungen_ausführen(
     ereignis_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ereignis Stabile Abo-IDs, Abmelden & NULL-Warnung"), ereignis_prüfer_stabile_ids_abmelden_und_null_warnung_prüfen, ausgabe);
     ereignis_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ereignis Vollständige Pipeline-Abdeckung & Kontext"), ereignis_prüfer_alle_pipeline_phasen_prüfen, ausgabe);
     ereignis_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ereignis Abbruch, Verbraucht & Diagnose-Filter"), ereignis_prüfer_abbruch_verbraucht_und_diagnose_filter_prüfen, ausgabe);
-    ereignis_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ereignis Dynamische Quelltext-Einspeisung (Jai-Stil & Fixpunkt)"), ereignis_prüfer_quelltext_einspeisung_jai_stil_prüfen, ausgabe);
+    ereignis_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ereignis Dynamische Quelltext-Einspeisung (Fixpunkt)"), ereignis_prüfer_quelltext_einspeisung_fixpunkt_prüfen, ausgabe);
     ereignis_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ereignis Thread-Puffer & Deterministische Auslieferung"), ereignis_prüfer_puffer_deterministische_auslieferung_prüfen, ausgabe);
 }
 
@@ -367,18 +367,18 @@ ereignis_prüfer_abbruch_verbraucht_und_diagnose_filter_prüfen(SPF_schöpfer_t*
     return prüfung_ergebnis_erfolg();
 }
 
-typedef struct QS_Jai_Einspeisung_Kontext_t
+typedef struct QS_Einspeisung_Kontext_t
 {
     w32 runde1_ausgelöst;
     w32 runde2_ausgelöst;
     g32 einspeisung_events;
-} QS_Jai_Einspeisung_Kontext_t;
+} QS_Einspeisung_Kontext_t;
 
 static SPF_ereignis_antwort_e
-qs_ev_jai_einspeisung_cb(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ev, void* kontext)
+qs_ev_fixpunkt_einspeisung_cb(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_ereignis_t* ev, void* kontext)
 {
     (void)speicher;
-    QS_Jai_Einspeisung_Kontext_t* k = (QS_Jai_Einspeisung_Kontext_t*)kontext;
+    QS_Einspeisung_Kontext_t* k = (QS_Einspeisung_Kontext_t*)kontext;
     if (k == NULL || ev == NULL)
     {
         return SPF_EREIGNIS_ANTWORT_WEITER;
@@ -387,7 +387,7 @@ qs_ev_jai_einspeisung_cb(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, S
     if (ev->art == SPF_EREIGNIS_ART_SYNTAX_ANALYSE_BEENDET && !k->runde1_ausgelöst)
     {
         k->runde1_ausgelöst = true;
-        // Runde 1: Hilfsroutine einspeisen (wie Jai add_build_string)
+        // Runde 1: Hilfsroutine einspeisen
         spf_schöpfer_quelltext_einspeisen(
             schöpfer,
             bis_text(""),
@@ -423,7 +423,7 @@ qs_ev_endlos_einspeisung_cb(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer
 }
 
 Prüfung_Ergebnis
-ereignis_prüfer_quelltext_einspeisung_jai_stil_prüfen(SPF_schöpfer_t* basis_schöpfer, Ereignis_Prüfer* prüfer)
+ereignis_prüfer_quelltext_einspeisung_fixpunkt_prüfen(SPF_schöpfer_t* basis_schöpfer, Ereignis_Prüfer* prüfer)
 {
     (void)basis_schöpfer;
     (void)prüfer;
@@ -432,10 +432,10 @@ ereignis_prüfer_quelltext_einspeisung_jai_stil_prüfen(SPF_schöpfer_t* basis_s
     BIS_speicher_t fs = bis_speicher_scratch_erstellen(KB(128));
     SPF_schöpfer_t schöpfer = spf_schöpfer(&ps, &fs, bis_bs());
 
-    QS_Jai_Einspeisung_Kontext_t ktx = {0};
+    QS_Einspeisung_Kontext_t ktx = {0};
     SPF_ereignis_empfänger_t emp = {
-        .name = bis_text("jai_codegen"),
-        .EreignisVerarbeiten = qs_ev_jai_einspeisung_cb,
+        .name = bis_text("codegen"),
+        .EreignisVerarbeiten = qs_ev_fixpunkt_einspeisung_cb,
         .kontext = &ktx,
     };
     spf_ereignis_empfänger_abo(&ps, &schöpfer, &emp);

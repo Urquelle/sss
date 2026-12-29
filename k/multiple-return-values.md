@@ -24,7 +24,7 @@ Teile || (a | G64; b | G64) -> (G64; G64)
     ergo a : b; a % b.
 }
 
-## Named multiple return values; a result may have a default (as in Jai)
+## Named multiple return values; a result may have a default
 LeseDatei || (pfad | Text) -> (daten | []N8 = {}; fehler | Option[IoFehler] = /Nichts)
 {
     wenn pfad/Länge() == 0

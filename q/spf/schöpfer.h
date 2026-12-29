@@ -153,7 +153,7 @@ void spf_schöpfer_abbruch_anfordern(SPF_schöpfer_t* schöpfer);
 w32 spf_schöpfer_ist_abgebrochen(const SPF_schöpfer_t* schöpfer);
 void spf_schöpfer_abbruch_zurücksetzen(SPF_schöpfer_t* schöpfer);
 
-// Jai-artige dynamische Quelltext-Einspeisung
+// Dynamische Quelltext-Einspeisung
 w32 spf_schöpfer_quelltext_einspeisen(SPF_schöpfer_t* schöpfer, BIS_text_t name, BIS_text_t quelltext);
 w32 spf_schöpfer_hat_offene_einspeisungen(const SPF_schöpfer_t* schöpfer);
 w32 spf_schöpfer_eingespeiste_quelltexte_verarbeiten(

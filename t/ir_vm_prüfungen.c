@@ -470,7 +470,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Umgebung, #umgebung & mit umgebung LIFO"), ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Schleifen belegen Stapelspeicher nur einmal"), ir_vm_prüfer_schleifen_speicher_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Hauptfaden hat so viel Platz wie nativ"), ir_vm_prüfer_hauptfaden_speicher_prüfen, ausgabe);
-    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Feldstandards wie in Jai"), ir_vm_prüfer_feldstandards_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Feldstandards"), ir_vm_prüfer_feldstandards_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Felder, Methoden, Konstanten, Parameter & Module"), ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Konflikte, Auswahl, Dateiebene & Parameter"), ir_vm_prüfer_mit_fehlerfälle_prüfen, ausgabe);

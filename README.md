@@ -203,7 +203,7 @@ Alle eingebauten Zahltypen bringen passende Typkonstanten über `Typ/KONSTANTE` 
 
 `schablone` definiert benannte Produkt-Typen (Structs), `vereinigung` rohe Speicherüberlagerungen ohne Kennzahl (C-`union`: alle Felder an Versatz `0`, kompatibel mit `fremd`, `--dekl`, `mit`-Einbettung, Generics, `#!`, `#ausgabe` und `Selbst/Info`), und `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`), expliziten Diskriminanten und expliziter Ganzzahl-Umwandlung für nutzdatenfreie Varianten (`N64(Status/Fehler)`, auch in Konstanten, Feldgrößen und `#wenn`).
 
-Felder einer `schablone` können wie in Jai einen Standard haben (`x | G32 = 4.`). Er gilt überall, wo ein Wert nicht angegeben wird: `a | L.`, `{}`, ausgelassene Felder im Literal und Elemente fester Felder; `undefiniert` initialisiert nicht. Der Standard muss zur Erstellungszeit feststehen (Literal oder `#!`). Die Zuweisung eines Literals ersetzt den ganzen Wert. Bei einer `vereinigung` darf ein Literal höchstens ein benanntes Feld enthalten (`{ /komma = 1,0 }`) und nullt vorher alle Restbytes.
+Felder einer `schablone` können einen Standard haben (`x | G32 = 4.`). Er gilt überall, wo ein Wert nicht angegeben wird: `a | L.`, `{}`, ausgelassene Felder im Literal und Elemente fester Felder; `undefiniert` initialisiert nicht. Der Standard muss zur Erstellungszeit feststehen (Literal oder `#!`). Die Zuweisung eines Literals ersetzt den ganzen Wert. Bei einer `vereinigung` darf ein Literal höchstens ein benanntes Feld enthalten (`{ /komma = 1,0 }`) und nullt vorher alle Restbytes.
 
 ```sss
 Vektor || schablone
@@ -402,7 +402,7 @@ impl MultiplizierbarMit[Vek] für D64    ## 2,0 * vek
 ### 6. Speichersicherheit (`[*]T`, `+%`, Modi)
 
 - **Null-Initialisierung als Standard** — explizites Opt-out per `undefiniert` (nur mit explizitem Typ).
-- **Unveränderlich ohne `konst` (wie Jai)** — Wertparameter, das Element einer `für`-Schleife und `Name || …`-Konstanten lassen sich nicht ändern, auch nicht ihre Felder oder die Elemente eines `[N]T` darin. Hinter Zeigern und Sichten darf immer geschrieben werden. Die Bytes eines Textliterals (`text/daten`) zu ändern ist undefiniert (die VM ändert das Literal überall, nativ stürzt das Programm ab). Beispiel [`d/beispiel_unveraenderlich.sss`](d/beispiel_unveraenderlich.sss).
+- **Unveränderlich ohne `konst`** — Wertparameter, das Element einer `für`-Schleife und `Name || …`-Konstanten lassen sich nicht ändern, auch nicht ihre Felder oder die Elemente eines `[N]T` darin. Hinter Zeigern und Sichten darf immer geschrieben werden. Die Bytes eines Textliterals (`text/daten`) zu ändern ist undefiniert (die VM ändert das Literal überall, nativ stürzt das Programm ab). Beispiel [`d/beispiel_unveraenderlich.sss`](d/beispiel_unveraenderlich.sss).
 - **Einzelzeiger `*T` vs. Mehrfachzeiger `[*]T`** — `*T` ist strikt nicht-null und erlaubt keine Zeigerarithmetik oder Indizierung; nur `[*]T` unterstützt Zeigerarithmetik.
 - **Geprüfte Arithmetik & Umbruch-Operatoren** — `+`, `-`, `*` prüfen in `Debug`/`ReleaseSicher` auf Überlauf; expliziter Umbruch nutzt `+%`, `-%`, `*%`.
 - **Laufzeit-Zusicherungen** — `annahme(bed).` und `unerreichbar.` prüfen in `Debug`/`ReleaseSicher` und entfallen in `ReleaseSchnell`/`ReleaseKlein`.

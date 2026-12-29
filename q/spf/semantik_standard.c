@@ -1,4 +1,4 @@
-// Feldstandards (wie in Jai): gelten bei jeder Standardinitialisierung einer Schablone und
+// Feldstandards: gelten bei jeder Standardinitialisierung einer Schablone und
 // müssen deshalb zur Erstellungszeit feststehen. Angewendet werden sie in der Absenkung.
 
 static w32

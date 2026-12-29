@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-A module declares parameters; whoever `#import`s it may set them. The model follows Jai's `#module_parameters`, including its second list that holds for the whole program.
+A module declares parameters; whoever `#import`s it may set them. A second list, `#programmparameter`, holds for the whole program.
 
 ```sss
 ## liste.sss
@@ -56,7 +56,7 @@ Inside the module a parameter behaves like a constant (`TIEFE || 128.`) or a typ
 ### 2.4 Checking
 
 - The bound is checked first, at the import.
-- The body is checked **per instance with the concrete types**, as in Jai. This differs from generic routines, which are checked at their definition with an opaque `T` (`k/polymorphism.md`, section 2.6). A file on its own is checked with its defaults.
+- The body is checked **per instance with the concrete types**. This differs from generic routines, which are checked at their definition with an opaque `T` (`k/polymorphism.md`, section 2.6). A file on its own is checked with its defaults.
 - Consequence: a module with `Element | typ = G32` may use `+` by accident; this only shows when someone passes `Text`. Diagnostics in a body therefore name the instance and the place of the import.
 - `#lade`, `#import`, `#bibliothek`, `#einbetten` and `#umgebung` are allowed in `#wenn` branches that depend on a module parameter, because the parameters are known before conditions are resolved. The ban for dependent branches in generics (`k/conditional-compilation.md`, section 7) is unchanged.
 

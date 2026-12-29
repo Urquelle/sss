@@ -1,6 +1,6 @@
 # Concept: Baked arguments (`#prägen`)
 
-**Status:** implemented (`sss-peev`), decided on 2026-12-21: first `#prägen` like Jai's `#bake_arguments`, then `??x` (`sss-fyr`)  
+**Status:** implemented (`sss-peev`), decided on 2026-12-21: first `#prägen`, then `??x` (`sss-fyr`)  
 **Builds on:** [polymorphism.md](polymorphism.md), lambdas (`sss-wkzi`), [conditional-compilation.md](conditional-compilation.md)
 
 ---
@@ -15,7 +15,7 @@ Fünf    || #prägen Addiere(a = 5).            ## (b | G32) -> G32
 f       |= #prägen Addiere(b = 1).            ## also an expression: a routine value
 ```
 
-It covers what Jai splits into `#bake_arguments` (values) and `#bake_constants` (types and constants). The **caller** decides that a value is fixed, which `?n` cannot express: there the routine decides it for every caller.
+It covers values as well as types and constants. The **caller** decides that a value is fixed, which `?n` cannot express: there the routine decides it for every caller.
 
 ---
 

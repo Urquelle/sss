@@ -8,7 +8,7 @@
 
 ## 1. Allocator Interface (`Speicherwirt`, `sss-3xg`)
 
-SSS adopts Zig's minimal VTable allocator interface (`std.mem.Allocator`) combined with Odin/Jai ergonomics via `umgebung/speicherwirt`.
+SSS adopts Zig's minimal VTable allocator interface (`std.mem.Allocator`) combined with Odin ergonomics via `umgebung/speicherwirt`.
 
 ### 1.1 Object-Safe Core Contract (`Speicherwirt`)
 

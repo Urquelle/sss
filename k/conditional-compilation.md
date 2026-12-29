@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-Conditional compilation follows Jai's `#if`, written in German. Its first purpose is to let standard modules use operating system functions per target platform (page allocation, later threads).
+Conditional compilation is written `#wenn`. Its first purpose is to let standard modules use operating system functions per target platform (page allocation, later threads).
 
 ```sss
 #wenn BETRIEBSSYSTEM == /Windows

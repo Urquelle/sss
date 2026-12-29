@@ -10,7 +10,7 @@ sidebar:
   such a type needs a value before it is read (see below). Opt out with `undefiniert` (an explicit
   type is required).
 - **Immutable parameters.** A value parameter cannot be modified, and neither can the element of a `für`
-  loop or a `Name || …` constant. There is no `const` qualifier, as in Jai (see [What is immutable](#what-is-immutable)).
+  loop or a `Name || …` constant. There is no `const` qualifier (see [What is immutable](#what-is-immutable)).
 - **Two kinds of pointers.** `*T` is never null and allows neither arithmetic nor indexing.
   Only `[*]T` supports pointer arithmetic.
 - **Checked arithmetic.** `+`, `-` and `*` check for overflow in the modes `debug` and `sicher`.

@@ -9,7 +9,7 @@
 
 A program can ask for the metadata of a symbol: the fields of a `schablone`, the parameters of a routine, the members of a module. It serves two purposes: generic code (serializing, comparing, formatting, binding) and checks at creation time, on which `sss-eeo` builds.
 
-The model follows Jai: metadata is ordinary data, readable at creation time and at run time with the same code.
+Metadata is ordinary data, readable at creation time and at run time with the same code.
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -101,7 +101,7 @@ Not included: routine bodies. At creation time `Ersteller/Rumpf` reads them (`k/
 
 ## 5. Values: `Beliebig`
 
-`Selbst/Beliebig` (like Jai's `Any`) combines a pointer to a value with its `*Symbol`.
+`Selbst/Beliebig` combines a pointer to a value with its `*Symbol`.
 
 ```sss
 Beliebig || schablone #eingebaut

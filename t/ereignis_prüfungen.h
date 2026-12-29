@@ -29,7 +29,7 @@ void ereignis_prüfer_alle_prüfungen_ausführen(
 Prüfung_Ergebnis ereignis_prüfer_stabile_ids_abmelden_und_null_warnung_prüfen(SPF_schöpfer_t* schöpfer, Ereignis_Prüfer* prüfer);
 Prüfung_Ergebnis ereignis_prüfer_alle_pipeline_phasen_prüfen(SPF_schöpfer_t* schöpfer, Ereignis_Prüfer* prüfer);
 Prüfung_Ergebnis ereignis_prüfer_abbruch_verbraucht_und_diagnose_filter_prüfen(SPF_schöpfer_t* schöpfer, Ereignis_Prüfer* prüfer);
-Prüfung_Ergebnis ereignis_prüfer_quelltext_einspeisung_jai_stil_prüfen(SPF_schöpfer_t* schöpfer, Ereignis_Prüfer* prüfer);
+Prüfung_Ergebnis ereignis_prüfer_quelltext_einspeisung_fixpunkt_prüfen(SPF_schöpfer_t* schöpfer, Ereignis_Prüfer* prüfer);
 Prüfung_Ergebnis ereignis_prüfer_puffer_deterministische_auslieferung_prüfen(SPF_schöpfer_t* schöpfer, Ereignis_Prüfer* prüfer);
 
 #endif

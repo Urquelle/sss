@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-A program builds code at creation time and inserts it, as with Jai's `#insert`:
+A program builds code at creation time and inserts it with `#einfügen`:
 
 ```sss
 #einfügen BaueSchreiber(Selbst/Info(Punkt)).

@@ -8,7 +8,7 @@
 
 ## 1. Overview
 
-A routine is generic when its signature marks a place with `?`. The model follows Jai's `$T`: the `?` marks the **one place that determines** the name; every other occurrence is only checked against it.
+A routine is generic when its signature marks a place with `?`. The `?` marks the **one place that determines** the name; every other occurrence is only checked against it.
 
 ```sss
 Tausche || (a | *?T; b | *T)                  ## was: Tausche || [T](a | *T; b | *T)
@@ -45,7 +45,7 @@ Potenz  || (x | D64; ?n | G32) -> D64         ## n is a creation-time value
 
 - A bound stands at the determining place: `x | *?T | Anzeige`, `a | ?T | Gleich ∧ Ordnung`, `?T | typ | Anzeige`.
 - A `vertrag` as bound requires an `impl`. A generic `schablone` as bound requires `T` to be an instance of it; this is checked at the call, and `T` stays opaque in the body (write `*Box[?T]` to reach fields).
-- There is no structural interface bound (Jai's `$T/interface`): contracts stay nominal.
+- There is no structural interface bound: contracts stay nominal.
 - `x/M()` on a bounded parameter always means the method of the contract in its bound, also after instantiation: neither an inherent method `M` of the actual type nor one from another contract takes its place. What counts is the parameter in the definition, not the actual type (`a | *?F | V1; b | *?G | V2` may both be `S`). If two bounds declare `M`, the call is ambiguous at the definition; `V1/M(x)` names the contract.
 - `wobei` on routines remains **only for bounds on associated types**, which have no determining place:
   `F || (a | *?T | Hat) wobei T/Element | Zeige`.
@@ -58,7 +58,7 @@ Potenz  || (x | D64; ?n | G32) -> D64         ## n is a creation-time value
 
 ### 2.6 Checking
 
-Generic bodies are still type-checked **at the definition** against their bounds (unlike Jai, which checks each instantiation). An unbounded `T` can only be copied and passed on. Instantiations stay monomorphized.
+Generic bodies are still type-checked **at the definition** against their bounds, not once per instantiation. An unbounded `T` can only be copied and passed on. Instantiations stay monomorphized.
 
 ### 2.7 Methods
 
@@ -77,7 +77,7 @@ Methods in `impl`, `impl[T]` and `vertrag` mark their own parameters the same wa
 
 ### 2.9 Checking and changing: `#anpassen` (`sss-8ot`)
 
-Jai's `#modify`. A block between the signature and the body runs at creation time, once per combination of types and values, after the `?` names are bound and before anything is instantiated:
+A block between the signature and the body runs at creation time, once per combination of types and values, after the `?` names are bound and before anything is instantiated:
 
 ```sss
 Summe || (a | ?T; b | T) -> T
@@ -106,8 +106,8 @@ Summe || (a | ?T; b | T) -> T
 ## 3. Scope
 
 - `schablone`, `variante`, `vertrag`, `impl` and `typ` aliases keep `[…]` for now. Methods inside `impl[T]` take `T` from the block. Methods with parameters of their own are described in 2.7.
-- Fixing arguments from the outside (`#prägen`, Jai's `#bake_arguments`) is described in [baked-arguments.md](baked-arguments.md).
-- Later, separate work: `??x` (fixed if the argument is constant, otherwise an ordinary parameter). Own code that checks or changes `T` (Jai's `#modify`) is described in 2.9.
+- Fixing arguments from the outside (`#prägen`) is described in [baked-arguments.md](baked-arguments.md).
+- Later, separate work: `??x` (fixed if the argument is constant, otherwise an ordinary parameter). Own code that checks or changes `T` is described in 2.9.
 
 ---
 

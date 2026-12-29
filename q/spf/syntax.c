@@ -1283,7 +1283,7 @@ spf_syn_tiefe_betreten(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     return true;
 }
 
-// `konst` gibt es nicht (wie in Jai); die Meldung sagt, was stattdessen zu schreiben ist
+// `konst` gibt es nicht; die Meldung sagt, was stattdessen zu schreiben ist
 static void
 spf_syn_konst_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne)
 {
@@ -2277,7 +2277,7 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 
     spf_schöpfer_syntax_analyse_beendet(schöpfer, syntax->quelle, erg, &syntax->diagnostik);
 
-    // Falls Hooks waehrend Syntaxanalyse neuen Quelltext eingespeist haben (wie Jai add_build_string)
+    // Falls Hooks waehrend Syntaxanalyse neuen Quelltext eingespeist haben
     if (wurzel_lade_gepusht && !spf_schöpfer_ist_abgebrochen(schöpfer) &&
         spf_schöpfer_hat_offene_einspeisungen(schöpfer))
     {

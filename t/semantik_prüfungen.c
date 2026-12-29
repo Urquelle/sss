@@ -2205,7 +2205,7 @@ semantik_prüfer_speicher_sicherheit_und_umgebung_prüfen(SPF_schöpfer_t* schö
             "Schreiben in einen unveraenderlichen Wert muss Speichersicherheits-Fehler melden");
     }
 
-    // 3. Hinter Zeigern und Sichten darf immer geschrieben werden, auch wenn sie in einem Parameter stecken (wie Jai)
+    // 3. Hinter Zeigern und Sichten darf immer geschrieben werden, auch wenn sie in einem Parameter stecken
     SYN_asb_t* asb3 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
         "W || schablone { z | *G32. s | []G32. }\n"
         "F || (w | W; p | *G32) { *w/z = 2. w/s[0] = 3. *p = 4. }\n"

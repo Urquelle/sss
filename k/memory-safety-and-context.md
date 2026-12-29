@@ -7,23 +7,23 @@
 
 ## 1. Overview & Philosophy
 
-SSS adopts a **pragmatic Zig/Odin/Jai memory safety model** — prioritizing explicit control, zero borrow-checker lifetime annotations (`'a`), fast compilation, and clear static + runtime safety guarantees.
+SSS adopts a **pragmatic Zig/Odin memory safety model** — prioritizing explicit control, zero borrow-checker lifetime annotations (`'a`), fast compilation, and clear static + runtime safety guarantees.
 
 Rather than restricting arena, graph, or ECS patterns with affine lifetime checking, SSS prevents entire classes of bugs through:
 - Safe defaults (zero-initialization, non-null pointers, bounds-checked slices, exhaustive `weiche`, read-only parameters, `final` deferred cleanup).
 - Explicit pointer distinctions (`*T`, `[]T`, `[*]T`) and immutable parameters.
 - Configurable Zig-style build safety modes with a leak-/UAF-detecting default debug allocator (`PrüfWirt`).
-- Thread-safe, Jai-style implicit execution context (`umgebung`) passed down the call stack.
+- Thread-safe, implicit execution context (`umgebung`) passed down the call stack.
 
 ---
 
 ## 2. Memory Safety Rules (`sss-wy9`)
 
-### 2.1 Initialization (Jai-Style)
+### 2.1 Initialization
 
 - **Default zero-initialization:** Every declared variable without an explicit initializer is automatically zero-initialized (`x | G32.` → `0`, structs → all fields zeroed, `Option[T]` → `/Nichts`), where zero is a valid value. A `variante` without an entry of discriminant 0 starts as its first declared entry.
 - **No invalid zero (`sss-fja`):** `*T`, `[*]T`, `*dyn`, routine values and `Beliebig` are never empty, so a value of such a type, or of a `schablone`/array containing one without a field default, cannot start as zero. A global variable, an omitted field or element in a literal and `x | T.` in a generic instance are errors. A local variable may be declared without a value and is checked by a definite-assignment analysis: reading it on a path without assignment is an error; fields of a `schablone` are followed one by one, array elements only as a whole; `&x` or a method call before the assignment is a warning, after which `x` counts as assigned. In a routine with jump labels such a variable needs a value at once. `= undefiniert` opts out.
-- **Field defaults (Jai-style):** a `schablone` field may declare a default (`x | G32 = 4.`). It replaces the zero wherever the value is not given: declarations without initializer, omitted fields in a literal, array elements, nested and embedded structs, named return values. The default must be known at compile time (literal, composition of literals, or `#!`). `undefiniert` does not initialize. A payload inside a zero-initialized `variante` stays zero.
+- **Field defaults:** a `schablone` field may declare a default (`x | G32 = 4.`). It replaces the zero wherever the value is not given: declarations without initializer, omitted fields in a literal, array elements, nested and embedded structs, named return values. The default must be known at compile time (literal, composition of literals, or `#!`). `undefiniert` does not initialize. A payload inside a zero-initialized `variante` stays zero.
 - **Literal assignment** `a = { … }.` replaces the whole value; omitted fields get their default or zero.
 - **Explicit opt-out:** Performance-critical buffers may opt out via `undefiniert`:
   ```sss
@@ -34,7 +34,7 @@ Rather than restricting arena, graph, or ECS patterns with affine lifetime check
 
 - **Local variables:** Mutable by default (`a | G32 = 5.`).
 - **Compile-time constants:** Declared with `||` (`MAX || 100.`).
-- **No `const` qualifier (decided 2026-12-12, `sss-fi4`, as in Jai):** There is no `konst T`, `*konst T` or `[]konst T`. An earlier deep `konst` (`sss-90s`) was removed again with it.
+- **No `const` qualifier (decided 2026-12-12, `sss-fi4`):** There is no `konst T`, `*konst T` or `[]konst T`. An earlier deep `konst` (`sss-90s`) was removed again with it.
 - **Immutable:** value parameters, the element of a `für` loop and `Name || …` constants, including everything stored directly in them (fields, elements of `[N]T`, the hidden alias of a `mit` on them). Behind a pointer or slice writing is always allowed, also when it is stored in a parameter. `&param` yields an ordinary `*T` that reaches the parameter's own copy.
 - **Data in static memory** (text literal bytes, `Selbst/Info` descriptions) is not protected by the type system; writing to it is undefined.
 - **Mutating caller state** requires a pointer (`*T`) or slice (`[]T`).
@@ -75,7 +75,7 @@ Runtime checks active in `Debug` & `ReleaseSicher`:
 
 ### 2.5 Panic Handling
 
-Fatal safety violations (out-of-bounds, overflow, division by zero, failed `annahme`, hitting `unerreichbar`) and `Panik(…)` invoke `umgebung/panik_steuerung` with message and source location (analogous to Jai's `context.assertion_failed`), `sss-2ew`.
+Fatal safety violations (out-of-bounds, overflow, division by zero, failed `annahme`, hitting `unerreichbar`) and `Panik(…)` invoke `umgebung/panik_steuerung` with message and source location (`sss-2ew`).
 
 - The steering routine **replaces** the built-in line `Laufzeitfehler: …`. When it returns, the program exits with code 1; a panic cannot be resumed. An empty field (the default) keeps the built-in line.
 - While it runs the field is empty, so a panic inside it is reported the built-in way.
@@ -94,7 +94,7 @@ Fatal safety violations (out-of-bounds, overflow, division by zero, failed `anna
 
 ## 3. Implicit Function Variable `umgebung` (`sss-4hg`)
 
-### 3.1 Passing Semantics (Jai-Style)
+### 3.1 Passing Semantics
 
 - Every normal SSS routine receives an **implicit hidden parameter** `umgebung` (of type `Umgebung`).
 - Because it travels with each call rather than via mutable global state, `umgebung` is **thread-safe and re-entrant**.
@@ -120,7 +120,7 @@ Umgebung || schablone
 
 ### 3.3 Replacing the Context (`mit umgebung`)
 
-Like Jai's `push_context`, callers override `umgebung` strictly within a lexical scope so temporary allocators or loggers never leak past the block:
+Callers override `umgebung` strictly within a lexical scope so temporary allocators or loggers never leak past the block:
 
 ```sss
 ## Full copy push
@@ -144,7 +144,7 @@ When execution leaves the block (including via `ergo` or `raus`), the previous `
 
 ### 3.4 Compile-Time Context Extension (`#umgebung`)
 
-Analogous to Jai's `#add_context`, any module may append typed fields to `Umgebung` at compile time. All files of a program share one layout; equal names share one slot and must have the same type, and the importer's default wins over the module's. A file sees the fields it declares or `#lade`s itself and those of the modules it `#import`s, including their imports; its own declaration takes precedence. Because the layout may still grow while an imported module is analysed, such a module cannot use `Umgebung` as part of another type (field, array, `variante`); `*Umgebung` works.
+With `#umgebung`, any module may append typed fields to `Umgebung` at compile time. All files of a program share one layout; equal names share one slot and must have the same type, and the importer's default wins over the module's. A file sees the fields it declares or `#lade`s itself and those of the modules it `#import`s, including their imports; its own declaration takes precedence. Because the layout may still grow while an imported module is analysed, such a module cannot use `Umgebung` as part of another type (field, array, `variante`); `*Umgebung` works.
 
 A default with an explicit type may call routines; it is evaluated once at program start, in declaration order: for each module after its global variables and before its file-level statements, imported modules first (`sss-aaxh`). While those statements run, the module's own default holds even if the importer replaces it. Every added field **must** specify a default initializer so default-constructed `Umgebung` instances remain valid everywhere. A new `Umgebung` value (`neue | Umgebung.`, `{}`, omitted fields) carries these defaults: they are evaluated once at program start and copied from there. The built-in fields of a new value are the ones from program start (3.2).
 
