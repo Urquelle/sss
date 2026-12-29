@@ -388,11 +388,10 @@ spf_syn_code_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 
 w32
 spf_syn_code_lesen(
-    SPF_schöpfer_t* schöpfer, BIS_text_t text, BIS_Feld(SYN_knoten_t)* gelesen, w32* ist_liste, BIS_text_t* meldung)
+    SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_Feld(SYN_knoten_t)* gelesen, w32* ist_liste, BIS_text_t* meldung)
 {
     BIS_speicher_t* speicher = schöpfer->pspeicher;
-    BIS_text_t name = bis_text("<code>");
-    SPF_lexer_t* lexer = spf_lexer(speicher, name, text);
+    BIS_text_t text = lexer->inhalt;
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
     *ist_liste = text.größe == 0 || text.daten[text.größe - 1] == '\n';
     BIS_feld_t meldungen = lexer->diagnostik.meldungen;
@@ -404,7 +403,7 @@ spf_syn_code_lesen(
         {
             break;
         }
-        SPF_syntax_t* syntax = spf_syntax(schöpfer, name, glieder);
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, lexer->quelle, glieder);
         syntax->code_tiefe = 1;
         syntax->nachlesen = true;
         if (spf_syn_code_lesen_als(speicher, syntax, versuch, gelesen))

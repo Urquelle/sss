@@ -1,6 +1,7 @@
 #include "spf/vm.h"
 #include "spf/lexer.h"
 #include "spf/asb_kinder.h"
+#include "spf/erweiterung.h"
 #include "spf/schöpfer.h"
 #include "spf/syntax.h"
 #include "spf/vm_fremd.h"
@@ -2950,7 +2951,7 @@ vm_routine_ausführen_kern(
                     g64 feld = bef->arg_anzahl > 1
                         ? regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start + 1)].g : 0;
                     n64 wert = 0;
-                    if (!gelungen || !vm_code_knoten_ruf(speicher, prog, mem, (g32)bef->imm_ganz, code, erstes, feld, &wert, &meldung))
+                    if (!gelungen || !vm_code_knoten_ruf(speicher, prog, opt, mem, (g32)bef->imm_ganz, code, erstes, feld, &wert, &meldung))
                     {
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;

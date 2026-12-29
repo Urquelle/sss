@@ -1342,6 +1342,131 @@ erweiterung_prüfer_einfügen_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// `code/Knoten()` liest mit den Erweiterungen der Datei, in der die Konstante, das `#!` oder das `#einfügen` steht
+Prüfung_Ergebnis
+erweiterung_prüfer_code_knoten_prüfen(BIS_betriebssystem_t* bs)
+{
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    g32 code = -1;
+    TEST_ANNAHME(qs_erw_bereit(bs, "d/erweiterungen/sql.c", "sql") &&
+        qs_erw_bereit(bs, "d/erweiterungen/rechnen.c", "rechnen"), "Erweiterungen bauen");
+    const char* beispiel[] = { "--erweiterungen", "e", "d/beispiel_code_eigene_syntax.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, beispiel, &code, ausgabe) && code == 0 &&
+        strstr(ausgabe, "x = 3: f(x) = 174, f'(x) = 145\n") != NULL, "Beispiel läuft");
+
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_knoten_modul.sss",
+        "#erweiterung \"rechnen\".\n"
+        "#import \"std/ersteller.sss\".\n"
+        "#import \"std/speicher.sss\".\n"
+        "Potenz || (basis | G64; exponent | G64) -> G64\n"
+        "{ erg | G64 = 1. für i | 0..exponent { erg *= basis. } ergo erg. }\n"
+        "VORRAT || #code { 5 hoch 2 }\n"
+        "RECHTS || VORRAT/Knoten()/Kinder()[1]/Text().\n"
+        "Quelle || (c | Code) -> Text { ergo c/Knoten()/Text(). }\n"
+        "Formel || (größe | G64) -> Code\n"
+        "{ c | Code = #code { G64(x) hoch 2 }. wenn größe > 4 { c = #code { G64(x) hoch 3 }. } ergo c/Knoten()/Code(). }\n"
+        "Hoch || (x | ?T) -> G64 { ergo #einfügen Formel(G64(TypGröße(T))). }\n"), "Modul schreiben");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_knoten.sss",
+        "#erweiterung \"sql\".\n"
+        "#erweiterung \"rechnen\".\n"
+        "#import \"std/ersteller.sss\".\n"
+        "#import \"qs_erw_knoten_modul.sss\".\n"
+        "Wert || variante { Zahl | G64. Wort | Text. }\n"
+        "Abfrage || (text | Text; werte | ..Wert) -> G64 { #ausgabe text. ergo G64(werte/länge). }\n"
+        "Eigene || (k | Knotenkennung) -> G32\n"
+        "{\n"
+        "    n | G32 = 0.\n"
+        "    weiche k/Art() { /AusdruckErweiterung => { n = 1. } /AnweisungErweiterung => { n = 1. } sonst => { } }\n"
+        "    für kind | k/Kinder() { n += Eigene(kind). }\n"
+        "    ergo n.\n"
+        "}\n"
+        "Kubik || (name | Text) -> Code { ergo #code { #(name) hoch 3 + 1 }. }\n"
+        "FORMEL || #code { (x + 1) hoch 2 * 3 }\n"
+        "LISTE || #code { wiederhole 2 { #ausgabe x hoch 2. } #ausgabe 7. #ausgabe #sql { zeige {x hoch 3} }. }\n"
+        "ANZAHL || Eigene(LISTE/Knoten()).\n"
+        "ERSTES || LISTE/Knoten()/Kinder()[0]/Code()/Knoten()/Text().\n"
+        "BLOCK || LISTE/Knoten()/Kinder()[0]/Kinder()[1]/Text().\n"
+        "#wenn Eigene(FORMEL/Knoten()) == 1 { EINE || wahr. } sonst { EINE || unwahr. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    x | G64 = 2.\n"
+        "    #ausgabe EINE.\n"
+        "    #ausgabe ANZAHL.\n"
+        "    #ausgabe ERSTES.\n"
+        "    #ausgabe BLOCK.\n"
+        "    #ausgabe RECHTS.\n"
+        "    #ausgabe #einfügen FORMEL/Knoten()/Kinder()[0]/Code().\n"
+        "    #einfügen LISTE/Knoten()/Kinder()[0]/Code().\n"
+        "    #einfügen LISTE/Knoten()/Kinder()[2]/Code().\n"
+        "    #ausgabe #einfügen Kubik(\"x\")/Knoten()/Kinder()[0]/Code().\n"
+        "    #ausgabe Hoch(G32(9)).\n"
+        "    #ausgabe Hoch(G64(9)).\n"
+        "    #ausgabe #! Quelle(FORMEL).\n"
+        "    #einfügen »#einfügen (#code { #ausgabe x hoch 4. })/Knoten()/Code().«.\n"
+        "    ergo 0.\n"
+        "}\n"), "Hauptdatei schreiben");
+    const char* vm[] = { "--erweiterungen", "e", "e/qs_erw_knoten.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, vm, &code, ausgabe), "Ersteller starten");
+    if (code != 0 || strstr(ausgabe, "4\n»wiederhole 2 { #ausgabe x hoch 2. }\\n«\n»{ #ausgabe x hoch 2. }«\n»2«\n"
+        "9\n4\n4\n»zeige ?«\n1\n8\n81\n729\n»(x + 1) hoch 2 * 3«\n16\n") == NULL)
+    {
+        printf("%s\n", ausgabe);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Knoten mit eigener Syntax"));
+    }
+
+    // Eine Datei ohne die Erweiterung kann fremden Code damit weder lesen noch einfügen, auch nicht über eine Routine
+    // des Moduls; dessen eigene Konstanten und Ausprägungen gehen
+    static const struct { const char* zeile; const char* text; } fälle[] = {
+        { "#ausgabe RECHTS. #ausgabe Hoch(G32(3)).", NULL },
+        { "t |= #! VORRAT/Knoten()/Text(). #ausgabe t.", "Eigene Syntax gilt hier nur mit »#erweiterung« in dieser Datei." },
+        { "t |= #! Quelle(VORRAT). #ausgabe t.", "Eigene Syntax gilt hier nur mit »#erweiterung« in dieser Datei." },
+        { "#ausgabe #einfügen VORRAT/Knoten()/Code().", "Dieser Code lässt sich nicht lesen: »5 hoch 2«" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        char datei[1024];
+        snprintf(datei, sizeof(datei), "#import \"std/ersteller.sss\".\n#import \"qs_erw_knoten_modul.sss\".\n"
+            "Ausführen || () -> G32\n{\n    %s\n    ergo 0.\n}\n", fälle[i].zeile);
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_knoten_fall.sss", datei), "Datei schreiben");
+        const char* lauf[] = { "--check", "--erweiterungen", "e", "e/qs_erw_knoten_fall.sss", NULL };
+        TEST_ANNAHME(qs_erw_lauf(bs, lauf, &code, ausgabe), "Ersteller starten");
+        if ((code == 0) != (fälle[i].text == NULL) || (fälle[i].text != NULL && strstr(ausgabe, fälle[i].text) == NULL))
+        {
+            printf("\n  %s\n%s\n", fälle[i].zeile, ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Datei ohne Erweiterung"));
+        }
+    }
+
+    // Ein Lauf ändert nicht, was sich die Erweiterung zur Datei merkt: `zähler` ist im Text jedes Mal eins mehr
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_zähler.c",
+        "#include \"sss_erweiterung.h\"\n"
+        "SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void) { return SSS_ERWEITERUNG_VERSION; }\n"
+        "SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* l)\n"
+        "{ e->Auslöser(l, 1, (SSS_text_t){ \"zahl\", 4 }); }\n"
+        "SSS_ERWEITERUNG_EXPORT int64_t erweiterung_lexen(\n"
+        "    const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t n, const SSS_text_t* t)\n"
+        "{\n"
+        "    int64_t* bisher = e->Speicher(l, 8); (void)n; (void)t;\n"
+        "    char ziffer = (char)('1' + *bisher); *bisher += 1;\n"
+        "    e->Stattdessen(l, 0, 4, (SSS_text_t){ &ziffer, 1 }); return 4;\n"
+        "}\n") && qs_erw_bibliothek(bs, "e/qs_erw_zähler.c", "qs_erw_zähler"), "Erweiterung mit Speicher bauen");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_knoten_zahl.sss",
+        "#erweiterung \"qs_erw_zähler\".\n"
+        "#import \"std/ersteller.sss\".\n"
+        "CODE || #code { zahl }\n"
+        "IstZahl || (k | Knotenkennung) -> Bool { weiche k/Art() { /AusdruckGanzzahl => { ergo wahr. } sonst => { ergo unwahr. } } }\n"
+        "Wähle || (gut | Bool) -> Text { wenn gut { ergo »zahl«. } ergo »0«. }\n"
+        "Ausführen || () -> G32 { #ausgabe #einfügen Wähle(IstZahl(CODE/Knoten())). #ausgabe zahl. ergo 0. }\n"), "Datei schreiben");
+    const char* zahl[] = { "--erweiterungen", "e", "e/qs_erw_knoten_zahl.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, zahl, &code, ausgabe), "Ersteller starten");
+    if (code != 0 || strstr(ausgabe, "\n3\n2\n") == NULL)
+    {
+        printf("%s\n", ausgabe);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Speicher der Erweiterung"));
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 // Ersatz, der nicht geht oder selbst falsch ist: immer genau eine Meldung, nie ein Absturz
 Prüfung_Ergebnis
 erweiterung_prüfer_eingriffsfehler_prüfen(BIS_betriebssystem_t* bs)
@@ -2947,6 +3072,7 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: eigene Syntax in REPL und Werkbank"), erweiterung_prüfer_eingaben_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Eingriffe vor, nach und statt eines Fehlers"), erweiterung_prüfer_eingriffe_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: im Text von #einfügen"), erweiterung_prüfer_einfügen_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Knoten von Code mit eigener Syntax"), erweiterung_prüfer_code_knoten_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlerhafte Eingriffe"), erweiterung_prüfer_eingriffsfehler_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Reihenfolge der Eingriffe, je Datei und in der REPL"), erweiterung_prüfer_reihenfolge_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: std/erweiterung.sss gleicht der Kopfdatei"), erweiterung_prüfer_modul_prüfen, ausgabe);

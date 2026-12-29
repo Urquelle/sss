@@ -158,6 +158,10 @@ void spf_erweiterungen_datei_beginnen(struct SPF_schöpfer_t* schöpfer, struct 
 // `quelle` kann selbst ein Bruchstück sein
 void spf_erweiterungen_übernehmen(
     struct SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, BIS_text_t quelle, g32 versatz);
+// Dasselbe für einen Schöpfer, der nur ein Bruchstück liest und bald wieder verschwindet: Er bekommt Kopien der Einträge
+// von `woher`, in denen nichts zurückbleibt
+void spf_erweiterungen_ausleihen(struct SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer,
+    const struct SPF_schöpfer_t* woher, const SPF_stelle_t* stelle);
 w32 spf_erweiterung_fehlt(const struct SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
 
 // Nach der Semantik eines Programms oder Moduls: Jede Datei darin geht an ihre Erweiterungen. Hat eine Datei die

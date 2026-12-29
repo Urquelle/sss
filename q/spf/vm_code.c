@@ -312,7 +312,8 @@ vm_code_bauen(BIS_speicher_t* speicher, n8* mem, n64 bereich, n64 bereich_größ
 // --- `code/Knoten()`: der Syntaxbaum von Code, nur zum Lesen (k/code-generation.md, Abschnitt 3.3) ---
 
 // Eine Knotenkennung aus Code: dieses Bit, dann 30 Bit für den Text und 32 Bit für den Knoten. Beides hängt nur vom Text
-// ab: Derselbe Code hat immer dieselben Knoten, auch in einem späteren Lauf, der die Kennung aus einer Konstante bekommt
+// und von den Erweiterungen ab, mit denen er gelesen wird: Derselbe Code hat immer dieselben Knoten, auch in einem
+// späteren Lauf, der die Kennung aus einer Konstante bekommt
 #define VM_CODEKNOTEN (1ULL << 62)
 
 typedef struct VM_codeknoten_t
@@ -366,13 +367,54 @@ vm_codebaum_aufnehmen(BIS_speicher_t* speicher, VM_codebaum_t* baum, SYN_knoten_
     return nummer;
 }
 
-static VM_codebaum_t*
-vm_codebaum(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, BIS_text_t text, BIS_text_t* meldung)
+static n64
+vm_code_streuen(n64 h, BIS_text_t text) // FNV-1a
 {
-    n64 kennung = 14695981039346656037ULL; // FNV-1a
     for (g64 i = 0; i < text.größe; ++i)
     {
-        kennung = (kennung ^ (n8)text.daten[i]) * 1099511628211ULL;
+        h = (h ^ (n8)text.daten[i]) * 1099511628211ULL;
+    }
+    return h;
+}
+
+// Die Erweiterung mit Nummer `index`, mit der dieser Lauf Code liest, sonst NULL
+static const SPF_erweiterung_t*
+vm_code_erweiterung(const SPF_backend_optionen_t* opt, g32 index)
+{
+    const SPF_datei_erweiterung_t* da = opt->code_schöpfer == NULL ? NULL
+        : spf_erweiterung_der_datei(opt->code_schöpfer, opt->code_stelle.quelldatei, opt->code_stelle.versatz, index);
+    return da != NULL ? da->erweiterung : NULL;
+}
+
+// Hat das Programm eine Erweiterung, die für diesen Lauf nicht gilt?
+static w32
+vm_code_erweiterung_fehlt(const SPF_backend_optionen_t* opt)
+{
+    n64 anzahl = opt->code_schöpfer != NULL ? bis_sf_anzahl(&opt->code_schöpfer->datei_erweiterungen->liste) : 0;
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        const SPF_datei_erweiterung_t* da = bis_sf_element(&opt->code_schöpfer->datei_erweiterungen->liste, i);
+        w32 gilt = da->überholt || da->erweiterung == NULL;
+        for (g32 k = 0; !gilt && vm_code_erweiterung(opt, k) != NULL; ++k)
+        {
+            gilt = vm_code_erweiterung(opt, k) == da->erweiterung;
+        }
+        if (!gilt)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static VM_codebaum_t*
+vm_codebaum(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_backend_optionen_t* opt, BIS_text_t text,
+    BIS_text_t* meldung)
+{
+    n64 kennung = vm_code_streuen(14695981039346656037ULL, text);
+    for (g32 i = 0; vm_code_erweiterung(opt, i) != NULL; ++i)
+    {
+        kennung = vm_code_streuen(vm_code_streuen(kennung, bis_text("\n#")), vm_code_erweiterung(opt, i)->name);
     }
     kennung = (kennung ^ (kennung >> 30)) & 0x3FFFFFFF;
     for (VM_codebaum_t* b = prog->code_bäume; b != NULL;)
@@ -410,9 +452,20 @@ vm_codebaum(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, BIS_text_t text, 
     BIS_Feld(SYN_knoten_t) gelesen = {0};
     w32 ist_liste = false;
     BIS_text_t grund = bis_text("");
-    if (!spf_syn_code_lesen(schöpfer, baum->text, &gelesen, &ist_liste, &grund))
+    SPF_lexer_t* lexer = spf_lexer(speicher, bis_text("<code>"), baum->text);
+    if (opt->code_schöpfer != NULL)
+    {
+        spf_erweiterungen_ausleihen(schöpfer, lexer, opt->code_schöpfer, &opt->code_stelle);
+    }
+    if (!spf_syn_code_lesen(schöpfer, lexer, &gelesen, &ist_liste, &grund))
     {
         *meldung = vm_code_melden(speicher, "Dieser Code lässt sich nicht lesen: »%.*s%s«. %.*s%s", text, grund);
+        if (vm_code_erweiterung_fehlt(opt))
+        {
+            *meldung = spf_diagnostik_formatieren(speicher,
+                "%s%s Eigene Syntax gilt hier nur mit »#erweiterung« in dieser Datei.", meldung->daten,
+                meldung->daten[meldung->größe - 1] == '.' ? "" : ".");
+        }
         return NULL;
     }
     SYN_knoten_t* wurzel = ist_liste ? NULL : bis_feld_zgr_element(gelesen, 0);
@@ -465,8 +518,8 @@ vm_code_text_ablegen(SPF_vm_programm_t* prog, n8* mem, BIS_text_t text, n64* adr
 
 // Beantwortet SPF_WERKBANK_CODE_KNOTEN für `code` und die übrigen Rufe für die Kennung `kennung`
 static w32
-vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, n8* mem, g32 ruf, BIS_text_t code, n64 kennung,
-    g64 feld, n64* ergebnis, BIS_text_t* meldung)
+vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_backend_optionen_t* opt, n8* mem, g32 ruf,
+    BIS_text_t code, n64 kennung, g64 feld, n64* ergebnis, BIS_text_t* meldung)
 {
     if (prog->text_bereich != SPF_VM_CODEBEREICH_GRÖSSE)
     {
@@ -475,7 +528,7 @@ vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, n8* mem, g
     }
     if (ruf == SPF_WERKBANK_CODE_KNOTEN)
     {
-        const VM_codebaum_t* neu = vm_codebaum(speicher, prog, code, meldung);
+        const VM_codebaum_t* neu = vm_codebaum(speicher, prog, opt, code, meldung);
         *ergebnis = neu != NULL ? VM_CODEKNOTEN | neu->kennung << 32 | 1 : 0;
         return neu != NULL;
     }

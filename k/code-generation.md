@@ -1,6 +1,6 @@
 # Concept: Generating Code (`#einfügen`, `#code`)
 
-**Status:** All stages implemented (`#einfügen` of `Text` in lists, 2026-12-28, in expressions, 2026-12-29, `#code` with gaps, 2026-12-29, gaps for lists and types, `sss-527n`, 2026-12-29, `code/Knoten()` and `k/Code()`, 2026-12-29); section 5 is designed  
+**Status:** All stages implemented (`#einfügen` of `Text` in lists, 2026-12-28, in expressions, 2026-12-29, `#code` with gaps, 2026-12-29, gaps for lists and types, `sss-527n`, 2026-12-29, `code/Knoten()` and `k/Code()`, 2026-12-29, also with own syntax of extensions, `sss-4qj.6`, 2026-12-29); section 5 is designed  
 **Related Issues:** `sss-4qj` (this concept), `sss-e88` (reading routine bodies, builds on stage 4), `sss-2e7` (introspection), `sss-ew0.3` (node handles)
 
 ---
@@ -99,6 +99,7 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 - The root of a list is a `/Datei` with the elements as children; a single expression or type is the root itself.
 - `k/Code()` of a statement, declaration or member is a list with one element, including its period, `#lokal` and `#marke`. Expressions and types stay single. A parameter becomes a field `name | Typ.` (`mit` and `?` belong to the routine and are dropped), `sonst { … }` its block, and a routine of a `fremd` block keeps the block around it.
 - `k/Code()` also works for nodes of a workbench.
+- Code is read with the extensions of the file that contains the constant, condition, `#!` or `#einfügen` being computed. This is the rule for inserted text: what can be read there can also be inserted there. Neither the file with the `#code` nor the one that calls `Knoten()` counts.
 
 ---
 
@@ -148,7 +149,8 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 - Steps, measured in stage 1: a line with two gaps, written with `PufferSchreiber/Schreibe`, costs more than 2500 steps: under the former limit of 100000 (`SPF_COMPTIME_STANDARD_FUEL`) 10 such lines worked and 40 did not. Constants, conditions and `#einfügen` now have 50 million (`BED_MAX_SCHRITTE`), enough for the 3000 routines of the test program (0.4 s); an endless loop in the operand was reported after less than 0.1 s; purely interpreted, two seconds are expected (calculated, not measured). In the language server an `#einfügen` gets at least 1 million.
 - `#einfügen` is tried, not predicted: while another one is open, a failed evaluation is put aside and repeated in the next round. Only when a round decides nothing are the messages shown.
 - Inserted text follows the extensions of the file in which the `#einfügen` stands, whoever built it: own syntax, and interventions in ordinary nodes. This also holds for nested insertions, for instances of a generic routine (its file counts, not that of the caller) and in the REPL for what was switched on before that input. The lexer takes the active extensions over (`spf_erweiterungen_übernehmen`). `#erweiterung` in inserted text is an error.
-- `code/Knoten()` cannot read code that contains own syntax yet (`sss-4qj.6`): it runs in the VM and does not know which file the code comes from.
+- `code/Knoten()` does not know which file the code comes from: a `Code` value is only text, and gaps mix text from several files. The run knows its own place, though (`code_stelle` in `q/spf/backend.h`, set by `comptime.c`), and that decides (`sss-4qj.6`). The parser of the VM is thrown away with the run, so it works on copies of the entries of the file, including what an extension remembers for it (`spf_erweiterungen_ausleihen`).
+- Interventions of extensions in ordinary nodes do not show in the tree, because they belong to the check. Nodes from a template or a `Stattdessen` have the source text of the place they stand for.
 - In an expression `#einfügen` is a node for parentheses whose content is missing until the text is known. Type, constants and lowering follow from that. A constant, condition or module argument that contains one waits for it in the rounds; everything else gets it in the semantic analysis.
 - A `Code` value has the layout of a `Text` and holds source text: a list ends with a line break, a single expression never does. So the VM needs no new value kind, and whether code fits into the place of an expression is visible in the value.
 - The content of `#code` is read once with a throwaway parser in which every gap is a name. Its tree tells which gaps stand for an expression and which for a name; it is then dropped.
@@ -157,7 +159,7 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 - `erg = #code { #(erg) … }` in a loop copied everything in each round; 1500 short statements already exceeded the 8 MiB. If the value of the first gap lies at the end of the text area, the new code is now written behind it, and the old value stays as it was. 20000 rounds take about 0.5 s in total.
 - "Only at creation time" is checked on the finished IR: every routine that handles a value containing `Code` is noted, and those reachable from the start of the program are errors. Helper routines that only run at creation time need no marking.
 - Default values cannot name type parameters (`x | T = T(5)` is an error), so neither can the text of an `#einfügen` there.
-- Nodes of code are answered by the VM itself (`q/spf/vm_code.c`), so conditions, constants and `#einfügen` can use them without a workbench. The first `Knoten()` of a text parses it with a parser of its own and numbers all nodes; the same text gives the same handles within a run and in later runs. Bit 62 tells such a handle from one of a workbench.
+- Nodes of code are answered by the VM itself (`q/spf/vm_code.c`), so conditions, constants and `#einfügen` can use them without a workbench. The first `Knoten()` of a text parses it with a parser of its own and numbers all nodes; the same text gives the same handles within a run and in later runs that read it with the same extensions. Bit 62 tells such a handle from one of a workbench.
 - Most statements know their tokens, so `k/Code()` cuts them out of the source text with the period and everything in front. The span of a node is not enough: it often ends before the period, and `#lokal`, `#marke` and the branches of `#wenn` lie outside it.
 - The span of a routine without a body ended at `)`, so `-> T` was missing from `Text()` in a workbench as well. It now covers the whole signature.
 - `#code` stands for the type `Code` when the rounds collect names (`im_code`). Otherwise an `impl Code` was missing in a condition that never spells the type. An `#import` of `std/ersteller.sss` with a name is included when such a condition calls `Knoten()`.

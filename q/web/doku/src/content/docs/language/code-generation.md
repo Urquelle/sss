@@ -231,7 +231,11 @@ Inserted text follows the [extensions](../../reference/extensions/) of the file 
 had been typed there. Another file may build the text without naming the extension. For a generic routine the file of the
 routine counts, not that of the caller. The text cannot switch on an extension itself: `#erweiterung` in it is an error.
 
-`code/Knoten()` cannot read code with syntax of an extension yet.
+`code/Knoten()` reads code with syntax of an extension under the same rule. What counts is the file that contains the
+constant, the `#!` or the `#einfügen` that is being computed, not the file with the `#code` or the one that calls
+`Knoten()`. A node of an extension has the kind `/AusdruckErweiterung` or `/AnweisungErweiterung`; its children are the
+parts the extension has read, for `x hoch 3` the nodes `x` and `3`. `d/beispiel_code_eigene_syntax.sss` uses this to
+differentiate a polynomial.
 
 ### Reading the generated code
 

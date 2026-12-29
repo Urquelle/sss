@@ -1,0 +1,72 @@
+## Beispielprogramm: Code mit eigener Syntax lesen, `code/Knoten()` in einer Datei mit Erweiterung (k/code-generation.md)
+##
+## Die Erweiterung zuerst bauen (Windows; unter Linux ».so« und -fPIC):
+##   clang -shared -fexec-charset=utf-8 -Iq/erw -o e/rechnen.dll d/erweiterungen/rechnen.c
+##
+## Aufruf: e/sss --erweiterungen e d/beispiel_code_eigene_syntax.sss
+## Der erzeugte Code liegt danach in d/.sss/beispiel_code_eigene_syntax/
+
+#erweiterung "rechnen".
+
+#import "std/ea.sss".
+#import "std/ersteller.sss".
+
+## »hoch« wird zu einem Aufruf dieser Routine
+Potenz || (basis | G64; exponent | G64) -> G64
+{
+    erg | G64 = 1.
+    für i | 0..exponent { erg *= basis. }
+    ergo erg.
+}
+
+## Jede Zeile ist ein Glied der Form `faktor * x hoch n`
+POLYNOM || #code
+{
+    4 * x hoch 3.
+    5 * x hoch 2.
+    7 * x hoch 1.
+}
+
+## `x hoch n` ist ein Knoten der Erweiterung: `/AusdruckErweiterung` mit den Kindern `x` und `n`
+IstPotenz || (knoten | Knotenkennung) -> Bool
+{
+    weiche knoten/Art()
+    {
+        /AusdruckErweiterung => { ergo wahr. }
+        sonst => { ergo unwahr. }
+    }
+}
+
+## Die Summe der Glieder als ein Ausdruck, abgeleitet oder wie sie da stehen
+Welche || variante { Funktion. Ableitung. }
+
+Summe || (glieder | Code; welche | Welche) -> Code
+{
+    erg | Code = #code { 0 }.
+    für zeile | glieder/Knoten()/Kinder()
+    {
+        produkt |= zeile/Kinder()[0].
+        faktor |= produkt/Kinder()[0]/Code().
+        potenz |= produkt/Kinder()[1].
+        annahme(IstPotenz(potenz)).
+        x |= potenz/Kinder()[0]/Code().
+        n |= potenz/Kinder()[1]/Code().
+        weiche welche
+        {
+            /Funktion => { erg = #code { #(erg) + #(faktor) * #(x) hoch #(n) }. }
+            /Ableitung => { erg = #code { #(erg) + #(faktor) * #(n) * #(x) hoch (#(n) - 1) }. }
+        }
+    }
+    ergo erg.
+}
+
+F || (x | G64) -> G64 { ergo #einfügen Summe(POLYNOM; /Funktion). }
+FStrich || (x | G64) -> G64 { ergo #einfügen Summe(POLYNOM; /Ableitung). }
+
+Ausführen || ()
+{
+    für x | 0..4
+    {
+        AusgabeZeile("x = {}: f(x) = {}, f'(x) = {}"; x; F(G64(x)); FStrich(G64(x))).
+    }
+}

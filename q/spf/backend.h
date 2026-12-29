@@ -157,6 +157,10 @@ struct SPF_backend_optionen_t
     // NULL (Standard): niemand sieht zu. Sonst interpretiert die VM alles
     SPF_vm_inspektion_t* inspektion;
     struct SPF_vm_ebene_t* ebene; // setzt die VM selbst: der Eintritt, aus dem ein Callback kommt
+    // Für `code/Knoten()`: Code liest sich mit den Erweiterungen, die in `code_schöpfer` an dieser Stelle gelten; dort
+    // steht, was den Lauf auslöst. NULL (Standard): ohne Erweiterungen
+    const struct SPF_schöpfer_t* code_schöpfer;
+    SPF_stelle_t code_stelle;
 };
 
 // Stand eines angehaltenen Laufs; `spf_vm_fortsetzen` macht damit weiter

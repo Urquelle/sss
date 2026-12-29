@@ -93,10 +93,10 @@ void spf_syn_einfügung_einlesen(BIS_speicher_t* speicher, SYN_knoten_t* knoten,
 // Die Datei, in der jemand den Text geschrieben oder das `#einfügen` gesetzt hat: Darauf beziehen sich Pfade
 BIS_text_t spf_syn_quelle_ursprung(const SPF_syntax_t* syntax);
 
-// Liest einen Wert vom Typ `Code` (Form: spf/syntax_code.c). Eine Liste kann leer sein, sonst ist es genau ein Ausdruck
-// oder Typ. Nach `unwahr` steht in `meldung` der erste Fehler
+// Liest einen Wert vom Typ `Code` (Form: spf/syntax_code.c), den Inhalt von `lexer`. Eine Liste kann leer sein, sonst ist
+// es genau ein Ausdruck oder Typ. Nach `unwahr` steht in `meldung` der erste Fehler
 w32 spf_syn_code_lesen(
-    SPF_schöpfer_t* schöpfer, BIS_text_t text, BIS_Feld(SYN_knoten_t)* gelesen, w32* ist_liste, BIS_text_t* meldung);
+    SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, BIS_Feld(SYN_knoten_t)* gelesen, w32* ist_liste, BIS_text_t* meldung);
 // Wie syn_kinder_sammeln, dazu der Operand eines `#einfügen` in einem Ausdruck
 BIS_Feld(SYN_platz_t) spf_syn_code_kinder(BIS_speicher_t* speicher, SYN_knoten_t* knoten);
 // Ein Teil eines Syntaxbaums als Wert vom Typ `Code`: Anweisungen, Deklarationen und Mitglieder als Liste, sonst ein

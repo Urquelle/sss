@@ -661,6 +661,29 @@ spf_erweiterungen_übernehmen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BI
     }
 }
 
+void
+spf_erweiterungen_ausleihen(
+    SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, const SPF_schöpfer_t* woher, const SPF_stelle_t* stelle)
+{
+    BIS_speicher_t* sp = schöpfer->pspeicher;
+    schöpfer->erweiterungen = woher->erweiterungen;
+    const SPF_datei_erweiterung_t* da = spf_erweiterung_der_datei(woher, stelle->quelldatei, stelle->versatz, 0);
+    for (g32 i = 1; da != NULL; ++i)
+    {
+        SPF_datei_erweiterung_t* kopie = sp->Anfordern(sp, sizeof(SPF_datei_erweiterung_t));
+        *kopie = (SPF_datei_erweiterung_t){ .quelle = da->quelle, .erweiterung = da->erweiterung };
+        bis_sf_init(&kopie->bereiche);
+        if (da->merken != NULL)
+        {
+            kopie->merken = sp->Anfordern(sp, da->merken_größe);
+            kopie->merken_größe = da->merken_größe;
+            memcpy(kopie->merken, da->merken, (size_t)da->merken_größe);
+        }
+        bis_sf_hinzufügen(sp, &lexer->aktive, kopie);
+        da = spf_erweiterung_der_datei(woher, stelle->quelldatei, stelle->versatz, i);
+    }
+}
+
 // --- Vorlagen ------------------------------------------------------------------------------------
 
 static SSS_knoten_t*

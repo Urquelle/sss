@@ -1039,6 +1039,8 @@ spf_comptime_ausführen(
         vm_opt.fremd = NULL;
         vm_opt.fäden_verboten = true;
         vm_opt.werkbank = optionen.werkbank;
+        vm_opt.code_schöpfer = schöpfer;
+        vm_opt.code_stelle = k->spanne.von;
         SPF_ir_routine_t* mit_werkbank = lauf.mit_werkbank;
         if (mit_werkbank != NULL && optionen.werkbank == NULL)
         {
@@ -1106,7 +1108,7 @@ spf_comptime_ausführen(
         }
         if (!erg.erfolgreich)
         {
-            char meldung[256];
+            char meldung[512];
             snprintf(meldung, sizeof(meldung), "Erstellungszeit-Ausführung (#!) fehlgeschlagen: %.*s",
                 (int)erg.fehler_text.größe, erg.fehler_text.daten != NULL ? erg.fehler_text.daten : "Unbekannter Fehler");
             char* m_kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(meldung) + 1);
