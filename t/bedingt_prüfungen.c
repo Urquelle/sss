@@ -387,8 +387,46 @@ bedingt_prüfer_literale_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* pr
         bis_text("impl Text { Lang || (ego) -> N64 { ergo ego/länge. } }\n")), "Datei schreiben");
     g64 aus_modul = qs_bedingt_lauf(bs,
         "#import \"qs_bedingt_literale.sss\".\nF || #! »abcd«/Lang().\n" LITERAL_ENDE);
-    bis_bs_datei_löschen(&bs, modul);
     TEST_ANNAHME_GL_G32(4, (g32)aus_modul, "impl aus einem Modul");
+
+    // Aus einem Modul mit Namen, ohne ihn zu nennen (sss-mxw7). Die Argumente eines zweiten Moduls hängen auch von F ab
+    BIS_text_t parameter = bis_text("e/qs_bedingt_literale_parameter.sss");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, parameter,
+        bis_text("#parameter (X | N64 = 0).\nY || X.\nimpl Text { AusP || (ego) -> N64 { ergo X. } }\n")),
+        "Datei schreiben");
+#define LITERAL_M "M || #import \"qs_bedingt_literale.sss\".\n"
+#define LITERAL_P "P || #import \"qs_bedingt_literale_parameter.sss\" "
+    static const char* const benannt[] = {
+        LITERAL_M "F || #! »abcd«/Lang().\n" LITERAL_ENDE,
+        LITERAL_M "F || #! Text/Lang(»abcd«).\n" LITERAL_ENDE,
+        LITERAL_M "G || () -> N64 { t |= »abcd«. ergo t/Lang(). }\nF || #! G().\n" LITERAL_ENDE,
+        LITERAL_M "#wenn »abcd«/Lang() == 4 { F || 4. } sonst { F || 0. }\n" LITERAL_ENDE,
+        "#wenn »abcd«/Lang() == 4 { F || 4. } sonst { F || 0. }\n#wenn AN { " LITERAL_M " }\nAN || wahr.\n" LITERAL_ENDE,
+        LITERAL_P "{ /X = F }.\n" LITERAL_M "F || #! »abcd«/Lang().\n" LITERAL_ENDE,
+        LITERAL_P "{ /X = F }.\n" LITERAL_M "#wenn »abcd«/Lang() == 4 { F || 4. } sonst { F || 0. }\n" LITERAL_ENDE,
+        LITERAL_M LITERAL_P "{ /X = »abcd«/Lang() }.\nF || P/Y.\n" LITERAL_ENDE,
+        LITERAL_P "{ /X = K }.\n#wenn AN { K || 4. }\nAN || wahr.\n"
+        "#wenn »a«/AusP() == 4 { F || 4. } sonst { F || 0. }\n" LITERAL_ENDE,
+        // Je Ausprägung
+        LITERAL_M "Bau || (x | ?T) -> G32 { #wenn T == G32 ∧ »abcd«/Lang() == 4 { ergo 4. } sonst { ergo 0. } }\n"
+        "Ausführen || () -> G32 { ergo Bau(3). }\n",
+    };
+    g64 ergebnisse[sizeof(benannt) / sizeof(benannt[0])];
+    for (size_t i = 0; i < sizeof(benannt) / sizeof(benannt[0]); ++i)
+    {
+        ergebnisse[i] = qs_bedingt_lauf(bs, benannt[i]);
+    }
+    w32 fehlt = qs_bedingt_meldet(bs, false, LITERAL_M "F || #! »abcd«/Fehlt().\n", "'Fehlt'")
+        && qs_bedingt_meldet(bs, false, LITERAL_P "{ /X = K }.\nK || F + 1.\nF || #! »abcd«/Fehlt().\n", "'Fehlt'");
+    bis_bs_datei_löschen(&bs, modul);
+    bis_bs_datei_löschen(&bs, parameter);
+    for (size_t i = 0; i < sizeof(benannt) / sizeof(benannt[0]); ++i)
+    {
+        TEST_ANNAHME_GL_G32(4, (g32)ergebnisse[i], "impl aus einem Modul mit Namen");
+    }
+    TEST_ANNAHME(fehlt, "fehlende Methode trotz Modul");
+#undef LITERAL_P
+#undef LITERAL_M
 #undef LITERAL_ENDE
     return prüfung_ergebnis_erfolg();
 }

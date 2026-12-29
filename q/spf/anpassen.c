@@ -444,7 +444,7 @@ anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN
 
     SPF_auflösung_eintrag_t selbst = { .knoten = block };
     if (bed_abschluss_bilden(&b, &a, &selbst, NULL) != BED_OK ||
-        bed_teilprogramm_ausführen(&b, &a, ziel, NULL, bindungen) != BED_OK)
+        bed_teilprogramm_ausführen(&b, &a, &selbst, NULL, ziel, NULL, bindungen) != BED_OK)
     {
         semantik->anpassung_zu_tief = sicht.anpassung_zu_tief;
         return NULL;

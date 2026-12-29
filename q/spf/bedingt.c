@@ -76,6 +76,7 @@ typedef struct BED_t
     w32 vorlauf;           // bestimmt nur die Werte von `#programmparameter`
     BED_anpassung_t* anpassung; // NULL bei `#wenn` und Konstanten
     BIS_text_t fehlender_name;  // der erste unbekannte Name im zuletzt gescheiterten Teilprogramm
+    w32 fehlt_eigenschaft;      // dort fehlte eine Methode oder ein Feld (E0023)
     w32 einfügen;               // gerade entsteht der Text eines `#einfügen`
 } BED_t;
 
@@ -2120,7 +2121,10 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
     // `#import` kommt zuletzt, wenn die Namen aus `mit` und `#umgebung` feststehen.
     w32 mit_umfeld = false;
     w32 mit_importen = false;
-    bis_sf_init(&a->rufe);
+    if (!a->rufe_begonnen) // sonst kommt nach einem Fehlschlag nur etwas dazu
+    {
+        bis_sf_init(&a->rufe);
+    }
     // Die Methode eines Literals kann aus einem `#import` kommen, auch wenn sonst nichts genannt ist
     bed_rufe_nachtragen(b, a);
     w32 ruft_methode = bis_sf_anzahl(&a->rufe) > 0;
@@ -2467,7 +2471,7 @@ bed_schrittgrenze(const BED_t* b)
 }
 
 static BED_ergebnis_e
-bed_teilprogramm_ausführen(
+bed_teilprogramm_lauf(
     BED_t* b, BED_abschluss_t* a, SYN_knoten_t* ziel, SYN_knoten_t* spezifizierung, SEM_zone_t* bindungen)
 {
     BIS_speicher_t* sp = b->speicher;
@@ -2649,10 +2653,13 @@ bed_teilprogramm_ausführen(
     }
 
     b->fehlender_name = bis_text("");
-    for (g32 i = 0; fehler && b->fehlender_name.größe == 0 && i < bis_feld_anzahl(sem->diagnostik->meldungen); ++i)
+    b->fehlt_eigenschaft = false;
+    for (g32 i = 0; fehler && i < bis_feld_anzahl(sem->diagnostik->meldungen); ++i)
     {
         const SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, i);
-        if (m->korrektur != NULL && m->korrektur->art == SPF_KORREKTUR_NAME)
+        b->fehlt_eigenschaft = b->fehlt_eigenschaft
+            || (m->fehler != NULL && m->fehler->kennung == SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN);
+        if (b->fehlender_name.größe == 0 && m->korrektur != NULL && m->korrektur->art == SPF_KORREKTUR_NAME)
         {
             b->fehlender_name = m->korrektur->name;
         }
@@ -2670,6 +2677,174 @@ bed_teilprogramm_ausführen(
     sch->empfänger.stamm = vorher_empfänger;
     sch->module = vorher_module;
     return erg;
+}
+
+// --- `impl` aus Modulen mit Namen ---------------------------------------------------------------
+
+// Braucht die Anweisung (oder Bedingung) `knoten` etwas, das gerade erst entsteht: eine laufende Konstante, einen
+// laufenden `#import` oder einen Namen aus den Zweigen von `selbst`? Über Namen, also eher zu oft
+static w32
+bed_wartet_auf_laufendes(BED_t* b, const SPF_auflösung_eintrag_t* selbst, const SYN_knoten_t* knoten)
+{
+    if (knoten->herkunft == NULL)
+    {
+        return false;
+    }
+    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
+    BED_namen_t namen = {0};
+    bis_sf_init(&namen);
+    bed_namen_sammeln(b, &namen, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, true);
+    BED_knoten_t gelesen = {0};
+    bis_sf_init(&gelesen);
+    for (n64 n = 0; n < bis_sf_anzahl(&namen); ++n)
+    {
+        BIS_text_t name = bis_sf_wert(&namen, n).name;
+        w32 lädt = false;
+        if (selbst->knoten->art == AST_KNOTEN_ANWEISUNG_BEDINGT
+            && (bed_zweig_deklariert(selbst->knoten->anweisung->bedingt.dann, name, &lädt)
+                || bed_zweig_deklariert(selbst->knoten->anweisung->bedingt.sonst, name, &lädt)))
+        {
+            return true;
+        }
+        for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
+        {
+            SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
+            SYN_knoten_t* dekl = bed_deklaration(k);
+            if (k->herkunft == NULL || dekl == NULL || dekl->art == AST_KNOTEN_DEKLARATION_IMPL
+                || !bed_deklariert(k, name) || bed_enthält(&gelesen, k))
+            {
+                continue;
+            }
+            const SPF_auflösung_eintrag_t* e = dekl->art == AST_KNOTEN_DEKLARATION_KONSTANTE
+                ? bed_konstante_suchen(b, dekl) : bed_import_suchen(b, k);
+            if (e != NULL && e->zustand == SPF_AUFLÖSUNG_LÄUFT)
+            {
+                return true;
+            }
+            bis_sf_hinzufügen(b->speicher, &gelesen, k);
+            bed_namen_sammeln(b, &namen, k->herkunft, k->glied_anfang, k->glied_ende, true);
+        }
+    }
+    return false;
+}
+
+static w32
+bed_zweig_lädt(BIS_Feld(SYN_knoten_t*) zweig)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(zweig); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(zweig, i);
+        const SYN_knoten_t* dekl = bed_deklaration(k);
+        if (k->art == AST_KNOTEN_ANWEISUNG_LADE || k->art == AST_KNOTEN_ANWEISUNG_IMPORT
+            || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_IMPORT)
+            || (k->art == AST_KNOTEN_ANWEISUNG_BEDINGT && !k->anweisung->bedingt.varianten
+                && (bed_zweig_lädt(k->anweisung->bedingt.dann) || bed_zweig_lädt(k->anweisung->bedingt.sonst))))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Nimmt die Module mit Namen auf, die noch fehlen. BED_BLOCKIERT: ein offenes `#wenn` kann noch eines bringen
+static BED_ergebnis_e
+bed_module_aufnehmen(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst)
+{
+    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        SPF_auflösung_eintrag_t* w = bis_sf_element(&b->auflösung->bedingte, i);
+        if (w != selbst && bed_offen(b, w) && bed_eigentümer(b, w->knoten) == NULL
+            && (bed_zweig_lädt(w->knoten->anweisung->bedingt.dann)
+                || bed_zweig_lädt(w->knoten->anweisung->bedingt.sonst))
+            && !bed_wartet_auf_laufendes(b, selbst, w->knoten))
+        {
+            return BED_BLOCKIERT;
+        }
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
+        const SYN_knoten_t* dekl = bed_deklaration(k);
+        if (dekl == NULL || dekl->art != AST_KNOTEN_DEKLARATION_IMPORT || bed_enthält(&a->elemente, k))
+        {
+            continue;
+        }
+        // Seine Argumente dürfen von dem abhängen, was hier entsteht; dann kommt das `impl` nicht von dort
+        const SPF_auflösung_eintrag_t* argumente = bed_import_suchen(b, k);
+        if (argumente != NULL && argumente->zustand != SPF_AUFLÖSUNG_FERTIG
+            && (argumente->zustand == SPF_AUFLÖSUNG_LÄUFT || bed_wartet_auf_laufendes(b, selbst, k)))
+        {
+            continue;
+        }
+        BED_ergebnis_e erg = bed_element_aufnehmen(b, a, k);
+        if (erg != BED_OK)
+        {
+            return erg;
+        }
+    }
+    return BED_OK;
+}
+
+// Ein `impl` aus `M || #import …` gilt auch ohne »M/«, nur nennt dann nichts das Modul. Alle Module mit Namen zu laden,
+// sobald eine Methode gerufen wird, wäre teuer. Darum kommen sie erst dazu, wenn eine fehlt, in einem zweiten Versuch
+static BED_ergebnis_e
+bed_teilprogramm_ausführen(
+    BED_t* b,
+    BED_abschluss_t* a,
+    const SPF_auflösung_eintrag_t* selbst,
+    SYN_knoten_t* eigentümer,
+    SYN_knoten_t* ziel,
+    SYN_knoten_t* spezifizierung,
+    SEM_zone_t* bindungen)
+{
+    bed_rufe_nachtragen(b, a);
+    if (bis_sf_anzahl(&a->rufe) == 0)
+    {
+        return bed_teilprogramm_lauf(b, a, ziel, spezifizierung, bindungen);
+    }
+    // Die Semantik schreibt in die Knoten: der zweite Versuch braucht unberührte
+    BIS_feld_t* meldungen = &b->semantik->diagnostik->meldungen;
+    g32 gemeldet = bis_feld_anzahl(*meldungen);
+    SYN_knoten_t knoten = *ziel;
+    SYN_knoten_t* ausdruck = syn_knoten_klonen(b->speicher, ziel->ausdruck->ausführen.ausdruck);
+    ausdruck->datentyp = ziel->ausdruck->ausführen.ausdruck->datentyp; // der Typ, den ein Importeur übergibt
+    SYN_knoten_t* spez = spezifizierung != NULL ? syn_knoten_klonen(b->speicher, spezifizierung) : NULL;
+
+    BED_ergebnis_e erg = bed_teilprogramm_lauf(b, a, ziel, spezifizierung, bindungen);
+    if (erg != BED_FEHLER || !b->fehlt_eigenschaft)
+    {
+        return erg;
+    }
+    n64 elemente = bis_sf_anzahl(&a->elemente);
+    BIS_Feld(SPF_meldung_t*) erste = bis_feld_zgr(b->speicher, sizeof(SPF_meldung_t));
+    for (g32 i = gemeldet; i < bis_feld_anzahl(*meldungen); ++i)
+    {
+        bis_feld_zgr_hinzufügen(b->speicher, &erste, bis_feld_zgr_element(*meldungen, i));
+    }
+    bis_feld_kürzen(meldungen, gemeldet);
+    erg = bed_module_aufnehmen(b, a, selbst);
+    if (erg == BED_OK && bis_sf_anzahl(&a->elemente) == elemente)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(erste); ++i)
+        {
+            bis_feld_zgr_hinzufügen(b->speicher, meldungen, bis_feld_zgr_element(erste, i));
+        }
+        return BED_FEHLER;
+    }
+    if (erg == BED_OK)
+    {
+        erg = b->nur_eigenständige ? BED_BLOCKIERT : bed_abschluss_bilden(b, a, selbst, eigentümer);
+    }
+    if (erg != BED_OK)
+    {
+        return erg;
+    }
+    SYN_ausdruck_t* inhalt = ziel->ausdruck;
+    *ziel = knoten;
+    ziel->ausdruck = inhalt;
+    inhalt->ausführen.ausdruck = ausdruck;
+    return bed_teilprogramm_lauf(b, a, ziel, spez, bindungen);
 }
 
 // Sind alle `#einfügen` in diesem Ausdruck ausgewertet? Gescheiterte sind schon gemeldet; abhängige kommen erst dran,
@@ -2777,7 +2952,7 @@ bed_auswerten(
     {
         return BED_BLOCKIERT;
     }
-    erg = bed_teilprogramm_ausführen(b, &a, ziel, spezifizierung, NULL);
+    erg = bed_teilprogramm_ausführen(b, &a, selbst, eigentümer, ziel, spezifizierung, NULL);
     if (erg == BED_OK)
     {
         for (n64 i = 0; i < bis_sf_anzahl(&a.namen); ++i)
@@ -3897,7 +4072,7 @@ spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
     SPF_auflösung_eintrag_t selbst = { .knoten = ausdruck };
     SYN_knoten_t* ziel = syn_ausdruck_ausführen(sp, ausdruck->spanne, syn_knoten_klonen(sp, ausdruck));
     if (bed_abschluss_bilden(&b, &a, &selbst, NULL) != BED_OK ||
-        bed_teilprogramm_ausführen(&b, &a, ziel, NULL, bindungen) != BED_OK ||
+        bed_teilprogramm_ausführen(&b, &a, &selbst, NULL, ziel, NULL, bindungen) != BED_OK ||
         ziel->wert == NULL || ziel->datentyp == NULL)
     {
         return NULL;
