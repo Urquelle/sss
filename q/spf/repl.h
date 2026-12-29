@@ -73,4 +73,15 @@ SPF_repl_ergebnis_t spf_repl_abschließen(
     FILE* ausgabe,
     SPF_ausgabe_puffer_t* ausgabe_puffer);
 
+// Führt eine ganze, auch mehrzeilige Eingabe aus. Nach fertigen Anweisungen darf ein Ausdruck folgen, der ausgegeben wird
+SPF_repl_ergebnis_t spf_repl_block_ausführen(
+    SPF_repl_t* repl,
+    BIS_text_t block,
+    FILE* ausgabe,
+    SPF_ausgabe_puffer_t* ausgabe_puffer);
+
+// Sitzung im Terminal mit Zeileneditor, Farben und Verlauf. Unwahr, ohne etwas zu lesen, wenn das Terminal dafür nicht
+// taugt oder keines da ist. `mit_verlauf`: den Verlauf in der Datei des Benutzers fortsetzen
+w32 spf_repl_terminal(SPF_repl_t* repl, w32 mit_verlauf);
+
 #endif

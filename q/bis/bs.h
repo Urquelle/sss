@@ -100,12 +100,22 @@ w32 bis_bs_datei_löschen(BIS_betriebssystem_t* bs, BIS_text_t dateiname);
 // Benennt in einem Schritt um und ersetzt `nach`, falls vorhanden. Unter Windows scheitert das, solange ein
 // anderer Prozess `nach` geöffnet hat
 w32 bis_bs_datei_umbenennen(const char* von, const char* nach);
+// Schreibt ans Ende der Datei; eine neue ist nur für den Benutzer lesbar
+w32 bis_bs_datei_anhängen(const char* pfad, BIS_text_t text);
 
 // Konsolen-Kapselung
 void bis_bs_konsole_init(BIS_betriebssystem_t* bs);
 w32 bis_bs_konsole_ist_terminal(BIS_betriebssystem_t* bs, BIS_konsole_kanal_t kanal);
 w32 bis_bs_konsole_schreiben(BIS_betriebssystem_t* bs, BIS_konsole_kanal_t kanal, BIS_text_t text);
 w32 bis_bs_konsole_zeile_lesen(BIS_betriebssystem_t* bs, char* puffer, g64 puffer_größe, g64* länge_erg);
+
+// Für einen Zeileneditor: Tasten kommen einzeln, ohne Echo und ohne Signale (Strg+C ist das Byte 3). `unwahr`, wenn
+// Eingabe oder Ausgabe kein Terminal ist oder es keine Steuerfolgen versteht. `ein` unwahr stellt den Stand davor her
+w32 bis_bs_konsole_roh(w32 ein);
+// Liest im rohen Betrieb, was getippt wurde: UTF-8, Sondertasten als Steuerfolgen wie unter VT100. Wartet höchstens
+// `millisekunden`, unter 0 beliebig lange. 0: nichts gekommen oder das Fenster hat eine neue Größe, -1: Ende
+g64 bis_bs_konsole_tasten_lesen(char* puffer, g64 größe, g32 millisekunden);
+w32 bis_bs_konsole_größe(g32* spalten, g32* zeilen);
 
 // Hochaufloesende monoton steigende Zeitmessung
 n64 bis_bs_zeit_ns(BIS_betriebssystem_t* bs);
@@ -144,6 +154,9 @@ w32 bis_bs_programm_suchen(const char* name, char* ziel, g64 ziel_größe);
 // Verzeichnis des Benutzers für Dateien, die sich jederzeit neu erzeugen lassen; legt es an. `unwahr`, wenn es keins gibt.
 // Windows: %LOCALAPPDATA%/sss/zwischenspeicher, sonst $XDG_CACHE_HOME/sss oder ~/.cache/sss
 w32 bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe);
+// Verzeichnis des Benutzers für das, was ein Programm sich merkt (Verlauf der REPL); legt es an, nur für ihn lesbar.
+// Windows: %LOCALAPPDATA%/sss, sonst $XDG_STATE_HOME/sss oder ~/.local/state/sss
+w32 bis_bs_zustand_verzeichnis(char* ziel, g64 ziel_größe);
 // Ordner des Benutzers für Erweiterungen des Erstellers; legt ihn nicht an. `unwahr`, wenn es keinen gibt.
 // Windows: %LOCALAPPDATA%/sss/erweiterungen, sonst $XDG_DATA_HOME/sss/erweiterungen oder ~/.local/share/sss/erweiterungen
 w32 bis_bs_erweiterungen_verzeichnis(char* ziel, g64 ziel_größe);

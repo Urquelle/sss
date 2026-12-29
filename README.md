@@ -163,6 +163,12 @@ e/sss --repl                                  # Interaktives REPL (:hilfe, :leer
 ```
 *(Unter Windows entsprechend `e\sss.exe`.)*
 
+Im Terminal färbt die REPL die Eingabe beim Tippen, wie der Language-Server nach Bedeutung, und lässt sie über mehrere Zeilen frei bearbeiten:
+
+- **Eingabe** führt aus, wenn die Eingabe vollständig ist und der Cursor an ihrem Ende steht, sonst beginnt eine eingerückte neue Zeile. **Alt+Eingabe** und **Strg+J** machen immer eine neue Zeile.
+- **Hoch/Runter** blättert am Rand der Eingabe durch den Verlauf, **Strg+R** sucht darin, **Strg+Z** und **Alt+Z** machen rückgängig und wiederholen. `:hilfe` zeigt alle Tasten.
+- Der Verlauf liegt in `%LOCALAPPDATA%\sss\verlauf` bzw. `~/.local/state/sss/verlauf`. Eingaben mit führendem Leerzeichen kommen nicht hinein, `--ohne-verlauf` schaltet ihn ab, `NO_COLOR` die Farben.
+
 ---
 
 ## Sprachtour mit Beispielen
@@ -1284,7 +1290,7 @@ Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller be
 | Verzeichnis / Modul | Verantwortung |
 |---|---|
 | `q/bis/` (**BIS**) | Arena-Speicher (ASan-Poisoning, Generation-Guard), UTF-8-Text, Hash-Tabelle, String-Interning, `SegmentFeld`, minimaler UTF-8-JSON-Parser/-Schreiber (`json.c`), deterministischer Worker-Pool (`pool.c`), Betriebssystem-, Prozess- & Threading-Abstraktion (`bs_win32.c`, `bs_posix.c`) |
-| `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
+| `q/dst/` (**DST**) | Dienste: Kommandozeilen-Auswertung (`kmd.c`) und mehrzeiliger Zeileneditor (`eingabe.c`) |
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Inspektor (`inspektor.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) mit Fäden (`vm_faden.c`), Prüfung auf Datenrennen (`vm_datenrennen.c`) und JIT für x86-64 (`vm_jit.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_vektor.c`, `x64_auswahl.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
 | `q/erw/` | Öffentliche Schnittstelle für Erweiterungen des Erstellers (`sss_erweiterung.h`) und Laufzeit für ihre Backends (`sss_laufzeit.h`); geladen werden sie in `q/spf/erweiterung.c`, eigene Syntax und Frontends liegen in `q/spf/erweiterung_syntax.c`, Eingriffe in vorhandene Knoten in `q/spf/erweiterung_eingriff.c`, Backends in `q/spf/erweiterung_backend.c`, Durchläufe in `q/spf/erweiterung_durchlauf.c` mit dem strengen IR-Prüfer `q/spf/ir_streng.c`, Editor-Dienste in `q/spf/erweiterung_editor.c` |
 | `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |

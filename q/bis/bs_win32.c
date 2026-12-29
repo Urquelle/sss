@@ -558,6 +558,164 @@ bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe)
 }
 
 w32
+bis_bs_zustand_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    WCHAR pfad_weit[4096];
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", pfad_weit, 4096);
+    if (ziel == NULL || ziel_größe <= 1 || n == 0 || n >= 4096 - 32)
+    {
+        return false;
+    }
+    wcscat(pfad_weit, L"\\sss");
+    if (!CreateDirectoryW(pfad_weit, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
+    {
+        return false;
+    }
+    return WideCharToMultiByte(CP_UTF8, 0, pfad_weit, -1, ziel, (int)ziel_größe, NULL, NULL) > 0;
+}
+
+w32
+bis_bs_datei_anhängen(const char* pfad, BIS_text_t text)
+{
+    WCHAR* weit = bis_win32_utf8_zu_weit(bis_text((char*)pfad));
+    if (weit == NULL)
+    {
+        return false;
+    }
+    HANDLE h = CreateFileW(weit, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL, NULL);
+    bis_betriebssystem_speicher_freigeben(weit);
+    if (h == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    // Ein einziger Ruf: Zwei Sitzungen zugleich mischen ihre Zeilen dann nicht
+    DWORD geschrieben = 0;
+    BOOL ok = WriteFile(h, text.daten, (DWORD)text.größe, &geschrieben, NULL);
+    CloseHandle(h);
+    return ok && geschrieben == (DWORD)text.größe;
+}
+
+static DWORD bis_win32_konsole_vorher;
+static w32 bis_win32_konsole_ist_roh;
+static WCHAR bis_win32_konsole_halb; // erste Hälfte eines Zeichens aus zwei WCHAR
+
+w32
+bis_bs_konsole_roh(w32 ein)
+{
+    if (ein == bis_win32_konsole_ist_roh)
+    {
+        return true;
+    }
+    HANDLE eingabe = GetStdHandle(STD_INPUT_HANDLE);
+    if (!ein)
+    {
+        bis_win32_konsole_ist_roh = false;
+        return SetConsoleMode(eingabe, bis_win32_konsole_vorher) != 0;
+    }
+
+    DWORD ausgabe_modus = 0;
+    if (!GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &ausgabe_modus) ||
+        (ausgabe_modus & ENABLE_VIRTUAL_TERMINAL_PROCESSING) == 0 ||
+        !GetConsoleMode(eingabe, &bis_win32_konsole_vorher))
+    {
+        return false;
+    }
+    DWORD roh = bis_win32_konsole_vorher;
+    roh &= ~(DWORD)(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT | ENABLE_MOUSE_INPUT);
+    roh |= ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_WINDOW_INPUT;
+    if (!SetConsoleMode(eingabe, roh))
+    {
+        return false;
+    }
+    bis_win32_konsole_ist_roh = true;
+    return true;
+}
+
+g64
+bis_bs_konsole_tasten_lesen(char* puffer, g64 größe, g32 millisekunden)
+{
+    HANDLE eingabe = GetStdHandle(STD_INPUT_HANDLE);
+    ULONGLONG ende = GetTickCount64() + (millisekunden > 0 ? (ULONGLONG)millisekunden : 0);
+    for (;;)
+    {
+        DWORD rest = INFINITE;
+        if (millisekunden >= 0)
+        {
+            ULONGLONG jetzt = GetTickCount64();
+            rest = jetzt < ende ? (DWORD)(ende - jetzt) : 0;
+        }
+        DWORD stand = WaitForSingleObject(eingabe, rest);
+        if (stand != WAIT_OBJECT_0)
+        {
+            return stand == WAIT_TIMEOUT ? 0 : -1;
+        }
+
+        // Ein Zeichen aus UTF-16 braucht höchstens drei Byte in UTF-8, ein Paar vier
+        INPUT_RECORD ereignisse[64];
+        DWORD platz = (DWORD)(größe / 4);
+        DWORD anzahl = 0;
+        if (platz == 0 || !ReadConsoleInputW(eingabe, ereignisse, platz < 64 ? platz : 64, &anzahl))
+        {
+            return -1;
+        }
+
+        g64 erg = 0;
+        w32 neue_größe = false;
+        for (DWORD i = 0; i < anzahl; ++i)
+        {
+            if (ereignisse[i].EventType == WINDOW_BUFFER_SIZE_EVENT)
+            {
+                neue_größe = true;
+            }
+            if (ereignisse[i].EventType != KEY_EVENT)
+            {
+                continue;
+            }
+            const KEY_EVENT_RECORD* t = &ereignisse[i].Event.KeyEvent;
+            WCHAR z = t->uChar.UnicodeChar;
+            // Mit Alt und dem Ziffernblock eingegebene Zeichen kommen beim Loslassen von Alt
+            if (z == 0 || (!t->bKeyDown && t->wVirtualKeyCode != VK_MENU))
+            {
+                continue;
+            }
+            if (IS_HIGH_SURROGATE(z))
+            {
+                bis_win32_konsole_halb = z;
+                continue;
+            }
+            WCHAR paar[2] = { bis_win32_konsole_halb, z };
+            w32 ist_paar = IS_LOW_SURROGATE(z) && bis_win32_konsole_halb != 0;
+            bis_win32_konsole_halb = 0;
+            char utf8[4];
+            int n = WideCharToMultiByte(CP_UTF8, 0, ist_paar ? paar : &z, ist_paar ? 2 : 1, utf8, 4, NULL, NULL);
+            for (WORD k = 0; k < (t->wRepeatCount > 0 ? t->wRepeatCount : 1) && n > 0 && erg + n <= größe; ++k)
+            {
+                memcpy(puffer + erg, utf8, (size_t)n);
+                erg += n;
+            }
+        }
+        if (erg > 0 || neue_größe)
+        {
+            return erg;
+        }
+    }
+}
+
+w32
+bis_bs_konsole_größe(g32* spalten, g32* zeilen)
+{
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info))
+    {
+        return false;
+    }
+    *spalten = info.srWindow.Right - info.srWindow.Left + 1;
+    *zeilen = info.srWindow.Bottom - info.srWindow.Top + 1;
+    return true;
+}
+
+w32
 bis_bs_erweiterungen_verzeichnis(char* ziel, g64 ziel_größe)
 {
     WCHAR pfad_weit[4096];

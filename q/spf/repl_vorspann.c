@@ -22,6 +22,7 @@ struct SPF_repl_vorspann_t
     SPF_schöpfer_t schöpfer_vorher;
     SEM_t* semantik; // nie gestartet: hält nur `system`, den Plan der umgebung und die Ausprägungen
     n64 plan_felder;
+    g64 umgebung_größe; // der Fortsetzung, für die der Plan passt
     repl_texte_t importe;
     SPF_gelesene_dateien_t dateien;
     w32 benutzt; // seit dem letzten Zurückspielen
@@ -64,6 +65,29 @@ repl_vorspann_freigeben(SPF_repl_t* repl)
     }
 }
 
+// Nach einer verworfenen Eingabe: Ein `umgebung`-Feld, das sie als erste brachte, bekommt beim nächsten Mal einen
+// neuen Platz. Steht es schon im Vorspann, muss der neu entstehen
+static void
+repl_vorspann_nach_verwerfen(SPF_repl_t* repl)
+{
+    SPF_repl_vorspann_t* v = repl->vorspann;
+    for (n64 i = 0; v != NULL && i < v->plan_felder; ++i)
+    {
+        const SEM_umgebung_feld_t* feld = bis_sf_element(&v->semantik->umgebung_plan->felder, i);
+        w32 bekannt = false;
+        for (n64 k = 0; k < bis_sf_anzahl(&repl->fortsetzung.umgebung) && !bekannt; ++k)
+        {
+            const SPF_fortsetzung_platz_t* platz = bis_sf_element(&repl->fortsetzung.umgebung, k);
+            bekannt = bis_text_ist_gleich(platz->name, feld->name) && platz->versatz == feld->versatz;
+        }
+        if (!bekannt)
+        {
+            repl_vorspann_freigeben(repl);
+            return;
+        }
+    }
+}
+
 // Der Vorspann, wie er nach dem Bauen war; NULL, wenn es keinen gibt oder eine seiner Dateien nicht mehr passt
 static SPF_repl_vorspann_t*
 repl_vorspann_bereitstellen(SPF_repl_t* repl)
@@ -87,6 +111,16 @@ repl_vorspann_bereitstellen(SPF_repl_t* repl)
     {
         repl_vorspann_freigeben(repl);
         return NULL;
+    }
+    // Beim Tippen gebaut (repl_farben.c), und seither kamen mit anderen Eingaben Felder dazu
+    if (v->umgebung_größe != repl->fortsetzung.umgebung_größe)
+    {
+        repl_vorspann_nach_verwerfen(repl);
+        v = repl->vorspann;
+        if (v != NULL)
+        {
+            v->umgebung_größe = repl->fortsetzung.umgebung_größe;
+        }
     }
     return v;
 }
@@ -193,6 +227,7 @@ repl_vorspann_bauen(SPF_repl_t* repl, repl_texte_t* importe)
 
     v->schöpfer.gelesene = NULL;
     v->schöpfer_vorher = v->schöpfer;
+    v->umgebung_größe = repl->fortsetzung.umgebung_größe;
     v->plan_felder = bis_sf_anzahl(&v->semantik->umgebung_plan->felder);
     w32 fehlerhaft = spf_diagnostik_hat_abbruchgrund(*v->semantik->diagnostik);
     if (fehlerhaft || bis_speicher_statistik(sp).aktuell_verwendet > REPL_VORSPANN_MAX_GRÖSSE ||
@@ -203,29 +238,6 @@ repl_vorspann_bauen(SPF_repl_t* repl, repl_texte_t* importe)
         return NULL;
     }
     return v;
-}
-
-// Nach einer verworfenen Eingabe: Ein `umgebung`-Feld, das sie als erste brachte, bekommt beim nächsten Mal einen
-// neuen Platz. Steht es schon im Vorspann, muss der neu entstehen
-static void
-repl_vorspann_nach_verwerfen(SPF_repl_t* repl)
-{
-    SPF_repl_vorspann_t* v = repl->vorspann;
-    for (n64 i = 0; v != NULL && i < v->plan_felder; ++i)
-    {
-        const SEM_umgebung_feld_t* feld = bis_sf_element(&v->semantik->umgebung_plan->felder, i);
-        w32 bekannt = false;
-        for (n64 k = 0; k < bis_sf_anzahl(&repl->fortsetzung.umgebung) && !bekannt; ++k)
-        {
-            const SPF_fortsetzung_platz_t* platz = bis_sf_element(&repl->fortsetzung.umgebung, k);
-            bekannt = bis_text_ist_gleich(platz->name, feld->name) && platz->versatz == feld->versatz;
-        }
-        if (!bekannt)
-        {
-            repl_vorspann_freigeben(repl);
-            return;
-        }
-    }
 }
 
 static void

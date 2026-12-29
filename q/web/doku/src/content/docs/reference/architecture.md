@@ -13,7 +13,7 @@ and language server.
 | Directory | Content |
 |---|---|
 | `q/bis/` | memory arenas, UTF-8 text, containers, JSON, worker pool, operating system layer |
-| `q/dst/` | services such as command line parsing |
+| `q/dst/` | services: command line parsing, the line editor of the REPL |
 | `q/spf/` | lexer, parser, modules, semantics, IR, optimizer, VM, x86-64 backend, LSP, REPL |
 | `q/rt/` | C runtime for natively compiled programs |
 | `q/web/` | playground and this documentation |

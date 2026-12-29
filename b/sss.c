@@ -13,6 +13,7 @@
 #include "bis/pool.c"
 #include "bis/json.c"
 #include "dst/kmd.c"
+#include "dst/eingabe.c"
 #include "spf/schöpfer.c"
 #include "spf/modul.c"
 #include "spf/ereignis.c"
@@ -79,6 +80,7 @@ sss_hilfe_ausgeben(void)
         "  sss.exe --syntax <Ziel> [-o <Pfad>]\n\n"
         "Optionen:\n"
         "  -r, --repl            Interaktive REPL-Sitzung auf der Bytecode-VM starten\n"
+        "      --ohne-verlauf    Den Eingabeverlauf der REPL weder lesen noch speichern\n"
         "      --lsp             Language-Server (JSON-RPC über stdio) starten\n"
         "      --syntax <Ziel>   Syntaxdatei ausgeben: vim (auch nvim), json; mit -o in eine Datei\n"
         "      --threads <N>     Anzahl Arbeiter-Fäden für parallele Pipeline (Standard: 1, 0 = automatisch)\n"
@@ -375,6 +377,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "asb");
     dst_kmd_marke(&kmd, "check");
     dst_kmd_marke(&kmd, "ohne-fremd");
+    dst_kmd_marke(&kmd, "ohne-verlauf");
     dst_kmd_marke(&kmd, "ohne-erweiterungen");
     dst_kmd_marke(&kmd, "ohne-sw");
     dst_kmd_marke(&kmd, "ohne-jit");
@@ -591,10 +594,12 @@ main(int argc, char* argv[])
             repl->zeige_ir = true;
         }
 
-        fprintf(stdout, "SSS REPL (Bytecode-VM) - Tippe :hilfe fuer Befehle, :ende zum Beenden.\n");
+        fprintf(stdout, "SSS REPL (Bytecode-VM) - Tippe :hilfe für Befehle, :ende zum Beenden.\n");
+        fflush(stdout);
+        w32 im_terminal = spf_repl_terminal(repl, !dst_kmd_gesetzt(&kmd, "ohne-verlauf"));
         char zeile_puffer[4096];
         w32 fortsetzung = false;
-        while (!repl->beenden)
+        while (!im_terminal && !repl->beenden)
         {
             fprintf(stdout, fortsetzung ? ".. " : ">> ");
             fflush(stdout);

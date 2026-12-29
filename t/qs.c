@@ -11,6 +11,7 @@
 #include "bis/bs.c"
 #include "bis/pool.c"
 #include "bis/json.c"
+#include "dst/eingabe.c"
 #include "spf/quelle.c"
 #include "spf/spanne.c"
 #include "spf/fehler.c"
@@ -91,6 +92,7 @@
 #include "werkbank_prüfungen.c"
 #include "erweiterung_prüfungen.c"
 #include "inspektion_prüfungen.c"
+#include "eingabe_prüfungen.c"
 
 // Jeder Abschnitt baut seinen Prüfer selbst und zählt in `erg`
 typedef struct QS_abschnitt_kontext_t QS_abschnitt_kontext_t;
@@ -146,6 +148,7 @@ QS_ABSCHNITT(Fuzz_Prüfer, fuzz_prüfer, &k->speicher, &k->bs)
 QS_ABSCHNITT(Werkbank_Prüfer, werkbank_prüfer, &k->bs)
 QS_ABSCHNITT(Erweiterung_Prüfer, erweiterung_prüfer, &k->bs)
 QS_ABSCHNITT(Inspektion_Prüfer, inspektion_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Eingabe_Prüfer, eingabe_prüfer, &k->bs)
 
 typedef struct QS_abschnitt_t QS_abschnitt_t;
 struct QS_abschnitt_t
@@ -192,6 +195,7 @@ static const QS_abschnitt_t qs_abschnitte[] = {
     { "Werkbank", qs_abschnitt_werkbank_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Erweiterungen", qs_abschnitt_erweiterung_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Inspektion", qs_abschnitt_inspektion_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Zeileneditor & Farben der REPL", qs_abschnitt_eingabe_prüfer, false, QS_ANSPRUCH_NORMAL },
 };
 
 #include "verteiler.c"

@@ -87,6 +87,46 @@ bis_bs_erweiterungen_verzeichnis(char* ziel, g64 ziel_größe)
 }
 
 w32
+bis_bs_zustand_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    (void)ziel;
+    (void)ziel_größe;
+    return false;
+}
+
+w32
+bis_bs_datei_anhängen(const char* pfad, BIS_text_t text)
+{
+    (void)pfad;
+    (void)text;
+    return false;
+}
+
+w32
+bis_bs_konsole_roh(w32 ein)
+{
+    (void)ein;
+    return false;
+}
+
+g64
+bis_bs_konsole_tasten_lesen(char* puffer, g64 größe, g32 millisekunden)
+{
+    (void)puffer;
+    (void)größe;
+    (void)millisekunden;
+    return -1;
+}
+
+w32
+bis_bs_konsole_größe(g32* spalten, g32* zeilen)
+{
+    (void)spalten;
+    (void)zeilen;
+    return false;
+}
+
+w32
 bis_bs_datei_umbenennen(const char* von, const char* nach)
 {
     (void)von;

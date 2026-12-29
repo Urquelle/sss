@@ -1,6 +1,8 @@
 #include "spf/repl.h"
 
+#include "dst/eingabe.h"
 #include "spf/comptime.h"
+#include "spf/datentypen.h"
 #include "spf/diagnostik.h"
 #include "spf/erweiterung.h"
 #include "spf/ir.h"
@@ -8,7 +10,9 @@
 #include "spf/modul.h"
 #include "spf/semantik.h"
 #include "spf/senker.h"
+#include "spf/schlüsselwörter.h"
 #include "spf/syntax.h"
+#include "spf/verzeichnis.h"
 #include "spf/vm.h"
 #include "spf/zone.h"
 
@@ -77,20 +81,29 @@ typedef struct repl_befund_t
     g32 letztes;
 } repl_befund_t;
 
+// `laden` unwahr: `#erweiterung` in der Eingabe lädt nichts, sie ist noch nicht abgeschickt
+static BIS_Feld(SPF_glied_t*)
+repl_glieder(SPF_repl_t* repl, BIS_speicher_t* speicher, BIS_text_t eingabe, w32 laden, SPF_lexer_t** lexer)
+{
+    SPF_schöpfer_t* schöpfer = (SPF_schöpfer_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_schöpfer_t));
+    *schöpfer = spf_schöpfer(speicher, speicher, repl->bs);
+    schöpfer->erweiterungen = laden ? repl->erweiterungen : NULL;
+    *lexer = spf_lexer(speicher, bis_text("<repl>"), eingabe);
+    for (n64 i = 0; i < bis_sf_anzahl(&repl->eingeschaltet); ++i)
+    {
+        spf_erweiterung_einschalten(schöpfer, *lexer, bis_sf_wert(&repl->eingeschaltet, i));
+    }
+    return spf_lexer_starten(schöpfer, *lexer, 0);
+}
+
 static repl_befund_t
-repl_untersuchen(SPF_repl_t* repl, BIS_text_t eingabe)
+repl_untersuchen(SPF_repl_t* repl, BIS_speicher_t* speicher, BIS_text_t eingabe)
 {
     repl_befund_t erg = {0};
 
-    BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
-    SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
-    schöpfer.erweiterungen = repl->erweiterungen;
-    SPF_lexer_t* lexer = spf_lexer(repl->fspeicher, bis_text("<repl>"), eingabe);
-    for (n64 i = 0; i < bis_sf_anzahl(&repl->eingeschaltet); ++i)
-    {
-        spf_erweiterung_einschalten(&schöpfer, lexer, bis_sf_wert(&repl->eingeschaltet, i));
-    }
-    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
+    BIS_speicher_marke_t marke = bis_speicher_marke(speicher);
+    SPF_lexer_t* lexer = NULL;
+    BIS_Feld(SPF_glied_t*) glieder = repl_glieder(repl, speicher, eingabe, true, &lexer);
 
     g32 anzahl = bis_feld_anzahl(glieder) - 1; // das letzte Glied ist das Dateiende
     g32 tiefe = 0;
@@ -185,8 +198,17 @@ repl_untersuchen(SPF_repl_t* repl, BIS_text_t eingabe)
         : rumpf_wort && erg.erstes == SPF_GLIED_BEZEICHNER;
     erg.rumpf_fehlt = kopf && !geschweift && erg.letztes != SPF_GLIED_PUNKT;
 
-    bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
+    bis_speicher_bis_marke_zurücksetzen(speicher, marke);
     return erg;
+}
+
+// Deklarationen, Zuweisungen, Blöcke und '#'-Anweisungen sind keine Ausdrücke; '#!' ist einer
+static w32
+repl_ist_ausdruck(repl_befund_t befund)
+{
+    return !befund.balken && !befund.zuweisung &&
+        befund.letztes != SPF_GLIED_PUNKT && befund.letztes != SPF_GLIED_GKLAMMER_ZU &&
+        (befund.erstes != SPF_GLIED_RAUTE || befund.zweites == SPF_GLIED_AUSRUFEZEICHEN);
 }
 
 // Bei Deklarationen und Anweisungen darf der Schlusspunkt fehlen; Parser und Verlauf brauchen ihn.
@@ -250,6 +272,31 @@ repl_quelltext_bauen(
     pos += (g64)re_len;
     buf[pos] = '\0';
     return buf;
+}
+
+// Wo ein Stück der Eingabe im gebauten Quelltext steht
+typedef struct repl_stück_t
+{
+    g64 eingabe_von;
+    g64 größe;
+    g64 quelle_von;
+} repl_stück_t;
+
+// Ein Ausdruck wird ausgewertet und ausgegeben: #ausgabe (<eingabe>)
+// Die Klammer steht auf eigener Zeile, damit sie kein Kommentar verschluckt
+static char*
+repl_quelltext_ausdruck(SPF_repl_t* repl, BIS_text_t oben, BIS_text_t ausdruck, repl_stück_t* stück)
+{
+    static const char anfang[] = "#ausgabe (";
+    const g64 n = (g64)sizeof(anfang) - 1;
+    char* rumpf = (char*)repl->fspeicher->Anfordern(repl->fspeicher, n + ausdruck.größe + 3);
+    memcpy(rumpf, anfang, (size_t)n);
+    memcpy(rumpf + n, ausdruck.daten, (size_t)ausdruck.größe);
+    memcpy(rumpf + n + ausdruck.größe, "\n)", 3);
+    char* erg = repl_quelltext_bauen(repl->fspeicher, repl, oben, bis_text(rumpf));
+    // Dahinter stehen nur noch »\n)« und das Ende des Rahmens »\n}\n«
+    *stück = (repl_stück_t){ .größe = ausdruck.größe, .quelle_von = (g64)strlen(erg) - 5 - ausdruck.größe };
+    return erg;
 }
 
 static void
@@ -469,7 +516,7 @@ repl_eingabe_ausführen(
     SPF_ausgabe_puffer_t* ausgabe_puffer)
 {
     SPF_repl_ergebnis_t erg = {0};
-    repl_befund_t befund = repl_untersuchen(repl, getrimmt);
+    repl_befund_t befund = repl_untersuchen(repl, repl->fspeicher, getrimmt);
     if (befund.leer && !befund.offen)
     {
         erg.erfolgreich = true;
@@ -481,24 +528,14 @@ repl_eingabe_ausführen(
     repl_sitzung_beginnen(repl);
     n64 gemerkt_vorher = bis_sf_anzahl(&repl->gedächtnis.ergebnisse);
 
-    // Deklarationen, Zuweisungen, Blöcke und '#'-Anweisungen sind keine Ausdrücke; '#!' ist einer
-    w32 ausdruck_modus = !befund.balken && !befund.zuweisung &&
-        befund.letztes != SPF_GLIED_PUNKT && befund.letztes != SPF_GLIED_GKLAMMER_ZU &&
-        (befund.erstes != SPF_GLIED_RAUTE || befund.zweites == SPF_GLIED_AUSRUFEZEICHEN);
     w32 ist_ausgabe_anweisung = (getrimmt.größe >= 8 && strncmp(getrimmt.daten, "#ausgabe", 8) == 0);
     w32 in_verlauf_speichern = false;
 
     char* quelltext = NULL;
-    if (ausdruck_modus)
+    if (repl_ist_ausdruck(befund))
     {
-        // Ausdruck direkt auswerten und ausgeben: #ausgabe (<eingabe>)
-        // Die Klammer steht auf eigener Zeile, damit sie kein Kommentar verschluckt
-        g64 rlen = 10 + getrimmt.größe + 2;
-        char* rumpf = (char*)repl->fspeicher->Anfordern(repl->fspeicher, rlen + 1);
-        memcpy(rumpf, "#ausgabe (", 10);
-        memcpy(rumpf + 10, getrimmt.daten, (size_t)getrimmt.größe);
-        memcpy(rumpf + 10 + getrimmt.größe, "\n)", 3);
-        quelltext = repl_quelltext_bauen(repl->fspeicher, repl, bis_text(""), bis_text(rumpf));
+        repl_stück_t stück;
+        quelltext = repl_quelltext_ausdruck(repl, bis_text(""), getrimmt, &stück);
     }
     else if (ist_ausgabe_anweisung)
     {
@@ -811,15 +848,25 @@ spf_repl_zeile_ausführen(
             repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
                 "SSS REPL-Befehle:\n"
                 "  :hilfe   - Diese Hilfe anzeigen\n"
-                "  :leeren  - Variablen, Routinen und Speicher zuruecksetzen\n"
+                "  :leeren  - Variablen, Routinen und Speicher zurücksetzen\n"
                 "  :ir      - SSA-IR Ausgabe ein-/ausschalten\n"
                 "  :abbrechen - offene mehrzeilige Eingabe verwerfen\n"
-                "  :ende    - REPL beenden (auch :q)\n");
+                "  :ende    - REPL beenden (auch :q)\n"
+                "Tasten im Terminal:\n"
+                "  Eingabe  - ausführen, wenn die Eingabe vollständig ist und der Cursor an ihrem Ende steht, sonst neue Zeile\n"
+                "  Alt+Eingabe, Strg+J - immer eine neue Zeile\n"
+                "  Hoch, Runter - Zeile wechseln, am Rand durch den Verlauf; Bild hoch und Bild runter immer\n"
+                "  Strg+R   - im Verlauf suchen, noch einmal: weiter zurück\n"
+                "  Strg+Z, Alt+Z - rückgängig, wiederholen\n"
+                "  Strg+K, Strg+U, Strg+W, Strg+Y - bis Zeilenende, bis Zeilenanfang, Wort löschen; Gelöschtes einfügen\n"
+                "  Strg+L   - Bildschirm leeren\n"
+                "  Strg+C   - Eingabe verwerfen\n"
+                "  Strg+D   - beenden, wenn die Eingabe leer ist\n");
             return erg;
         }
 
         repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
-            "Unbekannter Befehl. Tippe :hilfe fuer eine Uebersicht.\n");
+            "Unbekannter Befehl. Tippe :hilfe für eine Übersicht.\n");
         erg.erfolgreich = false;
         return erg;
     }
@@ -829,7 +876,7 @@ spf_repl_zeile_ausführen(
     if (repl->wartet_auf_rumpf)
     {
         // Eine Leerzeile oder eine Zeile, die nicht mit '{' beginnt, beendet den Kopf ohne Rumpf
-        repl_befund_t neu = repl_untersuchen(repl, getrimmt);
+        repl_befund_t neu = repl_untersuchen(repl, repl->fspeicher, getrimmt);
         if (getrimmt.größe == 0 || (!neu.leer && neu.erstes != SPF_GLIED_GKLAMMER_AUF))
         {
             erg = spf_repl_abschließen(repl, ausgabe, ausgabe_puffer);
@@ -859,7 +906,7 @@ spf_repl_zeile_ausführen(
     }
 
     BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
-    repl_befund_t befund = repl_untersuchen(repl, repl_offene_kopieren(repl));
+    repl_befund_t befund = repl_untersuchen(repl, repl->fspeicher, repl_offene_kopieren(repl));
     bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
 
     SPF_repl_ergebnis_t letztes = {0};
@@ -877,3 +924,6 @@ spf_repl_zeile_ausführen(
     letztes.fehler_anzahl += vorher_fehler;
     return letztes;
 }
+
+#include "spf/repl_farben.c"
+#include "spf/repl_terminal.c"

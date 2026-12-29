@@ -5,15 +5,18 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -217,6 +220,127 @@ bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe)
             return false;
         }
     }
+    return true;
+}
+
+w32
+bis_bs_zustand_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    // Relative Pfade in XDG_STATE_HOME sind laut XDG-Spezifikation zu ignorieren
+    static const char* const im_heim[] = { "/.local", "/.local/state", "/.local/state/sss" };
+    static const char* const in_xdg[] = { "", "/sss" };
+    const char* basis = getenv("XDG_STATE_HOME");
+    w32 xdg = basis != NULL && basis[0] == '/';
+    if (!xdg)
+    {
+        basis = getenv("HOME");
+    }
+    if (ziel == NULL || ziel_größe <= 1 || basis == NULL || basis[0] != '/')
+    {
+        return false;
+    }
+    const char* const* ordner = xdg ? in_xdg : im_heim;
+    size_t anzahl = xdg ? sizeof(in_xdg) / sizeof(in_xdg[0]) : sizeof(im_heim) / sizeof(im_heim[0]);
+    for (size_t i = 0; i < anzahl; ++i)
+    {
+        int n = snprintf(ziel, (size_t)ziel_größe, "%s%s", basis, ordner[i]);
+        if (n <= 0 || (g64)n >= ziel_größe || (mkdir(ziel, 0700) != 0 && errno != EEXIST))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+w32
+bis_bs_datei_anhängen(const char* pfad, BIS_text_t text)
+{
+    int fd = open(pfad, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd < 0)
+    {
+        return false;
+    }
+    // Ein einziger Ruf: Zwei Sitzungen zugleich mischen ihre Zeilen dann nicht
+    ssize_t n = write(fd, text.daten, (size_t)text.größe);
+    return close(fd) == 0 && n == (ssize_t)text.größe;
+}
+
+static struct termios bis_posix_konsole_vorher;
+static struct sigaction bis_posix_fenster_vorher;
+static w32 bis_posix_konsole_ist_roh;
+
+static void
+bis_posix_fenster_geändert(int signal)
+{
+    (void)signal; // nur, damit `poll` aufwacht
+}
+
+w32
+bis_bs_konsole_roh(w32 ein)
+{
+    if (ein == bis_posix_konsole_ist_roh)
+    {
+        return true;
+    }
+    if (!ein)
+    {
+        bis_posix_konsole_ist_roh = false;
+        sigaction(SIGWINCH, &bis_posix_fenster_vorher, NULL);
+        return tcsetattr(STDIN_FILENO, TCSADRAIN, &bis_posix_konsole_vorher) == 0;
+    }
+
+    const char* art = getenv("TERM");
+    if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO) || art == NULL || art[0] == '\0' || strcmp(art, "dumb") == 0 ||
+        tcgetattr(STDIN_FILENO, &bis_posix_konsole_vorher) != 0)
+    {
+        return false;
+    }
+    struct termios roh = bis_posix_konsole_vorher;
+    roh.c_iflag &= ~(tcflag_t)(BRKINT | ICRNL | INLCR | IGNCR | INPCK | ISTRIP | IXON);
+    roh.c_cflag |= CS8;
+    roh.c_lflag &= ~(tcflag_t)(ECHO | ICANON | IEXTEN | ISIG);
+    roh.c_cc[VMIN] = 1;
+    roh.c_cc[VTIME] = 0;
+    if (tcsetattr(STDIN_FILENO, TCSADRAIN, &roh) != 0)
+    {
+        return false;
+    }
+    struct sigaction geändert;
+    memset(&geändert, 0, sizeof(geändert));
+    geändert.sa_handler = bis_posix_fenster_geändert;
+    sigemptyset(&geändert.sa_mask);
+    sigaction(SIGWINCH, &geändert, &bis_posix_fenster_vorher);
+    bis_posix_konsole_ist_roh = true;
+    return true;
+}
+
+g64
+bis_bs_konsole_tasten_lesen(char* puffer, g64 größe, g32 millisekunden)
+{
+    struct pollfd warte = { .fd = STDIN_FILENO, .events = POLLIN };
+    int n = poll(&warte, 1, millisekunden < 0 ? -1 : (int)millisekunden);
+    if (n <= 0)
+    {
+        return n == 0 || errno == EINTR ? 0 : -1;
+    }
+    ssize_t gelesen = read(STDIN_FILENO, puffer, (size_t)größe);
+    if (gelesen < 0 && errno == EINTR)
+    {
+        return 0;
+    }
+    return gelesen > 0 ? (g64)gelesen : -1;
+}
+
+w32
+bis_bs_konsole_größe(g32* spalten, g32* zeilen)
+{
+    struct winsize w;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) != 0 || w.ws_col == 0 || w.ws_row == 0)
+    {
+        return false;
+    }
+    *spalten = w.ws_col;
+    *zeilen = w.ws_row;
     return true;
 }
 
