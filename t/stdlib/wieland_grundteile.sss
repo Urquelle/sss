@@ -7,6 +7,7 @@
 #import "std/prüf.sss".
 #import "std/kern.sss".
 #import "std/fenster.sss".
+#import "std/mathe.sss".
 #import "std/mathe/rechteck.sss".
 #import "std/text.sss".
 #import "std/speicher.sss".
@@ -131,6 +132,50 @@ KästchenPrüfen || (ui | *Wieland; s | *Stand)
     PrüfeWahr(Knoten_(ui; id)/stellung == /An; »danach ist es an«).
 }
 
+##* Die Bahn endet an der Kante des Knopfs: Gesperrt ist er halb durchsichtig, und sie schiene sonst durch
+ReglerbahnPrüfen || (ui | *Wieland)
+{
+    v | D32 = 40,0.
+    a | D32 = 20,0.
+    e | D32 = 70,0.
+    für n | 0..2
+    {
+        für 0..2
+        {
+            mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,05)
+            {
+                mit ui/Spalte({ /innenabstand = 10,0; /breite = /Punkt(300,0) })
+                {
+                    wenn n == 0 { ui/Schieberegler(»zu«; &v; 0,0; 100,0; 0,0; { /deaktiviert = wahr }). }
+                    sonst { ui/Bereichsregler(»zu«; &a; &e; 0,0; 100,0; { /deaktiviert = wahr }). }
+                }
+            }
+        }
+        ecken | []ZeichenEcke = ui/Zeichenliste()/ecken/Sicht().
+        knöpfe | N64 = 0.
+        bahnen | N64 = 0.
+        i | N64 = 0.
+        solange i < ecken/länge
+        {
+            k | *ZeichenEcke = &ecken[i].
+            i += 4.
+            wenn k/modus != MODUS_RUNDRECHTECK ∨ k/hh < 8,0 ∨ k/hb != k/hh { weiter. }
+            knöpfe += 1.
+            j | N64 = 0.
+            solange j < ecken/länge
+            {
+                b | *ZeichenEcke = &ecken[j].
+                j += 4.
+                wenn b/modus != MODUS_RUNDRECHTECK ∨ b/hh > 3,0 { weiter. }
+                bahnen += 1.
+                ## (lx, ly) ist der Abstand der Ecke von der Mitte der Form
+                PrüfeWahr(Abs((b/x - b/lx) - (k/x - k/lx)) >= b/hb + k/hb - 0,5; »die Bahn liegt neben dem Knopf«).
+            }
+        }
+        PrüfeWahr(knöpfe == N64(n) + 1 ∧ bahnen >= 3; »Knopf und Bahn sind gemalt«).
+    }
+}
+
 ReglerUndHinweisPrüfen || (ui | *Wieland; s | *Stand)
 {
     id | Kennung = ui/Kennung(»Laut«).
@@ -209,6 +254,7 @@ Ausführen || () -> G32
     s/bereich/AnhängenText(»eins\nzwei«).
     KnöpfePrüfen(&ui; &s).
     KästchenPrüfen(&ui; &s).
+    ReglerbahnPrüfen(&ui).
     ReglerUndHinweisPrüfen(&ui; &s).
     FelderPrüfen(&ui; &s).
     #ausgabe 1618

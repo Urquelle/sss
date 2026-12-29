@@ -594,6 +594,23 @@ impl Zeichner
                          radius; farbe; rand_breite; rand_farbe).
     }
 
+    ##* Eine waagerechte Bahn von `von` bis `bis` um die Höhe `my`, die an einem runden Knopf anliegt: Wo er steht, endet sie an
+    ##* seiner Kante, statt darunter weiterzulaufen. So scheint sie auch durch einen halb durchsichtigen Knopf nicht durch.
+    ##* `knopf_links` und `knopf_rechts` sind der Radius des Knopfs, dessen Mitte auf diesem Ende liegt; 0: ein rundes Ende.
+    Bahnstück || (*ego; von | D32; bis | D32; my | D32; dicke | D32; farbe | Farbe; knopf_links | D32 = 0,0; knopf_rechts | D32 = 0,0)
+    {
+        h | D32 = dicke * 0,5.
+        links | D32 = von.
+        rechts | D32 = bis.
+        rund_l | D32 = h.
+        rund_r | D32 = h.
+        ## zwischen dem Scheitel des Kreises und der Stelle, wo er die Kanten der Bahn trifft: Lücke und Überdeckung bleiben unter einem
+        ## Pixel
+        wenn knopf_links > h { links = von + (knopf_links + Wurzel(knopf_links * knopf_links - h * h)) * 0,5. rund_l = 0,0. }
+        wenn knopf_rechts > h { rechts = bis - (knopf_rechts + Wurzel(knopf_rechts * knopf_rechts - h * h)) * 0,5. rund_r = 0,0. }
+        ego/RundRechteckEcken({ /x = links; /y = my - h; /breite = rechts - links; /höhe = dicke }; rund_l; rund_r; rund_r; rund_l; farbe).
+    }
+
     ##* Weichgezeichneter Schatten eines abgerundeten Rechtecks `r` (die Fläche, die ihn wirft). `sigma` ist die
     ##* Standardabweichung der Unschärfe in Punkten; `farbe` ist die Farbe im Kern, Alpha 255 der volle Schatten.
     Schatten || (*ego; r | Rechteck; radius | D32; sigma | D32; farbe | Farbe)

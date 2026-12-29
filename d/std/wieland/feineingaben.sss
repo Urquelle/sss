@@ -209,8 +209,12 @@ impl Wieland
             x0 | D32 = r/x + GRIFF_RAND + weg * aa.
             x1 | D32 = r/x + GRIFF_RAND + weg * ae.
             wenn rnl { x0 = r/Rechts() - GRIFF_RAND - weg * aa. x1 = r/Rechts() - GRIFF_RAND - weg * ae. }
-            z/RundRechteck({ /x = r/x + GRIFF_RAND - 3,0; /y = y - 3,0; /breite = weg + 6,0; /höhe = 6,0 }; 3,0; spur).
-            z/RundRechteck({ /x = Min(x0; x1); /y = y - 3,0; /breite = Abs(x1 - x0); /höhe = 6,0 }; 0,0; füllung).
+            xl | D32 = Min(x0; x1).
+            xr | D32 = Max(x0; x1).
+            z/Bahnstück(r/x + GRIFF_RAND - 3,0; xl; y; 6,0; spur; 0,0; 8,0).
+            z/Bahnstück(xl; xr; y; 6,0; spur; 8,0; 8,0).
+            z/Bahnstück(xl; xr; y; 6,0; füllung; 8,0; 8,0).
+            z/Bahnstück(xr; r/x + GRIFF_RAND + weg + 3,0; y; 6,0; spur; 8,0; 0,0).
             wenn f0 { z/Kreis(x0; y; 12,0; {}; 2,0; ring). }
             wenn f1 { z/Kreis(x1; y; 12,0; {}; 2,0; ring). }
             z/Kreis(x0; y; 8,0; knopf; 1,5; füllung).

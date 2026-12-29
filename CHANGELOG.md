@@ -8,6 +8,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **Wieland: Ecken verbundener Knöpfe:** In `Teilknopf`, `Knopfgruppe` und `Umschaltgruppe` war jeder Knopf ringsum rund, auch wo zwei aneinanderstoßen. Das war zu sehen, sobald einer überfahren, gedrückt oder eingeschaltet war. Jetzt sind nur noch die äußeren Ecken rund, auch beim Fokusring.
+- **Wieland: gesperrte Regler:** Bei `Schieberegler` und `Bereichsregler` lief die Bahn unter dem Knopf weiter und schien durch, wenn er gesperrt und damit halb durchsichtig war, auch in einem `Sperrbereich`. Jetzt endet sie an seiner Kante. Der Ring des gesperrten Knopfs ist beim `Schieberegler` nun ebenfalls abgeblendet.
 
 ## [0.66.0] - 2026-12-29
 
