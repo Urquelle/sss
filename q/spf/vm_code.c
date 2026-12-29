@@ -583,7 +583,6 @@ vm_code_platz(SPF_vm_programm_t* prog, n8* mem, n64 bytes, n64 verbund, n8** ver
     n64 verbunde = zähler - (grenze - verbund);
     memcpy(mem + zähler, &verbunde, 8);
     *verbund_zgr = mem + grenze - verbund;
-    prog->bereich_hat_code = true;
     return mem + anfang;
 }
 

@@ -574,7 +574,7 @@ spf_vm_sitzung_ausführen(
     prog->umgebung_größe = stück->umgebung_größe;
     prog->globale_bytes = SPF_VM_SITZUNG_CODE;
     prog->text_bereich = vm_text_bereich(stück);
-    prog->bereich_hat_code = false;
+    prog->bereich_texte = NULL;
     prog->code_bäume = NULL;
     prog->symbole_aus = stück;
     if (prog->text_bereich > 0)
@@ -620,9 +620,10 @@ spf_vm_sitzung_ausführen(
             max_schritte, false, optionen);
     }
 
-    // Die IR und die Bäume von Code leben nur so lange wie `speicher`
+    // Die IR, die Bäume von Code und die Tabelle der Texte leben nur so lange wie `speicher`
     prog->symbole_aus = NULL;
     prog->code_bäume = NULL;
+    prog->bereich_texte = NULL;
     for (n64 i = 0; i < routinen; ++i)
     {
         ((SPF_vm_routine_t*)bis_sf_element(&prog->routinen, (n64)ab.routinen[i]))->ir = NULL;

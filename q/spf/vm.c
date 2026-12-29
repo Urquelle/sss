@@ -1653,8 +1653,6 @@ typedef struct
 {
     vm_rückruf_kontext_t kontext; // Stand, hinter dem der Interpreter erneut betreten wird
     n64* text_ende;               // erster freier Platz im Textbereich
-    BIS_speicher_t* tabellen_speicher; // lebt so lange wie dieser Ruf in den Ersteller
-    BIS_tabelle_t* texte;              // Text -> Versatz im Textbereich, beim ersten Bedarf angelegt
 } vm_sicht_t;
 
 static BIS_text_t
@@ -1764,25 +1762,13 @@ vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
         *wert = vm_adresse(mem, prog->text_verbunde); // Nummer 0 im Pool ist der leere Text
         return true;
     }
-    // Ein Bau liefert viele gleiche Namen: einmal den Bereich durchgehen, dann über die Tabelle
-    if (v->texte == NULL)
+    // Ein Bau liefert viele gleiche Namen
+    if (prog->bereich_texte == NULL)
     {
-        v->texte = bis_tabelle_erstellen(v->tabellen_speicher);
-        bis_tabelle_init(v->tabellen_speicher, v->texte, 256);
-        // Zwischen Texten aus `#code` (spf/vm_code.c) steht kein Verbund, dem der Durchgang folgen könnte
-        for (n64 versatz = prog->globale_bytes + 8; !prog->bereich_hat_code && versatz + 16 <= *v->text_ende;)
-        {
-            n64 alt_länge = 0;
-            memcpy(&alt_länge, mem + versatz + 8, 8);
-            BIS_text_t alt = { .daten = (char*)(mem + versatz + 16), .größe = (g64)alt_länge };
-            if (bis_tabelle_suchen(v->texte, alt) == NULL)
-            {
-                bis_tabelle_setzen(v->tabellen_speicher, v->texte, alt, (void*)(uintptr_t)versatz);
-            }
-            versatz = vm_ausrichten(versatz + 16 + alt_länge + 1, 8);
-        }
+        prog->bereich_texte = bis_tabelle_erstellen(v->kontext.speicher);
+        bis_tabelle_init(v->kontext.speicher, prog->bereich_texte, 256);
     }
-    void* gefunden = bis_tabelle_suchen(v->texte, text);
+    void* gefunden = bis_tabelle_suchen(prog->bereich_texte, text);
     if (gefunden != NULL)
     {
         *wert = vm_adresse(mem, (n64)(uintptr_t)gefunden);
@@ -1804,7 +1790,7 @@ vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
     *v->text_ende = versatz + 16 + länge + 1;
     *wert = vm_adresse(mem, versatz);
     BIS_text_t neu = { .daten = (char*)(mem + versatz + 16), .größe = (g64)länge };
-    bis_tabelle_setzen(v->tabellen_speicher, v->texte, neu, (void*)(uintptr_t)versatz);
+    bis_tabelle_setzen(v->kontext.speicher, prog->bereich_texte, neu, (void*)(uintptr_t)versatz);
     return true;
 }
 
@@ -2972,7 +2958,6 @@ vm_routine_ausführen_kern(
                         erg.fehler_text = meldung;
                         goto ende;
                     }
-                    prog->bereich_hat_code = true;
                     regs[bef->ziel] = (SPF_vm_wert_t){ .q = { 0, 0 } };
                     regs[bef->ziel].n = code;
                     break;
@@ -3056,8 +3041,6 @@ vm_routine_ausführen_kern(
                     },
                     .text_ende = text_ende,
                 };
-                BIS_speicher_t tabellen_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
-                v.tabellen_speicher = &tabellen_speicher;
                 SPF_vm_sicht_t sicht = {
                     .vm = &v,
                     .selbst_schema = prog->modul != NULL ? prog->modul->selbst_schema : NULL,
@@ -3070,7 +3053,6 @@ vm_routine_ausführen_kern(
                 n64 ergebnis = 0;
                 w32 ausgeführt = opt->werkbank->Ausführen(opt->werkbank->kontext, &sicht, (g32)bef->imm_ganz,
                     argumente, bef->arg_anzahl, &ergebnis, &meldung);
-                bis_speicher_arena_zerstören(&tabellen_speicher);
                 if (!ausgeführt)
                 {
                     erg.erfolgreich = false;
@@ -3884,7 +3866,7 @@ spf_vm_ausführen(
 
     n64 text_bereich = vm_text_bereich(prog);
     prog->text_bereich = text_bereich;
-    prog->bereich_hat_code = false;
+    prog->bereich_texte = NULL;
     prog->code_bäume = NULL;
     mem_größe += text_bereich;
     n64 nachreichen = optionen.inspektion != NULL ? SPF_VM_NACHREICHEN_GRÖSSE : 0;
