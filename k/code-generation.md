@@ -1,6 +1,6 @@
 # Concept: Generating Code (`#einfügen`, `#code`)
 
-**Status:** Stage 1 implemented (`#einfügen` of `Text` in lists, 2026-12-28); the rest is designed  
+**Status:** Stages 1 and 2 implemented (`#einfügen` of `Text` in lists, 2026-12-28, and in expressions, 2026-12-29); the rest is designed  
 **Related Issues:** `sss-4qj` (this concept), `sss-e88` (reading routine bodies, builds on stage 4), `sss-2e7` (introspection), `sss-ew0.3` (node handles)
 
 ---
@@ -142,3 +142,5 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 - Steps, measured in stage 1: a line with two gaps, written with `PufferSchreiber/Schreibe`, costs more than 2500 steps: under the former limit of 100000 (`SPF_COMPTIME_STANDARD_FUEL`) 10 such lines worked and 40 did not. Constants, conditions and `#einfügen` now have 50 million (`BED_MAX_SCHRITTE`), enough for the 3000 routines of the test program (0.4 s); an endless loop in the operand was reported after less than 0.1 s; purely interpreted, two seconds are expected (calculated, not measured). In the language server an `#einfügen` gets at least 1 million.
 - `#einfügen` is tried, not predicted: while another one is open, a failed evaluation is put aside and repeated in the next round. Only when a round decides nothing are the messages shown.
 - Extensions switched on with `#erweiterung` do not reach into inserted text yet.
+- In an expression `#einfügen` is a node for parentheses whose content is missing until the text is known. Type, constants and lowering follow from that. A constant, condition or module argument that contains one waits for it in the rounds; everything else gets it in the semantic analysis.
+- Default values cannot name type parameters (`x | T = T(5)` is an error), so neither can the text of an `#einfügen` there.

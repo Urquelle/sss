@@ -248,19 +248,25 @@ spf_syn_quelle_ursprung(const SPF_syntax_t* syntax)
     return syntax->quelle;
 }
 
-// `#einfügen Text.`: Der Ausdruck wird ausgewertet wie die Bedingung eines `#wenn`, sein Text danach an dieser Stelle
-// gelesen
+// `#einfügen Text`: Der Ausdruck wird ausgewertet wie die Bedingung eines `#wenn`, sein Text danach an dieser Stelle
+// gelesen. Als Element einer Liste endet es mit einem Punkt
 static SYN_knoten_t*
 spf_syn_einfügen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art)
 {
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     g32 anfang = syntax->glied_index;
+    g32 in_bedingung = syntax->in_bedingung;
+    syntax->in_bedingung = 0;
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+    syntax->in_bedingung = in_bedingung;
     SYN_knoten_t* erg = syn_anweisung_bedingt(speicher, spf_spanne_bereich(raute->spanne, ausdruck->spanne));
     spf_syn_herkunft_setzen(syntax, erg, anfang);
     erg->anweisung->bedingt.bedingung = ausdruck;
     erg->anweisung->bedingt.varianten = art == SPF_LISTE_VARIANTE;
-    spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+    if (art != SPF_LISTE_AUSDRUCK)
+    {
+        spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+    }
 
     SPF_einfügung_t* e = speicher->Anfordern(speicher, sizeof(SPF_einfügung_t));
     *e = (SPF_einfügung_t){
@@ -272,6 +278,8 @@ spf_syn_einfügen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 a
         .hat_block_parameter = syntax->block_parameter != NULL,
         .export_sperre = syntax->export_sperre,
         .in_vertrag = syntax->in_vertrag,
+        .in_bedingung = in_bedingung,
+        .rekursion_tiefe = syntax->rekursion_tiefe,
     };
     if (e->hat_block_parameter)
     {
@@ -290,6 +298,65 @@ spf_syn_einfügen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 a
         spf_syn_einfügung_einlesen(speicher, erg, true);
     }
     return erg;
+}
+
+// In einem Ausdruck. Das Ergebnis zählt, als stünde es in Klammern, und ist darum ein Klammerknoten; sein Inhalt fehlt,
+// bis die Auflösung (bedingt.c) oder die Semantik je Ausprägung den Text kennt
+static SYN_knoten_t*
+spf_syn_einfügen_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    SYN_knoten_t* einfügung = spf_syn_einfügen_einlesen(speicher, syntax, SPF_LISTE_AUSDRUCK);
+    SYN_knoten_t* offen = syn_ausdruck_ungültig(speicher, einfügung->spanne);
+    offen->fehler_gemeldet = true;
+    SYN_knoten_t* erg = syn_ausdruck_klammer(speicher, einfügung->spanne, offen);
+    erg->ausdruck->klammer.einfügung = einfügung;
+    einfügung->anweisung->bedingt.einfügung->klammer = erg;
+    if (bis_feld_anzahl(einfügung->anweisung->bedingt.dann) > 0)
+    {
+        erg->ausdruck->klammer.ausdruck = bis_feld_zgr_element(einfügung->anweisung->bedingt.dann, 0);
+    }
+    syntax->schöpfer->einfügen_im_ausdruck = true;
+    return erg;
+}
+
+// Der ganze Text ist ein Ausdruck; sonst bleibt `liste` leer und der Fehler ist gemeldet
+static void
+spf_syn_eingefügten_ausdruck_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten, BIS_feld_t* liste)
+{
+    SPF_einfügung_t* e = knoten->anweisung->bedingt.einfügung;
+    if (spf_syn_dateiende(syntax))
+    {
+        spf_syn_bedingt_melden(speicher, syntax, knoten->spanne,
+            bis_text("Hier erwartet #einfügen genau einen Ausdruck, der Text ist aber leer."));
+        return;
+    }
+    syntax->in_bedingung = e->in_bedingung;
+    syntax->rekursion_tiefe = e->rekursion_tiefe;
+    syntax->operator_tiefe = 0;
+    g32 gemeldet = bis_feld_anzahl(syntax->diagnostik.meldungen);
+    SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+    if (!spf_syn_dateiende(syntax))
+    {
+        if (bis_feld_anzahl(syntax->diagnostik.meldungen) == gemeldet)
+        {
+            spf_syn_bedingt_melden(speicher, syntax, spf_syn_glied(syntax, 0)->spanne, bis_text(
+                "Mehr als ein Ausdruck: Wo ein Ausdruck steht, fügt #einfügen genau einen ein, ohne Punkt am Ende."));
+        }
+        return;
+    }
+    const SPF_einfügung_t* außen = knoten->herkunft->einfügung;
+    e->operatoren = syntax->operator_tiefe
+        + (außen != NULL && außen->art == SPF_LISTE_AUSDRUCK ? außen->operatoren : 0);
+    if (e->operatoren > SPF_SYNTAX_MAX_OPERATOREN)
+    {
+        spf_syn_operatoren_melden(speicher, syntax, ausdruck->spanne);
+        return;
+    }
+    if (ausdruck->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
+    {
+        bis_feld_zgr_hinzufügen(speicher, liste, ausdruck);
+    }
 }
 
 void
@@ -318,7 +385,11 @@ spf_syn_einfügung_einlesen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 
         syntax->diagnostik.meldungen = bis_feld_zgr(speicher, sizeof(SPF_meldung_t));
     }
 
-    if (art == SPF_LISTE_ANWEISUNGEN || art == SPF_LISTE_DATEI)
+    if (art == SPF_LISTE_AUSDRUCK)
+    {
+        spf_syn_eingefügten_ausdruck_einlesen(speicher, syntax, knoten, liste);
+    }
+    else if (art == SPF_LISTE_ANWEISUNGEN || art == SPF_LISTE_DATEI)
     {
         while (!spf_syn_dateiende(syntax))
         {
@@ -846,7 +917,8 @@ spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
         case SPF_LISTE_IMPL: return spf_syn_impl_mitglied(speicher, syntax, liste, marken);
         case SPF_LISTE_FREMD: return spf_syn_fremd_mitglied(speicher, syntax, liste, marken);
         case SPF_LISTE_ANWEISUNGEN:
-        case SPF_LISTE_DATEI: break;
+        case SPF_LISTE_DATEI:
+        case SPF_LISTE_AUSDRUCK: break;
     }
     return false;
 }

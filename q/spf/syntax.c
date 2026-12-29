@@ -24,6 +24,7 @@ typedef enum SPF_liste_e
     SPF_LISTE_VARIANTE,
     SPF_LISTE_IMPL,
     SPF_LISTE_FREMD,
+    SPF_LISTE_AUSDRUCK, // `#einfügen` in einem Ausdruck: genau einer
 } SPF_liste_e;
 
 static w32 spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_t* liste, SPF_liste_e art);
@@ -36,6 +37,8 @@ static w32 spf_syn_ist_direktive(SPF_syntax_t* syntax, const char* wort);
 static void spf_syn_bedingt_melden(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, BIS_text_t nachricht);
 static SYN_knoten_t* spf_syn_einfügen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art);
+static SYN_knoten_t* spf_syn_einfügen_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+static void spf_syn_operatoren_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne);
 static SYN_knoten_t* spf_syn_annahme_direktive_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art, w32 im_vertrag);
 static void spf_syn_bedingt_flachlegen(
@@ -2292,7 +2295,8 @@ spf_syn_ist_typ_form(SPF_syntax_t* syntax)
         || spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_AUF, 0)
         || (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0)
             && !spf_syn_ist(syntax, SPF_GLIED_AUSRUFEZEICHEN, 1)
-            && !spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINBETTEN))
+            && !spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINBETTEN)
+            && !spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINFÜGEN))
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VARIANTE, 0)
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VERTRAG, 0)
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0)
@@ -5557,6 +5561,10 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 
         case SPF_GLIED_RAUTE:
         {
+            if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINFÜGEN))
+            {
+                return spf_syn_einfügen_ausdruck_einlesen(speicher, syntax);
+            }
             SPF_glied_t* raute = spf_syn_weiter(syntax, 1);
             if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_BEZEICHNER &&
                 bis_text_ist_gleich(spf_syn_glied(syntax, 0)->text, bis_text(SCHLÜSSELWORT_IMPORT)))
@@ -5825,6 +5833,18 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         {
             return einsatz;
         }
+    }
+
+    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINFÜGEN))
+    {
+        spf_syn_bedingt_melden(speicher, syntax, spf_spanne_bereich(
+            spf_syn_glied(syntax, 0)->spanne, spf_syn_glied(syntax, 1)->spanne),
+            bis_text("#einfügen steht nicht an der Stelle eines Typs."));
+        w32 nachlesen = syntax->nachlesen;
+        syntax->nachlesen = true;
+        SYN_knoten_t* gelesen = spf_syn_einfügen_ausdruck_einlesen(speicher, syntax);
+        syntax->nachlesen = nachlesen;
+        return syn_spezifizierung_ungültig(speicher, gelesen->spanne);
     }
 
     // `?T`: diese Stelle bestimmt T; `| Vertrag` dahinter schränkt ein

@@ -43,7 +43,8 @@ Ausführen || ()
 ```
 
 - It stands at file level, in routine bodies and in the member lists of `schablone`, `variante`, `impl` and
-  `fremd` blocks, but not in a `vertrag`. The text may contain any number of elements, also none.
+  `fremd` blocks, but not in a `vertrag`. The text may contain any number of elements, also none. It also stands
+  [in expressions](#in-expressions).
 - The code means what it would mean if it had been typed there by hand: it sees local names, and what it declares
   stays visible afterwards. A name clash is the ordinary error.
 - The operand follows the rules for the conditions of [`#wenn`](../conditional-compilation/): it needs no `#!`, must be
@@ -51,6 +52,33 @@ Ausführen || ()
 - Inserted code may contain `#wenn`, `#lade`, `#import`, constants and further `#einfügen`, up to 16 levels deep.
   Paths in it count from the file that contains the `#einfügen`.
 - `#parameter` and `#programmparameter` cannot be inserted.
+
+### In expressions
+
+Inside an expression the text must be exactly one expression, without a final period:
+
+```sss
+#import "std/ea.sss".
+
+FELDER || 3.
+PLÄTZE || #einfügen "FELDER * 2".
+
+Ausführen || ()
+{
+    a | G32 = 3.
+    b | G32 = 4.
+    AusgabeZeile("{}"; 2 * #einfügen »a + b«).     ## 14
+    #wenn #einfügen "PLÄTZE == 6" { AusgabeZeile("6"). }
+}
+```
+
+- The result counts as if it stood in parentheses, so the first line computes `2 * (a + b)`. Its type is the type of the
+  inserted expression.
+- `#einfügen` takes everything to its right as its operand, like `#!`. If the expression goes on behind it, put it in
+  parentheses: `(#einfügen »a«) + 1`.
+- Where a statement can start, `#einfügen` is the list form and ends with a period.
+- It works in constants, default values, module parameters and the conditions of `#wenn` and `#annahme`, but not in the
+  place of a type.
 
 ### Order
 

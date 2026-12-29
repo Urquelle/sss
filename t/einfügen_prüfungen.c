@@ -1,4 +1,4 @@
-// Prüfungen für eingefügten Code (k/code-generation.md, sss-4qj.1). Nutzt die Hilfen aus bedingt_prüfungen.c,
+// Prüfungen für eingefügten Code (k/code-generation.md, sss-4qj.1 und .2). Nutzt die Hilfen aus bedingt_prüfungen.c,
 // fremd_prüfungen.c und lsp_prüfungen.c.
 #include "einfügen_prüfungen.h"
 
@@ -28,6 +28,7 @@ einfügen_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Einfüg
 {
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen in Listen, Rümpfen und Generik"), einfügen_prüfer_lauf_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen: Reihenfolge und Abhängigkeiten"), einfügen_prüfer_reihenfolge_prüfen, ausgabe);
+    einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen in Ausdrücken"), einfügen_prüfer_ausdruck_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen: Diagnosen"), einfügen_prüfer_diagnosen_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen: Ablage in .sss/"), einfügen_prüfer_ablage_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen im Editor"), einfügen_prüfer_editor_prüfen, ausgabe);
@@ -128,6 +129,86 @@ einfügen_prüfer_reihenfolge_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prü
 }
 
 Prüfung_Ergebnis
+einfügen_prüfer_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#import \"std/kern.sss\".\n"
+        "Punkt || schablone { x | G32 = #einfügen \"3 + 4\". y | G32. }\n"
+        "K || #einfügen \"L + 1\".\n"
+        "L || (#einfügen \"M\") * 3.\n"
+        "M || 2.\n"
+        "global | G32 = 2 * #einfügen \"M + 3\".\n"
+        "Mit || (a, b | G32 = #einfügen \"M + 5\") -> G32 { ergo a + b. }\n"
+        "Wende || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  a | G32 = 3. b | G32 = 4.\n"
+        "  annahme(2 * (#einfügen \"a + b\") == 14).\n"
+        "  annahme(K == 7 ∧ L == 6 ∧ global == 10).\n"
+        "  annahme(Mit() == 14 ∧ Mit(1) == 8 ∧ Mit(1; 2) == 3).\n"
+        "  c | N8 = #einfügen \"200\". annahme(c == 200).\n"
+        "  t | Text = #einfügen \"\\\"x\\\"\". annahme(t == \"x\").\n"
+        "  p | Punkt = #einfügen \"{ /y = a }\". annahme(p/x == 7 ∧ p/y == 3).\n"
+        "  f | [#einfügen \"2 + 1\"]G32 = { 1; 2; 3 }. annahme(f[#einfügen \"M\"] == 3).\n"
+        "  s | G32 = 0. für i | #einfügen \"0..4\" { s += i. } annahme(s == 6).\n"
+        "  annahme(Wende(#einfügen \"(q | G32) -> G32 { ergo q * 5. }\"; 3) == 15).\n"
+        "  annahme(-(#einfügen \"a\") == -3 ∧ (#einfügen #einfügen \"\\\"a\\\"\") == 3).\n"
+        "  KK || #einfügen \"M * 7\". #wenn KK == 14 { s = 1. } annahme(s == 1).\n"
+        "  wenn #einfügen \"a == 3\" { s = 2. } annahme(s == 2).\n"
+        "  (#einfügen \"a\") = 9. annahme(a == 9).\n"
+        "  ergo 0.\n"
+        "}\n"), "zählt wie geklammert, der Typ folgt aus dem Ausdruck");
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#import \"std/speicher.sss\".\n"
+        "M || 2.\n"
+        "Zahl || (g | N64) -> Text { wenn g == 4 { ergo \"w + 1\". } ergo \"w\". }\n"
+        "Rechne || (w | ?T) -> T { ergo #einfügen Zahl(TypGröße(T)). }\n"
+        "Zweig || (w | ?T) -> G32 { #wenn #einfügen \"T == G32\" { ergo 1. } sonst { ergo 2. } }\n"
+        "Fest || (?N | G32) -> G32 { ergo #einfügen \"N * 2\". }\n"
+        "Tief || (w | ?T) -> G32\n"
+        "{\n"
+        "  #einfügen \"KK || 2 * #einfügen »M + 1«. #wenn KK == 6 ∧ T == G32 { ergo KK. } ergo #einfügen Eins(TypGröße(T)).\".\n"
+        "}\n"
+        "Eins || (g | N64) -> Text { ergo \"1\". }\n"
+        "Kiste[T] || schablone { n | G32 = #einfügen Eins(TypGröße(T)). a | T. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  a | G32 = 3. b | N64 = 5. k | Kiste[G32] = {}.\n"
+        "  annahme(Rechne(a) == 4 ∧ Rechne(b) == 5).\n"
+        "  annahme(Zweig(a) == 1 ∧ Zweig(b) == 2).\n"
+        "  annahme(Fest(3) == 6 ∧ Fest(4) == 8).\n"
+        "  annahme(Tief(a) == 6 ∧ Tief(b) == 1).\n"
+        "  annahme(k/n == 1).\n"
+        "  ergo 0.\n"
+        "}\n"), "Generik: je Ausprägung ein eigener Ausdruck");
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#annahme #einfügen \"A == 42\" \"A\".\n"
+        "A || #einfügen \"Später * 2\".\n"
+        "#wenn #einfügen Bedingung { B || 1. } sonst { B || 2. }\n"
+        "#einfügen \"Später || 21. Bedingung || »C == 8«.\".\n"
+        "#wenn A == 42 { C || #einfügen »4 * 2«. }\n"
+        "#wenn C == 8 { D || 1. } sonst { D || 2. }\n"
+        "Ausführen || () -> G32 { annahme(B == 1 ∧ D == 1). ergo 0. }\n"), "Konstanten und Bedingungen warten auf den Text");
+
+    // 1000 Operatoren im Text und 1000 darum herum gehen, mehr meldet der Ersteller
+    static const char* const muster =
+        "T || »%s«.\nAusführen || () { a | G32 = 1. x |= (#einfügen %s)%s. annahme(x == 1981). }\n";
+    char kette[4096] = "a";
+    char quelle[10000];
+    for (g32 i = 0; i < 990; ++i)
+    {
+        memcpy(kette + 1 + 4 * i, " + a", 5);
+    }
+    snprintf(quelle, sizeof(quelle), muster, kette, "T", kette + 1);
+    TEST_ANNAHME(qs_einfügen_läuft(quelle), "lange Ketten");
+    snprintf(quelle, sizeof(quelle), muster, kette, "»(#einfügen T) + (a + (a + (a + (a + (a + (a + (a + (a + (a + (a + (a + a)))))))))))«", "");
+    TEST_ANNAHME(qs_bedingt_meldet(bis_bs(), false, quelle, "Zu viele Operatoren in einem Ausdruck"), "zu lange Ketten");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
 einfügen_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -154,6 +235,16 @@ einfügen_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfe
           "dürfen keinen fremden Code erreichen" },
         { "F || (w | ?T) { #wenn T == G32 { #einfügen \"#lade »x.sss«.\". } }\nAusführen || () { F(1). }\n",
           "#lade und #import stehen nicht in einem vom Parameter abhängigen Zweig" },
+        { "Ausführen || () { x |= 2 * #einfügen \"1 + 1. 2\". }\n", "Mehr als ein Ausdruck" },
+        { "Ausführen || () { x |= 2 * #einfügen \"1 + 1.\". }\n", "ohne Punkt am Ende" },
+        { "K || #einfügen \"1; 2\".\nAusführen || () { }\n", "Mehr als ein Ausdruck" },
+        { "F || (w | ?T) -> G32 { ergo #einfügen \"1 T\". }\nAusführen || () { F(1). }\n", "Mehr als ein Ausdruck" },
+        { "Ausführen || () { x |= #einfügen \"## leer\". }\n", "genau einen Ausdruck, der Text ist aber leer" },
+        { "Ausführen || () { x |= #einfügen 3. }\n", "#einfügen erwartet einen Text." },
+        { "Ausführen || () { n | Text = \"1\". x |= #einfügen n. }\n", "»n« steht erst zur Laufzeit fest" },
+        { "Ausführen || () { x | #einfügen \"G32\" = 2. }\n", "#einfügen steht nicht an der Stelle eines Typs." },
+        { "K || #einfügen K.\nAusführen || () { }\n", "Zyklus in #einfügen: der Text hängt von Code ab" },
+        { "K || #einfügen \"K + 1\".\nAusführen || () { }\n", "»K« hängt von sich selbst ab" },
         { "E || () -> Text { solange wahr { } ergo \"\". }\n#einfügen E().\nAusführen || () { }\n", "Schrittanzahl" },
     };
     BIS_betriebssystem_t bs = bis_bs();
@@ -247,6 +338,11 @@ einfügen_prüfer_ablage_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* 
     TEST_ANNAHME(strcmp(m.pfad, "e/qs_einfügen/.sss/haupt/haupt_1_19.sss") == 0, "Meldung zeigt in die Datei");
     TEST_ANNAHME(qs_einfügen_gibt_es(bs, m.pfad, "nichts"), "auch nach Fehlern geschrieben");
     TEST_ANNAHME(qs_einfügen_gibt_es(bs, eins, "X || 5."), "nichts gelöscht");
+    m = qs_einfügen_bauen(bs, datei, "K || 2 * #einfügen \"fehlt\".\nAusführen || () { x |= K + 1. }\n");
+    TEST_ANNAHME_GL_G32(1, m.fehler, "in der Konstante ein Fehler");
+    TEST_ANNAHME(strcmp(m.pfad, "e/qs_einfügen/.sss/haupt/haupt_1_10.sss") == 0, "auch der zeigt in die Datei");
+    m = qs_einfügen_bauen(bs, datei, "K || #einfügen K.\nQ || K + 1.\nAusführen || () { }\n");
+    TEST_ANNAHME_GL_G32(1, m.fehler, "ein Zyklus, eine Meldung");
 
     m = qs_einfügen_bauen(bs, datei, "Ausführen || () { }\n");
     TEST_ANNAHME(!qs_einfügen_gibt_es(bs, eins, ""), "verwaiste Datei entfernt");
@@ -286,6 +382,17 @@ einfügen_prüfer_editor_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* 
     BIS_text_t nachricht = bis_json_text_wert(bis_json_objekt_feld(m, "message"));
     snprintf(text, sizeof(text), "%.*s", (int)nachricht.größe, nachricht.daten);
     TEST_ANNAHME(strstr(text, "im eingefügten Code: X(nichts).") != NULL, "mit der erzeugten Zeile");
+    d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///e/qs_einfügen_editor2.sss",
+        "K || 2 * #einfügen \"3 4\".\nAusführen || ()\n{\n    x |= 1 + #einfügen \"fehlt\".\n}\n");
+    TEST_ANNAHME_IST_NICHT_NULL(d, "Diagnosen in Ausdrücken");
+    TEST_ANNAHME_GL_G32(2, (g32)bis_json_feld_anzahl(d), "zwei Meldungen");
+    for (g32 i = 0; i < 2; ++i)
+    {
+        von = bis_json_objekt_feld(bis_json_objekt_feld(bis_json_feld_element(d, i), "range"), "start");
+        g32 zeile = (g32)bis_json_ganz_wert(bis_json_objekt_feld(von, "line"), -1);
+        g32 spalte = (g32)bis_json_ganz_wert(bis_json_objekt_feld(von, "character"), -1);
+        TEST_ANNAHME((zeile == 0 && spalte == 9) || (zeile == 3 && spalte == 13), "am #einfügen im Ausdruck");
+    }
     TEST_ANNAHME(!bis_bs_verzeichnis_löschen("e/.sss"), "der Editor schreibt nichts");
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);

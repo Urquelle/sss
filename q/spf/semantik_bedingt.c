@@ -33,6 +33,7 @@ typedef struct SEM_bedingt_wert_t
 
 static w32 sem_bedingt_auswerten(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_bedingt_wert_t* erg);
+static w32 sem_einfügung_einsetzen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* klammer);
 
 // Enthält der Typ einen noch offenen Typparameter?
 static w32
@@ -539,7 +540,27 @@ sem_bedingt_auswerten(
             return true;
 
         case AST_KNOTEN_AUSDRUCK_KLAMMER:
-            return sem_bedingt_auswerten(speicher, semantik, knoten->ausdruck->klammer.ausdruck, erg);
+        {
+            if (knoten->ausdruck->klammer.einfügung == NULL)
+            {
+                return sem_bedingt_auswerten(speicher, semantik, knoten->ausdruck->klammer.ausdruck, erg);
+            }
+            if (!sem_einfügung_einsetzen(speicher, semantik, knoten))
+            {
+                return false;
+            }
+            // Was die VM hier braucht, steht im eingefügten Text
+            const SYN_knoten_t* direktive = knoten->ausdruck->klammer.einfügung;
+            SPF_syntax_t* text = direktive->anweisung->bedingt.einfügung->syntax;
+            SYN_knoten_t* umgebend = syn_anweisung_bedingt(speicher, direktive->spanne);
+            umgebend->herkunft = text;
+            umgebend->glied_ende = bis_feld_anzahl(text->glieder);
+            SYN_knoten_t* vorher = semantik->bedingt_wenn;
+            semantik->bedingt_wenn = umgebend;
+            w32 bekannt = sem_bedingt_auswerten(speicher, semantik, knoten->ausdruck->klammer.ausdruck, erg);
+            semantik->bedingt_wenn = vorher;
+            return bekannt;
+        }
 
         case AST_KNOTEN_AUSDRUCK_TYP:
         case AST_KNOTEN_AUSDRUCK_INDEX:
@@ -751,6 +772,71 @@ sem_bedingt_zweig(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knote
         return false;
     }
     return spf_bedingt_abhängig_einfügen(semantik, knoten, wert.text, zweig);
+}
+
+// Sorgt dafür, dass ein `#einfügen` im Ausdruck (`klammer`) seinen Inhalt hat: den aus der Auflösung oder den dieser
+// Ausprägung. `unwahr`: gescheitert (gemeldet) oder mit offenen Parametern noch nicht zu entscheiden
+static w32
+sem_einfügung_einsetzen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* klammer)
+{
+    SYN_ausdruck_t* a = klammer->ausdruck;
+    if (a->klammer.ausdruck->art != AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
+    {
+        return true;
+    }
+    SYN_knoten_t* e = a->klammer.einfügung;
+    if (e->anweisung->bedingt.entschieden || !e->anweisung->bedingt.abhängig)
+    {
+        // Eine Kopie von vor der Auflösung, z. B. der Standardwert von `a, b | G32 = …`
+        if (bis_feld_anzahl(e->anweisung->bedingt.dann) > 0)
+        {
+            a->klammer.ausdruck = syn_knoten_klonen(speicher, bis_feld_zgr_element(e->anweisung->bedingt.dann, 0));
+            return true;
+        }
+        if (semantik->ist_teilprogramm) // im Hauptprogramm steht die Meldung schon, dieses darf nicht laufen
+        {
+            sem_bedingt_melden(speicher, semantik, klammer->spanne, "Dieses #einfügen ergab keinen Ausdruck.");
+        }
+        return false;
+    }
+
+    // Die Ausprägungen teilen sich den Knoten der Vorlage
+    SYN_knoten_t* eigene = syn_knoten_klonen(speicher, e);
+    BIS_Feld(SYN_knoten_t*) zweig = {0};
+    if (!sem_bedingt_zweig(speicher, semantik, eigene, &zweig) || bis_feld_anzahl(zweig) == 0)
+    {
+        return false;
+    }
+    eigene->anweisung->bedingt.entschieden = true;
+    eigene->anweisung->bedingt.wahr = true;
+    a->klammer.einfügung = eigene;
+    a->klammer.ausdruck = bis_feld_zgr_element(zweig, 0);
+    return true;
+}
+
+// Setzt ein, bevor die Semantik die Form der Kinder ansieht (Lambda, Kompositum, Bereich). Was scheitert, meldet erst
+// die Prüfung des Kindes selbst
+static void
+sem_einfügungen_der_kinder(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    BIS_Feld(SYN_platz_t) plätze = syn_kinder_sammeln(speicher, knoten);
+    for (g32 i = 0; i < bis_feld_anzahl(plätze); ++i)
+    {
+        SYN_knoten_t* k = ((SYN_platz_t*)bis_feld_zgr_element(plätze, i))->kind;
+        if (k->art == AST_KNOTEN_DEKLARATION_VARIABLE && knoten->art == AST_KNOTEN_ANWEISUNG_DEKLARATION)
+        {
+            sem_einfügungen_der_kinder(speicher, semantik, k);
+        }
+        for (; k->art == AST_KNOTEN_AUSDRUCK_KLAMMER; k = k->ausdruck->klammer.ausdruck)
+        {
+            g32 vorher = bis_feld_anzahl(semantik->diagnostik->meldungen);
+            if (k->ausdruck->klammer.einfügung != NULL && !sem_einfügung_einsetzen(speicher, semantik, k))
+            {
+                bis_feld_kürzen(&semantik->diagnostik->meldungen, vorher);
+                break;
+            }
+        }
+    }
 }
 
 static void

@@ -32,6 +32,11 @@ typedef struct SPF_einfügung_t
     w32 hat_block_parameter;
     g32 export_sperre;
     w32 in_vertrag;
+    // Im Ausdruck: der Klammerknoten, der das Ergebnis aufnimmt, und was sonst an dieser Stelle gilt
+    struct SYN_knoten_t* klammer;
+    g32 in_bedingung;
+    g32 rekursion_tiefe;
+    g32 operatoren; // Tiefe der Operatoren im Text samt den Texten darum herum
     // In einem `fremd`-Block: Dorthin zurück reicht das erneute Einlesen (spf_syn_herkunft_block)
     SPF_syntax_t* block;
     g32 block_anfang;

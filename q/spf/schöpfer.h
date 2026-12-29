@@ -91,6 +91,7 @@ struct SPF_schöpfer_t
     SPF_programmparameter_liste_t programmparameter; // gilt für alle Module, auch die der Teilprogramme
     BIS_SegmentFeld(SPF_eingespeister_quelltext_t) eingespeiste_quelltexte;
     BIS_SegmentFeld(SPF_eingefügter_text_t) eingefügte;
+    w32 einfügen_im_ausdruck;  // irgendwo steht ein `#einfügen` in einem Ausdruck
     BIS_text_t einfügen_haupt; // das Hauptprogramm, neben dem eingefügter Code abgelegt wird; leer: nirgends
     g32 nächste_generiert_id;
     g32 einspeisung_runden;

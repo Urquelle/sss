@@ -65,6 +65,22 @@ Rumpf || (größe | N64) -> Text
     ergo "ergo »klein«.".
 }
 
+## In einem Ausdruck liefert der Text genau einen Ausdruck. Diese Routine rollt ein Skalarprodukt aus
+Skalarprodukt || (s | *Selbst/Symbol) -> Text
+{
+    ziel | PufferSchreiber = PufferSchreiber/Neu(speicher).
+    f | Fehler = ziel/Schreibe(»0«).
+    weiche s/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder { f = ziel/Schreibe(» + p/{} * q/{}«; feld/name; feld/name). }
+        }
+        sonst => { }
+    }
+    ergo BytesAlsText(ziel/Inhalt()).
+}
+
 Ausführen || ()
 {
     AusgabeZeile("Punkt").
@@ -77,4 +93,8 @@ Ausführen || ()
     ## Der Code sieht lokale Namen, und was er deklariert, gilt danach weiter
     #einfügen "summe | G32 = p/x + p/y + p/z.".
     AusgabeZeile("Summe {}, {}, {}"; summe; Beschreibe(p/x); Beschreibe(p)).
+
+    ## Das Ergebnis zählt wie geklammert: 2 * (0 + p/x * q/x + …)
+    q | Punkt = { 4; 5; 6 }.
+    AusgabeZeile("Doppeltes Skalarprodukt {}"; 2 * #einfügen Skalarprodukt(Selbst/Info(Punkt))).
 }

@@ -11,7 +11,8 @@
 //
 // `#einfügen` (k/code-generation.md) kommt in denselben Runden dran. Was sein Text deklariert, weiß vorher niemand.
 // Solange noch eines offen ist, zählt darum nur, was gelingt: Scheitert eine Auswertung, versucht es die nächste
-// Runde noch einmal, und erst wenn gar nichts mehr vorangeht, wird der Fehler gemeldet.
+// Runde noch einmal, und erst wenn gar nichts mehr vorangeht, wird der Fehler gemeldet. Steht es in einem Ausdruck,
+// deklariert es nichts: Dann wartet nur, wozu dieser Ausdruck gehört.
 //
 // Wird nach comptime.c eingebunden (nutzt den Parser, die Semantik und die VM).
 
@@ -78,6 +79,14 @@ typedef struct BED_t
     w32 einfügen;               // gerade entsteht der Text eines `#einfügen`
 } BED_t;
 
+// Ein `#einfügen`, das für einen Ausdruck steht
+static w32
+bed_ist_im_ausdruck(const SYN_knoten_t* knoten)
+{
+    const SPF_einfügung_t* e = knoten->anweisung->bedingt.einfügung;
+    return e != NULL && e->art == SPF_LISTE_AUSDRUCK;
+}
+
 static void anpassen_deklarationen_einlesen(BED_t* b, BIS_Feld(SYN_knoten_t*)* anweisungen);
 
 SPF_auflösung_t*
@@ -116,11 +125,23 @@ spf_auflösung_ist_ausgelassen(const SPF_auflösung_t* auflösung, const SPF_syn
 void
 spf_auflösung_bedingt_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten)
 {
-    if (syntax->auflösung != NULL)
+    SPF_auflösung_t* a = syntax->auflösung;
+    if (a == NULL)
     {
-        SPF_auflösung_eintrag_t eintrag = { .knoten = knoten };
-        bis_sf_hinzufügen(speicher, &syntax->auflösung->bedingte, eintrag);
+        return;
     }
+    // `K || (#einfügen …) * 2` liest der Parser zweimal: Es zählt der Knoten, der im Baum bleibt
+    for (n64 i = bis_sf_anzahl(&a->bedingte); bed_ist_im_ausdruck(knoten) && i > 0; --i)
+    {
+        SPF_auflösung_eintrag_t* alt = bis_sf_element(&a->bedingte, i - 1);
+        if (alt->knoten->herkunft == syntax && alt->knoten->glied_anfang == knoten->glied_anfang)
+        {
+            alt->knoten = knoten;
+            return;
+        }
+    }
+    SPF_auflösung_eintrag_t eintrag = { .knoten = knoten };
+    bis_sf_hinzufügen(speicher, &a->bedingte, eintrag);
 }
 
 void
@@ -757,7 +778,12 @@ bed_lokale_im_knoten(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
         switch (knoten->art)
         {
             // Ausdrücke: Anweisungen stehen darin nur in `weiche` und in Routinen
-            case AST_KNOTEN_AUSDRUCK_KLAMMER: weiter = a->klammer.ausdruck; break;
+            case AST_KNOTEN_AUSDRUCK_KLAMMER:
+            {
+                // Was eingefügt ist, steht in anderen Gliedern und kommt mit bed_lokale_in_zweigen dran
+                weiter = a->klammer.einfügung != NULL
+                    ? a->klammer.einfügung->anweisung->bedingt.bedingung : a->klammer.ausdruck;
+            } break;
             case AST_KNOTEN_AUSDRUCK_UNÄR: weiter = a->unär.ausdruck; break;
             case AST_KNOTEN_AUSDRUCK_AUSFÜHREN: weiter = a->ausführen.ausdruck; break;
             case AST_KNOTEN_AUSDRUCK_ODER_ERGO: weiter = a->oder_ergo.ausdruck; break;
@@ -1031,6 +1057,31 @@ bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 a
     }
 }
 
+// Der eingelesene Text eines `#einfügen` (NULL: keiner), das zwischen `anfang` und `ende` in `datei` steht, auch in
+// anderem Eingefügten dort
+static const SPF_syntax_t*
+bed_eingefügter_text(BED_t* b, n64 eintrag, const SPF_syntax_t* datei, g32 anfang, g32 ende)
+{
+    const SYN_knoten_t* w = bis_sf_element(&b->auflösung->bedingte, eintrag)->knoten;
+    const SPF_einfügung_t* e = w->anweisung->bedingt.einfügung;
+    return e != NULL && e->syntax != NULL && bed_im_bereich(datei, anfang, ende, w) ? e->syntax : NULL;
+}
+
+// Was dort eingefügt ist, steht in anderen Gliedern
+static void
+bed_eingefügte_namen_sammeln(
+    BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 anfang, g32 ende, w32 direkt)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        const SPF_syntax_t* text = bed_eingefügter_text(b, i, datei, anfang, ende);
+        if (text != NULL && bed_lebt(b, bis_sf_element(&b->auflösung->bedingte, i)->knoten))
+        {
+            bed_namen_sammeln(b, namen, text, 0, bis_feld_anzahl(text->glieder), direkt);
+        }
+    }
+}
+
 // In einer `variante`-Deklaration sind die Namen der Einträge selbst (`Fläche.`, `Fehler = 1.`)
 // eigene Deklarationen und keine Verweise auf gleichnamige Symbole der Dateiebene.
 static void
@@ -1177,11 +1228,9 @@ bed_hat_lokale_variable(BED_t* b, const SYN_knoten_t* eigentümer, BIS_text_t na
     }
     for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
     {
-        const SYN_knoten_t* w = bis_sf_element(&b->auflösung->bedingte, i)->knoten;
-        const SPF_syntax_t* text =
-            w->anweisung->bedingt.einfügung != NULL ? w->anweisung->bedingt.einfügung->syntax : NULL;
-        if (text != NULL && bed_im_bereich(eigentümer->herkunft, eigentümer->glied_anfang, eigentümer->glied_ende, w)
-            && bed_ist_lokale_variable(text, 0, bis_feld_anzahl(text->glieder), name))
+        const SPF_syntax_t* text = bed_eingefügter_text(
+            b, i, eigentümer->herkunft, eigentümer->glied_anfang, eigentümer->glied_ende);
+        if (text != NULL && bed_ist_lokale_variable(text, 0, bis_feld_anzahl(text->glieder), name))
         {
             return true;
         }
@@ -1213,12 +1262,17 @@ bed_ist_in_info(const SPF_syntax_t* datei, g32 anfang, g32 i)
     return false;
 }
 
-// Steht `name` zwischen `anfang` und `ende` und dort nur in `Info(…)`, wie `Info(name)` oder `Info(name/feld)`?
-// Das fragt nach dem Typ und liest den Wert nicht; der darf also erst zur Laufzeit feststehen
-static w32
-bed_fragt_nur_typ(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
+typedef enum BED_nennung_e
 {
-    w32 erg = false;
+    BED_NENNT_NICHT,
+    BED_NENNT_FÜR_TYP, // nur in `Info(…)`
+    BED_NENNT_WERT,
+} BED_nennung_e;
+
+static BED_nennung_e
+bed_nennung(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
+{
+    BED_nennung_e erg = BED_NENNT_NICHT;
     for (g32 i = anfang; i < ende && i < bis_feld_anzahl(datei->glieder); ++i)
     {
         SPF_glied_t* g = bed_glied(datei, i);
@@ -1229,11 +1283,34 @@ bed_fragt_nur_typ(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t na
         }
         if (!bed_ist_in_info(datei, anfang, i))
         {
-            return false;
+            return BED_NENNT_WERT;
         }
-        erg = true;
+        erg = BED_NENNT_FÜR_TYP;
     }
     return erg;
+}
+
+// Steht `name` zwischen `anfang` und `ende` und dort nur in `Info(…)`, wie `Info(name)` oder `Info(name/feld)`?
+// Das fragt nach dem Typ und liest den Wert nicht; der darf also erst zur Laufzeit feststehen
+static w32
+bed_fragt_nur_typ(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
+{
+    return bed_nennung(datei, anfang, ende, name) == BED_NENNT_FÜR_TYP;
+}
+
+// Dasselbe samt dem Code, der dort eingefügt ist
+static w32
+bed_fragt_überall_nur_typ(BED_t* b, const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
+{
+    BED_nennung_e erg = bed_nennung(datei, anfang, ende, name);
+    for (n64 i = 0; erg != BED_NENNT_WERT && i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        const SPF_syntax_t* text = bed_eingefügter_text(b, i, datei, anfang, ende);
+        BED_nennung_e dort = text != NULL
+            ? bed_nennung(text, 0, bis_feld_anzahl(text->glieder), name) : BED_NENNT_NICHT;
+        erg = dort > erg ? dort : erg;
+    }
+    return erg == BED_NENNT_FÜR_TYP;
 }
 
 // --- Eigentümer und Parameter -------------------------------------------------------------------
@@ -1314,21 +1391,41 @@ bed_ist_parameter(const SYN_knoten_t* eigentümer, const SYN_knoten_t* knoten, B
 // Fragt die Bedingung mit `Info(name)` nach dem Typ einer Variable oder eines Parameters der umgebenden Routine?
 // Der steht erst fest, wenn die Semantik an dieser Stelle ankommt
 static w32
-bed_fragt_lokalen_typ(BED_t* b, const SYN_knoten_t* eigentümer, const SYN_knoten_t* knoten)
+bed_fragt_lokalen_typ(BED_t* b, const SYN_knoten_t* eigentümer, const SPF_syntax_t* datei, g32 anfang, g32 ende)
 {
     SYN_knoten_t* dekl = bed_deklaration((SYN_knoten_t*)eigentümer);
     if (dekl == NULL || (dekl->art != AST_KNOTEN_DEKLARATION_ROUTINE && dekl->art != AST_KNOTEN_DEKLARATION_IMPL))
     {
         return false;
     }
-    const SPF_syntax_t* datei = knoten->herkunft;
-    for (g32 i = knoten->glied_anfang; i < knoten->glied_ende; ++i)
+    for (g32 i = anfang; i < ende; ++i)
     {
         SPF_glied_t* g = bed_glied(datei, i);
         if (g->art == SPF_GLIED_BEZEICHNER
-            && bed_fragt_nur_typ(datei, knoten->glied_anfang, knoten->glied_ende, g->text)
+            && bed_fragt_nur_typ(datei, anfang, ende, g->text)
             && (bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_EGO))
                 || bed_hat_lokale_variable(b, eigentümer, g->text)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Nennen die Glieder einen Typ- oder Wertparameter der Deklaration, in der `knoten` steht, oder einen lokalen Typ?
+static w32
+bed_glieder_abhängig(
+    BED_t* b, const SYN_knoten_t* eigentümer, const SYN_knoten_t* knoten, const SPF_syntax_t* datei, g32 anfang, g32 ende)
+{
+    if (bed_fragt_lokalen_typ(b, eigentümer, datei, anfang, ende))
+    {
+        return true;
+    }
+    for (g32 i = anfang; i < ende; ++i)
+    {
+        SPF_glied_t* g = bed_glied(datei, i);
+        if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA)
+            && bed_ist_parameter(eigentümer, knoten, g->text))
         {
             return true;
         }
@@ -1362,23 +1459,24 @@ bed_abhängig(BED_t* b, SYN_knoten_t* knoten)
     {
         return false;
     }
-    SPF_syntax_t* datei = knoten->herkunft;
-    if (bed_fragt_lokalen_typ(b, eigentümer, knoten))
+    w32 abhängig = bed_glieder_abhängig(
+        b, eigentümer, knoten, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende);
+    // `#wenn #einfügen »T == G32«`: Auch der eingefügte Teil der Bedingung zählt, solange er offen ist, sie selbst
+    for (n64 i = 0; !abhängig && i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
     {
-        knoten->anweisung->bedingt.abhängig = true;
-        return true;
-    }
-    for (g32 i = knoten->glied_anfang; i < knoten->glied_ende; ++i)
-    {
-        SPF_glied_t* g = bed_glied(datei, i);
-        if (g->art == SPF_GLIED_BEZEICHNER && bed_glied(datei, i - 1)->art != SPF_GLIED_PISA
-            && bed_ist_parameter(eigentümer, knoten, g->text))
+        SYN_knoten_t* w = bis_sf_element(&b->auflösung->bedingte, i)->knoten;
+        if (w == knoten || !bed_ist_im_ausdruck(w)
+            || !bed_im_bereich(knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, w))
         {
-            knoten->anweisung->bedingt.abhängig = true;
-            return true;
+            continue;
         }
+        const SPF_syntax_t* text = w->anweisung->bedingt.einfügung->syntax;
+        abhängig = text != NULL
+            ? bed_glieder_abhängig(b, eigentümer, w, text, 0, bis_feld_anzahl(text->glieder))
+            : bed_abhängig(b, w);
     }
-    return false;
+    knoten->anweisung->bedingt.abhängig = abhängig;
+    return abhängig;
 }
 
 // Gilt die Konstante für `von` nicht, weil sie in einem anderen Zweig eines abhängigen `#wenn` steht?
@@ -1613,17 +1711,7 @@ bed_element_aufnehmen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* knoten)
         return BED_OK;
     }
     bed_lokale_vermerken(b, knoten);
-    // Was darin eingefügt ist, steht in anderen Gliedern
-    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
-    {
-        const SYN_knoten_t* w = bis_sf_element(&b->auflösung->bedingte, i)->knoten;
-        const SPF_einfügung_t* e = w->anweisung->bedingt.einfügung;
-        if (e != NULL && e->syntax != NULL && bed_lebt(b, w)
-            && bed_im_bereich(knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, w))
-        {
-            bed_namen_sammeln(b, &a->namen, e->syntax, 0, bis_feld_anzahl(e->syntax->glieder), false);
-        }
-    }
+    bed_eingefügte_namen_sammeln(b, &a->namen, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, false);
     // Der eigene Name eines Typs holte sonst dessen `impl` dazu, auch wenn nur `TypGröße(Name)` fragt
     if (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE)
     {
@@ -1662,24 +1750,38 @@ bed_nennt_laufenden_import(BED_t* b, const SYN_knoten_t* knoten)
     return false;
 }
 
-// Steht in den Gliedern des Knotens ein Aufruf `x/Name(…)`? Ohne bekannte Glieder gilt das als möglich
 static w32
-bed_ruft_mitglied(const SYN_knoten_t* knoten)
+bed_glieder_rufen_mitglied(const SPF_syntax_t* datei, g32 anfang, g32 ende)
 {
-    if (knoten->herkunft == NULL || knoten->glied_ende <= knoten->glied_anfang)
+    for (g32 i = anfang; i + 2 < ende; ++i)
     {
-        return true;
-    }
-    for (g32 i = knoten->glied_anfang; i + 2 < knoten->glied_ende; ++i)
-    {
-        if (bed_glied(knoten->herkunft, i)->art == SPF_GLIED_PISA
-            && bed_glied(knoten->herkunft, i + 1)->art == SPF_GLIED_BEZEICHNER
-            && bed_glied(knoten->herkunft, i + 2)->art == SPF_GLIED_RKLAMMER_AUF)
+        if (bed_glied(datei, i)->art == SPF_GLIED_PISA
+            && bed_glied(datei, i + 1)->art == SPF_GLIED_BEZEICHNER
+            && bed_glied(datei, i + 2)->art == SPF_GLIED_RKLAMMER_AUF)
         {
             return true;
         }
     }
     return false;
+}
+
+// Steht in den Gliedern des Knotens oder dem dort Eingefügten ein Aufruf `x/Name(…)`? Ohne bekannte Glieder gilt das
+// als möglich
+static w32
+bed_ruft_mitglied(BED_t* b, const SYN_knoten_t* knoten)
+{
+    if (knoten->herkunft == NULL || knoten->glied_ende <= knoten->glied_anfang)
+    {
+        return true;
+    }
+    w32 erg = bed_glieder_rufen_mitglied(knoten->herkunft, knoten->glied_anfang, knoten->glied_ende);
+    for (n64 i = 0; !erg && i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        const SPF_syntax_t* text =
+            bed_eingefügter_text(b, i, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende);
+        erg = text != NULL && bed_glieder_rufen_mitglied(text, 0, bis_feld_anzahl(text->glieder));
+    }
+    return erg;
 }
 
 // Kann der Wert von einem `#import` ohne Namen abhängen? Nur wenn ein Name weder eingebaut noch in dieser
@@ -1688,20 +1790,20 @@ bed_ruft_mitglied(const SYN_knoten_t* knoten)
 static w32
 bed_braucht_importe(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst)
 {
-    if (bed_ruft_mitglied(selbst->knoten))
+    if (bed_ruft_mitglied(b, selbst->knoten))
     {
         return true;
     }
     for (n64 i = 0; i < bis_sf_anzahl(&a->elemente); ++i)
     {
-        if (bed_ruft_mitglied(bis_sf_wert(&a->elemente, i)))
+        if (bed_ruft_mitglied(b, bis_sf_wert(&a->elemente, i)))
         {
             return true;
         }
     }
     for (n64 i = 0; i < bis_sf_anzahl(&a->lokale); ++i)
     {
-        if (bed_ruft_mitglied(bis_sf_wert(&a->lokale, i)))
+        if (bed_ruft_mitglied(b, bis_sf_wert(&a->lokale, i)))
         {
             return true;
         }
@@ -1819,6 +1921,8 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
                 }
                 bis_sf_hinzufügen(b->speicher, &a->lokale, dekl);
                 bed_namen_sammeln(b, &a->namen, dekl->herkunft, dekl->glied_anfang, dekl->glied_ende, false);
+                bed_eingefügte_namen_sammeln(
+                    b, &a->namen, dekl->herkunft, dekl->glied_anfang, dekl->glied_ende, false);
             }
             break;
         }
@@ -1917,11 +2021,16 @@ bed_fehler_übertragen(BED_t* b, SPF_diagnostik_t* quelle, SPF_spanne_t ziel, w3
             continue;
         }
         fehler = true;
-        if (bis_text_ist_gleich(m->spanne.von.quelldatei, ziel.von.quelldatei)
-            && m->spanne.von.versatz >= ziel.von.versatz && m->spanne.von.versatz <= ziel.bis.versatz)
+        // Ein Fehler in eingefügtem Code liegt im Ausdruck, wenn dessen `#einfügen` darin steht
+        for (const SPF_spanne_t* s = &m->spanne; s != NULL; s = s->von.eingefügt)
         {
-            bis_feld_zgr_hinzufügen(b->speicher, &b->semantik->diagnostik->meldungen, m);
-            *im_ausdruck = true;
+            if (bis_text_ist_gleich(s->von.quelldatei, ziel.von.quelldatei)
+                && s->von.versatz >= ziel.von.versatz && s->von.versatz <= ziel.bis.versatz)
+            {
+                bis_feld_zgr_hinzufügen(b->speicher, &b->semantik->diagnostik->meldungen, m);
+                *im_ausdruck = true;
+                break;
+            }
         }
     }
     return fehler;
@@ -2274,6 +2383,33 @@ bed_teilprogramm_ausführen(
     return erg;
 }
 
+// Sind alle `#einfügen` in diesem Ausdruck ausgewertet? Gescheiterte sind schon gemeldet; abhängige kommen erst dran,
+// wenn die Semantik den Ausdruck prüft
+static BED_ergebnis_e
+bed_einfügungen_fertig(BED_t* b, const SPF_auflösung_eintrag_t* selbst, const SPF_syntax_t* datei, g32 anfang, g32 ende)
+{
+    BED_ergebnis_e erg = BED_OK;
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        SPF_auflösung_eintrag_t* w = bis_sf_element(&b->auflösung->bedingte, i);
+        if (w->knoten == selbst->knoten || !bed_ist_im_ausdruck(w->knoten)
+            || !bed_im_bereich(datei, anfang, ende, w->knoten) || !bed_lebt(b, w->knoten))
+        {
+            continue;
+        }
+        const SYN_anweisung_t* a = w->knoten->anweisung;
+        if (w->zustand == SPF_AUFLÖSUNG_FEHLER || (a->bedingt.entschieden && bis_feld_anzahl(a->bedingt.dann) == 0))
+        {
+            return BED_FEHLER;
+        }
+        if (bed_offen(b, w))
+        {
+            erg = BED_BLOCKIERT;
+        }
+    }
+    return erg;
+}
+
 // `anfang`/`ende`: Glieder, deren Namen gebraucht werden; `spezifizierung` wie beim Teilprogramm
 static BED_ergebnis_e
 bed_auswerten(
@@ -2286,15 +2422,21 @@ bed_auswerten(
     SYN_knoten_t* ziel,
     SYN_knoten_t* spezifizierung)
 {
+    BED_ergebnis_e erg = bed_einfügungen_fertig(b, selbst, datei, anfang, ende);
+    if (erg != BED_OK)
+    {
+        return erg;
+    }
     BED_abschluss_t a = {0};
     bis_sf_init(&a.namen);
     bis_sf_init(&a.elemente);
     bis_sf_init(&a.lokale);
     bed_lokale_vermerken(b, selbst->knoten);
     bed_namen_sammeln(b, &a.namen, datei, anfang, ende, true);
+    bed_eingefügte_namen_sammeln(b, &a.namen, datei, anfang, ende, true);
     n64 direkte = bis_sf_anzahl(&a.namen);
 
-    BED_ergebnis_e erg = bed_abschluss_bilden(b, &a, selbst, eigentümer);
+    erg = bed_abschluss_bilden(b, &a, selbst, eigentümer);
     if (erg != BED_OK)
     {
         return erg;
@@ -2310,7 +2452,7 @@ bed_auswerten(
                 "Eine Konstante darf nicht von Typ- oder Wertparametern abhängen (»%.*s«).", name);
             return BED_FEHLER;
         }
-        if (bed_fragt_nur_typ(datei, anfang, ende, name))
+        if (bed_fragt_überall_nur_typ(b, datei, anfang, ende, name))
         {
             continue;
         }
@@ -2838,7 +2980,8 @@ bed_programmparameter_vorziehen(BED_t* b)
     }
 }
 
-// Steht in einem offenen Zweig noch ein `#import`, das einen Programmparameter setzen könnte?
+// Steht in einem offenen Zweig noch ein `#import`, das einen Programmparameter setzen könnte, oder fehlt einem noch
+// der Wert aus einem `#einfügen`?
 static w32
 bed_erwartet_programmparameter(BED_t* b)
 {
@@ -2852,7 +2995,9 @@ bed_erwartet_programmparameter(BED_t* b)
                 && (bed_im_bereich(w->knoten->herkunft, w->knoten->anweisung->bedingt.dann_anfang,
                         w->knoten->anweisung->bedingt.dann_ende, e->knoten)
                     || bed_im_bereich(w->knoten->herkunft, w->knoten->anweisung->bedingt.sonst_anfang,
-                        w->knoten->anweisung->bedingt.sonst_ende, e->knoten)))
+                        w->knoten->anweisung->bedingt.sonst_ende, e->knoten)
+                    || (bed_ist_im_ausdruck(w->knoten) && bed_im_bereich(
+                        e->knoten->herkunft, e->knoten->glied_anfang, e->knoten->glied_ende, w->knoten))))
             {
                 return true;
             }
@@ -2945,7 +3090,8 @@ bed_kommt_noch_code(BED_t* b, const SPF_auflösung_eintrag_t* selbst)
     for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
     {
         SPF_auflösung_eintrag_t* w = bis_sf_element(&b->auflösung->bedingte, i);
-        if (w == selbst || w->knoten->anweisung->bedingt.einfügung == NULL || w->zustand != SPF_AUFLÖSUNG_OFFEN
+        if (w == selbst || w->knoten->anweisung->bedingt.einfügung == NULL || bed_ist_im_ausdruck(w->knoten)
+            || w->zustand != SPF_AUFLÖSUNG_OFFEN
             || w->knoten->anweisung->bedingt.entschieden || bed_abhängig(b, w->knoten) || bed_verworfen(b, w->knoten))
         {
             continue;
@@ -2972,6 +3118,11 @@ bed_einfügen(BED_t* b, SYN_knoten_t* knoten, BIS_text_t text)
     syntax->auflösung = b->auflösung;
     spf_syn_einfügung_einlesen(b->speicher, knoten, false);
     spf_diagnostik_übernehmen(b->speicher, b->semantik->diagnostik, &syntax->diagnostik);
+    if (bed_ist_im_ausdruck(knoten) && bis_feld_anzahl(knoten->anweisung->bedingt.dann) > 0)
+    {
+        SYN_knoten_t* klammer = knoten->anweisung->bedingt.einfügung->klammer;
+        klammer->ausdruck->klammer.ausdruck = bis_feld_zgr_element(knoten->anweisung->bedingt.dann, 0);
+    }
 }
 
 // Eine Auswertung, die gescheitert ist, solange noch ein `#einfügen` offen war
@@ -3145,6 +3296,10 @@ bed_runden(BED_t* b)
                     ? "Zyklus in #einfügen: der Text hängt von Code ab, den erst ein #einfügen oder #wenn festlegt.%.*s"
                     : "Zyklus in #wenn: die Bedingung hängt von Namen ab, die erst ein #wenn oder #einfügen festlegt.%.*s",
                     bis_text(""));
+                if (bed_ist_im_ausdruck(e->knoten))
+                {
+                    e->zustand = SPF_AUFLÖSUNG_FEHLER; // was den Ausdruck braucht, scheitert ohne eigene Meldung
+                }
             }
         }
         return;
@@ -3363,6 +3518,36 @@ bed_abschluss_ohne_lokale(BED_t* b, BED_abschluss_t* a, BED_namen_t* namen, BED_
     }
 }
 
+// Setzt in `knoten` ein, was `#einfügen` noch offen lässt, und sammelt die Namen aus den Texten. `unwahr`: gemeldet
+// oder mit offenen Parametern
+static w32
+bed_einfügungen_im_baum(BED_t* b, SEM_t* semantik, SYN_knoten_t* knoten, BED_namen_t* namen)
+{
+    if (!b->schöpfer->einfügen_im_ausdruck)
+    {
+        return true;
+    }
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck->klammer.einfügung != NULL)
+    {
+        if (!sem_einfügung_einsetzen(b->speicher, semantik, knoten))
+        {
+            return false;
+        }
+        const SPF_syntax_t* text = knoten->ausdruck->klammer.einfügung->anweisung->bedingt.einfügung->syntax;
+        bed_namen_sammeln(b, namen, text, 0, bis_feld_anzahl(text->glieder), true);
+    }
+    BIS_Feld(SYN_platz_t) plätze = syn_kinder_sammeln(b->speicher, knoten);
+    for (g32 i = 0; i < bis_feld_anzahl(plätze); ++i)
+    {
+        const SYN_platz_t* p = bis_feld_zgr_element(plätze, i);
+        if (!bed_einfügungen_im_baum(b, semantik, p->kind, namen))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 static SYN_knoten_t*
 spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
 {
@@ -3394,6 +3579,10 @@ spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
     BED_namen_t namen = {0};
     bis_sf_init(&namen);
     bed_namen_sammeln(&b, &namen, wenn->herkunft, wenn->glied_anfang, wenn->glied_ende, true);
+    if (!bed_einfügungen_im_baum(&b, semantik, ausdruck, &namen))
+    {
+        return NULL;
+    }
 
     SEM_zone_t* bindungen = spf_sem_zone(sp, bis_text("abhängig"), NULL);
     BED_texte_t lokale = {0};
@@ -3461,6 +3650,21 @@ bed_ausprägung_name(SEM_t* semantik, const SEM_zone_t* modul)
     return bis_text(kopie);
 }
 
+// Steht das `#einfügen` im Ausdruck einer der Konstanten ab `erste`?
+static w32
+bed_ist_in_konstante(BED_t* b, n64 erste, const SYN_knoten_t* knoten)
+{
+    for (n64 i = erste; bed_ist_im_ausdruck(knoten) && i < bis_sf_anzahl(&b->auflösung->konstanten); ++i)
+    {
+        const SYN_knoten_t* k = bis_sf_element(&b->auflösung->konstanten, i)->knoten;
+        if (bed_im_bereich(k->herkunft, k->glied_anfang, k->glied_ende, knoten))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Der Text gilt nur für diese Ausprägung und wird für sie eingelesen. Seine Konstanten kommen gleich dran, denn die
 // Runden sind vorbei; `#wenn` und `#einfügen` darin entscheidet die Semantik wie alle abhängigen
 static w32
@@ -3499,13 +3703,31 @@ spf_bedingt_abhängig_einfügen(SEM_t* semantik, SYN_knoten_t* knoten, BIS_text_
     syntax->auflösung = auflösung;
     spf_syn_einfügung_einlesen(sp, knoten, false);
     spf_diagnostik_übernehmen(sp, semantik->diagnostik, &syntax->diagnostik);
-    for (n64 i = 0; i < bis_sf_anzahl(&auflösung->bedingte); ++i)
-    {
-        bis_sf_element(&auflösung->bedingte, i)->knoten->anweisung->bedingt.abhängig = true;
-    }
 
     BED_t b = { .schöpfer = sch, .speicher = sp, .semantik = &sicht, .auflösung = auflösung };
     bis_sf_init(&b.benutzt);
+    // Konstanten brauchen ihre `#einfügen` jetzt; die Liste wächst um das, was in deren Texten steht
+    for (n64 i = 0; i < bis_sf_anzahl(&auflösung->bedingte); ++i)
+    {
+        SPF_auflösung_eintrag_t* e = bis_sf_element(&auflösung->bedingte, i);
+        if (bed_ist_in_konstante(&b, bekannt, e->knoten) && !bed_abhängig(&b, e->knoten))
+        {
+            w32 wahr = false;
+            BIS_text_t innen = bis_text("");
+            w32 gelungen = bed_bedingung_auswerten(&b, e, &wahr, &innen) == BED_OK;
+            e->zustand = gelungen ? SPF_AUFLÖSUNG_FERTIG : SPF_AUFLÖSUNG_FEHLER;
+            e->knoten->anweisung->bedingt.entschieden = true;
+            e->knoten->anweisung->bedingt.wahr = gelungen;
+            if (gelungen)
+            {
+                bed_einfügen(&b, e->knoten, innen);
+            }
+        }
+        else
+        {
+            e->knoten->anweisung->bedingt.abhängig = true;
+        }
+    }
     for (n64 i = bekannt; i < bis_sf_anzahl(&auflösung->konstanten); ++i)
     {
         bed_konstante_auswerten(&b, bis_sf_element(&auflösung->konstanten, i));

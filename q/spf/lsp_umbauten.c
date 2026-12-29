@@ -109,7 +109,10 @@ umbau_ausdruck_kinder(UMBAU_baum_t* b, SYN_knoten_t* k, g32 ich)
                 a->unär.op == AST_AUSDRUCK_UNÄR_ADRESSE ? UMBAU_KANTE_ADRESSE : UMBAU_KANTE_UNÄR);
             break;
         case AST_KNOTEN_AUSDRUCK_KLAMMER:
-            umbau_sammeln(b, a->klammer.ausdruck, ich, UMBAU_KANTE_KLAMMER);
+            if (a->klammer.einfügung == NULL) // was eingefügt ist, steht nicht in dieser Datei
+            {
+                umbau_sammeln(b, a->klammer.ausdruck, ich, UMBAU_KANTE_KLAMMER);
+            }
             break;
         case AST_KNOTEN_AUSDRUCK_INDEX:
             umbau_sammeln(b, a->index.basis, ich, UMBAU_KANTE_INDEX_BASIS);

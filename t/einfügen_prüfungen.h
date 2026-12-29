@@ -20,6 +20,7 @@ void einfügen_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Ei
 
 Prüfung_Ergebnis einfügen_prüfer_lauf_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer);
 Prüfung_Ergebnis einfügen_prüfer_reihenfolge_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer);
+Prüfung_Ergebnis einfügen_prüfer_ausdruck_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer);
 Prüfung_Ergebnis einfügen_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer);
 Prüfung_Ergebnis einfügen_prüfer_ablage_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer);
 Prüfung_Ergebnis einfügen_prüfer_editor_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer);

@@ -5,6 +5,7 @@
 #include "bis/stapel.h"
 #include "bis/text.h"
 #include "spf/asb.h"
+#include "spf/asb_kinder.h"
 #include "spf/datentyp.h"
 #include "spf/diagnostik.h"
 #include "spf/erweiterung.h"
@@ -6604,6 +6605,19 @@ sem_ausdruck_prüfen(
             semantik->zone = zone;
             continue;
         }
+        if (ziel != NULL && ziel->art == AST_KNOTEN_AUSDRUCK_KLAMMER && ziel->ausdruck->klammer.einfügung != NULL)
+        {
+            SEM_zone_t* zone = semantik->zone;
+            semantik->zone = wurzel->herkunft_zone != NULL ? wurzel->herkunft_zone : zone;
+            w32 eingesetzt = sem_einfügung_einsetzen(speicher, semantik, ziel);
+            semantik->zone = zone;
+            if (!eingesetzt)
+            {
+                wurzel->datentyp = semantik->typen.ungültig;
+                ziel->datentyp = semantik->typen.ungültig;
+                return false;
+            }
+        }
         if (ziel == NULL || ziel->art != AST_KNOTEN_AUSDRUCK_KLAMMER || ziel->ausdruck == NULL || klammer_schritte >= 1024)
         {
             w32 ersetzt = false;
@@ -6723,6 +6737,10 @@ sem_ausdruck_analysieren(
     g32 fehlt_ab = semantik->fehlt_ab;
     semantik->aufruf_basis = NULL;
     semantik->fehlt = 0;
+    if (semantik->schöpfer != NULL && semantik->schöpfer->einfügen_im_ausdruck)
+    {
+        sem_einfügungen_der_kinder(speicher, semantik, knoten);
+    }
     while (sem_ausdruck_prüfen(speicher, semantik, knoten, erwarteter_datentyp, ist_aufruf_basis))
     {
         semantik->fehlt = 0;
@@ -9838,6 +9856,11 @@ sem_anweisung_analysieren(
     {
         sem_melden_zu_tief(speicher, semantik, knoten->spanne);
         return false;
+    }
+
+    if (semantik->schöpfer != NULL && semantik->schöpfer->einfügen_im_ausdruck)
+    {
+        sem_einfügungen_der_kinder(speicher, semantik, knoten);
     }
 
     // Den Block um die Anweisungen der Dateiebene hat niemand geschrieben

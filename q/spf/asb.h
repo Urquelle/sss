@@ -502,6 +502,8 @@ struct SYN_ausdruck_t
         struct
         {
             Syn_Ausdruck* ausdruck;
+            // `#einfügen` im Ausdruck: der ANWEISUNG_BEDINGT-Knoten dazu; `ausdruck` ist ungültig, bis der Text da ist
+            SYN_knoten_t* einfügung;
         } klammer;
 
         struct

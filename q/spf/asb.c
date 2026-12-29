@@ -1442,6 +1442,11 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
         case AST_KNOTEN_AUSDRUCK_KLAMMER:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            if (ausdruck->klammer.einfügung != NULL && ausdruck->klammer.ausdruck->art == AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
+            {
+                syn_ausgabe(ausgabe, "#einfügen (je Ausprägung)\n");
+                break;
+            }
             syn_ausgabe(ausgabe, "Klammer\n");
             syn_ausdruck_ausgeben(speicher, ausdruck->klammer.ausdruck, tiefe+1, ausgabe);
         } break;
@@ -2037,6 +2042,7 @@ syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_be
                     break;
                 case AST_KNOTEN_AUSDRUCK_KLAMMER:
                     z->klammer.ausdruck = KLON_K(q->klammer.ausdruck);
+                    z->klammer.einfügung = q->klammer.einfügung;
                     break;
                 case AST_KNOTEN_AUSDRUCK_INDEX:
                     z->index.basis = KLON_K(q->index.basis);
