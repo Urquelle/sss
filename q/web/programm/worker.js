@@ -20,7 +20,7 @@ onmessage = async ({ data }) => {
     const dekodierer = { 1: new TextDecoder(), 2: new TextDecoder() };
     try {
         if (!('Suspending' in WebAssembly)) {
-            throw new Error('Dieser Browser kann ein Programm nicht anhalten, während es wartet (JSPI fehlt).');
+            throw new Error('Dieser Browser ist zu alt, ihm fehlt JSPI. Es geht ab Chrome und Edge 137, Firefox 153 und Safari 27.');
         }
         const modul = await lade(data.adresse);
         wirt = new FensterWirt({ sende: (n, übergeben = []) => postMessage(n, übergeben), ...data.umgebung });

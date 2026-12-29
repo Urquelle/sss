@@ -130,7 +130,7 @@ node s/web_browser_prüfen.mjs           # ein Programm in einem echten Chrome b
 node s/galerie_prüfen.mjs               # nach s/doku.mjs: jede Komponente der Galerie-Seiten öffnen und bedienen
 ```
 
-- Braucht Clang, Zig 0.15 und Node; der Browser muss Programme anhalten können (JSPI, etwa Chrome).
+- Braucht Clang, Zig 0.15 und Node; der Browser muss Programme anhalten können (JSPI: ab Chrome und Edge 137, Firefox 153, Safari 27).
 - Das erste Fenster füllt die Seite und gibt ihr Titel und Symbol. In eine andere Seite kommt es mit einem `<iframe>`. Ausgaben gehen an die Konsole des Browsers.
 - `index.html?argument=…` gibt dem Programm ein Argument. In einem `<iframe>` nimmt es Tastatur und Mausrad erst nach einem Klick.
 - Unter `/gallery/` zeigt die Dokumentation jede Wieland-Komponente laufend, mit Beschreibung und Quelltext. Die Seiten entstehen aus [`d/beispiel_wieland_galerie.sss`](d/beispiel_wieland_galerie.sss) und den Kommentaren der Standardbibliothek.
