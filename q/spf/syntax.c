@@ -1459,7 +1459,7 @@ spf_syn_eingebaut_einlesen(
                                            "WerkbankWurzelknoten", "WerkbankKnotenText", "WerkbankKnotenZahl",
                                            "WerkbankKnotenKinder", "WerkbankKnotenSymbol",
                                            "WerkbankKnotenÄndern", "WerkbankKnotenVerschiebe",
-                                           "WerkbankProgrammparameter", "Abonniere" };
+                                           "WerkbankProgrammparameter", "WerkbankCodeKnoten", "WerkbankKnotenCode", "Abonniere" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     const char* meldung = NULL;
     if (!spf_syn_ist_mitgeliefert(syntax))
@@ -2045,12 +2045,13 @@ spf_syn_fremd_mitglied(
                         bis_text("Nach '=' steht der C-Name als Text, z. B. = »strlen«."));
                 }
             }
+            const SPF_glied_t* ende = bis_feld_zgr_element(syntax->glieder, syntax->glied_index - 1);
             spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
 
             BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
             bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, name->spanne, name->text));
             dekl = syn_deklaration_routine(
-                speicher, spf_spanne_bereich(anfang->spanne, routine->spanne), namen,
+                speicher, spf_spanne_bereich(anfang->spanne, ende->spanne), namen,
                 syn_spezifizierung_ungültig(speicher, name->spanne), routine);
             dekl->deklaration->ist_fremd = true;
             dekl->deklaration->fremd_bibliothek = bibliothek;
@@ -5170,7 +5171,9 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
                 spf_diagnostik_melden_fehler_routinenwert(speicher, &syntax->diagnostik, einfang->spanne,
                     bis_text("Hinter 'mit (…)' folgt der Rumpf der Closure: (x | G32) -> G32 mit (n) { … }."));
             }
-            SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, klammer_zu->spanne);
+            // Bis zum letzten Glied der Signatur: Ergebnis, Schranken, `#export`
+            const SPF_glied_t* ende = bis_feld_zgr_element(syntax->glieder, syntax->glied_index - 1);
+            SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, ende->spanne);
             SYN_knoten_t* erg = syn_ausdruck_routine(
                 speicher,
                 spanne,

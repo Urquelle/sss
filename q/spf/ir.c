@@ -1454,7 +1454,7 @@ spf_ir_laufzeit_routinen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 st
 }
 
 SPF_ir_routine_t*
-spf_ir_werkbank_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id)
+spf_ir_werkbank_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, w32 auch_knoten)
 {
     n8* markierung = spf_ir_laufzeit_routinen(speicher, modul, start_id);
     for (n64 i = 0; markierung != NULL && i < bis_sf_anzahl(&modul->routinen); ++i)
@@ -1466,7 +1466,8 @@ spf_ir_werkbank_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 
             for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
             {
                 const SPF_ir_anweisung_t* ruf = bis_sf_element(&block->anweisungen, a);
-                if (ruf->op == SPF_IR_OP_WERKBANK && ruf->ganz_wert != SPF_WERKBANK_CODE_BAUEN)
+                w32 nur_knoten = ruf->ganz_wert == SPF_WERKBANK_CODE_KNOTEN || spf_werkbank_ruf_ist_knoten(ruf->ganz_wert);
+                if (ruf->op == SPF_IR_OP_WERKBANK && ruf->ganz_wert != SPF_WERKBANK_CODE_BAUEN && (auch_knoten || !nur_knoten))
                 {
                     return r;
                 }

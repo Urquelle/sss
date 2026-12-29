@@ -1,6 +1,6 @@
 # Concept: Generating Code (`#einfügen`, `#code`)
 
-**Status:** Stages 1 to 3 implemented (`#einfügen` of `Text` in lists, 2026-12-28, in expressions, 2026-12-29, `#code` with gaps, 2026-12-29, gaps for lists and types, `sss-527n`, 2026-12-29); stage 4 is designed  
+**Status:** All stages implemented (`#einfügen` of `Text` in lists, 2026-12-28, in expressions, 2026-12-29, `#code` with gaps, 2026-12-29, gaps for lists and types, `sss-527n`, 2026-12-29, `code/Knoten()` and `k/Code()`, 2026-12-29); section 5 is designed  
 **Related Issues:** `sss-4qj` (this concept), `sss-e88` (reading routine bodies, builds on stage 4), `sss-2e7` (introspection), `sss-ew0.3` (node handles)
 
 ---
@@ -96,6 +96,9 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 
 - `code/Knoten() -> Knotenkennung` gives the root of the code, `k/Code() -> Code` goes back. Both are declared in `std/ersteller.sss`; programs that only insert do not need the module.
 - Such nodes are read-only and have no `Typ()` and `Bezug()`, because the code has not been checked anywhere yet.
+- The root of a list is a `/Datei` with the elements as children; a single expression or type is the root itself.
+- `k/Code()` of a statement, declaration or member is a list with one element, including its period, `#lokal` and `#marke`. Expressions and types stay single. A parameter becomes a field `name | Typ.` (`mit` and `?` belong to the routine and are dropped), `sonst { … }` its block, and a routine of a `fremd` block keeps the block around it.
+- `k/Code()` also works for nodes of a workbench.
 
 ---
 
@@ -153,3 +156,9 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 - `erg = #code { #(erg) … }` in a loop copied everything in each round; 1500 short statements already exceeded the 8 MiB. If the value of the first gap lies at the end of the text area, the new code is now written behind it, and the old value stays as it was. 20000 rounds take about 0.5 s in total.
 - "Only at creation time" is checked on the finished IR: every routine that handles a value containing `Code` is noted, and those reachable from the start of the program are errors. Helper routines that only run at creation time need no marking.
 - Default values cannot name type parameters (`x | T = T(5)` is an error), so neither can the text of an `#einfügen` there.
+- Nodes of code are answered by the VM itself (`q/spf/vm_code.c`), so conditions, constants and `#einfügen` can use them without a workbench. The first `Knoten()` of a text parses it with a parser of its own and numbers all nodes; the same text gives the same handles within a run and in later runs. Bit 62 tells such a handle from one of a workbench.
+- Most statements know their tokens, so `k/Code()` cuts them out of the source text with the period and everything in front. The span of a node is not enough: it often ends before the period, and `#lokal`, `#marke` and the branches of `#wenn` lie outside it.
+- The span of a routine without a body ended at `)`, so `-> T` was missing from `Text()` in a workbench as well. It now covers the whole signature.
+- `#code` stands for the type `Code` when the rounds collect names (`im_code`). Otherwise an `impl Code` was missing in a condition that never spells the type. An `#import` of `std/ersteller.sss` with a name is included when such a condition calls `Knoten()`.
+- `#code` cannot hold fields with `mit` or `#marke`: read as a list of statements, they are errors. `k/Code()` produces them all the same, and they can be inserted.
+- The tree does not name the operator of an expression: `a + b` and `a * b` differ only in the text between the children.

@@ -274,10 +274,10 @@ bau_datei(
             return bau_fehler(schöpfer, "Startroutine '%s' wurde nicht gefunden.", start);
         }
     }
-    if (spf_ir_werkbank_erreichbar(schöpfer->pspeicher, modul, modul->haupt_routine_id) != NULL)
+    if (spf_ir_werkbank_erreichbar(schöpfer->pspeicher, modul, modul->haupt_routine_id, true) != NULL)
     {
         return bau_fehler(schöpfer,
-            "Das Programm benutzt eine Werkbank. Die gibt es nur in »#!« und im VM-Lauf, nicht in nativ "
+            "Das Programm benutzt eine Werkbank oder ihre Syntaxknoten. Die gibt es nur in »#!« und im VM-Lauf, nicht in nativ "
             "gebauten Programmen.");
     }
 

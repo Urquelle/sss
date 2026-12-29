@@ -7,29 +7,6 @@
 #include "spf/quelle.h"
 #include "spf/syntax.h"
 
-// Zahlfelder für `WerkbankKnotenZahl` (Nummern wie in d/std/ersteller.sss)
-enum
-{
-    WB_KNOTEN_ZAHL_ELTERN = 0,
-    WB_KNOTEN_ZAHL_ZEILE,
-    WB_KNOTEN_ZAHL_SPALTE,
-    WB_KNOTEN_ZAHL_END_ZEILE,
-    WB_KNOTEN_ZAHL_END_SPALTE,
-    WB_KNOTEN_ZAHL_ANFANG,
-    WB_KNOTEN_ZAHL_ENDE,
-    WB_KNOTEN_ZAHL_ART,
-    WB_KNOTEN_ZAHL_HAT_TYP,
-    WB_KNOTEN_ZAHL_HAT_BEZUG,
-};
-
-// Textfelder für `WerkbankKnotenText` (Nummern wie in d/std/ersteller.sss)
-enum
-{
-    WB_KNOTEN_TEXT_QUELLTEXT = 0,
-    WB_KNOTEN_TEXT_NAME,
-    WB_KNOTEN_TEXT_DATEI,
-};
-
 // Aktionen für `WerkbankKnotenÄndern` (Nummern wie in d/std/ersteller.sss)
 enum
 {
@@ -45,26 +22,6 @@ enum
     WB_KNOTEN_SYMBOL_TYP = 0,
     WB_KNOTEN_SYMBOL_BEZUG,
 };
-
-// 1:1-Mapping von AST_knoten_art_e auf den 0-basierten Tag von `variante Knotenart` in std/ersteller.sss
-g32
-spf_werkbank_knotenart_zu_tag(AST_knoten_art_e art)
-{
-    static const AST_knoten_art_e tabelle[] = {
-#define X(N, W, ...) N,
-        Syn_Knoten_Art
-#undef X
-    };
-    g32 anzahl = (g32)(sizeof(tabelle) / sizeof(tabelle[0]));
-    for (g32 i = 0; i < anzahl; ++i)
-    {
-        if (tabelle[i] == art)
-        {
-            return i;
-        }
-    }
-    return 0;
-}
 
 static n64
 wb_asb_handle_packen(n64 bank_kennung, n64 idx)
@@ -642,60 +599,15 @@ wb_asb_knoten_quelltext(SPF_werkbank_t* bank, const wb_asb_knoten_t* eintrag)
     return syn_knoten_quelltext(eintrag->knoten);
 }
 
-typedef struct wb_asb_spanne_info_t
+static SYN_ort_t
+wb_asb_knoten_ort(SPF_werkbank_t* bank, const wb_asb_knoten_t* eintrag)
 {
-    BIS_text_t datei;
-    g32 zeile;
-    g32 spalte;
-    g32 end_zeile;
-    g32 end_spalte;
-    g32 anfang;
-    g32 ende;
-} wb_asb_spanne_info_t;
-
-static wb_asb_spanne_info_t
-wb_asb_spanne_ermitteln(SPF_werkbank_t* bank, const wb_asb_knoten_t* eintrag)
-{
-    wb_asb_spanne_info_t info = { .datei = bis_text("") };
     if (eintrag->ist_wurzel)
     {
-        wb_asb_datei_t* d = bis_sf_element(&bank->asb_dateien, (n64)eintrag->datei_idx);
-        info.datei = d->dateiname;
-        info.anfang = 0;
-        info.ende = d->quelltext.größe;
-        if (d->quelltext.größe > 0 && d->quelltext.daten != NULL)
-        {
-            info.zeile = 1;
-            info.spalte = 1;
-            SPF_quelle_position_t ende_pos = spf_quelle_position_aus_text(d->quelltext, d->quelltext.größe);
-            info.end_zeile = ende_pos.zeile;
-            info.end_spalte = ende_pos.spalte_utf8;
-        }
-        return info;
+        const wb_asb_datei_t* d = bis_sf_element(&bank->asb_dateien, (n64)eintrag->datei_idx);
+        return syn_text_ort(d->dateiname, d->quelltext);
     }
-    SYN_knoten_t* k = eintrag->knoten;
-    if (k == NULL)
-    {
-        return info;
-    }
-    info.datei = k->spanne.von.quelldatei;
-    if (k->spanne.von.text.daten != NULL && k->spanne.von.text.größe > 0)
-    {
-        g32 anfang = k->spanne.von.versatz;
-        g32 ende = k->spanne.bis.versatz;
-        if (anfang < 0) anfang = 0;
-        if (ende < anfang) ende = anfang + (k->spanne.länge > 0 ? k->spanne.länge : 0);
-        if (ende > k->spanne.von.text.größe) ende = k->spanne.von.text.größe;
-        SPF_quelle_position_t p_von = spf_quelle_position_aus_text(k->spanne.von.text, anfang);
-        SPF_quelle_position_t p_bis = spf_quelle_position_aus_text(k->spanne.von.text, ende);
-        info.zeile = p_von.zeile;
-        info.spalte = p_von.spalte_utf8;
-        info.end_zeile = p_bis.zeile;
-        info.end_spalte = p_bis.spalte_utf8;
-        info.anfang = anfang;
-        info.ende = ende;
-    }
-    return info;
+    return syn_knoten_ort(eintrag->knoten);
 }
 
 // Ermittelt das Typ- oder Bezugs-Symbol eines Knotens (nur nach der Semantik; liefert 0 falls nicht vorhanden)
@@ -1600,21 +1512,44 @@ wb_asb_knoten_ruf(
     {
         g32 feld = (g32)argumente[1];
         BIS_text_t text = bis_text("");
-        if (feld == WB_KNOTEN_TEXT_QUELLTEXT)
+        if (feld == SPF_KNOTEN_TEXT_QUELLTEXT)
         {
             text = wb_asb_knoten_quelltext(bank, eintrag);
         }
-        else if (feld == WB_KNOTEN_TEXT_NAME)
+        else if (feld == SPF_KNOTEN_TEXT_NAME)
         {
             text = wb_asb_knoten_name(bank, eintrag);
         }
-        else if (feld == WB_KNOTEN_TEXT_DATEI)
+        else if (feld == SPF_KNOTEN_TEXT_DATEI)
         {
-            text = wb_asb_spanne_ermitteln(bank, eintrag).datei;
+            text = wb_asb_knoten_ort(bank, eintrag).datei;
         }
         if (!wb_asb_vm_text(bank, sicht, text, ergebnis))
         {
             *fehler = bis_text("Werkbank: Speicher für Syntaxbaum-Texte ist erschöpft");
+            return false;
+        }
+        return true;
+    }
+
+    if (ruf == SPF_WERKBANK_KNOTEN_CODE)
+    {
+        BIS_text_t code = bis_text("");
+        if (eintrag->ist_wurzel)
+        {
+            code = wb_selbst_verbinden(bank->bau_speicher, "", wb_asb_knoten_quelltext(bank, eintrag), "\n", bis_text(""));
+        }
+        else
+        {
+            const wb_asb_knoten_t* eltern = eintrag->eltern_idx != 0
+                ? bis_sf_element(&bank->asb_knoten, eintrag->eltern_idx - 1) : NULL;
+            code = spf_syn_knoten_code(
+                bank->bau_speicher, eintrag->knoten, eltern != NULL ? eltern->knoten : NULL, (SYN_kontext_e)eintrag->rolle);
+        }
+        // Anders als die Texte der Knoten gilt Code über »Zerstöre« hinaus
+        if (!sicht->TextAnlegen(sicht, code, ergebnis))
+        {
+            *fehler = bis_text("Werkbank: der Platz für Code ist erschöpft");
             return false;
         }
         return true;
@@ -1625,33 +1560,24 @@ wb_asb_knoten_ruf(
         g32 feld = (g32)argumente[1];
         switch (feld)
         {
-            case WB_KNOTEN_ZAHL_ELTERN:
+            case SPF_KNOTEN_ZAHL_ELTERN:
                 *ergebnis = eintrag->eltern_idx != 0
                     ? wb_asb_handle_packen(bank->kennung, eintrag->eltern_idx) : 0;
                 return true;
-            case WB_KNOTEN_ZAHL_ART:
-                *ergebnis = (n64)spf_werkbank_knotenart_zu_tag(
+            case SPF_KNOTEN_ZAHL_ART:
+                *ergebnis = (n64)syn_knotenart_nummer(
                     eintrag->ist_wurzel ? AST_KNOTEN_DATEI : eintrag->knoten->art);
                 return true;
-            case WB_KNOTEN_ZAHL_HAT_TYP:
+            case SPF_KNOTEN_ZAHL_HAT_TYP:
                 *ergebnis = wb_asb_symbol_ermitteln(bank, sicht, eintrag, WB_KNOTEN_SYMBOL_TYP) != 0 ? 1 : 0;
                 return true;
-            case WB_KNOTEN_ZAHL_HAT_BEZUG:
+            case SPF_KNOTEN_ZAHL_HAT_BEZUG:
                 *ergebnis = wb_asb_symbol_ermitteln(bank, sicht, eintrag, WB_KNOTEN_SYMBOL_BEZUG) != 0 ? 1 : 0;
                 return true;
             default:
             {
-                wb_asb_spanne_info_t sp_info = wb_asb_spanne_ermitteln(bank, eintrag);
-                switch (feld)
-                {
-                    case WB_KNOTEN_ZAHL_ZEILE:      *ergebnis = (n64)(g64)sp_info.zeile; break;
-                    case WB_KNOTEN_ZAHL_SPALTE:     *ergebnis = (n64)(g64)sp_info.spalte; break;
-                    case WB_KNOTEN_ZAHL_END_ZEILE:  *ergebnis = (n64)(g64)sp_info.end_zeile; break;
-                    case WB_KNOTEN_ZAHL_END_SPALTE: *ergebnis = (n64)(g64)sp_info.end_spalte; break;
-                    case WB_KNOTEN_ZAHL_ANFANG:     *ergebnis = (n64)(g64)sp_info.anfang; break;
-                    case WB_KNOTEN_ZAHL_ENDE:       *ergebnis = (n64)(g64)sp_info.ende; break;
-                    default:                        *ergebnis = 0; break;
-                }
+                SYN_ort_t ort = wb_asb_knoten_ort(bank, eintrag);
+                *ergebnis = (n64)syn_ort_zahl(&ort, feld);
                 return true;
             }
         }

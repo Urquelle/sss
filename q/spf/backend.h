@@ -43,10 +43,41 @@ typedef enum SPF_werkbank_ruf_e
     SPF_WERKBANK_KNOTEN_ÄNDERN,   // (knoten; aktion; text) -> Bool
     SPF_WERKBANK_KNOTEN_VERSCHIEBE, // (knoten; ziel) -> Bool
     SPF_WERKBANK_PROGRAMMPARAMETER, // (kennung; datei; name; quelltext)
+    SPF_WERKBANK_CODE_KNOTEN,     // (code) -> Knotenkennung: erledigt die VM selbst (spf/vm_code.c)
+    SPF_WERKBANK_KNOTEN_CODE,     // (knoten) -> Code
     SPF_WERKBANK_ABONNIERE,       // (kennung; routine; zustand)
     // Kein Ruf in die Werkbank, die VM erledigt ihn selbst; so viele Argumente wie nötig (spf/vm_code.c)
     SPF_WERKBANK_CODE_BAUEN,
 } SPF_werkbank_ruf_e;
+
+// Rufe an einem Syntaxknoten. Er gehört einer Werkbank oder zu einem Wert vom Typ `Code`; dann antwortet die VM
+static inline w32
+spf_werkbank_ruf_ist_knoten(g64 ruf)
+{
+    return (ruf >= SPF_WERKBANK_KNOTEN_TEXT && ruf <= SPF_WERKBANK_KNOTEN_VERSCHIEBE) || ruf == SPF_WERKBANK_KNOTEN_CODE;
+}
+
+// Felder für »WerkbankKnotenZahl« und »WerkbankKnotenText« (Nummern wie in std/ersteller.sss)
+enum
+{
+    SPF_KNOTEN_ZAHL_ELTERN = 0,
+    SPF_KNOTEN_ZAHL_ZEILE,
+    SPF_KNOTEN_ZAHL_SPALTE,
+    SPF_KNOTEN_ZAHL_END_ZEILE,
+    SPF_KNOTEN_ZAHL_END_SPALTE,
+    SPF_KNOTEN_ZAHL_ANFANG,
+    SPF_KNOTEN_ZAHL_ENDE,
+    SPF_KNOTEN_ZAHL_ART,
+    SPF_KNOTEN_ZAHL_HAT_TYP,
+    SPF_KNOTEN_ZAHL_HAT_BEZUG,
+};
+
+enum
+{
+    SPF_KNOTEN_TEXT_QUELLTEXT = 0,
+    SPF_KNOTEN_TEXT_NAME,
+    SPF_KNOTEN_TEXT_DATEI,
+};
 
 // Was die laufende VM dem Dienst hinter einem Ruf anbietet; gilt nur während dieses Rufs
 typedef struct SPF_vm_sicht_t SPF_vm_sicht_t;

@@ -1269,6 +1269,8 @@ wk_eingebaut(g32 eingebaut)
         case SYN_EINGEBAUT_WERKBANK_KNOTEN_ZAHL:
         case SYN_EINGEBAUT_WERKBANK_KNOTEN_KINDER:
         case SYN_EINGEBAUT_WERKBANK_KNOTEN_SYMBOL:
+        case SYN_EINGEBAUT_WERKBANK_CODE_KNOTEN:
+        case SYN_EINGEBAUT_WERKBANK_KNOTEN_CODE:
             return 0;
         default:
             break;

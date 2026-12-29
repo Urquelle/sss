@@ -826,7 +826,7 @@ qs_wb_c_knotenart_zu_sss_name(const char* c_name, char* ziel, size_t ziel_größ
 }
 
 // Spiegeltest Knotenart (sss-ew0.3): prüft 1:1-Übereinstimmung zwischen `Syn_Knoten_Art` (q/spf/asb.h),
-// `spf_werkbank_knotenart_zu_tag` (q/spf/werkbank_asb.c) sowie `Knotenart` und `WerkbankKnotenart` (d/std/ersteller.sss)
+// `syn_knotenart_nummer` (q/spf/asb_kinder.c) sowie `Knotenart` und `WerkbankKnotenart` (d/std/ersteller.sss)
 Prüfung_Ergebnis
 werkbank_prüfer_knotenart_spiegel_prüfen(BIS_betriebssystem_t* bs)
 {
@@ -844,8 +844,8 @@ werkbank_prüfer_knotenart_spiegel_prüfen(BIS_betriebssystem_t* bs)
     // 1. Jeder C-Enum-Wert ist eindeutig und bildet bijektiv auf 0..c_anzahl-1 ab
     for (g32 i = 0; i < c_anzahl; ++i)
     {
-        TEST_ANNAHME_GL_G32(i, spf_werkbank_knotenart_zu_tag(c_arten[i].wert),
-            "spf_werkbank_knotenart_zu_tag weicht vom Index in Syn_Knoten_Art ab");
+        TEST_ANNAHME_GL_G32(i, syn_knotenart_nummer(c_arten[i].wert),
+            "syn_knotenart_nummer weicht vom Index in Syn_Knoten_Art ab");
         for (g32 j = i + 1; j < c_anzahl; ++j)
         {
             TEST_ANNAHME(c_arten[i].wert != c_arten[j].wert,
@@ -1396,6 +1396,37 @@ werkbank_prüfer_syntaxbaum_prüfen(BIS_betriebssystem_t* bs)
     TEST_ANNAHME(strstr(ausgabe, "[Protokoll #2] betrete Verdopple") != NULL, "Protokolleintrag Verdopple fehlt");
     TEST_ANNAHME(strstr(ausgabe, "[Protokoll #3] betrete Skaliere") != NULL, "Protokolleintrag Skaliere fehlt");
     TEST_ANNAHME(strstr(ausgabe, "Ergebnis: 42 (Protokolleinträge: 3)") != NULL, "Ausgabe des Umbau-Beispiels fehlt");
+
+    // `Code()` eines Knotens samt `#lokal`, auch nach Zerstöre (sss-4qj.4)
+    static const char code_skript[] =
+        "#import \"std/ersteller.sss\".\n"
+        "#import \"std/ea.sss\".\n"
+        "Bau || () -> G32\n"
+        "{\n"
+        "  bank |= Werkbank/Neu(\"code\").\n"
+        "  bank/FügeQuelltextHinzu(\"ziel.sss\"; \"##* gut\\n#lokal Vier || () -> G32 { ergo 4. }\\nAusführen || () -> G32 { x | G32 = 3. ergo x + Vier(). }\").\n"
+        "  ok |= bank/Erstellen(). annahme(ok).\n"
+        "  c | Code = #code { }.\n"
+        "  weiche bank/Wurzelknoten(\"ziel.sss\")\n"
+        "  {\n"
+        "    /Etwas(w) =>\n"
+        "    {\n"
+        "      k |= w/Kinder().\n"
+        "      annahme(k[0]/Code()/Knoten()/Text() == \"#lokal Vier || () -> G32 { ergo 4. }\\n\").\n"
+        "      annahme(w/Code()/Knoten()/Kinder()/länge == k/länge).\n"
+        "      c = k[1]/Code().\n"
+        "    }\n"
+        "    /Nichts => { annahme(unwahr). }\n"
+        "  }\n"
+        "  bank/Zerstöre().\n"
+        "  annahme(c/Knoten()/Kinder()[0]/Name() == \"Ausführen\").\n"
+        "  ergo 7.\n"
+        "}\n"
+        "Ausführen || () { AusgabeZeile(\"{}\"; #! Bau()). }\n";
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_asb_bau.sss", code_skript), "Code-Skript schreiben");
+    const char* args_code[] = { "e/qs_wb_asb_bau.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, args_code, 1, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(code == 0 && strstr(ausgabe, "7") != NULL, "Code() an Werkbank-Knoten");
 
     bis_bs_datei_löschen(bs, bis_text("e/qs_wb_asb_mod.sss"));
     bis_bs_datei_löschen(bs, bis_text("e/qs_wb_asb_bau.sss"));

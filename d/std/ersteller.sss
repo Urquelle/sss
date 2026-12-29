@@ -276,7 +276,8 @@ Spanne || schablone
     ende       | G32.
 }
 
-##* Griff auf einen Knoten im Syntaxbaum einer Werkbank (gültig bis »Zerstöre«; entfernte Knoten: Laufzeitfehler)
+##* Kennung eines Knotens im Syntaxbaum einer Werkbank (gültig bis »Zerstöre«; entfernte Knoten: Laufzeitfehler) oder
+##* eines Werts vom Typ `Code` (`code/Knoten()`, nur zum Lesen)
 Knotenkennung || schablone
 {
     kennung | G64.
@@ -287,6 +288,17 @@ impl Gleich für Knotenkennung
     IstGleich || (*ego; andere | *Knotenkennung) -> Bool
     {
         ergo ego/kennung == andere/kennung.
+    }
+}
+
+impl Code
+{
+    ##* Der Syntaxbaum dieses Codes, nur zum Lesen: `/Datei` mit den Anweisungen, Deklarationen oder Mitgliedern als
+    ##* Kindern, bei einem einzelnen Ausdruck oder Typ dieser selbst. Der Code ist noch nirgends geprüft, darum liefern
+    ##* `Typ()` und `Bezug()` hier `/Nichts`. Derselbe Code ergibt dieselben Knoten.
+    Knoten || (*ego) -> Knotenkennung
+    {
+        ergo { /kennung = WerkbankCodeKnoten(*ego) }.
     }
 }
 
@@ -313,8 +325,10 @@ WerkbankKnotenSymbol     || (kennung | G64; feld | G32) -> *ErstellerSelbst/Symb
 WerkbankKnotenÄndern     || (kennung | G64; aktion | G32; quelltext | Text) -> Bool #eingebaut.
 WerkbankKnotenVerschiebe || (kennung | G64; ziel | G64) -> Bool #eingebaut.
 WerkbankProgrammparameter || (kennung | G64; datei | Text; name | Text; quelltext | Text) #eingebaut.
+WerkbankCodeKnoten       || (code | Code) -> G64 #eingebaut.
+WerkbankKnotenCode       || (kennung | G64) -> Code #eingebaut.
 
-## Felder für Syntaxbaum-Rufe; die Nummern vergibt q/spf/werkbank_asb.c
+## Felder für Syntaxbaum-Rufe; die Nummern vergeben q/spf/backend.h und q/spf/werkbank_asb.c
 KNOTEN_ZAHL_ELTERN     || 0.
 KNOTEN_ZAHL_ZEILE      || 1.
 KNOTEN_ZAHL_SPALTE     || 2.
@@ -478,6 +492,13 @@ impl Knotenkennung
     Kinder || (*ego) -> []Knotenkennung
     {
         ergo WerkbankKnotenKinder(ego/kennung).
+    }
+
+    ##* Dieser Teil als Code, für `#einfügen` und Lücken `#(…)`. Anweisungen, Deklarationen und Mitglieder werden eine
+    ##* Liste samt dem Punkt am Ende, Ausdrücke und Typen bleiben einzeln.
+    Code || (*ego) -> Code
+    {
+        ergo WerkbankKnotenCode(ego/kennung).
     }
 
     ##* Ermittelter Typ nach der Semantik (vor der Semantik oder ohne Typ: /Nichts)

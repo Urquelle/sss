@@ -902,7 +902,7 @@ werkbank_ausführen(
     {
         return werkbank_neu(dienst, sicht, argumente[0], ergebnis, fehler);
     }
-    if (ruf >= SPF_WERKBANK_KNOTEN_TEXT && ruf <= SPF_WERKBANK_KNOTEN_VERSCHIEBE)
+    if (spf_werkbank_ruf_ist_knoten(ruf))
     {
         return wb_asb_knoten_ruf(dienst, sicht, ruf, argumente, ergebnis, fehler);
     }

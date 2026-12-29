@@ -543,7 +543,9 @@ w32 spf_ir_routinen_prüfen(
 // Erste fremde Routine, die von `start_id` (oder der Initialisierung) statisch erreichbar ist, sonst NULL.
 // Der Standard-Speicherwirt zählt mit, sobald erreichbarer Code umgebung/speicherwirt liest.
 // Erste von `start_id` erreichbare Routine, die eine Werkbank benutzt, sonst NULL
-SPF_ir_routine_t* spf_ir_werkbank_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
+// Die erste erreichbare Routine, die eine Werkbank ruft; mit `auch_knoten` auch eine, die nur Syntaxknoten liest
+SPF_ir_routine_t* spf_ir_werkbank_erreichbar(
+    BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, w32 auch_knoten);
 SPF_ir_routine_t* spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 // Ohne den Standard-Speicherwirt: für Fehler vor dem Lauf. Ob er wirklich anfordert, zeigt erst der Lauf.
 SPF_ir_routine_t* spf_ir_fremd_ausdrücklich_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);

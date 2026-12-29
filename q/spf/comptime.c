@@ -623,7 +623,7 @@ comptime_vorbereiten(
     erg.artefakt = vm->Übersetzen(speicher, erg.modul, diag);
     if (erg.artefakt != NULL)
     {
-        erg.mit_werkbank = spf_ir_werkbank_erreichbar(speicher, erg.modul, erg.routine->id);
+        erg.mit_werkbank = spf_ir_werkbank_erreichbar(speicher, erg.modul, erg.routine->id, false);
         erg.nach_außen = spf_ir_fremd_erreichbar(speicher, erg.modul, erg.routine->id);
     }
     return erg;

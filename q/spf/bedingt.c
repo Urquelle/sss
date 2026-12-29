@@ -1759,13 +1759,15 @@ bed_nennt_laufenden_import(BED_t* b, const SYN_knoten_t* knoten)
     return false;
 }
 
+// `name`: ein bestimmtes Mitglied, leer für irgendeins
 static w32
-bed_glieder_rufen_mitglied(const SPF_syntax_t* datei, g32 anfang, g32 ende)
+bed_glieder_rufen_mitglied(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
 {
     for (g32 i = anfang; i + 2 < ende; ++i)
     {
         if (bed_glied(datei, i)->art == SPF_GLIED_PISA
             && bed_glied(datei, i + 1)->art == SPF_GLIED_BEZEICHNER
+            && (name.größe == 0 || bis_text_ist_gleich(bed_glied(datei, i + 1)->text, name))
             && bed_glied(datei, i + 2)->art == SPF_GLIED_RKLAMMER_AUF)
         {
             return true;
@@ -1777,20 +1779,57 @@ bed_glieder_rufen_mitglied(const SPF_syntax_t* datei, g32 anfang, g32 ende)
 // Steht in den Gliedern des Knotens oder dem dort Eingefügten ein Aufruf `x/Name(…)`? Ohne bekannte Glieder gilt das
 // als möglich
 static w32
-bed_ruft_mitglied(BED_t* b, const SYN_knoten_t* knoten)
+bed_ruft_mitglied(BED_t* b, const SYN_knoten_t* knoten, BIS_text_t name)
 {
     if (knoten->herkunft == NULL || knoten->glied_ende <= knoten->glied_anfang)
     {
         return true;
     }
-    w32 erg = bed_glieder_rufen_mitglied(knoten->herkunft, knoten->glied_anfang, knoten->glied_ende);
+    w32 erg = bed_glieder_rufen_mitglied(knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, name);
     for (n64 i = 0; !erg && i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
     {
         const SPF_syntax_t* text =
             bed_eingefügter_text(b, i, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende);
-        erg = text != NULL && bed_glieder_rufen_mitglied(text, 0, bis_feld_anzahl(text->glieder));
+        erg = text != NULL && bed_glieder_rufen_mitglied(text, 0, bis_feld_anzahl(text->glieder), name);
     }
     return erg;
+}
+
+static w32
+bed_abschluss_ruft_mitglied(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst, BIS_text_t name)
+{
+    w32 erg = bed_ruft_mitglied(b, selbst->knoten, name);
+    for (n64 i = 0; !erg && i < bis_sf_anzahl(&a->elemente); ++i)
+    {
+        erg = bed_ruft_mitglied(b, bis_sf_wert(&a->elemente, i), name);
+    }
+    for (n64 i = 0; !erg && i < bis_sf_anzahl(&a->lokale); ++i)
+    {
+        erg = bed_ruft_mitglied(b, bis_sf_wert(&a->lokale, i), name);
+    }
+    return erg;
+}
+
+// `code/Knoten()`: Die Methode steht in std/ersteller.sss, und nichts davon muss sonst genannt sein
+static w32
+bed_abschluss_liest_knoten(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&a->namen); ++i)
+    {
+        if (bis_text_ist_gleich(bis_sf_wert(&a->namen, i).name, bis_text("Code")))
+        {
+            return bed_abschluss_ruft_mitglied(b, a, selbst, bis_text("Knoten"));
+        }
+    }
+    return false;
+}
+
+static w32
+bed_importiert_ersteller(const SYN_knoten_t* dekl)
+{
+    return dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_IMPORT
+        && bis_text_ist_gleich(
+            dekl->deklaration->import.ausdruck->ausdruck->import.dateiname, bis_text("std/ersteller.sss"));
 }
 
 // Kann der Wert von einem `#import` ohne Namen abhängen? Nur wenn ein Name weder eingebaut noch in dieser
@@ -1799,23 +1838,9 @@ bed_ruft_mitglied(BED_t* b, const SYN_knoten_t* knoten)
 static w32
 bed_braucht_importe(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst)
 {
-    if (bed_ruft_mitglied(b, selbst->knoten))
+    if (bed_abschluss_ruft_mitglied(b, a, selbst, bis_text("")))
     {
         return true;
-    }
-    for (n64 i = 0; i < bis_sf_anzahl(&a->elemente); ++i)
-    {
-        if (bed_ruft_mitglied(b, bis_sf_wert(&a->elemente, i)))
-        {
-            return true;
-        }
-    }
-    for (n64 i = 0; i < bis_sf_anzahl(&a->lokale); ++i)
-    {
-        if (bed_ruft_mitglied(b, bis_sf_wert(&a->lokale, i)))
-        {
-            return true;
-        }
     }
     for (n64 n = 0; n < bis_sf_anzahl(&a->namen); ++n)
     {
@@ -1858,7 +1883,8 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
     {
         if (n >= bis_sf_anzahl(&a->namen))
         {
-            w32 gebraucht = bis_sf_anzahl(&a->elemente) > 0;
+            w32 knoten = bed_abschluss_liest_knoten(b, a, selbst);
+            w32 gebraucht = knoten || bis_sf_anzahl(&a->elemente) > 0;
             for (n64 i = 0; !gebraucht && i < bis_sf_anzahl(&a->namen); ++i)
             {
                 BED_name_t offener = bis_sf_wert(&a->namen, i);
@@ -1884,7 +1910,7 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
                 }
                 // Ebenso ein Feld der `umgebung` mit einem Typ aus diesem Modul
                 w32 gehört_dazu = mit_importen
-                    ? k->art == AST_KNOTEN_ANWEISUNG_IMPORT
+                    ? k->art == AST_KNOTEN_ANWEISUNG_IMPORT || (knoten && bed_importiert_ersteller(dekl))
                     : k->art == AST_KNOTEN_ANWEISUNG_MIT
                         || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD
                             && !bed_nennt_laufenden_import(b, k));

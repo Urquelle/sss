@@ -9597,8 +9597,8 @@ static void
 sem_code_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
 {
     const SYN_code_t* code = knoten->ausdruck->code;
+    // Kein `symbol`: Mit dem des Typs gälte `(#code { … })/Knoten()` als Ruf am Typ
     knoten->datentyp = semantik->typen.code;
-    knoten->symbol = semantik->typen.code->symbol;
     for (g32 i = 0; i < bis_feld_anzahl(code->lücken); ++i)
     {
         const SYN_code_lücke_t* l = bis_feld_zgr_element(code->lücken, i);

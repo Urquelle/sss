@@ -43,4 +43,24 @@ void syn_platz_liste(BIS_speicher_t* sp, BIS_Feld(SYN_platz_t)* aus, BIS_feld_t*
 BIS_text_t syn_knoten_name(const SYN_knoten_t* k);
 BIS_text_t syn_knoten_quelltext(const SYN_knoten_t* k);
 
+// Zeilen und Spalten ab 1, Versätze in Bytes ab 0; ohne Quelltext ist alles 0
+typedef struct SYN_ort_t
+{
+    BIS_text_t datei;
+    g32 zeile;
+    g32 spalte;
+    g32 end_zeile;
+    g32 end_spalte;
+    g32 anfang;
+    g32 ende;
+} SYN_ort_t;
+
+SYN_ort_t syn_knoten_ort(const SYN_knoten_t* k);
+// Der Ort eines ganzen Texts
+SYN_ort_t syn_text_ort(BIS_text_t datei, BIS_text_t text);
+// Ein Zahlfeld von »WerkbankKnotenZahl« (SPF_KNOTEN_ZAHL_ZEILE bis SPF_KNOTEN_ZAHL_ENDE), sonst 0
+g32 syn_ort_zahl(const SYN_ort_t* ort, g32 feld);
+// 1:1-Mapping von AST_knoten_art_e auf den Tag in `variante Knotenart` (std/ersteller.sss)
+g32 syn_knotenart_nummer(AST_knoten_art_e art);
+
 #endif

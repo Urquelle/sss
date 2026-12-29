@@ -235,15 +235,7 @@ vm_code_lücke_füllen(
 }
 
 // Code wächst im Textbereich nach oben, die Verbunde { daten; länge } dazu von dessen Ende nach unten. So kann ein Wert
-// dort weiterwachsen, wo er liegt (vm_code_fortsetzen). Das letzte Wort zählt die Bytes der Verbunde.
-static n64
-vm_text_grenze(const n8* mem, n64 bereich, n64 bereich_größe)
-{
-    n64 zähler = bereich + bereich_größe - 8;
-    n64 verbunde = 0;
-    memcpy(&verbunde, mem + zähler, 8);
-    return zähler - verbunde;
-}
+// dort weiterwachsen, wo er liegt (vm_code_fortsetzen). Das letzte Wort zählt die Bytes der Verbunde (vm_text_grenze).
 
 // Sammelt eine Schleife mit `erg = #code { #(erg) … }`, liegt `erg` meist ganz oben: Dann kommt nur das Neue dazu, sonst
 // kostete jeder Durchlauf eine ganze Kopie. `erg` selbst bleibt, wie es ist
@@ -314,5 +306,265 @@ vm_code_bauen(BIS_speicher_t* speicher, n8* mem, n64 bereich, n64 bereich_größ
     mem[c.ende] = 0;
     *text_ende = c.ende + 1;
     *ergebnis = vm_adresse(mem, verbund);
+    return true;
+}
+
+// --- `code/Knoten()`: der Syntaxbaum von Code, nur zum Lesen (k/code-generation.md, Abschnitt 3.3) ---
+
+// Eine Knotenkennung aus Code: dieses Bit, dann 30 Bit für den Text und 32 Bit für den Knoten. Beides hängt nur vom Text
+// ab: Derselbe Code hat immer dieselben Knoten, auch in einem späteren Lauf, der die Kennung aus einer Konstante bekommt
+#define VM_CODEKNOTEN (1ULL << 62)
+
+typedef struct VM_codeknoten_t
+{
+    SYN_knoten_t* knoten; // NULL: die Wurzel einer Liste
+    g32 eltern;           // Nummer ab 1, 0 bei der Wurzel
+    SYN_kontext_e kontext;
+    g32* kinder;
+    g32 kinder_anzahl;
+    // Adressen im Textbereich, beim ersten Lesen angelegt
+    n64 texte[3];
+    n64 code;
+    n64 kinder_adresse;
+} VM_codeknoten_t;
+
+typedef struct VM_codebaum_t
+{
+    struct VM_codebaum_t* nächster;
+    n64 kennung;
+    BIS_text_t text; // eigene Kopie, auf sie zeigen die Spannen
+    BIS_SegmentFeld(VM_codeknoten_t) knoten;
+} VM_codebaum_t;
+
+// Die Nummer des Knotens; Kinder folgen in der Reihenfolge des Quelltexts
+static g32
+vm_codebaum_aufnehmen(BIS_speicher_t* speicher, VM_codebaum_t* baum, SYN_knoten_t* knoten, g32 eltern, SYN_kontext_e kontext,
+    BIS_Feld(SYN_knoten_t) wurzeln)
+{
+    VM_codeknoten_t neu = { .knoten = knoten, .eltern = eltern, .kontext = kontext };
+    bis_sf_hinzufügen(speicher, &baum->knoten, neu);
+    g32 nummer = (g32)bis_sf_anzahl(&baum->knoten);
+    BIS_Feld(SYN_platz_t) plätze = bis_feld_zgr(speicher, sizeof(SYN_platz_t));
+    if (knoten == NULL)
+    {
+        syn_platz_liste(speicher, &plätze, &wurzeln, SYN_KONTEXT_ANWEISUNG_DATEI);
+    }
+    else
+    {
+        plätze = spf_syn_code_kinder(speicher, knoten);
+    }
+    g32 anzahl = bis_feld_anzahl(plätze);
+    g32* kinder = anzahl > 0 ? speicher->Anfordern(speicher, anzahl * (g64)sizeof(g32)) : NULL;
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        const SYN_platz_t* p = bis_feld_zgr_element(plätze, i);
+        kinder[i] = vm_codebaum_aufnehmen(speicher, baum, p->kind, nummer, p->kontext, (BIS_feld_t){0});
+    }
+    VM_codeknoten_t* k = bis_sf_element(&baum->knoten, (n64)(nummer - 1));
+    k->kinder = kinder;
+    k->kinder_anzahl = anzahl;
+    return nummer;
+}
+
+static VM_codebaum_t*
+vm_codebaum(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, BIS_text_t text, BIS_text_t* meldung)
+{
+    n64 kennung = 14695981039346656037ULL; // FNV-1a
+    for (g64 i = 0; i < text.größe; ++i)
+    {
+        kennung = (kennung ^ (n8)text.daten[i]) * 1099511628211ULL;
+    }
+    kennung = (kennung ^ (kennung >> 30)) & 0x3FFFFFFF;
+    for (VM_codebaum_t* b = prog->code_bäume; b != NULL;)
+    {
+        if (b->kennung != kennung)
+        {
+            b = b->nächster;
+        }
+        else if (bis_text_ist_gleich(b->text, text))
+        {
+            return b;
+        }
+        else
+        {
+            kennung = (kennung + 1) & 0x3FFFFFFF;
+            b = prog->code_bäume;
+        }
+    }
+
+    VM_codebaum_t* baum = speicher->Anfordern(speicher, sizeof(VM_codebaum_t));
+    char* kopie = speicher->Anfordern(speicher, text.größe + 1);
+    if (text.größe > 0)
+    {
+        memcpy(kopie, text.daten, (size_t)text.größe);
+    }
+    kopie[text.größe] = '\0';
+    *baum = (VM_codebaum_t){ .nächster = prog->code_bäume, .kennung = kennung,
+        .text = { .daten = kopie, .größe = text.größe } };
+    baum->text.länge = bis_text_länge(baum->text);
+    bis_sf_init(&baum->knoten);
+
+    // Ein eigener Schöpfer: Niemand hört zu, und nichts davon gehört zum Programm
+    SPF_schöpfer_t* schöpfer = speicher->Anfordern(speicher, sizeof(SPF_schöpfer_t));
+    *schöpfer = spf_schöpfer(speicher, speicher, bis_bs());
+    BIS_Feld(SYN_knoten_t) gelesen = {0};
+    w32 ist_liste = false;
+    BIS_text_t grund = bis_text("");
+    if (!spf_syn_code_lesen(schöpfer, baum->text, &gelesen, &ist_liste, &grund))
+    {
+        *meldung = vm_code_melden(speicher, "Dieser Code lässt sich nicht lesen: »%.*s%s«. %.*s%s", text, grund);
+        return NULL;
+    }
+    SYN_knoten_t* wurzel = ist_liste ? NULL : bis_feld_zgr_element(gelesen, 0);
+    SYN_kontext_e kontext = wurzel == NULL ? SYN_KONTEXT_KEINER
+        : wurzel->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK ? SYN_KONTEXT_AUSDRUCK : SYN_KONTEXT_SPEZIFIZIERUNG;
+    vm_codebaum_aufnehmen(speicher, baum, wurzel, 0, kontext, gelesen);
+    prog->code_bäume = baum;
+    return baum;
+}
+
+// Platz im Textbereich: `bytes` wachsen nach oben, `verbund` (Vielfaches von 8) nach unten. NULL: Er ist voll
+static n8*
+vm_code_platz(SPF_vm_programm_t* prog, n8* mem, n64 bytes, n64 verbund, n8** verbund_zgr)
+{
+    n64* text_ende = (n64*)(mem + prog->globale_bytes);
+    n64 anfang = *text_ende == 0 ? prog->globale_bytes + 8 : *text_ende;
+    n64 grenze = vm_text_grenze(mem, prog->globale_bytes, prog->text_bereich);
+    if (verbund > grenze || bytes > grenze - verbund || anfang + bytes >= grenze - verbund)
+    {
+        return NULL;
+    }
+    *text_ende = anfang + bytes;
+    n64 zähler = prog->globale_bytes + prog->text_bereich - 8;
+    n64 verbunde = zähler - (grenze - verbund);
+    memcpy(mem + zähler, &verbunde, 8);
+    *verbund_zgr = mem + grenze - verbund;
+    prog->bereich_hat_code = true;
+    return mem + anfang;
+}
+
+static w32
+vm_code_text_ablegen(SPF_vm_programm_t* prog, n8* mem, BIS_text_t text, n64* adresse)
+{
+    n8* verbund = NULL;
+    n8* bytes = vm_code_platz(prog, mem, (n64)text.größe + 1, 16, &verbund);
+    if (bytes == NULL)
+    {
+        return false;
+    }
+    if (text.größe > 0)
+    {
+        memcpy(bytes, text.daten, (size_t)text.größe);
+    }
+    bytes[text.größe] = 0;
+    n64 kopf[2] = { (n64)(uintptr_t)bytes, (n64)text.größe };
+    memcpy(verbund, kopf, sizeof(kopf));
+    *adresse = (n64)(uintptr_t)verbund;
+    return true;
+}
+
+// Beantwortet SPF_WERKBANK_CODE_KNOTEN für `code` und die übrigen Rufe für die Kennung `kennung`
+static w32
+vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, n8* mem, g32 ruf, BIS_text_t code, n64 kennung,
+    g64 feld, n64* ergebnis, BIS_text_t* meldung)
+{
+    if (prog->text_bereich != SPF_VM_CODEBEREICH_GRÖSSE)
+    {
+        *meldung = bis_text("VM: Knoten von Code gibt es hier nicht; sie gehören in eine Konstante, »#!« oder hinter #einfügen");
+        return false;
+    }
+    if (ruf == SPF_WERKBANK_CODE_KNOTEN)
+    {
+        const VM_codebaum_t* neu = vm_codebaum(speicher, prog, code, meldung);
+        *ergebnis = neu != NULL ? VM_CODEKNOTEN | neu->kennung << 32 | 1 : 0;
+        return neu != NULL;
+    }
+
+    VM_codebaum_t* baum = prog->code_bäume;
+    while (baum != NULL && baum->kennung != (kennung >> 32 & 0x3FFFFFFF))
+    {
+        baum = baum->nächster;
+    }
+    n64 nummer = kennung & 0xFFFFFFFFULL;
+    if (baum == NULL || nummer == 0 || nummer > bis_sf_anzahl(&baum->knoten))
+    {
+        *meldung = bis_text("VM: Dieser Knoten gehört zu Code aus einem anderen Lauf; hier zuerst »code/Knoten()« rufen");
+        return false;
+    }
+    VM_codeknoten_t* k = bis_sf_element(&baum->knoten, nummer - 1);
+    n64 baumteil = kennung & ~0xFFFFFFFFULL;
+    n64* fach = NULL;
+    BIS_text_t text = bis_text("");
+    switch (ruf)
+    {
+        case SPF_WERKBANK_KNOTEN_ZAHL:
+        {
+            if (feld == SPF_KNOTEN_ZAHL_ELTERN)
+            {
+                *ergebnis = k->eltern != 0 ? baumteil | (n64)k->eltern : 0;
+            }
+            else if (feld == SPF_KNOTEN_ZAHL_ART)
+            {
+                *ergebnis = (n64)syn_knotenart_nummer(k->knoten != NULL ? k->knoten->art : AST_KNOTEN_DATEI);
+            }
+            else // Typ und Bezug hat er nicht: 0
+            {
+                SYN_ort_t ort = k->knoten != NULL ? syn_knoten_ort(k->knoten) : syn_text_ort(bis_text("<code>"), baum->text);
+                *ergebnis = (n64)syn_ort_zahl(&ort, (g32)feld);
+            }
+            return true;
+        }
+        case SPF_WERKBANK_KNOTEN_TEXT:
+            if (feld < 0 || feld > SPF_KNOTEN_TEXT_DATEI)
+            {
+                *meldung = bis_text("VM: Unbekannter Syntaxbaum-Ruf in den Ersteller");
+                return false;
+            }
+            fach = &k->texte[feld];
+            text = feld == SPF_KNOTEN_TEXT_DATEI ? bis_text("<code>")
+                : k->knoten == NULL ? (feld == SPF_KNOTEN_TEXT_QUELLTEXT ? baum->text : bis_text(""))
+                : feld == SPF_KNOTEN_TEXT_QUELLTEXT ? syn_knoten_quelltext(k->knoten) : syn_knoten_name(k->knoten);
+            break;
+        case SPF_WERKBANK_KNOTEN_CODE:
+            fach = &k->code;
+            if (*fach == 0)
+            {
+                const VM_codeknoten_t* eltern = k->eltern != 0 ? bis_sf_element(&baum->knoten, (n64)(k->eltern - 1)) : NULL;
+                text = k->eltern == 0 ? baum->text
+                    : spf_syn_knoten_code(speicher, k->knoten, eltern->knoten, k->kontext);
+            }
+            break;
+        case SPF_WERKBANK_KNOTEN_KINDER:
+            if (k->kinder_adresse == 0)
+            {
+                n8* verbund = NULL;
+                if (vm_code_platz(prog, mem, 0, 16 + 8 * (n64)k->kinder_anzahl, &verbund) == NULL)
+                {
+                    break;
+                }
+                n64 kopf[2] = { k->kinder_anzahl > 0 ? (n64)(uintptr_t)(verbund + 16) : 0, (n64)k->kinder_anzahl };
+                memcpy(verbund, kopf, sizeof(kopf));
+                for (g32 i = 0; i < k->kinder_anzahl; ++i)
+                {
+                    n64 kind = baumteil | (n64)k->kinder[i];
+                    memcpy(verbund + 16 + 8 * i, &kind, 8);
+                }
+                k->kinder_adresse = (n64)(uintptr_t)verbund;
+            }
+            *ergebnis = k->kinder_adresse;
+            return true;
+        case SPF_WERKBANK_KNOTEN_SYMBOL:
+            *meldung = bis_text("VM: Knoten von Code haben weder Typ noch Bezug: Er ist noch nirgends geprüft");
+            return false;
+        default:
+            *meldung = bis_text("VM: Knoten von Code lassen sich nur lesen. Neuen Code baut »#code { … }« mit Lücken »#(…)«");
+            return false;
+    }
+    if (fach == NULL || (*fach == 0 && !vm_code_text_ablegen(prog, mem, text, fach)))
+    {
+        *meldung = bis_text("VM: Zu viel Code: Alle Texte und Knoten von Code eines Laufs zusammen dürfen 8 MiB ergeben");
+        return false;
+    }
+    *ergebnis = *fach;
     return true;
 }

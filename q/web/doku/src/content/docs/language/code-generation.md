@@ -161,6 +161,46 @@ Ausführen || ()
 Put a period behind such a gap. It is swallowed if the value already ends with one. Without the period
 `#(erg) *z = 1.` is a multiplication.
 
+### Reading code
+
+With `std/ersteller.sss` imported, `code/Knoten()` returns the syntax tree of a `Code` value as a
+[`Knotenkennung`](../workbench/), without a workbench. `knoten/Code()` turns any part of the tree back into code:
+
+```sss
+#import "std/ea.sss".
+#import "std/ersteller.sss".
+
+## The same statements in reverse order
+Rückwärts || (code | Code) -> Code
+{
+    erg | Code = #code { }.
+    für zeile | code/Knoten()/Kinder() { erg = #code { #(zeile/Code()). #(erg). }. }
+    ergo erg.
+}
+
+Ausführen || ()
+{
+    #einfügen Rückwärts(#code { AusgabeZeile("1"). AusgabeZeile("2"). }).   ## 2 and 1
+}
+```
+
+- The root of a list is a `/Datei` whose children are the statements, declarations or members. A single expression or
+  type is the root itself.
+- `Art()`, `Name()`, `Text()`, `Spanne()`, `Eltern()` and `Kinder()` work as in a workbench; lines count from the start
+  of the code, and the file is called `<code>`. `Typ()` and `Bezug()` return `/Nichts`, because the code has not been
+  checked anywhere yet.
+- The tree is read-only: `Ersetze` and the other changes are errors. Build new code with `#code` and gaps instead.
+- `Code()` of a statement, declaration or member is a list with that one element, including its final period and a
+  `#lokal` or `#marke` in front of it. Expressions and types stay single.
+- `Code()` of a parameter is a field, `name | Typ.`, so the parameters of a routine can become the fields of a
+  `schablone`. The last branch `sonst { … }` gives its block. A routine of a `fremd` block comes with the block around
+  it.
+- `Knoten()` reads what `#code` can hold. Fields with `mit` or `#marke` can be inserted into another `schablone`, but
+  their code has no tree of its own.
+- Code whose gaps made it unreadable, for example `x = #(t)` with the text `a b`, is an error of `Knoten()`.
+
+`d/beispiel_code_knoten.sss` shows more.
+
 ### Order
 
 The order in the file does not matter. An `#einfügen` that needs a name nobody has declared yet waits until another

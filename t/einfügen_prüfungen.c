@@ -1,4 +1,4 @@
-// Prüfungen für eingefügten Code (k/code-generation.md, sss-4qj.1 bis .3, sss-527n). Nutzt die Hilfen aus bedingt_prüfungen.c,
+// Prüfungen für eingefügten Code (k/code-generation.md, sss-4qj.1 bis .4, sss-527n). Nutzt die Hilfen aus bedingt_prüfungen.c,
 // fremd_prüfungen.c und lsp_prüfungen.c.
 #include "einfügen_prüfungen.h"
 
@@ -33,6 +33,9 @@ einfügen_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Einfüg
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code und seine Lücken"), einfügen_prüfer_code_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Diagnosen"), einfügen_prüfer_code_diagnosen_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: nur beim Erstellen"), einfügen_prüfer_code_laufzeit_prüfen, ausgabe);
+    einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Knoten lesen und wieder einfügen"), einfügen_prüfer_knoten_prüfen, ausgabe);
+    einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Knoten, Formen von Code()"), einfügen_prüfer_knoten_code_prüfen, ausgabe);
+    einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Knoten, Diagnosen"), einfügen_prüfer_knoten_diagnosen_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen: Ablage in .sss/"), einfügen_prüfer_ablage_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen im Editor"), einfügen_prüfer_editor_prüfen, ausgabe);
 }
@@ -676,5 +679,161 @@ einfügen_prüfer_editor_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* 
     TEST_ANNAHME(!bis_bs_verzeichnis_löschen("e/.sss"), "der Editor schreibt nichts");
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+einfügen_prüfer_knoten_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+
+    // Der Import muss dafür nirgends genannt sein, und `Code` auch nicht
+    static const char* importe[] = {
+        "#import \"std/ersteller.sss\".\n", "Ersteller || #import \"std/ersteller.sss\".\n" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        char quelle[2048];
+        snprintf(quelle, sizeof(quelle), "%s%s", importe[i],
+            "VORRAT || #code { a += 1. b += 10. }\n"
+            "#wenn VORRAT/Knoten()/Kinder()/länge == 2 { ZWEI || 2. } sonst { ZWEI || 9. }\n"
+            "Zweite || (c | Code) -> Code { ergo c/Knoten()/Kinder()[1]/Code(). }\n"
+            "Teil || (w | ?T) -> G32 { a, b | G32 = 0. #wenn T == G32 { #einfügen VORRAT/Knoten()/Kinder()[0]/Code(). } sonst { #einfügen Zweite(VORRAT). } ergo a + b. }\n"
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "  a, b | G32 = 0.\n"
+            "  #einfügen Zweite(#code { a += 1. b += 10. }).\n"
+            "  annahme(a == 0). annahme(b == 10). annahme(ZWEI == 2).\n"
+            "  annahme((#einfügen (#code { 1 + 2 * 3 })/Knoten()/Kinder()[1]/Code()) == 6).\n"
+            "  annahme(Teil(G32(1)) == 1). annahme(Teil(\"x\") == 10).\n"
+            "  ergo 0.\n"
+            "}\n");
+        TEST_ANNAHME(qs_einfügen_läuft(quelle), i == 0 ? "Import ohne Namen" : "Import mit Namen");
+    }
+
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#import \"std/ersteller.sss\".\n"
+        "Prüfe || () -> Bool\n"
+        "{\n"
+        "  c | Code = #code\n"
+        "  {\n"
+        "    x | G32 = 1 + y.\n"
+        "    Tu(x; \"ä\").\n"
+        "  }.\n"
+        "  w |= c/Knoten().\n"
+        "  weiche w/Art() { /Datei => { } sonst => { ergo unwahr. } }\n"
+        "  wenn w/kennung != c/Knoten()/kennung { ergo unwahr. }\n"
+        "  weiche w/Eltern() { /Etwas(*) => { ergo unwahr. } /Nichts => { } }\n"
+        "  k |= w/Kinder().\n"
+        "  wenn k/länge != 2 ∨ k[1]/Text() != »Tu(x; \"ä\")« { ergo unwahr. }\n"
+        "  weiche k[0]/Art() { /AnweisungDeklaration => { } sonst => { ergo unwahr. } }\n"
+        "  weiche k[1]/Eltern() { /Etwas(e) => { wenn e/kennung != w/kennung { ergo unwahr. } } /Nichts => { ergo unwahr. } }\n"
+        "  wenn k[0]/Name() != »x« ∨ k[0]/Spanne()/zeile != 1 ∨ k[1]/Spanne()/zeile != 2 { ergo unwahr. }\n"
+        "  wenn k[0]/Spanne()/datei != »<code>« { ergo unwahr. }\n"
+        "  weiche k[0]/Typ() { /Etwas(*) => { ergo unwahr. } /Nichts => { } }\n"
+        "  weiche k[0]/Bezug() { /Etwas(*) => { ergo unwahr. } /Nichts => { } }\n"
+        "  leer | Code = #code { }.\n"
+        "  wenn leer/Knoten()/Kinder()/länge != 0 { ergo unwahr. }\n"
+        "  ## Ein Ausdruck und ein Typ sind selbst die Wurzel\n"
+        "  weiche (#code { a + b })/Knoten()/Art() { /AusdruckBinär => { } sonst => { ergo unwahr. } }\n"
+        "  weiche (#code { []G32 })/Knoten()/Art() { /AusdruckBinär => { ergo unwahr. } sonst => { } }\n"
+        "  ergo c/Knoten()/Code()/Knoten()/kennung == w/kennung.\n"
+        "}\n"
+        "GUT || Prüfe().\n"
+        "Ausführen || () -> G32 { annahme(GUT). ergo 0. }\n"), "Art, Name, Text, Spanne, Eltern, Kinder");
+    return prüfung_ergebnis_erfolg();
+}
+
+// Der Text von `Code()` für das Kind `pfad` (Ziffern) von `code`
+static w32
+qs_knoten_code_ist(const char* code, const char* pfad, const char* erwartet)
+{
+    char schritte[256] = "";
+    for (const char* p = pfad; *p != '\0'; ++p)
+    {
+        g64 n = (g64)strlen(schritte);
+        snprintf(schritte + n, sizeof(schritte) - (size_t)n, "/Kinder()[%c]", *p);
+    }
+    char quelle[2048];
+    snprintf(quelle, sizeof(quelle),
+        "#import \"std/ersteller.sss\".\n"
+        "TEXT || (#code { %s\n })/Knoten()%s/Code()/Knoten()/Text().\n"
+        "Ausführen || () -> G32 { annahme(TEXT == »%s«). ergo 0. }\n", code, schritte, erwartet);
+    w32 gelungen = qs_einfügen_läuft(quelle);
+    if (!gelungen)
+    {
+        printf("\n  %s [%s] ergibt nicht »%s«\n", code, pfad, erwartet);
+    }
+    return gelungen;
+}
+
+Prüfung_Ergebnis
+einfügen_prüfer_knoten_code_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+
+    static const struct { const char* code; const char* pfad; const char* erwartet; } fälle[] = {
+        { "x | G32 = 1. y = 2.", "0", "x | G32 = 1.\\n" },
+        { "x | G32 = 1. y = 2 ## hinten\n .", "1", "y = 2 ## hinten\\n .\\n" },
+        { "ergo a; b.", "0", "ergo a; b.\\n" },
+        { "f(1) ##( . ##) .", "0", "f(1) ##( . ##) .\\n" },
+        { "final f(1) ##( . ##) .", "00", "f(1).\\n" },
+        { "{ f(1). 3 }", "0", "{ f(1). 3 }\\n" },
+        { "wenn a { x = 1. } sonst { y = 2. }", "0", "wenn a { x = 1. } sonst { y = 2. }\\n" },
+        { "wenn a { x = 1. } sonst { y = 2. }", "02", "{ y = 2. }\\n" },
+        { "wenn a { x = 1. } sonst { y = 2. }", "020", "wahr" },
+        { "#wenn A { x = 1. } sonst #wenn B { y = 2. }", "0", "#wenn A { x = 1. } sonst #wenn B { y = 2. }\\n" },
+        { "#annahme A == 1 \"nein\".", "0", "#annahme A == 1 \"nein\".\\n" },
+        { "#einfügen B(1).", "0", "#einfügen B(1).\\n" },
+        { "#lokal #marke gut A || schablone { a | G32. }", "0", "#lokal #marke gut A || schablone { a | G32. }\\n" },
+        { "F || (a, b | *G32; c |= 3) -> G32 { ergo c. }", "00", "F || (a, b | *G32; c |= 3) -> G32 { ergo c. }\\n" },
+        { "F || (a, b | *G32; c |= 3) -> G32 { ergo c. }", "0011", "b | *G32.\\n" },
+        { "F || (a, b | *G32; c |= 3) -> G32 { ergo c. }", "0012", "c |= 3.\\n" },
+        { "impl P { F || (*ego) -> G32 { ergo 1. } }", "00", "impl P { F || (*ego) -> G32 { ergo 1. } }\\n" },
+        { "fremd C { len || (x | C_Int) -> C_Int = \"strlen\". nix || (). }", "0",
+          "fremd C { len || (x | C_Int) -> C_Int = \"strlen\". }\\n" },
+        { "fremd C { len || (x | C_Int) -> C_Int = \"strlen\". nix || (). }", "1", "fremd C { nix || (). }\\n" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        TEST_ANNAHME(qs_knoten_code_ist(fälle[i].code, fälle[i].pfad, fälle[i].erwartet), "Text von Code()");
+    }
+
+    // Ein Feld mit `mit` oder `#marke` lässt sich nur dort lesen, wo Felder stehen
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#import \"std/ersteller.sss\".\n"
+        "B || schablone { tief | G32. }\n"
+        "ALT || #code { A || schablone { #marke gut a | G32. mit b | B. } }\n"
+        "Feld || (i | N64) -> Code { ergo ALT/Knoten()/Kinder()[0]/Kinder()[0]/Kinder()[i]/Code(). }\n"
+        "Neu || schablone { #einfügen Feld(2). #einfügen Feld(1). }\n"
+        "Ausführen || () -> G32 { n | Neu. n/tief = 3. n/a = 4. annahme(n/b/tief + n/a == 7). ergo 0. }\n"),
+        "Felder in eine andere Schablone");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+einfügen_prüfer_knoten_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+
+    static const struct { const char* rumpf; const char* teil; } fälle[] = {
+        { "ok |= (#code { a. })/Knoten()/Kinder()[0]/Ersetze(\"b\"). ergo #code { }.", "Knoten von Code lassen sich nur lesen" },
+        { "t | Text = \"a b\". c | Code = #code { x = #(t). }. ergo c/Knoten()/Code().", "Dieser Code lässt sich nicht lesen" },
+        { "k | Knotenkennung = { /kennung = 0 }. ergo k/Code().", "verweist auf keinen Knoten" },
+        { "k | Knotenkennung = { /kennung = 4611686022722355201 }. ergo k/Code().", "gehört zu Code aus einem anderen Lauf" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        char quelle[1024];
+        snprintf(quelle, sizeof(quelle),
+            "#import \"std/ersteller.sss\".\nB || () -> Code { %s }\nAusführen || () { #einfügen B(). }\n", fälle[i].rumpf);
+        if (!qs_bedingt_meldet(bis_bs(), false, quelle, fälle[i].teil))
+        {
+            printf("\n  Fall %d: »%s« fehlt\n", i, fälle[i].teil);
+            TEST_ANNAHME(false, "Diagnose fehlt");
+        }
+    }
     return prüfung_ergebnis_erfolg();
 }

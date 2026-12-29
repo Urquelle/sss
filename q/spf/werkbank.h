@@ -38,7 +38,5 @@ void spf_werkbank_dienst_init(
     FILE* fehler_ausgabe);
 // Gibt alle nicht zerstörten Werkbänke frei
 void spf_werkbank_dienst_freigeben(SPF_werkbank_dienst_t* dienst);
-// 1:1-Mapping von AST_knoten_art_e auf den Tag in `variante Knotenart` (std/ersteller.sss)
-g32 spf_werkbank_knotenart_zu_tag(AST_knoten_art_e art);
 
 #endif

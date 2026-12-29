@@ -22,7 +22,8 @@ spf_syn_ist_lücke(SPF_syntax_t* syntax)
     return spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0) && spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 1);
 }
 
-// Die Namen in `#code` gelten erst an der Einfügestelle: spf/bedingt.c sieht dort nur neutrale Glieder
+// Die Namen in `#code` gelten erst an der Einfügestelle: spf/bedingt.c sieht dort nur neutrale Glieder und statt des
+// Worts `code` den Typ `Code`, damit dessen `impl` dazugehört
 static void
 spf_syn_glied_ausblenden(SPF_syntax_t* syntax, SPF_glied_t* glied)
 {
@@ -80,6 +81,16 @@ spf_syn_listen_lücke(SPF_syntax_t* syntax)
     return false;
 }
 
+BIS_Feld(SYN_platz_t)
+spf_syn_code_kinder(BIS_speicher_t* speicher, SYN_knoten_t* knoten)
+{
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER && knoten->ausdruck->klammer.einfügung != NULL)
+    {
+        return syn_kinder_sammeln(speicher, knoten->ausdruck->klammer.einfügung);
+    }
+    return syn_kinder_sammeln(speicher, knoten);
+}
+
 // Die Lücken, für die im Baum der zweiten Analyse ein Ausdruck oder Typ steht; alle übrigen stehen für einen Namen
 static void
 spf_syn_code_lücken_einordnen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SYN_code_t* code)
@@ -99,7 +110,7 @@ spf_syn_code_lücken_einordnen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, S
         }
         return;
     }
-    BIS_Feld(SYN_platz_t) plätze = syn_kinder_sammeln(speicher, knoten);
+    BIS_Feld(SYN_platz_t) plätze = spf_syn_code_kinder(speicher, knoten);
     for (g32 i = 0; i < bis_feld_anzahl(plätze); ++i)
     {
         const SYN_platz_t* p = bis_feld_zgr_element(plätze, i);
@@ -115,6 +126,25 @@ spf_syn_code_lücken_einordnen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, S
     }
 }
 
+enum { SPF_CODE_ALS_AUSDRUCK, SPF_CODE_ALS_TYP, SPF_CODE_ALS_LISTE };
+
+// Liest `innen` ganz als Ausdruck, Typ oder Liste; `unwahr`: So lässt es sich nicht lesen
+static w32
+spf_syn_code_lesen_als(BIS_speicher_t* speicher, SPF_syntax_t* innen, g32 versuch, BIS_Feld(SYN_knoten_t)* gelesen)
+{
+    *gelesen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    if (versuch != SPF_CODE_ALS_LISTE)
+    {
+        bis_feld_zgr_hinzufügen(speicher, gelesen, versuch == SPF_CODE_ALS_TYP
+            ? spf_syn_spezifizierung_einlesen(speicher, innen) : spf_syn_ausdruck_einlesen(speicher, innen));
+    }
+    while (versuch == SPF_CODE_ALS_LISTE && !spf_syn_dateiende(innen))
+    {
+        spf_syn_element_einlesen(speicher, innen, gelesen, true);
+    }
+    return !spf_diagnostik_hat_fehler(innen->diagnostik) && spf_syn_dateiende(innen);
+}
+
 // Liest die Glieder des Inhalts und meldet Fehler in `syntax`; `unwahr`, wenn es welche gibt
 static w32
 spf_syn_code_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SPF_glied_t) glieder, SYN_code_t* code)
@@ -122,10 +152,9 @@ spf_syn_code_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SP
     g32 anzahl = bis_feld_anzahl(glieder) - 1; // ohne das Dateiende
     w32 mit_punkt = anzahl == 0
         || ((SPF_glied_t*)bis_feld_zgr_element(glieder, anzahl - 1))->art == SPF_GLIED_PUNKT;
-    enum { ALS_AUSDRUCK, ALS_TYP, ALS_LISTE };
-    for (g32 versuch = mit_punkt ? ALS_LISTE : ALS_AUSDRUCK; versuch <= ALS_LISTE; ++versuch)
+    for (g32 versuch = mit_punkt ? SPF_CODE_ALS_LISTE : SPF_CODE_ALS_AUSDRUCK; versuch <= SPF_CODE_ALS_LISTE; ++versuch)
     {
-        w32 als_liste = versuch == ALS_LISTE;
+        w32 als_liste = versuch == SPF_CODE_ALS_LISTE;
         for (g32 i = 0; i < bis_feld_anzahl(code->lücken); ++i)
         {
             SYN_code_lücke_t* l = bis_feld_zgr_element(code->lücken, i);
@@ -139,18 +168,9 @@ spf_syn_code_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SP
         innen->rekursion_tiefe = syntax->rekursion_tiefe;
         innen->nachlesen = true; // nichts eintragen, und `#fehler` gilt erst an der Einfügestelle
 
-        BIS_Feld(SYN_knoten_t) gelesen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
-        if (!als_liste)
-        {
-            bis_feld_zgr_hinzufügen(speicher, &gelesen, versuch == ALS_TYP
-                ? spf_syn_spezifizierung_einlesen(speicher, innen) : spf_syn_ausdruck_einlesen(speicher, innen));
-        }
-        while (als_liste && !spf_syn_dateiende(innen))
-        {
-            spf_syn_element_einlesen(speicher, innen, &gelesen, true);
-        }
-        w32 fehler = spf_diagnostik_hat_fehler(innen->diagnostik);
-        if (!als_liste && (fehler || !spf_syn_dateiende(innen)))
+        BIS_Feld(SYN_knoten_t) gelesen = {0};
+        w32 fehler = !spf_syn_code_lesen_als(speicher, innen, versuch, &gelesen);
+        if (fehler && !als_liste)
         {
             continue;
         }
@@ -304,7 +324,13 @@ spf_syn_code_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             {
                 bis_feld_zgr_hinzufügen(speicher, &glieder, g);
             }
+            w32 ist_wort = i == anfang + 1 && g->im_code == NULL;
             spf_syn_glied_ausblenden(syntax, g);
+            if (ist_wort)
+            {
+                g->im_code->art = SPF_GLIED_BEZEICHNER;
+                g->im_code->text = bis_text("Code");
+            }
             continue;
         }
 
@@ -356,4 +382,218 @@ spf_syn_code_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         spf_syn_synchronisieren(syntax);
     }
     return syn_anweisung_ungültig(speicher, knoten->spanne);
+}
+
+// --- Knoten von Code (k/code-generation.md, Abschnitt 3.3) ---
+
+w32
+spf_syn_code_lesen(
+    SPF_schöpfer_t* schöpfer, BIS_text_t text, BIS_Feld(SYN_knoten_t)* gelesen, w32* ist_liste, BIS_text_t* meldung)
+{
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    BIS_text_t name = bis_text("<code>");
+    SPF_lexer_t* lexer = spf_lexer(speicher, name, text);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    *ist_liste = text.größe == 0 || text.daten[text.größe - 1] == '\n';
+    BIS_feld_t meldungen = lexer->diagnostik.meldungen;
+    for (g32 versuch = *ist_liste ? SPF_CODE_ALS_LISTE : SPF_CODE_ALS_AUSDRUCK;
+         !spf_diagnostik_hat_fehler(lexer->diagnostik) && versuch <= SPF_CODE_ALS_LISTE; ++versuch)
+    {
+        // Ein Ausdruck hat keinen Zeilenumbruch am Ende. Was weder Ausdruck noch Typ ist, meldet der erste Versuch
+        if (versuch == SPF_CODE_ALS_LISTE && !*ist_liste)
+        {
+            break;
+        }
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, name, glieder);
+        syntax->code_tiefe = 1;
+        syntax->nachlesen = true;
+        if (spf_syn_code_lesen_als(speicher, syntax, versuch, gelesen))
+        {
+            return true;
+        }
+        if (versuch != SPF_CODE_ALS_TYP)
+        {
+            meldungen = syntax->diagnostik.meldungen;
+        }
+    }
+    *meldung = bis_text("Hinter dem Ausdruck steht noch etwas");
+    for (g32 i = bis_feld_anzahl(meldungen) - 1; i >= 0; --i)
+    {
+        const SPF_meldung_t* m = bis_feld_zgr_element(meldungen, i);
+        *meldung = m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER ? m->fehler->text : *meldung;
+    }
+    return false;
+}
+
+// Ist das nächste Zeichen ab `i`, das zu keinem Kommentar gehört, ein '.'?
+static w32
+spf_syn_folgt_punkt(BIS_text_t quelle, g64 i)
+{
+    while (i < quelle.größe)
+    {
+        if (spf_syn_ist_leerraum(quelle.daten[i]))
+        {
+            i += 1;
+        }
+        else if (i + 1 < quelle.größe && quelle.daten[i] == '#' && quelle.daten[i + 1] == '#')
+        {
+            w32 block = i + 2 < quelle.größe && quelle.daten[i + 2] == '(';
+            i += 2;
+            while (i < quelle.größe && (block ? i + 2 < quelle.größe && memcmp(quelle.daten + i, "##)", 3) != 0
+                                              : quelle.daten[i] != '\n'))
+            {
+                i += 1;
+            }
+            i += block ? 3 : 0;
+        }
+        else
+        {
+            return quelle.daten[i] == '.';
+        }
+    }
+    return false;
+}
+
+static BIS_text_t
+spf_syn_code_verbinden(BIS_speicher_t* speicher, BIS_text_t links, const char* mitte, BIS_text_t rechts)
+{
+    g64 breite = (g64)strlen(mitte);
+    char* daten = speicher->Anfordern(speicher, links.größe + breite + rechts.größe + 1);
+    if (links.größe > 0) memcpy(daten, links.daten, (size_t)links.größe);
+    memcpy(daten + links.größe, mitte, (size_t)breite);
+    if (rechts.größe > 0) memcpy(daten + links.größe + breite, rechts.daten, (size_t)rechts.größe);
+    daten[links.größe + breite + rechts.größe] = '\0';
+    return spf_syn_code_ausschnitt((BIS_text_t){ .daten = daten }, 0, (g32)(links.größe + breite + rechts.größe));
+}
+
+// `#wenn`, `#annahme` oder `#einfügen` als ganzes Element: Seine Glieder merken sich nur die Bedingung
+static BIS_text_t
+spf_syn_bedingt_quelltext(const SYN_knoten_t* knoten)
+{
+    BIS_feld_t glieder = knoten->herkunft->glieder;
+    g32 ende = knoten->anweisung->bedingt.sonst_ende > 0 ? knoten->anweisung->bedingt.sonst_ende : knoten->anweisung->bedingt.dann_ende;
+    if (ende == 0) // bis zum '.', bei `#annahme` steht davor die Meldung
+    {
+        ende = knoten->glied_ende;
+        while (ende < bis_feld_anzahl(glieder)
+            && ((const SPF_glied_t*)bis_feld_zgr_element(glieder, ende++))->art == SPF_GLIED_TEXT)
+        {
+        }
+    }
+    const SPF_glied_t* letztes = bis_feld_zgr_element(glieder, ende - 1);
+    return spf_syn_code_ausschnitt(
+        knoten->spanne.von.text, knoten->spanne.von.versatz, letztes->spanne.bis.versatz);
+}
+
+BIS_text_t
+spf_syn_knoten_code(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SYN_knoten_t* eltern, SYN_kontext_e kontext)
+{
+    BIS_text_t text = syn_knoten_quelltext(knoten);
+    // Ein letztes `sonst { … }` steht im Baum als `wenn wahr { … }`
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && bis_text_ist_gleich(text, bis_text(SCHLÜSSELWORT_SONST)))
+    {
+        return knoten->ausdruck->bezeichner.wert;
+    }
+    if (knoten->art == AST_KNOTEN_ANWEISUNG_WENN
+        && bis_text_ist_gleich(syn_knoten_quelltext(knoten->anweisung->wenn.bedingung), bis_text(SCHLÜSSELWORT_SONST)))
+    {
+        return spf_syn_knoten_code(speicher, knoten->anweisung->wenn.rumpf, knoten, SYN_KONTEXT_ANWEISUNG_BLOCK);
+    }
+    // Der Empfänger `*ego` ist zugleich sein Typ
+    BIS_text_t ego = bis_text(SCHLÜSSELWORT_EGO);
+    BIS_text_t ego_typ = bis_text(SCHLÜSSELWORT_EGO_TYP);
+    if (knoten->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG && bis_text_ist_gleich(text, ego))
+    {
+        return ego_typ;
+    }
+    if (knoten->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG
+        && bis_text_ist_gleich(text, spf_syn_code_verbinden(speicher, bis_text("*"), "", ego)))
+    {
+        return spf_syn_code_verbinden(speicher, bis_text("*"), "", ego_typ);
+    }
+    if (knoten->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK || knoten->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
+    {
+        return text;
+    }
+    BIS_text_t leer = bis_text("");
+    BIS_text_t quelle = knoten->spanne.von.text;
+    g32 von = knoten->spanne.von.versatz;
+    SYN_knoten_t* dekl = knoten->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION ? knoten
+        : knoten->art == AST_KNOTEN_ANWEISUNG_DEKLARATION ? knoten->anweisung->deklaration.deklaration : NULL;
+    if (kontext == SYN_KONTEXT_PARAMETER && dekl != NULL && bis_feld_anzahl(dekl->deklaration->namen) == 1)
+    {
+        // `a, b | T` sind zwei Parameter mit einem gemeinsamen Typ, `*ego` steht für `ego | *Ego`
+        text = syn_knoten_quelltext(bis_feld_zgr_element(dekl->deklaration->namen, 0));
+        SYN_knoten_t* spez = dekl->deklaration->spezifizierung;
+        BIS_text_t typ = spez != NULL ? spf_syn_knoten_code(speicher, spez, knoten, SYN_KONTEXT_SPEZIFIZIERUNG) : leer;
+        const SYN_knoten_t* init = dekl->deklaration->initialisierung;
+        BIS_text_t standard = init == NULL || init->art == AST_KNOTEN_AUSDRUCK_UNGÜLTIG ? leer : syn_knoten_quelltext(init);
+        text = typ.größe > 0 ? spf_syn_code_verbinden(speicher, text, " | ", typ) : text;
+        text = standard.größe > 0
+            ? spf_syn_code_verbinden(speicher, text, typ.größe > 0 ? " = " : " |= ", standard) : text;
+        text = spf_syn_code_verbinden(speicher, text, ".", leer);
+    }
+    else
+    {
+        // Elemente einer Liste kennen ihre Glieder samt dem '.' am Ende
+        const SYN_knoten_t* stelle = knoten->herkunft == NULL && eltern != NULL
+            && eltern->art == AST_KNOTEN_ANWEISUNG_DEKLARATION ? eltern : knoten;
+        BIS_text_t kopf = leer;
+        w32 aus_gliedern = stelle->herkunft != NULL && stelle->glied_ende > stelle->glied_anfang
+            && stelle->glied_ende <= bis_feld_anzahl(stelle->herkunft->glieder);
+        if (aus_gliedern && knoten->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
+        {
+            text = spf_syn_bedingt_quelltext(knoten);
+        }
+        else if (aus_gliedern)
+        {
+            const SPF_glied_t* g = bis_feld_zgr_element(stelle->herkunft->glieder, stelle->glied_anfang);
+            const SPF_glied_t* bis = bis_feld_zgr_element(stelle->herkunft->glieder, stelle->glied_ende - 1);
+            const SPF_glied_t* auf = g;
+            for (g32 i = stelle->glied_anfang; i < stelle->glied_ende && auf->art != SPF_GLIED_GKLAMMER_AUF; ++i)
+            {
+                auf = bis_feld_zgr_element(stelle->herkunft->glieder, i);
+            }
+            if (g->art == SPF_GLIED_BEZEICHNER && bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_FREMD))
+                && auf->art == SPF_GLIED_GKLAMMER_AUF && auf->spanne.von.versatz < von)
+            {
+                // Von den Mitgliedern eines `fremd`-Blocks reicht jedes über den ganzen Block
+                kopf = spf_syn_code_ausschnitt(g->spanne.von.text, g->spanne.von.versatz, auf->spanne.bis.versatz);
+            }
+            else
+            {
+                quelle = g->spanne.von.text;
+                von = g->spanne.von.versatz;
+                text = spf_syn_code_ausschnitt(quelle, von, bis->spanne.bis.versatz);
+            }
+        }
+        char ende = text.größe > 0 ? text.daten[text.größe - 1] : '.';
+        if (ende != '.')
+        {
+            w32 punkt = spf_syn_folgt_punkt(quelle, von + text.größe);
+            if (!punkt && knoten->art == AST_KNOTEN_ANWEISUNG_AUSDRUCK)
+            {
+                return text; // der Wert eines Blocks: `{ 3 }`
+            }
+            text = punkt || ende != '}' ? spf_syn_code_verbinden(speicher, text, ".", leer) : text;
+        }
+        if (kopf.größe > 0)
+        {
+            text = spf_syn_code_verbinden(speicher, spf_syn_code_verbinden(speicher, kopf, " ", text), " }", leer);
+        }
+    }
+
+    for (g32 i = dekl != NULL ? bis_feld_anzahl(dekl->deklaration->marken) - 1 : -1; i >= 0; --i)
+    {
+        const SYN_marke_t* m = bis_feld_zgr_element(dekl->deklaration->marken, i);
+        if (m->spanne.von.versatz < von || kontext == SYN_KONTEXT_PARAMETER)
+        {
+            text = spf_syn_code_verbinden(
+                speicher, spf_syn_code_verbinden(speicher, bis_text("#marke "), "", m->wert), " ", text);
+        }
+    }
+    w32 ist_lokal = dekl != NULL ? dekl->deklaration->ist_lokal
+        : knoten->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG && knoten->anweisung->mehrfach_bindung.ist_lokal;
+    return spf_syn_code_verbinden(
+        speicher, ist_lokal ? spf_syn_code_verbinden(speicher, bis_text("#lokal "), "", text) : text, "\n", leer);
 }

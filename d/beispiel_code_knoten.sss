@@ -1,0 +1,114 @@
+## Beispielprogramm: Code lesen und zerlegen mit `code/Knoten()` und `knoten/Code()` (k/code-generation.md)
+## Aufruf: e/sss d/beispiel_code_knoten.sss
+## Nativ:  e/sss --backend x64 -o e/code_knoten d/beispiel_code_knoten.sss
+## Der erzeugte Code liegt danach in d/.sss/beispiel_code_knoten/
+
+#import "std/ea.sss".
+#import "std/ersteller.sss".
+
+## --- Anweisungen umstellen ---
+
+## Jede Anweisung ist ein Kind der Wurzel. `Code()` macht aus ihr wieder Code, samt dem Punkt am Ende
+Rückwärts || (code | Code) -> Code
+{
+    erg | Code = #code { }.
+    für zeile | code/Knoten()/Kinder()
+    {
+        erg = #code { #(zeile/Code()). #(erg). }.
+    }
+    ergo erg.
+}
+
+## --- Einen Rumpf herausholen ---
+
+## Der Rumpf der Routine in `code`: das letzte Kind ihres Routinenausdrucks
+Rumpf || (code | Code) -> Knotenkennung
+{
+    teile |= code/Knoten()/Kinder()[0]/Kinder()[0]/Kinder().
+    ausdruck |= teile[teile/länge - 1]/Kinder().
+    ergo ausdruck[ausdruck/länge - 1].
+}
+
+## Setzt nicht die Routine ein, sondern nur ihren Rumpf, mit `kopf` davor
+RumpfMit || (kopf | Code; code | Code) -> Code
+{
+    ergo #code
+    {
+        #(kopf).
+        #(Rumpf(code)/Code()).
+    }.
+}
+
+## --- Ausdrücke untersuchen ---
+
+## Wie oft steht `name` in dem Ausdruck?
+Zähle || (knoten | Knotenkennung; name | Text) -> G32
+{
+    n | G32 = 0.
+    weiche knoten/Art()
+    {
+        /AusdruckBezeichner => { wenn knoten/Name() == name { n += 1. } }
+        sonst => { }
+    }
+    für kind | knoten/Kinder() { n += Zähle(kind; name). }
+    ergo n.
+}
+
+FORMEL || #code { 3 * x * x + (x + 5) * 2 }
+
+Wert || (x | G32) -> G32 { ergo #einfügen FORMEL. }
+VORKOMMEN || Zähle(FORMEL/Knoten(); "x").
+
+## --- Aus Parametern werden Felder ---
+
+## Eine Schablone mit einem Feld je Parameter der Routine in `code`. Der Code eines Parameters ist ein Feld: `name | Typ.`
+Auftrag || (name | Text; code | Code) -> Code
+{
+    felder | Code = #code { }.
+    für teil | code/Knoten()/Kinder()[0]/Kinder()[0]/Kinder()
+    {
+        weiche teil/Art()
+        {
+            /AusdruckRoutine =>
+            {
+                für p | teil/Kinder()
+                {
+                    weiche p/Art()
+                    {
+                        /DeklarationVariable => { felder = #code { #(felder). #(p/Code()). }. }
+                        sonst => { }
+                    }
+                }
+            }
+            sonst => { }
+        }
+    }
+    ergo #code { #(name) || schablone { #(felder). } }.
+}
+
+ZEICHNE || #code { Zeichne || (breite, höhe | G32; titel | Text) { AusgabeZeile("{}: {} x {}"; titel; breite; höhe). } }
+
+#einfügen ZEICHNE.
+#einfügen Auftrag("Zeichenauftrag"; ZEICHNE).
+
+Ausführen || ()
+{
+    AusgabeZeile("Rückwärts:").
+    #einfügen Rückwärts(#code
+    {
+        AusgabeZeile("  eins").
+        AusgabeZeile("  zwei").
+        AusgabeZeile("  drei").
+    }).
+
+    #einfügen RumpfMit(#code { AusgabeZeile("betrete Grüße"). }; #code
+    {
+        Grüße || () { AusgabeZeile("Hallo aus dem Rumpf"). }
+    }).
+
+    AusgabeZeile("x steht {}-mal in der Formel"; VORKOMMEN).
+    AusgabeZeile("Ihr Wert für 2 ist {}"; Wert(2)).
+
+    a | Zeichenauftrag = { /breite = 640; /höhe = 480; /titel = "Fenster" }.
+    Zeichne(a/breite; a/höhe; a/titel).
+}

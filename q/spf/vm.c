@@ -1,5 +1,8 @@
 #include "spf/vm.h"
 #include "spf/lexer.h"
+#include "spf/asb_kinder.h"
+#include "spf/schöpfer.h"
+#include "spf/syntax.h"
 #include "spf/vm_fremd.h"
 #include "spf/zeichen.h"
 #include "spf/x64_kodierer.h"
@@ -1590,11 +1593,20 @@ static SPF_backend_ergebnis_t vm_routine_ausführen_intern(
 #define SPF_VM_TEXTBEREICH_GRÖSSE (1024 * 1024)
 #define SPF_VM_CODEBEREICH_GRÖSSE (8 * 1024 * 1024)
 
+// Dort enden die Texte; dahinter liegen die Verbunde von Code (spf/vm_code.c)
+static n64
+vm_text_grenze(const n8* mem, n64 bereich, n64 bereich_größe)
+{
+    n64 zähler = bereich + bereich_größe - 8;
+    n64 verbunde = 0;
+    memcpy(&verbunde, mem + zähler, 8);
+    return zähler - verbunde;
+}
+
 typedef struct
 {
     vm_rückruf_kontext_t kontext; // Stand, hinter dem der Interpreter erneut betreten wird
     n64* text_ende;               // erster freier Platz im Textbereich
-    n64 text_grenze;
     BIS_speicher_t* tabellen_speicher; // lebt so lange wie dieser Ruf in den Ersteller
     BIS_tabelle_t* texte;              // Text -> Versatz im Textbereich, beim ersten Bedarf angelegt
 } vm_sicht_t;
@@ -1712,8 +1724,7 @@ vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
         v->texte = bis_tabelle_erstellen(v->tabellen_speicher);
         bis_tabelle_init(v->tabellen_speicher, v->texte, 256);
         // Zwischen Texten aus `#code` (spf/vm_code.c) steht kein Verbund, dem der Durchgang folgen könnte
-        w32 hat_code = prog->text_bereich == SPF_VM_CODEBEREICH_GRÖSSE;
-        for (n64 versatz = prog->globale_bytes + 8; !hat_code && versatz + 16 <= *v->text_ende;)
+        for (n64 versatz = prog->globale_bytes + 8; !prog->bereich_hat_code && versatz + 16 <= *v->text_ende;)
         {
             n64 alt_länge = 0;
             memcpy(&alt_länge, mem + versatz + 8, 8);
@@ -1733,7 +1744,10 @@ vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
     }
     n64 länge = (n64)text.größe;
     n64 versatz = vm_ausrichten(*v->text_ende, 8);
-    if (versatz + 16 + länge + 1 > v->text_grenze)
+    // Jedes Mal neu: Ein Rückruf kann inzwischen Code oder dessen Knoten angelegt haben
+    n64 grenze = prog->text_bereich > 0 ? vm_text_grenze(mem, prog->globale_bytes, prog->text_bereich)
+                                        : prog->globale_bytes + SPF_VM_TEXTBEREICH_GRÖSSE;
+    if (versatz + 16 + länge + 1 > grenze)
     {
         return false;
     }
@@ -2912,15 +2926,53 @@ vm_routine_ausführen_kern(
                         erg.fehler_text = meldung;
                         goto ende;
                     }
+                    prog->bereich_hat_code = true;
                     regs[bef->ziel] = (SPF_vm_wert_t){ .q = { 0, 0 } };
                     regs[bef->ziel].n = code;
                     break;
+                }
+                w32 ist_knotenruf = spf_werkbank_ruf_ist_knoten(bef->imm_ganz);
+                n64 erstes = bef->arg_anzahl > 0
+                    ? regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)].n : 0;
+                if (bef->imm_ganz == SPF_WERKBANK_CODE_KNOTEN || (ist_knotenruf && (erstes & VM_CODEKNOTEN) != 0))
+                {
+                    BIS_text_t code = bis_text("");
+                    const char* daten = NULL;
+                    n64 länge = 0;
+                    w32 gelungen = faden == NULL;
+                    meldung = bis_text("VM: Syntaxknoten von Code gehen nicht in einem Programm, das Fäden startet");
+                    if (gelungen && bef->imm_ganz == SPF_WERKBANK_CODE_KNOTEN)
+                    {
+                        gelungen = vm_text_lesen(mem, prüf_größe, bereiche, erstes, &daten, &länge) && länge <= INT32_MAX;
+                        code = (BIS_text_t){ .daten = (char*)daten, .größe = (g64)länge };
+                        meldung = bis_text("VM: Der Code ist nicht lesbar");
+                    }
+                    g64 feld = bef->arg_anzahl > 1
+                        ? regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start + 1)].g : 0;
+                    n64 wert = 0;
+                    if (!gelungen || !vm_code_knoten_ruf(speicher, prog, mem, (g32)bef->imm_ganz, code, erstes, feld, &wert, &meldung))
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = meldung;
+                        goto ende;
+                    }
+                    if (bef->typ != SPF_IR_TYP_EINHEIT)
+                    {
+                        regs[bef->ziel] = (SPF_vm_wert_t){ .q = { 0, 0 } };
+                        regs[bef->ziel].n = wert;
+                    }
+                    break;
+                }
+                if (ist_knotenruf && erstes >> 32 == 0)
+                {
+                    meldung = bis_text("VM: Diese Knotenkennung verweist auf keinen Knoten");
                 }
                 if (faden != NULL)
                 {
                     meldung = bis_text("VM: Die Werkbank geht noch nicht in einem Programm, das Fäden startet");
                 }
-                if (opt->werkbank == NULL || faden != NULL)
+                if (opt->werkbank == NULL || faden != NULL || (ist_knotenruf && erstes >> 32 == 0))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -2949,9 +3001,6 @@ vm_routine_ausführen_kern(
                         .bereiche = bereiche, .umgebung_adr = rahmen->umgebung_adr,
                     },
                     .text_ende = text_ende,
-                    .text_grenze = prog->text_bereich > 0
-                        ? vm_text_grenze(mem, prog->globale_bytes, prog->text_bereich)
-                        : prog->globale_bytes + SPF_VM_TEXTBEREICH_GRÖSSE,
                 };
                 BIS_speicher_t tabellen_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
                 v.tabellen_speicher = &tabellen_speicher;
@@ -3740,10 +3789,13 @@ spf_vm_ausführen(
         const SPF_vm_befehl_t* b = bis_sf_element(&prog->befehle, i);
         if (b->op == SPF_IR_OP_WERKBANK)
         {
-            text_bereich = b->imm_ganz == SPF_WERKBANK_CODE_BAUEN ? SPF_VM_CODEBEREICH_GRÖSSE : SPF_VM_TEXTBEREICH_GRÖSSE;
+            w32 ist_code = b->imm_ganz == SPF_WERKBANK_CODE_BAUEN || b->imm_ganz == SPF_WERKBANK_CODE_KNOTEN;
+            text_bereich = ist_code ? SPF_VM_CODEBEREICH_GRÖSSE : SPF_VM_TEXTBEREICH_GRÖSSE;
         }
     }
     prog->text_bereich = text_bereich;
+    prog->bereich_hat_code = false;
+    prog->code_bäume = NULL;
     mem_größe += text_bereich;
     n64 nachreichen = optionen.inspektion != NULL ? SPF_VM_NACHREICHEN_GRÖSSE : 0;
     prog->nachreichen_frei = prog->globale_bytes + text_bereich;

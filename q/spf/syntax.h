@@ -7,6 +7,7 @@
 #include "spf/diagnostik.h"
 #include "spf/glied.h"
 #include "spf/asb.h"
+#include "spf/asb_kinder.h"
 #include "spf/schöpfer.h"
 
 #define SPF_SYNTAX_MAX_TIEFE 48
@@ -91,6 +92,17 @@ SYN_asb_t* spf_syn_starten(SPF_syntax_t* syntax, g32 index);
 void spf_syn_einfügung_einlesen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 nachlesen);
 // Die Datei, in der jemand den Text geschrieben oder das `#einfügen` gesetzt hat: Darauf beziehen sich Pfade
 BIS_text_t spf_syn_quelle_ursprung(const SPF_syntax_t* syntax);
+
+// Liest einen Wert vom Typ `Code` (Form: spf/syntax_code.c). Eine Liste kann leer sein, sonst ist es genau ein Ausdruck
+// oder Typ. Nach `unwahr` steht in `meldung` der erste Fehler
+w32 spf_syn_code_lesen(
+    SPF_schöpfer_t* schöpfer, BIS_text_t text, BIS_Feld(SYN_knoten_t)* gelesen, w32* ist_liste, BIS_text_t* meldung);
+// Wie syn_kinder_sammeln, dazu der Operand eines `#einfügen` in einem Ausdruck
+BIS_Feld(SYN_platz_t) spf_syn_code_kinder(BIS_speicher_t* speicher, SYN_knoten_t* knoten);
+// Ein Teil eines Syntaxbaums als Wert vom Typ `Code`: Anweisungen, Deklarationen und Mitglieder als Liste, sonst ein
+// Ausdruck oder Typ. `eltern` darf fehlen
+BIS_text_t spf_syn_knoten_code(
+    BIS_speicher_t* speicher, SYN_knoten_t* knoten, SYN_knoten_t* eltern, SYN_kontext_e kontext);
 // Liegt die Datei in der mitgelieferten Standardbibliothek?
 w32 spf_syn_pfad_ist_mitgeliefert(BIS_text_t pfad);
 // Wie ein Programm das Modul der Datei nennt: das der Standardbibliothek als »std/…«

@@ -1,5 +1,8 @@
 #include "spf/asb_kinder.h"
 
+#include "spf/backend.h"
+#include "spf/quelle.h"
+
 static void
 syn_platz_einzel(
     BIS_speicher_t* sp, BIS_Feld(SYN_platz_t)* aus, SYN_knoten_t** feld,
@@ -602,4 +605,82 @@ syn_knoten_quelltext(const SYN_knoten_t* k)
         .größe = ende - anfang,
         .länge = ende - anfang,
     };
+}
+
+SYN_ort_t
+syn_text_ort(BIS_text_t datei, BIS_text_t text)
+{
+    SYN_ort_t ort = { .datei = datei };
+    if (text.größe > 0 && text.daten != NULL)
+    {
+        SPF_quelle_position_t bis = spf_quelle_position_aus_text(text, (g32)text.größe);
+        ort.zeile = 1;
+        ort.spalte = 1;
+        ort.end_zeile = bis.zeile;
+        ort.end_spalte = bis.spalte_utf8;
+        ort.ende = (g32)text.größe;
+    }
+    return ort;
+}
+
+SYN_ort_t
+syn_knoten_ort(const SYN_knoten_t* k)
+{
+    SYN_ort_t ort = { .datei = bis_text("") };
+    if (k == NULL)
+    {
+        return ort;
+    }
+    ort.datei = k->spanne.von.quelldatei;
+    BIS_text_t quelle = k->spanne.von.text;
+    if (quelle.daten != NULL && quelle.größe > 0)
+    {
+        g32 anfang = k->spanne.von.versatz;
+        g32 ende = k->spanne.bis.versatz;
+        if (anfang < 0) anfang = 0;
+        if (ende < anfang) ende = anfang + (k->spanne.länge > 0 ? k->spanne.länge : 0);
+        if (ende > quelle.größe) ende = (g32)quelle.größe;
+        SPF_quelle_position_t von = spf_quelle_position_aus_text(quelle, anfang);
+        SPF_quelle_position_t bis = spf_quelle_position_aus_text(quelle, ende);
+        ort.zeile = von.zeile;
+        ort.spalte = von.spalte_utf8;
+        ort.end_zeile = bis.zeile;
+        ort.end_spalte = bis.spalte_utf8;
+        ort.anfang = anfang;
+        ort.ende = ende;
+    }
+    return ort;
+}
+
+g32
+syn_ort_zahl(const SYN_ort_t* ort, g32 feld)
+{
+    switch (feld)
+    {
+        case SPF_KNOTEN_ZAHL_ZEILE: return ort->zeile;
+        case SPF_KNOTEN_ZAHL_SPALTE: return ort->spalte;
+        case SPF_KNOTEN_ZAHL_END_ZEILE: return ort->end_zeile;
+        case SPF_KNOTEN_ZAHL_END_SPALTE: return ort->end_spalte;
+        case SPF_KNOTEN_ZAHL_ANFANG: return ort->anfang;
+        case SPF_KNOTEN_ZAHL_ENDE: return ort->ende;
+        default: return 0;
+    }
+}
+
+g32
+syn_knotenart_nummer(AST_knoten_art_e art)
+{
+    static const AST_knoten_art_e tabelle[] = {
+#define X(N, W, ...) N,
+        Syn_Knoten_Art
+#undef X
+    };
+    for (g32 i = 0; i < (g32)(sizeof(tabelle) / sizeof(tabelle[0])); ++i)
+    {
+        if (tabelle[i] == art)
+        {
+            return i;
+        }
+    }
+    return 0;
 }
