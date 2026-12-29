@@ -349,7 +349,10 @@ bed_impl_nennt(const SYN_knoten_t* knoten, BIS_text_t name)
         {
             break;
         }
-        if (g->art == SPF_GLIED_BEZEICHNER && bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_FÜR)))
+        // Auch `impl` zählt nicht: Sonst holte jedes aufgenommene `impl` über dieses Wort alle anderen
+        if (g->art == SPF_GLIED_BEZEICHNER && !g->ist_eskapiert
+            && (bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_FÜR))
+                || bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_IMPL))))
         {
             anfang = i + 1;
         }
@@ -1590,6 +1593,13 @@ typedef struct BED_abschluss_t
     BED_namen_t namen;
     BED_knoten_t elemente; // benötigte Anweisungen der Dateiebene
     BED_knoten_t lokale;   // benötigte Konstanten aus der umgebenden Routine
+    const SPF_syntax_t* datei; // der Ausdruck selbst: seine Glieder von `anfang` bis `ende`
+    g32 anfang;
+    g32 ende;
+    BED_texte_t rufe;    // alle `x/Name(…)` darin und im Aufgenommenen
+    n64 rufe_elemente;   // so viele Elemente und lokale Konstanten sind dafür schon gelesen
+    n64 rufe_lokale;
+    w32 rufe_begonnen;
 } BED_abschluss_t;
 
 static BED_ergebnis_e bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e);
@@ -1867,6 +1877,237 @@ bed_braucht_importe(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t
     return false;
 }
 
+// --- `impl` von Grundtypen ----------------------------------------------------------------------
+
+// Ein Literal nennt seinen Typ nicht: `"abcd"/Lang()` braucht `impl Text`, ohne dass »Text« irgendwo steht. Alle
+// `impl` der Grundtypen aufzunehmen hinge jede Konstante an ihnen, darum zählen nur die mit einer gerufenen Methode
+// oder einem genannten Vertrag
+
+static w32
+bed_text_enthalten(const BED_texte_t* liste, BIS_text_t text)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(liste); ++i)
+    {
+        BIS_text_t anderer = bis_sf_wert(liste, i);
+        if (bis_text_ist_gleich(anderer, text))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void
+bed_rufe_in_gliedern(BED_t* b, BED_abschluss_t* a, const SPF_syntax_t* datei, g32 anfang, g32 ende)
+{
+    g32 anzahl = bis_feld_anzahl(datei->glieder);
+    for (g32 i = anfang; i + 2 < ende && i + 2 < anzahl; ++i)
+    {
+        if (bed_glied(datei, i)->art != SPF_GLIED_PISA || bed_glied(datei, i + 1)->art != SPF_GLIED_BEZEICHNER)
+        {
+            continue;
+        }
+        g32 danach = bed_glied(datei, i + 2)->art;
+        BIS_text_t name = bed_glied(datei, i + 1)->text;
+        if ((danach == SPF_GLIED_RKLAMMER_AUF || danach == SPF_GLIED_EKLAMMER_AUF)
+            && !bed_text_enthalten(&a->rufe, name))
+        {
+            bis_sf_hinzufügen(b->speicher, &a->rufe, name);
+        }
+    }
+}
+
+static void
+bed_rufe_im_bereich(BED_t* b, BED_abschluss_t* a, const SPF_syntax_t* datei, g32 anfang, g32 ende)
+{
+    if (datei == NULL)
+    {
+        return;
+    }
+    bed_rufe_in_gliedern(b, a, datei, anfang, ende);
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        const SPF_syntax_t* text = bed_eingefügter_text(b, i, datei, anfang, ende);
+        if (text != NULL)
+        {
+            bed_rufe_in_gliedern(b, a, text, 0, bis_feld_anzahl(text->glieder));
+        }
+    }
+}
+
+// Liest, was seit dem letzten Mal dazukam
+static void
+bed_rufe_nachtragen(BED_t* b, BED_abschluss_t* a)
+{
+    if (!a->rufe_begonnen)
+    {
+        a->rufe_begonnen = true;
+        bed_rufe_im_bereich(b, a, a->datei, a->anfang, a->ende);
+    }
+    for (; a->rufe_elemente < bis_sf_anzahl(&a->elemente); ++a->rufe_elemente)
+    {
+        const SYN_knoten_t* k = bis_sf_wert(&a->elemente, a->rufe_elemente);
+        bed_rufe_im_bereich(b, a, k->herkunft, k->glied_anfang, k->glied_ende);
+    }
+    for (; a->rufe_lokale < bis_sf_anzahl(&a->lokale); ++a->rufe_lokale)
+    {
+        const SYN_knoten_t* k = bis_sf_wert(&a->lokale, a->rufe_lokale);
+        bed_rufe_im_bereich(b, a, k->herkunft, k->glied_anfang, k->glied_ende);
+    }
+}
+
+// Deklariert der Knoten (`impl` oder Vertrag) etwas, das gerufen wird: `Name || …`?
+static w32
+bed_deklariert_gerufenes(const BED_abschluss_t* a, const SYN_knoten_t* knoten)
+{
+    g32 anzahl = bis_feld_anzahl(knoten->herkunft->glieder);
+    for (g32 i = knoten->glied_anfang; i + 2 < knoten->glied_ende && i + 2 < anzahl; ++i)
+    {
+        if (bed_glied(knoten->herkunft, i)->art == SPF_GLIED_BEZEICHNER
+            && bed_glied(knoten->herkunft, i + 1)->art == SPF_GLIED_BALKEN
+            && bed_glied(knoten->herkunft, i + 2)->art == SPF_GLIED_BALKEN
+            && bed_text_enthalten(&a->rufe, bed_glied(knoten->herkunft, i)->text))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Ist `knoten` ein `impl` für einen Grundtyp, das der Ausdruck brauchen kann?
+static w32
+bed_grundtyp_impl_gebraucht(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* dekl = bed_deklaration(knoten);
+    if (dekl == NULL || dekl->art != AST_KNOTEN_DEKLARATION_IMPL || knoten->herkunft == NULL)
+    {
+        return false;
+    }
+    const SPF_syntax_t* datei = knoten->herkunft;
+    g32 anzahl = bis_feld_anzahl(datei->glieder);
+    g32 kopf = -1; // hinter `impl`
+    g32 ziel = -1; // hinter `für`
+    g32 ende = knoten->glied_anfang;
+    for (; ende < knoten->glied_ende && ende < anzahl && bed_glied(datei, ende)->art != SPF_GLIED_GKLAMMER_AUF; ++ende)
+    {
+        const SPF_glied_t* g = bed_glied(datei, ende);
+        if (g->art != SPF_GLIED_BEZEICHNER)
+        {
+            continue;
+        }
+        if (kopf < 0 && bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_IMPL)))
+        {
+            kopf = ende + 1;
+        }
+        else if (ziel < 0 && bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_FÜR)))
+        {
+            ziel = ende + 1;
+        }
+    }
+    g32 erster = ziel >= 0 ? ziel : kopf;
+    while (erster >= 0 && erster < ende && bed_glied(datei, erster)->art != SPF_GLIED_BEZEICHNER)
+    {
+        ++erster;
+    }
+    if (erster < 0 || erster >= ende || !bed_ist_eingebauter_typ(b, bed_glied(datei, erster)->text))
+    {
+        return false;
+    }
+
+    bed_rufe_nachtragen(b, a);
+    if (bed_deklariert_gerufenes(a, knoten))
+    {
+        return true;
+    }
+    for (g32 i = kopf; ziel >= 0 && i < ziel - 1; ++i)
+    {
+        const SPF_glied_t* g = bed_glied(datei, i);
+        if (g->art != SPF_GLIED_BEZEICHNER || bed_glied(datei, i - 1)->art == SPF_GLIED_PISA
+            || bed_ist_eingebauter_typ(b, g->text))
+        {
+            continue;
+        }
+        for (n64 n = 0; n < bis_sf_anzahl(&a->namen); ++n)
+        {
+            BED_name_t name = bis_sf_wert(&a->namen, n);
+            if (!name.nur_impl && bis_text_ist_gleich(name.name, g->text))
+            {
+                return true;
+            }
+        }
+        // Eine Methode mit Rumpf steht nur im Vertrag
+        BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
+        for (g32 k = 0; k < bis_feld_anzahl(anweisungen); ++k)
+        {
+            SYN_knoten_t* vertrag = bis_feld_zgr_element(anweisungen, k);
+            SYN_knoten_t* vd = bed_deklaration(vertrag);
+            if (vd != NULL && vd->art != AST_KNOTEN_DEKLARATION_IMPL && vertrag->herkunft != NULL
+                && bed_deklariert(vertrag, g->text) && bed_deklariert_gerufenes(a, vertrag))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static w32
+bed_zweig_hat_grundtyp_impl(BED_t* b, BED_abschluss_t* a, BIS_Feld(SYN_knoten_t*) zweig)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(zweig); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(zweig, i);
+        if (k->art == AST_KNOTEN_ANWEISUNG_BEDINGT
+            ? !k->anweisung->bedingt.varianten
+                && (bed_zweig_hat_grundtyp_impl(b, a, k->anweisung->bedingt.dann)
+                    || bed_zweig_hat_grundtyp_impl(b, a, k->anweisung->bedingt.sonst))
+            : bed_grundtyp_impl_gebraucht(b, a, k))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static BED_ergebnis_e
+bed_grundtyp_impl_aufnehmen(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst)
+{
+    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
+    n64 vorher = 0;
+    do // ein Rumpf kann weitere rufen
+    {
+        vorher = bis_sf_anzahl(&a->elemente);
+        for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
+        {
+            SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
+            if (bed_grundtyp_impl_gebraucht(b, a, k))
+            {
+                BED_ergebnis_e erg = bed_element_aufnehmen(b, a, k);
+                if (erg != BED_OK)
+                {
+                    return erg;
+                }
+            }
+        }
+    } while (bis_sf_anzahl(&a->elemente) > vorher);
+
+    // Ein offenes `#wenn` der Dateiebene kann noch eines bringen
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        SPF_auflösung_eintrag_t* w = bis_sf_element(&b->auflösung->bedingte, i);
+        if (w == selbst || !bed_offen(b, w) || bed_eigentümer(b, w->knoten) != NULL)
+        {
+            continue;
+        }
+        if (bed_zweig_hat_grundtyp_impl(b, a, w->knoten->anweisung->bedingt.dann)
+            || bed_zweig_hat_grundtyp_impl(b, a, w->knoten->anweisung->bedingt.sonst))
+        {
+            return BED_BLOCKIERT;
+        }
+    }
+    return BED_OK;
+}
+
 // `eigentümer`: die Anweisung der Dateiebene, in der die Bedingung bzw. lokale Konstante steht, oder NULL
 static BED_ergebnis_e
 bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst, SYN_knoten_t* eigentümer)
@@ -1879,12 +2120,24 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
     // `#import` kommt zuletzt, wenn die Namen aus `mit` und `#umgebung` feststehen.
     w32 mit_umfeld = false;
     w32 mit_importen = false;
+    bis_sf_init(&a->rufe);
+    // Die Methode eines Literals kann aus einem `#import` kommen, auch wenn sonst nichts genannt ist
+    bed_rufe_nachtragen(b, a);
+    w32 ruft_methode = bis_sf_anzahl(&a->rufe) > 0;
     for (n64 n = 0;; ++n)
     {
         if (n >= bis_sf_anzahl(&a->namen))
         {
+            BED_ergebnis_e impl = bed_grundtyp_impl_aufnehmen(b, a, selbst);
+            if (impl != BED_OK)
+            {
+                return impl;
+            }
+        }
+        if (n >= bis_sf_anzahl(&a->namen))
+        {
             w32 knoten = bed_abschluss_liest_knoten(b, a, selbst);
-            w32 gebraucht = knoten || bis_sf_anzahl(&a->elemente) > 0;
+            w32 gebraucht = knoten || ruft_methode || bis_sf_anzahl(&a->elemente) > 0;
             for (n64 i = 0; !gebraucht && i < bis_sf_anzahl(&a->namen); ++i)
             {
                 BED_name_t offener = bis_sf_wert(&a->namen, i);
@@ -2467,6 +2720,9 @@ bed_auswerten(
     bis_sf_init(&a.namen);
     bis_sf_init(&a.elemente);
     bis_sf_init(&a.lokale);
+    a.datei = datei;
+    a.anfang = anfang;
+    a.ende = ende;
     bed_lokale_vermerken(b, selbst->knoten);
     bed_namen_sammeln(b, &a.namen, datei, anfang, ende, true);
     bed_eingefügte_namen_sammeln(b, &a.namen, datei, anfang, ende, true);
@@ -3532,10 +3788,14 @@ bed_parameter_binden(
     return true;
 }
 
-// Beginnt den Abschluss mit den Namen, die nicht `lokale` der Ausprägung sind
+// Beginnt den Abschluss mit den Namen, die nicht `lokale` der Ausprägung sind. Sie stammen aus `knoten`
 static void
-bed_abschluss_ohne_lokale(BED_t* b, BED_abschluss_t* a, BED_namen_t* namen, BED_texte_t* lokale)
+bed_abschluss_ohne_lokale(
+    BED_t* b, BED_abschluss_t* a, BED_namen_t* namen, BED_texte_t* lokale, const SYN_knoten_t* knoten)
 {
+    a->datei = knoten->herkunft;
+    a->anfang = knoten->glied_anfang;
+    a->ende = knoten->glied_ende;
     bis_sf_init(&a->namen);
     bis_sf_init(&a->elemente);
     bis_sf_init(&a->lokale);
@@ -3632,7 +3892,7 @@ spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
     sem_selbst_verträge_im_baum(sp, semantik, asb, modul);
 
     BED_abschluss_t a = {0};
-    bed_abschluss_ohne_lokale(&b, &a, &namen, &lokale);
+    bed_abschluss_ohne_lokale(&b, &a, &namen, &lokale, wenn);
 
     SPF_auflösung_eintrag_t selbst = { .knoten = ausdruck };
     SYN_knoten_t* ziel = syn_ausdruck_ausführen(sp, ausdruck->spanne, syn_knoten_klonen(sp, ausdruck));

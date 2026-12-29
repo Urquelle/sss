@@ -22,6 +22,7 @@ bedingt_prüfer(void)
 void
 bedingt_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer, FILE* ausgabe)
 {
+    bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Methoden an Literalen in Konstanten und #wenn"), bedingt_prüfer_literale_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn wählt den Zweig zum Ziel"), bedingt_prüfer_auswahl_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn/#fehler Diagnosen"), bedingt_prüfer_diagnosen_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn ohne eigenen Bereich in der VM"), bedingt_prüfer_lauf_prüfen, ausgabe);
@@ -339,6 +340,57 @@ qs_bedingt_lauf(BIS_betriebssystem_t bs, const char* quelle)
     }
     bis_speicher_arena_zerstören(&sp);
     return erg;
+}
+
+// Ein Literal nennt seinen Typ nicht, das Teilprogramm braucht dessen `impl` trotzdem (sss-zln2)
+Prüfung_Ergebnis
+bedingt_prüfer_literale_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+#define LITERAL_ENDE "Ausführen || () -> G32 { ergo G32(F). }\n"
+    static const char* const fälle[] = {
+        "impl Text { Lang || (ego) -> N64 { ergo ego/länge. } }\nF || #! »abcd«/Lang().\n" LITERAL_ENDE,
+        "impl Text { Lang || (ego) -> N64 { ergo ego/länge. } }\nF || »abcd«/Lang().\n" LITERAL_ENDE,
+        "impl Text { Lang || (ego) -> N64 { ergo ego/länge. } }\n"
+        "#wenn »abcd«/Lang() == 4 { F || 4. } sonst { F || 0. }\n" LITERAL_ENDE,
+        "impl G32 { Dop || (ego) -> G32 { ergo ego * 2. } }\nF || #! 2/Dop().\n" LITERAL_ENDE,
+        "impl Bool { Vier || (ego) -> G32 { ergo 4. } }\nF || #! wahr/Vier().\n" LITERAL_ENDE,
+        // Erst eine gerufene Routine oder Methode ruft die andere
+        "impl Text { Lang || (ego) -> N64 { ergo ego/länge. } }\n"
+        "G || () -> N64 { t |= »abcd«. ergo t/Lang(). }\nF || #! G().\n" LITERAL_ENDE,
+        "impl Text { A || (ego) { } B || (ego) -> G32 { ergo 2/Dop(). } }\n"
+        "impl G32 { Dop || (ego) -> G32 { ergo ego * 2. } }\nF || #! »x«/B().\n" LITERAL_ENDE,
+        // Nur der Vertrag ist genannt, oder die Methode steht nur in ihm
+        "V || vertrag { Vier || (*ego) -> Bool. }\nimpl V für Text { Vier || (*ego) -> Bool { ergo wahr. } }\n"
+        "G || (x | ?T | V) -> Bool { ergo x/Vier(). }\n"
+        "#wenn G(»a«) { F || 4. } sonst { F || 0. }\n" LITERAL_ENDE,
+        "V || vertrag { Vier || (*ego) -> G32 { ergo 4. } }\nimpl V für Text { }\n"
+        "F || #! »a«/Vier().\n" LITERAL_ENDE,
+        // Das `impl` kommt erst aus einem anderen `#wenn`
+        "#wenn »abcd«/Lang() == 4 { F || 4. } sonst { F || 0. }\n"
+        "#wenn AN { impl Text { Lang || (ego) -> N64 { ergo ego/länge. } } }\nAN || wahr.\n" LITERAL_ENDE,
+        // Ein `impl`, das die Konstante nicht braucht, darf von ihr abhängen
+        "impl G32 { Mal || (ego) -> G32 { #wenn F == 4 { ergo ego * 2. } sonst { ergo 0. } } }\n"
+        "impl Text { Lang || (ego) -> N64 { ergo ego/länge. } }\nF || #! »abcd«/Lang() + 0.\n" LITERAL_ENDE,
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME_GL_G32(4, (g32)qs_bedingt_lauf(bs, fälle[i]), "Methode an einem Literal");
+    }
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false,
+        "impl Text { Lang || (ego) -> N64 { ergo ego/länge. } }\nF || #! »abcd«/Fehlt().\n", "Fehlt"), "fehlende Methode");
+
+    BIS_text_t modul = bis_text("e/qs_bedingt_literale.sss");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul,
+        bis_text("impl Text { Lang || (ego) -> N64 { ergo ego/länge. } }\n")), "Datei schreiben");
+    g64 aus_modul = qs_bedingt_lauf(bs,
+        "#import \"qs_bedingt_literale.sss\".\nF || #! »abcd«/Lang().\n" LITERAL_ENDE);
+    bis_bs_datei_löschen(&bs, modul);
+    TEST_ANNAHME_GL_G32(4, (g32)aus_modul, "impl aus einem Modul");
+#undef LITERAL_ENDE
+    return prüfung_ergebnis_erfolg();
 }
 
 // `#wenn` in `schablone`, `variante`, `impl` und `fremd` sowie je Ausprägung

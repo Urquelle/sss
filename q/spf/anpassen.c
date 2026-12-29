@@ -436,7 +436,7 @@ anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN
     sem_selbst_verträge_im_baum(sp, semantik, asb, modul);
 
     BED_abschluss_t a = {0};
-    bed_abschluss_ohne_lokale(&b, &a, &namen, &lokale);
+    bed_abschluss_ohne_lokale(&b, &a, &namen, &lokale, block);
     BIS_text_t aufruf;
     anpassung.rahmen = anpassen_rahmen(sp, bindungen, gparams, &aufruf);
     SYN_knoten_t* ziel = syn_ausdruck_ausführen(

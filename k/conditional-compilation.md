@@ -129,6 +129,7 @@ Inside a generic routine or `schablone`, a condition may use its type and consta
 - The built-in variants are the types `Betriebssystem` and `Architektur`.
 - Resolution runs before semantic analysis (`q/spf/bedingt.c`). For each condition or constant, the declarations it needs (found by the names in its tokens) are parsed again into a small program, analysed, and the expression is run on the VM. Foreign calls are never allowed there.
 - The parser no longer decides anything; stage 1 conditions go through the same path.
+- A literal does not name its type, so `"abcd"/Lang()` finds `impl Text` in another way (`sss-zln2`): an `impl` for a built-in type is taken along if one of its methods (or of its contract) is called or its contract is named. Taking all of them would tie every constant to them. An undecided `#wenn` with such an `impl` makes the condition wait.
 - Dependencies are over-approximated by name. A condition may therefore wait for a `#wenn` it does not strictly need.
 - Local names do not count (`sss-cwj`): variables, parameters, type parameters, pattern and loop names inside their scope, names of fields, methods and results. A walk over the syntax tree notes at each token which token introduced the name. The name is skipped only if that token lies inside the range being searched, so a `#wenn` still sees the constants of its own routine. Likewise a branch inside a routine or type declares nothing for conditions elsewhere.
 
