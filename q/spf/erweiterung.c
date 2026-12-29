@@ -380,15 +380,25 @@ spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_
 }
 
 void
-spf_erweiterungen_datei_beginnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
+spf_erweiterungen_datei_beginnen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer)
 {
     SPF_datei_erweiterungen_t* dateien = schöpfer->datei_erweiterungen;
     dateien->fehlt = false;
     for (n64 i = 0; i < bis_sf_anzahl(&dateien->liste); ++i)
     {
         SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
-        da->überholt = da->überholt || bis_text_ist_gleich(da->quelle, quelle);
+        da->überholt = da->überholt || bis_text_ist_gleich(da->quelle, lexer->quelle);
         dateien->fehlt = dateien->fehlt || (!da->überholt && da->erweiterung == NULL);
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&lexer->aktive); ++i)
+    {
+        SPF_datei_erweiterung_t* da = bis_sf_wert(&lexer->aktive, i);
+        if (!bis_text_ist_gleich(da->quelle, lexer->quelle))
+        {
+            SPF_datei_erweiterung_t bruchstück = { .quelle = lexer->quelle, .erweiterung = da->erweiterung, .für = da };
+            bis_sf_init(&bruchstück.bereiche);
+            bis_sf_hinzufügen(schöpfer->pspeicher, &dateien->liste, bruchstück);
+        }
     }
 }
 

@@ -24,7 +24,9 @@ A file names its extensions before everything else; only comments may come first
 #import "std/kern.sss".
 ```
 
-`#erweiterung` holds for this file only, not for files it includes with `#lade` or `#import`.
+`#erweiterung` holds for this file only, not for files it includes with `#lade` or `#import`. Text that an
+[`#einfügen`](../../language/code-generation/) in this file inserts follows the extensions of the file too, no matter
+which file built the text.
 
 The compiler looks for `namen.dll` (Windows) or `namen.so` (Linux) in this order:
 

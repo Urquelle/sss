@@ -225,6 +225,14 @@ Beschreibe || (w | ?T) -> Text
 
 `#lade` and `#import` are errors in such a text.
 
+### Extensions
+
+Inserted text follows the [extensions](../../reference/extensions/) of the file in which the `#einfügen` stands, as if it
+had been typed there. Another file may build the text without naming the extension. For a generic routine the file of the
+routine counts, not that of the caller. The text cannot switch on an extension itself: `#erweiterung` in it is an error.
+
+`code/Knoten()` cannot read code with syntax of an extension yet.
+
 ### Reading the generated code
 
 Every build, also `--check`, stores the inserted texts in the folder `.sss/` next to the main program, in a subfolder

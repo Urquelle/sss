@@ -151,10 +151,13 @@ SPF_datei_erweiterungen_t* spf_datei_erweiterungen(BIS_speicher_t* speicher);
 // `#erweiterung "name"` im Kopf von `quelle`: lädt sie, falls nötig, und merkt sie für die Datei vor.
 // Leer, wenn alles gut ging, sonst der Text der Meldung
 BIS_text_t spf_erweiterung_einschalten(struct SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, BIS_text_t name);
-// Der Lexer beginnt mit `quelle`: Was sie bisher eingeschaltet hatte, gilt nicht mehr
-void spf_erweiterungen_datei_beginnen(struct SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
-// Ein Bruchstück, das in `quelle` eingesetzt wird, folgt deren Erweiterungen
-void spf_erweiterungen_übernehmen(struct SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, BIS_text_t quelle);
+// Der Lexer beginnt mit seiner Quelle: Was sie bisher eingeschaltet hatte, gilt nicht mehr. Was er von einer anderen
+// übernommen hat, gilt ab jetzt auch für sie
+void spf_erweiterungen_datei_beginnen(struct SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer);
+// Vor dem Lexen: Ein Bruchstück, das bei `versatz` in `quelle` eingesetzt wird, folgt den Erweiterungen, die dort gelten.
+// `quelle` kann selbst ein Bruchstück sein
+void spf_erweiterungen_übernehmen(
+    struct SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, BIS_text_t quelle, g32 versatz);
 w32 spf_erweiterung_fehlt(const struct SPF_schöpfer_t* schöpfer, BIS_text_t quelle);
 
 // Nach der Semantik eines Programms oder Moduls: Jede Datei darin geht an ihre Erweiterungen. Hat eine Datei die

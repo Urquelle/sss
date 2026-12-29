@@ -53,7 +53,7 @@ kunden |= #sql {
 }.
 ```
 
-- `#erweiterung` stands before everything else and holds for this file only, not for `#lade`d or imported files. The head is read before lexing, because the lexer processes the whole file before the parser starts.
+- `#erweiterung` stands before everything else and holds for this file only, not for `#lade`d or imported files. Text that an `#einfügen` of this file inserts belongs to the file, whoever built it (`k/code-generation.md`). The head is read before lexing, because the lexer processes the whole file before the parser starts.
 - Extensions may introduce unmarked keywords and operators and may change existing constructs. The goal of an unambiguous, context-free grammar therefore holds for SSS without extensions; `AGENTS.md` says so.
 - If two extensions of a file claim the same word, operator or trigger at the same place, that is an error. The loading order never decides silently. Different triggers may overlap: the longest text is asked first, a class last, and if it declines, the next shorter one.
 

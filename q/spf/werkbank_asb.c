@@ -876,7 +876,7 @@ wb_asb_fragment_parsen(
     SPF_lexer_t* lexer = spf_lexer(sp, frag_name, inhalt);
     if (datei != NULL && datei->asb != NULL)
     {
-        spf_erweiterungen_übernehmen(&temp, lexer, datei->asb->dateiname);
+        spf_erweiterungen_übernehmen(&temp, lexer, datei->asb->dateiname, INT32_MAX);
     }
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&temp, lexer, 0);
     spf_diagnostik_übernehmen(sp, diag, &lexer->diagnostik);

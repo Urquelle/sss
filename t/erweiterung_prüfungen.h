@@ -30,6 +30,7 @@ Prüfung_Ergebnis erweiterung_prüfer_auslöser_prüfen(BIS_betriebssystem_t* bs
 Prüfung_Ergebnis erweiterung_prüfer_editor_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_eingaben_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_eingriffe_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis erweiterung_prüfer_einfügen_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_eingriffsfehler_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_reihenfolge_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_modul_prüfen(BIS_betriebssystem_t* bs);

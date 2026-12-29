@@ -7,7 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
-- **Code erzeugen mit `#einfügen` und `#code` (`sss-4qj.1` bis `sss-4qj.4`, `sss-527n`, `k/code-generation.md`):** `#einfügen BaueZeige(Selbst/Info(Punkt)).` lässt eine gewöhnliche Routine beim Erstellen laufen und liest den `Text` oder `Code`, den sie liefert, an dieser Stelle ein. Beispiele `d/beispiel_einfuegen.sss`, `d/beispiel_code.sss` und `d/beispiel_code_knoten.sss`.
+- **Code erzeugen mit `#einfügen` und `#code` (`sss-4qj.1` bis `sss-4qj.5`, `sss-527n`, `k/code-generation.md`):** `#einfügen BaueZeige(Selbst/Info(Punkt)).` lässt eine gewöhnliche Routine beim Erstellen laufen und liest den `Text` oder `Code`, den sie liefert, an dieser Stelle ein. Beispiele `d/beispiel_einfuegen.sss`, `d/beispiel_code.sss` und `d/beispiel_code_knoten.sss`.
   - **Wo:** auf Dateiebene, in Rümpfen und in den Listen von `schablone`, `variante`, `impl` und `fremd`. Der Code bedeutet dasselbe, als wäre er dort getippt: Er sieht lokale Namen, und seine Deklarationen gelten danach weiter.
   - **In Ausdrücken (`sss-4qj.2`):** `2 * #einfügen »a + b«` rechnet `2 * (a + b)`. Der Text ist dort genau ein Ausdruck ohne Punkt am Ende, und sein Typ gilt. Das geht auch in Konstanten, Standardwerten und den Bedingungen von `#wenn` und `#annahme`, aber nicht an der Stelle eines Typs.
   - **Code als Wert (`sss-4qj.3`):** `#code { p/#(feld) = #(anfang). }` ist ein Wert vom neuen Typ `Code`. Beim Schreiben zählt nur die Syntax, Namen gelten erst an der Einfügestelle.
@@ -16,6 +16,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Code lesen (`sss-4qj.4`):** Mit `std/ersteller.sss` liefert `code/Knoten()` den Syntaxbaum des Codes, ohne Werkbank und nur zum Lesen. `knoten/Code()` macht aus einem Teil davon wieder Code für `#einfügen` und Lücken, auch bei Knoten aus einer Werkbank. `Typ()` und `Bezug()` liefern hier `/Nichts`, weil der Code noch nirgends geprüft ist.
   - **Nur beim Erstellen (`sss-4qj.3`):** Käme ein Wert vom Typ `Code` ins fertige Programm, ist das ein Fehler.
   - **Generik:** Hängt der Text von einem Typparameter ab, entsteht er je Ausprägung.
+  - **Erweiterungen (`sss-4qj.5`):** Eingefügter Text folgt den Erweiterungen der Datei, in der das `#einfügen` steht, mit eigener Syntax und Eingriffen. Welche Datei den Text erzeugt, ist gleich.
   - **Nachlesen:** Der erzeugte Code liegt in `.sss/` neben dem Hauptprogramm, und Meldungen zeigen dorthin sowie auf das `#einfügen`. Der Ordner gehört nicht in die Versionsverwaltung. Browser, REPL und Editor schreiben keine Dateien.
 
 ### Geändert
@@ -24,6 +25,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **Großes ẞ in Namen (`sss-x7bb`):** `GRÖẞE || 2.` war ein Syntaxfehler, weil der Ersteller das ẞ nicht zu den Buchstaben zählte. Jetzt gilt es, ebenso die übrigen lateinischen Buchstaben von U+1E00 bis U+1EFF, etwa `ệ`. In C-Headern (`--dekl`) und HLSL wird daraus `SS`.
+- **Werkbank: Eingriffe im Eingesetzten (`sss-4qj.5`):** Was `Ersetze`, `FügeDavorEin` und `FügeDanachEin` einsetzen, kannte zwar die eigene Syntax der Erweiterungen der Datei, ging aber nicht durch deren Eingriffe in gewöhnliche Knoten.
 - **Werkbank: `Text()` von Routinen ohne Rumpf (`sss-4qj.4`):** Bei Methoden in einem `vertrag` und Routinen in einem `fremd`-Block endete der Text eines Knotens vor dem Ergebnis, `-> G32` fehlte. Jetzt reicht er über die ganze Signatur.
 
 ## [0.65.3] - 2026-12-28

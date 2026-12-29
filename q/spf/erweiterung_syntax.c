@@ -233,6 +233,10 @@ erw_spanne(const SPF_lexer_t* lexer, g64 anfang, g64 ende)
 static void
 erw_bereich_merken(SSS_lauf_t* lauf, g64 von, g64 bis, w32 sss, w32 offen)
 {
+    if (!bis_text_ist_gleich(lauf->von->quelle, lauf->lexer->quelle))
+    {
+        return; // ein Bruchstück: Seine Versätze gelten nicht in der Datei, die im Editor steht
+    }
     SPF_eigener_bereich_t neu = {
         .von = (g32)von, .bis = (g32)bis, .tiefe = 2 * (g32)lauf->lexer->tiefe + (sss ? 1 : 0), .sss = sss, .offen = offen };
     bis_sf_hinzufügen(lauf->schöpfer->pspeicher, &lauf->von->bereiche, neu);
@@ -647,20 +651,13 @@ spf_erweiterung_auslösen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_Fe
 }
 
 void
-spf_erweiterungen_übernehmen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t quelle)
+spf_erweiterungen_übernehmen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t quelle, g32 versatz)
 {
-    SPF_datei_erweiterungen_t* dateien = schöpfer->datei_erweiterungen;
-    n64 anzahl = bis_sf_anzahl(&dateien->liste);
-    for (n64 i = 0; i < anzahl; ++i)
+    SPF_datei_erweiterung_t* da = spf_erweiterung_der_datei(schöpfer, quelle, versatz, 0);
+    for (g32 i = 1; da != NULL; ++i)
     {
-        SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
-        if (!da->überholt && da->für == NULL && da->erweiterung != NULL && bis_text_ist_gleich(da->quelle, quelle))
-        {
-            bis_sf_hinzufügen(schöpfer->pspeicher, &lexer->aktive, da);
-            SPF_datei_erweiterung_t bruchstück = { .quelle = lexer->quelle, .erweiterung = da->erweiterung, .für = da };
-            bis_sf_init(&bruchstück.bereiche);
-            bis_sf_hinzufügen(schöpfer->pspeicher, &dateien->liste, bruchstück);
-        }
+        bis_sf_hinzufügen(schöpfer->pspeicher, &lexer->aktive, da);
+        da = spf_erweiterung_der_datei(schöpfer, quelle, versatz, i);
     }
 }
 
@@ -1242,7 +1239,7 @@ spf_erweiterung_knoten_ersetzen(SEM_t* semantik, SYN_knoten_t* knoten)
     SSS_lauf_t lauf = {
         .phase = ERW_PHASE_ERSETZEN, .speicher = schöpfer->pspeicher, .schöpfer = schöpfer, .semantik = semantik,
         .von = eigener->von, .erweiterung = eigener->von->erweiterung, .diagnostik = semantik->diagnostik,
-        .hier = knoten->spanne, .quelle = eigener->von->quelle, .inhalt = knoten->spanne.von.text,
+        .hier = knoten->spanne, .quelle = knoten->spanne.von.quelldatei, .inhalt = knoten->spanne.von.text,
     };
     SYN_knoten_t alt = *knoten;
     SSS_knoten_t wurzel = { .knoten = &alt };

@@ -1118,6 +1118,230 @@ erweiterung_prüfer_eingriffe_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Eingefügter Text folgt den Erweiterungen der Datei, in der `#einfügen` steht, auch wenn ihn eine andere erzeugt
+Prüfung_Ergebnis
+erweiterung_prüfer_einfügen_prüfen(BIS_betriebssystem_t* bs)
+{
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    static char nativ[QS_ERW_AUSGABE_GRÖSSE];
+    g32 code = -1;
+    TEST_ANNAHME(qs_erw_bereit(bs, "d/erweiterungen/sql.c", "sql") &&
+        qs_erw_bereit(bs, "d/erweiterungen/rechnen.c", "rechnen") &&
+        qs_erw_bereit(bs, "t/erweiterung_eingriffe.c", "qs_erw_griff"), "Erweiterungen bauen");
+
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_einf_modul.sss",
+        "#erweiterung \"rechnen\".\n"
+        "#import \"std/speicher.sss\".\n"
+        "Potenz || (basis | G64; exponent | G64) -> G64\n"
+        "{ erg | G64 = 1. für i | 0..exponent { erg *= basis. } ergo erg. }\n"
+        "Formel || (größe | G64) -> Text { wenn größe > 4 { ergo »G64(x) hoch 2«. } ergo »G64(x) hoch 3«. }\n"
+        "Hoch || (x | ?T) -> G64 { ergo #einfügen Formel(G64(TypGröße(T))). }\n"), "Modul schreiben");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_einf_ohne.sss",
+        "#import \"qs_erw_einf_modul.sss\".\n"
+        "SechsOhne || () -> G64 { hoch | G64 = 6. ergo #einfügen »hoch«. }\n"), "Modul ohne Erweiterung schreiben");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_einf.sss",
+        "#erweiterung \"sql\".\n"
+        "#erweiterung \"rechnen\".\n"
+        "#import \"qs_erw_einf_modul.sss\".\n"
+        "#import \"qs_erw_einf_ohne.sss\".\n"
+        "Wert || variante { Zahl | G64. Wort | Text. }\n"
+        "Abfrage || (text | Text; werte | ..Wert) -> G64 { #ausgabe text. ergo G64(werte/länge). }\n"
+        "#einfügen »VIER || #! 2 hoch 2. Neun || () -> G64 { ergo 3 hoch 2. }«.\n"
+        "#wenn VIER == 4 { #einfügen »ACHT || #! 2 hoch 3.«. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    x | G64 = 4.\n"
+        "    #ausgabe VIER + Neun() + ACHT.\n"
+        "    #ausgabe #einfügen »2 hoch 5«.\n"
+        "    #einfügen »wiederhole 2 { #ausgabe x hoch 2. }«.\n"
+        "    #ausgabe #einfügen »#sql { zeige {x hoch 3} }«.\n"
+        "    #einfügen »#einfügen \"wiederhole 2 { #ausgabe 7. }\".«.\n"
+        "    #einfügen #code { wiederhole 1 { #ausgabe 2 hoch 6. } }.\n"
+        "    #ausgabe Hoch(G64(5)).\n"
+        "    #ausgabe Hoch(G32(5)).\n"
+        "    #ausgabe SechsOhne().\n"
+        "    ergo 0.\n"
+        "}\n"), "Hauptdatei schreiben");
+    static const char soll[] = "21\n32\n16\n16\n»zeige ?«\n1\n7\n7\n64\n25\n125\n6\n";
+    const char* vm[] = { "--erweiterungen", "e", "e/qs_erw_einf.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, vm, &code, ausgabe), "Ersteller starten");
+    if (code != 0 || strstr(ausgabe, soll) == NULL)
+    {
+        printf("%s\n", ausgabe);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Ausgabe in der VM"));
+    }
+    const char* bau[] = { "--erweiterungen", "e", "--backend", "x64", "-o", "e/qs_erw_einf.exe", "e/qs_erw_einf.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, bau, &code, ausgabe) && code == 0, "Nativ übersetzen");
+    const char* args[] = { "e/qs_erw_einf.exe" };
+    g64 länge = 0;
+    memset(nativ, 0, sizeof(nativ));
+    TEST_ANNAHME(bis_bs_prozess_ausführen(bs, args, 1, &code, nativ, sizeof(nativ), &länge) && code == 0, "Nativ starten");
+    qs_erw_ohne_wagenrücklauf(nativ);
+    TEST_ANNAHME(strcmp(nativ, soll) == 0, "Nativ dieselbe Ausgabe");
+
+    // Eingriffe: vor und nach der Prüfung und statt eines Fehlers, auch in einer Konstanten und verschachtelt
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_einf_griff.sss", QS_ERW_GRIFF_KOPF
+        "#einfügen »ZWÖLF || Doppelt(5) + zwei.«.\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    p | Punkt = { /a = 3 }.\n"
+        "    #ausgabe ZWÖLF.\n"
+        "    #ausgabe #einfügen »Doppelt(Doppelt(3))«.\n"
+        "    #einfügen »#ausgabe Nach(Nach(5)). #einfügen \"#ausgabe zwei + 1. #ausgabe p/Fehlt(zwei).\".«.\n"
+        "    ergo 0.\n"
+        "}\n"), "Eingriffe schreiben");
+    const char* griff[] = { "--erweiterungen", "e", "e/qs_erw_einf_griff.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, griff, &code, ausgabe), "Ersteller starten");
+    if (code != 0 || strstr(ausgabe, "\n12\n12\n500\n3\n302\n") == NULL)
+    {
+        printf("%s\n", ausgabe);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Eingriffe im eingefügten Text"));
+    }
+
+    // Fehler stehen im eingefügten Text; einschalten kann er selbst nichts
+    static const struct { const char* zeile; const char* text; } fälle[] = {
+        { "#einfügen »#ausgabe 2 hoch falsch.«.", "Unbekannter Bezeichner 'falsch'" },
+        { "#einfügen »#ausgabe #sql { offen.«.", "Der Block »#sql« ist nicht geschlossen" },
+        { "#einfügen »#erweiterung \"rechnen\".«.", "#erweiterung steht am Anfang einer SSS-Datei" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        char datei[1024];
+        snprintf(datei, sizeof(datei), "#erweiterung \"sql\".\n#erweiterung \"rechnen\".\n"
+            "Potenz || (a | G64; b | G64) -> G64 { ergo a * b. }\n"
+            "Ausführen || () -> G32\n{\n    %s\n    ergo 0.\n}\n", fälle[i].zeile);
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_einf_fall.sss", datei), "Datei schreiben");
+        const char* lauf[] = { "--check", "--erweiterungen", "e", "e/qs_erw_einf_fall.sss", NULL };
+        TEST_ANNAHME(qs_erw_lauf(bs, lauf, &code, ausgabe), "Ersteller starten");
+        if (code == 0 || strstr(ausgabe, fälle[i].text) == NULL || strstr(ausgabe, "eingefügt von") == NULL)
+        {
+            printf("\n  %s\n%s\n", fälle[i].zeile, ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Fehler im eingefügten Text"));
+        }
+    }
+
+    // REPL: Was vor dem Einschalten eingefügt wurde, behält seine Bedeutung
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t fs = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_erweiterungen_t* erweiterungen = spf_erweiterungen_erstellen(&sp);
+    spf_erweiterungen_init(erweiterungen, *bs);
+    spf_erweiterungen_ordner_hinzufügen(erweiterungen, bis_text("e"));
+    SPF_repl_t* repl = spf_repl_erstellen(&sp);
+    spf_repl_init(&sp, &fs, *bs, repl);
+    repl->erweiterungen = erweiterungen;
+    static const struct { const char* zeile; const char* text; } eingaben[] = {
+        { "Alt || () -> G64 { hoch | G64 = 6. ergo #einfügen »hoch + 1«. }", "" },
+        { "#erweiterung \"rechnen\".", "" },
+        { "Potenz || (a | G64; b | G64) -> G64 { ergo a * 10 + b. }", "" },
+        { "#ausgabe #einfügen »4 hoch 5«.", "45" },
+        { "Alt()", "7" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(eingaben) / sizeof(eingaben[0])); ++i)
+    {
+        SPF_ausgabe_puffer_t puffer = {0};
+        bis_sf_init(&puffer);
+        SPF_repl_ergebnis_t erg = spf_repl_zeile_ausführen(repl, bis_text((char*)eingaben[i].zeile), NULL, &puffer);
+        g64 n = 0;
+        for (; n < (g64)bis_sf_anzahl(&puffer) && n < QS_ERW_AUSGABE_GRÖSSE - 1; ++n)
+        {
+            ausgabe[n] = bis_sf_wert(&puffer, (n64)n);
+        }
+        ausgabe[n] = '\0';
+        if (!erg.erfolgreich || strstr(ausgabe, eingaben[i].text) == NULL)
+        {
+            printf("\n  %s\n%s\n", eingaben[i].zeile, ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Eingabe der REPL"));
+        }
+    }
+    spf_repl_freigeben(repl);
+
+    // Editor: Der Block im eingefügten Text liegt bei denselben Versätzen wie `wert`, gehört aber nicht in diese Datei
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, *bs, 1);
+    server.erweiterungen = erweiterungen;
+    qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/einf.sss", bis_text(
+        "#erweiterung \"sql\".\n"
+        "Wert || variante { Zahl | G64. Wort | Text. }\n"
+        "Abfrage || (text | Text; werte | ..Wert) -> Text { ergo text. }\n"
+        "Finde || (wert | G64) -> G64 { ergo wert. }\n"
+        "T || () -> Text { ergo #einfügen »#sql { select aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa }«. }\n"));
+    BIS_json_wert_t* antwort = qs_lsp_senden(&sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"textDocument/definition\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/einf.sss\"},\"position\":{\"line\":3,\"character\":37}}}");
+    BIS_json_wert_t* start = bis_json_objekt_feld(
+        bis_json_objekt_feld(bis_json_objekt_feld(antwort, "result"), "range"), "start");
+    TEST_ANNAHME_GL_G32(3, (g32)bis_json_ganz_wert(bis_json_objekt_feld(start, "line"), -1), "Sprung zum Parameter");
+    TEST_ANNAHME_GL_G32(10, (g32)bis_json_ganz_wert(bis_json_objekt_feld(start, "character"), -1), "Sprung zum Parameter");
+    spf_lsp_server_zerstören(&server);
+    spf_erweiterungen_freigeben(erweiterungen);
+    bis_speicher_arena_zerstören(&fs);
+    bis_speicher_arena_zerstören(&sp);
+
+    // Auch was eine Werkbank einsetzt, geht durch die Eingriffe der Datei
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_ziel.sss",
+        QS_ERW_GRIFF_KOPF "Ausführen || () -> G32 { #ausgabe 4711. ergo 0. }\n"), "Ziel schreiben");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_bau.sss",
+        "#import \"std/ersteller.sss\".\n"
+        "Suche || (k | Knotenkennung) -> Bool\n"
+        "{\n"
+        "    weiche k/Art()\n"
+        "    {\n"
+        "        /AusdruckGanzzahl => { wenn k/Text() == »4711« { ergo k/Ersetze(»Doppelt(7) + zwei«). } }\n"
+        "        sonst => { }\n"
+        "    }\n"
+        "    für kind | k/Kinder() { wenn Suche(kind) { ergo wahr. } }\n"
+        "    ergo unwahr.\n"
+        "}\n"
+        "Zustand || schablone { bank | *Werkbank. }\n"
+        "Behandle || (z | *Zustand; e | Ereignis) -> Antwort\n"
+        "{\n"
+        "    weiche e\n"
+        "    {\n"
+        "        /PhaseBeendet(a) =>\n"
+        "        {\n"
+        "            weiche a/phase\n"
+        "            {\n"
+        "                /Parsen =>\n"
+        "                {\n"
+        "                    wenn a/datei == »e/qs_erw_ziel.sss«\n"
+        "                    {\n"
+        "                        weiche z/bank/Wurzelknoten(a/datei) { /Etwas(w) => { gefunden |= Suche(w). annahme(gefunden). } /Nichts => { } }\n"
+        "                    }\n"
+        "                }\n"
+        "                sonst => { }\n"
+        "            }\n"
+        "        }\n"
+        "        sonst => { }\n"
+        "    }\n"
+        "    ergo /Weiter.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    bank |= Werkbank/Neu(»w«).\n"
+        "    final bank/Zerstöre().\n"
+        "    z | Zustand = { /bank = &bank }.\n"
+        "    bank/Abonniere(Behandle; &z).\n"
+        "    bank/einstellungen/backend = /X64.\n"
+        "    bank/einstellungen/ausgabe = »e/qs_erw_einf_werk.exe«.\n"
+        "    bank/FügeDateiHinzu(»e/qs_erw_ziel.sss«).\n"
+        "    ok |= bank/Erstellen().\n"
+        "    annahme(ok).\n"
+        "    ergo 0.\n"
+        "}\n"), "Bauskript schreiben");
+    const char* werkbank[] = { "--erweiterungen", "e", "e/qs_erw_bau.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, werkbank, &code, ausgabe), "Ersteller starten");
+    const char* werk[] = { "e/qs_erw_einf_werk.exe" };
+    memset(nativ, 0, sizeof(nativ));
+    if (code != 0 || !bis_bs_prozess_ausführen(bs, werk, 1, &code, nativ, sizeof(nativ), &länge) || code != 0 ||
+        strtol(nativ, NULL, 10) != 16)
+    {
+        printf("\n  Code %d\n%s\n%s\n", (int)code, ausgabe, nativ);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Eingriffe im Eingesetzten"));
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 // Ersatz, der nicht geht oder selbst falsch ist: immer genau eine Meldung, nie ein Absturz
 Prüfung_Ergebnis
 erweiterung_prüfer_eingriffsfehler_prüfen(BIS_betriebssystem_t* bs)
@@ -2722,6 +2946,7 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: eigene Syntax im Editor"), erweiterung_prüfer_editor_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: eigene Syntax in REPL und Werkbank"), erweiterung_prüfer_eingaben_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Eingriffe vor, nach und statt eines Fehlers"), erweiterung_prüfer_eingriffe_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: im Text von #einfügen"), erweiterung_prüfer_einfügen_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlerhafte Eingriffe"), erweiterung_prüfer_eingriffsfehler_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Reihenfolge der Eingriffe, je Datei und in der REPL"), erweiterung_prüfer_reihenfolge_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: std/erweiterung.sss gleicht der Kopfdatei"), erweiterung_prüfer_modul_prüfen, ausgabe);

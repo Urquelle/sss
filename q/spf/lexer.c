@@ -134,7 +134,7 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
         return erg;
     }
 
-    spf_erweiterungen_datei_beginnen(schöpfer, lexer->quelle);
+    spf_erweiterungen_datei_beginnen(schöpfer, lexer);
     LEX_kopf_e kopf = position <= 0 ? LEX_KOPF_ANFANG : LEX_KOPF_ENDE;
     // In der REPL kommt eine Eingabe nach der anderen dazu, und jede darf Erweiterungen einschalten
     w32 jederzeit = schöpfer->wachsende_quelle.größe > 0 && bis_text_ist_gleich(schöpfer->wachsende_quelle, lexer->quelle);

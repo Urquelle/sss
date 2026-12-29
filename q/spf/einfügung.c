@@ -1,5 +1,6 @@
 #include "spf/einfügung.h"
 
+#include "spf/erweiterung.h"
 #include "spf/lexer.h"
 #include "spf/quelle.h"
 
@@ -170,6 +171,7 @@ spf_einfügung_vorbereiten(
 
     BIS_text_t name = einf_benennen(schöpfer, stelle, ausprägung, inhalt);
     SPF_lexer_t* lexer = spf_lexer(sp, name, inhalt);
+    spf_erweiterungen_übernehmen(schöpfer, lexer, stelle->quelldatei, stelle->versatz);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
     SPF_spanne_t* ursprung = sp->Anfordern(sp, sizeof(SPF_spanne_t));
     *ursprung = knoten->spanne;
