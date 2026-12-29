@@ -1,10 +1,11 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — Aktionen (sss-mhz4.1)
-## Teilknopf, Gruppen, Bestätigen und Halten mit Maus, Tasten und Zeit, Wischzeile, Schnellwahl und Benutzermenü; ohne Fenster.
+## Teilknopf, Gruppen (auch ihre Ecken), Bestätigen und Halten mit Maus, Tasten und Zeit, Wischzeile, Schnellwahl und Benutzermenü; ohne Fenster.
 
 #import "std/wieland.sss".
 #import "std/grafik/software.sss".
 #import "std/fenster.sss".
 #import "std/prüf.sss".
+#import "std/mathe.sss".
 #import "std/mathe/rechteck.sss".
 
 Werte || schablone
@@ -101,6 +102,45 @@ DrückeTaste || (ui | *Wieland; w | *Werte; t | Taste)
     ui/TasteLosgelassen({ /taste = t }).
     Bild(ui; w).
     Bild(ui; w).
+}
+
+##* Ob die Fläche des Knopfs `id` links und rechts so gerundet ist wie verlangt
+Gerundet || (ui | *Wieland; id | Kennung; links | Bool; rechts | Bool) -> Bool
+{
+    r | Rechteck = Platz(ui; id).
+    liste | *Zeichenliste = ui/Zeichenliste().
+    für i | 0..liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[N64(i)].
+        ## (lx, ly) ist der Abstand der Ecke von der Mitte der Form
+        wenn e/modus != MODUS_RUNDRECHTECK ∨ e/farbe/a == 0 ∨ Abs(e/hb - r/breite * 0,5) > 0,01 { weiter. }
+        wenn Abs(e/x - e/lx - r/x - r/breite * 0,5) > 0,01 ∨ Abs(e/y - e/ly - r/y - r/höhe * 0,5) > 0,01 { weiter. }
+        ergo (e/r_ol > 0,0) == links ∧ (e/r_ul > 0,0) == links ∧ (e/r_or > 0,0) == rechts ∧ (e/r_ur > 0,0) == rechts.
+    }
+    ergo unwahr.
+}
+
+##* Verbundene Knöpfe sind nur außen rund, nicht wo sie aneinanderstoßen
+EckenPrüfen || (ui | *Wieland; w | *Werte)
+{
+    w/stände = { wahr; wahr; wahr }.
+    Bild(ui; w).
+    PrüfeWahr(Gerundet(ui; ui/Kennung(»Speichern«); wahr; unwahr); »Teilknopf: Hauptaktion«).
+    PrüfeWahr(Gerundet(ui; ui/KennungAus(ui/Kennung(»Speichern«); »###mehr«); unwahr; wahr); »Teilknopf: Winkel«).
+    PrüfeWahr(Gerundet(ui; ui/KennungAus(ui/Kennung(»stil«); »Fett«); wahr; unwahr); »Umschaltgruppe: erster«).
+    PrüfeWahr(Gerundet(ui; ui/KennungAus(ui/Kennung(»stil«); »Kursiv«); unwahr; unwahr); »Umschaltgruppe: mittlerer«).
+    PrüfeWahr(Gerundet(ui; ui/KennungAus(ui/Kennung(»stil«); »Unterstrichen«); unwahr; wahr); »Umschaltgruppe: letzter«).
+    ## ohne eigene Farbe zeigt sich die Fläche erst unter der Maus
+    namen | [2]Text = { »Links«; »Rechts« }.
+    für n | 0..2
+    {
+        r | Rechteck = Platz(ui; ui/Kennung(namen[n])).
+        ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+        Bild(ui; w).
+        Bild(ui; w).
+        PrüfeWahr(Gerundet(ui; ui/Kennung(namen[n]); n == 0; n == 1); »Knopfgruppe«).
+    }
+    w/stände = {}.
 }
 
 KnöpfePrüfen || (ui | *Wieland; w | *Werte)
@@ -223,6 +263,7 @@ Ausführen || () -> G32
     w/reaktionen = { { /symbol = /Herz; /name = »Gefällt mir«; /anzahl = 3; /aktiv = wahr }; { /symbol = /Stern; /name = »Stark« } }.
     Bild(&ui; &w).
     Bild(&ui; &w).
+    EckenPrüfen(&ui; &w).
     KnöpfePrüfen(&ui; &w).
     HaltenPrüfen(&ui; &w).
     RestPrüfen(&ui; &w).

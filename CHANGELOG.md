@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **Wieland: Ecken verbundener Knöpfe:** In `Teilknopf`, `Knopfgruppe` und `Umschaltgruppe` war jeder Knopf ringsum rund, auch wo zwei aneinanderstoßen. Das war zu sehen, sobald einer überfahren, gedrückt oder eingeschaltet war. Jetzt sind nur noch die äußeren Ecken rund, auch beim Fokusring.
+
 ## [0.66.0] - 2026-12-29
 
 ### Hinzugefügt

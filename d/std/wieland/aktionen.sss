@@ -80,7 +80,7 @@ KnopfgruppenRahmen || schablone
 
 impl MitRahmen für KnopfgruppenRahmen
 {
-    Beende || (*ego) { ego/ui/anordnung/Schließe(). }
+    Beende || (*ego) { ego/ui/SchließeVerbunden(). }
 }
 
 impl KnopfgruppenRahmen
@@ -145,6 +145,26 @@ impl Wieland
         ego/anordnung/Öffne(k).
     }
 
+    ## Schließt den Rand um verbundene Knöpfe. Rund sind sie nur außen: wo zwei aneinanderstoßen, bleiben die Ecken eckig. Wer der
+    ## letzte ist, steht erst hier fest.
+    SchließeVerbunden || (*ego)
+    {
+        a | *Anordnung = &ego/anordnung.
+        gruppe | *Knoten = a/Hole(a/Oben()).
+        c | N32 = gruppe/erstes.
+        solange c != KEIN
+        {
+            k | *Knoten = a/Hole(c).
+            rundung | Rundung = /Keine.
+            wenn c == gruppe/erstes ∧ c == gruppe/letztes { rundung = /Ringsum. }
+            sonst wenn c == gruppe/erstes { rundung = /Links. }
+            sonst wenn c == gruppe/letztes { rundung = /Rechts. }
+            k/stil/dekor/rundung = rundung.
+            c = k/nächstes.
+        }
+        a/Schließe().
+    }
+
     ##* Verbundene Umschaltknöpfe, je Name einer in `stände`, etwa Fett, Kursiv und Unterstrichen. Mit `einzeln` ist immer genau
     ##* einer an; für eine Wahl als Nummer ist `Segmentauswahl` da. `wahr`, wenn sich ein Stand geändert hat.
     Umschaltgruppe || (*ego; beschriftung | Text; namen | []Text; stände | []Bool; stil | UmschaltgruppenStil = {}) -> Bool
@@ -177,7 +197,7 @@ impl Wieland
                 wenn erg { ego/Animiert(). }
             }
         }
-        ego/anordnung/Schließe().
+        ego/SchließeVerbunden().
         ergo erg.
     }
 }
@@ -216,25 +236,24 @@ impl Wieland
             /dekor = { /füllung = füllung; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = rand; /radius = t/radius_steuerung }
         }.
         wenn ego/anordnung/Dehnt() { k/selbst_quer = /Anfang. }
-        mit ego/Kasten(k)
+        ego/anordnung/Öffne(k).
+        wenn ego/Knopf(beschriftung; { /art = art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }) { erg = 0. }
+        ego/Blatt({ /breite = /Punkt(1,0); /höhe = /Punkt(SteuerHöhe(stil/größe; t) - 12,0); /dekor = { /füllung = fuge } }).
+        mit ego/Kennungsbereich(beschriftung)
         {
-            wenn ego/Knopf(beschriftung; { /art = art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }) { erg = 0. }
-            ego/Blatt({ /breite = /Punkt(1,0); /höhe = /Punkt(SteuerHöhe(stil/größe; t) - 12,0); /dekor = { /füllung = fuge } }).
-            mit ego/Kennungsbereich(beschriftung)
+            mit m |= ego/Menüknopf(Beschriftet(ego; ego/Sprache()/mehr; »#mehr«); {
+                /art = art; /größe = stil/größe; /symbol = /Etwas(/WinkelUnten); /nur_symbol = wahr; /deaktiviert = stil/deaktiviert
+            })
             {
-                mit m |= ego/Menüknopf(Beschriftet(ego; ego/Sprache()/mehr; »#mehr«); {
-                    /art = art; /größe = stil/größe; /symbol = /Etwas(/WinkelUnten); /nur_symbol = wahr; /deaktiviert = stil/deaktiviert
-                })
+                für n | 0..einträge/länge
                 {
-                    für n | 0..einträge/länge
-                    {
-                        s | MenüeintragStil = {}.
-                        wenn n < stil/symbole/länge { s/symbol = /Etwas(stil/symbole[n]). }
-                        wenn m/Eintrag(einträge[n]; s) { erg = G32(n) + 1. }
-                    }
+                    s | MenüeintragStil = {}.
+                    wenn n < stil/symbole/länge { s/symbol = /Etwas(stil/symbole[n]). }
+                    wenn m/Eintrag(einträge[n]; s) { erg = G32(n) + 1. }
                 }
             }
         }
+        ego/SchließeVerbunden().
         ergo erg.
     }
 }
