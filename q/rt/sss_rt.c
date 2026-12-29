@@ -1,10 +1,16 @@
 /* SSS C-Laufzeitbibliothek (sss_rt) für das native x86-64-Backend.
  * Selbstständig (nur ISO-C17-Standardbibliothek + Win32 UTF-8-Konsole). */
-#if !defined(_WIN32) && !defined(WIN32)
+#if !defined(_WIN32) && !defined(WIN32) && !defined(_DEFAULT_SOURCE)
 #define _DEFAULT_SOURCE // pthread und flockfile bei -std=c17
 #endif
+// Der Ersteller trägt diese Datei samt den beiden folgenden als einen Text in sich (x64_laufzeit_eingebettet in
+// q/spf/x64.c), dort sind sie schon da. Eine weitere eigene Datei auch dort und in x64_laufzeit_objekt_pfad eintragen
+#ifndef SSS_LAUFZEIT_H
 #include "../erw/sss_laufzeit.h" // so steht dort nur, was hier stimmt
-#include "sss_128.h" // weitere eigene Dateien auch in x64_laufzeit_objekt_pfad (q/spf/x64.c) eintragen
+#endif
+#ifndef SSS_128_H
+#include "sss_128.h"
+#endif
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

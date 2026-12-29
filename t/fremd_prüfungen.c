@@ -1907,11 +1907,10 @@ fremd_prüfer_export_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer*
     BIS_text_t bib_txt = {.daten = (char*)qs_export_bib_c_quelle, .größe = (g32)strlen(qs_export_bib_c_quelle)};
     BIS_text_t tr_txt = {.daten = (char*)qs_export_treiber_c_quelle, .größe = (g32)strlen(qs_export_treiber_c_quelle)};
     BIS_text_t st_txt = {.daten = (char*)qs_export_statisch_c_quelle, .größe = (g32)strlen(qs_export_statisch_c_quelle)};
-    BIS_text_t emb_txt = {.daten = (char*)sss_rt_eingebettet, .größe = (g32)(sizeof(sss_rt_eingebettet) - 1)};
     TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_bib.c"), bib_txt), "Export-Bib-Quelle schreiben");
     TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_treiber.c"), tr_txt), "Export-Treiber-Quelle schreiben");
     TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_statisch.c"), st_txt), "Export-Statisch-Quelle schreiben");
-    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_rt_eingebettet.c"), emb_txt), "Eingebettete Laufzeit schreiben");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_export_rt_eingebettet.c"), x64_laufzeit_eingebettet()), "Eingebettete Laufzeit schreiben");
 
     g32 code = -1;
     char meldungen[4096] = {0};

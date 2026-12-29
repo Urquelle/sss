@@ -156,7 +156,7 @@ Addieren || (ziel | *?T; zuwachs | T) -> T #eingebaut.
 
 ### 7.1 Notes on stage 2
 
-- The Ersteller emits `sss_faden_schale` next to the program entry; it sets `R15` and calls the routine. `q/rt/sss_rt.c` (section »Fäden«) creates the thread, its stack memory and the `umgebung` copy. The embedded fallback runtime in `q/spf/x64.c` holds a copy of that section.
+- The Ersteller emits `sss_faden_schale` next to the program entry; it sets `R15` and calls the routine. `q/rt/sss_rt.c` (section »Fäden«) creates the thread, its stack memory and the `umgebung` copy. An installed Ersteller carries the same file inside itself (`x64_laufzeit_eingebettet` in `q/spf/x64.c`).
 - The stack size is the memory for the thread's local variables. The operating system stack gets the same size, at least 256 KiB.
 - Library routines must not call anything inside `annahme(…)`: without safety checks the whole expression is dropped.
 - This stage also made types of imported modules nameable (`Modul/Typ`) and their `impl` blocks visible to the importer.
