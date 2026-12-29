@@ -358,6 +358,14 @@ syn_ausdruck_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_glied_t* 
 }
 
 SYN_knoten_t*
+syn_ausdruck_code(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_code_t* code)
+{
+    SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_CODE, spanne);
+    erg->ausdruck->code = code;
+    return erg;
+}
+
+SYN_knoten_t*
 syn_ausdruck_einbetten(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t dateiname, BIS_text_t quellpfad)
 {
     SYN_knoten_t* erg = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_EINBETTEN, spanne);
@@ -1393,6 +1401,17 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             syn_ausgabe(ausgabe, "Erweiterung");
         } break;
 
+        case AST_KNOTEN_AUSDRUCK_CODE:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, ausdruck->code->ist_ausdruck ? "Code (Ausdruck)\n" : "Code\n");
+            for (g32 i = 0; i < bis_feld_anzahl(ausdruck->code->lücken); ++i)
+            {
+                const SYN_code_lücke_t* l = bis_feld_zgr_element(ausdruck->code->lücken, i);
+                syn_ausdruck_ausgeben(speicher, l->ausdruck, tiefe + 1, ausgabe);
+            }
+        } break;
+
         case AST_KNOTEN_AUSDRUCK_EINBETTEN:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
@@ -1974,6 +1993,21 @@ syn_eigener_klonen(BIS_speicher_t* speicher, const SYN_eigener_t* eigener, w32 i
     return erg;
 }
 
+static SYN_code_t*
+syn_code_klonen(BIS_speicher_t* speicher, const SYN_code_t* code, w32 id_behalten)
+{
+    SYN_code_t* erg = speicher->Anfordern(speicher, sizeof(SYN_code_t));
+    *erg = *code;
+    erg->lücken = bis_feld_zgr(speicher, sizeof(SYN_code_lücke_t));
+    for (g32 i = 0; i < bis_feld_anzahl(code->lücken); ++i)
+    {
+        SYN_code_lücke_t l = *(const SYN_code_lücke_t*)bis_feld_zgr_element(code->lücken, i);
+        l.ausdruck = syn_knoten_klonen_intern(speicher, l.ausdruck, id_behalten);
+        bis_feld_zgr_hinzufügen(speicher, &erg->lücken, &l);
+    }
+    return erg;
+}
+
 static SYN_knoten_t*
 syn_ausdruck_kopf_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten)
 {
@@ -2032,6 +2066,9 @@ syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_be
                     break;
                 case AST_KNOTEN_AUSDRUCK_EINBETTEN:
                     z->einbetten = q->einbetten;
+                    break;
+                case AST_KNOTEN_AUSDRUCK_CODE:
+                    z->code = syn_code_klonen(speicher, q->code, id_behalten);
                     break;
                 case AST_KNOTEN_AUSDRUCK_ERWEITERUNG:
                     z->eigener = syn_eigener_klonen(speicher, q->eigener, id_behalten);

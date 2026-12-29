@@ -331,7 +331,8 @@ bed_deklaration(SYN_knoten_t* knoten)
 static SPF_glied_t*
 bed_glied(const SPF_syntax_t* datei, g32 index)
 {
-    return bis_feld_zgr_element(datei->glieder, index);
+    SPF_glied_t* glied = bis_feld_zgr_element(datei->glieder, index);
+    return glied->im_code != NULL ? glied->im_code : glied;
 }
 
 // Nennt der Kopf eines `impl` den Zieltyp `name`? Bei `impl Vertrag für Typ` zählt nur der Typ:
@@ -791,6 +792,14 @@ bed_lokale_im_knoten(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
             case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT: weiter = a->variante_konstrukt.kompositum; break;
             case AST_KNOTEN_AUSDRUCK_VARIADISCH: bed_lokale_in_jedem(datei, a->variadisch.elemente); break;
             case AST_KNOTEN_AUSDRUCK_ERWEITERUNG: bed_lokale_in_jedem(datei, a->eigener->kinder); break;
+            case AST_KNOTEN_AUSDRUCK_CODE:
+            {
+                for (g32 i = 0; i < bis_feld_anzahl(a->code->lücken); ++i)
+                {
+                    const SYN_code_lücke_t* l = bis_feld_zgr_element(a->code->lücken, i);
+                    bed_lokale_im_knoten(datei, l->ausdruck);
+                }
+            } break;
             case AST_KNOTEN_ANWEISUNG_ERWEITERUNG: bed_lokale_in_jedem(datei, w->eigener->kinder); break;
             case AST_KNOTEN_AUSDRUCK_ROUTINE: bed_lokale_in_routine(datei, knoten); break;
             case AST_KNOTEN_AUSDRUCK_VERTRAG: bed_lokale_in_liste(datei, a->vertrag.methoden, 0); break;
@@ -2005,6 +2014,7 @@ bed_einfacher_typ(const SEM_datentyp_t* dt)
     return dt != NULL
         && (dt->art == SPF_DATENTYP_ART_BOOL || dt->art == SPF_DATENTYP_ART_GANZE_ZAHL
             || dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL || dt->art == SPF_DATENTYP_ART_TEXT
+            || dt->art == SPF_DATENTYP_ART_CODE
             || (dt->art == SPF_DATENTYP_ART_VARIANTE && !dt->variante.hat_payload));
 }
 
@@ -2701,9 +2711,10 @@ bed_bedingung_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, w32* wahr, BIS_te
     }
     if (einfügen)
     {
-        if (ziel->datentyp->art != SPF_DATENTYP_ART_TEXT || ziel->wert->art != BIS_WERT_ART_TEXT)
+        if ((ziel->datentyp->art != SPF_DATENTYP_ART_TEXT && ziel->datentyp->art != SPF_DATENTYP_ART_CODE)
+            || ziel->wert->art != BIS_WERT_ART_TEXT)
         {
-            bed_melden(b, ziel->spanne, "#einfügen erwartet einen Text.%.*s", bis_text(""));
+            bed_melden(b, ziel->spanne, "#einfügen erwartet einen Text oder Code.%.*s", bis_text(""));
             return BED_FEHLER;
         }
         *text = ziel->wert->wert_txt;

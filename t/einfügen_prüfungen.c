@@ -1,4 +1,4 @@
-// Prüfungen für eingefügten Code (k/code-generation.md, sss-4qj.1 und .2). Nutzt die Hilfen aus bedingt_prüfungen.c,
+// Prüfungen für eingefügten Code (k/code-generation.md, sss-4qj.1 bis .3). Nutzt die Hilfen aus bedingt_prüfungen.c,
 // fremd_prüfungen.c und lsp_prüfungen.c.
 #include "einfügen_prüfungen.h"
 
@@ -30,6 +30,9 @@ einfügen_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Einfüg
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen: Reihenfolge und Abhängigkeiten"), einfügen_prüfer_reihenfolge_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen in Ausdrücken"), einfügen_prüfer_ausdruck_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen: Diagnosen"), einfügen_prüfer_diagnosen_prüfen, ausgabe);
+    einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code und seine Lücken"), einfügen_prüfer_code_prüfen, ausgabe);
+    einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Diagnosen"), einfügen_prüfer_code_diagnosen_prüfen, ausgabe);
+    einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: nur beim Erstellen"), einfügen_prüfer_code_laufzeit_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen: Ablage in .sss/"), einfügen_prüfer_ablage_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen im Editor"), einfügen_prüfer_editor_prüfen, ausgabe);
 }
@@ -219,8 +222,8 @@ einfügen_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfe
         const char* quelle;
         const char* teil;
     } fälle[] = {
-        { "#einfügen 5.\nAusführen || () { }\n", "#einfügen erwartet einen Text." },
-        { "F || (w | ?T) { #wenn T == G32 { #einfügen 5. } }\nAusführen || () { F(1). }\n", "#einfügen erwartet einen Text." },
+        { "#einfügen 5.\nAusführen || () { }\n", "#einfügen erwartet einen Text oder Code." },
+        { "F || (w | ?T) { #wenn T == G32 { #einfügen 5. } }\nAusführen || () { F(1). }\n", "#einfügen erwartet einen Text oder Code." },
         { "#einfügen \"X || () { }\".\nX || () { }\nAusführen || () { }\n", "'X' ist bereits vorhanden" },
         { "Ausführen || () { #einfügen \"a | G32 = 1. a | G32 = 2.\". }\n", "'a' ist bereits vorhanden" },
         { "S || schablone { #einfügen \"a | G32. }\". }\nAusführen || () { }\n", "Eingefügter Code endet in der Klammer" },
@@ -240,7 +243,7 @@ einfügen_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfe
         { "K || #einfügen \"1; 2\".\nAusführen || () { }\n", "Mehr als ein Ausdruck" },
         { "F || (w | ?T) -> G32 { ergo #einfügen \"1 T\". }\nAusführen || () { F(1). }\n", "Mehr als ein Ausdruck" },
         { "Ausführen || () { x |= #einfügen \"## leer\". }\n", "genau einen Ausdruck, der Text ist aber leer" },
-        { "Ausführen || () { x |= #einfügen 3. }\n", "#einfügen erwartet einen Text." },
+        { "Ausführen || () { x |= #einfügen 3. }\n", "#einfügen erwartet einen Text oder Code." },
         { "Ausführen || () { n | Text = \"1\". x |= #einfügen n. }\n", "»n« steht erst zur Laufzeit fest" },
         { "Ausführen || () { x | #einfügen \"G32\" = 2. }\n", "#einfügen steht nicht an der Stelle eines Typs." },
         { "K || #einfügen K.\nAusführen || () { }\n", "Zyklus in #einfügen: der Text hängt von Code ab" },
@@ -259,11 +262,158 @@ einfügen_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfe
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+einfügen_prüfer_code_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#import \"std/ea.sss\".\n"
+        "#import \"std/speicher.sss\".\n"
+        "Schutz || #code\n"
+        "{\n"
+        "    wenn n == 0 { ergo 0. }   ## die Routine an der Einfügestelle hat `n`\n"
+        "}\n"
+        "Eins || #code { 1 + 1 }\n"
+        "Punkt || schablone { x | G32. #einfügen Feld(\"y\"; #code { G32 }). }\n"
+        "Form || variante { Kreis | G32. #einfügen Eintrag(\"Leer\"). }\n"
+        "Feld || (name | Text; art | Code) -> Code { ergo #code { #(name) | #(art). }. }\n"
+        "Eintrag || (name | Text) -> Code { ergo #code { #(name). }. }\n"
+        "Setze || (feld | Text; anfang | Code) -> Code { ergo #code { x/#(feld) = #(anfang). }. }\n"
+        "Routine || (name | Text; art | Text; n | Text) -> Code\n"
+        "{\n"
+        "    ergo #code\n"
+        "    {\n"
+        "        #(name) || (a | #(art)) -> #(art) { b | [#(n)]#(art) = { a; #(n) }. ergo b[0] * b[1]. }\n"
+        "    }.\n"
+        "}\n"
+        "#einfügen Routine(\"Doppelt\"; \"G32\"; \"2\").\n"
+        "F || (n | G32) -> G32\n"
+        "{\n"
+        "    #einfügen Schutz.\n"
+        "    ergo 100 : n.\n"
+        "}\n"
+        "Rahmen || (f | Text; w | Code) -> Code\n"
+        "{\n"
+        "    ergo #code\n"
+        "    {\n"
+        "        summe | G32 = 0.\n"
+        "        für #(f) | 0..#(w) { summe += #(f). }\n"
+        "        wenn #(w) == 4 ∧ summe < #(w) + 3 { summe = -#(w). }\n"
+        "        weiche summe { 6 => { summe = 60. } sonst => { summe -= #(w). } }\n"
+        "        z | *G32 = &summe.\n"
+        "        *z += #(#code { #(w) }).\n"
+        "        AusgabeZeile(#(\"\\\"Summe {}\\\"\"); summe).\n"
+        "    }.\n"
+        "}\n"
+        "Id || (w | ?T) -> T { ergo w. }\n"
+        "Wahl || (b | G32) -> Code { ergo weiche b { 1 => #code { 11 }. sonst => #code { 12 }. }. }\n"
+        "Paar || schablone { links | Code. rechts | Code. }\n"
+        "Bilde || () -> Code\n"
+        "{\n"
+        "    p | Paar = { #code { 1 + 2 }; #code { 4 } }.\n"
+        "    q | [2]Code = { p/rechts; p/links }.\n"
+        "    c | Code.\n"
+        "    Setze2(&c; q[1]).\n"
+        "    ergo #code { #(c) * #(q[0]) }.\n"
+        "}\n"
+        "Setze2 || (z | *Code; w | Code) { *z = w. }\n"
+        "Größer || (n | N64) -> Text { wenn n > 4 { ergo \"2\". } ergo \"1\". }\n"
+        "Stufe || (w | ?T) -> G32 { ergo #einfügen #code { #(Größer(TypGröße(T))) + 0 }. }\n"
+        "A || 1.\n"
+        "Zweig || #code { #wenn A == 1 { m = 5. m += 1. } sonst { #fehler »nie«. } }\n"
+        "Offen || #code { #fehler \"erst beim Einfügen\". gibt_es_nicht(). }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    x | Punkt = { 1; 2 }.\n"
+        "    #einfügen Setze(\"y\"; #code { 3 + 4 }).\n"
+        "    annahme(x/x == 1 ∧ x/y == 7).\n"
+        "    annahme(F(0) == 0 ∧ F(5) == 20 ∧ Doppelt(4) == 8).\n"
+        "    annahme(2 * (#einfügen Eins) == 4).\n"
+        "    #einfügen Rahmen(\"i\"; #code { 2 + 2 }).\n"
+        "    annahme(summe == -4).\n"
+        "    annahme((#einfügen Id(#code { 3 })) == 3).\n"
+        "    annahme((#einfügen Wahl(1)) + (#einfügen Wahl(2)) == 23).\n"
+        "    annahme((#einfügen Bilde()) == 12).\n"
+        "    annahme(Stufe(1) == 1 ∧ Stufe(x) == 2).\n"
+        "    m | G32 = 0.\n"
+        "    #einfügen Zweig.\n"
+        "    annahme(m == 6).\n"
+        "    #einfügen #code { }.\n"
+        "    annahme((#einfügen #einfügen #code { #code { #(\"m\") + 1 } }) == 7).\n"
+        "    annahme((#einfügen #code { 2 * #(\"1 + 2 ## Kommentar\") }) == 6).\n"
+        "    f | Form = /Leer.\n"
+        "    weiche f { /Kreis(r) => { unerreichbar. } /Leer => { } }\n"
+        "    ergo 0.\n"
+        "}\n"), "Lücken an allen Stellen, Code als Wert beim Erstellen");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+einfügen_prüfer_code_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+
+    static const struct { const char* quelle; const char* teil; } fälle[] = {
+        { "Ausführen || () { x | G32 = #(\"3\"). }\n",
+          "Eine Lücke '#(…)' gibt es nur in '#code { … }'." },
+        { "Ausführen || () { #(\"a\") = 3. }\n",
+          "Eine Lücke '#(…)' gibt es nur in" },
+        { "#(\"a\") || 3.\nAusführen || () { }\n",
+          "Eine Lücke '#(…)' gibt es nur in" },
+        { "Ausführen || () { x | G32 = 1. ergo x/#(\"a\"). }\n",
+          "Eine Lücke '#(…)' gibt es nur in" },
+        { "K || #code { x = = 3. }\nAusführen || () { }\n",
+          "Ausdruck erwartet" },
+        { "K || #code { wenn { }\nAusführen || () { }\n",
+          "Zu dieser '{' fehlt die '}'." },
+        { "K || #code 3.\nAusführen || () { }\n",
+          "Erwartet wird '#code { … }'." },
+        { "K || #code { #() }\nAusführen || () { }\n",
+          "Die Lücke ist leer" },
+        { "K || #code { #code { #code { #code { #code { #code { #code { #code { #code { 3 } } } } } } } } }\nAusführen || () { }\n",
+          "#code ist zu tief verschachtelt" },
+        { "Ausführen || () { x |= #einfügen #code { #(5) }. }\n",
+          "Eine Lücke nimmt einen Text oder Code auf" },
+        { "Ausführen || () { x |= #einfügen #code { #(\"\") }. }\n",
+          "Der Wert der Lücke #(\"\") ist leer." },
+        { "Ausführen || () { #einfügen #code { #(\"a b\") | G32 = 3. }. }\n",
+          "Die Lücke #(\"a b\") steht für einen Namen, ihr Wert ist aber »a b«." },
+        { "Ausführen || () { #einfügen #code { x | G32 = #(#code { a. b. }). }. }\n",
+          "ihr Code ist aber eine Liste von Anweisungen" },
+        { "Ausführen || () { x |= #einfügen #code { }. }\n",
+          "Hier erwartet #einfügen genau einen Ausdruck" },
+        { "Ausführen || () { x |= #einfügen #code { 3. }. }\n",
+          "ohne Punkt am Ende" },
+        { "K || #code { gibt_es_nicht }\nAusführen || () { x |= #einfügen K. }\n",
+          "gibt_es_nicht" },
+        { "Ausführen || () { n | Text = \"1\". x |= #einfügen #code { #(n) }. }\n",
+          "»n« steht erst zur Laufzeit fest" },
+        { "K || #code { 3 } == #code { 3 }.\nAusführen || () { }\n",
+          "Code lässt sich nicht vergleichen." },
+        { "F || (t | Text) { }\nAusführen || () { F(#code { 3 }). }\n",
+          "Datentypen sind nicht kompatibel" },
+    };
+    BIS_betriebssystem_t bs = bis_bs();
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        if (!qs_bedingt_meldet(bs, false, fälle[i].quelle, fälle[i].teil))
+        {
+            printf("\n  Fall %d: »%s« fehlt\n", (int)i, fälle[i].teil);
+            TEST_ANNAHME(false, "Diagnose fehlt");
+        }
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 typedef struct QS_einfügen_meldungen_t
 {
     g32 fehler;
     g32 warnungen;
     char pfad[256]; // Datei der letzten Meldung
+    char text[256]; // und ihr Text
 } QS_einfügen_meldungen_t;
 
 static void
@@ -280,6 +430,8 @@ qs_einfügen_melden(void* kontext, SPF_meldung_t* meldung)
     }
     BIS_text_t datei = meldung->spanne.von.quelldatei;
     snprintf(m->pfad, sizeof(m->pfad), "%.*s", (int)datei.größe, datei.größe > 0 ? datei.daten : "");
+    BIS_text_t text = meldung->fehler->text;
+    snprintf(m->text, sizeof(m->text), "%.*s", (int)text.größe, text.größe > 0 ? text.daten : "");
 }
 
 static QS_einfügen_meldungen_t
@@ -308,6 +460,39 @@ qs_einfügen_gibt_es(BIS_betriebssystem_t bs, const char* pfad, const char* teil
     snprintf(inhalt, sizeof(inhalt), "%.*s", (int)datei.inhalt.größe, datei.inhalt.daten);
     bis_bs_datei_freigeben(&bs, &datei);
     return strstr(inhalt, teil) != NULL;
+}
+
+// Den Rest des Programms erreicht `Code` nur über das, was beim Erstellen läuft
+Prüfung_Ergebnis
+einfügen_prüfer_code_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    static const char* const fälle[] = {
+        "Ausführen || () { x | Code = #code { 3 }. }\n",
+        "Ausführen || () { x | Code. }\n",
+        "g | Code = #code { 3 }.\nAusführen || () { }\n",
+        "S || schablone { c | [2]Code. }\nAusführen || () { s | S. }\n",
+        "B || (n | Text) -> Code { ergo #code { #(n) }. }\nAusführen || () { B(\"a\"). }\n",
+        "F || (x | ?T) { }\nAusführen || () { F(#code { 3 }). }\n",
+        "Ausführen || () { #code { 3 }. }\n",
+    };
+    static const char* const datei = "e/qs_code_laufzeit.sss";
+    BIS_betriebssystem_t bs = bis_bs();
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        QS_einfügen_meldungen_t m = qs_einfügen_bauen(bs, datei, fälle[i]);
+        if (m.fehler == 0 || strstr(m.text, "Code gibt es nur beim Erstellen") == NULL)
+        {
+            printf("\n  Fall %d: %s\n", (int)i, m.text);
+            TEST_ANNAHME(false, "Code kommt ins fertige Programm");
+        }
+    }
+    QS_einfügen_meldungen_t m = qs_einfügen_bauen(bs, datei,
+        "B || (n | Text) -> Code { ergo #code { #(n) }. }\nAusführen || () { x |= #einfügen B(\"1\"). }\n");
+    TEST_ANNAHME_GL_G32(0, m.fehler, "nur beim Erstellen gerufen");
+    bis_bs_datei_löschen(&bs, bis_text((char*)datei));
+    return prüfung_ergebnis_erfolg();
 }
 
 Prüfung_Ergebnis
@@ -393,6 +578,13 @@ einfügen_prüfer_editor_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* 
         g32 spalte = (g32)bis_json_ganz_wert(bis_json_objekt_feld(von, "character"), -1);
         TEST_ANNAHME((zeile == 0 && spalte == 9) || (zeile == 3 && spalte == 13), "am #einfügen im Ausdruck");
     }
+    // Namen in `#code` gelten erst an der Einfügestelle, die in einer Lücke sofort
+    d = qs_lsp_öffnen_diagnosen(&sp, &server, "file:///e/qs_einfügen_editor3.sss",
+        "B || (n | Text) -> Code\n{\n    ergo #code { fremd_hier = #(n) + #(fehlt). }.\n}\nAusführen || () { }\n");
+    TEST_ANNAHME_IST_NICHT_NULL(d, "Diagnosen in #code");
+    TEST_ANNAHME_GL_G32(1, (g32)bis_json_feld_anzahl(d), "nur der Name in der Lücke");
+    von = bis_json_objekt_feld(bis_json_objekt_feld(bis_json_feld_element(d, 0), "range"), "start");
+    TEST_ANNAHME_GL_G32(2, (g32)bis_json_ganz_wert(bis_json_objekt_feld(von, "line"), -1), "an der Lücke");
     TEST_ANNAHME(!bis_bs_verzeichnis_löschen("e/.sss"), "der Editor schreibt nichts");
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);

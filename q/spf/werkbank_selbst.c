@@ -212,6 +212,7 @@ wb_selbst_typ_text(BIS_speicher_t* sp, SEM_datentyp_t* dt, w32 schlüssel, g32 t
         }
         case SPF_DATENTYP_ART_BOOL: return bis_text("Bool");
         case SPF_DATENTYP_ART_TEXT: return bis_text("Text");
+        case SPF_DATENTYP_ART_CODE: return bis_text("Code");
         case SPF_DATENTYP_ART_EINHEIT: return bis_text("Einheit");
         case SPF_DATENTYP_ART_ZEIGER:
         case SPF_DATENTYP_ART_FELD:
@@ -836,6 +837,9 @@ wb_selbst_typ(wb_selbst_bauer_t* b, SEM_datentyp_t* dt)
             break;
         case SPF_DATENTYP_ART_TEXT:
             wb_selbst_tag(art, 0, (SPF_ir_typ_e)sc->art_tag_typ, sc->tag_text);
+            break;
+        case SPF_DATENTYP_ART_CODE:
+            wb_selbst_tag(art, 0, (SPF_ir_typ_e)sc->art_tag_typ, sc->tag_code);
             break;
         case SPF_DATENTYP_ART_EINHEIT:
             wb_selbst_tag(art, 0, (SPF_ir_typ_e)sc->art_tag_typ, sc->tag_einheit);

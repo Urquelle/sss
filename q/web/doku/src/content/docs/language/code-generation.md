@@ -1,11 +1,12 @@
 ---
 title: Generating code
-description: Build code with ordinary routines and insert it with #einfügen.
+description: Build code with ordinary routines or #code and insert it with #einfügen.
 sidebar:
   order: 10
 ---
 
-`#einfügen` runs an expression at compile time and reads the `Text` it returns as code at that place.
+`#einfügen` runs an expression at compile time and reads the `Text` or [`Code`](#code-as-a-value) it returns as code at
+that place.
 
 ```sss
 #import "std/ea.sss".
@@ -80,6 +81,48 @@ Ausführen || ()
 - It works in constants, default values, module parameters and the conditions of `#wenn` and `#annahme`, but not in the
   place of a type.
 
+### Code as a value
+
+`#code { … }` is a value of the built-in type `Code`. The gaps `#(…)` in it are filled where the `#code` stands, so a
+routine can build code without assembling text:
+
+```sss
+#import "std/ea.sss".
+
+Punkt || schablone { x | G32. y | G32. }
+
+Schutz || #code { wenn n == 0 { ergo 0. } }
+
+Setze || (feld | Text; anfang | Code) -> Code
+{
+    ergo #code { p/#(feld) = #(anfang). }.
+}
+
+Anteil || (summe | G32; n | G32) -> G32
+{
+    #einfügen Schutz.                          ## finds the parameter `n`
+    ergo summe : n.
+}
+
+Ausführen || ()
+{
+    p | Punkt = { 1; 2 }.
+    #einfügen Setze("y"; #code { p/x + 4 }).   ## p/y = (p/x + 4).
+    AusgabeZeile("{} {}"; p/y; Anteil(9; 0)).  ## 5 0
+}
+```
+
+- Where it is written, only the syntax of the code is checked. Names and types count where `#einfügen` puts it.
+- The content is a list of statements, declarations or members. A single expression without a final period is an
+  expression and can also be inserted [in expressions](#in-expressions).
+- A gap takes a `Text` or `Code`. It stands for an expression, or for a name: behind `/`, in a declaration
+  (`#(name) || …`) or as a type (`a | #(art)`). In the place of an expression the value counts as if it stood in
+  parentheses. In the place of a name it must be a single word.
+- A gap cannot stand for a list of statements. Insert the parts one after the other instead.
+- An inner `#code` keeps its own gaps; they are filled when the inner code is built.
+- `Code` exists only at compile time. It can be passed, returned and stored in a `schablone` or an array there, but not
+  compared, and a value that would reach the finished program is an error. Outside `#code` a gap is an error.
+
 ### Order
 
 The order in the file does not matter. An `#einfügen` that needs a name nobody has declared yet waits until another
@@ -114,4 +157,4 @@ put `.sss/` on the ignore list of your version control.
 The editor, the REPL and the playground write no files. The editor shows a message at the `#einfügen`, together with
 the line of generated code.
 
-`d/beispiel_einfuegen.sss` is the complete program.
+`d/beispiel_einfuegen.sss` is the complete program, `d/beispiel_code.sss` the one for `#code`.

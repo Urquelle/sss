@@ -21,6 +21,17 @@ sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten)
         case AST_KNOTEN_AUSDRUCK_UNGÜLTIG: // bereits gemeldet
             return true;
 
+        case AST_KNOTEN_AUSDRUCK_CODE:
+            for (g32 i = 0; i < bis_feld_anzahl(a->code->lücken); ++i)
+            {
+                const SYN_code_lücke_t* l = bis_feld_zgr_element(a->code->lücken, i);
+                if (!sem_ist_erstellungszeit_wert(semantik, l->ausdruck))
+                {
+                    return false;
+                }
+            }
+            return true;
+
         case AST_KNOTEN_AUSDRUCK_ROUTINE:
             return a->routine.closure_typ == NULL;
 

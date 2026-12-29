@@ -125,6 +125,13 @@ syn_kinder_sammeln(BIS_speicher_t* sp, SYN_knoten_t* k)
                 case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
                     syn_platz_einzel(sp, &aus, &a->ausführen.ausdruck, SYN_KONTEXT_AUSDRUCK, false);
                     break;
+                case AST_KNOTEN_AUSDRUCK_CODE:
+                    for (g32 i = 0; i < bis_feld_anzahl(a->code->lücken); ++i)
+                    {
+                        SYN_code_lücke_t* l = bis_feld_zgr_element(a->code->lücken, i);
+                        syn_platz_einzel(sp, &aus, &l->ausdruck, SYN_KONTEXT_AUSDRUCK, false);
+                    }
+                    break;
                 case AST_KNOTEN_AUSDRUCK_REIHE:
                     syn_platz_einzel(sp, &aus, &a->reihe.min, SYN_KONTEXT_AUSDRUCK, false);
                     syn_platz_einzel(sp, &aus, &a->reihe.max, SYN_KONTEXT_AUSDRUCK, false);

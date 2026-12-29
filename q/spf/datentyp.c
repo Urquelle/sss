@@ -688,8 +688,9 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
         }
 
         case SPF_DATENTYP_ART_TEXT:
+        case SPF_DATENTYP_ART_CODE:
         {
-            return quelle->art == SPF_DATENTYP_ART_TEXT
+            return quelle->art == ziel->art
                 ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
                 : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
         }

@@ -92,6 +92,7 @@ typedef enum SSS_knoten_art_e
     SSS_KNOTEN_AUSDRUCK_EINBETTEN = 130,
     SSS_KNOTEN_AUSDRUCK_VEREINIGUNG = 131,
     SSS_KNOTEN_AUSDRUCK_ERWEITERUNG = 132, // eigener Knoten einer Erweiterung, nur bis zu seinem Ersatz
+    SSS_KNOTEN_AUSDRUCK_CODE = 133, // `#code { … }`; seine Kinder sind die Ausdrücke der Lücken
 
     // Spezifizierungen: ein geschriebener Typ
     SSS_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG = 200,

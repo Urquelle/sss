@@ -129,6 +129,13 @@ umbau_ausdruck_kinder(UMBAU_baum_t* b, SYN_knoten_t* k, g32 ich)
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
             umbau_sammeln(b, a->ausführen.ausdruck, ich, UMBAU_KANTE_AUSFÜHREN);
             break;
+        case AST_KNOTEN_AUSDRUCK_CODE:
+            for (g32 i = 0; i < bis_feld_anzahl(a->code->lücken); ++i)
+            {
+                const SYN_code_lücke_t* l = bis_feld_zgr_element(a->code->lücken, i);
+                umbau_sammeln(b, l->ausdruck, ich, UMBAU_KANTE_SONST);
+            }
+            break;
         case AST_KNOTEN_AUSDRUCK_REIHE:
             umbau_sammeln(b, a->reihe.min, ich, UMBAU_KANTE_ELEMENT);
             umbau_sammeln(b, a->reihe.max, ich, UMBAU_KANTE_ELEMENT);

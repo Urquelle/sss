@@ -237,6 +237,13 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                     comptime_knoten_sammeln(speicher, e->aufruf.basis, liste);
                     comptime_feld_sammeln(speicher, e->aufruf.argumente, liste);
                     break;
+                case AST_KNOTEN_AUSDRUCK_CODE:
+                    for (g32 i = 0; i < bis_feld_anzahl(e->code->lücken); ++i)
+                    {
+                        const SYN_code_lücke_t* l = bis_feld_zgr_element(e->code->lücken, i);
+                        comptime_knoten_sammeln(speicher, l->ausdruck, liste);
+                    }
+                    break;
                 case AST_KNOTEN_AUSDRUCK_REIHE:
                     comptime_knoten_sammeln(speicher, e->reihe.min, liste);
                     comptime_knoten_sammeln(speicher, e->reihe.max, liste);
@@ -539,7 +546,7 @@ comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
     {
         return comptime_typ_lesen(l, versatz);
     }
-    if (dt->art == SPF_DATENTYP_ART_TEXT)
+    if (dt->art == SPF_DATENTYP_ART_TEXT || dt->art == SPF_DATENTYP_ART_CODE)
     {
         SYN_konstante_t k = { .versatz = versatz, .ir_typ = (g32)SPF_IR_TYP_TEXT };
         if (versatz < 0 || !comptime_text_kopieren(l->speicher, l->erg, (n64)versatz, (n64)l->größe, &k.text))
@@ -1074,7 +1081,8 @@ spf_comptime_ausführen(
         }
 
         w32 zusammengesetzt = comptime_ist_zusammengesetzt(k->datentyp);
-        w32 ist_text = k->datentyp != NULL && k->datentyp->art == SPF_DATENTYP_ART_TEXT;
+        w32 ist_text = k->datentyp != NULL &&
+            (k->datentyp->art == SPF_DATENTYP_ART_TEXT || k->datentyp->art == SPF_DATENTYP_ART_CODE);
         vm_opt.ergebnis_bytes = (zusammengesetzt || ist_text) && k->datentyp->größe > 0 ? (n64)k->datentyp->größe : 0;
 
         // Der Puffer wächst im Speicher des Laufs, und der ist danach weg

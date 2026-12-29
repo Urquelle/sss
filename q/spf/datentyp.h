@@ -44,7 +44,8 @@ typedef enum SEM_datentyp_status_e
     X(SPF_DATENTYP_ART_DYN, 13, "Dyn")                                         \
     X(SPF_DATENTYP_ART_GENERIK_PARAM, 14, "GenerikParam")                      \
     X(SPF_DATENTYP_ART_VEREINIGUNG, 15, "Vereinigung")                         \
-    X(SPF_DATENTYP_ART_BÜNDEL, 16, "Bündel")
+    X(SPF_DATENTYP_ART_BÜNDEL, 16, "Bündel")                                    \
+    X(SPF_DATENTYP_ART_CODE, 17, "Code") /* nur beim Erstellen; im Speicher wie Text: der Quelltext (k/code-generation.md) */
 typedef enum SEM_datentyp_art_e
 {
 #define X(N, W, ...) N = W,
@@ -75,6 +76,14 @@ typedef enum SEM_datentyp_merkmale_e
     SPF_DATENTYP_MERKMAL_UNTYPISIERT   = 16,
 } SEM_datentyp_merkmale_e;
 
+// Liegt in den Werten des Typs `Code`? (spf/senker_code.c)
+typedef enum SEM_code_e
+{
+    SEM_CODE_UNBEKANNT = 0,
+    SEM_CODE_NEIN,
+    SEM_CODE_JA,
+} SEM_code_e;
+
 struct SEM_datentyp_t
 {
     SEM_datentyp_art_e art;
@@ -91,6 +100,7 @@ struct SEM_datentyp_t
     w32 ist_vorläufig; // Closure aus der Prüfung einer generischen Definition: wird nie übersetzt
     w32 ist_undurchsichtig; // `fremd typ`: Schablone ohne Inhalt, nur hinter '*' verwendbar
     w32 ist_c_sichtbar; // Schablone oder Vereinigung aus einer C-Signatur, auch hinter Zeigern: C kann sie beschreiben
+    SEM_code_e enthält_code; // füllt der Senker bei Schablonen, Vereinigungen und Varianten
     SEM_datentyp_t* generik_vorlage;
     struct SEM_zone_t* modul_zone;    // Zone der Datei, in der diese Vorlage deklariert wurde
     struct SEM_zone_t* bindungs_zone; // Ausprägung: Zone der Typargumente für ein zurückgestelltes Layout

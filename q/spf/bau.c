@@ -668,6 +668,11 @@ bau_übersetzen_quellen(
     SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
     // Vor der Optimierung: das Einbetten verschiebt Aufrufe in andere Routinen
     spf_senker_selbst_prüfen(senker, bis_text((char*)start));
+    if (modul != NULL)
+    {
+        SPF_ir_routine_t* start_r = spf_ir_routine_suchen(modul, bis_text((char*)start));
+        spf_senker_code_prüfen(senker, start_r != NULL ? start_r->id : modul->haupt_routine_id);
+    }
     // Fehler des Senkers (z. B. noch nicht umgesetzte Konstrukte) beenden den Lauf, bevor die IR verwendet wird
     if (spf_diagnostik_hat_fehler(*senker->diagnostik))
     {

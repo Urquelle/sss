@@ -62,7 +62,7 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | `art` | Payload |
 |---|---|
 | `/Ganzzahl` | `vorzeichen` |
-| `/Dezimalzahl`, `/Wahrheitswert`, `/Text`, `/Einheit` | none |
+| `/Dezimalzahl`, `/Wahrheitswert`, `/Text`, `/Code`, `/Einheit` | none |
 | `/Zeiger` | `ziel`, `konstant`, `mehrfach` |
 | `/Feld` | `element`, `länge`, `konstant` |
 | `/Sicht` | `element`, `konstant` |

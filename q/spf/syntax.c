@@ -3,6 +3,7 @@
 #include "bis/feld.h"
 #include "bis/text.h"
 #include "spf/asb.h"
+#include "spf/asb_kinder.h"
 #include "spf/bedingt.h"
 #include "spf/erweiterung.h"
 #include "spf/fehler.h"
@@ -38,6 +39,10 @@ static void spf_syn_bedingt_melden(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, BIS_text_t nachricht);
 static SYN_knoten_t* spf_syn_einfügen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art);
 static SYN_knoten_t* spf_syn_einfügen_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+static SYN_knoten_t* spf_syn_code_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+static SYN_knoten_t* spf_syn_lücke_ablehnen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+static w32 spf_syn_ist_lücke(SPF_syntax_t* syntax);
+static SYN_knoten_t* spf_syn_code_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 static void spf_syn_operatoren_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne);
 static SYN_knoten_t* spf_syn_annahme_direktive_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art, w32 im_vertrag);
@@ -1151,6 +1156,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->in_vertrag = false;
     erg->block_parameter = NULL;
     erg->einfügung = NULL;
+    erg->code_tiefe = 0;
     erg->einsätze = NULL;
     erg->einsätze_benutzt = NULL;
     erg->eingesetzt = NULL;
@@ -2073,6 +2079,7 @@ spf_syn_fremd_mitglied(
 
 static SYN_knoten_t* spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 #include "spf/syntax_bedingt.c"
+#include "spf/syntax_code.c"
 
 // `#erweiterung "name".` am Anfang der Datei. Geladen hat sie schon der Lexer; hat er eine nicht bekommen, ist das
 // gemeldet und der Rest der Datei nicht zu verstehen
@@ -2296,7 +2303,9 @@ spf_syn_ist_typ_form(SPF_syntax_t* syntax)
         || (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0)
             && !spf_syn_ist(syntax, SPF_GLIED_AUSRUFEZEICHEN, 1)
             && !spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINBETTEN)
-            && !spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINFÜGEN))
+            && !spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINFÜGEN)
+            && !spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_CODE)
+            && !spf_syn_ist_lücke(syntax))
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VARIANTE, 0)
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VERTRAG, 0)
         || spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0)
@@ -2315,11 +2324,19 @@ spf_syn_konstante_einlesen(
     BIS_Feld(Syn_Ausdruck) namen)
 {
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+    w32 ist_code = ausdruck->art == AST_KNOTEN_AUSDRUCK_CODE;
     if (ausdruck->art != AST_KNOTEN_AUSDRUCK_AUSFÜHREN && ausdruck->art != AST_KNOTEN_AUSDRUCK_EINBETTEN)
     {
         ausdruck = syn_ausdruck_ausführen(speicher, ausdruck->spanne, ausdruck);
     }
-    spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+    if (ist_code) // endet mit '}' wie eine Routine oder Schablone
+    {
+        spf_syn_passt(syntax, SPF_GLIED_PUNKT);
+    }
+    else
+    {
+        spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+    }
 
     SPF_spanne_t spanne = spf_spanne_bereich(anfang->spanne, ausdruck->spanne);
     if (bis_feld_anzahl(namen) != 1)
@@ -2912,6 +2929,11 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             SYN_knoten_t* knoten = spf_syn_ausdruck_einlesen(speicher, syntax);
             spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
             anweisung = syn_anweisung_ausdruck(speicher, knoten->spanne, knoten);
+        }
+
+        else if (spf_syn_ist_lücke(syntax) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_CODE))
+        {
+            anweisung = spf_syn_code_anweisung_einlesen(speicher, syntax);
         }
     }
 
@@ -5564,6 +5586,14 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINFÜGEN))
             {
                 return spf_syn_einfügen_ausdruck_einlesen(speicher, syntax);
+            }
+            if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_CODE))
+            {
+                return spf_syn_code_einlesen(speicher, syntax);
+            }
+            if (spf_syn_ist_lücke(syntax))
+            {
+                return spf_syn_lücke_ablehnen(speicher, syntax);
             }
             SPF_glied_t* raute = spf_syn_weiter(syntax, 1);
             if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_BEZEICHNER &&

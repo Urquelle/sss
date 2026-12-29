@@ -467,6 +467,12 @@ zw_ausdruck(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_knoten_t* k)
                 zw_ausdruck(zw, z, (SYN_knoten_t*)bis_feld_zgr_element(a->variadisch.elemente, i));
             }
             break;
+        case AST_KNOTEN_AUSDRUCK_CODE:
+            for (g32 i = 0; i < bis_feld_anzahl(a->code->lücken); ++i)
+            {
+                zw_ausdruck(zw, z, ((SYN_code_lücke_t*)bis_feld_zgr_element(a->code->lücken, i))->ausdruck);
+            }
+            break;
         case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
             for (g32 i = 0; i < bis_feld_anzahl(a->kompositum.eigenschaften); ++i)
             {

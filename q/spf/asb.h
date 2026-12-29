@@ -60,6 +60,23 @@ typedef struct SYN_eigener_t
     BIS_Feld(SYN_knoten_t) kinder;
 } SYN_eigener_t;
 
+// Eine Lücke `#(ausdruck)` in `#code { … }`
+typedef struct SYN_code_lücke_t
+{
+    SPF_spanne_t spanne;
+    BIS_text_t davor;     // Quelltext seit der vorigen Lücke
+    BIS_text_t quelltext; // `#(ausdruck)`, für Meldungen
+    SYN_knoten_t* ausdruck;
+    w32 ist_ausdruck;     // steht für einen Ausdruck, sonst für einen Namen
+} SYN_code_lücke_t;
+
+typedef struct SYN_code_t
+{
+    BIS_Feld(SYN_code_lücke_t) lücken;
+    BIS_text_t ende;  // Quelltext hinter der letzten Lücke; ohne Lücken der ganze
+    w32 ist_ausdruck; // ein einzelner Ausdruck, sonst eine Liste (spf/syntax_code.c)
+} SYN_code_t;
+
 #define Syn_Knoten_Art                                                   \
     X(AST_KNOTEN_AUSDRUCK_UNGÜLTIG, 0, "Ungültiger Ausdruck")            \
     X(AST_KNOTEN_ANWEISUNG_UNGÜLTIG, 1, "Ungültige Anweisung")           \
@@ -98,6 +115,7 @@ typedef struct SYN_eigener_t
     X(AST_KNOTEN_AUSDRUCK_EINBETTEN, 88, "Ausdruck Einbetten")           \
     X(AST_KNOTEN_AUSDRUCK_VEREINIGUNG, 77, "Ausdruck Vereinigung")       \
     X(AST_KNOTEN_AUSDRUCK_ERWEITERUNG, 90, "Ausdruck Erweiterung")       \
+    X(AST_KNOTEN_AUSDRUCK_CODE, 92, "Ausdruck Code")                     \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
@@ -598,6 +616,7 @@ struct SYN_ausdruck_t
         } einbetten;
 
         SYN_eigener_t* eigener; // AST_KNOTEN_AUSDRUCK_ERWEITERUNG
+        SYN_code_t* code;       // AST_KNOTEN_AUSDRUCK_CODE
 
         struct
         {
@@ -1260,6 +1279,7 @@ SYN_knoten_t* syn_ausdruck_reihe(BIS_speicher_t* speicher, SPF_spanne_t spanne, 
 // `b[a..c]`: ein Index-Knoten, dessen Index ein Bereich ist
 w32 syn_ist_teilsicht(const SYN_knoten_t* knoten);
 SYN_knoten_t* syn_ausdruck_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_glied_t* raute, BIS_text_t dateiname);
+SYN_knoten_t* syn_ausdruck_code(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_code_t* code);
 SYN_knoten_t* syn_ausdruck_einbetten(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t dateiname, BIS_text_t quellpfad);
 SYN_knoten_t* syn_ausdruck_kompositum(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften, w32 ist_benamt, SYN_knoten_t* spezifizierung);
 SYN_knoten_t* syn_ausdruck_routine(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) parameter, SYN_knoten_t* rückgabe, SYN_knoten_t* rumpf);

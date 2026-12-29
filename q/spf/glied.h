@@ -96,6 +96,9 @@ struct SPF_glied_t
     SPF_spanne_t spanne;
     BIS_text_t text;
     w32 ist_eskapiert;
+    // Steht das Glied in `#code`, aber nicht in einer Lücke (spf/syntax_code.c)? Dann sein neutraler Ersatz für
+    // spf/bedingt.c, sonst NULL
+    SPF_glied_t* im_code;
     // Lokaler Name: 1 + Index des Glieds, das ihn einführt (setzt spf/bedingt.c), sonst 0
     g32 lokal_ab;
 

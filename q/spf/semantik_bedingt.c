@@ -16,6 +16,7 @@ typedef enum SEM_bedingt_art_e
     SEM_BEDINGT_ZAHL,
     SEM_BEDINGT_DEZIMAL,
     SEM_BEDINGT_TEXT,
+    SEM_BEDINGT_CODE, // `text` ist sein Quelltext
     SEM_BEDINGT_VARIANTE, // Wert einer Variante: `typ` und `zahl` (Marke)
     SEM_BEDINGT_KURZ,     // `/Name`
     SEM_BEDINGT_TYP,
@@ -202,7 +203,10 @@ sem_bedingt_symbol(
                 erg->zahl = w->wert_g64;
                 return true;
             case BIS_WERT_ART_DEZIMALZAHL: erg->art = SEM_BEDINGT_DEZIMAL; erg->dezimal = w->wert_d64; return true;
-            case BIS_WERT_ART_TEXT: erg->art = SEM_BEDINGT_TEXT; erg->text = w->wert_txt; return true;
+            case BIS_WERT_ART_TEXT:
+                erg->art = symbol->datentyp->art == SPF_DATENTYP_ART_CODE ? SEM_BEDINGT_CODE : SEM_BEDINGT_TEXT;
+                erg->text = w->wert_txt;
+                return true;
             default: break;
         }
     }
@@ -344,6 +348,7 @@ sem_bedingt_hat_aufruf(const SYN_knoten_t* knoten)
     switch (knoten->art)
     {
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
+        case AST_KNOTEN_AUSDRUCK_CODE:
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN: return true;
         case AST_KNOTEN_AUSDRUCK_BINÄR:
             return sem_bedingt_hat_aufruf(knoten->ausdruck->binär.links) ||
@@ -382,7 +387,10 @@ sem_bedingt_vm(SEM_t* semantik, SYN_knoten_t* knoten, SEM_bedingt_wert_t* erg)
     {
         case BIS_WERT_ART_WAHRHEITSWERT: erg->art = SEM_BEDINGT_BOOL; erg->zahl = wert->wert_w32 != 0; break;
         case BIS_WERT_ART_DEZIMALZAHL: erg->art = SEM_BEDINGT_DEZIMAL; erg->dezimal = wert->wert_d64; break;
-        case BIS_WERT_ART_TEXT: erg->art = SEM_BEDINGT_TEXT; erg->text = wert->wert_txt; break;
+        case BIS_WERT_ART_TEXT:
+            erg->art = ziel->datentyp->art == SPF_DATENTYP_ART_CODE ? SEM_BEDINGT_CODE : SEM_BEDINGT_TEXT;
+            erg->text = wert->wert_txt;
+            break;
         default:
             erg->art = ziel->datentyp->art == SPF_DATENTYP_ART_BOOL ? SEM_BEDINGT_BOOL : SEM_BEDINGT_ZAHL;
             erg->zahl = wert->wert_g64;
@@ -701,6 +709,15 @@ sem_bedingt_auswerten(
         case AST_KNOTEN_AUSDRUCK_BINÄR:
             return sem_bedingt_binär(speicher, semantik, knoten, erg);
 
+        case AST_KNOTEN_AUSDRUCK_CODE:
+            if (bis_feld_anzahl(knoten->ausdruck->code->lücken) > 0)
+            {
+                return sem_bedingt_vm(semantik, knoten, erg);
+            }
+            erg->art = SEM_BEDINGT_CODE;
+            erg->text = knoten->ausdruck->code->ende;
+            return true;
+
         default:
             break;
     }
@@ -766,9 +783,9 @@ sem_bedingt_zweig(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knote
     {
         return false;
     }
-    if (wert.art != SEM_BEDINGT_TEXT)
+    if (wert.art != SEM_BEDINGT_TEXT && wert.art != SEM_BEDINGT_CODE)
     {
-        sem_bedingt_melden(speicher, semantik, knoten->spanne, "#einfügen erwartet einen Text.");
+        sem_bedingt_melden(speicher, semantik, knoten->spanne, "#einfügen erwartet einen Text oder Code.");
         return false;
     }
     return spf_bedingt_abhängig_einfügen(semantik, knoten, wert.text, zweig);

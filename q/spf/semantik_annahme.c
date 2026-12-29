@@ -910,6 +910,12 @@ wk_ausdruck(SEM_wk_t* wk, SYN_knoten_t* k)
                 (void)wk_index_methode(wk, k, true);
             }
             break;
+        case AST_KNOTEN_AUSDRUCK_CODE:
+            for (g32 i = 0; i < bis_feld_anzahl(a->code->lücken); ++i)
+            {
+                wk_ausdruck(wk, ((SYN_code_lücke_t*)bis_feld_zgr_element(a->code->lücken, i))->ausdruck);
+            }
+            break;
         case AST_KNOTEN_AUSDRUCK_REIHE:
             wk_ausdruck(wk, a->reihe.min);
             wk_ausdruck(wk, a->reihe.max);

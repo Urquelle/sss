@@ -78,6 +78,7 @@ struct SPF_vm_programm_t
     BIS_SegmentFeld(SPF_vm_vtable_init_t) vtable_einträge;
     BIS_SegmentFeld(BIS_text_t) texte;
     n64 globale_bytes;
+    n64 text_bereich; // so viele Bytes dahinter gehören Texten, die im Lauf entstehen (Werkbank, `#code`)
     g32 haupt_routine_id;
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;

@@ -32,6 +32,7 @@ struct SPF_selbst_schema_t
     g64 tag_dezimalzahl;
     g64 tag_wahrheitswert;
     g64 tag_text;
+    g64 tag_code;
     g64 tag_einheit;
     g64 tag_zeiger;
     g64 tag_feld;

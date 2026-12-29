@@ -329,6 +329,7 @@ sem_basis_typen_laden(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* sys
     semantik->typen.dez64   = sem_system_typ_suchen(system, "D64");
 
     semantik->typen.text     = sem_system_typ_suchen(system, "Text");
+    semantik->typen.code     = sem_system_typ_suchen(system, "Code");
     semantik->typen.bool_typ = sem_system_typ_suchen(system, "Bool");
     semantik->typen.einheit  = sem_system_typ_suchen(system, "Einheit");
 
@@ -5892,12 +5893,12 @@ sem_ist_nutzdaten_variante(SEM_datentyp_t* dt)
     return dt != NULL && dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload;
 }
 
-// Schablonen, Felder, Sichten und '*dyn' liegen im Speicher: ihre Operanden sind nur Adressen
+// Schablonen, Felder, Sichten, Code und '*dyn' liegen im Speicher: ihre Operanden sind nur Adressen
 static w32
 sem_ist_aggregat_ohne_vergleich(SEM_datentyp_t* dt)
 {
     return dt != NULL && (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
-                          dt->art == SPF_DATENTYP_ART_FELD ||
+                          dt->art == SPF_DATENTYP_ART_FELD || dt->art == SPF_DATENTYP_ART_CODE ||
                           dt->art == SPF_DATENTYP_ART_DYN || sem_datentyp_ist_dyn_zeiger(dt));
 }
 
@@ -5929,6 +5930,10 @@ sem_aggregat_vergleich_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_kno
     else if (dt->art == SPF_DATENTYP_ART_FELD)
     {
         text = "Felder und Sichten lassen sich nicht als Ganzes vergleichen; die Elemente einzeln vergleichen.";
+    }
+    else if (dt->art == SPF_DATENTYP_ART_CODE)
+    {
+        text = "Code lässt sich nicht vergleichen.";
     }
     else
     {
@@ -9587,6 +9592,31 @@ sem_kompositum_analysieren(
     }
 }
 
+// `#code { … }`: Geprüft werden nur die Lücken; der Rest bekommt seine Bedeutung an der Einfügestelle
+static void
+sem_code_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    const SYN_code_t* code = knoten->ausdruck->code;
+    knoten->datentyp = semantik->typen.code;
+    knoten->symbol = semantik->typen.code->symbol;
+    for (g32 i = 0; i < bis_feld_anzahl(code->lücken); ++i)
+    {
+        const SYN_code_lücke_t* l = bis_feld_zgr_element(code->lücken, i);
+        sem_ausdruck_analysieren(speicher, semantik, l->ausdruck, NULL);
+        const SEM_datentyp_t* dt = l->ausdruck->datentyp;
+        if (Datentyp_Gültig(dt) && dt->art != SPF_DATENTYP_ART_TEXT && dt->art != SPF_DATENTYP_ART_CODE)
+        {
+            spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, l->ausdruck->spanne,
+                spf_fehler(speicher, bis_text("Eine Lücke nimmt einen Text oder Code auf, keinen anderen Wert."),
+                    SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL));
+        }
+    }
+    if (bis_feld_anzahl(code->lücken) == 0)
+    {
+        knoten->wert = bis_wert_text(speicher, code->ende);
+    }
+}
+
 static void
 sem_ausdruck_analysieren_kern(
     BIS_speicher_t* speicher,
@@ -9659,6 +9689,11 @@ sem_ausdruck_analysieren_kern(
         case AST_KNOTEN_AUSDRUCK_EINBETTEN:
         {
             sem_einbetten_analysieren(speicher, semantik, knoten);
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_CODE:
+        {
+            sem_code_analysieren(speicher, semantik, knoten);
         } break;
 
         case AST_KNOTEN_AUSDRUCK_UNDEFINIERT:

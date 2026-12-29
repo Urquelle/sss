@@ -600,6 +600,10 @@ repl_eingabe_ausführen(
     spf_senker_init(sp, senker, schöpfer, asb, sem);
     g32 meldungen_vorher = bis_feld_anzahl(sem->diagnostik->meldungen);
     SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    if (modul != NULL)
+    {
+        spf_senker_code_prüfen(senker, modul->haupt_routine_id);
+    }
     if (spf_diagnostik_hat_fehler(*sem->diagnostik))
     {
         erg.erfolgreich = false;

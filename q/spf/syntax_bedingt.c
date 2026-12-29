@@ -846,7 +846,7 @@ spf_syn_element_einlesen(
     }
 
     SYN_knoten_t* knoten = spf_syn_anweisung_einlesen(speicher, syntax);
-    if (!dateiebene)
+    if (!dateiebene || syntax->code_tiefe > 0) // auch in `#wenn` in `#code` können Anweisungen stehen
     {
         spf_syn_passt(syntax, SPF_GLIED_PUNKT);
     }

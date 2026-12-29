@@ -1,0 +1,74 @@
+## Beispielprogramm: Code als Wert mit `#code` und Lücken `#(…)` (k/code-generation.md)
+## Aufruf: e/sss d/beispiel_code.sss
+## Nativ:  e/sss --backend x64 -o e/code d/beispiel_code.sss
+## Der erzeugte Code liegt danach in d/.sss/beispiel_code/
+
+#import "std/ea.sss".
+Selbst || #import "std/selbst.sss".
+
+Punkt || schablone
+{
+    x | G32.
+    y | G32.
+}
+
+## Beim Schreiben zählt nur die Syntax. `n` sucht der Compiler erst dort, wo der Code eingefügt wird
+Schutz || #code
+{
+    wenn n == 0 { ergo 0. }
+}
+
+Anteil || (summe | G32; n | G32) -> G32
+{
+    #einfügen Schutz.
+    ergo summe : n.
+}
+
+## Eine Lücke nimmt Text oder Code auf, für einen Namen (auch hinter `/`) oder für einen Ausdruck
+Setze || (feld | Text; anfang | Code) -> Code
+{
+    ergo #code { p/#(feld) = #(anfang). }.
+}
+
+## Auch ganze Deklarationen entstehen so
+Umrechner || (name | Text; art | Text; faktor | Code) -> Code
+{
+    ergo #code
+    {
+        #(name) || (menge | #(art)) -> #(art)
+        {
+            ergo menge * #(faktor).
+        }
+    }.
+}
+
+#einfügen Umrechner("InMinuten"; "G32"; #code { 60 }).
+#einfügen Umrechner("InSekunden"; "G64"; #code { 60 * 60 }).
+
+## Ein einzelner Ausdruck wächst Feld für Feld. Code in einer Lücke zählt wie geklammert
+Skalarprodukt || (s | *Selbst/Symbol) -> Code
+{
+    summe | Code = #code { 0 }.
+    weiche s/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder { summe = #code { #(summe) + p/#(feld/name) * q/#(feld/name) }. }
+        }
+        sonst => { }
+    }
+    ergo summe.
+}
+
+Ausführen || ()
+{
+    AusgabeZeile("Anteil {} und {}"; Anteil(100; 8); Anteil(100; 0)).
+
+    p | Punkt = { 1; 2 }.
+    #einfügen Setze("y"; #code { p/x + 4 }).
+    AusgabeZeile("Punkt {}, {}"; p/x; p/y).
+    AusgabeZeile("{} Minuten, {} Sekunden"; InMinuten(2); InSekunden(2)).
+
+    q | Punkt = { 3; 4 }.
+    AusgabeZeile("Doppeltes Skalarprodukt {}"; 2 * #einfügen Skalarprodukt(Selbst/Info(Punkt))).
+}

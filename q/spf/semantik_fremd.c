@@ -163,6 +163,9 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
         case SPF_DATENTYP_ART_TEXT:
             return "'Text' wird nicht umgewandelt; übergib 'text/daten' ('[*]N8').";
 
+        case SPF_DATENTYP_ART_CODE:
+            return "'Code' gibt es nur beim Erstellen.";
+
         default:
             return "Dieser Typ hat keine Entsprechung in C.";
     }
@@ -268,6 +271,7 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
         case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
         case SPF_DATENTYP_ART_BOOL:
         case SPF_DATENTYP_ART_TEXT:
+        case SPF_DATENTYP_ART_CODE:
             return sem_fremd_ziel_prüfen(p, dt, false);
 
         case SPF_DATENTYP_ART_ZEIGER:

@@ -156,6 +156,7 @@ struct SEM_basis_typen_t
     SEM_datentyp_t* dez64;
 
     SEM_datentyp_t* text;
+    SEM_datentyp_t* code;
     SEM_datentyp_t* bool_typ;
     SEM_datentyp_t* einheit;
     SEM_datentyp_t* ungültig;

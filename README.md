@@ -1075,6 +1075,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 |---|---|---|
 | [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
 | [`d/beispiel_einfuegen.sss`](d/beispiel_einfuegen.sss) | `#einfügen`: Code beim Erstellen erzeugen, z. B. Routinen und Ausdrücke aus den Feldern eines Typs | `e/sss d/beispiel_einfuegen.sss` |
+| [`d/beispiel_code.sss`](d/beispiel_code.sss) | `#code { … }`: Code als Wert vom Typ `Code`, mit Lücken `#(…)` für Namen und Ausdrücke | `e/sss d/beispiel_code.sss` |
 | [`d/beispiel_routine_rufen.sss`](d/beispiel_routine_rufen.sss) | `Selbst/Rufe` und `Selbst/AlsRoutine`: Routinen über ihre Metadaten rufen, ein kleiner Prüfungslauf und eine Befehlszeile | `e/sss d/beispiel_routine_rufen.sss` |
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_fenster.sss` |

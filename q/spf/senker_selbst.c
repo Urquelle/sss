@@ -51,6 +51,7 @@ senker_selbst_typ_text(SPF_senker_t* s, SEM_datentyp_t* dt, w32 schlüssel, g32 
         }
         case SPF_DATENTYP_ART_BOOL: return bis_text("Bool");
         case SPF_DATENTYP_ART_TEXT: return bis_text("Text");
+        case SPF_DATENTYP_ART_CODE: return bis_text("Code");
         case SPF_DATENTYP_ART_EINHEIT: return bis_text("Einheit");
         case SPF_DATENTYP_ART_ZEIGER:
         case SPF_DATENTYP_ART_FELD:
@@ -893,6 +894,7 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
         case SPF_DATENTYP_ART_DEZIMAL_ZAHL: senker_selbst_art(s, art_adr, art, "Dezimalzahl", &e); break;
         case SPF_DATENTYP_ART_BOOL: senker_selbst_art(s, art_adr, art, "Wahrheitswert", &e); break;
         case SPF_DATENTYP_ART_TEXT: senker_selbst_art(s, art_adr, art, "Text", &e); break;
+        case SPF_DATENTYP_ART_CODE: senker_selbst_art(s, art_adr, art, "Code", &e); break;
         case SPF_DATENTYP_ART_EINHEIT: senker_selbst_art(s, art_adr, art, "Einheit", &e); break;
         case SPF_DATENTYP_ART_ZEIGER:
         {
@@ -1310,6 +1312,7 @@ senker_selbst_schema_erfassen(SPF_senker_t* s, SEM_datentyp_t* symbol_dt)
     sc->tag_dezimalzahl = senker_selbst_schema_tag(art_dt, "Dezimalzahl");
     sc->tag_wahrheitswert = senker_selbst_schema_tag(art_dt, "Wahrheitswert");
     sc->tag_text = senker_selbst_schema_tag(art_dt, "Text");
+    sc->tag_code = senker_selbst_schema_tag(art_dt, "Code");
     sc->tag_einheit = senker_selbst_schema_tag(art_dt, "Einheit");
     sc->tag_zeiger = senker_selbst_schema_tag(art_dt, "Zeiger");
     sc->tag_feld = senker_selbst_schema_tag(art_dt, "Feld");

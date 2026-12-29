@@ -742,6 +742,9 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
         case SPF_DATENTYP_ART_TEXT:
             bis_json_schreiber_cstr(buf, "Text");
             break;
+        case SPF_DATENTYP_ART_CODE:
+            bis_json_schreiber_cstr(buf, "Code");
+            break;
         case SPF_DATENTYP_ART_BOOL:
             bis_json_schreiber_cstr(buf, "Bool");
             break;

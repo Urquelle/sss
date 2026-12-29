@@ -44,6 +44,7 @@ senker_ist_aggregat(SEM_datentyp_t* dt)
            dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
            dt->art == SPF_DATENTYP_ART_FELD ||
            dt->art == SPF_DATENTYP_ART_TEXT ||
+           dt->art == SPF_DATENTYP_ART_CODE ||
            (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload) ||
            sem_datentyp_ist_dyn_zeiger(dt);
 }
@@ -3748,10 +3749,13 @@ static g32 senker_selbst_dahinter_als(SPF_senker_t* s, SYN_knoten_t* knoten);
 
 static g32 senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 
+#include "spf/senker_code.c"
+
 static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
     SPF_stelle_t außen = s->ort;
+    senker_code_vermerken(s, knoten->datentyp, knoten->spanne);
     senker_ort_setzen(s, knoten);
     g32 wert = senker_ausdruck_an_stelle_senken(s, knoten);
     s->ort = außen;
@@ -4175,6 +4179,9 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_EINBETTEN:
             return senker_konst_daten(s, knoten->ausdruck->einbetten.inhalt);
+
+        case AST_KNOTEN_AUSDRUCK_CODE:
+            return senker_code_senken(s, knoten->ausdruck->code);
 
         case AST_KNOTEN_AUSDRUCK_UNDEFINIERT:
             return senker_nullwert(s, knoten->datentyp, spf_ir_typ_von_datentyp(knoten->datentyp));
@@ -5142,6 +5149,7 @@ senker_lokale_variable_senken(SPF_senker_t* s, SYN_knoten_t* dekl_knoten)
             dt = init->datentyp;
         }
 
+        senker_code_vermerken(s, dt, name_knoten->spanne);
         g64 größe = senker_datentyp_größe(dt);
         g32 slot = senker_emit_alloka(s, größe);
 
@@ -8343,6 +8351,7 @@ senker_asb_rümpfe_senken(
                     continue;
                 }
                 bis_sf_hinzufügen(s->speicher, &s->abschnitt_globale, ge->global_id);
+                senker_code_vermerken(s, ge->datentyp, nk->spanne);
 
                 // `undefiniert` schreibt nichts: die Standard-umgebung kann den Wert schon gesetzt haben
                 if (!ohne_wert && init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
@@ -9322,6 +9331,7 @@ spf_senker_init(
     senker->ausführen_id = SPF_IR_ROUTINE_UNGÜLTIG;
     bis_sf_init(&senker->selbst);
     bis_sf_init(&senker->selbst_verwendungen);
+    bis_sf_init(&senker->code_verwendungen);
     bis_sf_init(&senker->selbst_impl_schlüssel);
     bis_sf_init(&senker->selbst_schalen);
     senker->selbst_init_id = SPF_IR_ROUTINE_UNGÜLTIG;

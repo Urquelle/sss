@@ -79,6 +79,7 @@ struct SPF_syntax_t
     w32* einsätze_benutzt;
     BIS_feld_t* eingesetzt; // SYN_knoten_t.id dessen, was für Platzhalter eingesetzt ist; NULL: wird nicht gebraucht
     w32 in_vertrag;        // Mitglieder eines `vertrag` oder `impl … für …`
+    g32 code_tiefe;        // so viele `#code` stehen um die Stelle herum
     const SPF_einfügung_t* einfügung; // der Text stammt aus diesem `#einfügen`; NULL: aus einer Datei
 };
 

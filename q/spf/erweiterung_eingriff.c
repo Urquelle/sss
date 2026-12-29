@@ -43,6 +43,7 @@ erw_eingriff_möglich(uint32_t zeitpunkt, uint32_t art)
         case SSS_KNOTEN_AUSDRUCK_TYP_ALS:
         case SSS_KNOTEN_AUSDRUCK_UNDEFINIERT:
         case SSS_KNOTEN_AUSDRUCK_EINBETTEN:
+        case SSS_KNOTEN_AUSDRUCK_CODE:
         case SSS_KNOTEN_ANWEISUNG_ZUWEISUNG:
         case SSS_KNOTEN_ANWEISUNG_WENN:
         case SSS_KNOTEN_ANWEISUNG_FÜR:

@@ -1,6 +1,7 @@
 #include "rt/sss_128.h"
 #include "spf/ir.h"
 
+#include "spf/backend.h"
 #include "spf/fehler.h"
 #include "spf/symbol.h"
 
@@ -100,6 +101,7 @@ spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
 
         case SPF_DATENTYP_ART_ZEIGER:
         case SPF_DATENTYP_ART_TEXT:
+        case SPF_DATENTYP_ART_CODE:
         case SPF_DATENTYP_ART_SCHABLONE:
         case SPF_DATENTYP_ART_VEREINIGUNG:
         case SPF_DATENTYP_ART_FELD:
@@ -1463,7 +1465,8 @@ spf_ir_werkbank_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 
             SPF_ir_block_t* block = bis_sf_element(&r->blöcke, b);
             for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
             {
-                if (((SPF_ir_anweisung_t*)bis_sf_element(&block->anweisungen, a))->op == SPF_IR_OP_WERKBANK)
+                const SPF_ir_anweisung_t* ruf = bis_sf_element(&block->anweisungen, a);
+                if (ruf->op == SPF_IR_OP_WERKBANK && ruf->ganz_wert != SPF_WERKBANK_CODE_BAUEN)
                 {
                     return r;
                 }

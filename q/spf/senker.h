@@ -104,6 +104,12 @@ struct SPF_senker_selbst_verwendung_t
     const char* was; // so heißt die Stelle in der Meldung
 };
 
+typedef struct SPF_senker_code_verwendung_t
+{
+    g32 routine_id;
+    SPF_spanne_t spanne;
+} SPF_senker_code_verwendung_t;
+
 // Schale für Aufrufe über einen Wert vom Typ `fremd (…) -> R`; ihr erster Parameter ist die Adresse
 typedef struct SPF_senker_c_hülle_t
 {
@@ -155,6 +161,8 @@ struct SPF_senker_t
     // Selbstwahrnehmung (q/spf/senker_selbst.c)
     BIS_SegmentFeld(SPF_senker_selbst_t) selbst;
     BIS_SegmentFeld(SPF_senker_selbst_verwendung_t) selbst_verwendungen;
+    // Wo Werte vom Typ `Code` entstehen oder liegen, für spf_senker_code_prüfen
+    BIS_SegmentFeld(SPF_senker_code_verwendung_t) code_verwendungen;
     SEM_datentyp_t* selbst_symbol; // die Schablone `Selbst/Symbol`
     n64 selbst_gefüllt;
     w32 in_sitzung; // `nur_anfangswerte`, aber im laufenden Programm (REPL): was schon gelaufen ist, gilt
@@ -218,6 +226,9 @@ void spf_senker_init(
     SEM_t* semantik);
 
 SPF_ir_modul_t* spf_senker_ausführen(SPF_senker_t* senker);
+
+// Meldet Werte vom Typ `Code` (k/code-generation.md) in dem, was das fertige Programm von `start_id` aus erreicht
+w32 spf_senker_code_prüfen(SPF_senker_t* senker, g32 start_id);
 
 // Mit »--ohne-sw«: meldet jedes `Selbst/Info`, das von `start_name`, `__init` oder einem Export aus
 // erreichbar ist, und liefert dann falsch

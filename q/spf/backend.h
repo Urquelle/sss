@@ -44,6 +44,8 @@ typedef enum SPF_werkbank_ruf_e
     SPF_WERKBANK_KNOTEN_VERSCHIEBE, // (knoten; ziel) -> Bool
     SPF_WERKBANK_PROGRAMMPARAMETER, // (kennung; datei; name; quelltext)
     SPF_WERKBANK_ABONNIERE,       // (kennung; routine; zustand)
+    // Kein Ruf in die Werkbank, die VM erledigt ihn selbst; so viele Argumente wie nötig (spf/vm_code.c)
+    SPF_WERKBANK_CODE_BAUEN,
 } SPF_werkbank_ruf_e;
 
 // Was die laufende VM dem Dienst hinter einem Ruf anbietet; gilt nur während dieses Rufs

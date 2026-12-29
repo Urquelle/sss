@@ -59,6 +59,7 @@ typedef enum SPF_wort_kategorie_e
     X(WEITER,           "weiter",           SPF_WORT_SPRUNG,         0) /* continue */ \
     X(WENN,             "wenn",             SPF_WORT_BEDINGUNG,      1) /* if, #wenn */ \
     X(EINFÜGEN,         "einfügen",         SPF_WORT_NUR_DIREKTIVE,  1) /* insert generated code */ \
+    X(CODE,             "code",             SPF_WORT_NUR_DIREKTIVE,  1) /* code as a value */ \
     X(FEHLER,           "fehler",           SPF_WORT_NUR_DIREKTIVE,  1) /* compile error */ \
     X(EINGEBAUT,        "eingebaut",        SPF_WORT_NUR_DIREKTIVE,  1) /* builtin routine */ \
     X(PROZESSOR,        "prozessor",        SPF_WORT_NUR_DIREKTIVE,  1) /* instruction set a routine requires */ \

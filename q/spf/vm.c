@@ -1,5 +1,6 @@
 #include "spf/vm.h"
 #include "spf/vm_fremd.h"
+#include "spf/zeichen.h"
 #include "spf/x64_kodierer.h"
 #include "spf/x64_vektor.h"
 #include "rt/sss_128.h"
@@ -1586,6 +1587,7 @@ static SPF_backend_ergebnis_t vm_routine_ausführen_intern(
 // --- Rufe in den Ersteller (Werkbank) ---
 // Texte, die zur Laufzeit entstehen, liegen hinter den globalen Daten und bleiben bis zum Ende des Laufs gültig
 #define SPF_VM_TEXTBEREICH_GRÖSSE (1024 * 1024)
+#define SPF_VM_CODEBEREICH_GRÖSSE (8 * 1024 * 1024)
 
 typedef struct
 {
@@ -1902,6 +1904,7 @@ vm_block_befehl(
     return NULL;
 }
 
+#include "spf/vm_code.c"
 #include "spf/vm_jit.c"
 #include "spf/vm_faden.c"
 
@@ -2884,6 +2887,32 @@ vm_routine_ausführen_kern(
             case SPF_IR_OP_WERKBANK:
             {
                 BIS_text_t meldung = bis_text("VM: Die Werkbank steht hier nicht zur Verfügung");
+                if (bef->imm_ganz == SPF_WERKBANK_CODE_BAUEN)
+                {
+                    BIS_text_t* werte = speicher->Anfordern(speicher, bef->arg_anzahl * (g64)sizeof(BIS_text_t));
+                    w32 lesbar = faden == NULL;
+                    for (g32 k = 0; k < bef->arg_anzahl && lesbar; ++k)
+                    {
+                        const char* daten = NULL;
+                        n64 länge = 0;
+                        n64 adresse = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + k))].n;
+                        lesbar = vm_text_lesen(mem, prüf_größe, bereiche, adresse, &daten, &länge) && länge <= INT32_MAX;
+                        werte[k] = (BIS_text_t){ .daten = (char*)daten, .größe = (g64)länge };
+                    }
+                    n64 code = 0;
+                    meldung = bis_text("VM: Der Wert einer Lücke in #code ist nicht lesbar");
+                    if (!lesbar || !vm_code_bauen(speicher, mem, prog->globale_bytes, prog->text_bereich, werte,
+                            bef->arg_anzahl, &code, &meldung))
+                    {
+                        erg.erfolgreich = false;
+                        erg.schritte_ausgeführt = *schritte_zgr;
+                        erg.fehler_text = meldung;
+                        goto ende;
+                    }
+                    regs[bef->ziel] = (SPF_vm_wert_t){ .q = { 0, 0 } };
+                    regs[bef->ziel].n = code;
+                    break;
+                }
                 if (faden != NULL)
                 {
                     meldung = bis_text("VM: Die Werkbank geht noch nicht in einem Programm, das Fäden startet");
@@ -2917,7 +2946,8 @@ vm_routine_ausführen_kern(
                         .bereiche = bereiche, .umgebung_adr = rahmen->umgebung_adr,
                     },
                     .text_ende = text_ende,
-                    .text_grenze = prog->globale_bytes + SPF_VM_TEXTBEREICH_GRÖSSE,
+                    .text_grenze = prog->globale_bytes +
+                        (prog->text_bereich > 0 ? prog->text_bereich : SPF_VM_TEXTBEREICH_GRÖSSE),
                 };
                 BIS_speicher_t tabellen_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
                 v.tabellen_speicher = &tabellen_speicher;
@@ -3701,13 +3731,15 @@ spf_vm_ausführen(
     n64 mem_größe = prog->globale_bytes + stapel_platz;
 
     n64 text_bereich = 0;
-    for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && text_bereich == 0; ++i)
+    for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && text_bereich < SPF_VM_CODEBEREICH_GRÖSSE; ++i)
     {
-        if (((SPF_vm_befehl_t*)bis_sf_element(&prog->befehle, i))->op == SPF_IR_OP_WERKBANK)
+        const SPF_vm_befehl_t* b = bis_sf_element(&prog->befehle, i);
+        if (b->op == SPF_IR_OP_WERKBANK)
         {
-            text_bereich = SPF_VM_TEXTBEREICH_GRÖSSE;
+            text_bereich = b->imm_ganz == SPF_WERKBANK_CODE_BAUEN ? SPF_VM_CODEBEREICH_GRÖSSE : SPF_VM_TEXTBEREICH_GRÖSSE;
         }
     }
+    prog->text_bereich = text_bereich;
     mem_größe += text_bereich;
     n64 nachreichen = optionen.inspektion != NULL ? SPF_VM_NACHREICHEN_GRÖSSE : 0;
     prog->nachreichen_frei = prog->globale_bytes + text_bereich;
