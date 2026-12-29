@@ -1,6 +1,6 @@
 # Concept: Generating Code (`#einfügen`, `#code`)
 
-**Status:** Stages 1 to 3 implemented (`#einfügen` of `Text` in lists, 2026-12-28, in expressions, 2026-12-29, `#code` with gaps, 2026-12-29); stage 4 is designed  
+**Status:** Stages 1 to 3 implemented (`#einfügen` of `Text` in lists, 2026-12-28, in expressions, 2026-12-29, `#code` with gaps, 2026-12-29, gaps for lists and types, `sss-527n`, 2026-12-29); stage 4 is designed  
 **Related Issues:** `sss-4qj` (this concept), `sss-e88` (reading routine bodies, builds on stage 4), `sss-2e7` (introspection), `sss-ew0.3` (node handles)
 
 ---
@@ -81,10 +81,11 @@ Setze || (feld | Text; anfang | Code) -> Code
 ```
 
 - `#(expression)` is computed where the `#code` stands, with the variables of the routine that builds the code. Its value, a `Text` or a `Code`, takes the place of the gap.
-- A gap may stand for an expression, or for a single name, also behind `/` and in a declaration (`#(name) || …`).
+- A gap may stand for an expression, for a single name, also behind `/` and in a declaration (`#(name) || …`), for a type, or alone for a list of statements or members.
 - A `Text` or `Code` in the place of an expression counts as if in parentheses.
-- In the place of a name the value is a single word. Types are read there too, so `a | #(art)` takes `G32` but not yet `[]G32`.
-- A gap cannot stand for a whole list of statements yet.
+- In the place of a name the value is a single word. In the place of a type it is any type, also `[]G32`; `#code { []G32 }` is a type as a value.
+- Alone, as a statement or as a member of a `schablone`, `variante`, `impl`, `vertrag` or `fremd` block, a gap takes any number of elements, also none. A period behind it is part of the gap: it is added if the value needs one and has none. Without it the gap stands alone only if the next token is a name, `#`, `}` or the end; `#(erg) *z = 1.` is a multiplication.
+- If the code is nothing but one gap with `Code`, it is that code: an expression stays one, a list stays a list.
 - Outside `#code` a gap is an error.
 
 There is no `$1`: the character is not used in SSS. The templates of C extensions (`k/extensions.md` 2.2) keep it.
@@ -149,5 +150,6 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 - The content of `#code` is read once with a throwaway parser in which every gap is a name. Its tree tells which gaps stand for an expression and which for a name; it is then dropped.
 - Names in `#code` must not reach the rounds of `#wenn`: they would make it wait for names that belong to the place of insertion. Its tokens therefore have a neutral stand-in there (`im_code` in `q/spf/glied.h`); those inside a gap do not.
 - Gaps are filled by the VM instruction for the workbench, answered in the VM itself (`q/spf/vm_code.c`). Programs with it get 8 MiB for texts instead of 1 MiB.
+- `erg = #code { #(erg) … }` in a loop copied everything in each round; 1500 short statements already exceeded the 8 MiB. If the value of the first gap lies at the end of the text area, the new code is now written behind it, and the old value stays as it was. 20000 rounds take about 0.5 s in total.
 - "Only at creation time" is checked on the finished IR: every routine that handles a value containing `Code` is noted, and those reachable from the start of the program are errors. Helper routines that only run at creation time need no marking.
 - Default values cannot name type parameters (`x | T = T(5)` is an error), so neither can the text of an `#einfügen` there.

@@ -1,8 +1,8 @@
 // Setzt `#code { … }` mit Lücken zusammen (k/code-generation.md, Abschnitt 3.2). Wird von vm.c eingebunden.
 //
 // Argumente des Rufs SPF_WERKBANK_CODE_BAUEN: ein Schema mit einem Zeichen je Lücke, je Lücke der Text davor, ihr Wert und
-// ihr Quelltext, zuletzt der Text dahinter. Schema: 'a' steht für einen Ausdruck, 'n' für einen Namen; groß, wenn der Wert
-// `Code` ist. Wie Code als Text aussieht, steht in spf/syntax_code.c.
+// ihr Quelltext, zuletzt der Text dahinter. Schema: 'n' Name, 'a' Ausdruck, 't' Typ, 'l' Liste, 'p' Liste mit einem '.'
+// dahinter; groß, wenn der Wert `Code` ist. 'G': Der Code besteht nur aus dieser Lücke und ist ihr Wert. Wie Code als Text aussieht, steht in spf/syntax_code.c.
 
 typedef struct VM_code_t
 {
@@ -66,6 +66,55 @@ vm_ist_textliteral(BIS_text_t text)
     return false;
 }
 
+// Beginnt `text` wie ein Typ und nie wie ein Ausdruck: `[]G32`, `*[4]T`? Als Argument vertrüge er keine Klammern
+static w32
+vm_ist_nur_typ(BIS_text_t text)
+{
+    g64 i = 0;
+    while (i < text.größe && text.daten[i] == '*')
+    {
+        i += 1;
+    }
+    return i < text.größe && text.daten[i] == '[';
+}
+
+// Steht in `text` ein Kommentar? Er reicht bis zum Zeilenende und verschluckte, was dahinter kommt; ein '##' in einem
+// Textliteral zählt mit, der Zeilenumbruch stört dann nur nicht
+static w32
+vm_hat_kommentar(BIS_text_t text)
+{
+    for (g64 i = 0; i + 1 < text.größe; ++i)
+    {
+        if (text.daten[i] == '#' && text.daten[i + 1] == '#')
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Ist das letzte Glied von `text` ein '.'? Kommentare zählen nicht
+static w32
+vm_endet_mit_punkt(BIS_speicher_t* speicher, BIS_text_t text)
+{
+    SPF_lexer_t* lexer = spf_lexer(speicher, bis_text("<code>"), text);
+    BIS_Feld(SPF_glied_t) glieder = bis_feld_zgr(speicher, sizeof(SPF_glied_t));
+    do
+    {
+        spf_lexer_leerzeichen_einlesen(lexer);
+    }
+    while (spf_lexer_glied_einlesen(speicher, lexer, &glieder, spf_lexer_nächstes_zeichen(lexer, 0)));
+    for (g32 i = bis_feld_anzahl(glieder) - 1; i >= 0; --i)
+    {
+        const SPF_glied_t* g = bis_feld_zgr_element(glieder, i);
+        if (g->art != SPF_GLIED_ENDE)
+        {
+            return g->art == SPF_GLIED_PUNKT;
+        }
+    }
+    return true; // nur Kommentare: Es fehlt auch kein Punkt
+}
+
 static void
 vm_code_anhängen(VM_code_t* c, BIS_text_t text)
 {
@@ -111,7 +160,7 @@ vm_code_melden(BIS_speicher_t* speicher, const char* muster, BIS_text_t lücke, 
         gekürzt[i] = n < teile[i]->größe;
         teile[i]->größe = n;
     }
-    char puffer[320];
+    char puffer[400];
     snprintf(puffer, sizeof(puffer), muster, (int)lücke.größe, lücke.daten, gekürzt[0] ? "…" : "",
         (int)wert.größe, wert.daten, gekürzt[1] ? "…" : "");
     char* kopie = speicher->Anfordern(speicher, (g64)strlen(puffer) + 1);
@@ -124,8 +173,14 @@ static w32
 vm_code_lücke_füllen(
     BIS_speicher_t* speicher, VM_code_t* c, char art, BIS_text_t wert, BIS_text_t quelltext, BIS_text_t* meldung)
 {
-    w32 ist_name = art == 'n' || art == 'N';
-    w32 ist_liste = (art == 'A' || art == 'N') && wert.größe > 0 && wert.daten[wert.größe - 1] == '\n';
+    if (art == 'G')
+    {
+        vm_code_anhängen(c, wert);
+        return true;
+    }
+    w32 ist_code = art >= 'A' && art <= 'Z';
+    art = (char)(art | 32);
+    w32 ist_liste = ist_code && wert.größe > 0 && wert.daten[wert.größe - 1] == '\n';
 #define VM_LEERRAUM(Z) ((Z) == ' ' || (Z) == '\t' || (Z) == '\n' || (Z) == '\r')
     while (wert.größe > 0 && VM_LEERRAUM(wert.daten[wert.größe - 1]))
     {
@@ -137,41 +192,86 @@ vm_code_lücke_füllen(
         wert.größe -= 1;
     }
 #undef VM_LEERRAUM
+    if (art == 'l' || art == 'p')
+    {
+        // `Code` mit einem einzelnen Ausdruck braucht immer einen Punkt, ein Text nur dort, wo einer hinter der Lücke steht
+        w32 punkt = ist_code ? !ist_liste : art == 'p' && !vm_endet_mit_punkt(speicher, wert);
+        vm_code_anhängen(c, wert);
+        if (vm_hat_kommentar(wert))
+        {
+            vm_code_anhängen(c, bis_text("\n"));
+        }
+        if (punkt && wert.größe > 0)
+        {
+            vm_code_anhängen(c, bis_text("."));
+        }
+        return true;
+    }
     if (wert.größe == 0)
     {
         *meldung = vm_code_melden(speicher, "Der Wert der Lücke %.*s%s ist leer%.*s%s", quelltext, bis_text("."));
         return false;
     }
-    if (ist_name && !vm_ist_wort(wert))
+    if (art == 'n' && !vm_ist_wort(wert))
     {
         *meldung = vm_code_melden(
             speicher, "Die Lücke %.*s%s steht für einen Namen, ihr Wert ist aber »%.*s%s«.", quelltext, wert);
         return false;
     }
-    if (!ist_name && ist_liste)
+    if (ist_liste && art != 'n')
     {
-        *meldung = vm_code_melden(speicher,
-            "Die Lücke %.*s%s steht für einen Ausdruck, ihr Code ist aber eine Liste von Anweisungen: »%.*s%s«.", quelltext,
-            wert);
+        *meldung = vm_code_melden(speicher, art == 't'
+            ? "Die Lücke %.*s%s steht für einen Typ, ihr Code ist aber eine Liste von Anweisungen: »%.*s%s«."
+            : "Die Lücke %.*s%s steht für einen Ausdruck, ihr Code ist aber eine Liste von Anweisungen: »%.*s%s«. "
+              "Für eine Liste steht sie allein, mit einem Punkt dahinter.", quelltext, wert);
         return false;
     }
-    if (ist_name || vm_ist_wort(wert) || vm_ist_textliteral(wert))
-    {
-        vm_code_anhängen(c, wert);
-        return true;
-    }
-    w32 kommentar = false; // er reicht bis zum Zeilenende und verschluckte sonst die Klammer
-    for (g64 i = 0; i + 1 < wert.größe && !kommentar; ++i)
-    {
-        kommentar = wert.daten[i] == '#' && wert.daten[i + 1] == '#';
-    }
-    vm_code_anhängen(c, bis_text("("));
+    w32 klammern = art == 'a' && !vm_ist_wort(wert) && !vm_ist_textliteral(wert) && !vm_ist_nur_typ(wert);
+    vm_code_anhängen(c, bis_text(klammern ? "(" : ""));
     vm_code_anhängen(c, wert);
-    vm_code_anhängen(c, bis_text(kommentar ? "\n)" : ")"));
+    vm_code_anhängen(c, bis_text(vm_hat_kommentar(wert) ? "\n" : ""));
+    vm_code_anhängen(c, bis_text(klammern ? ")" : ""));
     return true;
 }
 
-// `werte` sind die Argumente; das Ergebnis liegt wie die Texte einer Werkbank im Textbereich: { daten; länge; Bytes; 0 }
+// Code wächst im Textbereich nach oben, die Verbunde { daten; länge } dazu von dessen Ende nach unten. So kann ein Wert
+// dort weiterwachsen, wo er liegt (vm_code_fortsetzen). Das letzte Wort zählt die Bytes der Verbunde.
+static n64
+vm_text_grenze(const n8* mem, n64 bereich, n64 bereich_größe)
+{
+    n64 zähler = bereich + bereich_größe - 8;
+    n64 verbunde = 0;
+    memcpy(&verbunde, mem + zähler, 8);
+    return zähler - verbunde;
+}
+
+// Sammelt eine Schleife mit `erg = #code { #(erg) … }`, liegt `erg` meist ganz oben: Dann kommt nur das Neue dazu, sonst
+// kostete jeder Durchlauf eine ganze Kopie. `erg` selbst bleibt, wie es ist
+static w32
+vm_code_fortsetzen(VM_code_t* c, n64 text_ende, char art, BIS_text_t davor, BIS_text_t wert, BIS_text_t dahinter)
+{
+    for (g64 i = 0; i < davor.größe; ++i)
+    {
+        if (davor.daten[i] != ' ' && davor.daten[i] != '\t' && davor.daten[i] != '\n' && davor.daten[i] != '\r')
+        {
+            return false;
+        }
+    }
+    if ((art != 'L' && art != 'P') || wert.größe == 0 || wert.daten[wert.größe - 1] != '\n'
+        || (const n8*)wert.daten + wert.größe + 1 != c->mem + text_ende)
+    {
+        return false;
+    }
+    c->ende = text_ende - 1;
+    c->anfang = c->ende - (n64)wert.größe;
+    if (dahinter.größe > 0 && dahinter.daten[0] == '\n')
+    {
+        c->ende -= 1; // derselbe Zeilenumbruch
+    }
+    return true;
+}
+
+// `werte` sind die Argumente; das Ergebnis ist die Adresse des Verbunds
 static w32
 vm_code_bauen(BIS_speicher_t* speicher, n8* mem, n64 bereich, n64 bereich_größe, const BIS_text_t* werte, g32 anzahl,
     n64* ergebnis, BIS_text_t* meldung)
@@ -186,11 +286,15 @@ vm_code_bauen(BIS_speicher_t* speicher, n8* mem, n64 bereich, n64 bereich_größ
     {
         *text_ende = bereich + 8;
     }
-    n64 verbund = vm_ausrichten(*text_ende, 8);
-    VM_code_t c = { .mem = mem, .anfang = verbund + 16, .ende = verbund + 16, .grenze = bereich + bereich_größe };
+    n64 verbund = vm_text_grenze(mem, bereich, bereich_größe) - 16;
+    VM_code_t c = { .mem = mem, .anfang = *text_ende, .ende = *text_ende, .grenze = verbund };
     for (g32 i = 0; i < (anzahl - 2) / 3; ++i)
     {
-        const BIS_text_t* l = &werte[1 + 3 * i]; // davor, Wert, Quelltext
+        const BIS_text_t* l = &werte[1 + 3 * i]; // davor, Wert, Quelltext; dahinter der nächste Text davor
+        if (i == 0 && vm_code_fortsetzen(&c, *text_ende, werte[0].daten[0], l[0], l[1], l[3]))
+        {
+            continue;
+        }
         vm_code_anhängen(&c, l[0]);
         if (!vm_code_lücke_füllen(speicher, &c, werte[0].daten[i], l[1], l[2], meldung))
         {
@@ -198,13 +302,15 @@ vm_code_bauen(BIS_speicher_t* speicher, n8* mem, n64 bereich, n64 bereich_größ
         }
     }
     vm_code_anhängen(&c, werte[anzahl - 1]);
-    if (c.voll)
+    if (c.voll || *text_ende + 1 >= verbund)
     {
         *meldung = bis_text("VM: Zu viel Code: Alle #code eines Laufs zusammen dürfen 8 MiB ergeben");
         return false;
     }
     n64 kopf[2] = { vm_adresse(mem, c.anfang), c.ende - c.anfang };
     memcpy(mem + verbund, kopf, sizeof(kopf));
+    n64 verbunde = bereich + bereich_größe - 8 - verbund;
+    memcpy(mem + bereich + bereich_größe - 8, &verbunde, 8);
     mem[c.ende] = 0;
     *text_ende = c.ende + 1;
     *ergebnis = vm_adresse(mem, verbund);

@@ -42,6 +42,7 @@ static SYN_knoten_t* spf_syn_einfügen_ausdruck_einlesen(BIS_speicher_t* speiche
 static SYN_knoten_t* spf_syn_code_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 static SYN_knoten_t* spf_syn_lücke_ablehnen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 static w32 spf_syn_ist_lücke(SPF_syntax_t* syntax);
+static w32 spf_syn_listen_lücke(SPF_syntax_t* syntax);
 static SYN_knoten_t* spf_syn_code_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 static void spf_syn_operatoren_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne);
 static SYN_knoten_t* spf_syn_annahme_direktive_einlesen(
@@ -955,6 +956,10 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
         g32 vorher_idx = syntax->glied_index;
+        if (spf_syn_listen_lücke(syntax))
+        {
+            continue;
+        }
         BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(speicher, syntax);
         if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
         {
@@ -1156,6 +1161,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->in_vertrag = false;
     erg->block_parameter = NULL;
     erg->einfügung = NULL;
+    erg->code = NULL;
     erg->code_tiefe = 0;
     erg->einsätze = NULL;
     erg->einsätze_benutzt = NULL;

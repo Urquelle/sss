@@ -17,7 +17,8 @@ senker_code_senken(SPF_senker_t* s, const SYN_code_t* code)
     {
         const SYN_code_lücke_t* l = bis_feld_zgr_element(code->lücken, i);
         w32 ist_code = l->ausdruck->datentyp != NULL && l->ausdruck->datentyp->art == SPF_DATENTYP_ART_CODE;
-        schema[i] = l->ist_ausdruck ? (ist_code ? 'A' : 'a') : (ist_code ? 'N' : 'n');
+        w32 ist_alles = ist_code && code->ist_ausdruck && lücken == 1 && l->davor.größe == 0 && code->ende.größe == 0;
+        schema[i] = ist_alles ? 'G' : (ist_code ? "NATLP" : "natlp")[l->art];
         werte[2 + 3 * i] = senker_ausdruck_senken(s, l->ausdruck);
         if (werte[2 + 3 * i] == SPF_IR_WERT_UNGÜLTIG)
         {

@@ -7,11 +7,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
-- **Code erzeugen mit `#einfügen` und `#code` (`sss-4qj.1` bis `sss-4qj.3`, `k/code-generation.md`):** `#einfügen BaueZeige(Selbst/Info(Punkt)).` lässt eine gewöhnliche Routine beim Erstellen laufen und liest den `Text` oder `Code`, den sie liefert, an dieser Stelle ein. Beispiele `d/beispiel_einfuegen.sss` und `d/beispiel_code.sss`.
+- **Code erzeugen mit `#einfügen` und `#code` (`sss-4qj.1` bis `sss-4qj.3`, `sss-527n`, `k/code-generation.md`):** `#einfügen BaueZeige(Selbst/Info(Punkt)).` lässt eine gewöhnliche Routine beim Erstellen laufen und liest den `Text` oder `Code`, den sie liefert, an dieser Stelle ein. Beispiele `d/beispiel_einfuegen.sss` und `d/beispiel_code.sss`.
   - **Wo:** auf Dateiebene, in Rümpfen und in den Listen von `schablone`, `variante`, `impl` und `fremd`. Der Code bedeutet dasselbe, als wäre er dort getippt: Er sieht lokale Namen, und seine Deklarationen gelten danach weiter.
   - **In Ausdrücken (`sss-4qj.2`):** `2 * #einfügen »a + b«` rechnet `2 * (a + b)`. Der Text ist dort genau ein Ausdruck ohne Punkt am Ende, und sein Typ gilt. Das geht auch in Konstanten, Standardwerten und den Bedingungen von `#wenn` und `#annahme`, aber nicht an der Stelle eines Typs.
   - **Code als Wert (`sss-4qj.3`):** `#code { p/#(feld) = #(anfang). }` ist ein Wert vom neuen Typ `Code`. Beim Schreiben zählt nur die Syntax, Namen gelten erst an der Einfügestelle.
-  - **Lücken `#(…)` (`sss-4qj.3`):** Sie nehmen `Text` oder `Code` auf und stehen für einen Ausdruck (wie geklammert) oder für einen Namen, auch hinter `/`, in Deklarationen und als Typ. Für eine ganze Liste von Anweisungen geht das noch nicht.
+  - **Lücken `#(…)` (`sss-4qj.3`):** Sie nehmen `Text` oder `Code` auf und stehen für einen Ausdruck (wie geklammert), für einen Namen, auch hinter `/` und in Deklarationen, oder für einen Typ, auch einen zusammengesetzten wie `[]G32`.
+  - **Listen in Lücken (`sss-527n`):** Allein als Anweisung oder Mitglied nimmt eine Lücke beliebig viele Anweisungen, Deklarationen oder Mitglieder auf, auch keine. So sammelt eine Schleife Code: `erg = #code { #(erg). … }`.
   - **Nur beim Erstellen (`sss-4qj.3`):** Käme ein Wert vom Typ `Code` ins fertige Programm, ist das ein Fehler.
   - **Generik:** Hängt der Text von einem Typparameter ab, entsteht er je Ausprägung.
   - **Nachlesen:** Der erzeugte Code liegt in `.sss/` neben dem Hauptprogramm, und Meldungen zeigen dorthin sowie auf das `#einfügen`. Der Ordner gehört nicht in die Versionsverwaltung. Browser, REPL und Editor schreiben keine Dateien.

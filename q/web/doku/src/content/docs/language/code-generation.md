@@ -114,14 +114,52 @@ Ausführen || ()
 
 - Where it is written, only the syntax of the code is checked. Names and types count where `#einfügen` puts it.
 - The content is a list of statements, declarations or members. A single expression without a final period is an
-  expression and can also be inserted [in expressions](#in-expressions).
-- A gap takes a `Text` or `Code`. It stands for an expression, or for a name: behind `/`, in a declaration
-  (`#(name) || …`) or as a type (`a | #(art)`). In the place of an expression the value counts as if it stood in
-  parentheses. In the place of a name it must be a single word.
-- A gap cannot stand for a list of statements. Insert the parts one after the other instead.
+  expression and can also be inserted [in expressions](#in-expressions). A single type such as `#code { []G32 }` fits
+  into the place of a type.
+- A gap takes a `Text` or `Code`. The place decides what it stands for:
+
+| Place | Value |
+|---|---|
+| expression: `x = #(e).` | counts as if it stood in parentheses |
+| name: `p/#(name)`, `#(name) \|\| …` | a single word |
+| type: `a \| #(art)`, `*#(art)` | any type, also `[]G32` |
+| alone, as a statement or member: `#(teile).` | any number of statements, declarations or members, also none |
+
 - An inner `#code` keeps its own gaps; they are filled when the inner code is built.
 - `Code` exists only at compile time. It can be passed, returned and stored in a `schablone` or an array there, but not
   compared, and a value that would reach the finished program is an error. Outside `#code` a gap is an error.
+
+A gap that stands alone collects code in a loop:
+
+```sss
+#import "std/ea.sss".
+Selbst || #import "std/selbst.sss".
+
+Punkt || schablone { x | G32. y | G32. }
+
+Zeilen || (s | *Selbst/Symbol) -> Code
+{
+    erg | Code = #code { }.
+    weiche s/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder { erg = #code { #(erg). AusgabeZeile("{}"; p/#(feld/name)). }. }
+        }
+        sonst => { }
+    }
+    ergo erg.
+}
+
+Ausführen || ()
+{
+    p | Punkt = { 1; 2 }.
+    #einfügen Zeilen(Selbst/Info(Punkt)).      ## 1 and 2
+}
+```
+
+Put a period behind such a gap. It is swallowed if the value already ends with one. Without the period
+`#(erg) *z = 1.` is a multiplication.
 
 ### Order
 

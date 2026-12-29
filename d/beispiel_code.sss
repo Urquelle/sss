@@ -60,6 +60,44 @@ Skalarprodukt || (s | *Selbst/Symbol) -> Code
     ergo summe.
 }
 
+## Allein als Anweisung oder Mitglied nimmt eine Lücke eine ganze Liste auf. So sammelt eine Schleife Anweisungen
+Zeilen || (s | *Selbst/Symbol) -> Code
+{
+    erg | Code = #code { }.
+    weiche s/art
+    {
+        /Schablone(felder) =>
+        {
+            für feld | felder
+            {
+                erg = #code
+                {
+                    #(erg).
+                    AusgabeZeile("  Feld {}"; p/#(feld/name)).
+                }.
+            }
+        }
+        sonst => { }
+    }
+    ergo erg.
+}
+
+## An der Stelle eines Typs passt auch ein zusammengesetzter
+Summe || (name | Text; folge | Code) -> Code
+{
+    ergo #code
+    {
+        #(name) || (werte | #(folge)) -> G32
+        {
+            summe | G32 = 0.
+            für w | werte { summe += w. }
+            ergo summe.
+        }
+    }.
+}
+
+#einfügen Summe("SummeSicht"; #code { []G32 }).
+
 Ausführen || ()
 {
     AusgabeZeile("Anteil {} und {}"; Anteil(100; 8); Anteil(100; 0)).
@@ -67,8 +105,12 @@ Ausführen || ()
     p | Punkt = { 1; 2 }.
     #einfügen Setze("y"; #code { p/x + 4 }).
     AusgabeZeile("Punkt {}, {}"; p/x; p/y).
+    #einfügen Zeilen(Selbst/Info(Punkt)).
     AusgabeZeile("{} Minuten, {} Sekunden"; InMinuten(2); InSekunden(2)).
 
     q | Punkt = { 3; 4 }.
     AusgabeZeile("Doppeltes Skalarprodukt {}"; 2 * #einfügen Skalarprodukt(Selbst/Info(Punkt))).
+
+    zahlen | [3]G32 = { 7; 8; 9 }.
+    AusgabeZeile("Summe {}"; SummeSicht(zahlen[..])).
 }

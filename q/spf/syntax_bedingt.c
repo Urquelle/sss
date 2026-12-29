@@ -795,6 +795,10 @@ spf_syn_element_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, w32 dateiebene)
 {
     g32 vorher_index = syntax->glied_index;
+    if (spf_syn_listen_lücke(syntax))
+    {
+        return;
+    }
     if (dateiebene && spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))
     {
         spf_syn_lokal_einlesen(speicher, syntax, liste);
@@ -868,6 +872,10 @@ spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
     if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
     {
         return false;
+    }
+    if (spf_syn_listen_lücke(syntax))
+    {
+        return true;
     }
     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))
     {

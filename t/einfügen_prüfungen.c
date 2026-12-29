@@ -1,4 +1,4 @@
-// Prüfungen für eingefügten Code (k/code-generation.md, sss-4qj.1 bis .3). Nutzt die Hilfen aus bedingt_prüfungen.c,
+// Prüfungen für eingefügten Code (k/code-generation.md, sss-4qj.1 bis .3, sss-527n). Nutzt die Hilfen aus bedingt_prüfungen.c,
 // fremd_prüfungen.c und lsp_prüfungen.c.
 #include "einfügen_prüfungen.h"
 
@@ -347,6 +347,86 @@ einfügen_prüfer_code_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* pr
         "    weiche f { /Kreis(r) => { unerreichbar. } /Leer => { } }\n"
         "    ergo 0.\n"
         "}\n"), "Lücken an allen Stellen, Code als Wert beim Erstellen");
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#import \"std/speicher.sss\".\n"
+        "Zi || (i | G32) -> Text { ergo weiche i { 0 => \"1\". 1 => \"10\". sonst => \"100\". }. }\n"
+        "Sammle || (anfang | Code) -> Code\n"
+        "{\n"
+        "    erg | Code = anfang.\n"
+        "    für i | 0..3 { t |= Zi(i). erg = #code { #(erg) s += #(t). }. }\n"
+        "    ergo erg.\n"
+        "}\n"
+        "Viele || () -> Code\n"
+        "{\n"
+        "    erg | Code = #code { }.\n"
+        "    für i | 0..5000 { erg = #code { #(erg). s += 1. }. }\n"
+        "    ergo erg.\n"
+        "}\n"
+        "Gabel || () -> Code\n"
+        "{\n"
+        "    a | Code = #code { s += 1. }.\n"
+        "    a = #code { #(a) s += 10. }.\n"
+        "    b |= #code { #(a) s += 100. }.   ## `a` darf davon nichts merken\n"
+        "    c |= #code { #(a) s += 1000. }.\n"
+        "    ergo #code { #(b) #(c). #(a) }.\n"
+        "}\n"
+        "Um || (c | Code) -> Code { ergo #code { s += 1. { #(c) } #wenn 1 == 1 { #(c). } sonst { #(c) } }. }\n"
+        "Nur || (c | Code) -> Code { ergo #code { #(c) }. }\n"
+        "Zwei || (c | Code; d | Code) -> Code { ergo #code { #(c) #(d) }. }\n"
+        "Texte || (t | Text) -> Code { ergo #code { #(t). s += 5. }. }\n"
+        "Bau || (felder | Code; einträge | Code; kopf | Code; methoden | Code; frei | Code) -> Code\n"
+        "{\n"
+        "    ergo #code\n"
+        "    {\n"
+        "        P || schablone { a | G32. #(felder) }\n"
+        "        F || variante { Eins. #(einträge) }\n"
+        "        V || vertrag { #(kopf) }\n"
+        "        impl V für P { #(methoden). }\n"
+        "        #(frei)\n"
+        "    }.\n"
+        "}\n"
+        "#einfügen Bau(#code { b | G32. c | G32. }; #code { Zwei. Drei. }; #code { M || (*ego) -> G32. };\n"
+        "    #code { M || (*ego) -> G32 { ergo ego/a + ego/b + ego/c. } }; #code { Frei || () -> G32 { ergo 7. } }).\n"
+        "Typen || (sicht | Text; zeiger | Code; feld | Code; routine | Code) -> Code\n"
+        "{\n"
+        "    ergo #code\n"
+        "    {\n"
+        "        T || (a | #(sicht); b | #(zeiger); f | #(routine)) -> G32 { ergo a[1] + f(*b). }\n"
+        "        Kiste[T] || schablone { w | T. }\n"
+        "        BYTES || #einfügen \"TypGröße([2]N8)\".\n"
+        "        Lege || (k | Kiste[#(zeiger)]; g | N64) -> G32 { x | #(feld) = { 1; 2 }. y | *#(feld) = &x. ergo (*y)[1] + *k/w. }\n"
+        "    }.\n"
+        "}\n"
+        "#einfügen Typen(\"[]G32\"; #code { *G32 }; #code { [2]G32 }; #code { (a | G32) -> G32 }).\n"
+        "Größe || (art | Text) -> Code { ergo #code { TypGröße(#(art)) }. }\n"
+        "Doppelt || (a | G32) -> G32 { ergo 2 * a. }\n"
+        "Hoch || (z | *G32) { *z += 1000. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    s | G32 = 0.\n"
+        "    #einfügen Sammle(#code { }). annahme(s == 111). s = 0.\n"
+        "    #einfügen Sammle(#code { Hoch(&s) }). annahme(s == 1111). s = 0.\n"
+        "    #einfügen Sammle(#code { s += 1000. ## Kommentar\n"
+        "    }). annahme(s == 1111). s = 0.\n"
+        "    #einfügen Viele(). annahme(s == 5000). s = 0.\n"
+        "    #einfügen Gabel(). annahme(s == 1133). s = 0.\n"
+        "    #einfügen Um(#code { s += 2. s += 3. }). annahme(s == 11). s = 0.\n"
+        "    #einfügen Nur(#code { s += 2. s += 3. }). annahme(s == 5).\n"
+        "    annahme(2 * (#einfügen Nur(#code { 1 + 2 })) == 6).\n"
+        "    #einfügen Nur(#code { }).\n"
+        "    z | *G32 = &s.\n"
+        "    #einfügen Zwei(#code { Doppelt(1) }; #code { *z = 3. }). annahme(s == 3). s = 0.\n"
+        "    #einfügen Texte(\"s = 1\"). annahme(s == 6). s = 0.\n"
+        "    #einfügen Texte(\"s = 1. ## Kommentar.\"). annahme(s == 6). s = 0.\n"
+        "    #einfügen Texte(\"\"). annahme(s == 5).\n"
+        "    p | P = { 1; 2; 3 }. f | F = /Drei.\n"
+        "    annahme(p/M() == 6 ∧ Frei() == 7 ∧ f == /Drei).\n"
+        "    x | [2]G32 = { 5; 6 }.\n"
+        "    annahme(T(x[..]; &x[0]; Doppelt) == 16).\n"
+        "    annahme(Lege({ &x[0] }; BYTES) == 7 ∧ BYTES == 2).\n"
+        "    annahme((#einfügen Größe(\"[4]G32\")) == 16).\n"
+        "    ergo 0.\n"
+        "}\n"), "Lücken für Listen und zusammengesetzte Typen");
     return prüfung_ergebnis_erfolg();
 }
 
@@ -395,6 +475,14 @@ einfügen_prüfer_code_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_P
           "Code lässt sich nicht vergleichen." },
         { "F || (t | Text) { }\nAusführen || () { F(#code { 3 }). }\n",
           "Datentypen sind nicht kompatibel" },
+        { "F || (c | Code) -> Code { ergo #code { x | #(c) = 1. }. }\nAusführen || () { #einfügen F(#code { a. b. }). }\n",
+          "Die Lücke #(c) steht für einen Typ, ihr Code ist aber eine Liste" },
+        { "F || (c | Text) -> Code { ergo #code { x | #(c) = 1. }. }\nAusführen || () { #einfügen F(\"\"). }\n",
+          "Der Wert der Lücke #(c) ist leer." },
+        { "F || (c | Code) -> Code { ergo #code { #(c) *z = 1. }. }\nAusführen || () { #einfügen F(#code { a. b. }). }\n",
+          "Für eine Liste steht sie allein, mit einem Punkt dahinter." },
+        { "Ausführen || () { x |= #einfügen #code { []G32 }. }\n",
+          "Ausdruck erwartet" },
     };
     BIS_betriebssystem_t bs = bis_bs();
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)

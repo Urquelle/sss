@@ -4,9 +4,10 @@
 // und ihr Baum entfällt danach. Es bleibt der Quelltext zwischen den Lücken; gelesen wird er noch einmal dort, wo ein
 // `#einfügen` ihn einsetzt.
 //
-// Form des Quelltexts, auch in Werten vom Typ `Code`: Eine Liste endet mit einem Zeilenumbruch, ein einzelner Ausdruck nie.
+// Form des Quelltexts, auch in Werten vom Typ `Code`: Eine Liste endet mit einem Zeilenumbruch, ein einzelner
+// Ausdruck oder Typ nie.
 
-// Jede Ebene liest ihren Inhalt höchstens zweimal, als Ausdruck und als Liste
+// Jede Ebene liest ihren Inhalt höchstens dreimal: als Ausdruck, als Typ und als Liste
 #define SPF_CODE_MAX_TIEFE 8
 
 static w32
@@ -49,16 +50,52 @@ spf_syn_klammer_zu(const SPF_syntax_t* syntax, g32 auf)
     return -1;
 }
 
-// Die Lücken, für die im Baum der zweiten Analyse ein Ausdruck steht; alle übrigen stehen für einen Namen
-static void
-spf_syn_code_ausdrücke_suchen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SYN_code_t* code)
+// Steht hier eine Lücke für eine Liste von Anweisungen oder Mitgliedern? Dann überliest sie das samt dem '.' dahinter.
+// Allein steht sie nur, wenn das nächste Glied sicher nicht zu ihr gehört; der Punkt macht es immer eindeutig.
+static w32
+spf_syn_listen_lücke(SPF_syntax_t* syntax)
 {
-    if (knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+    if (syntax->code == NULL || !spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0))
+    {
+        return false;
+    }
+    w32 punkt = spf_syn_ist(syntax, SPF_GLIED_PUNKT, 1);
+    if (!punkt && !spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) && !spf_syn_ist(syntax, SPF_GLIED_RAUTE, 1)
+        && !spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 1) && !spf_syn_ist(syntax, SPF_GLIED_ENDE, 1))
+    {
+        return false;
+    }
+    g32 stelle = spf_syn_glied(syntax, 0)->spanne.von.versatz;
+    for (g32 i = 0; i < bis_feld_anzahl(syntax->code->lücken); ++i)
+    {
+        SYN_code_lücke_t* l = bis_feld_zgr_element(syntax->code->lücken, i);
+        if (l->spanne.von.versatz == stelle)
+        {
+            l->art = punkt ? SYN_LÜCKE_LISTE_PUNKT : SYN_LÜCKE_LISTE;
+            l->bis = spf_syn_glied(syntax, punkt ? 1 : 0)->spanne.bis.versatz;
+            spf_syn_weiter(syntax, punkt ? 2 : 1);
+            return true;
+        }
+    }
+    return false;
+}
+
+// Die Lücken, für die im Baum der zweiten Analyse ein Ausdruck oder Typ steht; alle übrigen stehen für einen Namen
+static void
+spf_syn_code_lücken_einordnen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SYN_code_t* code)
+{
+    w32 ist_typ = knoten->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER
+        && !knoten->spezifizierung->ist_bestimmend // `?#(name)`
+        && bis_feld_anzahl(knoten->spezifizierung->bezeichner.typ_argumente) == 0;
+    if (ist_typ || knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
         for (g32 i = 0; i < bis_feld_anzahl(code->lücken); ++i)
         {
             SYN_code_lücke_t* l = bis_feld_zgr_element(code->lücken, i);
-            l->ist_ausdruck = l->ist_ausdruck || l->spanne.von.versatz == knoten->spanne.von.versatz;
+            if (l->spanne.von.versatz == knoten->spanne.von.versatz)
+            {
+                l->art = ist_typ ? SYN_LÜCKE_TYP : SYN_LÜCKE_AUSDRUCK;
+            }
         }
         return;
     }
@@ -68,10 +105,12 @@ spf_syn_code_ausdrücke_suchen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, S
         const SYN_platz_t* p = bis_feld_zgr_element(plätze, i);
         w32 ist_name = (knoten->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION && p->liste == &knoten->deklaration->namen)
             || (knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT
-                && p->einzelfeld == &knoten->ausdruck->eigenschaft.eigenschaft);
+                && p->einzelfeld == &knoten->ausdruck->eigenschaft.eigenschaft)
+            || (knoten->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT // `#(modul)/Typ`
+                && p->einzelfeld == &knoten->spezifizierung->assoziiert.basis_spez);
         if (!ist_name)
         {
-            spf_syn_code_ausdrücke_suchen(speicher, p->kind, code);
+            spf_syn_code_lücken_einordnen(speicher, p->kind, code);
         }
     }
 }
@@ -83,10 +122,19 @@ spf_syn_code_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SP
     g32 anzahl = bis_feld_anzahl(glieder) - 1; // ohne das Dateiende
     w32 mit_punkt = anzahl == 0
         || ((SPF_glied_t*)bis_feld_zgr_element(glieder, anzahl - 1))->art == SPF_GLIED_PUNKT;
-    for (g32 als_liste = mit_punkt ? 1 : 0; als_liste < 2; ++als_liste)
+    enum { ALS_AUSDRUCK, ALS_TYP, ALS_LISTE };
+    for (g32 versuch = mit_punkt ? ALS_LISTE : ALS_AUSDRUCK; versuch <= ALS_LISTE; ++versuch)
     {
+        w32 als_liste = versuch == ALS_LISTE;
+        for (g32 i = 0; i < bis_feld_anzahl(code->lücken); ++i)
+        {
+            SYN_code_lücke_t* l = bis_feld_zgr_element(code->lücken, i);
+            l->art = SYN_LÜCKE_NAME;
+            l->bis = l->spanne.bis.versatz;
+        }
         SPF_syntax_t* innen = spf_syntax(syntax->schöpfer, syntax->quelle, glieder);
         innen->einfügung = syntax->einfügung;
+        innen->code = code;
         innen->code_tiefe = syntax->code_tiefe + 1;
         innen->rekursion_tiefe = syntax->rekursion_tiefe;
         innen->nachlesen = true; // nichts eintragen, und `#fehler` gilt erst an der Einfügestelle
@@ -94,7 +142,8 @@ spf_syn_code_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SP
         BIS_Feld(SYN_knoten_t) gelesen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
         if (!als_liste)
         {
-            bis_feld_zgr_hinzufügen(speicher, &gelesen, spf_syn_ausdruck_einlesen(speicher, innen));
+            bis_feld_zgr_hinzufügen(speicher, &gelesen, versuch == ALS_TYP
+                ? spf_syn_spezifizierung_einlesen(speicher, innen) : spf_syn_ausdruck_einlesen(speicher, innen));
         }
         while (als_liste && !spf_syn_dateiende(innen))
         {
@@ -109,7 +158,7 @@ spf_syn_code_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SP
         code->ist_ausdruck = !als_liste;
         for (g32 i = 0; !fehler && bis_feld_anzahl(code->lücken) > 0 && i < bis_feld_anzahl(gelesen); ++i)
         {
-            spf_syn_code_ausdrücke_suchen(speicher, bis_feld_zgr_element(gelesen, i), code);
+            spf_syn_code_lücken_einordnen(speicher, bis_feld_zgr_element(gelesen, i), code);
         }
         return !fehler;
     }
@@ -163,8 +212,8 @@ spf_syn_code_zerteilen(
     {
         SYN_code_lücke_t* l = bis_feld_zgr_element(code->lücken, i);
         l->davor = spf_syn_code_ausschnitt(quelle, von, l->spanne.von.versatz);
-        von = l->spanne.bis.versatz;
-        l->quelltext = spf_syn_code_ausschnitt(quelle, l->spanne.von.versatz, von);
+        l->quelltext = spf_syn_code_ausschnitt(quelle, l->spanne.von.versatz, l->spanne.bis.versatz);
+        von = l->bis;
     }
     code->ende = spf_syn_code_ausschnitt(quelle, von, bis);
     if (!code->ist_ausdruck)

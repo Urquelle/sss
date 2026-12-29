@@ -60,6 +60,16 @@ typedef struct SYN_eigener_t
     BIS_Feld(SYN_knoten_t) kinder;
 } SYN_eigener_t;
 
+// Wofür eine Lücke steht, sagt die Stelle im Code
+typedef enum SYN_lücke_art_e
+{
+    SYN_LÜCKE_NAME = 0,
+    SYN_LÜCKE_AUSDRUCK,
+    SYN_LÜCKE_TYP,
+    SYN_LÜCKE_LISTE, // allein als Anweisung oder Mitglied, ohne '.' dahinter
+    SYN_LÜCKE_LISTE_PUNKT,
+} SYN_lücke_art_e;
+
 // Eine Lücke `#(ausdruck)` in `#code { … }`
 typedef struct SYN_code_lücke_t
 {
@@ -67,14 +77,15 @@ typedef struct SYN_code_lücke_t
     BIS_text_t davor;     // Quelltext seit der vorigen Lücke
     BIS_text_t quelltext; // `#(ausdruck)`, für Meldungen
     SYN_knoten_t* ausdruck;
-    w32 ist_ausdruck;     // steht für einen Ausdruck, sonst für einen Namen
+    SYN_lücke_art_e art;
+    g32 bis;              // Versatz, ab dem der Quelltext weitergeht: hinter der Lücke samt dem '.' einer Liste
 } SYN_code_lücke_t;
 
 typedef struct SYN_code_t
 {
     BIS_Feld(SYN_code_lücke_t) lücken;
     BIS_text_t ende;  // Quelltext hinter der letzten Lücke; ohne Lücken der ganze
-    w32 ist_ausdruck; // ein einzelner Ausdruck, sonst eine Liste (spf/syntax_code.c)
+    w32 ist_ausdruck; // ein einzelner Ausdruck oder Typ, sonst eine Liste (spf/syntax_code.c)
 } SYN_code_t;
 
 #define Syn_Knoten_Art                                                   \

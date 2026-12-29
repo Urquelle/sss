@@ -1,4 +1,5 @@
 #include "spf/vm.h"
+#include "spf/lexer.h"
 #include "spf/vm_fremd.h"
 #include "spf/zeichen.h"
 #include "spf/x64_kodierer.h"
@@ -1710,7 +1711,9 @@ vm_sicht_text_anlegen(SPF_vm_sicht_t* sicht, BIS_text_t text, n64* wert)
     {
         v->texte = bis_tabelle_erstellen(v->tabellen_speicher);
         bis_tabelle_init(v->tabellen_speicher, v->texte, 256);
-        for (n64 versatz = prog->globale_bytes + 8; versatz + 16 <= *v->text_ende;)
+        // Zwischen Texten aus `#code` (spf/vm_code.c) steht kein Verbund, dem der Durchgang folgen könnte
+        w32 hat_code = prog->text_bereich == SPF_VM_CODEBEREICH_GRÖSSE;
+        for (n64 versatz = prog->globale_bytes + 8; !hat_code && versatz + 16 <= *v->text_ende;)
         {
             n64 alt_länge = 0;
             memcpy(&alt_länge, mem + versatz + 8, 8);
@@ -2946,8 +2949,9 @@ vm_routine_ausführen_kern(
                         .bereiche = bereiche, .umgebung_adr = rahmen->umgebung_adr,
                     },
                     .text_ende = text_ende,
-                    .text_grenze = prog->globale_bytes +
-                        (prog->text_bereich > 0 ? prog->text_bereich : SPF_VM_TEXTBEREICH_GRÖSSE),
+                    .text_grenze = prog->text_bereich > 0
+                        ? vm_text_grenze(mem, prog->globale_bytes, prog->text_bereich)
+                        : prog->globale_bytes + SPF_VM_TEXTBEREICH_GRÖSSE,
                 };
                 BIS_speicher_t tabellen_speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
                 v.tabellen_speicher = &tabellen_speicher;
