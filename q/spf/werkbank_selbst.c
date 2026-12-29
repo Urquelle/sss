@@ -599,6 +599,25 @@ typedef struct wb_selbst_methode_t
     SYN_knoten_t* dekl;
 } wb_selbst_methode_t;
 
+// Typschlüssel des Ziels von `impl` Nummer `i`, einmal je Semantikrunde berechnet: Jeder Typ fragt alle ab
+static BIS_text_t
+wb_selbst_impl_schlüssel(SPF_werkbank_t* bank, const SEM_impl_eintrag_t* imp, n64 i)
+{
+    BIS_speicher_t* sp = bank->bau_speicher;
+    while (bis_sf_anzahl(&bank->impl_schlüssel) <= i)
+    {
+        wb_impl_schlüssel_t leer = {0};
+        bis_sf_hinzufügen(sp, &bank->impl_schlüssel, leer);
+    }
+    wb_impl_schlüssel_t* e = bis_sf_element(&bank->impl_schlüssel, i);
+    SEM_datentyp_t* ziel = sem_datentyp_voll(imp->ziel_typ);
+    if (e->ziel != ziel)
+    {
+        *e = (wb_impl_schlüssel_t){ .ziel = ziel, .text = wb_selbst_typ_text(sp, ziel, true, 0) };
+    }
+    return e->text;
+}
+
 static void
 wb_selbst_methoden_schreiben(wb_selbst_bauer_t* b, n8* host, BIS_text_t schlüssel)
 {
@@ -616,7 +635,7 @@ wb_selbst_methoden_schreiben(wb_selbst_bauer_t* b, n8* host, BIS_text_t schlüss
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&quelle->impls, i);
         if (imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL || imp->geerbt_feld.größe > 0 ||
-            !bis_text_ist_gleich(schlüssel, wb_selbst_typ_text(sp, sem_datentyp_voll(imp->ziel_typ), true, 0)))
+            !bis_text_ist_gleich(schlüssel, wb_selbst_impl_schlüssel(b->bank, imp, i)))
         {
             continue;
         }

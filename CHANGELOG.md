@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Werkbank: Deklarationen melden (`sss-ert`):** Hört ein Bauskript auf Deklarationen, berechnet der Ersteller den Schlüssel des Zieltyps je `impl` nur noch einmal je Durchgang statt für jeden Typ neu. Bei `t/stdlib/wieland_raster.sss` spart das 1,8 von 34 Sekunden; der größte Rest liegt an anderer Stelle (`sss-iuoe`).
+
 ### Behoben
 - **Methoden an Literalen (`sss-8kb1`):** `»abc«/Drei()`, `5/Doppelt()` und `(2,5)/Halb()` scheiterten mit »Es fehlt ego«, weil der Ersteller das Literal für seinen Typ hielt. Jetzt ist es dort ein Wert wie eine Variable. Umgekehrt gingen `»abc«/Neu()` ohne `ego` und `5(3)` durch; beides ist nun ein Fehler. Beispiel `d/beispiel_methoden_an_literalen.sss`.
 - **Wieland: Ecken verbundener Knöpfe:** In `Teilknopf`, `Knopfgruppe` und `Umschaltgruppe` war jeder Knopf ringsum rund, auch wo zwei aneinanderstoßen. Das war zu sehen, sobald einer überfahren, gedrückt oder eingeschaltet war. Jetzt sind nur noch die äußeren Ecken rund, auch beim Fokusring.

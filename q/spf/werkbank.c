@@ -151,6 +151,13 @@ typedef struct
     g32 rolle;
 } wb_asb_knoten_t;
 
+// Typschlüssel des Ziels eines `impl`; `ziel` ist der Typ, für den er berechnet ist
+typedef struct wb_impl_schlüssel_t
+{
+    const SEM_datentyp_t* ziel;
+    BIS_text_t text;
+} wb_impl_schlüssel_t;
+
 struct SPF_werkbank_t
 {
     SPF_werkbank_dienst_t* dienst;
@@ -174,6 +181,7 @@ struct SPF_werkbank_t
     BIS_tabelle_t* symbole;
     BIS_tabelle_t* symbole_nach_adresse; // dieselben Einträge nach der Adresse im VM-Speicher
     BIS_tabelle_t* symbol_texte;
+    BIS_SegmentFeld(wb_impl_schlüssel_t) impl_schlüssel; // nach der Nummer des `impl` im Hauptprogramm, je Runde
     BIS_tabelle_t* gemeldete_deklarationen;
     BIS_SegmentFeld(n64) deklarationen;
     BIS_SegmentFeld(wb_asb_datei_t) asb_dateien;
@@ -248,6 +256,7 @@ werkbank_bau_speicher_freigeben(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht)
     bank->symbole = NULL;
     bank->symbole_nach_adresse = NULL;
     bank->symbol_texte = NULL;
+    bis_sf_init(&bank->impl_schlüssel);
     bank->gemeldete_deklarationen = NULL;
     bis_sf_init(&bank->deklarationen);
     wb_asb_zustand_zurücksetzen(bank);
@@ -424,6 +433,7 @@ werkbank_ereignis(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_erei
         if (!ereignis->semantik.semantik->ist_modul)
         {
             bank->semantik_runde += 1;
+            bis_sf_leeren(&bank->impl_schlüssel);
             bank->haupt_semantik = ereignis->semantik.semantik;
         }
     }
