@@ -1077,6 +1077,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_einfuegen.sss`](d/beispiel_einfuegen.sss) | `#einfügen`: Code beim Erstellen erzeugen, z. B. Routinen und Ausdrücke aus den Feldern eines Typs | `e/sss d/beispiel_einfuegen.sss` |
 | [`d/beispiel_code.sss`](d/beispiel_code.sss) | `#code { … }`: Code als Wert vom Typ `Code`, mit Lücken `#(…)` für Namen, Ausdrücke, Typen und Listen | `e/sss d/beispiel_code.sss` |
 | [`d/beispiel_code_knoten.sss`](d/beispiel_code_knoten.sss) | `code/Knoten()` und `knoten/Code()`: Code lesen, zerlegen und Teile davon wieder einfügen | `e/sss d/beispiel_code_knoten.sss` |
+| [`d/beispiel_routinen_rumpf.sss`](d/beispiel_routinen_rumpf.sss) | `Ersteller/Rumpf`: den Rumpf einer Routine beim Erstellen lesen, prüfen und mit Protokoll noch einmal einfügen | `e/sss d/beispiel_routinen_rumpf.sss` |
 | [`d/beispiel_routine_rufen.sss`](d/beispiel_routine_rufen.sss) | `Selbst/Rufe` und `Selbst/AlsRoutine`: Routinen über ihre Metadaten rufen, ein kleiner Prüfungslauf und eine Befehlszeile | `e/sss d/beispiel_routine_rufen.sss` |
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_fenster.sss` |

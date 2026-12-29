@@ -97,6 +97,12 @@ BIS_text_t spf_syn_quelle_ursprung(const SPF_syntax_t* syntax);
 // es genau ein Ausdruck oder Typ. Nach `unwahr` steht in `meldung` der erste Fehler
 w32 spf_syn_code_lesen(
     SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, BIS_Feld(SYN_knoten_t)* gelesen, w32* ist_liste, BIS_text_t* meldung);
+// Der Rumpf der Routine `dekl`, wie er im Quelltext steht, sonst NULL: Einen geerbten hat der Ersteller gemacht
+SYN_knoten_t* spf_syn_routine_rumpf(const SYN_knoten_t* dekl);
+// Liest eine Deklaration noch einmal: das eine Element ab `versatz` im Inhalt von `lexer`. NULL nach einem Fehler, dann
+// steht er in `meldung`
+SYN_knoten_t* spf_syn_deklaration_nachlesen(
+    SPF_schöpfer_t* schöpfer, struct SPF_lexer_t* lexer, g32 versatz, BIS_text_t* meldung);
 // Wie syn_kinder_sammeln, dazu der Operand eines `#einfügen` in einem Ausdruck
 BIS_Feld(SYN_platz_t) spf_syn_code_kinder(BIS_speicher_t* speicher, SYN_knoten_t* knoten);
 // Ein Teil eines Syntaxbaums als Wert vom Typ `Code`: Anweisungen, Deklarationen und Mitglieder als Liste, sonst ein

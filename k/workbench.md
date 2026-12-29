@@ -85,6 +85,7 @@ Example: `d/beispiel_werkbank_generator.sss` (generates `impl <Typ> { AlsJson }`
 ### 4.3 Syntax tree reading and rewriting (stage 2c, `sss-ew0.3`)
 
 - **Entry point**: `bank/Wurzelknoten(datei) -> Option[Knotenkennung]` returns the root node (`/Datei`) of a parsed file (empty `datei` selects the main file; unknown or not yet parsed files return `/Nichts`). Available in every callback from `PhaseBeendet(/Parsen)` onward and read-only after `Erstellen` until `Zerstöre`, even without a subscriber.
+- **From a symbol**: `Ersteller/Rumpf(symbol) -> Option[Knotenkennung]` returns the body of a routine that the workbench has reported (`Deklarationen`, `methoden`, event `/Deklaration`), see `k/code-generation.md` section 5.
 - **`Knotenkennung`**: a `G64`-backed handle bound to its workbench, valid until `bank/Zerstöre()`. Accessing a handle after `Zerstöre()` or after the node (or any ancestor) was removed is a run-time error in the VM. Implements `StdKern/Gleich`.
 - **Reading**:
   - `k/Art() -> Knotenart`: 1:1 mirror of the C node kinds (`Syn_Knoten_Art` in `q/spf/asb.h`, including `/Datei` for file roots; verified by a mirror test in `t/werkbank_prüfungen.c`).

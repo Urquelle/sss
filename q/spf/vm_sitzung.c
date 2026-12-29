@@ -10,6 +10,9 @@
 #define SPF_VM_SITZUNG_DATEN (64ULL * 1024ULL * 1024ULL)
 #endif
 #define SPF_VM_SITZUNG_UMGEBUNG (64ULL * 1024ULL) // Platz der `umgebung`, die mit jedem `#umgebung`-Feld wächst
+// Dahinter liegt der Bereich für Code (spf/vm_code.c), den nur »#!« benutzt, dann der Stapel
+#define SPF_VM_SITZUNG_CODE (SPF_VM_SITZUNG_DATEN + SPF_VM_SITZUNG_UMGEBUNG)
+#define SPF_VM_SITZUNG_STAPEL (SPF_VM_SITZUNG_CODE + SPF_VM_CODEBEREICH_GRÖSSE)
 
 typedef struct SPF_vm_sitzung_name_t
 {
@@ -34,7 +37,7 @@ struct SPF_vm_sitzung_t
     BIS_tabelle_t* texte;
     BIS_SegmentFeld(SPF_vm_sitzung_neu_t) neu; // Namen aus dem letzten Stück
     n8* roh;
-    n8* mem; // Daten, `umgebung`, Stapel, Fäden
+    n8* mem; // Daten, `umgebung`, Code, Stapel, Fäden
     n64 frei;
     n64 stück;
     w32 fremd_erreicht; // im Speicher können Adressen aus C stehen: die Grenzprüfung bleibt aus
@@ -505,7 +508,7 @@ vm_sitzung_speicher_anlegen(SPF_vm_sitzung_t* s)
     {
         return true;
     }
-    n64 größe = SPF_VM_SITZUNG_DATEN + SPF_VM_SITZUNG_UMGEBUNG + SPF_VM_STANDARD_SPEICHER_GRÖSSE;
+    n64 größe = SPF_VM_SITZUNG_STAPEL + SPF_VM_STANDARD_SPEICHER_GRÖSSE;
     größe += bis_bs_hat_fäden() ? SPF_VM_FADEN_BEREICH + 16 : 0;
     s->roh = (n8*)bis_betriebssystem_speicher_anfordern((g64)(größe + SPF_VM_AUSRICHTUNG));
     if (s->roh == NULL)
@@ -569,7 +572,16 @@ spf_vm_sitzung_ausführen(
         ? ab.routinen[stück->init_routine_id] : SPF_IR_ROUTINE_UNGÜLTIG;
     prog->sicherheits_modus = stück->sicherheits_modus;
     prog->umgebung_größe = stück->umgebung_größe;
-    prog->globale_bytes = s->frei;
+    prog->globale_bytes = SPF_VM_SITZUNG_CODE;
+    prog->text_bereich = vm_text_bereich(stück);
+    prog->bereich_hat_code = false;
+    prog->code_bäume = NULL;
+    prog->symbole_aus = stück;
+    if (prog->text_bereich > 0)
+    {
+        memset(s->mem + SPF_VM_SITZUNG_CODE, 0, 8); // vorn, wo die Texte enden, hinten, wie viel die Verbunde belegen
+        memset(s->mem + SPF_VM_SITZUNG_CODE + prog->text_bereich - 8, 0, 8);
+    }
 
     // Einmal erreicht, immer erreichbar: über Routinenwerte und Adressen in Variablen
     s->hat_fäden = s->hat_fäden || vm_hat_fäden(stück);
@@ -586,7 +598,7 @@ spf_vm_sitzung_ausführen(
 
     n64 max_schritte = optionen.max_schritte > 0 ? optionen.max_schritte : SPF_VM_STANDARD_MAX_SCHRITTE;
     n64 umgebung = vm_adresse(s->mem, SPF_VM_SITZUNG_DATEN);
-    n64 sp = SPF_VM_SITZUNG_DATEN + SPF_VM_SITZUNG_UMGEBUNG;
+    n64 sp = SPF_VM_SITZUNG_STAPEL;
     n64 mem_größe = sp + SPF_VM_STANDARD_SPEICHER_GRÖSSE;
     if (mit_fäden)
     {
@@ -608,7 +620,9 @@ spf_vm_sitzung_ausführen(
             max_schritte, false, optionen);
     }
 
-    // Die IR lebt nur so lange wie `speicher`
+    // Die IR und die Bäume von Code leben nur so lange wie `speicher`
+    prog->symbole_aus = NULL;
+    prog->code_bäume = NULL;
     for (n64 i = 0; i < routinen; ++i)
     {
         ((SPF_vm_routine_t*)bis_sf_element(&prog->routinen, (n64)ab.routinen[i]))->ir = NULL;

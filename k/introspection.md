@@ -70,7 +70,7 @@ Symbol || schablone
 | `vertrag` | methods, associated types and constants, super contracts |
 | module | its symbols |
 
-Not included: routine bodies. Routines can be called through their symbol (section 13).
+Not included: routine bodies. At creation time `Ersteller/Rumpf` reads them (`k/code-generation.md` section 5). Routines can be called through their symbol (section 13).
 
 - `methoden` and `verträge` are fields of `Symbol`, not part of `/Schablone`: any type with an `impl` has them. A method names itself, its signature (a `/Routine` symbol, the same pointer as `Info(Type/Name)`), the contract it comes from and its marks.
 - A contract signature is not made of real types: `Ego` and associated types appear as `/Platzhalter` symbols with their name, and `*Ego` is a pointer to one.
@@ -192,7 +192,7 @@ Konto || schablone
 Each is a separate concept or ticket:
 
 - Generating code with `#einfügen` and `#code` (`sss-4qj`): `k/code-generation.md`. It uses the representation of section 3 without change.
-- Access to routine bodies (`sss-e88`, after `sss-4qj`): `k/code-generation.md` section 5.
+- Access to routine bodies (`sss-e88`, implemented): `k/code-generation.md` section 5.
 - Values on marks (for example `#marke name »id«`).
 
 ---

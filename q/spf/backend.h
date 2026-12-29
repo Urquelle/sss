@@ -45,10 +45,14 @@ typedef enum SPF_werkbank_ruf_e
     SPF_WERKBANK_PROGRAMMPARAMETER, // (kennung; datei; name; quelltext)
     SPF_WERKBANK_CODE_KNOTEN,     // (code) -> Knotenkennung: erledigt die VM selbst (spf/vm_code.c)
     SPF_WERKBANK_KNOTEN_CODE,     // (knoten) -> Code
+    SPF_WERKBANK_SYMBOL_RUMPF,    // (*Selbst/Symbol) -> Knotenkennung (0 = kein Rumpf); eigene Symbole kennt die VM
     SPF_WERKBANK_ABONNIERE,       // (kennung; routine; zustand)
     // Kein Ruf in die Werkbank, die VM erledigt ihn selbst; so viele Argumente wie nötig (spf/vm_code.c)
     SPF_WERKBANK_CODE_BAUEN,
 } SPF_werkbank_ruf_e;
+
+#define SPF_MELDUNG_SYMBOL_UNBEKANNT \
+    "»Rumpf« braucht ein Symbol aus »Info« oder einer Werkbank, die es noch gibt, und keine Kopie davon"
 
 // Rufe an einem Syntaxknoten. Er gehört einer Werkbank oder zu einem Wert vom Typ `Code`; dann antwortet die VM
 static inline w32
@@ -157,8 +161,8 @@ struct SPF_backend_optionen_t
     // NULL (Standard): niemand sieht zu. Sonst interpretiert die VM alles
     SPF_vm_inspektion_t* inspektion;
     struct SPF_vm_ebene_t* ebene; // setzt die VM selbst: der Eintritt, aus dem ein Callback kommt
-    // Für `code/Knoten()`: Code liest sich mit den Erweiterungen, die in `code_schöpfer` an dieser Stelle gelten; dort
-    // steht, was den Lauf auslöst. NULL (Standard): ohne Erweiterungen
+    // Für `code/Knoten()` und `Rumpf(symbol)`: Code liest sich mit den Erweiterungen, die in `code_schöpfer` an dieser
+    // Stelle gelten; dort steht, was den Lauf auslöst. NULL (Standard): ohne Erweiterungen
     const struct SPF_schöpfer_t* code_schöpfer;
     SPF_stelle_t code_stelle;
 };

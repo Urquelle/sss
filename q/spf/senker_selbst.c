@@ -187,6 +187,9 @@ senker_selbst_anlegen(SPF_senker_t* s, SPF_senker_selbst_t neu)
     BIS_text_t außen = s->selbst_eintrag;
     s->selbst_eintrag = senker_wächst(s) ? senker_selbst_dauerhaft(s, &neu) : außen;
     neu.global_id = senker_selbst_global(s, s->selbst_symbol->größe);
+    SPF_ir_global_t* global = bis_sf_element(&s->modul->globale, (n64)neu.global_id);
+    global->ist_symbol = true;
+    global->symbol_deklaration = neu.dekl;
     s->selbst_eintrag = außen;
     bis_sf_hinzufügen(s->speicher, &s->selbst, neu);
     return neu.global_id;

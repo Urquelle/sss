@@ -327,6 +327,7 @@ WerkbankKnotenVerschiebe || (kennung | G64; ziel | G64) -> Bool #eingebaut.
 WerkbankProgrammparameter || (kennung | G64; datei | Text; name | Text; quelltext | Text) #eingebaut.
 WerkbankCodeKnoten       || (code | Code) -> G64 #eingebaut.
 WerkbankKnotenCode       || (kennung | G64) -> Code #eingebaut.
+WerkbankSymbolRumpf      || (symbol | *ErstellerSelbst/Symbol) -> G64 #eingebaut.
 
 ## Felder für Syntaxbaum-Rufe; die Nummern vergeben q/spf/backend.h und q/spf/werkbank_asb.c
 KNOTEN_ZAHL_ELTERN     || 0.
@@ -544,6 +545,18 @@ impl Knotenkennung
     {
         ergo WerkbankKnotenVerschiebe(ego/kennung; ziel/kennung).
     }
+}
+
+##* Der Rumpf der Routine hinter `symbol`, ein `/AnweisungBlock`: `Rumpf(Selbst/Info(f))`. `/Nichts`, wenn dort keiner
+##* geschrieben steht: bei Typen und Modulen, `fremd`, `#eingebaut`, Methoden eines Vertrags ohne Vorgabe und geerbten.
+##*
+##* Eigene Routinen gehen nur beim Erstellen. Ihr Rumpf ist zum Lesen da und so, wie er im Quelltext steht, ohne `Typ()`
+##* und `Bezug()`; `Eltern()` reicht bis zur Deklaration. Symbole aus einer Werkbank liefern deren Knoten.
+Rumpf || (symbol | *ErstellerSelbst/Symbol) -> Option[Knotenkennung]
+{
+    k |= WerkbankSymbolRumpf(symbol).
+    wenn k == 0 { ergo /Nichts. }
+    ergo /Etwas({ /kennung = k }).
 }
 
 WerkbankPhase || (zahl | G64) -> Phase

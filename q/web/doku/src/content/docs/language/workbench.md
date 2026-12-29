@@ -120,7 +120,7 @@ Calling `Einspeisen` after semantic analysis has finished (for instance during `
 
 ## Syntax tree inspection and rewriting
 
-`bank/Wurzelknoten(datei)` returns `Option[Knotenkennung]` for any parsed file (empty `datei` selects the main file). Every `Knotenkennung` lives until `bank/Zerstöre()` (accessing a removed node or a handle after `Zerstöre` is a run-time error) and offers:
+`bank/Wurzelknoten(datei)` returns `Option[Knotenkennung]` for any parsed file (empty `datei` selects the main file). `Ersteller/Rumpf(symbol)` returns the body of a routine from `bank/Deklarationen()`, its `methoden` or the event `/Deklaration`, and `/Nichts` for symbols without a body. Every `Knotenkennung` lives until `bank/Zerstöre()` (accessing a removed node or a handle after `Zerstöre` is a run-time error) and offers:
 
 - **Reading** (from `PhaseBeendet(/Parsen)` onward and after `Erstellen` until `Zerstöre`): `Art()` (`variante Knotenart`, 1:1 mirror of the compiler's node kinds), `Text()`, `Name()`, `Spanne()`, `Eltern()` (`Option[Knotenkennung]`), and `Kinder()` (`[]Knotenkennung`). `Code()` turns the node into a value of type [`Code`](../code-generation/#reading-code); it stays valid after `Zerstöre`. Like `Text()`, it shows the source as it was written: changes made below the node are not in it.
 - **Rewriting** (only between `PhaseBeendet(/Parsen)` and the start of semantic analysis): `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)` (source parsed in the node's syntactic context, with the extensions of that file), `Entferne()`, and `Verschiebe(ziel)`. Syntax or structural errors emit a diagnostic, leave the tree unchanged, and return `unwahr`. Semantic analysis checks the rewritten tree normally.

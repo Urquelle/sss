@@ -1271,6 +1271,7 @@ wk_eingebaut(g32 eingebaut)
         case SYN_EINGEBAUT_WERKBANK_KNOTEN_SYMBOL:
         case SYN_EINGEBAUT_WERKBANK_CODE_KNOTEN:
         case SYN_EINGEBAUT_WERKBANK_KNOTEN_CODE:
+        case SYN_EINGEBAUT_WERKBANK_SYMBOL_RUMPF:
             return 0;
         default:
             break;

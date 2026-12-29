@@ -1532,6 +1532,97 @@ werkbank_prüfer_programmparameter_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+werkbank_prüfer_rumpf_prüfen(BIS_betriebssystem_t* bs)
+{
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    g32 code = -1;
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_rumpf_teil.sss", "Teil || () -> G32 { ergo 7. }\n"), "Teil schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_rumpf_ziel.sss",
+        "#lade \"qs_wb_rumpf_teil.sss\".\n"
+        "Zähler | G32 = 3.\n"
+        "Grüße || (name | Text) -> G32 { n |= 3. ergo n. }\n"
+        "Punkt || schablone { x | G32. }\n"
+        "Zeigbar || vertrag { Zeige || (*ego). Vorgabe || (*ego) -> G32 { ergo 5. } }\n"
+        "impl Punkt { Doppelt || (*ego) -> G32 { ergo ego/x * 2. } }\n"
+        "impl Zeigbar für Punkt { Zeige || (*ego) { } }\n"
+        "Größer || (a, b | ?T) -> T { wenn a > b { ergo a. } ergo b. }\n"
+        "#einfügen \"Erzeugt || () -> G32 { ergo 1. }\".\n"
+        "Ausführen || () { x |= Erzeugt() + Größer(1; 2). }\n"), "Ziel schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_rumpf.sss",
+        "Ersteller || #import \"std/ersteller.sss\".\n"
+        "#import \"std/ea.sss\".\n"
+        "Selbst || #import \"std/selbst.sss\".\n"
+        "Zustand || schablone { bank | *Ersteller/Werkbank. früh | G32. }\n"
+        "Beschreibe || (s | *Selbst/Symbol)\n"
+        "{\n"
+        "    weiche Ersteller/Rumpf(s)\n"
+        "    {\n"
+        "        /Etwas(k) =>\n"
+        "        {\n"
+        "            ## Bis zur Wurzel der Datei zurück, und das letzte Kind hat einen Bezug oder Typ wie jeder andere Knoten\n"
+        "            wurzel | Ersteller/Knotenkennung = k.\n"
+        "            offen | Bool = wahr.\n"
+        "            solange offen { weiche wurzel/Eltern() { /Etwas(x) => { wurzel = x. } /Nichts => { offen = unwahr. } } }\n"
+        "            weiche wurzel/Art() { /Datei => { } sonst => { annahme(unwahr). } }\n"
+        "            weiche k/Art() { /AnweisungBlock => { } sonst => { annahme(unwahr). } }\n"
+        "            AusgabeZeile(\"{} {} {}\"; s/name; k/Kinder()/länge; k/Text()).\n"
+        "        }\n"
+        "        /Nichts => { AusgabeZeile(\"{} ohne\"; s/name). }\n"
+        "    }\n"
+        "}\n"
+        "Behandle || (z | *Zustand; e | Ersteller/Ereignis) -> Ersteller/Antwort\n"
+        "{\n"
+        "    weiche e\n"
+        "    {\n"
+        "        /Deklaration(d) => { wenn d/datei == \"ziel.sss\" { weiche Ersteller/Rumpf(d/symbol) { /Etwas(k) => { z/früh += 1. } /Nichts => { } } } }\n"
+        "        sonst => { }\n"
+        "    }\n"
+        "    ergo /Weiter.\n"
+        "}\n"
+        "Eigen || () { }\n"
+        "Ausführen || (args | []Text)\n"
+        "{\n"
+        "    bank |= Ersteller/Werkbank/Neu(\"w\").\n"
+        "    bank/einstellungen/backend = /Vm.\n"
+        "    bank/einstellungen/arbeitsverzeichnis = \"e\".\n"
+        "    bank/FügeDateiHinzu(\"qs_wb_rumpf_ziel.sss\").\n"
+        "    z | Zustand = { /bank = &bank }.\n"
+        "    bank/Abonniere(Behandle; &z).\n"
+        "    annahme(bank/Erstellen()).\n"
+        "    letztes | *Selbst/Symbol = Selbst/Info(Eigen).\n"
+        "    für s | bank/Deklarationen()\n"
+        "    {\n"
+        "        wenn s/name == \"Grüße\" { letztes = s. }\n"
+        "        Beschreibe(s).\n"
+        "        für m | s/methoden { Beschreibe(m/signatur). }\n"
+        "    }\n"
+        "    bank/Zerstöre().\n"
+        "    AusgabeZeile(\"zerstört\").\n"
+        "    Beschreibe(letztes).\n"
+        "}\n"), "Programm schreiben");
+    const char* lauf[] = { "e/qs_wb_rumpf.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, lauf, 1, &code, ausgabe), "Ersteller starten");
+    static const char* const erwartet[] = {
+        "\nTeil 1 { ergo 7. }", "\nGrüße 2 { n |= 3. ergo n. }", "\nPunkt ohne", "\nZeigbar ohne",
+        "\nDoppelt 1 { ergo ego/x * 2. }", "\nZeige 0 { }", "\nVorgabe 1 { ergo 5. }",
+        "\nGrößer 2 { wenn a > b { ergo a. } ergo b. }", "\nErzeugt 1 { ergo 1. }",
+        // Den Block, den die Semantik um den Rumpf der Startroutine legt, sieht man nicht
+        "\nAusführen 1 { x |= Erzeugt() + Größer(1; 2). }",
+        "\nzerstört", "Symbol aus »Info« oder einer Werkbank, die es noch gibt",
+    };
+    for (size_t i = 0; i < sizeof(erwartet) / sizeof(erwartet[0]); ++i)
+    {
+        if (strstr(ausgabe, erwartet[i]) == NULL)
+        {
+            printf("\n  Es fehlt: %s\n%s\n", erwartet[i], ausgabe);
+            TEST_ANNAHME(false, "Rumpf aus der Werkbank");
+        }
+    }
+    TEST_ANNAHME(code != 0, "nach »Zerstöre« ein Laufzeitfehler");
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 werkbank_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Werkbank_Prüfer* prüfer, BIS_text_t name, Werkbank_Prüfung* prüfung, FILE* ausgabe)
@@ -1558,6 +1649,7 @@ werkbank_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Werkbank_P
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Quelltext hinzufügen und einspeisen"), werkbank_prüfer_einspeisen_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Spiegeltest Knotenart (C <-> std/ersteller.sss)"), werkbank_prüfer_knotenart_spiegel_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Syntaxbaum lesen, ändern, Typ/Bezug und Lebensdauer"), werkbank_prüfer_syntaxbaum_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Rumpf einer Routine"), werkbank_prüfer_rumpf_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Programmparameter (sss-by8.3)"), werkbank_prüfer_programmparameter_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Kommandozeile: Lauf ohne Schrittgrenze"), werkbank_prüfer_lange_läufe_prüfen, ausgabe);
 }

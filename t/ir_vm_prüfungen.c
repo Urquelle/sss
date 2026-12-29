@@ -1479,6 +1479,35 @@ ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, 
     bis_sf_hinzufügen(&repl_ps, &puf, '\0');
     TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "605061\n"), "REPL muss '605061\\n' ausgeben");
 
+    // Knoten von Code und der Rumpf einer Routine in »#!«, auch mehrmals und nach einem Lauf dazwischen
+    static const struct { const char* zeile; const char* ausgabe; } knoten[] = {
+        { "Ersteller || #import \"std/ersteller.sss\".", "" },
+        { "Selbst || #import \"std/selbst.sss\".", "" },
+        { "Fünf || () -> G32 { ergo 5. }", "" },
+        { "Lies || (s | *Selbst/Symbol) -> Text { weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k/Text(). } /Nichts => { } } ergo \"-\". }", "" },
+        { "Folge || (n | G32) -> Text { c | Code = #code { 1 }. für i | 1..n { c = #code { #(c) + 1 }. } ergo c/Knoten()/Text(). }", "" },
+        { "#! Lies(Selbst/Info(Fünf))", "»{ ergo 5. }«\n" },
+        { "#! Folge(3)", "»(1 + 1) + 1«\n" },
+        { "#! Folge(2)", "»1 + 1«\n" },
+        { "Fünf() + 1", "6\n" },
+        { "#! Lies(Selbst/Info(Folge))/länge > 50", "wahr\n" },
+    };
+    for (size_t i = 0; i < sizeof(knoten) / sizeof(knoten[0]); ++i)
+    {
+        bis_sf_leeren(&puf);
+        spf_repl_zeile_ausführen(repl, bis_text((char*)knoten[i].zeile), NULL, &puf);
+        char text[128] = {0}; // länger als ein Stück des Puffers
+        for (n64 k = 0; k < bis_sf_anzahl(&puf) && k + 1 < sizeof(text); ++k)
+        {
+            text[k] = bis_sf_wert(&puf, k);
+        }
+        if (strcmp(text, knoten[i].ausgabe) != 0)
+        {
+            printf("\n  %s\n  %s\n", knoten[i].zeile, text);
+            TEST_ANNAHME(false, "REPL: Knoten von Code");
+        }
+    }
+
     // Eine Variable, die sich über eine Routine selbst liest, meldet erst der Senker (sss-0npp)
     SPF_repl_ergebnis_t kreis = spf_repl_zeile_ausführen(
         repl, bis_text("kreis |= Kreis(). Kreis || () -> G32 { ergo kreis. }"), NULL, NULL);

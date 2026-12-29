@@ -18,6 +18,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Generik:** Hängt der Text von einem Typparameter ab, entsteht er je Ausprägung.
   - **Erweiterungen (`sss-4qj.5`):** Eingefügter Text folgt den Erweiterungen der Datei, in der das `#einfügen` steht, mit eigener Syntax und Eingriffen. Welche Datei den Text erzeugt, ist gleich.
   - **Code mit eigener Syntax lesen (`sss-4qj.6`):** `code/Knoten()` liest auch Code mit der Syntax einer Erweiterung. Es gelten die Erweiterungen der Datei, in der die Konstante, das `#!` oder das `#einfügen` steht. Eigene Knoten haben die Art `/AusdruckErweiterung` oder `/AnweisungErweiterung`. Beispiel `d/beispiel_code_eigene_syntax.sss`.
+  - **Den Rumpf einer Routine lesen (`sss-e88`):** `Ersteller/Rumpf(Selbst/Info(f))` liefert den Rumpf von `f` als `Option[Knotenkennung]`, so wie er im Quelltext steht. Mit `Code()` lässt er sich ganz oder in Teilen anderswo einfügen. Das geht nur beim Erstellen, also in Konstanten, Bedingungen, `#!` und hinter `#einfügen`; im fertigen Programm ist der Aufruf ein Fehler. Symbole aus einer Werkbank gehen auch. Beispiel `d/beispiel_routinen_rumpf.sss`.
   - **Nachlesen:** Der erzeugte Code liegt in `.sss/` neben dem Hauptprogramm, und Meldungen zeigen dorthin sowie auf das `#einfügen`. Der Ordner gehört nicht in die Versionsverwaltung. Browser, REPL und Editor schreiben keine Dateien.
 
 ### Geändert
@@ -25,6 +26,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Schrittgrenze für Konstanten und Bedingungen:** 50 Millionen statt 100000 Schritte, damit auch lange erzeugte Texte fertig werden. Für `#!` und im Editor bleibt es bei den bisherigen Grenzen.
 
 ### Behoben
+- **REPL: Knoten von Code (`sss-e88`):** `#! code/Knoten()` brach in der REPL mit »Knoten von Code gibt es hier nicht« ab.
 - **Großes ẞ in Namen (`sss-x7bb`):** `GRÖẞE || 2.` war ein Syntaxfehler, weil der Ersteller das ẞ nicht zu den Buchstaben zählte. Jetzt gilt es, ebenso die übrigen lateinischen Buchstaben von U+1E00 bis U+1EFF, etwa `ệ`. In C-Headern (`--dekl`) und HLSL wird daraus `SS`.
 - **Werkbank: Eingriffe im Eingesetzten (`sss-4qj.5`):** Was `Ersetze`, `FügeDavorEin` und `FügeDanachEin` einsetzen, kannte zwar die eigene Syntax der Erweiterungen der Datei, ging aber nicht durch deren Eingriffe in gewöhnliche Knoten.
 - **Werkbank: `Text()` von Routinen ohne Rumpf (`sss-4qj.4`):** Bei Methoden in einem `vertrag` und Routinen in einem `fremd`-Block endete der Text eines Knotens vor dem Ergebnis, `-> G32` fehlte. Jetzt reicht er über die ganze Signatur.

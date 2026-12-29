@@ -1594,6 +1594,24 @@ static SPF_backend_ergebnis_t vm_routine_ausführen_intern(
 #define SPF_VM_TEXTBEREICH_GRÖSSE (1024 * 1024)
 #define SPF_VM_CODEBEREICH_GRÖSSE (8 * 1024 * 1024)
 
+// So viel braucht das Programm davon
+static n64
+vm_text_bereich(SPF_vm_programm_t* prog)
+{
+    n64 erg = 0;
+    for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && erg < SPF_VM_CODEBEREICH_GRÖSSE; ++i)
+    {
+        const SPF_vm_befehl_t* b = bis_sf_element(&prog->befehle, i);
+        if (b->op == SPF_IR_OP_WERKBANK)
+        {
+            w32 ist_code = b->imm_ganz == SPF_WERKBANK_CODE_BAUEN || b->imm_ganz == SPF_WERKBANK_CODE_KNOTEN ||
+                b->imm_ganz == SPF_WERKBANK_SYMBOL_RUMPF;
+            erg = ist_code ? SPF_VM_CODEBEREICH_GRÖSSE : SPF_VM_TEXTBEREICH_GRÖSSE;
+        }
+    }
+    return erg;
+}
+
 // Dort enden die Texte; dahinter liegen die Verbunde von Code (spf/vm_code.c)
 static n64
 vm_text_grenze(const n8* mem, n64 bereich, n64 bereich_größe)
@@ -2935,7 +2953,10 @@ vm_routine_ausführen_kern(
                 w32 ist_knotenruf = spf_werkbank_ruf_ist_knoten(bef->imm_ganz);
                 n64 erstes = bef->arg_anzahl > 0
                     ? regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)].n : 0;
-                if (bef->imm_ganz == SPF_WERKBANK_CODE_KNOTEN || (ist_knotenruf && (erstes & VM_CODEKNOTEN) != 0))
+                const SYN_knoten_t* dekl = NULL;
+                w32 ist_rumpfruf = bef->imm_ganz == SPF_WERKBANK_SYMBOL_RUMPF;
+                if (bef->imm_ganz == SPF_WERKBANK_CODE_KNOTEN || (ist_knotenruf && (erstes & VM_CODEKNOTEN) != 0) ||
+                    (ist_rumpfruf && vm_symbol_deklaration(prog, mem, erstes, &dekl)))
                 {
                     BIS_text_t code = bis_text("");
                     const char* daten = NULL;
@@ -2951,7 +2972,8 @@ vm_routine_ausführen_kern(
                     g64 feld = bef->arg_anzahl > 1
                         ? regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start + 1)].g : 0;
                     n64 wert = 0;
-                    if (!gelungen || !vm_code_knoten_ruf(speicher, prog, opt, mem, (g32)bef->imm_ganz, code, erstes, feld, &wert, &meldung))
+                    if (!gelungen || !vm_code_knoten_ruf(speicher, prog, opt, mem, (g32)bef->imm_ganz, code, dekl, erstes, feld, &wert,
+                            &meldung))
                     {
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
@@ -2968,6 +2990,10 @@ vm_routine_ausführen_kern(
                 if (ist_knotenruf && erstes >> 32 == 0)
                 {
                     meldung = bis_text("VM: Diese Knotenkennung verweist auf keinen Knoten");
+                }
+                if (ist_rumpfruf)
+                {
+                    meldung = bis_text(SPF_MELDUNG_SYMBOL_UNBEKANNT);
                 }
                 if (faden != NULL)
                 {
@@ -3784,16 +3810,7 @@ spf_vm_ausführen(
     n64 stapel_platz = optionen.speicher_größe > 0 ? optionen.speicher_größe : SPF_VM_STANDARD_SPEICHER_GRÖSSE;
     n64 mem_größe = prog->globale_bytes + stapel_platz;
 
-    n64 text_bereich = 0;
-    for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && text_bereich < SPF_VM_CODEBEREICH_GRÖSSE; ++i)
-    {
-        const SPF_vm_befehl_t* b = bis_sf_element(&prog->befehle, i);
-        if (b->op == SPF_IR_OP_WERKBANK)
-        {
-            w32 ist_code = b->imm_ganz == SPF_WERKBANK_CODE_BAUEN || b->imm_ganz == SPF_WERKBANK_CODE_KNOTEN;
-            text_bereich = ist_code ? SPF_VM_CODEBEREICH_GRÖSSE : SPF_VM_TEXTBEREICH_GRÖSSE;
-        }
-    }
+    n64 text_bereich = vm_text_bereich(prog);
     prog->text_bereich = text_bereich;
     prog->bereich_hat_code = false;
     prog->code_bäume = NULL;

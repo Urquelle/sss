@@ -383,6 +383,8 @@ struct SPF_ir_global_t
     g64 ausrichtung;
     struct SEM_datentyp_t* datentyp; // NULL: vom Ersteller angelegt
     BIS_text_t modul; // Schlüssel des Moduls, leer: Hauptprogramm. Namen sind nur je Modul eindeutig
+    w32 ist_symbol; // ein `Selbst/Symbol`
+    const struct SYN_knoten_t* symbol_deklaration; // die Routine, die es beschreibt, sonst NULL (für `Rumpf`)
 };
 
 struct SPF_ir_vtable_t

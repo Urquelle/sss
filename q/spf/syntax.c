@@ -1459,7 +1459,8 @@ spf_syn_eingebaut_einlesen(
                                            "WerkbankWurzelknoten", "WerkbankKnotenText", "WerkbankKnotenZahl",
                                            "WerkbankKnotenKinder", "WerkbankKnotenSymbol",
                                            "WerkbankKnotenÄndern", "WerkbankKnotenVerschiebe",
-                                           "WerkbankProgrammparameter", "WerkbankCodeKnoten", "WerkbankKnotenCode", "Abonniere" };
+                                           "WerkbankProgrammparameter", "WerkbankCodeKnoten", "WerkbankKnotenCode",
+                                           "WerkbankSymbolRumpf", "Abonniere" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     const char* meldung = NULL;
     if (!spf_syn_ist_mitgeliefert(syntax))

@@ -497,4 +497,6 @@ Ausführen || () -> G32
 
 ## Not available
 
-Routine bodies are not described. To turn metadata into code, see [Generating code](../code-generation/).
+The metadata does not contain routine bodies. While the program is being built, `Ersteller/Rumpf(Selbst/Info(f))` returns
+the body as a syntax tree, see [Reading the body of a routine](../code-generation/#reading-the-body-of-a-routine). The
+same page shows how to turn metadata into code.

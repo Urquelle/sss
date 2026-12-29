@@ -163,6 +163,7 @@ struct SPF_senker_t
     BIS_SegmentFeld(SPF_senker_selbst_verwendung_t) selbst_verwendungen;
     // Wo Werte vom Typ `Code` entstehen oder liegen, für spf_senker_code_prüfen
     BIS_SegmentFeld(SPF_senker_code_verwendung_t) code_verwendungen;
+    w32 hat_symbol_rumpf; // SPF_WERKBANK_SYMBOL_RUMPF kommt vor, ebenso
     SEM_datentyp_t* selbst_symbol; // die Schablone `Selbst/Symbol`
     n64 selbst_gefüllt;
     w32 in_sitzung; // `nur_anfangswerte`, aber im laufenden Programm (REPL): was schon gelaufen ist, gilt

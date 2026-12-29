@@ -201,6 +201,47 @@ Ausführen || ()
 
 `d/beispiel_code_knoten.sss` shows more.
 
+### Reading the body of a routine
+
+`Rumpf(Selbst/Info(f))` from `std/ersteller.sss` returns the body of a routine of your own program as an
+`Option[Knotenkennung]`. `Code()` makes it, or any part of it, insertable elsewhere:
+
+```sss
+Ersteller || #import "std/ersteller.sss".
+Selbst || #import "std/selbst.sss".
+
+Plus || (a, b | G32) -> G32 { ergo a + b. }
+
+RumpfVon || (routine | *Selbst/Symbol) -> Code
+{
+    weiche Ersteller/Rumpf(routine)
+    {
+        /Etwas(rumpf) => { ergo rumpf/Code(). }
+        /Nichts => { ergo #code { }. }
+    }
+}
+
+Zwilling || (a, b | G32) -> G32
+{
+    #einfügen RumpfVon(Selbst/Info(Plus)).   ## { ergo a + b. }
+    ergo 0.
+}
+```
+
+- It works only while the program is being built: in constants, in the conditions of `#wenn` and `#annahme`, in `#!` and
+  behind `#einfügen`. A call that would end up in the finished program is an error. The source does not ship with it.
+- The node is the block `{ … }` as it stands in the source, including `#wenn` with all its branches, for every instance
+  of a generic routine alike. It is read-only and has no `Typ()` and `Bezug()`. `Spanne()` names the real file and line,
+  and `Eltern()` leads up to the declaration of the routine.
+- `/Nichts` comes back where no body is written: for types and modules, routines of `fremd` and `#eingebaut`, and
+  methods of a contract without a default.
+- Pass on the pointer that `Selbst/Info` returned. A copy of the symbol does not lead back to its routine and is an
+  error.
+- A body is read with the [extensions](../../reference/extensions/) of the file the routine stands in.
+- Symbols from a [workbench](../workbench/) work too, and return its nodes.
+
+`d/beispiel_routinen_rumpf.sss` adds a log to a copy of a routine and forbids nested loops in another one.
+
 ### Order
 
 The order in the file does not matter. An `#einfügen` that needs a name nobody has declared yet waits until another

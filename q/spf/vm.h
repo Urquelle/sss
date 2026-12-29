@@ -80,6 +80,7 @@ struct SPF_vm_programm_t
     n64 globale_bytes;
     n64 text_bereich; // so viele Bytes dahinter gehören Texten, die im Lauf entstehen (Werkbank, `#code`)
     w32 bereich_hat_code; // dort steht auch Code: Zwischen seinen Texten steht kein Verbund
+    const struct SPF_vm_programm_t* symbole_aus; // hat die Globalen des laufenden Stücks (spf/vm_sitzung.c); NULL: dieses
     struct VM_codebaum_t* code_bäume; // gelesene Werte vom Typ `Code` dieses Laufs (spf/vm_code.c)
     g32 haupt_routine_id;
     g32 init_routine_id;

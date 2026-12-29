@@ -1636,3 +1636,106 @@ wb_asb_wurzelknoten_abfragen(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, n64 da
     *ergebnis = wb_asb_handle_packen(bank->kennung, d->wurzel_idx);
     return true;
 }
+
+// Der Weg von einem Knoten hinab zur Routine `dekl`: Ihr Baum kann inzwischen ein Klon sein, darum zählt die Stelle im
+// Quelltext. Ohne `überall` geht es nur durch Knoten, die diese Stelle enthalten
+static w32
+wb_asb_weg_suchen(
+    BIS_speicher_t* sp, SPF_werkbank_t* bank, const wb_asb_knoten_t* von, const SYN_knoten_t* dekl, w32 überall,
+    g32 tiefe, BIS_Feld(SYN_platz_t)* weg)
+{
+    const SPF_stelle_t* ziel = &dekl->spanne.von;
+    BIS_Feld(SYN_platz_t) kinder = wb_asb_kinder_sammeln(sp, bank, von);
+    for (g32 i = 0; tiefe < 256 && i < bis_feld_anzahl(kinder); ++i)
+    {
+        SYN_platz_t* p = bis_feld_zgr_element(kinder, i);
+        const SPF_spanne_t* s = &p->kind->spanne;
+        w32 gleiche_datei = bis_text_ist_gleich(s->von.quelldatei, ziel->quelldatei);
+        w32 gefunden = p->kind->art == AST_KNOTEN_DEKLARATION_ROUTINE && gleiche_datei && s->von.versatz == ziel->versatz;
+        w32 enthält = gleiche_datei && s->von.versatz <= ziel->versatz && s->bis.versatz > ziel->versatz;
+        if (!gefunden && !enthält && !überall)
+        {
+            continue;
+        }
+        g32 bisher = bis_feld_anzahl(*weg);
+        bis_feld_zgr_hinzufügen(sp, weg, p);
+        wb_asb_knoten_t kind = { .datei_idx = von->datei_idx, .knoten = p->kind };
+        if (gefunden || wb_asb_weg_suchen(sp, bank, &kind, dekl, überall, tiefe + 1, weg))
+        {
+            return true;
+        }
+        bis_feld_kürzen(weg, bisher);
+    }
+    return false;
+}
+
+// Beantwortet SPF_WERKBANK_SYMBOL_RUMPF für das Symbol an `adresse`: 0, wenn dazu kein Rumpf geschrieben steht
+static w32
+wb_asb_rumpf_abfragen(SPF_werkbank_dienst_t* dienst, n64 adresse, n64* ergebnis, BIS_text_t* fehler)
+{
+    char puffer[32];
+    BIS_text_t schlüssel = wb_selbst_adresse_schlüssel(puffer, adresse);
+    SPF_werkbank_t* bank = NULL;
+    const wb_symbol_eintrag_t* symbol = NULL;
+    for (n64 i = 0; i < bis_sf_anzahl(&dienst->bänke) && symbol == NULL; ++i)
+    {
+        bank = bis_sf_wert(&dienst->bänke, i);
+        symbol = bank != NULL ? bis_tabelle_suchen(bank->symbole_nach_adresse, schlüssel) : NULL;
+    }
+    if (symbol == NULL)
+    {
+        *fehler = bis_text(SPF_MELDUNG_SYMBOL_UNBEKANNT);
+        return false;
+    }
+    *ergebnis = 0;
+    const SYN_knoten_t* dekl = symbol->dekl;
+    if (spf_syn_routine_rumpf(dekl) == NULL)
+    {
+        return true;
+    }
+
+    BIS_speicher_t* sp = bank->bau_speicher;
+    BIS_Feld(SYN_platz_t) weg = bis_feld_zgr(sp, (g32)sizeof(SYN_platz_t));
+    BIS_text_t quelle = dekl->spanne.von.quelldatei;
+    wb_asb_datei_t* datei = quelle.größe > 0 ? wb_asb_datei_suchen(bank, quelle) : NULL;
+    n64 idx = datei != NULL ? datei->wurzel_idx : 0;
+    w32 gefunden = idx != 0 &&
+        wb_asb_weg_suchen(sp, bank, bis_sf_element(&bank->asb_knoten, idx - 1), dekl, false, 0, &weg);
+    // Text aus `#einfügen` hat keine eigene Datei
+    for (n64 i = 0; datei == NULL && !gefunden && i < bis_sf_anzahl(&bank->asb_dateien); ++i)
+    {
+        idx = ((wb_asb_datei_t*)bis_sf_element(&bank->asb_dateien, i))->wurzel_idx;
+        gefunden = idx != 0 &&
+            wb_asb_weg_suchen(sp, bank, bis_sf_element(&bank->asb_knoten, idx - 1), dekl, true, 0, &weg);
+    }
+    if (!gefunden)
+    {
+        return true;
+    }
+
+    // Weiter bis zum Rumpf und dabei alle Knoten des Wegs aufnehmen, damit `Eltern()` ihn zurückgehen kann
+    g32 datei_idx = ((wb_asb_knoten_t*)bis_sf_element(&bank->asb_knoten, idx - 1))->datei_idx;
+    for (g32 i = 0; i < bis_feld_anzahl(weg); ++i)
+    {
+        const SYN_platz_t* p = bis_feld_zgr_element(weg, i);
+        idx = wb_asb_knoten_registrieren(bank, datei_idx, p->kind, idx, p->kontext);
+    }
+    SYN_knoten_t* routine = ((SYN_platz_t*)bis_feld_zgr_element(weg, bis_feld_anzahl(weg) - 1))->kind;
+    SYN_knoten_t* rumpf = spf_syn_routine_rumpf(routine);
+    if (rumpf == NULL)
+    {
+        return true;
+    }
+    idx = wb_asb_knoten_registrieren(bank, datei_idx, routine->deklaration->routine.ausdruck, idx, SYN_KONTEXT_AUSDRUCK);
+    idx = wb_asb_knoten_registrieren(bank, datei_idx, rumpf, idx, SYN_KONTEXT_ANWEISUNG_BLOCK);
+    // Um den Rumpf der Startroutine legt die Semantik einen Block, in dem davor die globalen Anweisungen stehen
+    g32 anzahl = rumpf->art == AST_KNOTEN_ANWEISUNG_BLOCK ? bis_feld_anzahl(rumpf->anweisung->block.anweisungen) : 0;
+    SYN_knoten_t* letzte = anzahl > 0 ? bis_feld_zgr_element(rumpf->anweisung->block.anweisungen, anzahl - 1) : NULL;
+    if (letzte != NULL && letzte->art == AST_KNOTEN_ANWEISUNG_BLOCK &&
+        letzte->spanne.von.versatz == rumpf->spanne.von.versatz)
+    {
+        idx = wb_asb_knoten_registrieren(bank, datei_idx, letzte, idx, SYN_KONTEXT_ANWEISUNG_BLOCK);
+    }
+    *ergebnis = wb_asb_handle_packen(bank->kennung, idx);
+    return true;
+}

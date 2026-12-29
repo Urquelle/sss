@@ -10,6 +10,7 @@ typedef struct wb_symbol_eintrag_t
     n8* host;
     n64 vm_adr;
     g32 runde;
+    const SYN_knoten_t* dekl; // die Routine, die es beschreibt, sonst NULL (für `Rumpf`)
 } wb_symbol_eintrag_t;
 
 typedef struct wb_selbst_bauer_t
@@ -339,6 +340,13 @@ wb_selbst_modul_name(BIS_speicher_t* sp, BIS_text_t datei)
     return wb_selbst_arena_text(sp, datei.daten + anfang, größe);
 }
 
+static BIS_text_t
+wb_selbst_adresse_schlüssel(char puffer[32], n64 adresse)
+{
+    int n = snprintf(puffer, 32, "%llx", (unsigned long long)adresse);
+    return (BIS_text_t){ .daten = puffer, .größe = n, .länge = n };
+}
+
 static wb_symbol_eintrag_t*
 wb_selbst_suchen_oder_anlegen(wb_selbst_bauer_t* b, BIS_text_t schlüssel, w32* neu)
 {
@@ -346,6 +354,8 @@ wb_selbst_suchen_oder_anlegen(wb_selbst_bauer_t* b, BIS_text_t schlüssel, w32* 
     {
         b->bank->symbole = bis_tabelle_erstellen(b->bank->bau_speicher);
         bis_tabelle_init(b->bank->bau_speicher, b->bank->symbole, 256);
+        b->bank->symbole_nach_adresse = bis_tabelle_erstellen(b->bank->bau_speicher);
+        bis_tabelle_init(b->bank->bau_speicher, b->bank->symbole_nach_adresse, 256);
     }
     wb_symbol_eintrag_t* e = bis_tabelle_suchen(b->bank->symbole, schlüssel);
     if (e != NULL)
@@ -363,6 +373,10 @@ wb_selbst_suchen_oder_anlegen(wb_selbst_bauer_t* b, BIS_text_t schlüssel, w32* 
     e = b->bank->bau_speicher->Anfordern(b->bank->bau_speicher, sizeof(wb_symbol_eintrag_t));
     *e = (wb_symbol_eintrag_t){ .host = host, .vm_adr = adr, .runde = b->bank->semantik_runde };
     bis_tabelle_setzen(b->bank->bau_speicher, b->bank->symbole, schlüssel, e);
+    char puffer[32];
+    BIS_text_t adresse = wb_selbst_adresse_schlüssel(puffer, adr);
+    bis_tabelle_setzen(b->bank->bau_speicher, b->bank->symbole_nach_adresse,
+        wb_selbst_arena_text(b->bank->bau_speicher, adresse.daten, adresse.größe), e);
     *neu = true;
     return e;
 }
@@ -734,6 +748,7 @@ wb_selbst_routine(
         return e != NULL ? e->vm_adr : 0;
     }
     const SPF_selbst_schema_t* sc = b->sc;
+    e->dekl = dekl;
     wb_selbst_text_schreiben(b, e->host + sc->symbol_name, name);
     wb_selbst_marken_schreiben(b, e->host + sc->symbol_marken, wb_selbst_dekl_marken(dekl));
     n8* art = e->host + sc->symbol_art;
@@ -752,6 +767,7 @@ wb_selbst_generisch(wb_selbst_bauer_t* b, BIS_text_t schlüssel, BIS_text_t name
         return e != NULL ? e->vm_adr : 0;
     }
     const SPF_selbst_schema_t* sc = b->sc;
+    e->dekl = dekl;
     wb_selbst_text_schreiben(b, e->host + sc->symbol_name, name);
     wb_selbst_marken_schreiben(b, e->host + sc->symbol_marken, wb_selbst_dekl_marken(dekl));
     wb_selbst_tag(e->host + sc->symbol_art, 0, (SPF_ir_typ_e)sc->art_tag_typ, sc->tag_generisch);

@@ -1466,7 +1466,8 @@ spf_ir_werkbank_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 
             for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
             {
                 const SPF_ir_anweisung_t* ruf = bis_sf_element(&block->anweisungen, a);
-                w32 nur_knoten = ruf->ganz_wert == SPF_WERKBANK_CODE_KNOTEN || spf_werkbank_ruf_ist_knoten(ruf->ganz_wert);
+                w32 nur_knoten = ruf->ganz_wert == SPF_WERKBANK_CODE_KNOTEN ||
+                    ruf->ganz_wert == SPF_WERKBANK_SYMBOL_RUMPF || spf_werkbank_ruf_ist_knoten(ruf->ganz_wert);
                 if (ruf->op == SPF_IR_OP_WERKBANK && ruf->ganz_wert != SPF_WERKBANK_CODE_BAUEN && (auch_knoten || !nur_knoten))
                 {
                     return r;

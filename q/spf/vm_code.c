@@ -333,7 +333,10 @@ typedef struct VM_codebaum_t
 {
     struct VM_codebaum_t* nächster;
     n64 kennung;
-    BIS_text_t text; // eigene Kopie, auf sie zeigen die Spannen
+    BIS_text_t datei; // »<code>«, bei einem Rumpf die der Routine
+    g32 versatz;      // dort beginnt ihre Deklaration; -1 bei Code
+    BIS_text_t text;  // darauf zeigen die Spannen: eine Kopie des Codes oder die Datei bis zum Ende der Routine
+    n64 rumpf;        // Nummer seines Knotens, 0 bei Code
     BIS_SegmentFeld(VM_codeknoten_t) knoten;
 } VM_codebaum_t;
 
@@ -407,6 +410,31 @@ vm_code_erweiterung_fehlt(const SPF_backend_optionen_t* opt)
     return false;
 }
 
+// Der Baum mit diesem Schlüssel, sonst NULL; dann steht in `kennung` eine freie
+static VM_codebaum_t*
+vm_codebaum_suchen(const SPF_vm_programm_t* prog, BIS_text_t datei, g32 versatz, BIS_text_t text, n64* kennung)
+{
+    n64 k = (*kennung ^ (*kennung >> 30)) & 0x3FFFFFFF;
+    for (VM_codebaum_t* b = prog->code_bäume; b != NULL;)
+    {
+        if (b->kennung != k)
+        {
+            b = b->nächster;
+        }
+        else if (b->versatz == versatz && bis_text_ist_gleich(b->datei, datei) && bis_text_ist_gleich(b->text, text))
+        {
+            return b;
+        }
+        else
+        {
+            k = (k + 1) & 0x3FFFFFFF;
+            b = prog->code_bäume;
+        }
+    }
+    *kennung = k;
+    return NULL;
+}
+
 static VM_codebaum_t*
 vm_codebaum(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_backend_optionen_t* opt, BIS_text_t text,
     BIS_text_t* meldung)
@@ -416,32 +444,21 @@ vm_codebaum(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_backend
     {
         kennung = vm_code_streuen(vm_code_streuen(kennung, bis_text("\n#")), vm_code_erweiterung(opt, i)->name);
     }
-    kennung = (kennung ^ (kennung >> 30)) & 0x3FFFFFFF;
-    for (VM_codebaum_t* b = prog->code_bäume; b != NULL;)
+    BIS_text_t datei = bis_text("<code>");
+    VM_codebaum_t* baum = vm_codebaum_suchen(prog, datei, -1, text, &kennung);
+    if (baum != NULL)
     {
-        if (b->kennung != kennung)
-        {
-            b = b->nächster;
-        }
-        else if (bis_text_ist_gleich(b->text, text))
-        {
-            return b;
-        }
-        else
-        {
-            kennung = (kennung + 1) & 0x3FFFFFFF;
-            b = prog->code_bäume;
-        }
+        return baum;
     }
 
-    VM_codebaum_t* baum = speicher->Anfordern(speicher, sizeof(VM_codebaum_t));
+    baum = speicher->Anfordern(speicher, sizeof(VM_codebaum_t));
     char* kopie = speicher->Anfordern(speicher, text.größe + 1);
     if (text.größe > 0)
     {
         memcpy(kopie, text.daten, (size_t)text.größe);
     }
     kopie[text.größe] = '\0';
-    *baum = (VM_codebaum_t){ .nächster = prog->code_bäume, .kennung = kennung,
+    *baum = (VM_codebaum_t){ .nächster = prog->code_bäume, .kennung = kennung, .datei = datei, .versatz = -1,
         .text = { .daten = kopie, .größe = text.größe } };
     baum->text.länge = bis_text_länge(baum->text);
     bis_sf_init(&baum->knoten);
@@ -452,7 +469,7 @@ vm_codebaum(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_backend
     BIS_Feld(SYN_knoten_t) gelesen = {0};
     w32 ist_liste = false;
     BIS_text_t grund = bis_text("");
-    SPF_lexer_t* lexer = spf_lexer(speicher, bis_text("<code>"), baum->text);
+    SPF_lexer_t* lexer = spf_lexer(speicher, datei, baum->text);
     if (opt->code_schöpfer != NULL)
     {
         spf_erweiterungen_ausleihen(schöpfer, lexer, opt->code_schöpfer, &opt->code_stelle);
@@ -474,6 +491,80 @@ vm_codebaum(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_backend
     vm_codebaum_aufnehmen(speicher, baum, wurzel, 0, kontext, gelesen);
     prog->code_bäume = baum;
     return baum;
+}
+
+// Zeigt `adresse` auf ein `Selbst/Symbol` dieses Programms? Dann steht in `dekl` die Routine, die es beschreibt, sonst NULL
+static w32
+vm_symbol_deklaration(const SPF_vm_programm_t* prog, n8* mem, n64 adresse, const SYN_knoten_t** dekl)
+{
+    *dekl = NULL;
+    prog = prog->symbole_aus != NULL ? prog->symbole_aus : prog;
+    n64 anzahl = prog->modul != NULL ? bis_sf_anzahl(&prog->modul->globale) : 0;
+    for (n64 i = 0; i < anzahl && i < bis_sf_anzahl(&prog->global_versätze); ++i)
+    {
+        const SPF_ir_global_t* g = bis_sf_element(&prog->modul->globale, i);
+        if (g->ist_symbol && vm_adresse(mem, bis_sf_wert(&prog->global_versätze, i)) == adresse)
+        {
+            *dekl = g->symbol_deklaration;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Beantwortet SPF_WERKBANK_SYMBOL_RUMPF für eine Routine dieses Programms. Der Baum des Programms ist schon geprüft und
+// dabei verändert; darum wird die Deklaration hier noch einmal gelesen, an ihrer Stelle und mit ihren Erweiterungen
+static w32
+vm_routine_rumpf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_backend_optionen_t* opt,
+    const SYN_knoten_t* dekl, n64* ergebnis, BIS_text_t* meldung)
+{
+    if (opt->code_schöpfer == NULL)
+    {
+        *meldung = bis_text("VM: Den Rumpf eigener Routinen gibt es nur beim Erstellen: in einer Konstante, »#!« oder hinter #einfügen");
+        return false;
+    }
+    *ergebnis = 0;
+    const SYN_knoten_t* rumpf = spf_syn_routine_rumpf(dekl);
+    if (rumpf == NULL || dekl->spanne.von.text.daten == NULL)
+    {
+        return true;
+    }
+
+    const SPF_stelle_t* von = &dekl->spanne.von;
+    BIS_text_t text = von->text; // die Datei bis zum Ende der Routine
+    text.größe = rumpf->spanne.bis.versatz < text.größe ? rumpf->spanne.bis.versatz : text.größe;
+    char stelle[32];
+    snprintf(stelle, sizeof(stelle), "\n@%d", (int)von->versatz);
+    n64 kennung = vm_code_streuen(vm_code_streuen(14695981039346656037ULL, von->quelldatei), bis_text(stelle));
+    VM_codebaum_t* baum = vm_codebaum_suchen(prog, von->quelldatei, von->versatz, text, &kennung);
+    if (baum == NULL)
+    {
+        baum = speicher->Anfordern(speicher, sizeof(VM_codebaum_t));
+        *baum = (VM_codebaum_t){ .nächster = prog->code_bäume, .kennung = kennung, .datei = von->quelldatei,
+            .versatz = von->versatz, .text = text };
+        bis_sf_init(&baum->knoten);
+        SPF_schöpfer_t* schöpfer = speicher->Anfordern(speicher, sizeof(SPF_schöpfer_t));
+        *schöpfer = spf_schöpfer(speicher, speicher, bis_bs());
+        SPF_lexer_t* lexer = spf_lexer(speicher, von->quelldatei, text);
+        spf_erweiterungen_ausleihen(schöpfer, lexer, opt->code_schöpfer, von);
+        BIS_text_t grund = bis_text("");
+        SYN_knoten_t* gelesen = spf_syn_deklaration_nachlesen(schöpfer, lexer, von->versatz, &grund);
+        rumpf = spf_syn_routine_rumpf(gelesen);
+        if (rumpf == NULL)
+        {
+            BIS_text_t zeile = { .daten = text.daten + von->versatz, .größe = text.größe - von->versatz };
+            *meldung = vm_code_melden(speicher, "Der Rumpf dieser Routine lässt sich nicht lesen: »%.*s%s«. %.*s%s", zeile, grund);
+            return false;
+        }
+        vm_codebaum_aufnehmen(speicher, baum, gelesen, 0, SYN_KONTEXT_ANWEISUNG_DATEI, (BIS_feld_t){0});
+        for (n64 i = 0; i < bis_sf_anzahl(&baum->knoten) && baum->rumpf == 0; ++i)
+        {
+            baum->rumpf = bis_sf_element(&baum->knoten, i)->knoten == rumpf ? i + 1 : 0;
+        }
+        prog->code_bäume = baum;
+    }
+    *ergebnis = baum->rumpf != 0 ? VM_CODEKNOTEN | baum->kennung << 32 | baum->rumpf : 0;
+    return true;
 }
 
 // Platz im Textbereich: `bytes` wachsen nach oben, `verbund` (Vielfaches von 8) nach unten. NULL: Er ist voll
@@ -516,10 +607,11 @@ vm_code_text_ablegen(SPF_vm_programm_t* prog, n8* mem, BIS_text_t text, n64* adr
     return true;
 }
 
-// Beantwortet SPF_WERKBANK_CODE_KNOTEN für `code` und die übrigen Rufe für die Kennung `kennung`
+// Beantwortet SPF_WERKBANK_CODE_KNOTEN für `code`, SPF_WERKBANK_SYMBOL_RUMPF für `dekl` und die übrigen Rufe für die Kennung
+// `kennung`
 static w32
 vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_backend_optionen_t* opt, n8* mem, g32 ruf,
-    BIS_text_t code, n64 kennung, g64 feld, n64* ergebnis, BIS_text_t* meldung)
+    BIS_text_t code, const SYN_knoten_t* dekl, n64 kennung, g64 feld, n64* ergebnis, BIS_text_t* meldung)
 {
     if (prog->text_bereich != SPF_VM_CODEBEREICH_GRÖSSE)
     {
@@ -532,6 +624,10 @@ vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_
         *ergebnis = neu != NULL ? VM_CODEKNOTEN | neu->kennung << 32 | 1 : 0;
         return neu != NULL;
     }
+    if (ruf == SPF_WERKBANK_SYMBOL_RUMPF)
+    {
+        return vm_routine_rumpf(speicher, prog, opt, dekl, ergebnis, meldung);
+    }
 
     VM_codebaum_t* baum = prog->code_bäume;
     while (baum != NULL && baum->kennung != (kennung >> 32 & 0x3FFFFFFF))
@@ -541,7 +637,7 @@ vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_
     n64 nummer = kennung & 0xFFFFFFFFULL;
     if (baum == NULL || nummer == 0 || nummer > bis_sf_anzahl(&baum->knoten))
     {
-        *meldung = bis_text("VM: Dieser Knoten gehört zu Code aus einem anderen Lauf; hier zuerst »code/Knoten()« rufen");
+        *meldung = bis_text("VM: Dieser Knoten gehört zu Code aus einem anderen Lauf; hier zuerst »code/Knoten()« oder »Rumpf(symbol)« rufen");
         return false;
     }
     VM_codeknoten_t* k = bis_sf_element(&baum->knoten, nummer - 1);
@@ -562,7 +658,7 @@ vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_
             }
             else // Typ und Bezug hat er nicht: 0
             {
-                SYN_ort_t ort = k->knoten != NULL ? syn_knoten_ort(k->knoten) : syn_text_ort(bis_text("<code>"), baum->text);
+                SYN_ort_t ort = k->knoten != NULL ? syn_knoten_ort(k->knoten) : syn_text_ort(baum->datei, baum->text);
                 *ergebnis = (n64)syn_ort_zahl(&ort, (g32)feld);
             }
             return true;
@@ -574,7 +670,7 @@ vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_
                 return false;
             }
             fach = &k->texte[feld];
-            text = feld == SPF_KNOTEN_TEXT_DATEI ? bis_text("<code>")
+            text = feld == SPF_KNOTEN_TEXT_DATEI ? baum->datei
                 : k->knoten == NULL ? (feld == SPF_KNOTEN_TEXT_QUELLTEXT ? baum->text : bis_text(""))
                 : feld == SPF_KNOTEN_TEXT_QUELLTEXT ? syn_knoten_quelltext(k->knoten) : syn_knoten_name(k->knoten);
             break;
@@ -583,8 +679,8 @@ vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_
             if (*fach == 0)
             {
                 const VM_codeknoten_t* eltern = k->eltern != 0 ? bis_sf_element(&baum->knoten, (n64)(k->eltern - 1)) : NULL;
-                text = k->eltern == 0 ? baum->text
-                    : spf_syn_knoten_code(speicher, k->knoten, eltern->knoten, k->kontext);
+                text = k->eltern == 0 && baum->rumpf == 0 ? baum->text
+                    : spf_syn_knoten_code(speicher, k->knoten, eltern != NULL ? eltern->knoten : NULL, k->kontext);
             }
             break;
         case SPF_WERKBANK_KNOTEN_KINDER:

@@ -95,15 +95,77 @@ senker_code_vermerken(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_spanne_t spanne)
     bis_sf_hinzufügen(s->speicher, &s->code_verwendungen, v);
 }
 
+// Ohne Werkbank kann `Rumpf` zur Laufzeit nur ein Symbol des Programms bekommen, und dessen Baum ist dann nicht mehr da.
+// Mit einer entscheidet erst die VM. Gemeldet wird der erste Aufruf außerhalb der mitgelieferten Module
+static w32
+senker_rumpf_prüfen(SPF_senker_t* s, const n8* erreicht, g32 start_id)
+{
+    if (!s->hat_symbol_rumpf || erreicht == NULL ||
+        spf_ir_werkbank_erreichbar(s->speicher, s->modul, start_id, false) != NULL)
+    {
+        return true;
+    }
+    n64 anzahl = bis_sf_anzahl(&s->modul->routinen);
+    n8* führt_hin = s->speicher->Anfordern(s->speicher, (g64)anzahl);
+    for (g32 durchgang = 0; durchgang < 3; ++durchgang) // der Ruf selbst, `Rumpf` in std/ersteller, das Programm
+    {
+        for (n64 i = 0; i < anzahl; ++i)
+        {
+            SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, i);
+            for (n64 b = 0; erreicht[i] && b < bis_sf_anzahl(&r->blöcke); ++b)
+            {
+                SPF_ir_block_t* block = bis_sf_element(&r->blöcke, b);
+                for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
+                {
+                    const SPF_ir_anweisung_t* anw = bis_sf_element(&block->anweisungen, a);
+                    if (durchgang == 0)
+                    {
+                        führt_hin[i] |= anw->op == SPF_IR_OP_WERKBANK && anw->ganz_wert == SPF_WERKBANK_SYMBOL_RUMPF;
+                        continue;
+                    }
+                    if (anw->op != SPF_IR_OP_AUFRUF || anw->ganz_wert < 0 || (n64)anw->ganz_wert >= anzahl ||
+                        !führt_hin[anw->ganz_wert] || anw->ort.quelle == 0)
+                    {
+                        continue;
+                    }
+                    const SPF_ir_quelle_t* q = bis_sf_element(&s->modul->quellen, (n64)(anw->ort.quelle - 1));
+                    if (spf_syn_pfad_ist_mitgeliefert(q->name))
+                    {
+                        führt_hin[i] = true;
+                    }
+                    else if (durchgang == 2)
+                    {
+                        SPF_spanne_t spanne = { .von = { .quelldatei = q->name, .text = q->inhalt, .versatz = anw->ort.versatz } };
+                        g32 ende = anw->ort.versatz; // hinter dem Namen, `Ersteller/Rumpf`
+                        while (ende < q->inhalt.größe && q->inhalt.daten[ende] != '(' && !spf_syn_ist_leerraum(q->inhalt.daten[ende]))
+                        {
+                            ende += 1;
+                        }
+                        spanne.bis.versatz = ende;
+                        spanne.länge = ende - anw->ort.versatz;
+                        spf_diagnostik_melden_fehler(s->speicher, s->diagnostik, spanne,
+                            spf_fehler(s->speicher,
+                                bis_text("Den Rumpf einer Routine gibt es nur beim Erstellen: in einer Konstante, »#!« oder "
+                                         "hinter #einfügen. Hier käme er ins fertige Programm."),
+                                SPF_FEHLER_KENNUNG_BEDINGT_FEHLER));
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    return true;
+}
+
 w32
 spf_senker_code_prüfen(SPF_senker_t* s, g32 start_id)
 {
-    if (s->modul == NULL || bis_sf_anzahl(&s->code_verwendungen) == 0)
+    if (s->modul == NULL || (bis_sf_anzahl(&s->code_verwendungen) == 0 && !s->hat_symbol_rumpf))
     {
         return true;
     }
     const n8* erreicht = spf_ir_laufzeit_routinen(s->speicher, s->modul, start_id);
-    w32 ok = true;
+    w32 ok = senker_rumpf_prüfen(s, erreicht, start_id);
     for (n64 i = 0; erreicht != NULL && i < bis_sf_anzahl(&s->code_verwendungen); ++i)
     {
         const SPF_senker_code_verwendung_t* v = bis_sf_element(&s->code_verwendungen, i);

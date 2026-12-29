@@ -386,6 +386,20 @@ spf_syn_code_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 
 // --- Knoten von Code (k/code-generation.md, Abschnitt 3.3) ---
 
+static BIS_text_t
+spf_syn_erster_fehler(BIS_feld_t meldungen, BIS_text_t sonst)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(meldungen); ++i)
+    {
+        const SPF_meldung_t* m = bis_feld_zgr_element(meldungen, i);
+        if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER)
+        {
+            return m->fehler->text;
+        }
+    }
+    return sonst;
+}
+
 w32
 spf_syn_code_lesen(
     SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_Feld(SYN_knoten_t)* gelesen, w32* ist_liste, BIS_text_t* meldung)
@@ -415,13 +429,47 @@ spf_syn_code_lesen(
             meldungen = syntax->diagnostik.meldungen;
         }
     }
-    *meldung = bis_text("Hinter dem Ausdruck steht noch etwas");
-    for (g32 i = bis_feld_anzahl(meldungen) - 1; i >= 0; --i)
-    {
-        const SPF_meldung_t* m = bis_feld_zgr_element(meldungen, i);
-        *meldung = m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER ? m->fehler->text : *meldung;
-    }
+    *meldung = spf_syn_erster_fehler(meldungen, bis_text("Hinter dem Ausdruck steht noch etwas"));
     return false;
+}
+
+SYN_knoten_t*
+spf_syn_routine_rumpf(const SYN_knoten_t* dekl)
+{
+    if (dekl != NULL && dekl->art == AST_KNOTEN_ANWEISUNG_DEKLARATION)
+    {
+        dekl = dekl->anweisung->deklaration.deklaration;
+    }
+    if (dekl == NULL || dekl->art != AST_KNOTEN_DEKLARATION_ROUTINE)
+    {
+        return NULL;
+    }
+    const SYN_knoten_t* routine = dekl->deklaration->routine.ausdruck;
+    SYN_knoten_t* rumpf = routine != NULL && routine->ausdruck != NULL ? routine->ausdruck->routine.rumpf : NULL;
+    return Anweisung_Gültig(rumpf) && rumpf->spanne.von.versatz > dekl->spanne.von.versatz ? rumpf : NULL;
+}
+
+SYN_knoten_t*
+spf_syn_deklaration_nachlesen(
+    SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 versatz, BIS_text_t* meldung)
+{
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, versatz);
+    BIS_Feld(SYN_knoten_t) gelesen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    BIS_feld_t meldungen = lexer->diagnostik.meldungen;
+    if (!spf_diagnostik_hat_fehler(lexer->diagnostik))
+    {
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, lexer->quelle, glieder);
+        syntax->nachlesen = true;
+        spf_syn_element_einlesen(speicher, syntax, &gelesen, true);
+        if (bis_feld_anzahl(gelesen) == 1 && !spf_diagnostik_hat_fehler(syntax->diagnostik))
+        {
+            return bis_feld_zgr_element(gelesen, 0);
+        }
+        meldungen = syntax->diagnostik.meldungen;
+    }
+    *meldung = spf_syn_erster_fehler(meldungen, bis_text("Dort steht keine Deklaration"));
+    return NULL;
 }
 
 // Ist das nächste Zeichen ab `i`, das zu keinem Kommentar gehört, ein '.'?

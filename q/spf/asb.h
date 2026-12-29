@@ -977,6 +977,7 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_WERKBANK_PROGRAMMPARAMETER,
     SYN_EINGEBAUT_WERKBANK_CODE_KNOTEN,
     SYN_EINGEBAUT_WERKBANK_KNOTEN_CODE,
+    SYN_EINGEBAUT_WERKBANK_SYMBOL_RUMPF,
     SYN_EINGEBAUT_WERKBANK_ABONNIERE, // `bank/Abonniere(…)`: setzt der Senker am Aufruf um
     // Nur in std/bündel (k/bündel.md): setzt der Senker am Aufruf um
     SYN_EINGEBAUT_BÜNDEL_ALLE,

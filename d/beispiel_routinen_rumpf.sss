@@ -1,0 +1,125 @@
+## Beispielprogramm: den Rumpf einer Routine lesen mit `Ersteller/Rumpf` (k/code-generation.md, Abschnitt 5)
+## Aufruf: e/sss d/beispiel_routinen_rumpf.sss
+## Nativ:  e/sss --backend x64 -o e/routinen_rumpf d/beispiel_routinen_rumpf.sss
+## Der erzeugte Code liegt danach in d/.sss/beispiel_routinen_rumpf/
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+Ersteller || #import "std/ersteller.sss".
+Selbst || #import "std/selbst.sss".
+
+## `Rumpf` gibt es nur beim Erstellen: in Konstanten, in `#!`, in `#annahme` und hinter `#einfügen`. Im fertigen Programm
+## steht nur, was dabei herauskommt.
+
+## --- Eine Routine zeigt ihren eigenen Quelltext ---
+
+Quelltext || (routine | *Selbst/Symbol) -> Text
+{
+    weiche Ersteller/Rumpf(routine)
+    {
+        /Etwas(rumpf) => { ergo rumpf/Text(). }
+        /Nichts => { ergo "(kein Rumpf)". }   ## z. B. ein Typ oder eine Routine aus `fremd`
+    }
+}
+
+Mittelwert || (a, b | D64) -> D64 { ergo (a + b) : 2. }
+
+FORMEL || Quelltext(Selbst/Info(Mittelwert)).
+
+## --- Eine Regel für den Rumpf ---
+
+## Wie tief stecken Schleifen in diesem Knoten ineinander?
+Schleifentiefe || (knoten | Ersteller/Knotenkennung) -> G32
+{
+    tiefste | G32 = 0.
+    für kind | knoten/Kinder()
+    {
+        tiefe |= Schleifentiefe(kind).
+        wenn tiefe > tiefste { tiefste = tiefe. }
+    }
+    weiche knoten/Art()
+    {
+        /AnweisungFür => { ergo tiefste + 1. }
+        /AnweisungSolange => { ergo tiefste + 1. }
+        sonst => { ergo tiefste. }
+    }
+}
+
+IstSchnell || (routine | *Selbst/Symbol) -> Bool
+{
+    weiche Ersteller/Rumpf(routine)
+    {
+        /Etwas(rumpf) => { ergo Schleifentiefe(rumpf) <= 1. }
+        /Nichts => { ergo wahr. }
+    }
+}
+
+Summe || (zahlen | []G32) -> G32
+{
+    erg | G32 = 0.
+    für zahl | zahlen { erg += zahl. }
+    ergo erg.
+}
+
+## Mit einer zweiten Schleife in der ersten ließe sich das Programm nicht mehr erstellen
+#annahme IstSchnell(Selbst/Info(Summe)) »Summe läuft in jedem Bild und darf keine Schleife in einer Schleife haben«.
+
+## --- Aus einer Routine eine zweite machen ---
+
+## Der Rumpf von `routine`, vor jeder Anweisung eine Ausgabe mit ihrem Text
+MitProtokoll || (routine | *Selbst/Symbol) -> Code
+{
+    erg | Code = #code { }.
+    weiche Ersteller/Rumpf(routine)
+    {
+        /Etwas(rumpf) =>
+        {
+            für anweisung | rumpf/Kinder()
+            {
+                erg = #code
+                {
+                    #(erg).
+                    AusgabeZeile("  {}"; #(Zitat(anweisung/Text()))).
+                    #(anweisung/Code()).
+                }.
+            }
+        }
+        /Nichts => { }
+    }
+    ergo erg.
+}
+
+speicher | [256]N8.
+
+## `»…«` um den Text, damit er als Zeichenkette in den Code passt
+Zitat || (text | Text) -> Text
+{
+    ziel | PufferSchreiber = PufferSchreiber/Neu(speicher).
+    f | Fehler = ziel/Schreibe("»{}«"; text).
+    ergo BytesAlsText(ziel/Inhalt()).
+}
+
+Rabatt || (preis, menge | G32) -> G32
+{
+    summe |= preis * menge.
+    wenn menge >= 10 { summe -= summe : 10. }
+    ergo summe.
+}
+
+RabattMitProtokoll || (preis, menge | G32) -> G32
+{
+    #einfügen MitProtokoll(Selbst/Info(Rabatt)).
+}
+
+Ausführen || ()
+{
+    AusgabeZeile("Mittelwert rechnet {}"; FORMEL).
+    AusgabeZeile("Mittelwert(3; 4) = {}"; Mittelwert(3,0; 4,0)).
+    zahlen | [3]G32 = { 1; 2; 3 }.
+    AusgabeZeile("Summe = {}"; Summe(zahlen[..])).
+
+    AusgabeZeile("Rabatt(5; 20):").
+    preis |= RabattMitProtokoll(5; 20).
+    AusgabeZeile("  = {}, ohne Protokoll {}"; preis; Rabatt(5; 20)).
+}

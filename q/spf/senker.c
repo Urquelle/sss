@@ -7235,6 +7235,7 @@ senker_werkbank_ruf(SPF_senker_t* s, g32 ruf, const g32* werte, g32 anzahl, SPF_
         .arg_start = arg_start,
         .arg_anzahl = anzahl,
     };
+    s->hat_symbol_rumpf = s->hat_symbol_rumpf || ruf == SPF_WERKBANK_SYMBOL_RUMPF;
     return senker_emit(s, a, typ != SPF_IR_TYP_EINHEIT);
 }
 
@@ -9332,6 +9333,7 @@ spf_senker_init(
     bis_sf_init(&senker->selbst);
     bis_sf_init(&senker->selbst_verwendungen);
     bis_sf_init(&senker->code_verwendungen);
+    senker->hat_symbol_rumpf = false;
     bis_sf_init(&senker->selbst_impl_schlüssel);
     bis_sf_init(&senker->selbst_schalen);
     senker->selbst_init_id = SPF_IR_ROUTINE_UNGÜLTIG;

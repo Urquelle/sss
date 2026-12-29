@@ -172,6 +172,7 @@ struct SPF_werkbank_t
     SPF_modul_speicher_t* module_speicher;
     g32 semantik_runde;
     BIS_tabelle_t* symbole;
+    BIS_tabelle_t* symbole_nach_adresse; // dieselben Einträge nach der Adresse im VM-Speicher
     BIS_tabelle_t* symbol_texte;
     BIS_tabelle_t* gemeldete_deklarationen;
     BIS_SegmentFeld(n64) deklarationen;
@@ -245,6 +246,7 @@ werkbank_bau_speicher_freigeben(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht)
     bank->module_speicher = NULL;
     bank->semantik_runde = 0;
     bank->symbole = NULL;
+    bank->symbole_nach_adresse = NULL;
     bank->symbol_texte = NULL;
     bank->gemeldete_deklarationen = NULL;
     bis_sf_init(&bank->deklarationen);
@@ -905,6 +907,10 @@ werkbank_ausführen(
     if (spf_werkbank_ruf_ist_knoten(ruf))
     {
         return wb_asb_knoten_ruf(dienst, sicht, ruf, argumente, ergebnis, fehler);
+    }
+    if (ruf == SPF_WERKBANK_SYMBOL_RUMPF)
+    {
+        return wb_asb_rumpf_abfragen(dienst, argumente[0], ergebnis, fehler);
     }
 
     SPF_werkbank_t* bank = werkbank_suchen(dienst, argumente[0]);

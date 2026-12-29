@@ -1358,6 +1358,10 @@ erweiterung_prüfer_code_knoten_prüfen(BIS_betriebssystem_t* bs)
         "#erweiterung \"rechnen\".\n"
         "#import \"std/ersteller.sss\".\n"
         "#import \"std/speicher.sss\".\n"
+        "Selbst || #import \"std/selbst.sss\".\n"
+        "Quadrat || (x | G64) -> G64 { ergo x hoch 2. }\n"
+        "RumpfVon || (s | *Selbst/Symbol) -> Text\n"
+        "{ weiche Rumpf(s) { /Etwas(k) => { ergo k/Kinder()[0]/Text(). } /Nichts => { ergo \"-\". } } }\n"
         "Potenz || (basis | G64; exponent | G64) -> G64\n"
         "{ erg | G64 = 1. für i | 0..exponent { erg *= basis. } ergo erg. }\n"
         "VORRAT || #code { 5 hoch 2 }\n"
@@ -1418,6 +1422,8 @@ erweiterung_prüfer_code_knoten_prüfen(BIS_betriebssystem_t* bs)
     // des Moduls; dessen eigene Konstanten und Ausprägungen gehen
     static const struct { const char* zeile; const char* text; } fälle[] = {
         { "#ausgabe RECHTS. #ausgabe Hoch(G32(3)).", NULL },
+        // Einen Rumpf lesen die Erweiterungen seiner Datei
+        { "#annahme RumpfVon(Selbst/Info(Quadrat)) == \"ergo x hoch 2\" \"Rumpf\".", NULL },
         { "t |= #! VORRAT/Knoten()/Text(). #ausgabe t.", "Eigene Syntax gilt hier nur mit »#erweiterung« in dieser Datei." },
         { "t |= #! Quelle(VORRAT). #ausgabe t.", "Eigene Syntax gilt hier nur mit »#erweiterung« in dieser Datei." },
         { "#ausgabe #einfügen VORRAT/Knoten()/Code().", "Dieser Code lässt sich nicht lesen: »5 hoch 2«" },
@@ -1426,7 +1432,7 @@ erweiterung_prüfer_code_knoten_prüfen(BIS_betriebssystem_t* bs)
     {
         char datei[1024];
         snprintf(datei, sizeof(datei), "#import \"std/ersteller.sss\".\n#import \"qs_erw_knoten_modul.sss\".\n"
-            "Ausführen || () -> G32\n{\n    %s\n    ergo 0.\n}\n", fälle[i].zeile);
+            "Selbst || #import \"std/selbst.sss\".\nAusführen || () -> G32\n{\n    %s\n    ergo 0.\n}\n", fälle[i].zeile);
         TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_knoten_fall.sss", datei), "Datei schreiben");
         const char* lauf[] = { "--check", "--erweiterungen", "e", "e/qs_erw_knoten_fall.sss", NULL };
         TEST_ANNAHME(qs_erw_lauf(bs, lauf, &code, ausgabe), "Ersteller starten");

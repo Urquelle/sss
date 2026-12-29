@@ -36,6 +36,7 @@ einfügen_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Einfüg
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Knoten lesen und wieder einfügen"), einfügen_prüfer_knoten_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Knoten, Formen von Code()"), einfügen_prüfer_knoten_code_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Knoten, Diagnosen"), einfügen_prüfer_knoten_diagnosen_prüfen, ausgabe);
+    einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#code: Rumpf einer Routine"), einfügen_prüfer_rumpf_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen: Ablage in .sss/"), einfügen_prüfer_ablage_prüfen, ausgabe);
     einfügen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#einfügen im Editor"), einfügen_prüfer_editor_prüfen, ausgabe);
 }
@@ -587,6 +588,176 @@ einfügen_prüfer_code_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Pr
 }
 
 Prüfung_Ergebnis
+einfügen_prüfer_rumpf_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "Ersteller || #import \"std/ersteller.sss\".\n"
+        "Selbst || #import \"std/selbst.sss\".\n"
+        "Lies || (s | *Selbst/Symbol) -> Text\n"
+        "{\n"
+        "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k/Text(). } /Nichts => { ergo \"-\". } }\n"
+        "}\n"
+        "Knoten || (s | *Selbst/Symbol) -> Ersteller/Knotenkennung\n"
+        "{\n"
+        "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k. } /Nichts => { } }\n"
+        "    unerreichbar.\n"
+        "}\n"
+        "CodeVon || (s | *Selbst/Symbol) -> Code\n"
+        "{\n"
+        "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k/Code(). } /Nichts => { ergo #code { }. } }\n"
+        "}\n"
+        "\n"
+        "Plus || (a, b | G32) -> G32 { ergo a + b. }\n"
+        "LÄNGE || Lies(Selbst/Info(Plus))/länge.\n"
+        "Anders || (a, b | G32) -> G32 { #einfügen CodeVon(Selbst/Info(Plus)). ergo 0. }\n"
+        "Teil || () -> Code\n"
+        "{\n"
+        "    ergo Knoten(Selbst/Info(Plus))/Kinder()[0]/Kinder()[0]/Code().\n"
+        "}\n"
+        "#wenn Lies(Selbst/Info(Plus)) == \"{ ergo a + b. }\" { GELESEN || wahr. } sonst { GELESEN || unwahr. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    a, b | G32 = 20.\n"
+        "    annahme(LÄNGE == 15 ∧ GELESEN).\n"
+        "    annahme(Anders(3; 4) == 7).\n"
+        "    annahme((#einfügen Teil()) * 2 == 80).\n"
+        "    ergo 0.\n"
+        "}\n"), "in Konstanten, #wenn und hinter #einfügen");
+
+    static const char* const datei = "e/qs_code_laufzeit.sss";
+    BIS_betriebssystem_t bs = bis_bs();
+    QS_einfügen_meldungen_t m = qs_einfügen_bauen(bs, datei,
+        "Ersteller || #import \"std/ersteller.sss\".\n"
+        "Selbst || #import \"std/selbst.sss\".\n"
+        "Lies || (s | *Selbst/Symbol) -> Text\n"
+        "{\n"
+        "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k/Text(). } /Nichts => { ergo \"-\". } }\n"
+        "}\n"
+        "Knoten || (s | *Selbst/Symbol) -> Ersteller/Knotenkennung\n"
+        "{\n"
+        "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k. } /Nichts => { } }\n"
+        "    unerreichbar.\n"
+        "}\n"
+        "CodeVon || (s | *Selbst/Symbol) -> Code\n"
+        "{\n"
+        "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k/Code(). } /Nichts => { ergo #code { }. } }\n"
+        "}\n"
+        "\n"
+        "Tier || vertrag { Laut || (*ego) -> G32. Art || (*ego) -> G32 { ergo 1. } }\n"
+        "Hund || schablone { a | G32. }\n"
+        "impl Tier für Hund { Laut || (*ego) -> G32 { ergo ego/a. } }\n"
+        "impl Hund { Doppelt || (*ego) -> G32 { ergo ego/a * 2. } }\n"
+        "Kiste[T] || schablone { x | T. }\n"
+        "impl[T] Kiste[T] { Erstes || (*ego) -> T { ergo ego/x. } }\n"
+        "Plus || (a, b | G32) -> G32\n"
+        "{\n"
+        "    ## bleibt beim Lesen stehen\n"
+        "    s |= a + b.\n"
+        "    ergo s.\n"
+        "}\n"
+        "Leer || () { }\n"
+        "#einfügen \"Erzeugt || (a | G32) -> G32 { ergo a + 1. }\".\n"
+        "#wenn wahr { Bedingt || () -> G32 { #wenn unwahr { ergo 1. } sonst { ergo 2. } } }\n"
+        "Rechenart || typ = (G32) -> G32.\n"
+        "Prüfe || () -> Bool\n"
+        "{\n"
+        "    annahme(Lies(Selbst/Info(Hund/Laut)) == \"{ ergo ego/a. }\").\n"
+        "    annahme(Lies(Selbst/Info(Hund/Doppelt)) == \"{ ergo ego/a * 2. }\").\n"
+        "    annahme(Lies(Selbst/Info(Hund/Art)) == \"{ ergo 1. }\").\n"
+        "    annahme(Lies(Selbst/Info(Kiste[G32]/Erstes)) == \"{ ergo ego/x. }\").\n"
+        "    annahme(Lies(Selbst/Info(Leer)) == \"{ }\").\n"
+        "    annahme(Lies(Selbst/Info(Erzeugt)) == \"{ ergo a + 1. }\").\n"
+        "    annahme(Lies(Selbst/Info(Bedingt)) == \"{ #wenn unwahr { ergo 1. } sonst { ergo 2. } }\").\n"
+        "    annahme(Lies(Selbst/Info(Ausführen)) == \"{ }\").\n"
+        "    ## Dort steht keiner\n"
+        "    annahme(Lies(Selbst/Info(Hund)) == \"-\").\n"
+        "    annahme(Lies(Selbst/Info(Rechenart)) == \"-\").\n"
+        "    weiche Selbst/Info(Tier)/art\n"
+        "    {\n"
+        "        /Vertrag(v) =>\n"
+        "        {\n"
+        "            annahme(Lies(v/methoden[0]/signatur) == \"-\").\n"
+        "            annahme(Lies(v/methoden[1]/signatur) == \"{ ergo 1. }\").\n"
+        "        }\n"
+        "        sonst => { annahme(unwahr). }\n"
+        "    }\n"
+        "    weiche Ersteller/Rumpf(Selbst/Info(Plus))\n"
+        "    {\n"
+        "        /Etwas(k) =>\n"
+        "        {\n"
+        "            weiche k/Art() { /AnweisungBlock => { } sonst => { annahme(unwahr). } }\n"
+        "            annahme(k/Kinder()/länge == 2 ∧ k/Kinder()[1]/Code()/Knoten()/Text() == \"ergo s.\\n\").\n"
+        "            annahme(k/Spanne()/zeile == 24 ∧ k/Spanne()/spalte == 1 ∧ k/Spanne()/end_zeile == 28).\n"
+        "            annahme(k/Spanne()/datei == \"e/qs_code_laufzeit.sss\").\n"
+        "            weiche k/Typ() { /Etwas(*) => { annahme(unwahr). } /Nichts => { } }\n"
+        "            weiche k/Eltern()\n"
+        "            {\n"
+        "                /Etwas(r) => { weiche r/Eltern() { /Etwas(d) => { annahme(d/Name() == \"Plus\"). } /Nichts => { annahme(unwahr). } } }\n"
+        "                /Nichts => { annahme(unwahr). }\n"
+        "            }\n"
+        "            ## Dieselbe Routine hat dieselben Knoten\n"
+        "            annahme(Knoten(Selbst/Info(Plus))/kennung == k/kennung).\n"
+        "        }\n"
+        "        /Nichts => { annahme(unwahr). }\n"
+        "    }\n"
+        "    ergo wahr.\n"
+        "}\n"
+        "GUT || #! Prüfe().\n"
+        "Ausführen || () { }\n");
+    if (m.fehler != 0)
+    {
+        printf("\n  %s\n", m.text);
+        TEST_ANNAHME(false, "Rümpfe in »#!«");
+    }
+
+    static const struct { const char* quelle; const char* teil; } fälle[] = {
+        { "Ausführen || () { t |= Lies(Selbst/Info(F)). }\n",
+          "Den Rumpf einer Routine gibt es nur beim Erstellen" },
+        { "Ausführen || () { k |= Ersteller/Rumpf(Selbst/Info(F)). }\n",
+          "Den Rumpf einer Routine gibt es nur beim Erstellen" },
+        { "G || () -> Text { s | Selbst/Symbol = *Selbst/Info(F). ergo Lies(&s). }\n"
+          "X || #! G().\n"
+          "Ausführen || () { }\n",
+          "keine Kopie davon" },
+        { "G || () -> Bool { ergo Knoten(Selbst/Info(F))/Ersetze(\"{ }\"). }\n"
+          "X || #! G().\n"
+          "Ausführen || () { }\n",
+          "lassen sich nur lesen" },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        char quelle[4096];
+        snprintf(quelle, sizeof(quelle), "%s%s",
+            "Ersteller || #import \"std/ersteller.sss\".\n"
+            "Selbst || #import \"std/selbst.sss\".\n"
+            "Lies || (s | *Selbst/Symbol) -> Text\n"
+            "{\n"
+            "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k/Text(). } /Nichts => { ergo \"-\". } }\n"
+            "}\n"
+            "Knoten || (s | *Selbst/Symbol) -> Ersteller/Knotenkennung\n"
+        "{\n"
+        "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k. } /Nichts => { } }\n"
+        "    unerreichbar.\n"
+        "}\n"
+        "CodeVon || (s | *Selbst/Symbol) -> Code\n"
+            "{\n"
+            "    weiche Ersteller/Rumpf(s) { /Etwas(k) => { ergo k/Code(). } /Nichts => { ergo #code { }. } }\n"
+            "}\n"
+            "F || () { }\n", fälle[i].quelle);
+        m = qs_einfügen_bauen(bs, datei, quelle);
+        if (m.fehler == 0 || strstr(m.text, fälle[i].teil) == NULL)
+        {
+            printf("\n  Fall %d: %s\n", (int)i, m.text);
+            TEST_ANNAHME(false, "Diagnose fehlt");
+        }
+    }
+    bis_bs_datei_löschen(&bs, bis_text((char*)datei));
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
 einfügen_prüfer_ablage_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -693,7 +864,7 @@ einfügen_prüfer_knoten_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* 
         "#import \"std/ersteller.sss\".\n", "Ersteller || #import \"std/ersteller.sss\".\n" };
     for (g32 i = 0; i < 2; ++i)
     {
-        char quelle[2048];
+        char quelle[4096];
         snprintf(quelle, sizeof(quelle), "%s%s", importe[i],
             "VORRAT || #code { a += 1. b += 10. }\n"
             "#wenn VORRAT/Knoten()/Kinder()/länge == 2 { ZWEI || 2. } sonst { ZWEI || 9. }\n"
@@ -713,6 +884,7 @@ einfügen_prüfer_knoten_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* 
 
     TEST_ANNAHME(qs_einfügen_läuft(
         "#import \"std/ersteller.sss\".\n"
+        "Rechenart || typ = (G32) -> G32.\n"
         "Prüfe || () -> Bool\n"
         "{\n"
         "  c | Code = #code\n"

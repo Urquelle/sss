@@ -1,7 +1,7 @@
 # Concept: Generating Code (`#einfügen`, `#code`)
 
-**Status:** All stages implemented (`#einfügen` of `Text` in lists, 2026-12-28, in expressions, 2026-12-29, `#code` with gaps, 2026-12-29, gaps for lists and types, `sss-527n`, 2026-12-29, `code/Knoten()` and `k/Code()`, 2026-12-29, also with own syntax of extensions, `sss-4qj.6`, 2026-12-29); section 5 is designed  
-**Related Issues:** `sss-4qj` (this concept), `sss-e88` (reading routine bodies, builds on stage 4), `sss-2e7` (introspection), `sss-ew0.3` (node handles)
+**Status:** All stages implemented (`#einfügen` of `Text` in lists, 2026-12-28, in expressions, 2026-12-29, `#code` with gaps, 2026-12-29, gaps for lists and types, `sss-527n`, 2026-12-29, `code/Knoten()` and `k/Code()`, 2026-12-29, also with own syntax of extensions, `sss-4qj.6`, 2026-12-29, reading bodies, `sss-e88`, 2026-12-29)  
+**Related Issues:** `sss-4qj` (this concept), `sss-e88` (reading routine bodies), `sss-2e7` (introspection), `sss-ew0.3` (node handles)
 
 ---
 
@@ -120,7 +120,22 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 
 ## 5. Reading Bodies (`sss-e88`)
 
-`Ersteller/Rumpf(Selbst/Info(f)) -> Option[Knotenkennung]` works in `#!`, in the operand of `#einfügen` and for symbols from a workbench. At run time it is an error of the Ersteller; the tree never enters the finished program. With `k/Code()` a body, or part of it, can be inserted elsewhere.
+`Ersteller/Rumpf(Selbst/Info(f)) -> Option[Knotenkennung]` works in constants, conditions, `#!`, the operand of `#einfügen`, `#!` of the REPL and for symbols from a workbench. With `k/Code()` a body, or part of it, can be inserted elsewhere.
+
+**Own program**
+
+- The tree comes from the source, not from the analysed routine: the VM reads the declaration again at its place in the file. The result does not depend on how far the analysis has come, and equals what is written: all branches of a `#wenn`, one body for all instances of a generic routine.
+- Nodes are read-only, without `Typ()` and `Bezug()`, like those of `code/Knoten()`. `Spanne()` has the real file and line. `Eltern()` ends at the declaration.
+- The extensions of the file of the routine count, at the place of the routine. This differs from `code/Knoten()`: a body has a file, a `Code` value has none.
+- The routine is found by the address of its symbol. A copy of a symbol is therefore a run-time error with a message, not `/Nichts`.
+- In the finished program a call is an error of the Ersteller (E0050) at the place of the call, also with `--check`. The tree never enters the program. The check is skipped if the program can reach a workbench; then the VM decides at run time.
+
+**Workbench**
+
+- The nodes are those of the workbench, with parents up to the file, and with `Typ()` and `Bezug()` after the analysis.
+- The block that the analysis wraps around the body of the start routine is not visible.
+
+`/Nichts` stands for a missing body: types, modules, `fremd`, `#eingebaut`, contract methods without a default and inherited ones.
 
 ---
 
@@ -129,7 +144,8 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 1. `#einfügen` of a `Text` in lists, including rounds, generics, generated files and diagnostics.
 2. `#einfügen` in expressions.
 3. `Code`, `#code` and gaps.
-4. `code/Knoten()` and `k/Code()`: node handles in the program's own creation time, without a workbench. `sss-e88` follows.
+4. `code/Knoten()` and `k/Code()`: node handles in the program's own creation time, without a workbench.
+5. `Ersteller/Rumpf(symbol)`: the body of a routine (`sss-e88`, section 5).
 
 ---
 
