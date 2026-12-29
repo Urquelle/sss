@@ -143,6 +143,11 @@ c_dekl_bezeichner_bereinigen(BIS_speicher_t* speicher, BIS_text_t name, const ch
                 }
                 i += 2;
             }
+            else if (i + 2 < name.größe && memcmp(name.daten + i, "ẞ", 3) == 0)
+            {
+                c_dekl_cstr(&p, "SS");
+                i += 3;
+            }
             else
             {
                 // Multi-Byte UTF-8 Sequenz oder ASCII-Sonderzeichen als '_'

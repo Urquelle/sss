@@ -176,6 +176,11 @@ hlsl_name(HLSL_t* h, const char* vorne, BIS_text_t name)
                                  z == 0x96 ? "Oe" : z == 0x9C ? "Ue" : z == 0x9F ? "ss" : "x";
             hlsl_anhängen(h, &p, ersatz, (g64)strlen(ersatz));
         }
+        else if (i + 2 < name.größe && memcmp(name.daten + i, "ẞ", 3) == 0)
+        {
+            hlsl_anhängen(h, &p, "SS", 2);
+            i += 2;
+        }
         else
         {
             hlsl_anhängen(h, &p, "_", 1);

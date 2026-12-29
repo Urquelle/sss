@@ -2481,7 +2481,7 @@ static const char qs_dekl_sss_quelle[] =
     "Punkt || schablone { x | D64. y | D64. }\n"
     "Knoten || schablone { wert | G32. nächster | Option[*Knoten]. }\n"
     "Puffer || schablone { größe | G32. daten | [4]N8. }\n"
-    "Status || variante(G32) { Gut = 0. Fehler = 5. }\n"
+    "Status || variante(G32) { Gut = 0. Fehler = 5. GRÖẞER = 7. }\n"
     "PunktSetzen || (p | *Punkt; x | D64; y | D64) #export »punkt_setzen«\n"
     "{\n"
     "  p/x = x. p/y = y.\n"
@@ -2621,6 +2621,7 @@ fremd_prüfer_export_dekl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr�
         TEST_ANNAHME(strstr(header.daten, "struct Kennung {") == NULL, "Opaker fremd typ darf keinen struct-Rumpf haben");
         TEST_ANNAHME(strstr(header.daten, "typedef int32_t Status;") != NULL, "Varianten-Typedef fehlt");
         TEST_ANNAHME(strstr(header.daten, "#define Status_Fehler ((Status)5)") != NULL, "Varianten-Konstante fehlt");
+        TEST_ANNAHME(strstr(header.daten, "#define Status_GROeSSER ((Status)7)") != NULL, "Umlaut und großes ẞ in ASCII");
         TEST_ANNAHME(strstr(header.daten, "uint32_t version(void);") != NULL, "0-Parameter-Prototyp braucht (void)");
         TEST_ANNAHME(strstr(header.daten, "uint8_t daten[4];") != NULL, "Festes Feld in struct fehlt");
 

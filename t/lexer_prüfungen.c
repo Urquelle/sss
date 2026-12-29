@@ -283,6 +283,15 @@ lexer_prüfer_diagnosen_und_interning_prüfen(SPF_schöpfer_t* schöpfer, Lexer_
                         ((SPF_glied_t*)bis_feld_zgr_element(gl, 1))->text.daten,
                         "Identische Bezeichner muessen interniert denselben Zeiger teilen");
 
+    // Großes ẞ und weitere lateinische Buchstaben mit Akzenten (U+1E00 bis U+1EFF)
+    gl = lexer_prüfer_lex(schöpfer, prüfer, bis_text("GRÖẞE ẞ_1 @ẞ Việt"));
+    TEST_ANNAHME_GL_G32(5, bis_feld_anzahl(gl), "Jeder Name ist ein Glied");
+    for (g32 i = 0; i < 4; ++i)
+    {
+        TEST_ANNAHME_GL_G32(SPF_GLIED_BEZEICHNER, ((SPF_glied_t*)bis_feld_zgr_element(gl, i))->art, "Bezeichner erwartet");
+    }
+    TEST_ANNAHME_TXTGL("GRÖẞE", ((SPF_glied_t*)bis_feld_zgr_element(gl, 0))->text.daten, "Name vollständig");
+
     // Ungeschlossener String -> Diagnose, kein Haenger
     SPF_lexer_t* l1 = spf_lexer(schöpfer->pspeicher, bis_text("u.sss"), bis_text("»offen"));
     spf_lexer_starten(schöpfer, l1, 0);

@@ -21,6 +21,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`Selbst/Art` und `Knotenart` haben je einen Fall mehr (`sss-4qj.3`):** `/Code` und `/AusdruckCode`. Ein `weiche` darüber ohne `sonst` braucht ihn.
 - **Schrittgrenze für Konstanten und Bedingungen:** 50 Millionen statt 100000 Schritte, damit auch lange erzeugte Texte fertig werden. Für `#!` und im Editor bleibt es bei den bisherigen Grenzen.
 
+### Behoben
+- **Großes ẞ in Namen (`sss-x7bb`):** `GRÖẞE || 2.` war ein Syntaxfehler, weil der Ersteller das ẞ nicht zu den Buchstaben zählte. Jetzt gilt es, ebenso die übrigen lateinischen Buchstaben von U+1E00 bis U+1EFF, etwa `ệ`. In C-Headern (`--dekl`) und HLSL wird daraus `SS`.
+
 ## [0.65.3] - 2026-12-28
 
 ### Behoben

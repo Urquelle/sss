@@ -22,7 +22,7 @@ Alles || schablone
     lichter | [2]Licht.
     an      | Bool.
     zahl    | N32.
-    groß    | N64.
+    GROẞ    | N64.
 }
 
 Summe || (werte | [4]D32) -> D32
@@ -107,7 +107,7 @@ impl Shader für Alles
             /Etwas(v) => { ergo /Etwas(v/Mischen(ein/Abtaste(1; { /x = h }); 0,5)). }
             /Nichts => {}
         }
-        g | N64 = ego/groß + 1.
+        g | N64 = ego/GROẞ + 1.
         ergo /Etwas({ /x = h; /y = D32(g); /z = ein/ort/w; /w = 1 }).
     }
 }
@@ -241,6 +241,7 @@ Ausführen || () -> G32
     geerbt | *dyn Shader = &v.
     eigen | *dyn Shader = &a.
     annahme(geerbt/HlslQuelle() == eigen/HlslQuelle()).
+    annahme(eigen/HlslQuelle()/Enthält(»GROSS«)).
     #ausgabe 1618
     ergo 0.
 }

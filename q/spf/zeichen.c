@@ -89,6 +89,12 @@ spf_zeichen_ist_letter(SPF_zeichen_t zeichen)
         return true;
     }
 
+    // Weitere lateinische Zeichen mit Akzenten (Latin Extended Additional), darunter das große ẞ
+    if (zeichen.codepunkt >= 0x1E00 && zeichen.codepunkt <= 0x1EFF)
+    {
+        return true;
+    }
+
     // IPA Erweiterungen
     if (zeichen.codepunkt >= 0x250 && zeichen.codepunkt <= 0x2AF)
     {
