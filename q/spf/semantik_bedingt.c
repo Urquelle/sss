@@ -163,6 +163,24 @@ sem_bedingt_typ_gleich(const SEM_t* semantik, SEM_datentyp_t* a, SEM_datentyp_t*
     {
         return a->feld.anzahl == b->feld.anzahl && sem_bedingt_typ_gleich(semantik, a->feld.basis, b->feld.basis);
     }
+    if (a->art == SPF_DATENTYP_ART_ROUTINE)
+    {
+        // Jede Schreibweise legt ihren Typ neu an, auch jeder Alias
+        g32 parameter = bis_feld_anzahl(a->routine.parameter);
+        g32 rückgaben = sem_routine_rückgaben_anzahl(a);
+        w32 gleich = a->routine.ist_c == b->routine.ist_c && parameter == bis_feld_anzahl(b->routine.parameter)
+            && rückgaben == sem_routine_rückgaben_anzahl(b);
+        for (g32 i = 0; i < parameter && gleich; ++i)
+        {
+            gleich = sem_bedingt_typ_gleich(semantik, *(SEM_datentyp_t**)bis_feld_zgr_element(a->routine.parameter, i),
+                *(SEM_datentyp_t**)bis_feld_zgr_element(b->routine.parameter, i));
+        }
+        for (g32 i = 0; i < rückgaben && gleich; ++i)
+        {
+            gleich = sem_bedingt_typ_gleich(semantik, sem_routine_rückgabe(a, i), sem_routine_rückgabe(b, i));
+        }
+        return gleich;
+    }
     return sem_datentyp_ist_gleich_nominal(a, b) || sem_bedingt_typ_wiedererkannt(semantik, a, b);
 }
 

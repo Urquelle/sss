@@ -380,20 +380,19 @@ Ausführen || () -> G32
 - A `..T` parameter is one argument of type `[]T`. Default values do not apply.
 
 If you know the signature, `AlsRoutine` turns the symbol into an ordinary routine value.
-`IstRoutine` asks first. The routine type needs a name:
+`IstRoutine` asks first:
 
 ```sss
 Selbst || #import "std/selbst.sss".
 
-Rechenart || typ = (G32; G32) -> G32.
 Addiere || (a, b | G32) -> G32 { ergo a + b. }
 
 Ausführen || () -> G32
 {
     symbol |= Selbst/Info(Addiere).
-    wenn Selbst/IstRoutine(Rechenart; symbol)
+    wenn Selbst/IstRoutine((G32; G32) -> G32; symbol)
     {
-        f |= Selbst/AlsRoutine(Rechenart; symbol).
+        f |= Selbst/AlsRoutine((G32; G32) -> G32; symbol).
         #ausgabe f(3; 4)    ## 7
     }
     ergo 0.

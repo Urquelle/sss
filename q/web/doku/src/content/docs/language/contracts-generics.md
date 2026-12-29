@@ -297,7 +297,8 @@ Anzahl || (werte | ..?T) -> N64 { ergo werte/länge. }
 - A routine takes no type arguments in `[]`. To force a type, type the argument:
   `Größer(0; G64(5))`.
 - An argument for `?T | typ` may be written like any type: `Punkt`, `Liste[G32]`, `*G32`, `[4]G32`,
-  `*G32`. For a routine type pass an alias (`Rechner || typ = (G32) -> G32.`).
+  `(G32) -> G32`. Only `(G32)` alone is not a routine type but `G32` in parentheses; for a routine with one
+  parameter and no result, pass an alias (`Melder || typ = (G32).`).
 - A call without variable arguments cannot determine `T` of `..?T`; spread an empty typed sequence
   (`Anzahl(..leer)`).
 

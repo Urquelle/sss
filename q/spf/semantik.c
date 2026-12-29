@@ -9737,6 +9737,13 @@ sem_ausdruck_analysieren_kern(
 
         case AST_KNOTEN_AUSDRUCK_TYP:
         {
+            if (ausdruck->typ.spezifizierung->art == AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE)
+            {
+                spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne,
+                    bis_text("Hier steht ein Routinentyp statt eines Werts. Einem Lambda fehlt der Rumpf: (x | G32) -> G32 { … }."));
+                knoten->datentyp = semantik->typen.ungültig;
+                break;
+            }
             spf_diagnostik_melden_fehler_generik(
                 speicher, semantik->diagnostik, knoten->spanne,
                 bis_text("Ein Typ steht nur als Argument für einen Parameter '?T | typ'."));

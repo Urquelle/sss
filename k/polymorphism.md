@@ -38,7 +38,7 @@ Potenz  || (x | D64; ?n | G32) -> D64         ## n is a creation-time value
 
 - `?T | typ` is a parameter that takes a type. It is passed like any argument, exists only at creation time and passes nothing at run time.
 - Every type notation is accepted, also those that read as expressions (`*G32` is the pointer type here, not a dereference). The callee's signature decides.
-- Routine types are the exception: pass a named alias (`Rechner || typ = (G32) -> G32.`).
+- Routine types can be written directly (`sss-4tld`): `F((G32) -> G32)`, `F((G32; Text))`, `F(())`. What follows decides: with a body (`{`, `mit (…) {`) it is a lambda, otherwise a type. `(G32)` alone stays an expression in parentheses and means `G32`; for a routine without a result and with one parameter write an alias.
 - This replaces the cases where the type cannot be derived from a value argument.
 
 ### 2.4 Bounds

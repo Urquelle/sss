@@ -814,6 +814,74 @@ spf_syn_ist_typ_als_klammer(SPF_syntax_t* syntax)
     return false;
 }
 
+// Beginnt bei `k` ein Routinentyp: `(G32) -> G32`, `(G32; Text)`, `()`? `(G32)` allein ist ein Ausdruck in Klammern.
+// Folgt ein Rumpf, ist es eine Routine; mit `vor_block` gehört die `{` nicht dazu (`#wenn T == (G32) -> G32 { … }`)
+static w32
+spf_syn_ist_routinentyp(SPF_syntax_t* syntax, g32 k, w32 vor_block)
+{
+    if (!spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, k))
+    {
+        return false;
+    }
+    w32 ist_typ = spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, k + 1);
+    w32 in_parametern = true;
+    g32 tiefe = 0;
+    for (;; ++k)
+    {
+        SPF_glied_t* g = spf_syn_glied(syntax, k);
+        if (g == NULL || g->art == SPF_GLIED_ENDE)
+        {
+            return false;
+        }
+        switch (g->art)
+        {
+            case SPF_GLIED_GKLAMMER_AUF:
+                if (tiefe == 0)
+                {
+                    return false;
+                }
+                tiefe += 1;
+                break;
+            case SPF_GLIED_RKLAMMER_AUF:
+            case SPF_GLIED_EKLAMMER_AUF: tiefe += 1; break;
+            case SPF_GLIED_RKLAMMER_ZU:
+            case SPF_GLIED_EKLAMMER_ZU:
+            case SPF_GLIED_GKLAMMER_ZU:
+                if (tiefe == 0)
+                {
+                    return true;
+                }
+                tiefe -= 1;
+                if (tiefe == 0 && in_parametern)
+                {
+                    in_parametern = false;
+                    ist_typ = ist_typ || spf_syn_ist(syntax, SPF_GLIED_PFEIL, k + 1);
+                    if (!ist_typ || vor_block)
+                    {
+                        return ist_typ;
+                    }
+                }
+                break;
+            case SPF_GLIED_STRICHPUNKT:
+                if (tiefe == 0)
+                {
+                    return true;
+                }
+                ist_typ = ist_typ || (tiefe == 1 && in_parametern);
+                break;
+            case SPF_GLIED_PUNKT:
+            case SPF_GLIED_GLEICH:
+            case SPF_GLIED_UNGLEICH:
+                if (tiefe == 0)
+                {
+                    return true;
+                }
+                break;
+            default: break;
+        }
+    }
+}
+
 static w32
 spf_syn_ist_generik_instanz_klammer(SPF_syntax_t* syntax)
 {
@@ -829,9 +897,19 @@ spf_syn_ist_generik_instanz_klammer(SPF_syntax_t* syntax)
         return true;
     }
 
+    g32 sterne = 0;
+    while (spf_syn_ist(syntax, SPF_GLIED_STERN, 1 + sterne))
+    {
+        sterne += 1;
+    }
+    if (spf_syn_ist_routinentyp(syntax, 1 + sterne, false))
+    {
+        return true;
+    }
+
     g32 tiefe = 0;
     w32 hat_strichpunkt = false;
-    w32 startet_mit_stern = spf_syn_ist(syntax, SPF_GLIED_STERN, 1);
+    w32 startet_mit_stern = sterne > 0;
     for (g32 k = 0; k < 128; ++k)
     {
         SPF_glied_t* g = spf_syn_glied(syntax, k);
@@ -4304,9 +4382,9 @@ spf_syn_pratt_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, 
     return erg;
 }
 
-// Beginnt hier eine Typschreibweise, die kein Ausdruck ist (`[4]G32`, `konst T`, `*[*]T`)?
+// Beginnt hier eine Typschreibweise, die kein Ausdruck ist (`[4]G32`, `konst T`, `*[*]T`, `(G32) -> G32`)?
 static w32
-spf_syn_ist_nur_typ(SPF_syntax_t* syntax)
+spf_syn_ist_nur_typ(SPF_syntax_t* syntax, w32 vor_block)
 {
     g32 k = 0;
     while (spf_syn_ist(syntax, SPF_GLIED_STERN, k))
@@ -4315,19 +4393,26 @@ spf_syn_ist_nur_typ(SPF_syntax_t* syntax)
     }
     return spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_AUF, k) ||
            spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_KONST, k) ||
-           spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_DYN, k);
+           spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_DYN, k) ||
+           spf_syn_ist_routinentyp(syntax, k, vor_block);
+}
+
+static SYN_knoten_t*
+spf_syn_nur_typ_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    SYN_knoten_t* spez = spf_syn_spezifizierung_einlesen(speicher, syntax);
+    return Spezifizierung_Gültig(spez)
+        ? syn_ausdruck_typ(speicher, spez->spanne, spez)
+        : syn_ausdruck_ungültig(speicher, spez->spanne);
 }
 
 // Aufrufargument: Ausdruck, Typ (für `?T | typ`) oder `..folge` (an einen variadischen Parameter weiterreichen)
 static SYN_knoten_t*
 spf_syn_argument_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
-    if (spf_syn_ist_nur_typ(syntax))
+    if (spf_syn_ist_nur_typ(syntax, false))
     {
-        SYN_knoten_t* spez = spf_syn_spezifizierung_einlesen(speicher, syntax);
-        return Spezifizierung_Gültig(spez)
-            ? syn_ausdruck_typ(speicher, spez->spanne, spez)
-            : syn_ausdruck_ungültig(speicher, spez->spanne);
+        return spf_syn_nur_typ_einlesen(speicher, syntax);
     }
     if (!spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0))
     {
@@ -4484,9 +4569,9 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
     SPF_glied_t* aktuell = spf_syn_glied(syntax, 0);
 
     // `[]G32 == T` in einer Bedingung
-    if (syntax->in_bedingung > 0 && spf_syn_ist_nur_typ(syntax))
+    if (syntax->in_bedingung > 0 && spf_syn_ist_nur_typ(syntax, false))
     {
-        links = spf_syn_argument_einlesen(speicher, syntax);
+        links = spf_syn_nur_typ_einlesen(speicher, syntax);
     }
     // Präfix-Unäroperatoren (BP 90: schwächer als Postfix, stärker als * : % + -)
     else if (aktuell->art == SPF_GLIED_MINUS ||
@@ -4555,8 +4640,8 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
             // `T == []G32`: eine Typschreibweise, die kein Ausdruck ist
             SYN_knoten_t* rechts =
                 syntax->in_bedingung > 0
-                && (op->art == SPF_GLIED_GLEICH || op->art == SPF_GLIED_UNGLEICH) && spf_syn_ist_nur_typ(syntax)
-                    ? spf_syn_argument_einlesen(speicher, syntax)
+                && (op->art == SPF_GLIED_GLEICH || op->art == SPF_GLIED_UNGLEICH) && spf_syn_ist_nur_typ(syntax, true)
+                    ? spf_syn_nur_typ_einlesen(speicher, syntax)
                     : spf_syn_pratt_ausdruck_einlesen(speicher, syntax, bindung + 1);
             g32 neue_tiefe = 1 + (syntax->operator_tiefe > tiefe ? syntax->operator_tiefe : tiefe);
             if (neue_tiefe > SPF_SYNTAX_MAX_OPERATOREN)

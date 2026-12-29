@@ -32,6 +32,8 @@ static const char qs_polymorphie_programm[] =
     "Anzahl  || (werte | ..?T) -> N64 { ergo werte/länge. }\n"
     "Wende   || (f | (G32) -> ?U; x | G32) -> U { ergo f(x). }\n"
     "NurBox  || (b | *?B | Box) -> G32 { ergo 7. }\n"
+    "impl[T] Box[T] { Art || () -> G32 { #wenn T == (G32) -> G32 { ergo 1. } sonst { ergo 0. } } }\n"
+    "Gleiche || (?A | typ; ?B | typ) -> Bool { #wenn A == B { ergo wahr. } sonst { ergo unwahr. } }\n"
     "Verdopple || (x | G32) -> G32 { ergo x * 2. }\n"
     "Ausführen || () -> G32\n"
     "{\n"
@@ -57,6 +59,18 @@ static const char qs_polymorphie_programm[] =
     "  annahme(Größe([]G32; 6) == 6).\n"
     "  annahme(Größe(*G32; 7) == 7).\n"
     "  annahme(Größe(Rechner; 8) == 8).\n"
+    // Routinentypen ohne Alias (sss-4tld); `(G32)` allein bleibt eine Klammer, mit Rumpf ist es ein Lambda
+    "  annahme(Größe((G32) -> G32; 9) == 9).\n"
+    "  annahme(Größe((a, b | G32) -> (Text; G32); 1) + Größe((G32; Text); 1) + Größe((); 1) == 3).\n"
+    "  annahme(Größe(*(G32) -> G32; 1) + Größe([](G32) -> G32; 1) == 2).\n"
+    "  annahme(Innen((G32) -> G32; Verdopple)(6) == 12).\n"
+    "  annahme(Innen((G32) -> G32; (x | G32) -> G32 { ergo x * 3. })(5) == 15).\n"
+    "  annahme(Innen((G32); (3 + 4) * 2) == 14).\n"
+    "  annahme(Gleiche(Rechner; (G32) -> G32) ∧ ¬Gleiche(Rechner; (G32) -> Text)).\n"
+    "  annahme(¬Gleiche((); () -> G32) ∧ Gleiche([]Rechner; [](x | G32) -> G32)).\n"
+    "  annahme(Box[(G32) -> G32]/Art() == 1 ∧ Box[Text]/Art() == 0).\n"
+    "  #wenn Rechner == (G32) -> G32 { } sonst { annahme(unwahr). }\n"
+    "  #wenn (Text) -> G32 == Rechner { annahme(unwahr). }\n"
     "  annahme(Mitte(12) == 12).\n"
     "  annahme(Erzeuge(Zahl) == 1).\n"
     "  annahme(Mal(5; 4) == 20).\n"
@@ -177,6 +191,7 @@ polymorphie_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüf
         { "F || (?T | typ) { }\nG || () { F(). }", "fehlt das Argument" },
         { "F || (?T | typ) { }\nG || () { F(5). }", "ein Typ erwartet" },
         { "F || (x | G32) { }\nG || () { F([4]G32). }", "Ein Typ steht nur" },
+        { "F || (f | (G32) -> G32) { }\nG || () { F((x | G32) -> G32). }", "fehlt der Rumpf" },
         { "F || (a | ?T) { }\nG || () { F[G32](1). }", "keine Typargumente" },
         { "F || (werte | ..?T) { }\nG || () { F(). }", "lässt sich nicht bestimmen" },
         { "F || (?T | typ; a | T) { }\nG || () { F(G32; »x«). }", "" },
