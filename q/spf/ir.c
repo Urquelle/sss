@@ -49,6 +49,7 @@ spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
 
     bis_sf_init(&modul->bibliotheken);
     bis_sf_init(&modul->quellen);
+    bis_sf_init(&modul->rufstellen);
     bis_sf_init(&modul->texte);
     bis_sf_init(&modul->texte_binär);
     modul->texte_index = bis_tabelle_erstellen(speicher);
@@ -405,6 +406,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_BÜNDEL_FÜGEN:       return "bündel.fügen";
         case SPF_IR_OP_BÜNDEL_HÄLFTE:      return "bündel.hälfte";
         case SPF_IR_OP_PROZESSOR_KANN:     return "prozessor.kann";
+        case SPF_IR_OP_STAPELVERLAUF:      return "stapelverlauf";
         default:                        return "ungültig";
     }
 }
@@ -528,6 +530,32 @@ spf_ir_vtable_suchen(SPF_ir_modul_t* modul, BIS_text_t name)
 {
     if (modul == NULL || modul->vtables_nach_name == NULL || name.daten == NULL) return NULL;
     return (SPF_ir_vtable_t*)bis_tabelle_suchen(modul->vtables_nach_name, name);
+}
+
+BIS_text_t
+spf_ir_kurzname(BIS_text_t name)
+{
+    for (g64 i = 0; i + 6 <= name.größe; ++i)
+    {
+        if (memcmp(name.daten + i, ".sss::", 6) == 0)
+        {
+            return (BIS_text_t){ .daten = name.daten + i + 6, .größe = name.größe - i - 6 };
+        }
+    }
+    return name;
+}
+
+g32
+spf_ir_rufstelle_einbetten(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 innen, g32 außen)
+{
+    if (innen <= 0 || außen <= 0)
+    {
+        return innen > 0 ? innen : außen;
+    }
+    SPF_ir_rufstelle_t neu = bis_sf_wert(&modul->rufstellen, (n64)innen - 1);
+    neu.außen = spf_ir_rufstelle_einbetten(speicher, modul, neu.außen, außen);
+    bis_sf_hinzufügen(speicher, &modul->rufstellen, neu);
+    return (g32)bis_sf_anzahl(&modul->rufstellen);
 }
 
 g32

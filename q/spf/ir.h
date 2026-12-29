@@ -181,6 +181,9 @@ typedef enum SPF_ir_op_e
     // Ob der Prozessor die Stufe ganz_wert (SPF_prozessor_stufe_e) kann. ganz_hoch = 1: Prüfung am Eintritt einer
     // Routine, die sie voraussetzt
     SPF_IR_OP_PROZESSOR_KANN,
+    // Schreibt die laufenden Aufrufe ab op1, je 48 Byte: Text Routine, Text Datei, N32 Zeile, N32 Spalte und 8 Byte
+    // Füllung (Texte sind auf 16 ausgerichtet). op2 = Platz in Stück; liefert, wie viele es sind
+    SPF_IR_OP_STAPELVERLAUF,
 } SPF_ir_op_e;
 
 // Was SPF_IR_OP_BÜNDEL_BITS über eine Maske sagt
@@ -284,6 +287,7 @@ struct SPF_ir_anweisung_t
     g32 sonst_arg_anzahl;// Anzahl Argumente fuer VERZWEIGUNG-Sonst
     w32 standard_wirt;   // VTABLE_ADRESSE aus dem Anfangswert von umgebung/speicherwirt
     g32 panik_routine;   // Rechnen: Routine-ID + 1, die statt der festen Falle gerufen wird (Parameter: Grund)
+    g32 rufstelle;       // Aufrufe und Fallen: Index in SPF_ir_modul_t.rufstellen + 1; 0: im Stapelverlauf unsichtbar
     SPF_ir_ort_t ort;    // Anfang der Anweisung oder des Ausdrucks, aus dem sie entstand
 };
 
@@ -397,6 +401,16 @@ struct SPF_ir_vtable_t
     struct SEM_datentyp_t* vertrag;
 };
 
+// Ein Aufruf, wie ihn der Stapelverlauf nennt
+typedef struct SPF_ir_rufstelle_t
+{
+    g32 routine; // Nummer im Textpool; -1: Was darüber liegt, gehört nicht zum Verlauf (std/kern.sss meldet eine Panik)
+    g32 datei;   // Nummer im Textpool
+    g32 zeile;
+    g32 spalte;
+    g32 außen;   // Index + 1 der Stelle, an der die Routine eingebettet ist; 0: Sie hat ihren eigenen Rahmen
+} SPF_ir_rufstelle_t;
+
 struct SPF_ir_modul_t
 {
     BIS_SegmentFeld(SPF_ir_routine_t) routinen;
@@ -410,6 +424,7 @@ struct SPF_ir_modul_t
     BIS_tabelle_t* texte_index;
     BIS_SegmentFeld(SPF_ir_bibliothek_t) bibliotheken;
     BIS_SegmentFeld(SPF_ir_quelle_t) quellen;
+    BIS_SegmentFeld(SPF_ir_rufstelle_t) rufstellen; // leer, wenn niemand `Stapelverlauf` ruft
     g32 haupt_routine_id;
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
@@ -499,6 +514,12 @@ SPF_ir_global_t* spf_ir_global_suchen(SPF_ir_modul_t* modul, BIS_text_t name);
 
 SPF_ir_vtable_t* spf_ir_vtable_hinzufügen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t name);
 SPF_ir_vtable_t* spf_ir_vtable_suchen(SPF_ir_modul_t* modul, BIS_text_t name);
+
+// Name einer Routine ohne den Pfad ihres Moduls davor
+BIS_text_t spf_ir_kurzname(BIS_text_t name);
+
+// Rufstelle `innen`, nachdem ihre Routine an der Rufstelle `außen` eingebettet wurde
+g32 spf_ir_rufstelle_einbetten(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 innen, g32 außen);
 
 g32 spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t text);
 g32 spf_ir_daten_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t daten);

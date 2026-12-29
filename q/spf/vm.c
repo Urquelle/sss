@@ -933,6 +933,7 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
     memset(programm, 0, sizeof(SPF_vm_programm_t));
     bis_sf_init(&programm->befehle);
     bis_sf_init(&programm->orte);
+    bis_sf_init(&programm->rufstellen);
     bis_sf_init(&programm->routinen);
     programm->routinen_nach_name = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, programm->routinen_nach_name, 32);
@@ -1188,6 +1189,11 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
                 bef.imm_ganz = 1;
             }
 
+            if (ia->rufstelle > 0)
+            {
+                SPF_vm_rufort_t ruf = { .pc = (g32)bis_sf_anzahl(&prog->befehle), .rufstelle = ia->rufstelle };
+                bis_sf_hinzufügen(speicher, &prog->rufstellen, ruf);
+            }
             vm_befehl_anfügen(speicher, prog, bef, ia->ort);
         }
     }
@@ -1428,6 +1434,27 @@ vm_stelle(const SPF_vm_programm_t* prog, const SPF_vm_rahmen_t* rahmen)
 {
     const SPF_vm_routine_t* r = bis_sf_element(&prog->routinen, (n64)rahmen->routine_id);
     return vm_stelle_befehl(prog, rahmen->pc > r->code_start ? rahmen->pc - 1 : r->code_start);
+}
+
+// Rufstelle des Befehls, den `rahmen` gerade ausführt, 0: keine
+static g32
+vm_rufstelle(const SPF_vm_programm_t* prog, const SPF_vm_rahmen_t* rahmen)
+{
+    g32 pc = rahmen->pc - 1;
+    n64 unten = 0;
+    n64 oben = bis_sf_anzahl(&prog->rufstellen);
+    while (unten < oben)
+    {
+        n64 mitte = (unten + oben) / 2;
+        SPF_vm_rufort_t ruf = bis_sf_wert(&prog->rufstellen, mitte);
+        if (ruf.pc == pc)
+        {
+            return ruf.rufstelle;
+        }
+        if (ruf.pc < pc) unten = mitte + 1;
+        else oben = mitte;
+    }
+    return 0;
 }
 
 // Die Meldung eines Laufzeitfehlers für den Anwender
@@ -3142,6 +3169,51 @@ vm_routine_ausführen_kern(
                     erg.fehler_text = bis_text((char*)fehler);
                     goto ende;
                 }
+            } break;
+
+            case SPF_IR_OP_STAPELVERLAUF:
+            {
+                // Wie sss_rt_stapelverlauf. Rückrufe aus C und neue Fäden fangen einen eigenen Rahmenstapel an
+                n64 anzahl = 0;
+                n64 platz = regs[bef->b].n;
+                w32 passt = true;
+                for (g32 t = tiefe; t >= 0 && passt && prog->modul != NULL; --t)
+                {
+                    g32 nummer = vm_rufstelle(prog, &rahmen_stapel[t]);
+                    while (nummer > 0 && passt)
+                    {
+                        const SPF_ir_rufstelle_t* stelle = bis_sf_element(&prog->modul->rufstellen, (n64)nummer - 1);
+                        nummer = stelle->außen;
+                        if (stelle->routine < 0)
+                        {
+                            anzahl = 0;
+                            continue;
+                        }
+                        if (anzahl < platz)
+                        {
+                            n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, regs[bef->a].n + anzahl * 48, 48);
+                            passt = ziel_p != NULL;
+                            if (passt)
+                            {
+                                n64 routine = (n64)bis_sf_wert(&prog->text_plätze, (n64)stelle->routine);
+                                n64 datei = (n64)bis_sf_wert(&prog->text_plätze, (n64)stelle->datei);
+                                memcpy(ziel_p, mem + prog->text_verbunde + routine * 16, 16);
+                                memcpy(ziel_p + 16, mem + prog->text_verbunde + datei * 16, 16);
+                                memcpy(ziel_p + 32, &stelle->zeile, 4);
+                                memcpy(ziel_p + 36, &stelle->spalte, 4);
+                            }
+                        }
+                        anzahl += 1;
+                    }
+                }
+                if (!passt)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Stapelverlauf");
+                    goto ende;
+                }
+                regs[bef->ziel].n = anzahl;
             } break;
 
             case SPF_IR_OP_PROGRAMM_ARGUMENTE:

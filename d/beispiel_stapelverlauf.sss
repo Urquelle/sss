@@ -1,0 +1,64 @@
+## Beispielprogramm: `Stapelverlauf` aus std/kern
+## Ausführen (VM):  e/sss d/beispiel_stapelverlauf.sss
+## Nativ:           e/sss --backend x64 -o e/stapelverlauf.exe d/beispiel_stapelverlauf.sss  &&  e/stapelverlauf.exe
+##
+## Zeigt, wer wen gerufen hat: irgendwo im Programm und in der Steuerung einer Panik. Mit »fehlerhaft = wahr« läuft das
+## Programm in eine Division durch Null, meldet sie mit ihrem Verlauf und endet mit Rückgabewert 1.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+
+## Der Platz gehört dem Rufer, `Stapelverlauf` holt keinen Speicher. Passt nicht alles hinein, fehlen die äußersten Aufrufe
+ZeigeVerlauf || (verlauf | []Rufstelle)
+{
+    für i | 0 .. verlauf/länge
+    {
+        ruf |= verlauf[i].
+        AusgabeZeile("  {} ({}:{})"; ruf/routine; ruf/ort/zeile; ruf/ort/spalte).
+    }
+}
+
+## Ersetzt die Zeile »Laufzeitfehler: …«. Der Verlauf beginnt mit der Stelle der Panik, nicht mit dieser Routine
+MeldePanik || (nachricht | Text; ort | QuellOrt)
+{
+    platz | [16]Rufstelle.
+    AusgabeZeile("Panik: {}"; nachricht).
+    ZeigeVerlauf(Stapelverlauf(platz[..])).
+}
+
+Baum || schablone
+{
+    wert    | G32.
+    tiefer  | G32. ## So viele Ebenen liegen noch darunter
+}
+
+impl Baum
+{
+    Steige || (*ego; teiler | G32) -> G32
+    {
+        wenn ego/tiefer == 0
+        {
+            platz | [16]Rufstelle.
+            verlauf |= Stapelverlauf(platz[..]).
+            AusgabeZeile("Unten angekommen, {} Aufrufe:"; verlauf/länge).
+            ZeigeVerlauf(verlauf).
+            ergo ego/wert : teiler.
+        }
+        kind | Baum = { /wert = ego/wert + 1; /tiefer = ego/tiefer - 1 }.
+        ergo kind/Steige(teiler).
+    }
+}
+
+Ausführen || () -> G32
+{
+    fehlerhaft | Bool = unwahr.
+    teiler | G32 = 1.
+    wenn fehlerhaft { teiler = 0. }
+
+    mit umgebung/panik_steuerung = MeldePanik
+    {
+        baum | Baum = { /wert = 40; /tiefer = 2 }.
+        AusgabeZeile("Ergebnis {}"; baum/Steige(teiler)).
+    }
+    ergo 0.
+}

@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **`Stapelverlauf` (`sss-ipa`), in VM und nativ:** `Stapelverlauf(ziel | []Rufstelle)` aus `std/kern.sss` schreibt die laufenden Aufrufe mit Name, Datei, Zeile und Spalte in den Platz des Rufers, den innersten zuerst. In `umgebung/panik_steuerung` beginnt der Verlauf mit der Stelle der Panik. Eingebettete Aufrufe sind enthalten, also ist er bei `--opt 0` und `--opt 2` gleich. Er endet, wo C gerufen hat (Programmanfang, Faden, Rückruf); in der REPL und mit dem Beispiel-Backend `d/erweiterungen/clang.c` ist er leer. Programme, die ihn nicht nennen, bekommen keinen zusätzlichen Code. Mit `std/kern.sss` sind die Namen `Stapelverlauf` und `Rufstelle` belegt. Beispiel `d/beispiel_stapelverlauf.sss`.
 - **Mehr Mitglieder in `#code` (`sss-insv`):** `#code { mit b | B. }`, `#code { #marke gut a | G32. }` und `#code { Drei | { a | G32. }. }` waren Syntaxfehler. Jetzt gehen Felder mit `mit` und `#marke`, Einträge mit `#marke` und Einträge mit Feldern, auch mit Lücken und in `#wenn`. `code/Knoten()` liest sie ebenfalls, also auch den Code, den `Code()` aus solchen Feldern macht. Beispiel `d/beispiel_code_knoten.sss`.
 
 ### Geändert

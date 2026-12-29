@@ -314,20 +314,6 @@ ins_ist_dyn(SEM_datentyp_t* dt)
     return dt->art == SPF_DATENTYP_ART_DYN || sem_datentyp_ist_dyn_zeiger(dt);
 }
 
-// Der Pfad vor `.sss::` sagt dem Leser nichts
-static BIS_text_t
-ins_routine_name(BIS_text_t name)
-{
-    for (g64 i = 0; i + 6 <= name.größe; ++i)
-    {
-        if (memcmp(name.daten + i, ".sss::", 6) == 0)
-        {
-            return (BIS_text_t){ .daten = name.daten + i + 6, .größe = name.größe - i - 6 };
-        }
-    }
-    return name;
-}
-
 // --- Kurzform ---
 
 static void ins_kurz_schreiben(
@@ -519,7 +505,7 @@ ins_kurz_schreiben(const SPF_vm_ebene_t* ebene, BIS_json_schreiber_t* z, SEM_dat
             else if ((roh[0] & SPF_VM_ROUTINENWERT) != 0 && id < bis_sf_anzahl(&ebene->prog->routinen))
             {
                 SPF_vm_routine_t* r = bis_sf_element(&ebene->prog->routinen, id);
-                BIS_text_t name = ins_routine_name(r->name);
+                BIS_text_t name = spf_ir_kurzname(r->name);
                 bis_json_schreiber_roh(z, name.daten, name.größe);
             }
             else

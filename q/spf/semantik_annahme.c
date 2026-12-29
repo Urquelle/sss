@@ -1251,6 +1251,7 @@ wk_eingebaut(g32 eingebaut)
         case SYN_EINGEBAUT_SPEICHER_VERSCHIEBEN:
         case SYN_EINGEBAUT_SPEICHER_SETZEN:
         case SYN_EINGEBAUT_PROGRAMM_ARGUMENTE:
+        case SYN_EINGEBAUT_STAPEL_LESEN:
             return wk_parameter(0).ziel;
         case SYN_EINGEBAUT_BÜNDEL_SPEICHERE:
         case SYN_EINGEBAUT_BÜNDEL_SPEICHERE_TEIL:

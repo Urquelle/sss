@@ -25,5 +25,6 @@ Prüfung_Ergebnis routinenwert_prüfer_argumentzahl_prüfen(SPF_schöpfer_t* sch
 Prüfung_Ergebnis routinenwert_prüfer_kein_wert_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer);
 Prüfung_Ergebnis routinenwert_prüfer_aufrufziel_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer);
 Prüfung_Ergebnis routinenwert_prüfer_panik_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer);
+Prüfung_Ergebnis routinenwert_prüfer_stapelverlauf_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer);
 
 #endif

@@ -1975,9 +1975,10 @@ erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs)
     // Routinen, die nur eine Falle ruft, gehören zum Programm; Umwandlungen nennen ihren Quelltyp
     static const char* const weitere[][2] = {
         { "d/beispiel_panik_steuerung.sss", "umgebung/panik_steuerung: ok\n" },
+        { "d/beispiel_stapelverlauf.sss", "Ergebnis 42\n" },
         { "d/beispiel_vereinigung.sss", "ZahlBits [00 00 80 3f]\n" },
     };
-    for (g32 i = 0; i < 2; ++i)
+    for (g32 i = 0; i < (g32)(sizeof(weitere) / sizeof(weitere[0])); ++i)
     {
         const char* nativ[] = { "--erweiterungen", "e", "--backend", "clang", "-o",
             "e/qs_erw_weitere" QS_ERW_PROGRAMM, weitere[i][0], NULL };

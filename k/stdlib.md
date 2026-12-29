@@ -91,6 +91,7 @@ Zentrales Grundmodul für Grundtypen, Fehler, Standardverträge und Basis-Hilfen
   - `MitIteration` (`Iter | typ | Iterator.`, `Iterator || (*ego) -> Ego/Iter.`)
   - `Aus[Q]` (`Wandle || (quelle | Q) -> Ego.`)
   - `Speicherwirt` (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`; siehe 3.2)
+- **Abbruch:** `Panik(meldung)`, `QuellOrt`, `PanikSteuerung` und `Stapelverlauf(ziel | []Rufstelle)` (`k/memory-safety-and-context.md` 2.5).
 - **Standard-Implementierungen & Hilfsroutinen:**
   - `impl Gleich`, `impl Ordnung`, `impl MitStreuung` für alle Ganzzahlen (`G8..G64`, `N8..N64`), `Bool`, `Text`, `[]N8`.
   - Generische Hilfen: `Min`, `Max`, `Begrenze`, `Tausche`. `Min`, `Max` und `Begrenze` vergleichen mit `<` und `>` und haben keine Schranke `Ordnung`: So gelten sie auch für `D32` und `D64`, die keine `Ordnung` haben, weil sich NaN nicht einordnen lässt (`sss-yp08`). Überladungen je Typ scheiden aus, weil `Min(a; 1,0)` dann mehrdeutig wäre.

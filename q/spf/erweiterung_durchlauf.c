@@ -77,7 +77,7 @@ erw_ir_typ_innen(uint32_t typ, SPF_ir_typ_e* erg)
 static SPF_ir_op_e
 erw_ir_befehl_innen(uint32_t art)
 {
-    for (g32 op = SPF_IR_OP_UNGÜLTIG + 1; op <= SPF_IR_OP_PROZESSOR_KANN; ++op)
+    for (g32 op = SPF_IR_OP_UNGÜLTIG + 1; op <= SPF_IR_OP_STAPELVERLAUF; ++op)
     {
         if (erw_ir_befehl((SPF_ir_op_e)op) == art)
         {
@@ -257,6 +257,7 @@ erw_befehl_innen(SSS_lauf_t* lauf, SPF_ir_routine_t* r, const SSS_befehl_t* b, c
         .sonst_arg_anzahl = (g32)b->sonst_argumente,
         .standard_wirt = gleich && alt->ganz_wert == b->zahl && alt->standard_wirt,
         .panik_routine = (g32)b->panik_routine + 1,
+        .rufstelle = alt != NULL ? alt->rufstelle : 0,
         .ort = alt != NULL ? alt->ort : r->ort,
     };
     for (g32 k = 0; k < anzahl && !behalten; ++k)

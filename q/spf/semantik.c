@@ -10914,15 +10914,20 @@ sem_verweis_art(const SEM_symbol_t* symbol)
     }
 }
 
-// Nennt ein Programm `panik_steuerung`, rufen seine Panikstellen die Steuerung (spf/senker.c)
+// Nennt ein Programm `panik_steuerung`, rufen seine Panikstellen die Steuerung; nennt es `Stapelverlauf`, bekommen seine
+// Aufrufe eine Rufstelle (spf/senker.c)
 static void
 sem_panik_benutzung_merken(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker)
 {
-    if (semantik != NULL && semantik->umgebung_plan != NULL && !semantik->umgebung_plan->panik_benutzt &&
-        bis_text_ist_gleich(name, bis_text("panik_steuerung")) &&
-        !spf_syn_pfad_ist_mitgeliefert(anker.von.quelldatei))
+    if (semantik == NULL || semantik->umgebung_plan == NULL)
     {
-        semantik->umgebung_plan->panik_benutzt = true;
+        return;
+    }
+    w32* merker = bis_text_ist_gleich(name, bis_text("panik_steuerung")) ? &semantik->umgebung_plan->panik_benutzt
+        : bis_text_ist_gleich(name, bis_text("Stapelverlauf")) ? &semantik->umgebung_plan->verlauf_benutzt : NULL;
+    if (merker != NULL && !*merker && !spf_syn_pfad_ist_mitgeliefert(anker.von.quelldatei))
+    {
+        *merker = true;
     }
 }
 

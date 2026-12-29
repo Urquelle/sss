@@ -809,6 +809,84 @@ sss_rt_protokoll_zeile(const sss_rt_text_t* stufe, const sss_rt_text_t* nachrich
     fflush(stderr);
 }
 
+// --- Stapelverlauf ---
+
+typedef struct sss_rt_ruf_t
+{
+    sss_rt_text_t routine;
+    sss_rt_text_t datei;
+    uint32_t zeile;
+    uint32_t spalte;
+    uint64_t füllung; // SSS richtet Texte auf 16 Byte aus
+} sss_rt_ruf_t; // Rufstelle in std/kern.sss
+
+typedef struct sss_rt_rufort_t
+{
+    uint32_t versatz; // Rücksprungadresse, ab `code`
+    int32_t stelle;   // Index + 1 in `stellen`; 0: nicht nennen
+} sss_rt_rufort_t;
+
+typedef struct sss_rt_rufstelle_t
+{
+    int32_t routine; // Nummer in `texte`; -1: bis hierher Gesammeltes gehört nicht zum Verlauf
+    int32_t datei;
+    int32_t zeile;
+    int32_t spalte;
+    int32_t außen;   // Index + 1 der Stelle, an der sie eingebettet ist, 0: keine
+} sss_rt_rufstelle_t;
+
+typedef struct sss_rt_ruftafel_t
+{
+    const char* code;
+    const struct { int64_t anzahl; sss_rt_rufort_t orte[]; }* rufe; // aufsteigend nach `versatz`
+    const sss_rt_text_t* texte;
+    const sss_rt_rufstelle_t* stellen;
+} sss_rt_ruftafel_t;
+
+// Folgt den Rahmenzeigern ab `rahmen`, dem des Aufrufers: Dort steht der Zeiger des nächsten Rahmens, darüber die
+// Rücksprungadresse. Liegt die nicht in der Tafel, rief C (Start, Faden, Rückruf), und sein RBP muss kein Rahmen sein
+int64_t
+sss_rt_stapelverlauf(sss_rt_ruf_t* ziel, int64_t platz, void* const* rahmen, const sss_rt_ruftafel_t* tafel)
+{
+    int64_t anzahl = 0;
+    const char* rück = (const char*)__builtin_return_address(0);
+    for (;;)
+    {
+        uint64_t versatz = (uint64_t)((uintptr_t)rück - (uintptr_t)tafel->code);
+        int64_t unten = 0;
+        int64_t oben = tafel->rufe->anzahl;
+        while (unten < oben)
+        {
+            int64_t mitte = (unten + oben) / 2;
+            if (tafel->rufe->orte[mitte].versatz < versatz) unten = mitte + 1;
+            else oben = mitte;
+        }
+        if (unten == tafel->rufe->anzahl || tafel->rufe->orte[unten].versatz != versatz)
+        {
+            return anzahl;
+        }
+        for (int32_t s = tafel->rufe->orte[unten].stelle; s > 0; s = tafel->stellen[s - 1].außen)
+        {
+            const sss_rt_rufstelle_t* stelle = &tafel->stellen[s - 1];
+            if (stelle->routine < 0)
+            {
+                anzahl = 0;
+                continue;
+            }
+            if (anzahl < platz)
+            {
+                ziel[anzahl].routine = tafel->texte[stelle->routine];
+                ziel[anzahl].datei = tafel->texte[stelle->datei];
+                ziel[anzahl].zeile = (uint32_t)stelle->zeile;
+                ziel[anzahl].spalte = (uint32_t)stelle->spalte;
+            }
+            anzahl += 1;
+        }
+        rück = (const char*)rahmen[1];
+        rahmen = (void* const*)rahmen[0];
+    }
+}
+
 // -1, 0 oder 1; byteweise, bei UTF-8 also in der Reihenfolge der Codepunkte
 int64_t
 sss_rt_text_vergleich(const sss_rt_text_t* a, const sss_rt_text_t* b)

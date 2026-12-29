@@ -463,6 +463,9 @@ typedef enum SSS_befehl_art_e
     SSS_BEFEHL_PROGRAMM_ARGUMENTE = 123, // ziel = 0: Das Programm fragt das Betriebssystem selbst
     SSS_BEFEHL_PROZESSOR_KANN = 124, // ziel = Stufe `zahl` vorhanden? 0 immer, 1 ist AVX2
     SSS_BEFEHL_WERKBANK = 125, // ruft den Ersteller (`#!` und VM); nur in erweiterung_durchlauf, dort nicht anzulegen
+    // Schreibt laufende Aufrufe ab links, höchstens rechts Stück; ziel = Anzahl. Ein Backend, das seine Rahmen nicht kennt,
+    // liefert 0
+    SSS_BEFEHL_STAPELVERLAUF = 126,
     // Enden: genau einer als letzter Befehl eines Blocks
     SSS_BEFEHL_SPRUNG = 200, // nach `dann_block`; die Argumente werden dessen Parameter, alle zugleich
     SSS_BEFEHL_VERZWEIGUNG = 201, // links wahr: `dann_block` mit `argumente`, sonst `sonst_block` mit `sonst_argumente`

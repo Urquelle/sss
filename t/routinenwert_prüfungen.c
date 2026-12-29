@@ -204,6 +204,7 @@ routinenwert_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Rout
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Aufrufziel: keine Routine, ohne ego & Argumenttypen über Schranken"), routinenwert_prüfer_aufrufziel_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kein Wert: Modul- und Typnamen als Ausdruck"), routinenwert_prüfer_kein_wert_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("umgebung/panik_steuerung & protokoll in VM und nativ"), routinenwert_prüfer_panik_prüfen, ausgabe);
+    routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Stapelverlauf in VM und nativ"), routinenwert_prüfer_stapelverlauf_prüfen, ausgabe);
 }
 
 // Baut `quelle` nativ und für die VM, je mit -O0 und -O2. Das Programm prüft sich selbst und gibt zuletzt 2718 aus.
@@ -865,6 +866,121 @@ routinenwert_prüfer_panik_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prü
         "Verknüpfen");
     TEST_ANNAHME_GL_G32(1, code, "Division durch Null ohne Steuerung");
     TEST_ANNAHME(strstr(ausgabe, "Laufzeitfehler: Division durch Null") != NULL, "Meldung ohne Steuerung");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// `Stapelverlauf` (sss-ipa). `%s` ist die Anweisung in Zeile 26.
+static const char qs_verlauf_programm[] =
+    "#import \"std/ea.sss\". #import \"std/kern.sss\".\n"
+    "Zeige || (v | []Rufstelle) { für i | 0..v/länge { Ausgabe(\"{}:{} \"; v[i]/routine; v[i]/ort/zeile). } }\n"
+    "Melde || (nachricht | Text; ort | QuellOrt)\n"
+    "{\n"
+    "  platz | [8]Rufstelle. v |= Stapelverlauf(platz[..]).\n"
+    "  annahme(v[0]/ort/zeile == ort/zeile ∧ v[0]/ort/spalte == ort/spalte ∧ v[0]/ort/datei == ort/datei).\n"
+    "  Ausgabe(\"[\"). Zeige(v). Ausgabe(\"]\").\n"
+    "}\n"
+    "Form || vertrag { Tu || (*ego; x | G32) -> G32. }\n"
+    "Teiler || schablone { n | G32. }\n"
+    "impl Form für Teiler\n"
+    "{\n"
+    "  Tu || (*ego; x | G32) -> G32 { ergo x : ego/n. }\n"
+    "}\n"
+    "Innen || (x | ?T; i | N64) -> T { a | [2]T = { x; x }. ergo a[i]. }\n"
+    "Mitte || (x | G32; i | N64) -> G32 { ergo Innen(x; i) + 1. }\n"
+    "Wende || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x) + 1. }\n"
+    "Tiefe || (n | G32; platz | []Rufstelle) -> N64\n"
+    "{\n"
+    "  wenn n > 0 { t |= Tiefe(n - 1; platz). ergo t. }\n"
+    "  ergo Stapelverlauf(platz)/länge.\n"
+    "}\n"
+    "Ausführen || () -> G32 {\n"
+    "  steuerung | PanikSteuerung = Melde. null | G32 = 0. groß | G32 = 2147483647.\n"
+    "  mit umgebung/panik_steuerung = steuerung {\n"
+    "    %s\n"
+    "  }\n"
+    "  ergo null * groß.\n"
+    "}\n";
+
+typedef struct QS_verlauf_fall_t
+{
+    const char* anweisung;
+    const char* erwartet; // in der Ausgabe
+    g32 code;
+} QS_verlauf_fall_t;
+
+Prüfung_Ergebnis
+routinenwert_prüfer_stapelverlauf_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_verlauf.exe";
+#else
+    const char* exe = "e/qs_verlauf";
+#endif
+    static const QS_verlauf_fall_t fälle[] = {
+        { "t | Teiler = { /n = null }. f | *dyn Form = &t. ergo f/Tu(1).", "[Teiler::Form::Tu:13 Ausführen:26 ]", 1 },
+        { "ergo Mitte(1; 2).", "[Innen[G32]:15 Mitte:16 Ausführen:26 ]", 1 },
+        { "ergo Mitte(groß; 1).", "[Mitte:16 Ausführen:26 ]", 1 },
+        { "ergo Wende((a | G32) -> G32 { Panik(\"x\"). ergo a. }; 1).", ":26 Wende:17 Ausführen:26 ]", 1 },
+        { "annahme(null == 1).", "[Ausführen:26 ]", 1 },
+        // Mehr Aufrufe als Platz, mehr Platz als Aufrufe, gar kein Platz
+        { "p | [3]Rufstelle. n |= Tiefe(5; p[..]). Ausgabe(\"{} \"; n). Zeige(p[..]).", "3 Tiefe:21 Tiefe:20 Tiefe:20 ", 0 },
+        { "p | [9]Rufstelle. n |= Tiefe(5; p[..]). Ausgabe(\"{} {}\"; n; p[6]/routine).", "7 Ausführen", 0 },
+        { "p | [1]Rufstelle. n |= Tiefe(5; p[..0]). Ausgabe(\"leer {}.\"; n).", "leer 0.", 0 },
+        // Viele Läufe, damit die VM die Routinen in Maschinencode übersetzt
+        { "p | [9]Rufstelle. s | N64 = 0. für i | 0..20000 { s += Tiefe(3; p[..]). } Ausgabe(\"{}\"; s).", "100000", 0 },
+    };
+    const SPF_opt_stufe_e stufen[] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        char quelle[4096];
+        snprintf(quelle, sizeof(quelle), qs_verlauf_programm, fälle[i].anweisung);
+        for (g32 k = 0; k < 4; ++k)
+        {
+            w32 nativ = k >= 2;
+            SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+                &sp, bs, bis_text("e/qs_verlauf.sss"), bis_text(quelle), SPF_SICHERHEIT_DEBUG, stufen[k % 2]);
+            TEST_ANNAHME(modul != NULL, "IR fehlt");
+            char ausgabe[1024] = {0};
+            g32 code = -1;
+            if (nativ)
+            {
+                TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+                    "Verknüpfen");
+            }
+            else
+            {
+                SPF_backend_t backend = spf_vm_backend();
+                void* art = backend.Übersetzen(&sp, modul, spf_diagnostik(&sp));
+                TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+                FILE* datei = tmpfile();
+                TEST_ANNAHME(datei != NULL, "Ausgabedatei");
+                SPF_backend_optionen_t opt = { .ausgabe = datei, .warnung_ausgabe = datei };
+                SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
+                code = erg.erfolgreich ? 0 : 1;
+                rewind(datei);
+                size_t gelesen = fread(ausgabe, 1, sizeof(ausgabe) - 1, datei);
+                ausgabe[gelesen] = '\0';
+                fclose(datei);
+            }
+            if (code != fälle[i].code || strstr(ausgabe, fälle[i].erwartet) == NULL)
+            {
+                fprintf(stderr, "%s, Stufe %d, Fall %d: Rückgabewert %d\n%s\n",
+                    nativ ? "nativ" : "VM", (k % 2) * 2, i, code, ausgabe);
+                TEST_ANNAHME(false, "Stapelverlauf");
+            }
+        }
+    }
+
+    // Wer `Stapelverlauf` nicht nennt, bezahlt nichts dafür
+    SPF_ir_modul_t* ohne = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_verlauf.sss"),
+        bis_text("#import \"std/kern.sss\".\nAusführen || () -> G32 { ergo 0. }\n"), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(ohne != NULL && bis_sf_anzahl(&ohne->rufstellen) == 0, "Rufstellen ohne Stapelverlauf");
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

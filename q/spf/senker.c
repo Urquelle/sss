@@ -218,6 +218,7 @@ senker_typ_name(SPF_senker_t* s, const char* anfang, SEM_datentyp_t* dt)
 }
 
 static g32 senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel);
+static g32 senker_rufstelle(SPF_senker_t* s);
 static void senker_panik_stelle(SPF_senker_t* s, SPF_ir_anweisung_t* anw);
 
 static g32
@@ -228,6 +229,10 @@ senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel)
         return SPF_IR_WERT_UNGÜLTIG;
     }
     senker_panik_stelle(s, &anw);
+    if (anw.op == SPF_IR_OP_AUFRUF || anw.op == SPF_IR_OP_AUFRUF_INDIREKT || anw.panik_routine > 0)
+    {
+        anw.rufstelle = senker_rufstelle(s);
+    }
 
     if (mit_ziel && anw.typ != SPF_IR_TYP_EINHEIT)
     {
@@ -640,6 +645,41 @@ senker_prozessor_prüfen(SPF_senker_t* s)
     s->aktueller_block = weiter;
 }
 
+// --- Stapelverlauf ------------------------------------------------------------------------------
+
+// Rufstelle der aktuellen Routine an der aktuellen Quellstelle, 0 ohne `Stapelverlauf` im Programm
+static g32
+senker_rufstelle(SPF_senker_t* s)
+{
+    if (s->stapelverlauf == 0 || s->semantik == NULL || s->semantik->umgebung_plan == NULL ||
+        !s->semantik->umgebung_plan->verlauf_benutzt)
+    {
+        return 0;
+    }
+    g32 id = s->aktuelle_routine->id;
+    SPF_ir_ort_t ort = senker_ir_ort(s, &s->ort);
+    if (s->rufstelle > 0 && s->rufstelle_routine == id && s->rufstelle_ort.quelle == ort.quelle &&
+        s->rufstelle_ort.versatz == ort.versatz)
+    {
+        return s->rufstelle;
+    }
+
+    SPF_ir_rufstelle_t neu = { .routine = -1 };
+    // Diese Routinen und alles, was sie rufen, stehen über der Stelle, um die es geht
+    if (!s->in_ortsroutine && id != s->stapelverlauf - 1 && id != s->panik_melden - 1 && id != s->panik_grund_melden - 1)
+    {
+        spf_quelle_zeiger_setzen(&s->ort_zeiger, s->ort.text, s->ort.versatz, &neu.zeile, &neu.spalte);
+        neu.routine = spf_ir_text_internieren(s->speicher, s->modul, spf_ir_kurzname(s->aktuelle_routine->name));
+        neu.datei = spf_ir_text_internieren(s->speicher, s->modul,
+            s->ort.quelldatei.daten != NULL ? s->ort.quelldatei : bis_text(""));
+    }
+    bis_sf_hinzufügen(s->speicher, &s->modul->rufstellen, neu);
+    s->rufstelle = (g32)bis_sf_anzahl(&s->modul->rufstellen);
+    s->rufstelle_routine = id;
+    s->rufstelle_ort = ort;
+    return s->rufstelle;
+}
+
 // --- umgebung/panik_steuerung -------------------------------------------------------------------
 
 static w32
@@ -743,7 +783,9 @@ senker_panik_ortsroutine(SPF_senker_t* s)
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = 0,
     };
+    s->in_ortsroutine = true;
     senker_panik_ruf(s, s->panik_grund_melden - 1, senker_emit(s, grund, true));
+    s->in_ortsroutine = false;
     senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
 
     s->aktuelle_routine = alt_routine;
@@ -7482,10 +7524,10 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
         return;
     }
-    if (eingebaut == SYN_EINGEBAUT_PROGRAMM_ARGUMENTE)
+    if (eingebaut == SYN_EINGEBAUT_PROGRAMM_ARGUMENTE || eingebaut == SYN_EINGEBAUT_STAPEL_LESEN)
     {
         SPF_ir_anweisung_t argumente = {
-            .op = SPF_IR_OP_PROGRAMM_ARGUMENTE,
+            .op = eingebaut == SYN_EINGEBAUT_STAPEL_LESEN ? SPF_IR_OP_STAPELVERLAUF : SPF_IR_OP_PROGRAMM_ARGUMENTE,
             .typ = r->rückgabe_typ,
             .op1 = werte[0],
             .op2 = werte[1],
@@ -7755,7 +7797,8 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
 
             if ((bis_text_ist_gleich(kurz_name, bis_text("Panik")) ||
                  bis_text_ist_gleich(kurz_name, bis_text("PanikMelden")) ||
-                 bis_text_ist_gleich(kurz_name, bis_text("PanikGrundMelden"))) &&
+                 bis_text_ist_gleich(kurz_name, bis_text("PanikGrundMelden")) ||
+                 bis_text_ist_gleich(kurz_name, bis_text("Stapelverlauf"))) &&
                 spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
             {
                 if (bis_text_ist_gleich(kurz_name, bis_text("Panik")))
@@ -7769,6 +7812,10 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 else if (bis_text_ist_gleich(kurz_name, bis_text("PanikGrundMelden")))
                 {
                     s->panik_grund_melden = r->id + 1;
+                }
+                else
+                {
+                    s->stapelverlauf = r->id + 1;
                 }
             }
 

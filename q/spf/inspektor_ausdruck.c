@@ -199,7 +199,7 @@ ins_name_auflösen(INS_rechner_t* c, BIS_text_t name, INS_wert_t* erg)
     for (n64 n = 0; n < bis_sf_anzahl(&c->i->prog->modul->globale); ++n)
     {
         const SPF_ir_global_t* g = bis_sf_element(&c->i->prog->modul->globale, n);
-        if (g->datentyp != NULL && bis_text_ist_gleich(ins_routine_name(g->name), name))
+        if (g->datentyp != NULL && bis_text_ist_gleich(spf_ir_kurzname(g->name), name))
         {
             *erg = (INS_wert_t){ .art = INS_WERT_STELLE, .datentyp = sem_datentyp_voll(g->datentyp),
                 .adresse = ins_globale_adresse(r, n) };

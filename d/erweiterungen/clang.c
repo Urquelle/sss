@@ -857,7 +857,10 @@ befehl(bau_t* b, const routine_t* f, int64_t block, int64_t index)
         case SSS_BEFEHL_AUSGABE: ausgabe(b, &a); break;
         case SSS_BEFEHL_PROTOKOLL_ZEILE: schreib(b, "sss_rt_protokoll_zeile(P(v%lld), P(v%lld));", l, r); break;
         case SSS_BEFEHL_LECK_MELDEN: schreib(b, "sss_rt_leck_melden(v%lld, v%lld);", l, r); break;
-        case SSS_BEFEHL_PROGRAMM_ARGUMENTE: schreib(b, "v%lld = 0;", z); break;
+        case SSS_BEFEHL_PROGRAMM_ARGUMENTE:
+        case SSS_BEFEHL_STAPELVERLAUF: // Aus C heraus sind die Rahmen der Routinen nicht zu finden
+            schreib(b, "v%lld = 0;", z);
+            break;
         case SSS_BEFEHL_PROZESSOR_KANN: schreib(b, "v%lld = sss_rt_prozessor_kann(%lld);", z, zahl); break;
 
         case SSS_BEFEHL_SPRUNG: springen(b, f, block, index, a.dann_block, 0); break;
@@ -1213,6 +1216,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
         { SSS_BEFEHL_AUFRUF, SSS_BEFEHL_ERGEBNIS },
         { SSS_BEFEHL_UMGEBUNG_LADEN, SSS_BEFEHL_UMGEBUNG_MERKEN },
         { SSS_BEFEHL_AUSGABE, SSS_BEFEHL_PROZESSOR_KANN },
+        { SSS_BEFEHL_STAPELVERLAUF, SSS_BEFEHL_STAPELVERLAUF },
         { SSS_BEFEHL_SPRUNG, SSS_BEFEHL_PANIK },
         { SSS_BEFEHL_KONST_BÜNDEL, SSS_BEFEHL_BÜNDEL_RECHNEN },
     };

@@ -27,6 +27,25 @@ PanikSteuerung || typ = (Text; QuellOrt).
 ##* Danach endet das Programm immer mit Rückgabewert 1.
 #umgebung panik_steuerung | PanikSteuerung = {}.
 
+##* Ein Aufruf im Stapelverlauf
+Rufstelle || schablone
+{
+    routine | Text.
+    ort     | QuellOrt.
+}
+
+#lokal StapelLesen || (ziel | [*]Rufstelle; platz | N64) -> N64 #eingebaut.
+
+##* Schreibt die laufenden Aufrufe nach `ziel`, den innersten zuerst, und liefert den beschriebenen Teil.
+##* In `panik_steuerung` beginnt der Verlauf mit der Stelle der Panik, sonst mit dem Aufruf von `Stapelverlauf`.
+##* Er endet, wo C gerufen hat: am Anfang des Programms oder Fadens und an einem Rückruf.
+Stapelverlauf || (ziel | []Rufstelle) -> []Rufstelle
+{
+    anzahl | N64 = StapelLesen(ziel/daten; ziel/länge).
+    wenn anzahl > ziel/länge { anzahl = ziel/länge. }
+    ergo ziel[..anzahl].
+}
+
 ## Der Ersteller ruft diese Routine an jeder Panikstelle eines Programms, das panik_steuerung benutzt.
 ## Während die Steuerung läuft, ist das Feld leer: eine Panik darin meldet sich wie gewohnt.
 #lokal PanikMelden || (nachricht | Text; datei | Text; zeile | N32; spalte | N32)

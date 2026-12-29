@@ -1446,7 +1446,7 @@ spf_syn_eingebaut_einlesen(
                                            "FadenAnlegen", "FadenAbwarten", "FadenLoslösen", "LeckMelden",
                                            "SpeicherKopieren", "SpeicherVerschieben", "SpeicherSetzen",
                                            "SpeicherVergleichen", "Panik", "PanikEnde", "ProtokollZeile",
-                                           "ProgrammArgumente",
+                                           "ProgrammArgumente", "StapelLesen",
                                            "BitXoder", "Mische", "Wurzel", "Sin", "Kos", "Tan", "Asin", "Akos", "Atan", "Exp",
                                            "Log", "Log2", "Log10", "Boden", "Decke", "Runde", "Abs", "Atan2", "Potenz",
                                            "Info", "Dahinter", "Umdeuten",

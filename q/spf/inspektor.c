@@ -626,7 +626,7 @@ ins_variablen_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, cons
         for (n64 n = 0; n < bis_sf_anzahl(&i->prog->modul->globale); ++n)
         {
             SPF_ir_global_t* g = bis_sf_element(&i->prog->modul->globale, n);
-            BIS_text_t name = ins_routine_name(g->name);
+            BIS_text_t name = spf_ir_kurzname(g->name);
             if (g->datentyp != NULL && ins_name_sichtbar(name))
             {
                 ins_kind_schreiben(&k, name, name, g->datentyp, ins_globale_adresse(r, n));
@@ -1319,7 +1319,7 @@ ins_stapel_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, const B
             INS_rahmen_t r = ins_rahmen_bilden(i, ebene, tiefe);
             const SPF_vm_routine_t* routine = bis_sf_element(&i->prog->routinen, (n64)r.rahmen->routine_id);
             ins_format(z, "%s{\"id\":%d,\"name\":", geschrieben > 0 ? "," : "", ins_rahmen_merken(i, r));
-            bis_json_schreiber_str(z, ins_routine_name(routine->name));
+            bis_json_schreiber_str(z, spf_ir_kurzname(routine->name));
             geschrieben += 1;
 
             const SPF_ir_ort_t* ort = ins_ort(i, r.pc);
@@ -1359,7 +1359,7 @@ ins_bereiche_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, const
     for (n64 n = 0; n < bis_sf_anzahl(&i->prog->modul->globale) && !hat_globale; ++n)
     {
         const SPF_ir_global_t* g = bis_sf_element(&i->prog->modul->globale, n);
-        hat_globale = g->datentyp != NULL && ins_name_sichtbar(ins_routine_name(g->name));
+        hat_globale = g->datentyp != NULL && ins_name_sichtbar(spf_ir_kurzname(g->name));
     }
     BIS_json_schreiber_t* z = ins_antwort_anfang(i, anfrage);
     ins_format(z, "\"scopes\":[{\"name\":\"Lokal\",\"presentationHint\":\"locals\",\"variablesReference\":%d,"

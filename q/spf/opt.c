@@ -2454,6 +2454,7 @@ opt_routine_ist_einbettbar(const SPF_ir_routine_t* r, g32 aufrufer_id)
 static w32
 opt_aufruf_einbetten(
     BIS_speicher_t* speicher,
+    SPF_ir_modul_t* modul,
     SPF_ir_routine_t* aufrufer,
     g32 block_id,
     n64 aufruf_idx,
@@ -2582,6 +2583,12 @@ opt_aufruf_einbetten(
             if (a.op == SPF_IR_OP_PROZESSOR_KANN)
             {
                 a.ganz_hoch = 0; // der Aufrufer hat schon geprüft
+            }
+
+            if (a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT || a.op == SPF_IR_OP_STAPELVERLAUF ||
+                a.panik_routine > 0)
+            {
+                a.rufstelle = spf_ir_rufstelle_einbetten(speicher, modul, a.rufstelle, aufruf.rufstelle);
             }
 
             if (a.op == SPF_IR_OP_PARAMETER)
@@ -2791,7 +2798,7 @@ spf_opt_modul_einbetten(
                         continue;
                     }
 
-                    if (opt_aufruf_einbetten(speicher, aufrufer, (g32)bi, ai, ziel))
+                    if (opt_aufruf_einbetten(speicher, modul, aufrufer, (g32)bi, ai, ziel))
                     {
                         eingebettet_hier += 1;
                         gefunden = true;

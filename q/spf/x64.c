@@ -41,6 +41,13 @@ typedef struct SPF_x64_bündel_konstante_t
     w32 gültig;
 } SPF_x64_bündel_konstante_t;
 
+// Rücksprungadresse eines Aufrufs mit Rufstelle, wie sss_rt_rufort_t
+typedef struct SPF_x64_rufort_t
+{
+    n32 versatz; // in .text
+    g32 rufstelle;
+} SPF_x64_rufort_t;
+
 typedef struct SPF_x64_modul_bau_t SPF_x64_modul_bau_t;
 struct SPF_x64_modul_bau_t
 {
@@ -60,6 +67,8 @@ struct SPF_x64_modul_bau_t
     n32 texte_längen_rodata_versatz;
     n32 texte_anzahl;
     n32 modul_info_relro_versatz;
+    BIS_SegmentFeld(SPF_x64_rufort_t) ruforte; // aufsteigend; leer ohne Stapelverlauf
+    n32 ruftafel_relro_versatz; // sss_rt_ruftafel_t
     SPF_x64_statistik_t statistik;
     SPF_x64_inspektion_t insp;
     SPF_x64_dezimal_t letzte_dezimale[SPF_X64_LETZTE_DEZIMALE];
@@ -75,6 +84,7 @@ typedef struct SPF_x64_panik_stelle_t
     g32 marke;
     g32 routine_id; // -1: gleich die Laufzeit rufen
     g32 grund; // 0: steht in RAX
+    g32 rufstelle;
     SPF_ir_ort_t ort;
 } SPF_x64_panik_stelle_t;
 
@@ -736,6 +746,7 @@ x64_falle(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g32 grund)
             .marke = spf_x64_kod_marke_neu(rb->mb->kod),
             .routine_id = ia->panik_routine - 1,
             .grund = grund,
+            .rufstelle = ia->rufstelle,
             .ort = ia->ort,
         };
         bis_sf_hinzufügen(rb->mb->speicher, &rb->panik_stellen, stelle);
@@ -758,6 +769,17 @@ x64_falle(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g32 grund)
     }
     rb->braucht_trap_mod0 = true;
     return rb->trap_mod0_marke;
+}
+
+// Gleich nach dem CALL. Auch ein Aufruf ohne sichtbare Rufstelle kommt in die Tafel: Dahinter geht der Verlauf weiter
+static void
+x64_rufort(SPF_x64_modul_bau_t* mb, g32 rufstelle)
+{
+    if (bis_sf_anzahl(&mb->modul->rufstellen) > 0)
+    {
+        SPF_x64_rufort_t neu = { .versatz = spf_x64_kod_position(mb->kod), .rufstelle = rufstelle };
+        bis_sf_hinzufügen(mb->speicher, &mb->ruforte, neu);
+    }
 }
 
 // --- Mitschreiben für x64_inspektion.c ---
@@ -1647,6 +1669,7 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         g32 rid = (g32)ia->ganz_wert;
         spf_x64_call_relok(kod, rb->mb->routine_symbole[rid]);
     }
+    x64_rufort(rb->mb, ia->rufstelle);
 
     if (platz_bytes > 0 && ia->ziel >= 0 && ia->ziel < rb->aw->wert_anzahl && rb->aw->rückgabe_arena[ia->ziel])
     {
@@ -2982,6 +3005,23 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_call_relok(kod, bis_text("sss_rt_speicher_setzen"));
             break;
 
+        case SPF_IR_OP_STAPELVERLAUF:
+            if (bis_sf_anzahl(&rb->mb->modul->rufstellen) == 0)
+            {
+                spf_x64_xor_r32_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
+                x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+                break;
+            }
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
+            spf_x64_mov_rr(kod, spf_x64_abi_int_arg_reg(ziel, 2), SPF_X64_RBP);
+            spf_x64_lea_rip_relok(kod, spf_x64_abi_int_arg_reg(ziel, 3), bis_text(".rdata$r"),
+                (g64)rb->mb->ruftafel_relro_versatz);
+            x64_rt_aufruf_2_int(kod, ziel, "sss_rt_stapelverlauf", SPF_X64_RAX, SPF_X64_R11);
+            x64_rufort(rb->mb, ia->rufstelle);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
         case SPF_IR_OP_PROGRAMM_ARGUMENTE:
             // Ein natives Programm fragt das Betriebssystem selbst
             spf_x64_xor_r32_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
@@ -3444,6 +3484,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     rb.ra = ra;
     rb.aw = aw;
     bis_sf_init(&rb.panik_stellen);
+    n64 rufort_anfang = bis_sf_anzahl(&mb->ruforte);
 
     SPF_x64_insp_routine_t* insp = x64_insp_beginnen(mb, sym.name, routine);
     SPF_ir_ort_t ende_ort = routine->ort; // schließende Klammer, sonst die letzte Anweisung
@@ -3917,6 +3958,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
             continue;
         }
         spf_x64_call_relok(kod, mb->routine_symbole[stelle->routine_id]);
+        x64_rufort(mb, stelle->rufstelle);
         x64_rt_aufruf_0(kod, "sss_rt_panik_ende"); // die Ortsroutine kehrt nie zurück
     }
 
@@ -3937,6 +3979,12 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         SPF_x64_insp_sicherung_t* s = bis_sf_element(&insp->sicherungen, i);
         s->ab = spf_x64_kod_neue_stelle(kod, s->ab);
     }
+    for (n64 i = rufort_anfang; i < bis_sf_anzahl(&mb->ruforte); ++i)
+    {
+        // Über das letzte Byte des CALL: Genau dahinter kann Füllung für eine Schleife stehen
+        SPF_x64_rufort_t* ruf = bis_sf_element(&mb->ruforte, i);
+        ruf->versatz = spf_x64_kod_neue_stelle(kod, ruf->versatz - 1) + 1;
+    }
     for (n64 i = 0; i < bis_sf_anzahl(&insp->zeilen); ++i)
     {
         SPF_x64_insp_zeile_t* z = bis_sf_element(&insp->zeilen, i);
@@ -3944,6 +3992,43 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     }
     x64_insp_variablen(&rb, insp);
     return spf_x64_kod_marken_auflösen(kod);
+}
+
+// Die Tafel, mit der sss_rt_stapelverlauf Rücksprungadressen deutet (sss_rt_ruftafel_t)
+static void
+x64_ruftafel_füllen(SPF_x64_modul_bau_t* mb)
+{
+    n64 stellen_anzahl = bis_sf_anzahl(&mb->modul->rufstellen);
+    if (stellen_anzahl == 0)
+    {
+        return;
+    }
+    n64 orte_anzahl = bis_sf_anzahl(&mb->ruforte);
+    n32 orte = x64_dp_ausrichten(&mb->rodata, 8);
+    x64_dp_u64(&mb->rodata, orte_anzahl);
+    for (n64 i = 0; i < orte_anzahl; ++i)
+    {
+        x64_dp_bytes(&mb->rodata, bis_sf_element(&mb->ruforte, i), (n32)sizeof(SPF_x64_rufort_t));
+    }
+    n32 stellen = x64_dp_ausrichten(&mb->rodata, 8);
+    for (n64 i = 0; i < stellen_anzahl; ++i)
+    {
+        x64_dp_bytes(&mb->rodata, bis_sf_element(&mb->modul->rufstellen, i), (n32)sizeof(SPF_ir_rufstelle_t));
+    }
+
+    const struct { const char* abschnitt; n32 versatz; } zeiger[4] = {
+        { ".text", 0 }, { ".rdata", orte }, { ".rdata$r", mb->texte_verbunde_relro_versatz }, { ".rdata", stellen },
+    };
+    for (n32 i = 0; i < 4; ++i)
+    {
+        SPF_x64_relok_t rel = {
+            .versatz = mb->ruftafel_relro_versatz + i * 8,
+            .art = SPF_X64_RELOK_ADDR64,
+            .symbol = bis_text((char*)zeiger[i].abschnitt),
+            .addend = (g64)zeiger[i].versatz,
+        };
+        bis_sf_hinzufügen(mb->speicher, &mb->relro.reloks, rel);
+    }
 }
 
 // Anfang jeder Schale für Aufrufe aus C: Rahmen über RBP, R15 des Aufrufers darunter
@@ -4415,6 +4500,7 @@ spf_x64_übersetzen_ziel(
     spf_x64_kodierer_init(speicher, mb.kod);
     x64_dp_init(speicher, &mb.rodata);
     x64_dp_init(speicher, &mb.relro);
+    bis_sf_init(&mb.ruforte);
     bis_sf_init(&mb.symbole);
     bis_sf_init(&mb.insp.routinen);
     mb.insp.voll = modul->inspektion;
@@ -4507,6 +4593,16 @@ spf_x64_übersetzen_ziel(
                 .addend = (g64)text_offs[i],
             };
             bis_sf_hinzufügen(speicher, &mb.relro.reloks, rel);
+        }
+    }
+
+    // Der Kopf der Ruftafel steht vor dem Code fest, x64_ruftafel_füllen trägt seine Zeiger nach
+    if (bis_sf_anzahl(&modul->rufstellen) > 0)
+    {
+        mb.ruftafel_relro_versatz = x64_dp_ausrichten(&mb.relro, 8);
+        for (g32 i = 0; i < 4; ++i)
+        {
+            x64_dp_u64(&mb.relro, 0);
         }
     }
 
@@ -4686,6 +4782,8 @@ spf_x64_übersetzen_ziel(
             }
         }
     }
+
+    x64_ruftafel_füllen(&mb);
 
     // 7. Flache Sektions- & Relokations-Puffer für den Objektschreiber erstellen
     n32 text_gr = (n32)bis_sf_anzahl(&mb.kod->bytes);
@@ -5312,6 +5410,25 @@ static const char sss_rt_eingebettet[] =
     "}\n"
     "void sss_rt_protokoll_zeile(const sss_rt_text_t* s, const sss_rt_text_t* t){\n"
     "  fflush(stdout); fprintf(stderr, \"%.*s: %.*s\\n\", (int)s->laenge, s->laenge>0 ? s->daten : \"\", (int)t->laenge, t->laenge>0 ? t->daten : \"\"); fflush(stderr);\n"
+    "}\n"
+    "typedef struct { sss_rt_text_t routine, datei; uint32_t zeile, spalte; uint64_t fuellung; } sss_rt_ruf_t;\n"
+    "typedef struct { uint32_t versatz; int32_t stelle; } sss_rt_rufort_t;\n"
+    "typedef struct { int32_t routine, datei, zeile, spalte, aussen; } sss_rt_rufstelle_t;\n"
+    "typedef struct { const char* code; const struct { int64_t anzahl; sss_rt_rufort_t orte[]; }* rufe; const sss_rt_text_t* texte; const sss_rt_rufstelle_t* stellen; } sss_rt_ruftafel_t;\n"
+    "int64_t sss_rt_stapelverlauf(sss_rt_ruf_t* z, int64_t platz, void* const* rahmen, const sss_rt_ruftafel_t* t){\n"
+    "  int64_t n=0; const char* r=(const char*)__builtin_return_address(0);\n"
+    "  for(;;){\n"
+    "    uint64_t v=(uint64_t)((uintptr_t)r-(uintptr_t)t->code); int64_t u=0, o=t->rufe->anzahl;\n"
+    "    while(u<o){ int64_t m=(u+o)/2; if(t->rufe->orte[m].versatz<v) u=m+1; else o=m; }\n"
+    "    if(u==t->rufe->anzahl || t->rufe->orte[u].versatz!=v) return n;\n"
+    "    for(int32_t s=t->rufe->orte[u].stelle; s>0; s=t->stellen[s-1].aussen){\n"
+    "      const sss_rt_rufstelle_t* e=&t->stellen[s-1];\n"
+    "      if(e->routine<0){ n=0; continue; }\n"
+    "      if(n<platz){ z[n].routine=t->texte[e->routine]; z[n].datei=t->texte[e->datei]; z[n].zeile=(uint32_t)e->zeile; z[n].spalte=(uint32_t)e->spalte; }\n"
+    "      n+=1;\n"
+    "    }\n"
+    "    r=(const char*)rahmen[1]; rahmen=(void* const*)rahmen[0];\n"
+    "  }\n"
     "}\n"
     "int64_t sss_rt_text_vergleich(const sss_rt_text_t* a, const sss_rt_text_t* b){\n"
     "  int64_t la=a->laenge, lb=b->laenge, n=la<lb?la:lb;\n"

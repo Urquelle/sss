@@ -194,6 +194,7 @@ typedef struct SEM_umgebung_plan_t
     g64 größe;
     g64 ausrichtung;
     w32 panik_benutzt; // außerhalb der Bibliothek wird `panik_steuerung` genannt: Panikstellen rufen sie
+    w32 verlauf_benutzt; // ebenso `Stapelverlauf`: Aufrufe merken sich ihre Rufstelle
 } SEM_umgebung_plan_t;
 
 // Feste Plätze der eingebauten Felder, auch wenn ein Modul keinen »Speicherwirt« kennt

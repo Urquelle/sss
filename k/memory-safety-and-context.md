@@ -82,7 +82,13 @@ Fatal safety violations (out-of-bounds, overflow, division by zero, failed `anna
 - Declaration, `QuellOrt` and the dispatch routine live in `std/kern.sss`. Only programs that name `panik_steuerung` outside the library get calls at their panic sites; arithmetic traps jump to a generated routine per source position that carries the location.
 - Errors of the runtime itself (stack arena exhausted, misuse of threads, foreign code) do not call it.
 
-> **Not yet implemented:** there is no stack trace.
+**Stack trace** (`sss-ipa`). `Stapelverlauf(ziel | []Rufstelle) -> []Rufstelle` in `std/kern.sss` fills the caller's buffer with the running calls, innermost first; it works everywhere, not only during a panic. The steering routine calls it when it wants the trace, so its signature stays as it is.
+
+- Every call and arithmetic trap carries a *call site* (`SPF_ir_modul_t.rufstellen`: routine, file, line, column), created by `senker_rufstelle` only if the program names `Stapelverlauf` outside the library.
+- Embedding a routine chains its call sites to the site of the embedded call (`außen`), so the trace does not depend on the optimization level.
+- Sites inside `PanikMelden`, `PanikGrundMelden`, the generated routines per position and `Stapelverlauf` itself mean "forget what was collected so far": the trace starts at the place of the panic.
+- VM: walks its call frames. Native: every routine keeps `RBP` as frame pointer; `sss_rt_stapelverlauf` follows the chain and looks up return addresses in a sorted table in `.rdata`. An address that is not in the table belongs to C and ends the trace, because the `RBP` of C need not be a frame.
+- In the REPL (`vm_sitzung.c`) the trace is empty: the pieces of a session do not keep their IR module.
 
 ---
 

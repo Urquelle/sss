@@ -301,6 +301,7 @@ ir_form(const SPF_ir_anweisung_t* a)
         case SPF_IR_OP_ADRESSE_INDEX:
         case SPF_IR_OP_TEXT_VERGLEICHEN:
         case SPF_IR_OP_PROGRAMM_ARGUMENTE:
+        case SPF_IR_OP_STAPELVERLAUF:
         case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
         case SPF_IR_OP_BÜNDEL_FÜGEN:
             return (IR_form_t){ IR_IMMER, IR_IMMER, IR_IMMER, 0 };
@@ -437,6 +438,7 @@ ir_typen_streng(IR_streng_t* p, const SPF_ir_anweisung_t* a)
         case SPF_IR_OP_LECK_MELDEN:
         case SPF_IR_OP_PROTOKOLL_ZEILE:
         case SPF_IR_OP_PROGRAMM_ARGUMENTE:
+        case SPF_IR_OP_STAPELVERLAUF:
             return ir_operand(p, a->op1, SPF_IR_TYP_ZEIGER) && ir_operand(p, a->op2, SPF_IR_TYP_ZEIGER);
         case SPF_IR_OP_BÜNDEL_ALLE:
             return ir_operand(p, a->op1, spf_ir_typ_bahn(a->typ));
@@ -677,6 +679,10 @@ ir_befehl_streng(IR_streng_t* p, const SPF_ir_block_t* b, const SPF_ir_anweisung
         {
             return false;
         }
+    }
+    if (a->rufstelle != 0 && !ir_zwischen(a->rufstelle - 1, bis_sf_anzahl(&p->modul->rufstellen)))
+    {
+        return ir_mangel(p, "nennt eine Rufstelle, die es nicht gibt");
     }
     if (a->panik_routine != 0)
     {

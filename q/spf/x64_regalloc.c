@@ -83,6 +83,7 @@ x64_anweisung_ruft_auf(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia
         case SPF_IR_OP_FADEN_LOSLÖSEN:
         case SPF_IR_OP_LECK_MELDEN:
         case SPF_IR_OP_PROTOKOLL_ZEILE:
+        case SPF_IR_OP_STAPELVERLAUF:
         case SPF_IR_OP_WERKBANK:
         case SPF_IR_OP_AUSGABE:
         case SPF_IR_OP_UMGEBUNG_MERKEN:

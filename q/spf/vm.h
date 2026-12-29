@@ -53,6 +53,13 @@ struct SPF_vm_routine_t
     SPF_ir_routine_t* ir;          // für den JIT; NULL: nur interpretieren
 };
 
+// Befehl mit einer Rufstelle (SPF_ir_anweisung_t.rufstelle)
+typedef struct SPF_vm_rufort_t
+{
+    g32 pc;
+    g32 rufstelle;
+} SPF_vm_rufort_t;
+
 typedef struct SPF_vm_vtable_init_t
 {
     n64 versatz;
@@ -62,6 +69,7 @@ typedef struct SPF_vm_vtable_init_t
 struct SPF_vm_programm_t
 {
     BIS_SegmentFeld(SPF_vm_befehl_t) befehle;
+    BIS_SegmentFeld(SPF_vm_rufort_t) rufstellen; // aufsteigend nach pc; leer ohne Stapelverlauf
     BIS_SegmentFeld(SPF_ir_ort_t) orte; // zu befehle: woraus jeder entstand
     BIS_SegmentFeld(SPF_vm_routine_t) routinen;
     BIS_tabelle_t* routinen_nach_name;

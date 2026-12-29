@@ -106,3 +106,42 @@ Ausführen || () -> G32
 - It applies to VM and native code. Errors of the runtime itself (out of memory in the stack arena,
   misuse of threads, errors in foreign code) still print their message.
 - Programs that never mention `panik_steuerung` carry no extra code.
+
+### Stack traces: `Stapelverlauf`
+
+`Stapelverlauf(ziel | []Rufstelle) -> []Rufstelle` from `std/kern.sss` writes the running calls into memory you provide,
+innermost first, and returns the part it filled. A `Rufstelle` holds the name of the `routine` and its `ort`, a `QuellOrt`.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+
+Melde || (nachricht | Text; ort | QuellOrt)
+{
+    platz | [16]Rufstelle.
+    verlauf |= Stapelverlauf(platz[..]).
+    AusgabeZeile("{}"; nachricht).
+    für i | 0..verlauf/länge
+    {
+        AusgabeZeile("  {} ({}:{})"; verlauf[i]/routine; verlauf[i]/ort/datei; verlauf[i]/ort/zeile).
+    }
+}
+
+Teile || (a, b | G32) -> G32 { ergo a : b. }
+
+Ausführen || () -> G32
+{
+    mit umgebung/panik_steuerung = Melde { ergo Teile(1; 0). }   ## Division durch Null: Teile, Ausführen
+}
+```
+
+- Called while `panik_steuerung` runs, the trace starts at the place of the panic. Anywhere else it starts at the call of
+  `Stapelverlauf`.
+- If there are more calls than places, the outermost ones are missing.
+- It ends where C made the call: at the start of the program or of a thread, and at a callback.
+- VM and native code return the same trace, also with `--opt 2`: calls that the optimizer embedded are included.
+- It allocates nothing, and calls do not become slower. A native program that mentions `Stapelverlauf` gets a table with
+  its call sites; others do not.
+- In the REPL and in programs built with the example backend `d/erweiterungen/clang.c` the trace is empty.
+
+`d/beispiel_stapelverlauf.sss` shows more.

@@ -209,6 +209,11 @@ struct SPF_senker_t
     g32 panik_builtin;
     g32 panik_melden;
     g32 panik_grund_melden;
+    g32 stapelverlauf;
+    w32 in_ortsroutine;     // senkt gerade eine Routine von senker_panik_ortsroutine
+    g32 rufstelle;          // zuletzt angelegte, gilt für `rufstelle_routine` und `rufstelle_ort`
+    g32 rufstelle_routine;
+    SPF_ir_ort_t rufstelle_ort;
     SPF_stelle_t ort;          // Quellstelle des gerade gesenkten Ausdrucks
     SPF_quelle_zeiger_t ort_zeiger; // Zwischenspeicher der Zeilensuche
     const char* ort_quelle_daten;   // zuletzt eingetragener Quelltext
