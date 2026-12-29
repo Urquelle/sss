@@ -966,13 +966,45 @@ einfügen_prüfer_knoten_code_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prü
         { "fremd C { len || (x | C_Int) -> C_Int = \"strlen\". nix || (). }", "0",
           "fremd C { len || (x | C_Int) -> C_Int = \"strlen\". }\\n" },
         { "fremd C { len || (x | C_Int) -> C_Int = \"strlen\". nix || (). }", "1", "fremd C { nix || (). }\\n" },
+        // Mitglieder, die keine Anweisung sind (sss-insv)
+        { "mit b | B. x | G32.", "0", "mit b | B.\\n" },
+        { "mit b | B = { /tief = 1 }. x | G32.", "0", "mit b | B = { /tief = 1 }.\\n" },
+        { "mit b | L[G32] = v { b/F(). }", "0", "mit b | L[G32] = v { b/F(). }\\n" },
+        { "mit b |= v { b/F(). }", "0", "mit b |= v { b/F(). }\\n" },
+        { "#marke gut, neu a, c | G32 = 1. x | G32.", "0", "#marke gut, neu a, c | G32 = 1.\\n" },
+        { "#marke gut mit b | B.", "0", "#marke gut mit b | B.\\n" },
+        { "#marke gut mit b | B.", "00", "#marke gut mit b | B.\\n" },
+        { "Leer. Drei | { a | G32. b | B. }. Vier | G32.", "1", "Drei | { a | G32. b | B. }.\\n" },
+        { "#marke gut Drei | { a | G32. #marke alt c | G32. }", "0", "#marke gut Drei | { a | G32. #marke alt c | G32. }\\n" },
+        { "Drei | { a | G32. #marke alt c | G32. }.", "002", "#marke alt c | G32.\\n" },
+        { "#marke gut Leer. #marke gut Rot = 3.", "0", "#marke gut Leer.\\n" },
+        { "#marke gut Leer. #marke gut Rot = 3.", "1", "#marke gut Rot = 3.\\n" },
+        { "#wenn A { mit b | B. Drei | { a | G32. }. }", "0", "#wenn A { mit b | B. Drei | { a | G32. }. }\\n" },
     };
     for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
     {
         TEST_ANNAHME(qs_knoten_code_ist(fälle[i].code, fälle[i].pfad, fälle[i].erwartet), "Text von Code()");
     }
 
-    // Ein Feld mit `mit` oder `#marke` lässt sich nur dort lesen, wo Felder stehen
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#import \"std/ersteller.sss\".\n"
+        "B || schablone { tief | G32. }\n"
+        "Feld || (name | Text; was | Code) -> Code { ergo #code { #marke gut #(name) | #(was). }. }\n"
+        "Fall || (name | Text; felder | Code) -> Code { ergo #code { #(name) | { #(felder). z | G32. }. }. }\n"
+        "Mit || (name, was | Text) -> Code { ergo #code { mit #(name) | #(was). }. }\n"
+        "FELDER || #code { #(Feld(\"a\"; #code { G32 })). #(Mit(\"b\"; \"B\")). }\n"
+        "Neu || schablone { #einfügen FELDER. }\n"
+        "Wahl || variante { Leer. #einfügen Fall(\"Drei\"; #code { x | G32. #marke gut y | G32. }). }\n"
+        "ZAHL || FELDER/Knoten()/Kinder()/länge.\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  n | Neu. n/tief = 3. n/a = 4. annahme(n/b/tief + n/a == 7). annahme(ZAHL == 2).\n"
+        "  w | Wahl = /Drei { /x = 1; /y = 2; /z = 3 }.\n"
+        "  weiche w { /Drei { /x; /y; /z } => { annahme(x + y + z == 6). } sonst => { unerreichbar. } }\n"
+        "  ergo 0.\n"
+        "}\n"), "Felder und Einträge aus #code mit Lücken");
+
+    // Derselbe Weg über `Code()` eines Felds
     TEST_ANNAHME(qs_einfügen_läuft(
         "#import \"std/ersteller.sss\".\n"
         "B || schablone { tief | G32. }\n"

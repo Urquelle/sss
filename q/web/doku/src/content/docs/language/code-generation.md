@@ -195,8 +195,8 @@ Ausführen || ()
 - `Code()` of a parameter is a field, `name | Typ.`, so the parameters of a routine can become the fields of a
   `schablone`. The last branch `sonst { … }` gives its block. A routine of a `fremd` block comes with the block around
   it.
-- `Knoten()` reads what `#code` can hold. Fields with `mit` or `#marke` can be inserted into another `schablone`, but
-  their code has no tree of its own.
+- Fields with `mit` or `#marke` can be read as well. An entry with fields, `Name | { … }.`, is a
+  `/DeklarationSchablone` with the name of the entry.
 - Code whose gaps made it unreadable, for example `x = #(t)` with the text `a b`, is an error of `Knoten()`.
 
 `d/beispiel_code_knoten.sss` shows more.

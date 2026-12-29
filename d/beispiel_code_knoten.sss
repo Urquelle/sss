@@ -91,6 +91,30 @@ ZEICHNE || #code { Zeichne || (breite, höhe | G32; titel | Text) { AusgabeZeile
 #einfügen ZEICHNE.
 #einfügen Auftrag("Zeichenauftrag"; ZEICHNE).
 
+## --- Felder und Einträge ---
+
+Lage || schablone { x | G32. y | G32. }
+
+## Auch Felder mit `mit` und `#marke` sind Code, den man lesen, zählen und einsetzen kann
+FELDER || #code
+{
+    mit lage | Lage.
+    #marke wichtig farbe | Text.
+}
+
+ANZAHL || FELDER/Knoten()/Kinder()/länge.
+
+Stein || schablone { #einfügen FELDER. }
+
+## Ein Eintrag mit Feldern, zusammengesetzt aus einem Namen und einer Liste von Feldern
+Eintrag || (name | Text; felder | Code) -> Code { ergo #code { #(name) | { #(felder). }. }. }
+
+Eingabe || variante
+{
+    Nichts.
+    #einfügen Eintrag("Klick"; #code { spalte | G32. reihe | G32. }).
+}
+
 Ausführen || ()
 {
     AusgabeZeile("Rückwärts:").
@@ -111,4 +135,14 @@ Ausführen || ()
 
     a | Zeichenauftrag = { /breite = 640; /höhe = 480; /titel = "Fenster" }.
     Zeichne(a/breite; a/höhe; a/titel).
+
+    stein | Stein. stein/x = 3. stein/farbe = "rot".
+    AusgabeZeile("{} Felder, x = {}, {}"; ANZAHL; stein/x; stein/farbe).
+
+    eingabe | Eingabe = /Klick { /spalte = 4; /reihe = 5 }.
+    weiche eingabe
+    {
+        /Klick { /spalte; /reihe } => { AusgabeZeile("Klick auf {}, {}"; spalte; reihe). }
+        /Nichts => { }
+    }
 }

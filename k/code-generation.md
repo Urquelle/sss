@@ -68,7 +68,7 @@ Schutz || #code
 ```
 
 - `#code { … }` is a value of the built-in type `Code`. `Code` exists only at creation time; a value that reaches the finished program is an error.
-- The content is a list of statements and declarations. If it is a single expression without a final period, it is an expression and may be inserted as one.
+- The content is a list of statements, declarations or members, also fields with `mit` or `#marke` and entries `Name | { … }`. If it is a single expression without a final period, it is an expression and may be inserted as one.
 - When it is written, **only the syntax is checked**. Names and types are resolved where the code is inserted (section 2.2), not where it was written.
 
 ### 3.2 Gaps: `#(…)`
@@ -179,5 +179,5 @@ There is one tree form, the `Knotenkennung` of `std/ersteller.sss` (`k/workbench
 - Most statements know their tokens, so `k/Code()` cuts them out of the source text with the period and everything in front. The span of a node is not enough: it often ends before the period, and `#lokal`, `#marke` and the branches of `#wenn` lie outside it.
 - The span of a routine without a body ended at `)`, so `-> T` was missing from `Text()` in a workbench as well. It now covers the whole signature.
 - `#code` stands for the type `Code` when the rounds collect names (`im_code`). Otherwise an `impl Code` was missing in a condition that never spells the type. An `#import` of `std/ersteller.sss` with a name is included when such a condition calls `Knoten()`.
-- `#code` cannot hold fields with `mit` or `#marke`: read as a list of statements, they are errors. `k/Code()` produces them all the same, and they can be inserted.
+- Three forms of members are no statements: fields with `mit` or `#marke`, entries with `#marke`, and entries `Name | { … }`. `#code` reads them as members at the top of its list and in the branches of a `#wenn` there (`spf_syn_code_mitglied`, `sss-insv`), not in bodies. `mit name | Typ` is a field if it ends with a period and the statement if a block follows. An entry with fields is a `schablone` with the name of the entry in the tree, because `variante` keeps its entries outside the nodes; marks of an entry without fields appear only in the text.
 - The tree does not name the operator of an expression: `a + b` and `a * b` differ only in the text between the children.

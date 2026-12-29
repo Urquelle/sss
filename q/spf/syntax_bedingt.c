@@ -789,6 +789,106 @@ spf_syn_lokal_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(
     }
 }
 
+// Hinter `mit name |` in `#code`: Ein Feld endet mit '.', die Anweisung `mit name | Typ = wert { … }` hat einen Block
+static w32
+spf_syn_code_ist_einbettung(SPF_syntax_t* syntax, g32 k)
+{
+    g32 tiefe = 0;
+    for (;; ++k)
+    {
+        SPF_glied_art_e art = spf_syn_glied(syntax, k)->art;
+        if (art == SPF_GLIED_ENDE || (tiefe == 0 && art == SPF_GLIED_GKLAMMER_ZU))
+        {
+            return false;
+        }
+        if (tiefe == 0 && (art == SPF_GLIED_PUNKT || art == SPF_GLIED_GKLAMMER_AUF))
+        {
+            // `mit b | B = { … }.`: die Klammer gehört zum Wert
+            return art == SPF_GLIED_PUNKT || spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, k - 1);
+        }
+        tiefe += art == SPF_GLIED_RKLAMMER_AUF || art == SPF_GLIED_EKLAMMER_AUF ? 1
+            : art == SPF_GLIED_RKLAMMER_ZU || art == SPF_GLIED_EKLAMMER_ZU ? -1 : 0;
+    }
+}
+
+// Mitglieder, die keine Anweisung sind: In `#code` steht nicht fest, wo der Code hinkommt. Liest `mit name | Typ.`, ein
+// Feld mit `#marke` und die Einträge `Name | { … }.` und `#marke m Name.`; `unwahr`: Hier steht nichts davon
+static w32
+spf_syn_code_mitglied(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste)
+{
+    g32 vorher_index = syntax->glied_index;
+    g32 k = 0; // hinter den Marken
+    while (spf_syn_ist(syntax, SPF_GLIED_RAUTE, k) && spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, k + 1)
+        && bis_text_ist_gleich(spf_syn_glied(syntax, k + 1)->text, bis_text(SCHLÜSSELWORT_MARKE)))
+    {
+        k += 2;
+        while (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, k) && spf_syn_ist(syntax, SPF_GLIED_KOMMA, k + 1))
+        {
+            k += 2;
+        }
+        if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, k))
+        {
+            return false;
+        }
+        k += 1;
+    }
+    if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, k))
+    {
+        return false;
+    }
+    w32 mit_feldern = spf_syn_ist(syntax, SPF_GLIED_BALKEN, k + 1) && spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, k + 2);
+    w32 einfach = k > 0 && (spf_syn_ist(syntax, SPF_GLIED_PUNKT, k + 1) || spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, k + 1));
+    w32 einbettung = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, k)
+        && spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, k + 1) && spf_syn_ist(syntax, SPF_GLIED_BALKEN, k + 2)
+        && spf_syn_code_ist_einbettung(syntax, k + 3);
+    g32 balken = k + 1; // hinter den Namen `a, b`
+    while (spf_syn_ist(syntax, SPF_GLIED_KOMMA, balken) && spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, balken + 1))
+    {
+        balken += 2;
+    }
+    w32 feld = k > 0 && spf_syn_ist(syntax, SPF_GLIED_BALKEN, balken) && !spf_syn_ist(syntax, SPF_GLIED_BALKEN, balken + 1)
+        && !spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, balken + 1);
+    if (!mit_feldern && !einfach && !einbettung && !feld)
+    {
+        return false;
+    }
+
+    BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(speicher, syntax);
+    SYN_knoten_t* erg = NULL;
+    if (mit_feldern)
+    {
+        // Im Baum eine Schablone mit dem Namen des Eintrags, wie ihn auch die Semantik versteht
+        BIS_Feld(SYN_variante_eintrag_t*) einträge = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
+        BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
+        SPF_glied_t* name = spf_syn_glied(syntax, 0);
+        bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, name->spanne, name->text));
+        spf_syn_variante_mitglied(speicher, syntax, &einträge, marken);
+        const SYN_variante_eintrag_t* eintrag = bis_feld_zgr_element(einträge, 0);
+        erg = syn_deklaration_schablone(speicher, eintrag->spanne, namen, eintrag->felder);
+        erg->deklaration->marken = marken;
+        erg = syn_anweisung_deklaration(speicher, eintrag->spanne, erg);
+    }
+    else if (einfach)
+    {
+        erg = spf_syn_anweisung_einlesen(speicher, syntax); // die Marken stehen nur im Text
+        spf_syn_passt(syntax, SPF_GLIED_PUNKT);
+    }
+    else
+    {
+        BIS_Feld(SYN_knoten_t*) felder = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+        spf_syn_schablone_mitglied(speicher, syntax, &felder, marken, false);
+        if (bis_feld_anzahl(felder) == 0)
+        {
+            return true; // schon gemeldet
+        }
+        SYN_knoten_t* eigenschaft = bis_feld_zgr_element(felder, 0);
+        erg = syn_anweisung_deklaration(speicher, eigenschaft->spanne, eigenschaft);
+    }
+    spf_syn_herkunft_setzen(syntax, erg, vorher_index);
+    bis_feld_zgr_hinzufügen(speicher, liste, erg);
+    return true;
+}
+
 // Ein Element einer Folge von Anweisungen: auf Dateiebene auch `fremd`-Blöcke, `#parameter` und `#lokal`
 static void
 spf_syn_element_einlesen(
@@ -849,6 +949,10 @@ spf_syn_element_einlesen(
         return;
     }
 
+    if (dateiebene && syntax->code_tiefe > 0 && spf_syn_code_mitglied(speicher, syntax, liste))
+    {
+        return;
+    }
     SYN_knoten_t* knoten = spf_syn_anweisung_einlesen(speicher, syntax);
     if (!dateiebene || syntax->code_tiefe > 0) // auch in `#wenn` in `#code` können Anweisungen stehen
     {
