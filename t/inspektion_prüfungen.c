@@ -552,8 +552,12 @@ inspektion_prüfer_aufrufe_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfe
         "Selbst || #import \"std/selbst.sss\".\n"
         "Paar[T] || schablone { a | T. b | T. }\n"
         "impl[T] Paar[T] { Tausche || (*ego) { c |= ego/a. ego/a = ego/b. ego/b = c. } }\n"
-        "Zeigbar || vertrag { Zeig || (*ego) -> Text. }\n"
-        "impl Zeigbar für Paar[G32] { Zeig || (*ego) -> Text { ergo »ganz«. } }\n"
+        "Zeigbar || vertrag { Zeig || (*ego) -> Text. } Unter || vertrag | Zeigbar { Mehr || (*ego) -> N64. }\n"
+        "impl Zeigbar für Paar[G32] { Zeig || (*ego) -> Text { ergo »ganz«. } } Kiste[T] || schablone { w | T. } "
+        "impl[T] Zeigbar für Kiste[T] { Zeig || (*ego) -> Text { ergo »Kiste«. } } "
+        "impl[T] Unter für Kiste[T] { Mehr || (*ego) -> N64 { ergo 1. } } "
+        "Hinauf || (u | *dyn Unter) -> *dyn Zeigbar { ergo u. } kiste | Kiste[G32] = { /w = 3 }. "
+        "Packe || (x | ?T) -> Text { k | Kiste[T] = { /w = x }. ergo Hinauf(&k)/Zeig(). }\n"
         "impl Zeigbar für Paar[D64] { Zeig || (*ego) -> Text { ergo »dezimal«. } }\n"
         "C || fremd »c« { qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*G32; *G32) -> CGanz). }\n"
         "sperre | Parallel/Sperre.\n"
@@ -633,6 +637,9 @@ inspektion_prüfer_aufrufe_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfe
         { "Selbst/KannRufen(Selbst/Info(Endlos); {})", "\"result\":\"unwahr\"" },
         { "Selbst/IstRoutine(Teiler; Selbst/Info(Teile))", "\"result\":\"wahr\"" },
         { "Selbst/AlsRoutine(Teiler; Selbst/Info(Teile))(8; 2)", "\"result\":\"4\"" },
+        // Umgewandelt zeigt ein `*dyn` weiter seinen Typ; Kiste[N16] und ihre Tabellen entstehen erst mit dem Ausdruck
+        { "Hinauf(&kiste)", "(Kiste[G32])" },
+        { "Packe(N16(7))", "\"result\":\"»Kiste«\"" },
     };
     enum { ANZAHL = sizeof(fälle) / sizeof(fälle[0]), KOPF = 4 };
     char anfragen[ANZAHL][256];

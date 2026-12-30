@@ -22,7 +22,7 @@ extern "C" {
 
 // Fassung der Schnittstelle. Jede Ergänzung erhöht sie; sie steht immer am Ende, darum lädt ein Ersteller auch
 // Erweiterungen für frühere Fassungen. Eine für eine spätere lehnt er ab.
-#define SSS_ERWEITERUNG_VERSION 7
+#define SSS_ERWEITERUNG_VERSION 8
 
 #if defined(_WIN32)
 #define SSS_ERWEITERUNG_EXPORT __declspec(dllexport)
@@ -422,7 +422,8 @@ typedef enum SSS_befehl_art_e
     // Speicher. Ein Zugriff auf Adresse 0 ist Falle 5; ausgerichtet sind Adressen nicht immer
     SSS_BEFEHL_ALLOKA = 60, // ziel = Adresse von `zahl` genullten Bytes, auf 8 ausgerichtet. Sie gehören der Routine
     SSS_BEFEHL_GLOBAL_ADRESSE = 61, // von Global Nummer `zahl`
-    SSS_BEFEHL_VTABLE_ADRESSE = 62, // von Vtable Nummer `zahl`: einem Feld von Routinenadressen
+    SSS_BEFEHL_VTABLE_ADRESSE = 62, // von Vtable Nummer `zahl`: einem Feld von Routinenadressen, ab Version 8 auch von
+                                   // Adressen anderer Vtables (`Vtabletafel`)
     SSS_BEFEHL_ROUTINE_ADRESSE = 63, // von Routine Nummer `zahl`, nie 0
     SSS_BEFEHL_RÜCKRUF_ADRESSE = 64, // eines Einstiegs, über den C die Routine `zahl` ruft
     SSS_BEFEHL_ADRESSE_VERSATZ = 65, // ziel = links + zahl
@@ -662,7 +663,7 @@ typedef struct SSS_ersteller_t
     void (*BefehlStelle)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index, SSS_stelle_t* erg);
     uint32_t (*Global)(SSS_lauf_t* lauf, int64_t index, SSS_global_t* erg);
     int64_t (*Vtablelänge)(SSS_lauf_t* lauf, int64_t vtable);
-    // Nummer der Routine; -1: bleibt leer
+    // Nummer der Routine; -1: Hier steht keine. Ab Version 8 kann der Platz dann eine andere Vtable nennen (`Vtabletafel`)
     int64_t (*Vtableroutine)(SSS_lauf_t* lauf, int64_t vtable, int64_t index);
     // Ein fester Text. Im Programm liegt er auf 8 Bytes ausgerichtet, dahinter steht ein Nullbyte
     SSS_text_t (*Festtext)(SSS_lauf_t* lauf, int64_t index);
@@ -733,6 +734,14 @@ typedef struct SSS_ersteller_t
     // `text` ersetzt das Wort vor der Stelle; was nicht so beginnt, lässt der Ersteller weg. `einzelheit` steht daneben und
     // darf leer sein. `farbe` (SSS_farbe_e) wählt das Zeichen in der Liste
     void (*Vorschlag)(SSS_lauf_t* lauf, SSS_text_t text, SSS_text_t einzelheit, uint32_t farbe);
+
+    // --- Ab Version 8 ---
+
+    // Nummer der Vtable, deren Adresse an diesem Platz steht; -1: keine. Solche Plätze führen von einem Vertrag zu seinen
+    // Oberverträgen. Es muss die Adresse sein, die auch SSS_BEFEHL_VTABLE_ADRESSE liefert, denn Programme vergleichen sie.
+    // Lässt ein Backend den Platz leer, endet ein Aufruf über den Obervertrag mit Falle 5.
+    // Nur in erweiterung_backend und erweiterung_durchlauf
+    int64_t (*Vtabletafel)(SSS_lauf_t* lauf, int64_t vtable, int64_t index);
 } SSS_ersteller_t;
 
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---

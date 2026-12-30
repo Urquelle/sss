@@ -71,6 +71,17 @@ Aggregates have no built-in comparison. Comparing a `schablone` requires `impl G
   - No by-value `Ego` in method parameters or return types (must be behind a pointer/indirection).
   - Violating object safety produces a clear semantic diagnostic.
 
+#### Super-contracts behind `*dyn` (`sss-k537`, implemented 2026-12-30)
+
+- `v/M(...)` also finds the methods of all super-contracts, at any depth. Methods declared by `V` itself take precedence.
+- If two different super-contracts declare `M`, the call is ambiguous (E0040), as on a concrete type. Converting first selects one: `a | *dyn A = v.` The message has to say so, because `A/M(v)` is not available on `*dyn`. The same contract reached on two paths is not ambiguous. Generic code still chooses silently here, which is a bug (`sss-xp45`).
+- `*dyn V` converts to `*dyn` of a super-contract wherever `*T` converts to `*dyn`. `Option[*dyn V]` does not convert along.
+- Nothing converts downwards. `Selbst/DahinterAls` still gives the concrete type.
+- If a super-contract is not object-safe, `*dyn V` stays allowed. Only calling its methods and converting to it are errors, which name the reason.
+- **Table:** the method table of `V` gets one entry per super-contract with the address of the genuine table of that contract for the same type; converting loads it. The address of a table identifies the type (`IstDahinter`, `DahinterAls`, inspector), so it has to be the genuine one. Copying the tables of the super-contracts into that of `V` was rejected for this reason, although the backends could have stayed unchanged.
+- The entries stand behind the methods, one per object-safe super-contract of any level, each once. `IR`: `SPF_ir_vtable_t.ober_ids`; the position comes from `sem_dyn_ober_platz`. Backend extensions read them with `Vtabletafel` (interface version 8). A backend that only knows version 7 sees an empty slot there, and calls through the super-contract end in trap 5.
+- A type that inherits an `impl` through `mit` also inherits those of the super-contracts, otherwise their tables would be missing. If several embedded types implement a super-contract, `V` is still inherited, but `*dyn V` needs an own `impl` of that super-contract (E0016 says so).
+
 ---
 
 ## 3. Separation of Definition & Implementation (`impl`)

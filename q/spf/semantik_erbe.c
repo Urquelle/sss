@@ -341,6 +341,16 @@ sem_vertrag_erben(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag)
     {
         return NULL;
     }
+    // Wer den Vertrag erbt, erbt auch die Oberverträge: Hinter `*dyn` führt seine Methodentabelle zu ihren. Erfüllen
+    // mehrere Basen einen davon, bleibt er offen; das zählt erst hinter `*dyn` (sem_dyn_tabellen_vorhanden)
+    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.super_verträge); ++i)
+    {
+        SEM_datentyp_t* ober = *(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.super_verträge, i);
+        if (sem_impl_suchen(semantik, typ, ober) == NULL)
+        {
+            sem_vertrag_erben(semantik, typ, ober);
+        }
+    }
 
     SPF_spanne_t spanne = typ->symbol->spanne;
     SEM_impl_eintrag_t* erg = bis_sf_anfügen(speicher, &semantik->impls);

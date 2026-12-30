@@ -1078,13 +1078,21 @@ feste_daten(bau_t* b)
     }
     // Mit 32 Bit breiten Zeigern ist `(Z)f1` keine Konstante; dort steht die obere Hälfte für sich
     int web = b->p.ziel == SSS_ZIEL_WEB;
+    schreib(b, web ? "typedef struct { void* f; N32 oben; } Tafelplatz;\n" : "typedef Z Tafelplatz;\n");
+    for (int64_t i = 0; i < b->p.vtables; ++i) // eine Tafel kann auf eine spätere zeigen
+    {
+        schreib(b, "LOKAL const _Alignas(8) Tafelplatz w%lld[%lld];\n", (long long)i, (long long)b->e->Vtablelänge(b->lauf, i) + 1);
+    }
     for (int64_t i = 0; i < b->p.vtables; ++i)
     {
-        schreib(b, "LOKAL const _Alignas(8) %s w%lld[] = {", web ? "struct { void* f; N32 oben; }" : "Z", (long long)i);
-        for (int64_t k = 0; k < b->e->Vtablelänge(b->lauf, i); ++k)
+        int64_t länge = b->e->Vtablelänge(b->lauf, i);
+        schreib(b, "LOKAL const _Alignas(8) Tafelplatz w%lld[%lld] = {", (long long)i, (long long)länge + 1);
+        for (int64_t k = 0; k < länge; ++k)
         {
             int64_t ziel = b->e->Vtableroutine(b->lauf, i, k);
+            int64_t tafel = b->e->Vtabletafel(b->lauf, i, k);
             if (ziel >= 0) schreib(b, web ? " { f%lld }," : " (Z)f%lld,", (long long)ziel);
+            else if (tafel >= 0) schreib(b, web ? " { (void*)w%lld }," : " (Z)w%lld,", (long long)tafel);
             else schreib(b, web ? " { 0 }," : " 0,");
         }
         schreib(b, web ? " { 0 } };\n" : " 0 };\n");

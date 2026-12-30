@@ -384,7 +384,7 @@ static int64_t
 erw_vtable_länge(SSS_lauf_t* lauf, int64_t vtable)
 {
     const SPF_ir_vtable_t* v = erw_ir_vtable(lauf, vtable);
-    return v != NULL ? (int64_t)bis_sf_anzahl(&v->methoden_ids) : 0;
+    return v != NULL ? (int64_t)(bis_sf_anzahl(&v->methoden_ids) + bis_sf_anzahl(&v->ober_ids)) : 0;
 }
 
 static int64_t
@@ -397,6 +397,14 @@ erw_vtable_routine(SSS_lauf_t* lauf, int64_t vtable, int64_t index)
     }
     g32 id = bis_sf_wert(&v->methoden_ids, (n64)index);
     return erw_ir_routine(lauf, id) != NULL ? id : -1;
+}
+
+static int64_t
+erw_vtable_tafel(SSS_lauf_t* lauf, int64_t vtable, int64_t index)
+{
+    SPF_ir_vtable_t* v = erw_ir_vtable(lauf, vtable);
+    int64_t ober = v != NULL ? index - (int64_t)bis_sf_anzahl(&v->methoden_ids) : -1;
+    return ober >= 0 && (n64)ober < bis_sf_anzahl(&v->ober_ids) ? bis_sf_wert(&v->ober_ids, (n64)ober) : -1;
 }
 
 static SSS_text_t

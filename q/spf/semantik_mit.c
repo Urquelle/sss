@@ -561,12 +561,14 @@ sem_mit_rahmen_typ_prüfen(
     BIS_text_t* out_beende_ir_name,
     w32* out_ist_dyn,
     g32* out_dyn_vtable_index,
+    SEM_datentyp_t** out_dyn_vertrag,
     w32* out_ist_zeiger)
 {
     *out_beende_sym = NULL;
     *out_beende_ir_name = (BIS_text_t){0};
     *out_ist_dyn = false;
     *out_dyn_vtable_index = 0;
+    *out_dyn_vertrag = NULL;
     *out_ist_zeiger = false;
 
     if (!Datentyp_Gültig(dt))
@@ -582,6 +584,16 @@ sem_mit_rahmen_typ_prüfen(
         {
             return false;
         }
+        // Gemeint ist `Beende` von MitRahmen selbst, auch wenn der Untervertrag eine Methode dieses Namens hat
+        for (g32 i = 0; i < bis_feld_anzahl(vdt->vertrag.ober_tabellen); ++i)
+        {
+            SEM_datentyp_t* ober = *(SEM_datentyp_t**)bis_feld_zgr_element(vdt->vertrag.ober_tabellen, i);
+            if (ober->symbol != NULL && bis_text_ist_gleich(ober->symbol->name, bis_text("MitRahmen")))
+            {
+                vdt = ober;
+                break;
+            }
+        }
         g32 m_anz = bis_feld_anzahl(vdt->vertrag.methoden);
         for (g32 i = 0; i < m_anz; ++i)
         {
@@ -590,6 +602,7 @@ sem_mit_rahmen_typ_prüfen(
             {
                 *out_ist_dyn = true;
                 *out_dyn_vtable_index = vm->vtable_index;
+                *out_dyn_vertrag = vdt;
                 return true;
             }
         }
@@ -695,6 +708,7 @@ sem_mit_rahmen_analysieren(
     w32 ist_dyn = false;
     w32 ist_zeiger = false;
     g32 dyn_vtable_index = 0;
+    SEM_datentyp_t* dyn_vertrag = NULL;
 
     if (Datentyp_Gültig(expr_dt))
     {
@@ -703,14 +717,14 @@ sem_mit_rahmen_analysieren(
             sem_typ_kompatibel_mit_dyn(semantik, erwarteter_typ, expr_dt, false) &&
             sem_mit_rahmen_typ_prüfen(
                 speicher, semantik, erwarteter_typ,
-                &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &ist_zeiger))
+                &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &dyn_vertrag, &ist_zeiger))
         {
             rahmen_typ = erwarteter_typ;
             rahmen_ok = true;
         }
         else if (sem_mit_rahmen_typ_prüfen(
                 speicher, semantik, expr_dt,
-                &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &ist_zeiger))
+                &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &dyn_vertrag, &ist_zeiger))
         {
             rahmen_typ = expr_dt;
             rahmen_ok = true;
@@ -731,7 +745,7 @@ sem_mit_rahmen_analysieren(
                 sem_datentyp_abschließen(speicher, semantik, inner->symbol, inner, false);
                 if (sem_mit_rahmen_typ_prüfen(
                         speicher, semantik, inner,
-                        &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &ist_zeiger))
+                        &beende_sym, &beende_ir_name, &ist_dyn, &dyn_vtable_index, &dyn_vertrag, &ist_zeiger))
                 {
                     rahmen_typ = inner;
                     rahmen_ok = true;
@@ -774,6 +788,7 @@ sem_mit_rahmen_analysieren(
     anweisung->mit_rahmen.ist_dyn = ist_dyn;
     anweisung->mit_rahmen.ist_zeiger = ist_zeiger;
     anweisung->mit_rahmen.dyn_vtable_index = dyn_vtable_index;
+    anweisung->mit_rahmen.dyn_vertrag_typ = dyn_vertrag;
     anweisung->mit_rahmen.rahmen_typ = rahmen_typ;
     anweisung->mit_rahmen.option_typ = option_typ;
     anweisung->mit_rahmen.beende_sym = beende_sym;

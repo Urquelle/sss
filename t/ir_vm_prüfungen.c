@@ -1028,6 +1028,14 @@ ir_vm_prüfer_repl_zustand_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         { "d/Rechne(1)", "6\n" },
         { "ad/n = 50", "" },
         { "d/Rechne(1)", "51\n" },
+        // Tabellen verweisen auf die der Oberverträge, auch wenn deren `impl` aus einer früheren Eingabe stammt (sss-k537)
+        { "Doppelrechner || vertrag | Rechner { Doppelt || (*ego) -> G32 { ergo ego/Rechne(0) * 2. } }", "" },
+        { "impl Doppelrechner für Addierer { }", "" },
+        { "dd | *dyn Doppelrechner = &ad", "" },
+        { "dd/Rechne(2) + dd/Doppelt()", "152\n" },
+        { "d = dd", "" },
+        { "ad/n = 60", "" },
+        { "d/Rechne(1)", "61\n" },
         // Ein Laufzeitfehler behält, was schon geschah, aber nicht die Deklaration
         { "Null || () -> G32 { ergo 0. }", "" },
         { "k | G32 = Hoch() : Null()", NULL },

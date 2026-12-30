@@ -214,7 +214,7 @@ vm_sitzung_passt(BIS_speicher_t* speicher, SPF_vm_sitzung_t* s, const SPF_ir_mod
     for (n64 i = 0; i < bis_sf_anzahl(&modul->vtables); ++i)
     {
         const SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, i);
-        bedarf += 8 * (bis_sf_anzahl(&vt->methoden_ids) + 2);
+        bedarf += 8 * (bis_sf_anzahl(&vt->methoden_ids) + bis_sf_anzahl(&vt->ober_ids) + 2);
     }
     for (n64 i = 0; i < bis_sf_anzahl(&modul->texte); ++i)
     {
@@ -234,6 +234,58 @@ vm_sitzung_platz(SPF_vm_sitzung_t* s, n64 größe, n64 ausrichtung)
     n64 erg = vm_ausrichten(s->frei, ausrichtung);
     s->frei = erg + größe;
     return erg;
+}
+
+// Die Tabellen der Oberverträge zuerst: Ihre Adressen gehören zum Inhalt. Im Kreis kann das nicht laufen, Oberverträge
+// sind nie zirkulär
+static void
+vm_sitzung_vtable_zuordnen(
+    BIS_speicher_t* speicher, SPF_vm_sitzung_t* s, const SPF_ir_modul_t* modul, SPF_vm_sitzung_abbildung_t* ab, g32 i)
+{
+    if (ab->vtables[i] >= 0)
+    {
+        return;
+    }
+    const SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, (n64)i);
+    n64 methoden = bis_sf_anzahl(&vt->methoden_ids);
+    n64 plätze = methoden + bis_sf_anzahl(&vt->ober_ids);
+    g64* inhalt = (g64*)speicher->Anfordern(speicher, (g64)(plätze + 1) * (g64)sizeof(g64));
+    for (n64 m = 0; m < methoden; ++m)
+    {
+        g32 id = bis_sf_wert(&vt->methoden_ids, m);
+        inhalt[m] = id >= 0 ? ab->routinen[id] : id;
+    }
+    for (n64 o = methoden; o < plätze; ++o)
+    {
+        g32 ober = bis_sf_wert(&vt->ober_ids, o - methoden);
+        if (ober >= 0)
+        {
+            vm_sitzung_vtable_zuordnen(speicher, s, modul, ab, ober);
+        }
+        inhalt[o] = (g64)vm_tabellen_adresse(&s->prog, s->mem, ober >= 0 ? ab->vtables[ober] : -1);
+    }
+
+    BIS_text_t mitte = { .daten = (char*)inhalt, .größe = (g64)(plätze * 8), .länge = (g64)(plätze * 8) };
+    char* roh = (char*)speicher->Anfordern(speicher, mitte.größe * 2 + 1);
+    for (g64 b = 0; b < mitte.größe; ++b) // als Text: Nullbytes beenden einen Schlüssel
+    {
+        roh[b * 2] = (char)('a' + ((n8)mitte.daten[b] >> 4));
+        roh[b * 2 + 1] = (char)('a' + ((n8)mitte.daten[b] & 15));
+    }
+    mitte = (BIS_text_t){ .daten = roh, .größe = mitte.größe * 2, .länge = mitte.größe * 2 };
+
+    BIS_text_t schlüssel;
+    const SPF_vm_sitzung_name_t* name =
+        vm_sitzung_wiedererkennen(speicher, s, s->vtables, vt->name, mitte, 0, &schlüssel);
+    if (name == NULL)
+    {
+        n64 versatz = vm_sitzung_platz(s, plätze > 0 ? plätze * 8 : 8, 8);
+        memcpy(s->mem + versatz, inhalt, (size_t)plätze * 8);
+        g32 nummer = (g32)bis_sf_anzahl(&s->prog.vtable_versätze);
+        bis_sf_hinzufügen(&s->speicher, &s->prog.vtable_versätze, versatz);
+        name = vm_sitzung_name_setzen(s, s->vtables, schlüssel, nummer, 0);
+    }
+    ab->vtables[i] = name->nummer;
 }
 
 // Belegt den Speicher für Globale, Texte und VTables, die neu sind
@@ -299,35 +351,11 @@ vm_sitzung_daten_zuordnen(
     ab->vtables = vm_sitzung_nummern(speicher, bis_sf_anzahl(&modul->vtables));
     for (n64 i = 0; i < bis_sf_anzahl(&modul->vtables); ++i)
     {
-        const SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, i);
-        n64 methoden = bis_sf_anzahl(&vt->methoden_ids);
-        g64* ids = (g64*)speicher->Anfordern(speicher, (g64)(methoden + 1) * (g64)sizeof(g64));
-        for (n64 m = 0; m < methoden; ++m)
-        {
-            g32 id = bis_sf_wert(&vt->methoden_ids, m);
-            ids[m] = id >= 0 ? ab->routinen[id] : id;
-        }
-        BIS_text_t mitte = { .daten = (char*)ids, .größe = (g64)(methoden * 8), .länge = (g64)(methoden * 8) };
-        char* roh = (char*)speicher->Anfordern(speicher, mitte.größe * 2 + 1);
-        for (g64 b = 0; b < mitte.größe; ++b) // als Text: Nullbytes beenden einen Schlüssel
-        {
-            roh[b * 2] = (char)('a' + ((n8)mitte.daten[b] >> 4));
-            roh[b * 2 + 1] = (char)('a' + ((n8)mitte.daten[b] & 15));
-        }
-        mitte = (BIS_text_t){ .daten = roh, .größe = mitte.größe * 2, .länge = mitte.größe * 2 };
-
-        BIS_text_t schlüssel;
-        const SPF_vm_sitzung_name_t* name =
-            vm_sitzung_wiedererkennen(speicher, s, s->vtables, vt->name, mitte, 0, &schlüssel);
-        if (name == NULL)
-        {
-            n64 versatz = vm_sitzung_platz(s, methoden > 0 ? methoden * 8 : 8, 8);
-            memcpy(s->mem + versatz, ids, (size_t)methoden * 8);
-            g32 nummer = (g32)bis_sf_anzahl(&s->prog.vtable_versätze);
-            bis_sf_hinzufügen(&s->speicher, &s->prog.vtable_versätze, versatz);
-            name = vm_sitzung_name_setzen(s, s->vtables, schlüssel, nummer, 0);
-        }
-        ab->vtables[i] = name->nummer;
+        ab->vtables[i] = -1;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&modul->vtables); ++i)
+    {
+        vm_sitzung_vtable_zuordnen(speicher, s, modul, ab, (g32)i);
     }
 
     ab->bibliotheken = vm_sitzung_nummern(speicher, bis_sf_anzahl(&stück->bibliotheken));

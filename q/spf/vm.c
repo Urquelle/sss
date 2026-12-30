@@ -503,6 +503,13 @@ vm_adresse(const n8* mem, n64 versatz)
     return (n64)(uintptr_t)(mem + versatz);
 }
 
+// Was in einer Methodentabelle auf die Tabelle `id` zeigt; ohne Tabelle (-1) der Nullzeiger
+static n64
+vm_tabellen_adresse(const SPF_vm_programm_t* prog, const n8* mem, g64 id)
+{
+    return id >= 0 ? vm_adresse(mem, bis_sf_wert(&prog->vtable_versätze, (n64)id)) : 0;
+}
+
 // Host-Zeiger zu `adr`, wenn die `größe` Bytes dort im VM-Speicher (oder einem aktiven Werkbank-Bereich)
 // liegen, sonst NULL. Der reservierte Anfang (Versatz 0) gehört nicht dazu.
 static n8*
@@ -1269,7 +1276,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         bis_sf_hinzufügen(speicher, &prog->global_versätze, versatz);
         versatz += g->byte_größe > 0 ? (n64)g->byte_größe : 8;
     }
-    // 2b. VTables im linearen Speicher anordnen (je 8 Byte pro Methoden-Slot)
+    // 2b. VTables im linearen Speicher anordnen (je 8 Byte pro Methoden-Slot, dann je Obervertrag)
     n64 vt_anz = bis_sf_anzahl(&modul->vtables);
     for (n64 vi = 0; vi < vt_anz; ++vi)
     {
@@ -1281,12 +1288,23 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         {
             SPF_vm_vtable_init_t ve = {
                 .versatz = versatz,
-                .routine_id = (g64)bis_sf_wert(&vt->methoden_ids, mi),
+                .id = (g64)bis_sf_wert(&vt->methoden_ids, mi),
             };
             bis_sf_hinzufügen(speicher, &prog->vtable_einträge, ve);
             versatz += 8;
         }
-        if (m_anz == 0) versatz += 8;
+        n64 o_anz = bis_sf_anzahl(&vt->ober_ids);
+        for (n64 oi = 0; oi < o_anz; ++oi)
+        {
+            SPF_vm_vtable_init_t ve = {
+                .versatz = versatz,
+                .id = (g64)bis_sf_wert(&vt->ober_ids, oi),
+                .ist_tabelle = true,
+            };
+            bis_sf_hinzufügen(speicher, &prog->vtable_einträge, ve);
+            versatz += 8;
+        }
+        if (m_anz + o_anz == 0) versatz += 8;
     }
     // 2c. Textbytes im linearen Speicher anordnen (je mit abschließendem Nullbyte)
     for (n64 i = 0; i < text_anz; ++i)
@@ -1343,6 +1361,7 @@ spf_vm_nachreichen(
 
     // Erst rechnen, ob alles passt, dann in derselben Reihenfolge belegen
     n64 platz = prog->nachreichen_frei;
+    n64 erste_vtable = bis_sf_anzahl(&prog->vtable_versätze);
     for (w32 belegen = false; ; belegen = true)
     {
         n64 v = prog->nachreichen_frei;
@@ -1369,7 +1388,18 @@ spf_vm_nachreichen(
                     memcpy(k->mem + v + m * 8, &id, sizeof(id));
                 }
             }
-            v += 8 * (bis_sf_anzahl(&vt->methoden_ids) + 1);
+            v += 8 * (bis_sf_anzahl(&vt->methoden_ids) + bis_sf_anzahl(&vt->ober_ids) + 1);
+        }
+        // Eine Tabelle kann auf eine spätere verweisen: erst jetzt steht fest, wo jede liegt
+        for (n64 i = erste_vtable; belegen && i < bis_sf_anzahl(&modul->vtables); ++i)
+        {
+            const SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, i);
+            n64 ab = bis_sf_wert(&prog->vtable_versätze, i) + 8 * bis_sf_anzahl(&vt->methoden_ids);
+            for (n64 o = 0; o < bis_sf_anzahl(&vt->ober_ids); ++o)
+            {
+                n64 adresse = vm_tabellen_adresse(prog, k->mem, bis_sf_wert(&vt->ober_ids, o));
+                memcpy(k->mem + ab + o * 8, &adresse, sizeof(adresse));
+            }
         }
         for (n64 i = bis_sf_anzahl(&prog->texte); i < bis_sf_anzahl(&modul->texte); ++i)
         {
@@ -3901,7 +3931,8 @@ spf_vm_ausführen(
         SPF_vm_vtable_init_t* ve = bis_sf_element(&prog->vtable_einträge, vi);
         if (ve->versatz + 8 <= mem_größe)
         {
-            memcpy(mem + ve->versatz, &ve->routine_id, sizeof(g64));
+            n64 wert = ve->ist_tabelle ? vm_tabellen_adresse(prog, mem, ve->id) : (n64)ve->id;
+            memcpy(mem + ve->versatz, &wert, sizeof(wert));
         }
     }
 

@@ -520,6 +520,37 @@ impl[T] Kasten[T] wobei T | Anzeige
 Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
 
+Ein `*dyn V` kennt auch die Methoden der Oberverträge von `V` und wird zu `*dyn` von jedem davon. Der Typ dahinter bleibt
+derselbe.
+
+```sss
+Leser || vertrag { Lies || (*ego) -> G32. }
+Schreiber || vertrag { Schreib || (*ego; neu | G32). }
+Kanal || vertrag | Leser ∧ Schreiber { }
+
+Platz || schablone { wert | G32. }
+impl Leser für Platz { Lies || (*ego) -> G32 { ergo ego/wert. } }
+impl Schreiber für Platz { Schreib || (*ego; neu | G32) { ego/wert = neu. } }
+impl Kanal für Platz { }
+
+Fülle || (s | *dyn Schreiber) { s/Schreib(42). }
+
+Ausführen || () -> G32
+{
+    p | Platz = {}.
+    k | *dyn Kanal = &p.
+    Fülle(k).                     ## umgewandelt zu *dyn Schreiber
+    #ausgabe k/Lies()             ## 42
+    ergo 0.
+}
+```
+
+- Haben zwei Oberverträge eine Methode gleichen Namens, ist der Aufruf mehrdeutig. Wandle vorher in einen davon um:
+  `l | *dyn Leser = k.` Eine Methode, die `V` selbst deklariert, geht vor.
+- In die Gegenrichtung und in einer `Option[*dyn V]` wandelt nichts um. Den konkreten Typ liefert `Selbst/DahinterAls`.
+- Hinter `*dyn` geht nur ein Vertrag, dessen Methoden alle `*ego` nehmen. Hat ein Obervertrag andere, bleibt `*dyn V`
+  erlaubt, nur seine Methoden und die Umwandlung in ihn fallen weg.
+
 Andere Namen für Typen deklariert `typ`:
 
 ```sss

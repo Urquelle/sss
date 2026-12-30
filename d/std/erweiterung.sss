@@ -20,7 +20,7 @@
 
 #import "std/kern.sss".
 
-ERWEITERUNG_VERSION || 7.
+ERWEITERUNG_VERSION || 8.
 
 ## --- Texte und Kennungen ---
 
@@ -528,4 +528,7 @@ Erstellertabelle || schablone
     Zeige      | fremd (*Lauf; CText).
     Sprungziel | fremd (*Lauf; CText; G64; G64).
     Vorschlag  | fremd (*Lauf; CText; CText; N32).
+
+    ## Ab Version 8
+    Vtabletafel | fremd (*Lauf; G64; G64) -> G64.
 }

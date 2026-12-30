@@ -420,6 +420,8 @@ spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(BIS_speicher_t* speich
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 
+static BIS_text_t sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt); // spf/semantik_generik.c
+
 void
 spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SEM_datentyp_t* dt1, struct SEM_datentyp_t* dt2)
@@ -432,6 +434,26 @@ spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, S
     else if (dt2 != NULL && sem_datentyp_ist_bündel(dt1) && sem_datentyp_ist_arithmetisch(dt2))
     {
         text = bis_text("Eine Zahl verteilt sich nur in einem Operator auf alle Bahnen, sonst mit »Alle«: 'D32x4/Alle(2,5)'.");
+    }
+    else if (dt1 != NULL && dt2 != NULL && sem_datentyp_ist_dyn_zeiger(dt1) && dt1->zeiger.basis->dyn.vertrag != NULL &&
+        dt2->art == SPF_DATENTYP_ART_ZEIGER && dt2->zeiger.basis != NULL &&
+        dt2->zeiger.basis->art == SPF_DATENTYP_ART_SCHABLONE)
+    {
+        BIS_feld_t felder = dt2->zeiger.basis->schablone.eigenschaften;
+        g32 basen = 0;
+        for (g32 i = 0; i < bis_feld_anzahl(felder); ++i)
+        {
+            const SEM_datentyp_schablone_eigenschaft_t* feld = bis_feld_zgr_element(felder, i);
+            basen += feld->ist_eingebettet ? 1 : 0;
+        }
+        if (basen > 1)
+        {
+            BIS_text_t t = sem_typ_kurzname(speicher, dt2->zeiger.basis);
+            BIS_text_t v = sem_typ_kurzname(speicher, dt1->zeiger.basis->dyn.vertrag);
+            text = spf_diagnostik_formatieren(speicher, "»%.*s« passt nicht hinter »*dyn %.*s«. Erfüllen mehrere "
+                "eingebettete Schablonen diesen Vertrag oder einen seiner Oberverträge, braucht es dafür ein eigenes 'impl'.",
+                (int)t.größe, (const char*)t.daten, (int)v.größe, (const char*)v.daten);
+        }
     }
     SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);

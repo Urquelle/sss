@@ -166,6 +166,9 @@ struct SEM_datentyp_t
         struct
         {
             BIS_Feld(SEM_datentyp_t*) super_verträge;
+            // Alle objektsicheren Oberverträge jeder Stufe, jeder einmal. In dieser Reihenfolge stehen ihre Tabellen
+            // in der Methodentabelle hinter den eigenen Methoden (sem_dyn_ober_platz)
+            BIS_Feld(SEM_datentyp_t*) ober_tabellen;
             BIS_Feld(SEM_datentyp_vertrag_methode_t*) methoden;
             BIS_Feld(SEM_datentyp_vertrag_typ_t*) assoziierte_typen;
             BIS_Feld(SYN_knoten_t*) assoziierte_konstanten;

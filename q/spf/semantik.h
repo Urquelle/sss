@@ -354,6 +354,8 @@ w32 sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_date
 SEM_symbol_t* sem_lambda_symbol(const SYN_knoten_t* k); // namenlose Routine eines Lambdas, sonst NULL
 SEM_impl_eintrag_t* sem_impl_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
 w32 sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit);
+// An welchem Platz der Methodentabelle von `vertrag` die Adresse der Tabelle des Obervertrags `ober` steht; -1: nirgends
+g32 sem_dyn_ober_platz(const SEM_datentyp_t* vertrag, const SEM_datentyp_t* ober);
 
 // Die Namen eines Standardwerts gelten dort, wo die Routine deklariert ist, nicht beim Aufrufer.
 // `umgebung` bleibt dabei die zur Laufzeit gerade gültige. Die erste Deklaration zählt.

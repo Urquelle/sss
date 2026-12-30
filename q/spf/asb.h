@@ -578,7 +578,7 @@ struct SYN_ausdruck_t
             w32 auto_deref;
             w32 ist_dyn_aufruf;
             g32 dyn_vtable_index;
-            struct SEM_datentyp_t* dyn_vertrag_typ;
+            struct SEM_datentyp_t* dyn_vertrag_typ; // der Vertrag, der die Methode deklariert: der des Empfängers oder ein Obervertrag
             // Rumpf einer Vorlage (semantik_schranke.c): `vorlage` ist der Knoten, von dem dieser geklont ist. An ihm
             // merkt sich die Definitionsprüfung den Typparameter des Empfängers (leer: ein fester Typ)
             SYN_knoten_t* vorlage;
@@ -1204,6 +1204,7 @@ struct SYN_anweisung_t
             w32 ist_dyn;                            // setzt die Semantik: rahmen_typ ist `*dyn MitRahmen`
             w32 ist_zeiger;                         // setzt die Semantik: rahmen_typ ist `*T`
             g32 dyn_vtable_index;                   // setzt die Semantik: vtable-Slot für Beende bei *dyn
+            struct SEM_datentyp_t* dyn_vertrag_typ; // setzt die Semantik: der Vertrag `MitRahmen` bei *dyn
             struct SEM_datentyp_t* rahmen_typ;      // setzt die Semantik: ausgepackter Typ T (oder *T / *dyn)
             struct SEM_datentyp_t* option_typ;      // setzt die Semantik: Option[T] bei ist_option
             struct SEM_symbol_t* rahmen_symbol;     // setzt die Semantik: gebundene Variable (bei name != NULL)

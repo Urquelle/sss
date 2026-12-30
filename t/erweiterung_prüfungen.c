@@ -1977,6 +1977,7 @@ erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs)
         { "d/beispiel_panik_steuerung.sss", "umgebung/panik_steuerung: ok\n" },
         { "d/beispiel_stapelverlauf.sss", "Ergebnis 42\n" },
         { "d/beispiel_vereinigung.sss", "ZahlBits [00 00 80 3f]\n" },
+        { "t/stdlib/dyn_obervertrag.sss", "1618\n" },
     };
     for (g32 i = 0; i < (g32)(sizeof(weitere) / sizeof(weitere[0])); ++i)
     {
@@ -2106,6 +2107,7 @@ erweiterung_prüfer_backendfehler_prüfen(BIS_betriebssystem_t* bs)
         "            !e->Befehlszahl(l, f, 0) && !e->Befehlszahl(l, p.start, f) && e->Blockparameter(l, p.start, 0, f) == -1 &&\n"
         "            !e->Befehl(l, p.start, 0, f, &b) && e->Argument(l, p.start, 0, 0, f) == -1 && !e->Global(l, f, &g) &&\n"
         "            !e->Vtablelänge(l, f) && e->Vtableroutine(l, f, 0) == -1 && !e->Festtext(l, f).größe &&\n"
+        "            e->Vtabletafel(l, f, 0) == -1 &&\n"
         "            !e->Bibliothek(l, f).größe;\n"
         "        e->BefehlStelle(l, f, f, f, &s);\n"
         "        gut = gut && s.zeile == 0;\n"

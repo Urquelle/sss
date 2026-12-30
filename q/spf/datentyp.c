@@ -329,6 +329,7 @@ sem_datentyp_vertrag(BIS_speicher_t* speicher, SYN_knoten_t* deklaration)
 
     erg->deklaration = deklaration;
     erg->vertrag.super_verträge = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    erg->vertrag.ober_tabellen = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     erg->vertrag.methoden = bis_feld_zgr(speicher, sizeof(SEM_datentyp_vertrag_methode_t));
     erg->vertrag.assoziierte_typen = bis_feld_zgr(speicher, sizeof(SEM_datentyp_vertrag_typ_t));
     erg->vertrag.assoziierte_konstanten = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));

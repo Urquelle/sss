@@ -396,6 +396,8 @@ struct SPF_ir_vtable_t
     g32 id;
     BIS_text_t name;
     BIS_SegmentFeld(g32) methoden_ids;
+    // Dahinter die Adressen der Tabellen der Oberverträge von `vertrag` für denselben Typ (`ober_tabellen`), als IDs; -1: leer
+    BIS_SegmentFeld(g32) ober_ids;
     // Für wen sie gilt: gleich benannte Typen verschiedener Module haben eigene Tabellen
     struct SEM_datentyp_t* typ;
     struct SEM_datentyp_t* vertrag;

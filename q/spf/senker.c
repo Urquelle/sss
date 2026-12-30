@@ -1063,6 +1063,14 @@ senker_emit_laden(SPF_senker_t* s, g32 adresse, SPF_ir_typ_e typ)
     return senker_emit(s, a, true);
 }
 
+// Die Tabelle des Obervertrags am Platz `platz` (sem_dyn_ober_platz) von `tabelle`; mit -1 `tabelle` selbst
+static g32
+senker_ober_tabelle(SPF_senker_t* s, g32 tabelle, g32 platz)
+{
+    return platz < 0 ? tabelle
+        : senker_emit_laden(s, senker_adresse_versetzen(s, tabelle, (g64)platz * 8), SPF_IR_TYP_ZEIGER);
+}
+
 // Wert vom Typ `dt` an `adresse` lesen: Aggregate bleiben Adressen, Einheit ist immer `nichts`
 static g32
 senker_wert_laden(SPF_senker_t* s, g32 adresse, SEM_datentyp_t* dt)
@@ -1436,6 +1444,7 @@ senker_final_ausführen_bis(SPF_senker_t* s, n64 ziel_tiefe)
                 g32 daten_zgr = senker_emit_laden(s, eintrag.rahmen_slot, SPF_IR_TYP_ZEIGER);
                 g32 vt_slot = senker_adresse_versetzen(s, eintrag.rahmen_slot, 8);
                 g32 vt_adr = senker_emit_laden(s, vt_slot, SPF_IR_TYP_ZEIGER);
+                vt_adr = senker_ober_tabelle(s, vt_adr, eintrag.rahmen_dyn_ober_platz);
                 g32 fn_slot = senker_adresse_versetzen(s, vt_adr, (g64)eintrag.rahmen_dyn_vtable_index * 8);
                 g32 fn_id = senker_emit_laden(s, fn_slot, SPF_IR_TYP_G64);
                 g32 arg_start = (g32)bis_sf_anzahl(&s->aktuelle_routine->aufruf_argumente);
@@ -1743,6 +1752,20 @@ senker_dyn_fat_pointer_bauen(SPF_senker_t* s, g32 daten_zgr, SEM_datentyp_t* que
     return fp_adr;
 }
 
+// `*dyn V` als `*dyn` des Obervertrags am Platz `platz`. Die Tabelle ist die echte von dessen `impl`: An ihrer
+// Adresse erkennt `Selbst/IstDahinter` den Typ
+static g32
+senker_dyn_in_ober_wandeln(SPF_senker_t* s, g32 paar, g32 platz)
+{
+    g32 daten = senker_emit_laden(s, paar, SPF_IR_TYP_ZEIGER);
+    g32 tabelle = senker_emit_laden(s, senker_adresse_versetzen(s, paar, 8), SPF_IR_TYP_ZEIGER);
+    tabelle = senker_ober_tabelle(s, tabelle, platz);
+    g32 erg = senker_emit_alloka(s, 16);
+    senker_emit_speichern(s, erg, daten, SPF_IR_TYP_ZEIGER);
+    senker_emit_speichern(s, senker_adresse_versetzen(s, erg, 8), tabelle, SPF_IR_TYP_ZEIGER);
+    return erg;
+}
+
 static g32 senker_selbst_beliebig(
     SPF_senker_t* s, g32 daten_zgr, SEM_datentyp_t* basis_dt, SPF_spanne_t spanne, SEM_datentyp_t* beliebig_dt);
 
@@ -1760,6 +1783,11 @@ senker_ausdruck_mit_zieltyp_senken(SPF_senker_t* s, SYN_knoten_t* expr, SEM_date
         expr->datentyp != NULL && expr->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
     {
         return senker_selbst_beliebig(s, w, expr->datentyp->zeiger.basis, expr->spanne, ziel_dt);
+    }
+    if (expr != NULL && sem_datentyp_ist_dyn_zeiger(ziel_dt) && sem_datentyp_ist_dyn_zeiger(expr->datentyp))
+    {
+        g32 platz = sem_dyn_ober_platz(expr->datentyp->zeiger.basis->dyn.vertrag, ziel_dt->zeiger.basis->dyn.vertrag);
+        return platz >= 0 && w != SPF_IR_WERT_UNGÜLTIG ? senker_dyn_in_ober_wandeln(s, w, platz) : w;
     }
     if (expr != NULL && sem_datentyp_ist_dyn_zeiger(ziel_dt) &&
         expr->datentyp != NULL && !sem_datentyp_ist_dyn_zeiger(expr->datentyp) &&
@@ -4867,6 +4895,8 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 };
                 g32 vt_slot = senker_emit(s, off8, true);
                 g32 vt_adr = senker_emit_laden(s, vt_slot, SPF_IR_TYP_ZEIGER);
+                vt_adr = senker_ober_tabelle(s, vt_adr, sem_dyn_ober_platz(
+                    empf->datentyp->zeiger.basis->dyn.vertrag, knoten->ausdruck->aufruf.dyn_vertrag_typ));
                 SPF_ir_anweisung_t m_off = {
                     .op = SPF_IR_OP_ADRESSE_VERSATZ,
                     .typ = SPF_IR_TYP_ZEIGER,
@@ -6075,6 +6105,8 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 .rahmen_slot = rahmen_slot,
                 .rahmen_beende_rid = beende_rid,
                 .rahmen_dyn_vtable_index = anw->mit_rahmen.dyn_vtable_index,
+                .rahmen_dyn_ober_platz = anw->mit_rahmen.ist_dyn
+                    ? sem_dyn_ober_platz(r_dt->zeiger.basis->dyn.vertrag, anw->mit_rahmen.dyn_vertrag_typ) : -1,
             };
 
             if (anw->mit_rahmen.ist_option)
@@ -8077,6 +8109,19 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
                 }
             }
             bis_sf_hinzufügen(s->speicher, &vt->methoden_ids, rid);
+        }
+    }
+
+    // 4. Verweise auf die Tabellen der Oberverträge: jetzt gibt es alle
+    for (n64 i = 0; i < bis_sf_anzahl(&s->modul->vtables); ++i)
+    {
+        SPF_ir_vtable_t* vt = bis_sf_element(&s->modul->vtables, i);
+        BIS_feld_t ober = vt->vertrag->vertrag.ober_tabellen;
+        for (g32 k = (g32)bis_sf_anzahl(&vt->ober_ids); k < bis_feld_anzahl(ober); ++k)
+        {
+            SPF_ir_vtable_t* ob = senker_vtable_suchen(
+                s, vt->typ, *(SEM_datentyp_t**)bis_feld_zgr_element(ober, k), NULL);
+            bis_sf_hinzufügen(s->speicher, &vt->ober_ids, ob != NULL ? ob->id : -1);
         }
     }
 }

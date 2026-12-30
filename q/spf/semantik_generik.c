@@ -824,6 +824,16 @@ sem_vertrag_heimat(SEM_t* semantik, const SEM_datentyp_t* vertrag)
         : vertrag->modul_zone != NULL ? vertrag->modul_zone : semantik->global;
 }
 
+static void
+sem_ober_tabelle_aufnehmen(BIS_speicher_t* speicher, SEM_datentyp_t* vertrag, SEM_datentyp_t* ober)
+{
+    if (ober == vertrag || !ober->vertrag.ist_objektsicher || sem_dyn_ober_platz(vertrag, ober) >= 0)
+    {
+        return;
+    }
+    bis_feld_zgr_hinzufügen(speicher, &vertrag->vertrag.ober_tabellen, &ober);
+}
+
 void
 sem_vertrag_analysieren(
     BIS_speicher_t* speicher,
@@ -982,9 +992,104 @@ sem_vertrag_analysieren(
         bis_feld_zgr_hinzufügen(speicher, &dt->vertrag.methoden, vm);
     }
 
+    // 5. Oberverträge für die Methodentabelle; die Listen der direkten stehen schon fest
+    for (g32 i = 0; i < bis_feld_anzahl(dt->vertrag.super_verträge); ++i)
+    {
+        SEM_datentyp_t* ober = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->vertrag.super_verträge, i);
+        sem_ober_tabelle_aufnehmen(speicher, dt, ober);
+        for (g32 k = 0; k < bis_feld_anzahl(ober->vertrag.ober_tabellen); ++k)
+        {
+            sem_ober_tabelle_aufnehmen(speicher, dt, *(SEM_datentyp_t**)bis_feld_zgr_element(ober->vertrag.ober_tabellen, k));
+        }
+    }
+
     semantik->zone = vorher_zone;
     dt->status = SPF_DATENTYP_STATUS_BEHANDELT;
     dt->ist_abgeschlossen = true;
+}
+
+g32
+sem_dyn_ober_platz(const SEM_datentyp_t* vertrag, const SEM_datentyp_t* ober)
+{
+    if (vertrag == NULL || ober == NULL || vertrag->art != SPF_DATENTYP_ART_VERTRAG)
+    {
+        return -1;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.ober_tabellen); ++i)
+    {
+        if (*(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.ober_tabellen, i) == ober)
+        {
+            return bis_feld_anzahl(vertrag->vertrag.methoden) + i;
+        }
+    }
+    return -1;
+}
+
+// Eine Methode, die `*dyn Vertrag` kennt
+typedef struct SEM_dyn_methode_t
+{
+    SEM_datentyp_t* vertrag; // der sie deklariert
+    SEM_datentyp_vertrag_methode_t* methode; // NULL: keine gefunden
+    SEM_datentyp_t* anderer; // ein zweiter Obervertrag mit einer Methode dieses Namens, sonst NULL
+} SEM_dyn_methode_t;
+
+// Eine eigene Methode verdeckt die der Oberverträge. Derselbe Vertrag auf zwei Wegen zählt einmal
+static void
+sem_dyn_methode_suchen(SEM_datentyp_t* vertrag, BIS_text_t name, SEM_dyn_methode_t* erg)
+{
+    if (vertrag == NULL || vertrag->art != SPF_DATENTYP_ART_VERTRAG)
+    {
+        return;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.methoden); ++i)
+    {
+        SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(vertrag->vertrag.methoden, i);
+        if (!bis_text_ist_gleich(vm->name, name))
+        {
+            continue;
+        }
+        if (erg->methode == NULL)
+        {
+            erg->vertrag = vertrag;
+            erg->methode = vm;
+        }
+        else if (erg->vertrag != vertrag)
+        {
+            erg->anderer = vertrag;
+        }
+        return;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.super_verträge) && erg->anderer == NULL; ++i)
+    {
+        sem_dyn_methode_suchen(*(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.super_verträge, i), name, erg);
+    }
+}
+
+// Warum `*dyn` die gefundene Methode eines Obervertrags nicht rufen kann
+static void
+sem_dyn_methode_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, BIS_text_t name, const SEM_dyn_methode_t* gefunden)
+{
+    BIS_text_t v = sem_typ_kurzname(speicher, gefunden->vertrag);
+    char puffer[512];
+    int n;
+    if (gefunden->anderer != NULL)
+    {
+        BIS_text_t w = sem_typ_kurzname(speicher, gefunden->anderer);
+        n = snprintf(puffer, sizeof(puffer),
+            "Mehrdeutiger Methodenaufruf: »%.*s« steht in den Oberverträgen »%.*s« und »%.*s«. Wandle vorher in einen "
+            "davon um: x | *dyn %.*s = …",
+            (int)name.größe, name.daten, (int)v.größe, v.daten, (int)w.größe, w.daten, (int)v.größe, v.daten);
+    }
+    else
+    {
+        BIS_text_t grund = gefunden->vertrag->vertrag.objektsicher_grund;
+        n = snprintf(puffer, sizeof(puffer),
+            "»%.*s« steht im Obervertrag »%.*s«, und den gibt es nicht als dyn: %.*s",
+            (int)name.größe, name.daten, (int)v.größe, v.daten, (int)grund.größe, grund.daten);
+    }
+    spf_diagnostik_melden_fehler_vertrag(speicher, semantik->diagnostik, spanne,
+        sem_text_kopieren(speicher, puffer, n > 0 ? (g64)strlen(puffer) : 0));
 }
 
 static w32
@@ -1079,12 +1184,38 @@ sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp
     return false;
 }
 
+// Ein Typ mit Einbettungen kann einen Vertrag erben und einen Obervertrag nicht, wenn den mehrere Basen erfüllen. Für
+// `*dyn` fehlt dann eine Methodentabelle. Wer `impl` selbst schreibt, bekommt Fehlendes in sem_super_verträge_prüfen gemeldet
+static w32
+sem_dyn_tabellen_vorhanden(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag)
+{
+    if (!semantik->impls_erfasst || !sem_einbettung_ist_verbund(typ) || !sem_hat_einbettung(typ))
+    {
+        return true;
+    }
+    const SEM_impl_eintrag_t* impl = sem_impl_suchen(semantik, typ, vertrag);
+    for (g32 i = 0; impl != NULL && impl->geerbt_feld.größe > 0 && i < bis_feld_anzahl(vertrag->vertrag.ober_tabellen); ++i)
+    {
+        SEM_datentyp_t* ober = *(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.ober_tabellen, i);
+        if (sem_impl_suchen(semantik, typ, ober) == NULL)
+        {
+            return false;
+        }
+    }
+    return impl != NULL;
+}
+
 w32
 sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit)
 {
     if (sem_datentypen_kompatibel(ziel, quelle, implizit))
     {
         return true;
+    }
+    // `*dyn V` wird zu `*dyn` eines Obervertrags (k/contracts-impl-generics.md 2.3)
+    if (sem_datentyp_ist_dyn_zeiger(ziel) && sem_datentyp_ist_dyn_zeiger(quelle))
+    {
+        return sem_dyn_ober_platz(quelle->zeiger.basis->dyn.vertrag, ziel->zeiger.basis->dyn.vertrag) >= 0;
     }
     // `*T` wird zu `Selbst/Beliebig`; `nichts` (`*Einheit`) und `*dyn` nicht
     if (sem_datentyp_ist_beliebig(ziel) && quelle != NULL && quelle->art == SPF_DATENTYP_ART_ZEIGER &&
@@ -1101,7 +1232,8 @@ sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t
         SEM_datentyp_t* vertrag = ziel->zeiger.basis->dyn.vertrag;
         if (vertrag != NULL && vertrag->art == SPF_DATENTYP_ART_VERTRAG &&
             vertrag->vertrag.ist_objektsicher &&
-            sem_typ_implementiert_vertrag(semantik, quelle->zeiger.basis, vertrag))
+            sem_typ_implementiert_vertrag(semantik, quelle->zeiger.basis, vertrag) &&
+            sem_dyn_tabellen_vorhanden(semantik, quelle->zeiger.basis, vertrag))
         {
             return true;
         }

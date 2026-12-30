@@ -518,6 +518,7 @@ spf_ir_vtable_hinzufügen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_t
     vt->typ = NULL;
     vt->vertrag = NULL;
     bis_sf_init(&vt->methoden_ids);
+    bis_sf_init(&vt->ober_ids);
     if (name.daten != NULL && name.größe > 0)
     {
         bis_tabelle_setzen(speicher, modul->vtables_nach_name, name, vt);
@@ -1369,6 +1370,16 @@ spf_ir_erreichbar(
         for (n64 m_ = 0; m_ < bis_sf_anzahl(&vt_->methoden_ids); ++m_)         \
         {                                                                      \
             IR_VORMERKEN(bis_sf_wert(&vt_->methoden_ids, m_));                 \
+        }                                                                      \
+        /* Jede Tabelle nennt die Oberverträge aller Stufen selbst */          \
+        for (n64 o_ = 0; o_ < bis_sf_anzahl(&vt_->ober_ids); ++o_)             \
+        {                                                                      \
+            SPF_ir_vtable_t* ob_ = bis_sf_wert(&vt_->ober_ids, o_) >= 0        \
+                ? bis_sf_element(&modul->vtables, (n64)bis_sf_wert(&vt_->ober_ids, o_)) : NULL; \
+            for (n64 m_ = 0; ob_ != NULL && m_ < bis_sf_anzahl(&ob_->methoden_ids); ++m_) \
+            {                                                                  \
+                IR_VORMERKEN(bis_sf_wert(&ob_->methoden_ids, m_));             \
+            }                                                                  \
         }                                                                      \
     } while (0)
 

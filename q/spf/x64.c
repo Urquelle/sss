@@ -4631,9 +4631,34 @@ spf_x64_übersetzen_ziel(
                 bis_sf_hinzufügen(speicher, &mb.relro.reloks, rel);
             }
         }
-        if (m_anz == 0)
+        // Verweise auf Tabellen der Oberverträge bekommen ihre Adresse unten, wenn jede ihren Platz hat
+        n64 o_anz = bis_sf_anzahl(&vt->ober_ids);
+        for (n64 oi = 0; oi < o_anz; ++oi)
         {
             x64_dp_u64(&mb.relro, 0);
+        }
+        if (m_anz + o_anz == 0)
+        {
+            x64_dp_u64(&mb.relro, 0);
+        }
+    }
+    for (n64 vi = 0; vi < vt_anz; ++vi)
+    {
+        SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, vi);
+        n64 m_anz = bis_sf_anzahl(&vt->methoden_ids);
+        for (n64 oi = 0; oi < bis_sf_anzahl(&vt->ober_ids); ++oi)
+        {
+            g32 ober = bis_sf_wert(&vt->ober_ids, oi);
+            if (ober >= 0)
+            {
+                SPF_x64_relok_t rel = {
+                    .versatz = mb.vtable_versätze[vi] + (n32)(m_anz + oi) * 8,
+                    .art = SPF_X64_RELOK_ADDR64,
+                    .symbol = bis_text(".rdata$r"),
+                    .addend = (g64)mb.vtable_versätze[ober],
+                };
+                bis_sf_hinzufügen(speicher, &mb.relro.reloks, rel);
+            }
         }
     }
 

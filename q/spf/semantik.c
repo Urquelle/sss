@@ -240,6 +240,8 @@ typedef enum
 } SEM_mit_stufe_e;
 
 // In spf/semantik_einbettung.c, spf/semantik_erbe.c und spf/semantik_mit.c
+static w32 sem_einbettung_ist_verbund(const SEM_datentyp_t* datentyp);
+static w32 sem_hat_einbettung(SEM_datentyp_t* datentyp);
 static g32 sem_einbettung_feld_anzahl(SEM_datentyp_t* datentyp);
 static SEM_datentyp_schablone_eigenschaft_t* sem_einbettung_feld(SEM_datentyp_t* datentyp, g32 index);
 static SEM_impl_eintrag_t* sem_vertrag_erben(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
@@ -8123,16 +8125,9 @@ sem_aufruf_analysieren(
             if (sem_datentyp_ist_dyn_zeiger(eb->datentyp))
             {
                 SEM_datentyp_t* vdt = eb->datentyp->zeiger.basis->dyn.vertrag;
-                SEM_datentyp_vertrag_methode_t* gefunden_vm = NULL;
-                for (g32 mi = 0; mi < bis_feld_anzahl(vdt->vertrag.methoden); ++mi)
-                {
-                    SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(vdt->vertrag.methoden, mi);
-                    if (bis_text_ist_gleich(vm->name, mname))
-                    {
-                        gefunden_vm = vm;
-                        break;
-                    }
-                }
+                SEM_dyn_methode_t gefunden = {0};
+                sem_dyn_methode_suchen(vdt, mname, &gefunden);
+                SEM_datentyp_vertrag_methode_t* gefunden_vm = gefunden.methode;
                 if (gefunden_vm == NULL)
                 {
                     sem_kann_fehlen(semantik, SSS_FEHLER_EIGENSCHAFT);
@@ -8142,6 +8137,14 @@ sem_aufruf_analysieren(
                     knoten->datentyp = semantik->typen.ungültig;
                     return;
                 }
+                if (gefunden.anderer != NULL ||
+                    (gefunden.vertrag != vdt && sem_dyn_ober_platz(vdt, gefunden.vertrag) < 0))
+                {
+                    sem_dyn_methode_melden(speicher, semantik, ef->spanne, mname, &gefunden);
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
+                vdt = gefunden.vertrag; // Signatur und Platz gelten für den Vertrag, der sie deklariert
 
                 if (sem_ist_generische_routine(gefunden_vm->deklaration))
                 {

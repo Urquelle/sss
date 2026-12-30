@@ -1,0 +1,90 @@
+## Beispielprogramm: Oberverträge hinter `*dyn` (k/contracts-impl-generics.md 2.3)
+## Aufruf: e/sss d/beispiel_dyn_obervertrag.sss
+##
+## Eine Verbindung kann lesen und schreiben. Wer ein `*dyn Verbindung` hat, ruft auch die Methoden von LeserQuelle und
+## SchreiberQuelle und gibt es überall hin, wo nur eines von beiden verlangt ist.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+Selbst || #import "std/selbst.sss".
+
+PLATZ || 64.
+
+Verbindung || vertrag | LeserQuelle ∧ SchreiberQuelle
+{
+    Trenne || (*ego) -> Fehler.
+}
+
+## Liest wieder, was hineingeschrieben wurde
+Schleife || schablone
+{
+    daten       | [PLATZ]N8.
+    geschrieben | N64.
+    gelesen     | N64.
+    offen       | Bool.
+}
+
+impl LeserQuelle für Schleife
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        n | N64 = 0.
+        solange n < ziel/länge ∧ ego/gelesen < ego/geschrieben
+        {
+            ziel[n] = ego/daten[ego/gelesen].
+            ego/gelesen += 1.
+            n += 1.
+        }
+        ergo n; /KeinFehler.
+    }
+}
+
+impl SchreiberQuelle für Schleife
+{
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        n | N64 = 0.
+        solange n < daten/länge ∧ ego/geschrieben < PLATZ
+        {
+            ego/daten[ego/geschrieben] = daten[n].
+            ego/geschrieben += 1.
+            n += 1.
+        }
+        ergo n; /KeinFehler.
+    }
+}
+
+impl Verbindung für Schleife
+{
+    Trenne || (*ego) -> Fehler { ego/offen = unwahr. ergo /KeinFehler. }
+}
+
+## Kennt nur das Schreiben
+Grüße || (ziel | *dyn SchreiberQuelle; name | Text) -> Fehler
+{
+    ergo ziel/SchreibeZeile("Hallo {}"; name).
+}
+
+Unterhalte || (v | *dyn Verbindung) -> Fehler
+{
+    gegrüßt | Fehler = Grüße(v; »Welt«).               ## umgewandelt beim Übergeben
+    wenn ¬gegrüßt/IstIo() { ergo gegrüßt. }
+
+    block | [PLATZ]N8 = {}.
+    anzahl; fehler |= v/LeseRoh(block[0..PLATZ]).       ## Methode eines Obervertrags
+    wenn ¬fehler/IstIo() { ergo fehler. }
+    #ausgabe anzahl
+
+    ## Umgewandelt steht dahinter noch derselbe Typ
+    quelle | *dyn LeserQuelle = v.
+    #ausgabe Selbst/IstDahinter(Schleife; quelle)
+    ergo v/Trenne().
+}
+
+Ausführen || () -> G32
+{
+    schleife | Schleife = { /offen = wahr }.
+    fehler | Fehler = Unterhalte(&schleife).
+    #ausgabe fehler/IstIo() ∧ ¬schleife/offen
+    ergo 0.
+}

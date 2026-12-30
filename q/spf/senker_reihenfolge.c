@@ -239,6 +239,16 @@ senker_anweisung_verweise(
                     senker_verweis_hinzufügen(
                         o, v, bis_sf_wert(&vt->methoden_ids, m), true, SENKER_ABHÄNGIG_LOSE, false);
                 }
+                for (n64 k = 0; k < bis_sf_anzahl(&vt->ober_ids); ++k)
+                {
+                    g32 id = bis_sf_wert(&vt->ober_ids, k);
+                    SPF_ir_vtable_t* ober = id >= 0 ? bis_sf_element(&modul->vtables, (n64)id) : NULL;
+                    for (n64 m = 0; ober != NULL && m < bis_sf_anzahl(&ober->methoden_ids); ++m)
+                    {
+                        senker_verweis_hinzufügen(
+                            o, v, bis_sf_wert(&ober->methoden_ids, m), true, SENKER_ABHÄNGIG_LOSE, false);
+                    }
+                }
             }
             break;
         case SPF_IR_OP_RÜCKGABE:

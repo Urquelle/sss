@@ -1111,11 +1111,10 @@ wk_mit_rahmen(SEM_wk_t* wk, SYN_anweisung_t* a)
     wk_argument(&ruf, a->mit_rahmen.ist_zeiger || a->mit_rahmen.ist_dyn ? rahmen : wk_adresse(rahmen));
     if (a->mit_rahmen.ist_dyn)
     {
-        SEM_datentyp_t* typ = a->mit_rahmen.rahmen_typ;
-        w32 ist_dyn = sem_datentyp_ist_dyn_zeiger(typ);
+        SEM_datentyp_t* vertrag = a->mit_rahmen.dyn_vertrag_typ;
         SEM_wirkung_t wirkung = { .schreibt = wk_parameter(0).ziel | wk_parameter(0).inhalt, .legt_ab = true };
-        (void)(ist_dyn && bis_feld_anzahl(typ->zeiger.basis->dyn.vertrag->vertrag.methoden) > 0
-            ? wk_dyn_rufen(wk, &ruf, typ->zeiger.basis->dyn.vertrag, NULL)
+        (void)(vertrag != NULL && bis_feld_anzahl(vertrag->vertrag.methoden) > 0
+            ? wk_dyn_rufen(wk, &ruf, vertrag, NULL)
             : wk_rufen(wk, &ruf, &wirkung));
         return;
     }

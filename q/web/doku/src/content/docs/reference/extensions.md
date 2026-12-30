@@ -514,7 +514,7 @@ erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 | `Programm`, `Routine`, `Global`, `Festtext`, `Bibliothek` | woraus das Programm besteht |
 | `ParameterTyp`, `ParameterMerkmale`, `RückgabeTyp`, `WertTyp` | die Typen in einer Routine |
 | `Befehlszahl`, `Befehl`, `Argument`, `Blockparameter` | die Befehle eines Blocks |
-| `Vtablelänge`, `Vtableroutine` | die Tafeln hinter `*dyn` |
+| `Vtablelänge`, `Vtableroutine`, `Vtabletafel` | die Tafeln hinter `*dyn`; ein Platz nennt eine Routine oder, ab Version 8, die Tafel eines Obervertrags |
 | `BefehlStelle`, `MeldenBefehl` | die Stelle eines Befehls im Quelltext, und ein Fehler oder eine Warnung dort |
 | `Ausgabepfad`, `Ausgeben` | der Pfad aus `-o`, leer bei `--check`; hängt Bytes an das Ergebnis an |
 

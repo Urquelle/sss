@@ -526,6 +526,37 @@ impl[T] Box[T] wobei T | Anzeige
 Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
 
+A `*dyn V` also knows the methods of the super-contracts of `V` and converts to `*dyn` of each of them. The type behind it
+stays the same.
+
+```sss
+Leser || vertrag { Lies || (*ego) -> G32. }
+Schreiber || vertrag { Schreib || (*ego; neu | G32). }
+Kanal || vertrag | Leser ∧ Schreiber { }
+
+Platz || schablone { wert | G32. }
+impl Leser für Platz { Lies || (*ego) -> G32 { ergo ego/wert. } }
+impl Schreiber für Platz { Schreib || (*ego; neu | G32) { ego/wert = neu. } }
+impl Kanal für Platz { }
+
+Fülle || (s | *dyn Schreiber) { s/Schreib(42). }
+
+Ausführen || () -> G32
+{
+    p | Platz = {}.
+    k | *dyn Kanal = &p.
+    Fülle(k).                     ## converted to *dyn Schreiber
+    #ausgabe k/Lies()             ## 42
+    ergo 0.
+}
+```
+
+- If two super-contracts have a method of the same name, the call is ambiguous. Convert to one of them first:
+  `l | *dyn Leser = k.` A method that `V` declares itself takes precedence.
+- Nothing converts in the other direction or inside an `Option[*dyn V]`. `Selbst/DahinterAls` gives you the concrete type.
+- Only a contract whose methods all take `*ego` works behind `*dyn`. If a super-contract has others, `*dyn V` stays allowed;
+  only its methods and the conversion to it are unavailable.
+
 Type aliases are declared with `typ`:
 
 ```sss

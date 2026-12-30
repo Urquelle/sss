@@ -62,6 +62,7 @@ struct SPF_senker_abschluss_t
     g32 rahmen_slot;
     g32 rahmen_beende_rid;
     g32 rahmen_dyn_vtable_index;
+    g32 rahmen_dyn_ober_platz; // Tabelle von MitRahmen in der des Untervertrags; -1: `*dyn MitRahmen` selbst
 };
 
 typedef struct SPF_senker_ausgabe_helfer_t SPF_senker_ausgabe_helfer_t;

@@ -1,0 +1,164 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Ein `*dyn V` kennt die Methoden der Oberverträge von V und wird zu `*dyn` von
+## jedem davon (sss-k537, k/contracts-impl-generics.md 2.3)
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+Selbst || #import "std/selbst.sss".
+
+A || vertrag { Eins || (*ego) -> G32. }
+B || vertrag | A { Zwei || (*ego; n | G32 = 5) -> G32. }
+A2 || vertrag | A { Drei || (*ego) -> G32. }
+## A auf zwei Wegen, und keine eigene Methode
+Raute || vertrag | B ∧ A2 { }
+
+S || schablone { n | G32. }
+impl A für S { Eins || (*ego) -> G32 { ergo ego/n + 1. } }
+impl B für S { Zwei || (*ego; n | G32 = 5) -> G32 { ergo ego/n + n. } }
+impl A2 für S { Drei || (*ego) -> G32 { ergo 3. } }
+impl Raute für S { }
+P || schablone { m | G32. }
+impl A für P { Eins || (*ego) -> G32 { ergo 77. } }
+
+Nimm || (a | *dyn A) -> G32 { ergo a/Eins(). }
+Alle || (teile | ..*dyn A) -> G32 { summe | G32 = 0. für t | teile { summe += t/Eins(). } ergo summe. }
+Hoch || (r | *dyn Raute) -> *dyn A { ergo r. }
+Zwei_Werte || (r | *dyn Raute) -> (a | *dyn A; b | *dyn B) { ergo r; r. }
+Wahl || (a | *dyn A) -> Text { ergo »A«. }
+Wahl || (b | *dyn B) -> Text { ergo »B«. }
+Halter || schablone { a | *dyn A. }
+
+## Gleiche Namen: Die eigene Methode geht vor, sonst entscheidet die Umwandlung
+X || vertrag { Name || (*ego) -> G32. }
+Y || vertrag { Name || (*ego) -> G32. }
+Beide || vertrag | X ∧ Y { }
+Eigener || vertrag | X { Name || (*ego) -> G32. }
+impl X für S { Name || (*ego) -> G32 { ergo 1. } }
+impl Y für S { Name || (*ego) -> G32 { ergo 2. } }
+impl Beide für S { }
+impl Eigener für S { Name || (*ego) -> G32 { ergo 4. } }
+
+## Über einen Obervertrag hinweg, der selbst nicht hinter `*dyn` stehen kann
+Fest || vertrag | A { Neu || () -> Ego. }
+Drüber || vertrag | Fest { Elf || (*ego) -> G32. }
+impl Fest für S { Neu || () -> S { ergo {}. } }
+impl Drüber für S { Elf || (*ego) -> G32 { ergo 11. } }
+
+Lesbar[T] || vertrag { Lies || (*ego) -> T. }
+Tiefer[X] || vertrag | Lesbar[X] { Boden || (*ego) -> X. }
+Box[T] || schablone { w | T. }
+impl[T] Lesbar[T] für Box[T] { Lies || (*ego) -> T { ergo ego/w. } }
+impl[T] Tiefer[T] für Box[T] { Boden || (*ego) -> T { ergo ego/w. } }
+
+## Geerbt: Kind hat kein eigenes `impl`
+Kind || schablone { mit s | S. }
+
+Rahmen || vertrag | MitRahmen { Tu || (*ego). }
+impl MitRahmen für S { Beende || (*ego) { ego/n += 1000. } }
+impl Rahmen für S { Tu || (*ego) { ego/n += 1. } }
+
+Rufbar || vertrag { Rufe || (*ego; x | G32) -> G32. }
+Mehr || vertrag | Rufbar { Zweimal || (*ego) -> G32 { ergo ego/Rufe(2). } }
+Rufe_unten || (f | *dyn Rufbar) -> G32 { ergo f/Rufe(1). }
+Rufe_oben || (f | *dyn Mehr) -> G32 { ergo f/Rufe(1) * 100 + f/Zweimal() + Rufe_unten(f). }
+
+Verbindung || vertrag | LeserQuelle ∧ SchreiberQuelle { Trenne || (*ego) -> Fehler. }
+Attrappe || schablone { geschrieben | N64. }
+impl LeserQuelle für Attrappe
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler) { ziel[0] = 65. ergo 1; /KeinFehler. }
+}
+impl SchreiberQuelle für Attrappe
+{
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        ego/geschrieben += daten/länge.
+        ergo daten/länge; /KeinFehler.
+    }
+}
+impl Verbindung für Attrappe { Trenne || (*ego) -> Fehler { ergo /KeinFehler. } }
+
+Nutze || (v | *dyn Verbindung) -> N8
+{
+    block | [8]N8 = {}.
+    n; gelesen |= v/LeseRoh(block[0..8]).
+    s | *dyn SchreiberQuelle = v.
+    erst | Fehler = s/SchreibeZeile("hallo {}"; n).
+    dann | Fehler = v/SchreibeZeile("x").
+    leser |= Leser/Neu(v; block[0..8]).
+    b; fehler |= leser/LeseByte().
+    PrüfeWahr(gelesen/IstIo() ∧ erst/IstIo() ∧ dann/IstIo() ∧ fehler/IstIo(); »Verbindung ohne Fehler«).
+    ergo b.
+}
+
+Zur_Erstellungszeit || () -> G32
+{
+    s | S = { /n = 4 }.
+    r | *dyn Raute = &s.
+    a | *dyn A = r.
+    ergo a/Eins() + r/Zwei().
+}
+FEST | G32 = #! Zur_Erstellungszeit().
+#wenn Zur_Erstellungszeit() == 14 { ZWEIG | G32 = 1. } sonst { ZWEIG | G32 = 0. }
+
+Ausführen || () -> G32
+{
+    s | S = { /n = 10 }.
+    p | P = {}.
+    r | *dyn Raute = &s.
+    PrüfeWahr(r/Eins() == 11 ∧ r/Zwei() == 15 ∧ r/Zwei(1) == 11 ∧ r/Drei() == 3; »Methoden aller Stufen«).
+
+    b | *dyn B = r.
+    a | *dyn A = b.
+    PrüfeWahr(a/Eins() == 11 ∧ Nimm(b) == 11 ∧ Nimm(r) == 11 ∧ Hoch(r)/Eins() == 11; »Umwandlung«).
+    eins; zwei |= Zwei_Werte(r).
+    PrüfeWahr(eins/Eins() == 11 ∧ zwei/Zwei() == 15; »Mehrere Rückgaben«).
+    PrüfeWahr(Alle(r; b; &p) == 99; »Variadisch«).
+    PrüfeWahr(Wahl(b) == »B« ∧ Wahl(a) == »A«; »Überladung: genau passt besser«).
+    halter | Halter = { /a = r }.
+    vielleicht | Option[*dyn A] = /Etwas(r).
+    nutzlast |= weiche vielleicht { /Etwas(d) => d/Eins(). /Nichts => 0. }.
+    PrüfeWahr(halter/a/Eins() == 11 ∧ nutzlast == 11; »Feld und Nutzlast«).
+
+    PrüfeWahr(Selbst/IstDahinter(S; a) ∧ ¬Selbst/IstDahinter(P; a); »IstDahinter nach dem Umwandeln«).
+    PrüfeWahr(Selbst/DahinterAls(S; a)/n == 10 ∧ Selbst/Dahinter(a)/typ/name == »S«; »Typ dahinter«).
+    a = &p.
+    PrüfeWahr(a/Eins() == 77 ∧ Selbst/IstDahinter(P; a); »Neu belegt«).
+
+    beide | *dyn Beide = &s.
+    x | *dyn X = beide.
+    y | *dyn Y = beide.
+    eigener | *dyn Eigener = &s.
+    x2 | *dyn X = eigener.
+    PrüfeWahr(x/Name() == 1 ∧ y/Name() == 2 ∧ eigener/Name() == 4 ∧ x2/Name() == 1; »Gleiche Namen«).
+
+    drüber | *dyn Drüber = &s.
+    PrüfeWahr(drüber/Elf() == 11 ∧ drüber/Eins() == 11 ∧ Nimm(drüber) == 11; »Dazwischen nicht objektsicher«).
+
+    box | Box[G64] = { /w = 9 }.
+    tiefer | *dyn Tiefer[G64] = &box.
+    lesbar | *dyn Lesbar[G64] = tiefer.
+    PrüfeWahr(tiefer/Lies() == 9 ∧ lesbar/Lies() == 9; »Vertrag mit Argument«).
+
+    kind | Kind = { /s = { /n = 20 } }.
+    kr | *dyn Raute = &kind.
+    ka | *dyn A = kr.
+    PrüfeWahr(kr/Eins() == 21 ∧ kr/Zwei() == 25 ∧ ka/Eins() == 21; »Geerbt«).
+    PrüfeWahr(Selbst/IstDahinter(Kind; ka) ∧ ¬Selbst/IstDahinter(S; ka); »Geerbt: Typ dahinter«).
+
+    f | *dyn Rahmen = &s.
+    mit f { f/Tu(). }
+    PrüfeWahr(s/n == 1011; »mit über den Untervertrag«).
+    mit q | *dyn MitRahmen = f { }
+    PrüfeWahr(s/n == 2011; »mit nach dem Umwandeln«).
+
+    n | G32 = 5.
+    PrüfeWahr(Rufe_oben((x | G32) -> G32 mit (n) { ergo x + n. }) == 613; »Closure«).
+
+    v | Attrappe = {}.
+    PrüfeWahr(Nutze(&v) == 65; »Lesen über die Verbindung«).
+    PrüfeWahr(v/geschrieben == 10; »Schreiben über die Verbindung«).
+    PrüfeWahr(FEST == 14 ∧ ZWEIG == 1; »Zur Erstellungszeit«).
+    #ausgabe 1618
+    ergo 0.
+}

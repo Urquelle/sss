@@ -868,6 +868,7 @@ static const SSS_ersteller_t erw_ersteller = {
     .Zeige = erw_zeige,
     .Sprungziel = erw_sprungziel,
     .Vorschlag = erw_vorschlag,
+    .Vtabletafel = erw_vtable_tafel,
 };
 
 // --- Ausführen -----------------------------------------------------------------------------------

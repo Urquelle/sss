@@ -512,7 +512,7 @@ erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 | `Programm`, `Routine`, `Global`, `Festtext`, `Bibliothek` | what the program consists of |
 | `ParameterTyp`, `ParameterMerkmale`, `RückgabeTyp`, `WertTyp` | the types in a routine |
 | `Befehlszahl`, `Befehl`, `Argument`, `Blockparameter` | the instructions of a block |
-| `Vtablelänge`, `Vtableroutine` | the tables behind `*dyn` |
+| `Vtablelänge`, `Vtableroutine`, `Vtabletafel` | the tables behind `*dyn`; a slot names a routine or, from version 8 on, the table of a super-contract |
 | `BefehlStelle`, `MeldenBefehl` | the place of an instruction in the source, and an error or a warning there |
 | `Ausgabepfad`, `Ausgeben` | the path from `-o`, empty with `--check`; adds bytes to the result |
 

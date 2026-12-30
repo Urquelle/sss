@@ -1924,6 +1924,73 @@ semantik_prüfer_vertrag_impl_und_generiks_prüfen(SPF_schöpfer_t* schöpfer, S
         SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
         TEST_ANNAHME_GL_G32(super_fälle[i].fehler, bis_feld_anzahl(sem->diagnostik->meldungen), super_fälle[i].quelle);
     }
+    // 2c. Hinter `*dyn` (sss-k537); was gilt, prüft t/stdlib/dyn_obervertrag.sss
+    #define DYN_KOPF "X || vertrag { Name || (*ego) -> G32. }\n" \
+                     "Y || vertrag { Name || (*ego) -> G32. }\n" \
+                     "Beide || vertrag | X ∧ Y { }\n" \
+                     "Fest || vertrag { Neu || () -> Ego. Zeig || (*ego) -> G32. }\n" \
+                     "Unter || vertrag | Fest { Drei || (*ego) -> G32. }\n" \
+                     "Option[T] || variante { Nichts. Etwas | T. }\n"
+    static const struct { char* quelle; char* meldung; } dyn_fälle[] = {
+        { DYN_KOPF "F || (d | *dyn Beide) -> G32 { ergo d/Name(). }\n" SUPER_ENDE,
+          "Mehrdeutiger Methodenaufruf: »Name« steht in den Oberverträgen »X« und »Y«. Wandle vorher in einen davon um: "
+          "x | *dyn X = …" },
+        { DYN_KOPF "F || (d | *dyn Unter) -> G32 { ergo d/Zeig(). }\n" SUPER_ENDE,
+          "»Zeig« steht im Obervertrag »Fest«, und den gibt es nicht als dyn: Vertrag mit Wert-ego oder statischer Methode "
+          "ist nicht objektsicher für dyn." },
+        { DYN_KOPF "F || (d | *dyn Beide) -> G32 { ergo d/Fehlt(). }\n" SUPER_ENDE,
+          "Methode ist im dyn-Vertrag nicht vorhanden." },
+        // Abwärts, quer und in einer Option wandelt nichts
+        { DYN_KOPF "F || (d | *dyn X) -> *dyn Beide { ergo d. }\n" SUPER_ENDE, NULL },
+        { DYN_KOPF "F || (d | *dyn X) -> *dyn Y { ergo d. }\n" SUPER_ENDE, NULL },
+        { DYN_KOPF "F || (d | Option[*dyn Beide]) -> Option[*dyn X] { ergo d. }\n" SUPER_ENDE, NULL },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(dyn_fälle) / sizeof(dyn_fälle[0])); ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(dyn_fälle[i].quelle));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(sem->diagnostik->meldungen), dyn_fälle[i].quelle);
+        SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, 0);
+        TEST_ANNAHME(dyn_fälle[i].meldung == NULL || bis_text_ist_gleich(m->fehler->text, bis_text(dyn_fälle[i].meldung)),
+            dyn_fälle[i].quelle);
+    }
+    #undef DYN_KOPF
+    // Beides erbt B von P. A erfüllen zwei Basen: Als Schranke zählt nur B, hinter `*dyn` fehlte die Tabelle von A
+    #define ERBE_KOPF "A || vertrag { Eins || (*ego) -> G32. }\n" \
+                      "B || vertrag | A { Zwei || (*ego) -> G32. }\n" \
+                      "P || schablone { x | G32. }\n" \
+                      "Q || schablone { y | G32. }\n" \
+                      "impl A für P { Eins || (*ego) -> G32 { ergo 1. } }\n" \
+                      "impl B für P { Zwei || (*ego) -> G32 { ergo 2. } }\n" \
+                      "impl A für Q { Eins || (*ego) -> G32 { ergo 10. } }\n" \
+                      "Beides || schablone { mit p | P. mit q | Q. }\n" \
+                      "F || (b | *?T | B) -> G32 { ergo b/Zwei(). }\n"
+    #define ERBE_EIGENE "impl Beides { Eins || (*ego) -> G32 { ergo 5. } }\n"
+    #define ERBE_MELDUNG(V) "»Beides« passt nicht hinter »*dyn " V "«. Erfüllen mehrere eingebettete Schablonen diesen " \
+                            "Vertrag oder einen seiner Oberverträge, braucht es dafür ein eigenes 'impl'."
+    static const struct { char* quelle; char* meldung; } erbe_fälle[] = {
+        { ERBE_KOPF ERBE_EIGENE "Ausführen || () -> G32 { b | Beides = {}. ergo F(&b). }", NULL },
+        { ERBE_KOPF ERBE_EIGENE "Ausführen || () -> G32 { b | Beides = {}. d | *dyn B = &b. ergo 0. }", ERBE_MELDUNG("B") },
+        { ERBE_KOPF ERBE_EIGENE "Ausführen || () -> G32 { b | Beides = {}. z | G32 = F(&b). d | *dyn A = &b. ergo 0. }",
+          ERBE_MELDUNG("A") },
+        { ERBE_KOPF "impl A für Beides { Eins || (*ego) -> G32 { ergo 7. } }\n"
+          "Ausführen || () -> G32 { b | Beides = {}. d | *dyn B = &b. a | *dyn A = d. ergo 0. }", NULL },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(erbe_fälle) / sizeof(erbe_fälle[0])); ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(erbe_fälle[i].quelle));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, true);
+        g32 soll = erbe_fälle[i].meldung != NULL ? 1 : 0;
+        TEST_ANNAHME_GL_G32(soll, bis_feld_anzahl(sem->diagnostik->meldungen), erbe_fälle[i].quelle);
+        if (soll > 0)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, 0);
+            TEST_ANNAHME(bis_text_ist_gleich(m->fehler->text, bis_text(erbe_fälle[i].meldung)), erbe_fälle[i].quelle);
+        }
+    }
+    #undef ERBE_KOPF
+    #undef ERBE_EIGENE
+    #undef ERBE_MELDUNG
     #undef SUPER_KOPF
     #undef SUPER_A
     #undef SUPER_B

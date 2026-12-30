@@ -63,7 +63,8 @@ typedef struct SPF_vm_rufort_t
 typedef struct SPF_vm_vtable_init_t
 {
     n64 versatz;
-    g64 routine_id;
+    g64 id;
+    w32 ist_tabelle; // `id` ist eine Tabelle, im Speicher steht ihre Adresse; sonst eine Routine
 } SPF_vm_vtable_init_t;
 
 struct SPF_vm_programm_t
