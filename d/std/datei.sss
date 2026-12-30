@@ -55,7 +55,7 @@ Dateiinfo || schablone
 }
 
 ## ---------------------------------------------------------------------------
-## Tabelle der offenen Dateien
+## Tabelle der offenen Dateien und Verzeichnisse
 ## ---------------------------------------------------------------------------
 ##
 ## Eine Kennung ist Platznummer und Generation. Schließen lässt die Generation veralten, deshalb erkennt jeder Aufruf eine
@@ -68,9 +68,33 @@ DateiKennung || schablone
     generation | N32. ##* 0: war nie offen
 }
 
+## Was hinter einem Platz offen ist
+DateiOffen || schablone
+{
+    kennung | N64.                 ##* die des Betriebssystems, bei einem Verzeichnis ungenutzt
+    suche   | Option[*DateiSuche]. ##* nur bei einem Verzeichnis, aus `datei_wirt`
+}
+
+impl DateiOffen
+{
+    Schließen || (*ego) -> Fehler
+    {
+        weiche ego/suche
+        {
+            /Nichts   => { ergo DateiOsSchließen(ego/kennung). }
+            /Etwas(s) =>
+            {
+                DateiOsSucheSchließen(s).
+                Freigeben(s; &datei_wirt).
+                ergo /KeinFehler.
+            }
+        }
+    }
+}
+
 DateiPlatz || schablone
 {
-    bs         | N64.  ##* Kennung des Betriebssystems
+    bs         | DateiOffen.
     laufend    | N64.  ##* Aufrufe, die sie gerade benutzen
     generation | N32.
     offen      | Bool.
@@ -99,15 +123,15 @@ DateiPlatzBesorgen || () -> (nummer | N32 = 0; fehler | Fehler = /KeinFehler)
     ergo N32(datei_plätze/länge - 1).
 }
 
-## Nimmt die Kennung `bs` in die Tabelle auf; scheitert das, ist sie geschlossen
-DateiAufnehmen || (bs | N64) -> (kennung | DateiKennung = {}; fehler | Fehler = /KeinFehler)
+## Nimmt `bs` in die Tabelle auf; scheitert das, ist es geschlossen
+DateiAufnehmen || (bs | DateiOffen) -> (kennung | DateiKennung = {}; fehler | Fehler = /KeinFehler)
 {
     datei_sperre/Sperren().
     final datei_sperre/Entsperren().
     nummer; status |= DateiPlatzBesorgen().
     wenn status/IstNio()
     {
-        zu | Fehler = DateiOsSchließen(bs).
+        zu | Fehler = bs/Schließen().
         ergo fehler = status.
     }
     p | *DateiPlatz = &datei_plätze[N64(nummer)].
@@ -128,7 +152,7 @@ DateiPlatzZu || (kennung | DateiKennung) -> Option[*DateiPlatz]
 }
 
 ## Beginnt einen Aufruf, zu dem genau ein `DateiVerlassen` gehört; `/Nichts`: geschlossen
-DateiBetreten || (kennung | DateiKennung) -> Option[N64]
+DateiBetreten || (kennung | DateiKennung) -> Option[DateiOffen]
 {
     datei_sperre/Sperren().
     final datei_sperre/Entsperren().
@@ -149,10 +173,10 @@ DateiVerlassen || (kennung | DateiKennung)
     p | *DateiPlatz = &datei_plätze[N64(kennung/nummer)].
     p/laufend -= 1.
     letzter | Bool = p/laufend == 0 ∧ ¬p/offen.
-    bs | N64 = p/bs.
+    bs | DateiOffen = p/bs.
     wenn letzter { datei_freie/Anhängen(kennung/nummer). }
     datei_sperre/Entsperren().
-    wenn letzter { fehler | Fehler = DateiOsSchließen(bs). }
+    wenn letzter { fehler | Fehler = bs/Schließen(). }
 }
 
 DateiSchließen || (kennung | DateiKennung) -> Fehler
@@ -169,11 +193,11 @@ DateiSchließen || (kennung | DateiKennung) -> Fehler
         {
             p/offen = unwahr.
             still | Bool = p/laufend == 0.
-            bs | N64 = p/bs.
+            bs | DateiOffen = p/bs.
             wenn still { datei_freie/Anhängen(kennung/nummer). }
             datei_sperre/Entsperren().
             ## Das Betriebssystem kann beim Schließen warten lassen: nicht unter der Sperre
-            wenn still { ergo DateiOsSchließen(bs). }
+            wenn still { ergo bs/Schließen(). }
             ergo /KeinFehler.
         }
     }
@@ -201,7 +225,7 @@ impl Datei
         }
         bs; status |= DateiOsÖffnen(pfad; nummer).
         wenn status/IstNio() { ergo fehler = status. }
-        kennung |= DateiAufnehmen(bs) oder_ergo.
+        kennung |= DateiAufnehmen({ /kennung = bs }) oder_ergo.
         ergo { /kennung = kennung }.
     }
 
@@ -210,7 +234,7 @@ impl Datei
     {
         bs; status |= DateiOsÖffnen(pfad; 4).
         wenn status/IstNio() { ergo fehler = status. }
-        kennung |= DateiAufnehmen(bs) oder_ergo.
+        kennung |= DateiAufnehmen({ /kennung = bs }) oder_ergo.
         ergo { /kennung = kennung }.
     }
 
@@ -320,7 +344,7 @@ impl LeserQuelle für Datei
             {
                 final DateiVerlassen(ego/kennung).
                 wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
-                n; status |= DateiOsLies(bs; ziel).
+                n; status |= DateiOsLies(bs/kennung; ziel).
                 ergo n; status.
             }
         }
@@ -338,7 +362,7 @@ impl SchreiberQuelle für Datei
             {
                 final DateiVerlassen(ego/kennung).
                 wenn daten/länge == 0 { ergo 0; /KeinFehler. }
-                n; status |= DateiOsSchreibe(bs; daten).
+                n; status |= DateiOsSchreibe(bs/kennung; daten).
                 ergo n; status.
             }
         }
@@ -362,7 +386,7 @@ impl Suchbar für Datei
             /Etwas(bs) =>
             {
                 final DateiVerlassen(ego/kennung).
-                n; status |= DateiOsSpringe(bs; versatz; ab).
+                n; status |= DateiOsSpringe(bs/kennung; versatz; ab).
                 ergo n; status.
             }
         }
@@ -395,13 +419,43 @@ Verzeichniseintrag || schablone
 }
 
 ##* Ein offenes Verzeichnis. `für e | einträge { }` läuft einmal in beliebiger Reihenfolge über die
-##* Einträge, ohne `.` und `..`; `final einträge/Freigeben().` gibt die Kennung zurück, auch nach `raus`.
+##* Einträge, ohne `.` und `..`; `final einträge/Freigeben().` gibt es zurück, auch nach `raus`.
+##* Kopien meinen dieselbe Aufzählung: Was eine geliefert hat, liefert keine andere mehr, und ist sie zu Ende oder
+##* freigegeben, finden alle nichts mehr.
 Verzeichnisinhalt || schablone
 {
-    suche | DateiSuche.
+    kennung | DateiKennung.
+    name    | [DATEI_NAME_PLATZ]N8. ##* der aktuelle Name; in der Kopie, die ihn geliefert hat
 }
 
-##* Der Iterator von `Verzeichnisinhalt`; er zeigt auf ihn, damit es nur eine Kennung gibt
+impl Verzeichnisinhalt
+{
+    ## Legt den nächsten Namen in `name` ab und liefert seine Länge, 0 am Ende und nach dem Freigeben
+    Weiter || (*ego) -> (länge | N64; art | N8)
+    {
+        weiche DateiBetreten(ego/kennung)
+        {
+            /Nichts    => { ergo 0; 0. }
+            /Etwas(bs) =>
+            {
+                final DateiVerlassen(ego/kennung).
+                weiche bs/suche
+                {
+                    /Nichts   => { ergo 0; 0. }
+                    /Etwas(s) =>
+                    {
+                        s/sperre/Sperren().
+                        final s/sperre/Entsperren().
+                        länge; art |= DateiOsSucheWeiter(s; ego/name).
+                        ergo länge; art.
+                    }
+                }
+            }
+        }
+    }
+}
+
+##* Der Iterator von `Verzeichnisinhalt`; er zeigt auf ihn, denn dort liegt der Name
 Verzeichnisiterator || schablone
 {
     inhalt | *Verzeichnisinhalt.
@@ -415,13 +469,13 @@ impl Iterator für Verzeichnisiterator
     {
         solange wahr
         {
-            länge; art |= DateiOsSucheWeiter(&ego/inhalt/suche).
+            länge; art |= ego/inhalt/Weiter().
             wenn länge == 0
             {
-                DateiOsSucheSchließen(&ego/inhalt/suche).
+                ego/inhalt/Freigeben().
                 raus.
             }
-            name | Text = BytesAlsText(ego/inhalt/suche/name[..länge]).
+            name | Text = BytesAlsText(ego/inhalt/name[..länge]).
             wenn name == ».« ∨ name == »..« { weiter. }
             eintrag | Verzeichniseintrag = {}.
             eintrag/name = name.
@@ -448,7 +502,7 @@ impl MitFreigabe für Verzeichnisinhalt
 {
     Freigeben || (*ego)
     {
-        DateiOsSucheSchließen(&ego/suche).
+        fehler | Fehler = DateiSchließen(ego/kennung).
     }
 }
 
@@ -472,9 +526,22 @@ impl Verzeichnis
     ##* Öffnet das Verzeichnis zum Durchlaufen
     Einträge || (pfad | Text) -> (einträge | Verzeichnisinhalt = {}; fehler | Fehler = /KeinFehler)
     {
-        neu | Verzeichnisinhalt = {}.
-        status | Fehler = DateiOsSucheÖffnen(pfad; &neu/suche).
-        ergo neu; status.
+        weiche Anfordern(DateiSuche; &datei_wirt) oder_ergo
+        {
+            /Nichts   => { ergo fehler = /KeinSpeicher. }
+            /Etwas(s) =>
+            {
+                *s = {}.
+                status | Fehler = DateiOsSucheÖffnen(pfad; s).
+                wenn status/IstNio()
+                {
+                    Freigeben(s; &datei_wirt).
+                    ergo fehler = status.
+                }
+                kennung |= DateiAufnehmen({ /suche = /Etwas(s) }) oder_ergo.
+                ergo { /kennung = kennung }.
+            }
+        }
     }
 
     ##* Alle Laufwerke des Rechners: unter Windows die Laufwerksbuchstaben, sonst die Wurzel und was unter `/media`,

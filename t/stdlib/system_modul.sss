@@ -128,6 +128,54 @@ KopienPrüfen || ()
     Prüfe(k == 0 ∧ f8 == /Geschlossen ∧ genullt/Schließen() == /KeinFehler; »nie geöffnet«).
 }
 
+Zähle || (v | *Verzeichnisinhalt) -> G32
+{
+    erg | G32 = 0.
+    für e | *v { erg += 1. }
+    ergo erg.
+}
+
+##* Dasselbe für Verzeichnisse (sss-4f2w). In `e/qs_dateien` liegen eine Datei und ein Verzeichnis
+AufzählungenPrüfen || ()
+{
+    ort | Text = »e/qs_dateien«.
+    a; f1 |= Verzeichnis/Einträge(ort).
+    Prüfe(f1 == /KeinFehler; »erste Aufzählung«).
+    alt | Verzeichnisinhalt = a.
+    a/Freigeben().
+    für runde | 0..3
+    {
+        b; f2 |= Verzeichnis/Einträge(ort).
+        Prüfe(f2 == /KeinFehler ∧ Zähle(&alt) == 0; »alte Kopie findet nichts«).
+        alt/Freigeben().
+        a/Freigeben().
+        Prüfe(Zähle(&b) == 2; »alte Kopie stört die neue nicht«).
+        ## zu Ende gelaufen ist sie auch für ihre Kopie
+        zu | Verzeichnisinhalt = b.
+        Prüfe(Zähle(&zu) == 0; »Kopie nach dem Ende«).
+        b/Freigeben().
+        zu/Freigeben().
+    }
+    ## Kopien teilen sich die Einträge, und der Name bleibt nach dem Freigeben in der, die ihn geliefert hat
+    c; f3 |= Verzeichnis/Einträge(ort).
+    Prüfe(f3 == /KeinFehler; »geteilte Aufzählung«).
+    halb | Verzeichnisinhalt = c.
+    name | Text = »«.
+    für e | c
+    {
+        name = e/name.
+        raus.
+    }
+    für e | halb { Prüfe(e/name != name; »kein Eintrag doppelt«). }
+    Prüfe(Zähle(&c) == 0; »beide zu Ende«).
+    halb/Freigeben().
+    c/Freigeben().
+    Prüfe(name == »neu.txt« ∨ name == »unter«; »Name nach dem Freigeben«).
+    genullt | Verzeichnisinhalt = {}.
+    Prüfe(Zähle(&genullt) == 0; »nie geöffnet«).
+    genullt/Freigeben().
+}
+
 DateienPrüfen || ()
 {
     Aufräumen().
@@ -211,6 +259,7 @@ DateienPrüfen || ()
     einträge/Freigeben().
 
     KopienPrüfen().
+    AufzählungenPrüfen().
 
     ## Fehler
     keine; kf |= Datei/Öffnen(»e/qs_dateien/fehlt«).

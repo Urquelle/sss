@@ -1,5 +1,5 @@
-## Prüfprogramm (t/stdlib_prüfungen.c, t/atomar_prüfungen.c): Mehrere Fäden geben zugleich aus (sss-sqxd) und schließen Dateien,
-## in denen andere gerade lesen (sss-t6k3). In e/ legt es eine eigene Datei an und räumt sie weg.
+## Prüfprogramm (t/stdlib_prüfungen.c, t/atomar_prüfungen.c): Mehrere Fäden geben zugleich aus (sss-sqxd) und schließen Dateien
+## und Verzeichnisse, in denen andere gerade lesen (sss-t6k3, sss-4f2w). In e/ legt es eine eigene Datei an und räumt sie weg.
 
 Atomar || #import "std/atomar.sss".
 #import "std/datei.sss".
@@ -154,11 +154,67 @@ DateienPrüfen || ()
     PrüfeWahr(Datei/Löschen(pfad)/IstIo(); »aufräumen«).
 }
 
+## ---------------------------------------------------------------------------
+## Verzeichnisse
+## ---------------------------------------------------------------------------
+
+ORDNER || »d/std/sammlung«.
+
+Zählung || schablone
+{
+    inhalt | Verzeichnisinhalt.
+    anzahl | G32.
+}
+
+ZähleMit || (z | *Zählung) { für e | z/inhalt { z/anzahl += 1. } }
+
+##* Mehrere Fäden teilen sich eine Aufzählung; mit `/Vorzeitig` endet sie, während sie noch laufen
+Ende || variante(N8) { Regulär. Vorzeitig. }
+
+ZähleGemeinsam || (wann | Ende) -> G32
+{
+    inhalt; f1 |= Verzeichnis/Einträge(ORDNER).
+    PrüfeWahr(f1/IstIo(); »Verzeichnis«).
+    zählungen | [LESER]Zählung = {}.
+    fäden | [LESER]Faden.
+    für i | 0..LESER
+    {
+        zählungen[i]/inhalt = inhalt.
+        f; f2 |= Starten(ZähleMit; &zählungen[i]).
+        PrüfeWahr(f2/IstIo(); »Faden«).
+        fäden[i] = f.
+    }
+    wenn wann == /Vorzeitig { inhalt/Freigeben(). }
+    erg | G32 = 0.
+    für i | 0..LESER
+    {
+        Warten(&fäden[i]).
+        erg += zählungen[i]/anzahl.
+    }
+    inhalt/Freigeben().
+    ergo erg.
+}
+
+VerzeichnissePrüfen || ()
+{
+    alle; f |= Verzeichnis/Einträge(ORDNER).
+    PrüfeWahr(f/IstIo(); »Verzeichnis«).
+    soll | G32 = 0.
+    für e | alle { soll += 1. }
+    PrüfeWahr(soll > 0; »nicht leer«).
+    für runde | 0..RUNDEN
+    {
+        PrüfeGleich(ZähleGemeinsam(/Regulär); soll; »jeder Eintrag genau einmal«).
+        PrüfeWahr(ZähleGemeinsam(/Vorzeitig) <= soll; »vorzeitig freigegeben«).
+    }
+}
+
 Ausführen || () -> G32
 {
     ZeilenPrüfen().
     LangPrüfen().
     DateienPrüfen().
+    VerzeichnissePrüfen().
     #ausgabe 1618
     ergo 0.
 }

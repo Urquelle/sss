@@ -56,7 +56,8 @@ zu Ende; erst danach geht die Datei an das Betriebssystem zurück.
 
 `Verzeichnis/Anlegen(pfad)` und `Verzeichnis/Löschen(pfad)` (nur leere Verzeichnisse) arbeiten auf einer Ebene.
 `Verzeichnis/Einträge(pfad)` öffnet ein Verzeichnis für einen Durchgang ohne feste Reihenfolge, ohne `.` und `..`. Der `name` eines
-Eintrags gilt bis zum nächsten Schritt.
+Eintrags gilt bis zum nächsten Schritt. Kopien eines `Verzeichnisinhalt`s meinen denselben Durchgang: Jeder Eintrag kommt nur einmal, und
+nach dem Ende oder `Freigeben()` liefert keine mehr etwas.
 
 ```sss
 #import "std/datei.sss".

@@ -59,7 +59,9 @@ the file go back to the operating system.
 
 `Verzeichnis/Anlegen(pfad)` and `Verzeichnis/Löschen(pfad)` (empty directories only) work on one
 level. `Verzeichnis/Einträge(pfad)` opens a directory for one pass in no particular order, without
-`.` and `..`. The `name` of an entry is valid until the next step.
+`.` and `..`. The `name` of an entry is valid until the next step. Copies of a
+`Verzeichnisinhalt` mean the same pass: every entry comes once, and after the end or `Freigeben()`
+none of them yields anything.
 
 ```sss
 #import "std/datei.sss".

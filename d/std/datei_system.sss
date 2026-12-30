@@ -6,6 +6,9 @@
 #import "std/sammlung/liste.sss".
 #import "std/text.sss".
 
+## Platz für einen Dateinamen als UTF-8: 260 Einheiten UTF-16 zu höchstens 3 Bytes, unter Linux höchstens 255 Bytes
+DATEI_NAME_PLATZ || 780.
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ## Aufbau wie WIN32_FIND_DATAW
@@ -200,14 +203,13 @@
         ergo /KeinFehler.
     }
 
-    ## Zustand einer offenen Verzeichnisaufzählung
+    ## Zustand einer offenen Verzeichnisaufzählung, den sich alle Kopien von `Verzeichnisinhalt` teilen
     DateiSuche || schablone
     {
+        sperre  | DateiSperre.
         kennung | N64.
-        offen  | Bool.
-        erster | Bool.              ##* der Fund von FindFirstFileW wartet noch
-        daten  | DateiSuchdaten.
-        name   | [780]N8.           ##* der aktuelle Name als UTF-8
+        erster  | Bool.             ##* der Fund von FindFirstFileW wartet noch
+        daten   | DateiSuchdaten.
     }
 
     DateiOsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
@@ -225,15 +227,13 @@
         kennung |= DateiOs/FindFirstFileW(name/daten; &suche/daten).
         wenn kennung == DATEI_KEINE_KENNUNG() { ergo OsFehler(). }
         suche/kennung = kennung.
-        suche/offen = wahr.
         suche/erster = wahr.
         ergo /KeinFehler.
     }
 
-    ## Liefert die Länge des nächsten Namens in suche/name, 0 am Ende
-    DateiOsSucheWeiter || (suche | *DateiSuche) -> (länge | N64; art | N8)
+    ## Schreibt den nächsten Namen nach `ziel` und liefert seine Länge, 0 am Ende
+    DateiOsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
     {
-        wenn ¬suche/offen { ergo 0; 0. }
         wenn ¬suche/erster
         {
             wenn DateiOs/FindNextFileW(suche/kennung; &suche/daten) == 0 { ergo 0; 0. }
@@ -241,7 +241,7 @@
         suche/erster = unwahr.
         weit_länge | N64 = OsWeitLänge(suche/daten/name/daten).
         n |= OsZeichen/WideCharToMultiByte(65001; 0; suche/daten/name/daten; G32(weit_länge);
-                                          /Etwas(suche/name/daten); 780; /Nichts; /Nichts).
+                                          /Etwas(ziel/daten); G32(ziel/länge); /Nichts; /Nichts).
         art | N8 = 0.
         wenn (suche/daten/merkmale : 16) % 2 == 1 { art = 1. }
         ergo N64(n); art.
@@ -249,11 +249,7 @@
 
     DateiOsSucheSchließen || (suche | *DateiSuche)
     {
-        wenn suche/offen
-        {
-            DateiOs/FindClose(suche/kennung).
-            suche/offen = unwahr.
-        }
+        DateiOs/FindClose(suche/kennung).
     }
 }
 sonst
@@ -424,11 +420,11 @@ sonst
         ergo /KeinFehler.
     }
 
+    ## Zustand einer offenen Verzeichnisaufzählung, den sich alle Kopien von `Verzeichnisinhalt` teilen
     DateiSuche || schablone
     {
+        sperre  | DateiSperre.
         kennung | Option[[*]N8].
-        offen | Bool.
-        name  | [780]N8.
     }
 
     DateiOsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
@@ -444,13 +440,11 @@ sonst
             /Nichts   => { ergo OsFehler(). }
         }
         suche/kennung = kennung.
-        suche/offen = wahr.
         ergo /KeinFehler.
     }
 
-    DateiOsSucheWeiter || (suche | *DateiSuche) -> (länge | N64; art | N8)
+    DateiOsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
     {
-        wenn ¬suche/offen { ergo 0; 0. }
         weiche suche/kennung
         {
             /Nichts     => { ergo 0; 0. }
@@ -464,7 +458,7 @@ sonst
                         n | N64 = 0.
                         solange n < 255 ∧ e/name[n] != 0
                         {
-                            suche/name[n] = e/name[n].
+                            ziel[n] = e/name[n].
                             n += 1.
                         }
                         art | N8 = 2.
@@ -479,14 +473,10 @@ sonst
 
     DateiOsSucheSchließen || (suche | *DateiSuche)
     {
-        wenn suche/offen
+        weiche suche/kennung
         {
-            weiche suche/kennung
-            {
-                /Etwas(dir) => { DateiOs/closedir(dir). }
-                /Nichts     => {}
-            }
-            suche/offen = unwahr.
+            /Etwas(dir) => { DateiOs/closedir(dir). }
+            /Nichts     => {}
         }
     }
 }
