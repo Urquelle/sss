@@ -1,0 +1,115 @@
+## Prüfprogramm (s/web_grafik_prüfen.mjs): Alle Formen des Zeichners, damit WebGL2 und der Kachelzeichner dasselbe Bild liefern
+## müssen. Der Knopf oben links ändert eine Textur, ohne dass sich an der Zeichenliste etwas ändert.
+
+#import "std/wieland.sss".
+#import "std/ea.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+BILD || 80.
+
+## Ein Verlauf mit durchsichtiger Ecke; `blau` unterscheidet die Fassungen. Die zweite ändert nur die rechte untere Zelle
+Muster || (b | *Bild; blau | N8)
+{
+    pixel | []Farbe = b/Pixel().
+    für y | N64(0)..BILD
+    {
+        für x | N64(0)..BILD
+        {
+            p | Farbe = { /r = N8(x * 3); /g = N8(y * 3); /b = 40; /a = 255 }.
+            wenn x + y < 40 { p/a = N8((x + y) * 6). }
+            wenn x >= 64 ∧ y >= 64 { p/b = blau. }
+            pixel[y * BILD + x] = p.
+        }
+    }
+}
+
+Formen || (z | *Zeichner; r | Rechteck; textur | Texturkennung)
+{
+    rot | Farbe = { /r = 220; /g = 50; /b = 47; /a = 255 }.
+    blau | Farbe = { /r = 38; /g = 90; /b = 210; /a = 255 }.
+    zart | Farbe = { /r = 38; /g = 139; /b = 90; /a = 120 }.
+    schwarz | Farbe = { /r = 0; /g = 0; /b = 0; /a = 160 }.
+    x | D32 = r/x.
+    y | D32 = r/y.
+    ## Rechtecke: mit Radius, Rahmen, eigenen Ecken, halben Pixeln, ganz klein
+    z/RundRechteck({ /x = x; /y = y; /breite = 90; /höhe = 50 }; 12,0; blau).
+    z/RundRechteck({ /x = x + 100; /y = y; /breite = 90; /höhe = 50 }; 12,0; zart; 3,0; rot).
+    z/RundRechteckEcken({ /x = x + 200,5; /y = y + 0,5; /breite = 90,25; /höhe = 49,5 }; 0,0; 8,0; 20,0; 40,0; rot).
+    z/RundRechteck({ /x = x + 300; /y = y; /breite = 3; /höhe = 50 }; 1,5; blau).
+    z/Rechteck({ /x = x + 310; /y = y; /breite = 40; /höhe = 50 }; zart).
+    z/Voll({ /x = x + 360; /y = y; /breite = 40; /höhe = 50 }; zart).
+    z/Kreis(x + 440,0; y + 25,0; 24,0; blau; 2,0; schwarz).
+    ## Schatten
+    z/Schatten({ /x = x + 20; /y = y + 80; /breite = 100; /höhe = 50 }; 10,0; 8,0; schwarz).
+    z/Schatten({ /x = x + 180; /y = y + 80; /breite = 60; /höhe = 50 }; 25,0; 2,0; blau).
+    z/Schatten({ /x = x + 300; /y = y + 90; /breite = 30; /höhe = 20 }; 4,0; 14,0; rot).
+    ## Bilder: ganz, gerundet und eingefärbt, vergrößerter Ausschnitt, verkleinert
+    z/Bild(textur; { /x = x; /y = y + 160; /breite = 80; /höhe = 80 }).
+    z/Bild(textur; { /x = x + 100; /y = y + 160; /breite = 120; /höhe = 80 }; 20,0; { /r = 255; /g = 200; /b = 255; /a = 200 }).
+    z/Bild(textur; { /x = x + 240; /y = y + 160; /breite = 100; /höhe = 80 }; 0,0; Farbe/WEISS;
+           { /x = 0,7; /y = 0,7; /breite = 0,3; /höhe = 0,3 }).
+    z/Bild(textur; { /x = x + 360,3; /y = y + 160,7; /breite = 50,5; /höhe = 50,5 }; 25,0).
+    ## Rasterung
+    z/Rasterung({ /x = x; /y = y + 260; /breite = 100; /höhe = 50 }; 10,0; 0,3; blau).
+    z/Rasterung({ /x = x + 120; /y = y + 260; /breite = 100; /höhe = 50 }; 0,0; 0,8; rot).
+    ecken | [4]Vek2 = { { /x = x + 240; /y = y + 260 }; { /x = x + 380; /y = y + 270 }; { /x = x + 370; /y = y + 310 }; { /x = x + 250; /y = y + 305 } }.
+    dichten | [4]D32 = { 0,0; 1,0; 0,7; 0,1 }.
+    z/FreieRasterung(ecken; dichten; blau; 2,0; { /x = x; /y = y }).
+    ## Linien und Bögen, runde und gerade Enden
+    z/Linie(x + 10,0; y + 330,0; x + 90,0; y + 370,0; 7,0; rot).
+    z/Linie(x + 110,0; y + 330,0; x + 190,0; y + 370,0; 7,0; blau; /Gerade).
+    z/Linie(x + 200,0; y + 350,0; x + 260,0; y + 350,0; 1,0; schwarz).
+    z/Bogen(x + 300,0; y + 350,0; 20,0; 6,0; 0,5; 4,0; rot).
+    z/Bogen(x + 360,0; y + 350,0; 20,0; 6,0; -2,0; 2,0; blau; /Gerade).
+    z/Bogen(x + 420,0; y + 350,0; 20,0; 10,0; 0,0; 6,2831853; zart).
+    ## Verlauf über freie Ecken, vom Schnittbereich gekappt
+    mit z/Beschneide({ /x = x + 10; /y = y + 390; /breite = 150; /höhe = 40 })
+    {
+        frei | [4]Vek2 = { { /x = x; /y = y + 380 }; { /x = x + 200; /y = y + 385 }; { /x = x + 190; /y = y + 440 }; { /x = x + 5; /y = y + 425 } }.
+        farben | [4]Farbe = { rot; blau; zart; schwarz }.
+        z/FreiesViereck(frei; farben).
+    }
+    z/Band(x + 220,0; y + 390,0; y + 430,0; blau; x + 400,0; y + 410,0; y + 420,0; rot).
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Zeichner«; /breite = 520; /höhe = 560; /modus = /Etwas(/Hell) }).
+    wenn f/IstNio() { AusgabeZeile(»kein Fenster«). ergo 1. }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    muster; g |= Bild/VersucheNeu(BILD; BILD).
+    wenn g/IstNio() { ergo 1. }
+    final muster/Freigeben().
+    Muster(&muster; 40).
+    textur; h |= app/Einheit()/ErstelleTextur(/Rgba8; BILD; BILD).
+    wenn h/IstNio() { ergo 1. }
+    app/Einheit()/SchreibeTextur(textur; &muster).
+    vorher | Grafikart = /Keine.
+
+    solange app/NächstesEinzelbild()
+    {
+        art | Grafikart = app/Grafikart().
+        wenn art != vorher
+        {
+            vorher = art.
+            wenn art == /WebGL2 { AusgabeZeile(»zeichnet webgl2«). } sonst { AusgabeZeile(»zeichnet rechner«). }
+        }
+        mit ui/Spalte({ /innenabstand = 20,0; /abstand = 16,0; /breite = /Füllen; /höhe = /Füllen })
+        {
+            wenn ui/Knopf(»Ändern«)
+            {
+                Muster(&muster; 250).
+                app/Einheit()/SchreibeTextur(textur; &muster).
+                AusgabeZeile(»geändert«).
+            }
+            maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck) mit (textur) { Formen(z; r; textur). }).
+            ui/Blatt({ /breite = /Punkt(480,0); /höhe = /Punkt(440,0); /maler = /Etwas(maler) }).
+        }
+    }
+    ergo 0.
+}

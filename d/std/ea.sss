@@ -767,7 +767,19 @@ LegeZiffern || (puffer | []N8; ende | N64; zahl | N128; basis | N64; groß | Boo
                 puffer[pos] = trenner[k].
             }
         }
-        d | N64 = N64(rest % teiler).
+        ## Teilen mit 128 Bit dauert ein Vielfaches, und fast jede Zahl passt in 64
+        d | N64 = 0.
+        wenn rest <= N128(N64/MAX)
+        {
+            klein | N64 = N64(rest).
+            d = klein % basis.
+            rest = N128(klein : basis).
+        }
+        sonst
+        {
+            d = N64(rest % teiler).
+            rest = rest : teiler.
+        }
         pos -= 1.
         wenn d < 10
         {
@@ -778,7 +790,6 @@ LegeZiffern || (puffer | []N8; ende | N64; zahl | N128; basis | N64; groß | Boo
             wenn groß { puffer[pos] = N8(55 + d). }
             sonst     { puffer[pos] = N8(87 + d). }
         }
-        rest = rest : teiler.
         stelle += 1.
         wenn rest == 0
         {

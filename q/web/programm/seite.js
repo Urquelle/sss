@@ -1,5 +1,6 @@
 // Zeigt ein übersetztes Programm (s/web_bauen.mjs) auf der Seite: programm.wasm, mit index.html?programm=name auch name.wasm.
-// Jedes `argument=…` in der Adresse bekommt das Programm als Argument.
+// Jedes `argument=…` in der Adresse bekommt das Programm als Argument. `grafik=webgl2` oder `grafik=rechner` stellt fest ein,
+// wer die Oberfläche zeichnet.
 // Es läuft in einem Worker (worker.js); die Fenster sind dieselben wie im Playground. Seine Ausgaben gehen an die Konsole des
 // Browsers. Auf der Seite stehen sie, wenn es kein Fenster öffnet oder mit einem Fehler endet.
 import { Fensterseite, umgebung } from './fenster_seite.js';
@@ -60,4 +61,4 @@ arbeiter.onmessage = ({ data }) => {
 arbeiter.onerror = (e) => zeige(`Das Programm ließ sich nicht starten: ${e.message}`);
 const angaben = new URLSearchParams(location.search);
 const name = angaben.get('programm') ?? 'programm';
-arbeiter.postMessage({ was: 'start', adresse: `${encodeURIComponent(name)}.wasm`, argumente: angaben.getAll('argument'), umgebung: umgebung() });
+arbeiter.postMessage({ was: 'start', adresse: `${encodeURIComponent(name)}.wasm`, argumente: angaben.getAll('argument'), umgebung: umgebung(angaben.get('grafik')) });

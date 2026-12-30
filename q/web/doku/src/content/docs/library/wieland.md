@@ -1004,9 +1004,9 @@ Das lauffähige Beispiel `d/beispiel_wieland_richtext.sss` tippt mit der Tastatu
 ## Das Anwendungsgerüst
 
 `WielandAnwendung` verbindet den Kern mit einem `Fenster` und einer `Grafikeinheit` und führt die ganze Schleife. Unter Windows zeichnet es über
-`D3D12Grafikeinheit` auf der Grafikkarte und weicht auf die `Softwaregrafikeinheit` aus, wenn D3D12 fehlt oder keine Oberfläche erzeugen kann; anderswo
-(oder mit `/software = wahr`) zeichnet es auf dem Prozessor mit `WielandKachelzeichner`, der nur neu malt, was sich geändert hat. Es läuft auch im
-Browser, im [Playground](../../start/playground/). Ohne Fenstersystem (kein X-Server) gibt `Neu` den Fehler `NichtUnterstützt` zurück und fragt nichts.
+`D3D12Grafikeinheit` auf der Grafikkarte und weicht auf die `Softwaregrafikeinheit` aus, wenn D3D12 fehlt oder keine Oberfläche erzeugen kann. Im
+Browser zeichnet es mit WebGL2, wenn der Browser das auf der Grafikkarte anbietet. Anderswo (oder mit `/software = wahr`) zeichnet es auf dem Prozessor mit `WielandKachelzeichner`, der nur neu malt, was sich geändert hat. Programme laufen auch
+im [Playground](../../start/playground/). Ohne Fenstersystem (kein X-Server) gibt `Neu` den Fehler `NichtUnterstützt` zurück und fragt nichts.
 
 Dieses Programm öffnet ein Fenster. **Im Playground öffnen** lässt es im Browser laufen; das Übersetzen dauert einige Sekunden.
 
@@ -1057,7 +1057,7 @@ fest).
 | `Neu(stil)` | öffnet das Fenster und richtet alles ein. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` und `mindest_höhe` (in Punkten), `symbol`, `vollbild`, `eigene_titelleiste`, `lage`, `feste_größe`, `material`. Unter Windows zeichnet ein sichtbares Fenster auf der Grafikkarte (D3D12) und weicht auf den Prozessor aus; ein unsichtbares (`sichtbar = unwahr`) zeichnet immer auf dem Prozessor |
 | `NächstesEinzelbild()` | beendet, zeichnet und zeigt das offene Einzelbild, schläft, beginnt das nächste. `unwahr`, wenn der Benutzer das Fenster schließt, nach `Beenden` oder nach `Freigeben` |
 | `Ui()`, `Fenster()` | der Kern, in dem man baut, und das Fenster: `app/Fenster()/SetzeTitel(»brief.txt«)`, `SetzeVollbild`, Größe, Zwischenablage |
-| `Grafikart()` | `/D3D12`, `/Software` oder nach `Freigeben` `/Keine` |
+| `Grafikart()` | `/D3D12`, `/WebGL2`, `/Software` oder nach `Freigeben` `/Keine` |
 | `LetzterFehler()` | der letzte Fehler beim Zeichnen, Zeigen oder Ändern der Größe; die Anwendung läuft weiter |
 | `Schließwunsch()` | mit `/mit_schließwunsch = wahr` bleibt das Fenster offen, wenn der Benutzer es schließen will, und das hier ist in diesem einen Einzelbild `wahr`. Man fragt nach ungespeicherten Änderungen und ruft dann `Beenden` |
 | `Beenden()`, `Freigeben()` | nach dem laufenden Einzelbild aufhören; Kern, Grafik und Fenster freigeben (ein zweiter Aufruf tut nichts) |

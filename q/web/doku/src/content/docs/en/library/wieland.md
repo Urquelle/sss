@@ -1019,8 +1019,9 @@ The runnable example `d/beispiel_wieland_richtext.sss` types a note by keyboard 
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it
 draws on the graphics card through `D3D12Grafikeinheit` and falls back to the `Softwaregrafikeinheit` when D3D12 is
-missing or cannot create a surface; elsewhere (or with `/software = wahr`) it draws on the processor with
-`WielandKachelzeichner`, which repaints only what changed. It also runs in the browser, in the
+missing or cannot create a surface. In the browser it draws with WebGL2 if the browser offers it on the graphics card.
+Elsewhere (or with `/software = wahr`) it draws on the processor with
+`WielandKachelzeichner`, which repaints only what changed. Programs also run in the
 [playground](../../start/playground/). Without a window system (no X server) `Neu` returns `NichtUnterstützt` and asks for nothing.
 
 This program opens a window. **Open in playground** runs it in your browser; it takes a few seconds to compile.
@@ -1072,7 +1073,7 @@ double-click time and wheel lines apply at start and again when the window regai
 | `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`, `eigene_titelleiste`, `lage`, `feste_größe`, `material`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
 | `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
 | `Ui()`, `Fenster()` | The core to build in and the window: `app/Fenster()/SetzeTitel(»letter.txt«)`, `SetzeVollbild`, size, clipboard |
-| `Grafikart()` | `/D3D12`, `/Software`, or `/Keine` after `Freigeben` |
+| `Grafikart()` | `/D3D12`, `/WebGL2`, `/Software`, or `/Keine` after `Freigeben` |
 | `LetzterFehler()` | The latest error of drawing, showing or resizing; the application keeps running |
 | `Schließwunsch()` | With `/mit_schließwunsch = wahr` the window stays open when the user wants to close it, and this is `wahr` in that one frame. Ask about unsaved changes, then call `Beenden` |
 | `Beenden()`, `Freigeben()` | Stop after the current frame; release core, graphics and window (a second call does nothing) |

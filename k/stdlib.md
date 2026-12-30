@@ -221,7 +221,8 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
 - Bei Strg+V folgt die Taste dem Text, damit `ZwischenablageLesen` ihn schon hat. Sonst fragt der Browser um Erlaubnis; ohne sie gilt der zuletzt geschriebene oder eingefügte Text.
 - Dateien ablegen (`sss-nlc.42`): Der Browser nennt keine Pfade, die Seite schickt Name und Inhalt. `BrowserAblegen` schreibt jede Datei nach `/ablage/<nummer>/<name>` in das Dateisystem des Moduls (`k/ffi.md` 5.8); dort bleibt sie bis zum Programmende. `/AblageÜber` und `/AblageVerlassen` gibt es auch hier, Ordner fallen weg.
 - Bildschirmleser (`sss-r3v.6`): `fenster_zugang` schickt den Zugangsbaum von Wieland als Text, `zugang_seite.js` macht daraus unsichtbares HTML (`k/wieland-bedienung.md` 6.9). Zurück kommt ein Wunsch an `Zugangsanbieter/ErfülleZugang`.
-- Prüfung: `s/playground_prüfen.mjs` mit einer nachgestellten Seite, `s/web_browser_prüfen.mjs` und `s/web_zugang_prüfen.mjs` mit übersetzten Programmen in einem echten Chrome.
+- WebGL2 (`sss-r3v.4`): `fenster_grafik`, `fenster_textur` und `fenster_zeichnen` gehören dem `WielandWebzeichner` (`k/wieland.md` 5.5); `Zeige` malt weiter auf die gewöhnliche Leinwand.
+- Prüfung: `s/playground_prüfen.mjs` mit einer nachgestellten Seite, `s/web_browser_prüfen.mjs`, `s/web_zugang_prüfen.mjs` und `s/web_grafik_prüfen.mjs` mit übersetzten Programmen in einem echten Chrome.
 
 - **Teile zeigen (`sss-nlc.40`):** `ZeigeTeil(&bild; bereich)` ist die Zusage, dass sich außerhalb von `bereich` seit dem vorigen Zeigen nichts geändert hat. Kopiert und ausgegeben wird nur dieser Teil. Das ganze Bild geht hinaus, wenn es andere Maße hat als das vorige oder wenn es gestreckt auf dem Schirm steht (`FensterZustand/gestreckt`): ein gestreckter Teil träfe die Nachbarpixel nicht genau. Im Browser geht immer das ganze Bild an die Seite.
 - Mehrere Fenster, jedes mit eigenen Ereignissen, alle nur im Hauptfaden.

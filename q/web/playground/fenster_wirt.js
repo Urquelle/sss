@@ -5,6 +5,7 @@
 //
 // Zur Seite:  { was: 'öffnen', fenster, titel, breite, höhe } · { was: 'schließen', fenster }
 //             { was: 'bild', fenster, breite, höhe, pixel }   · { was: 'zeiger', fenster, form }
+//             { was: 'zeichnung', fenster, breite, höhe, hintergrund, texturen, ecken, indizes, befehle }  (grafik_seite.js)
 //             { was: 'titel', fenster, titel } · { was: 'symbol', fenster, breite, höhe, pixel }
 //             { was: 'eingabe', fenster, an, x, y, höhe }
 //             { was: 'zugang', fenster, text } · { was: 'ansage', fenster, text, dringend }  (zugang_seite.js)
@@ -12,8 +13,9 @@
 //             { was: 'ablage_schreiben', text } · { was: 'ablage_lesen' }
 // Von dort:   { was: 'offen', fenster, breite, höhe, skalierung } · { was: 'gezeigt', fenster }
 //             { was: 'ereignis', fenster, werte: [EREIGNIS.…, …] }
+//             { was: 'grafik', fenster, geht }: die Texturen sind weg (`geht`) oder WebGL2 überhaupt
 //             { was: 'eingefügt', text } · { was: 'ablage', text } (null: nicht lesbar)
-//             { was: 'umgebung', dunkel, wenigBewegung, textfaktor, hoherKontrast }
+//             { was: 'umgebung', dunkel, wenigBewegung, textfaktor, hoherKontrast }  (webgl2 nur beim Start)
 //             { was: 'abgelegt', fenster, x, y, dateien: [{ name, inhalt }] } (Uint8Array)
 
 // Arten der Ereignisse und ihre Zahlen, wie `BrowserMelde` sie liest
@@ -40,7 +42,7 @@ const FUNKTIONEN = new Set([
     'fenster_zeigen', 'fenster_zeiger', 'abholen', 'warten', 'schlafen', 'ereignis', 'zwischenablage_lesen',
     'zwischenablage_holen', 'zwischenablage_schreiben', 'farbschema', 'reduzierte_bewegung', 'ortsversatz',
     'ablage_name', 'ablage_groesse', 'ablage_holen', 'textfaktor', 'hoher_kontrast', 'fenster_titel', 'fenster_symbol',
-    'fenster_vollbild', 'fenster_eingabe', 'fenster_zugang', 'fenster_ansage', 'adresse_oeffnen',
+    'fenster_grafik', 'fenster_textur', 'fenster_textur_weg', 'fenster_zeichnen', 'fenster_vollbild', 'fenster_eingabe', 'fenster_zugang', 'fenster_ansage', 'adresse_oeffnen',
 ]);
 
 const ABGABE_ABSTAND = 4; // ms: so lange darf ein Programm Ereignisse abfragen, ohne dass die Seite drankommt
@@ -53,7 +55,9 @@ export class FensterWirt {
     #wenigBewegung;
     #textfaktor;
     #hoherKontrast;
-    #fenster = new Map(); // Nummer → { breite, höhe, skalierung, sichtbar, ausstehend, gezeigt }
+    #webgl2;
+    // Nummer → { breite, höhe, skalierung, sichtbar, ausstehend, gezeigt, grafik (`fenster_grafik`), texturen (für die Seite) }
+    #fenster = new Map();
     #nächstes = 1;
     #schlange = []; // { fenster, werte }
     #wecke = null; // beendet das laufende `warten`
@@ -67,12 +71,13 @@ export class FensterWirt {
     #abgegeben = -Infinity;
 
     // Ohne `sende` gibt es keine Seite und damit kein Fenstersystem
-    constructor({ sende = null, dunkel = null, wenigBewegung = false, textfaktor = 1, hoherKontrast = false } = {}) {
+    constructor({ sende = null, dunkel = null, wenigBewegung = false, textfaktor = 1, hoherKontrast = false, webgl2 = false } = {}) {
         this.#sende = sende;
         this.#dunkel = dunkel;
         this.#wenigBewegung = wenigBewegung;
         this.#textfaktor = textfaktor;
         this.#hoherKontrast = hoherKontrast;
+        this.#webgl2 = webgl2;
     }
 
     kennt(name) {
@@ -98,7 +103,31 @@ export class FensterWirt {
                 return this.#schließen(zahl(0));
             case 'fenster_zeigen': {
                 const [breite, höhe] = [zahl(2), zahl(3)];
-                return this.#zeigen(zahl(0), breite, höhe, () => new Uint8ClampedArray(speicher.buffer, zahl(1), breite * höhe * 4).slice());
+                return this.#zeigen(zahl(0), () => {
+                    const pixel = new Uint8ClampedArray(speicher.buffer, zahl(1), breite * höhe * 4).slice();
+                    return [{ was: 'bild', breite, höhe, pixel }, [pixel.buffer]];
+                });
+            }
+            case 'fenster_grafik':
+                return this.#fenster.get(zahl(0))?.grafik ?? 0;
+            case 'fenster_textur': {
+                const [breite, höhe, x, y, b, h] = new BigUint64Array(speicher.buffer, zahl(3), 6);
+                this.#textur(zahl(0), new Uint8Array(speicher.buffer, zahl(2), Number(breite * höhe) * 4),
+                    { nummer: zahl(1), breite: Number(breite), höhe: Number(höhe), x: Number(x), y: Number(y), b: Number(b), h: Number(h) });
+                return 0;
+            }
+            case 'fenster_textur_weg':
+                this.#fenster.get(zahl(0))?.texturen.push({ nummer: zahl(1), weg: true });
+                return 0;
+            case 'fenster_zeichnen': {
+                const [breite, höhe, hintergrund, ...längen] = Array.from(new BigUint64Array(speicher.buffer, zahl(1), 6), Number);
+                return this.#zeigen(zahl(0), (f) => {
+                    const [ecken, indizes, befehle] = längen.map((länge, i) => new Uint8Array(speicher.buffer, zahl(2 + i), länge).slice());
+                    const { texturen } = f;
+                    f.texturen = [];
+                    return [{ was: 'zeichnung', breite, höhe, hintergrund, texturen, ecken, indizes, befehle },
+                        [ecken, indizes, befehle, ...texturen.flatMap((t) => t.pixel ?? [])].map((a) => a.buffer)];
+                });
             }
             case 'fenster_zeiger':
                 this.#anSeite(zahl(0), { was: 'zeiger', form: zahl(1) });
@@ -208,6 +237,13 @@ export class FensterWirt {
                 f.gezeigt?.(0);
                 f.gezeigt = null;
                 return;
+            case 'grafik':
+                if (!f) return;
+                f.grafik = n.geht ? f.grafik + 1 : 0;
+                f.texturen = [];
+                // Weckt das Programm, damit es neu zeichnet
+                this.#einreihen(n.fenster, [EREIGNIS.SKALIERUNG, Math.round(f.skalierung * 1000)], f);
+                return;
             case 'eingefügt':
                 this.#merken(n.text);
                 return;
@@ -238,7 +274,7 @@ export class FensterWirt {
         if (!this.#sende) return 0;
         const nummer = this.#nächstes;
         this.#nächstes += 1;
-        this.#fenster.set(nummer, { breite, höhe, skalierung: 1, sichtbar, ausstehend: 0, gezeigt: null });
+        this.#fenster.set(nummer, { breite, höhe, skalierung: 1, sichtbar, ausstehend: 0, gezeigt: null, grafik: sichtbar && this.#webgl2 ? 1 : 0, texturen: [] });
         // Ein unsichtbares Fenster kennt die Seite nicht, es behält seine Größe
         if (!sichtbar) return nummer;
         this.#anSeite(nummer, { was: 'öffnen', titel, breite, höhe });
@@ -255,16 +291,25 @@ export class FensterWirt {
     }
 
     // Ein Bild darf unterwegs sein; beim zweiten wartet das Programm, bis die Seite das erste gezeigt hat
-    #zeigen(nummer, breite, höhe, pixel) {
+    #zeigen(nummer, nachricht) {
         const f = this.#fenster.get(nummer);
         if (!f?.sichtbar) return 0;
-        const kopie = pixel();
-        this.#anSeite(nummer, { was: 'bild', breite, höhe, pixel: kopie }, [kopie.buffer]);
+        this.#anSeite(nummer, ...nachricht(f));
         f.ausstehend += 1;
         if (f.ausstehend < 2) return 0;
         return this.#anhalten((fertig) => {
             f.gezeigt = fertig;
         });
+    }
+
+    // Kopiert den Ausschnitt aus der ganzen Textur; er geht mit der nächsten Zeichnung an die Seite
+    #textur(nummer, alles, t) {
+        const pixel = new Uint8Array(t.b * t.h * 4);
+        for (let zeile = 0; zeile < t.h; zeile += 1) {
+            const ab = ((t.y + zeile) * t.breite + t.x) * 4;
+            pixel.set(alles.subarray(ab, ab + t.b * 4), zeile * t.b * 4);
+        }
+        this.#fenster.get(nummer)?.texturen.push({ ...t, pixel });
     }
 
     #einreihen(fenster, werte, f) {

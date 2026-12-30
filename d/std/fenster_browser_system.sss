@@ -23,6 +23,15 @@ BrowserOs || fremd »browser«
     fenster_skalierung       || (fenster | N64) -> N64.
     fenster_schließen        || (fenster | N64) = »fenster_schliessen«.
     fenster_zeigen           || (fenster | N64; pixel | [*]Farbe; breite | N64; höhe | N64).
+    ## Zeichnen mit WebGL2 (`std/wieland/webzeichner.sss`). 0: geht nicht; eine andere Zahl als zuvor: Die Seite hat keine
+    ## Textur mehr
+    fenster_grafik           || (fenster | N64) -> N64.
+    ## `pixel` ist die ganze Textur, `maße` sind ihre Breite und Höhe und der geänderte Ausschnitt (x, y, Breite, Höhe)
+    fenster_textur           || (fenster | N64; nummer | N64; pixel | [*]Farbe; maße | [*]N64).
+    fenster_textur_weg       || (fenster | N64; nummer | N64).
+    ## `maße`: Breite, Höhe, Hintergrund (rot * 65536 + grün * 256 + blau) und die Bytes von `ecken`, `indizes` und `befehle`;
+    ## ein Befehl sind sieben `N32`: Schnittbereich (x, y, Breite, Höhe), Textur (0: keine), erster Index, Anzahl
+    fenster_zeichnen         || (fenster | N64; maße | [*]N64; ecken | [*]N8; indizes | [*]N8; befehle | [*]N8).
     fenster_zeiger           || (fenster | N64; form | G32).
     ##* Lässt die Seite kurz zu Wort kommen, damit ihre Ereignisse ankommen
     abholen                  || ().

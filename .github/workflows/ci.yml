@@ -182,6 +182,9 @@ jobs:
       - name: Zwei übersetzte Programme wie ein Bildschirmleser lesen und bedienen
         run: node s/web_zugang_prüfen.mjs
 
+      - name: Beide Zeichner im Browser vergleichen (WebGL2 ohne Grafikkarte)
+        run: node s/web_grafik_prüfen.mjs
+
   fuzz:
     name: LibFuzzer
     runs-on: ubuntu-latest

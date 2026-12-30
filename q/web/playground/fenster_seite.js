@@ -2,6 +2,7 @@
 // vom Wirt im Worker (fenster_wirt.js, dort stehen auch die Nachrichten), Eingaben gehen dorthin zurück.
 // Alle Maße der Nachrichten sind echte Pixel, die der Seite CSS-Pixel.
 import { EREIGNIS, tastennummer } from './fenster_wirt.js';
+import { Grafikfläche, kannWebGL2 } from './grafik_seite.js';
 import { Zugangsseite } from './zugang_seite.js';
 
 const ZEIGER = [
@@ -36,7 +37,8 @@ class Seitenfenster {
     #höhe = 0;
     #skalierung = 1;
     #knöpfe = 0;
-    #bild = null;
+    #anstehend = []; // Nachrichten `bild` und `zeichnung` bis zur nächsten Bildwiederholung
+    #grafik = null; // liegt über der Leinwand, solange das Programm mit WebGL2 zeichnet
     #belegung = new Map(); // Lage → Zeichen ohne Umschalt
     #tabFrei = false; // nach Escape verlässt Tab das Fenster, wie im Editor
     #einfügen = null; // Strg+V, das noch auf seinen Text wartet
@@ -97,11 +99,9 @@ class Seitenfenster {
         this.#eingabe.focus({ preventScroll: true });
     }
 
-    zeigen({ breite, höhe, pixel }) {
+    zeigen(nachricht) {
         // Höchstens ein Bild je Bildwiederholung; die Antwort bremst das Programm auf dieses Maß
-        const neu = this.#bild === null;
-        this.#bild = { breite, höhe, pixel };
-        if (neu) requestAnimationFrame(() => this.#malen());
+        if (this.#anstehend.push(nachricht) === 1) requestAnimationFrame(() => this.#malen());
     }
 
     zeiger(form) {
@@ -205,15 +205,47 @@ class Seitenfenster {
         this.#ende.abort();
         this.#beobachter?.disconnect();
         this.#zugang.schließen();
+        this.#grafik?.schließen();
         clearTimeout(this.#einfügen?.zeit);
         if (document.fullscreenElement === this.#fläche) document.exitFullscreen().catch(() => {});
         this.#rahmen.remove();
     }
 
     #malen() {
-        const { breite, höhe, pixel } = this.#bild;
-        this.#bild = null;
+        const anstehend = this.#anstehend;
+        this.#anstehend = [];
         if (this.#ende.signal.aborted) return;
+        // Zu sehen ist nur das jüngste, aber Texturen kommen kein zweites Mal
+        const letztes = anstehend.at(-1);
+        if (letztes.was === 'zeichnung') {
+            if (this.#grafikDa()) {
+                for (const { texturen = [] } of anstehend) this.#grafik.ändere(texturen);
+                this.#grafik.zeichne(letztes);
+            }
+        } else {
+            this.#bildMalen(letztes);
+        }
+        this.#sende({ was: 'gezeigt', fenster: this.#nummer });
+    }
+
+    #grafikDa() {
+        if (this.#grafik) return true;
+        try {
+            this.#grafik = new Grafikfläche((geht) => {
+                // Das letzte Bild bleibt stehen, bis das Programm selbst eines gemalt hat
+                this.#sende({ was: 'grafik', fenster: this.#nummer, geht });
+            });
+            this.#leinwand.after(this.#grafik.element);
+            return true;
+        } catch {
+            this.#sende({ was: 'grafik', fenster: this.#nummer, geht: false });
+            return false;
+        }
+    }
+
+    #bildMalen({ breite, höhe, pixel }) {
+        this.#grafik?.schließen();
+        this.#grafik = null;
         // Alpha zählt nicht
         for (let i = 3; i < pixel.length; i += 4) pixel[i] = 255;
         if (this.#leinwand.width !== breite || this.#leinwand.height !== höhe) {
@@ -221,7 +253,6 @@ class Seitenfenster {
             this.#leinwand.height = höhe;
         }
         this.#leinwand.getContext('2d').putImageData(new ImageData(pixel, breite, höhe), 0, 0);
-        this.#sende({ was: 'gezeigt', fenster: this.#nummer });
     }
 
     #melde(...werte) {
@@ -417,6 +448,7 @@ class Seitenfenster {
 const DUNKEL = matchMedia('(prefers-color-scheme: dark)');
 const WENIG_BEWEGUNG = matchMedia('(prefers-reduced-motion: reduce)');
 const HOHER_KONTRAST = matchMedia('(prefers-contrast: more)');
+let webgl2 = null; // erst bei der ersten Frage bekannt
 const SCHRIFT = 16; // CSS-Pixel: die übliche Schriftgröße des Browsers, an der sich `textfaktor` misst
 
 // Die Schriftgröße aus den Einstellungen des Browsers; `medium` ist sie auch dann, wenn die Seite ihre eigene setzt
@@ -429,9 +461,11 @@ function textfaktor() {
     return größe > 0 ? größe / SCHRIFT : 1;
 }
 
-export function umgebung() {
+// `grafik` stellt fest ein, wer zeichnet: 'webgl2' oder 'rechner'; sonst entscheidet, was der Browser kann
+export function umgebung(grafik = null) {
+    webgl2 ??= grafik !== 'rechner' && kannWebGL2(grafik === 'webgl2');
     return {
-        dunkel: DUNKEL.matches, wenigBewegung: WENIG_BEWEGUNG.matches, textfaktor: textfaktor(),
+        webgl2, dunkel: DUNKEL.matches, wenigBewegung: WENIG_BEWEGUNG.matches, textfaktor: textfaktor(),
         hoherKontrast: HOHER_KONTRAST.matches,
     };
 }
@@ -473,6 +507,7 @@ export class Fensterseite {
                 this.#fenster.delete(n.fenster);
                 break;
             case 'bild':
+            case 'zeichnung':
                 f?.zeigen(n);
                 break;
             case 'zeiger':

@@ -5,7 +5,7 @@
 ## `WielandAnwendung` verbindet den plattformfreien `Wieland`-Kern mit einem `Fenster` und einer `Grafikeinheit`:
 ## Sie öffnet das Fenster, wählt die Grafik (unter Windows bei einem sichtbaren Fenster `D3D12Grafikeinheit` und, wenn D3D12
 ## fehlt oder die Oberfläche nicht anlegen kann, die `Softwaregrafikeinheit`; sonst gleich die Software), lädt die Schriften und
-## legt Kern und Zeichner an: auf der Grafikkarte den `WielandGrafikzeichner`, auf dem Rechner den `WielandKachelzeichner`, der
+## legt Kern und Zeichner an: auf der Grafikkarte den `WielandGrafikzeichner`, im Browser mit WebGL2 den `WielandWebzeichner`, auf dem Rechner den `WielandKachelzeichner`, der
 ## nur geänderte Kacheln neu malt. `NächstesEinzelbild` ist dann die ganze Schleife:
 ##
 ##     app; f |= WielandAnwendung/Neu({ /titel = »Hallo«; /breite = 420; /höhe = 300 }).
@@ -32,6 +32,7 @@
 #lade "bildschirmleser.sss"
 #lade "grafikzeichner.sss"
 #lade "kachelzeichner.sss"
+#lade "webzeichner.sss"
 #lade "titelleiste.sss"
 #import "std/kern.sss".
 
@@ -45,6 +46,8 @@ Grafikart || variante
     Keine.
     ##* Die Grafikkarte über D3D12
     D3D12.
+    ##* Die Grafikkarte über WebGL2, im Browser
+    WebGL2.
     ##* Der Rechner (überall verfügbar, aber langsamer)
     Software.
 }
@@ -59,7 +62,7 @@ Anwendungsstil || schablone
     ##* `unwahr` öffnet das Fenster unsichtbar, etwa für Prüfungen; es zeichnet dann immer auf dem Rechner, denn es zeigt
     ##* nichts an, und eine Schwapp-Kette ohne Sicht hat auf einer Maschine ohne Grafikkarte den Prozess beendet
     sichtbar  | Bool = wahr.
-    ##* `wahr` nimmt gleich die Softwaregrafikeinheit
+    ##* `wahr` zeichnet gleich auf dem Rechner
     software  | Bool = unwahr.
     ##* `/Hell` oder `/Dunkel` stellt es fest ein; `/Nichts` folgt dem Farbschema des Systems
     modus     | Option[Farbmodus].
@@ -99,9 +102,10 @@ AnwendungsZustand || schablone
     software    | Softwaregrafikeinheit.
     oberfläche  | Oberfläche.
     schriften   | Schriftsatz.
-    ## Einer von beiden: der Grafikzeichner auf der Grafikkarte, der Kachelzeichner auf dem Rechner
+    ## Einer von ihnen: der Grafikzeichner auf der Grafikkarte, der Webzeichner im Browser, der Kachelzeichner auf dem Rechner
     zeichner    | WielandGrafikzeichner.
     kacheln     | WielandKachelzeichner.
+    web         | WielandWebzeichner.
     ui          | Wieland.
     leser       | Zugangsbrücke.
     ablage      | Textwirt.
@@ -112,7 +116,7 @@ AnwendungsZustand || schablone
     ## Das Bild auf dem Schirm stimmt nicht mehr (neu, andere Größe, Fehler)
     schmutzig   | Bool.
     uhr         | Uhr.
-    hat_fenster, hat_oberfläche, hat_schriften, hat_zeichner, hat_kacheln, hat_ui, hat_ablage, hat_zuletzt, hat_leser | Bool.
+    hat_fenster, hat_oberfläche, hat_schriften, hat_zeichner, hat_kacheln, hat_web, hat_ui, hat_ablage, hat_zuletzt, hat_leser | Bool.
     ## `/Nichts`: dem System folgen
     fester_modus | Option[Farbmodus].
     schema      | Farbschema.
@@ -180,6 +184,11 @@ impl AnwendungsZustand
                 wenn f/IstNio() { ergo f. }
                 ego/d3d12 = d.
             }
+            /WebGL2 =>
+            {
+                wenn WebGrafik(&ego/fenster) == 0 { ergo /NichtUnterstützt. }
+                ego/software = Softwaregrafikeinheit/Neu(ego/wirt).
+            }
             /Software => { ego/software = Softwaregrafikeinheit/Neu(ego/wirt). }
             /Keine => { ergo /UngültigesArgument. }
         }
@@ -206,6 +215,12 @@ impl AnwendungsZustand
             ego/hat_kacheln = wahr.
             ergo /KeinFehler.
         }
+        wenn art == /WebGL2
+        {
+            ego/web = WielandWebzeichner/Neu(&ego/software; &ego/fenster; ego/wirt).
+            ego/hat_web = wahr.
+            ergo /KeinFehler.
+        }
         z; i |= WielandGrafikzeichner/Neu(einheit; ego/wirt).
         wenn i/IstNio() { ego/Abbauen(). ergo i. }
         ego/zeichner = z.
@@ -218,6 +233,7 @@ impl AnwendungsZustand
     {
         wenn ego/hat_zeichner { ego/zeichner/Freigeben(). ego/hat_zeichner = unwahr. }
         wenn ego/hat_kacheln { ego/kacheln/Freigeben(). ego/hat_kacheln = unwahr. }
+        wenn ego/hat_web { ego/web/Freigeben(). ego/hat_web = unwahr. }
         wenn ego/hat_schriften { ego/schriften/Freigeben(). ego/hat_schriften = unwahr. }
         wenn ego/art != /Keine
         {
@@ -247,13 +263,14 @@ impl AnwendungsZustand
             ego/fenster/SetzeTitelleiste(/Etwas(anbieter)).
         }
 
-        ## Auf Windows zuerst die Grafikkarte, mit dem Rechner als Rückfall; ein unsichtbares Fenster bleibt beim Rechner
+        ## Unter Windows und im Browser zuerst die Grafikkarte, mit dem Rechner als Rückfall; ein unsichtbares Fenster bleibt beim Rechner
         gebaut | Fehler = /NichtUnterstützt.
         wenn ¬stil/software ∧ stil/sichtbar
         {
             ## Die Oberfläche fragt beim Aufbau nach dem Material; ohne eines ist der Hintergrund deckend
             ego/fenster/SetzeMaterial(stil/material).
             gebaut = ego/Aufbauen(/D3D12).
+            wenn gebaut/IstNio() { gebaut = ego/Aufbauen(/WebGL2). }
         }
         wenn gebaut/IstNio()
         {
@@ -573,6 +590,12 @@ impl AnwendungsZustand
     Zeichne || (*ego)
     {
         wenn ego/minimiert { ergo. }
+        wenn ego/hat_web ∧ ¬ego/web/Geht() { ego/VonWebZuKacheln(). }
+        wenn ego/hat_web
+        {
+            ego/ZeichneImBrowser().
+            ergo.
+        }
         wenn ego/hat_kacheln
         {
             ego/ZeichneKacheln().
@@ -589,6 +612,29 @@ impl AnwendungsZustand
         gezeigt | Fehler = einheit/Präsentieren(ego/oberfläche).
         wenn gezeigt/IstNio() { ego/fehler = gezeigt. ergo. }
         ego/Merke().
+    }
+
+    ## Dasselbe mit WebGL2
+    ZeichneImBrowser || (*ego)
+    {
+        geändert | Bool = ego/web/Übertrage(ego/ui/Zeichenliste(); &ego/schriften).
+        wenn ¬geändert ∧ ego/Unverändert() { ergo. }
+        ego/web/Zeichne(ego/ui/Zeichenliste(); ego/px_breite; ego/px_höhe; ego/Hintergrund()).
+        ego/Merke().
+    }
+
+    ## Der Browser hat WebGL2 weggenommen. Die Texturen liegen ohnehin auf dem Rechner, also geht es dort weiter
+    VonWebZuKacheln || (*ego)
+    {
+        k; f |= WielandKachelzeichner/Neu(&ego/software; ego/wirt).
+        ## Dann versucht es das nächste Einzelbild noch einmal
+        wenn f/IstNio() { ego/fehler = f. ergo. }
+        ego/web/Freigeben().
+        ego/hat_web = unwahr.
+        ego/kacheln = k.
+        ego/hat_kacheln = wahr.
+        ego/art = /Software.
+        ego/schmutzig = wahr.
     }
 
     ## Dasselbe auf dem Rechner: malt die geänderten Kacheln und zeigt das Bild nur, wenn es welche gab
@@ -727,7 +773,7 @@ impl WielandAnwendung
         unerreichbar.
     }
 
-    ##* Womit gezeichnet wird: `/D3D12` auf der Grafikkarte, `/Software` auf dem Rechner, `/Keine` nach `Freigeben`
+    ##* Womit gezeichnet wird: `/D3D12` oder im Browser `/WebGL2` auf der Grafikkarte, `/Software` auf dem Rechner, `/Keine` nach `Freigeben`
     Grafikart || (*ego) -> Grafikart
     {
         weiche ego/zustand

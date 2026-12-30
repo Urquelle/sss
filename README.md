@@ -128,6 +128,7 @@ node s/web_lauf.mjs e/web/hallo.wasm    # unter Node, ohne Fenster
 node s/web_prüfen.mjs                   # Beispiele übersetzen und mit der VM vergleichen
 node s/web_browser_prüfen.mjs           # ein Programm in einem echten Chrome bedienen
 node s/web_zugang_prüfen.mjs            # dasselbe so, wie es ein Bildschirmleser tut
+node s/web_grafik_prüfen.mjs            # WebGL2 und Kachelzeichner müssen dasselbe Bild liefern
 node s/galerie_prüfen.mjs               # nach s/doku.mjs: jede Komponente der Galerie-Seiten öffnen und bedienen
 ```
 

@@ -1,0 +1,191 @@
+## Standardmodul: Wieland — der Zeichner im Browser (k/wieland.md 5.1)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Im Browser rechnet die Grafikkarte nicht für das Programm, sondern für die Seite. `WielandWebzeichner` schickt ihr darum die
+## `Zeichenliste` und die Texturen, die sie benutzt; `q/web/playground/grafik_seite.js` zeichnet sie mit WebGL2 und demselben
+## Shader wie `WielandShader`. Die Texturen gehören weiter der `Softwaregrafikeinheit`, die Seite bekommt nur Ausschnitte, die
+## sich geändert haben. Deshalb kann eine Anwendung jederzeit auf den `WielandKachelzeichner` umsteigen, wenn der Browser die
+## Grafikkarte wegnimmt.
+
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/sammlung/liste.sss".
+#lade "zeichnen.sss"
+#lade "text.sss"
+#import "std/kern.sss".
+
+#wenn BETRIEBSSYSTEM == /Web
+{
+    ## Nummer der Grafik des Fensters, 0 ohne WebGL2. Sie ändert sich, wenn die Seite alle Texturen neu braucht
+    WebGrafik || (fenster | *Fenster) -> N64
+    {
+        weiche fenster/zustand
+        {
+            /Etwas(z) => { ergo BrowserOs/fenster_grafik(BrowserNummer(z)). }
+            /Nichts => {}
+        }
+        ergo 0.
+    }
+
+    ## Was die Seite von einer Textur hat; die Stelle in der Liste ist ihre Kennung
+    WebTextur || schablone
+    {
+        ## 0: nichts
+        generation | N32.
+        stand      | N64.
+    }
+
+    ##* Zeichnet eine `Zeichenliste` mit WebGL2 auf ein Fenster im Browser
+    WielandWebzeichner || schablone
+    {
+        einheit  | *Softwaregrafikeinheit.
+        fenster  | *Fenster.
+        ## Für diese Grafik gilt `texturen`
+        grafik   | N64.
+        texturen | Liste[WebTextur].
+        befehle  | Liste[N32].
+    }
+
+    impl WielandWebzeichner
+    {
+        ##* `einheit` hält die Texturen; sie und `fenster` müssen länger leben als der Zeichner und fest im Speicher liegen
+        Neu || (einheit | *Softwaregrafikeinheit; fenster | *Fenster; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+        {
+            erg | Ego = { /einheit = einheit; /fenster = fenster }.
+            erg/texturen = Liste[WebTextur]/Neu(wirt).
+            erg/befehle = Liste[N32]/Neu(wirt).
+            ergo erg.
+        }
+
+        Freigeben || (*ego)
+        {
+            ego/texturen/Freigeben().
+            ego/befehle/Freigeben().
+        }
+
+        ##* `unwahr`, wenn der Browser kein WebGL2 (mehr) hergibt; dann malt der `WielandKachelzeichner`
+        Geht || (*ego) -> Bool
+        {
+            ergo WebGrafik(ego/fenster) != 0.
+        }
+
+        ##* Schickt der Seite, was sich an den Texturen von `liste` geändert hat. `wahr`: Danach gehört `Zeichne` gerufen, auch
+        ##* wenn die Liste gleich blieb
+        Übertrage || (*ego; liste | *Zeichenliste; schriften | *Schriftsatz) -> Bool
+        {
+            schriften/Hochladen().
+            erg | Bool = unwahr.
+            jetzt | N64 = WebGrafik(ego/fenster).
+            wenn jetzt != ego/grafik
+            {
+                ego/grafik = jetzt.
+                ego/texturen/länge = 0.
+                erg = wahr.
+            }
+            für i | 0..ego/texturen/länge
+            {
+                t | *WebTextur = &ego/texturen[N64(i)].
+                wenn t/generation == 0 ∨ ego/einheit/texturen/Gilt(N32(i); t/generation) { weiter. }
+                BrowserOs/fenster_textur_weg(ego/Nummer(); N64(i)).
+                t/generation = 0.
+            }
+            für i | 0..liste/befehle/länge
+            {
+                b | *ZeichenBefehl = &liste/befehle[N64(i)].
+                wenn b/hat_textur ∧ b/anzahl > 0 ∧ ego/Schicke(b/textur) { erg = wahr. }
+            }
+            ergo erg.
+        }
+
+        ## `unwahr`, wenn die Seite die Textur schon so hat
+        Schicke || (*ego; textur | Texturkennung) -> Bool
+        {
+            solange ego/texturen/länge <= N64(textur/kennung) { ego/texturen/Anhängen({}). }
+            t | *SoftTextur = ego/einheit/Textur(textur).
+            da | *WebTextur = &ego/texturen[N64(textur/kennung)].
+            neu | Bool = da/generation != textur/generation.
+            wenn ¬neu ∧ da/stand == t/stand { ergo unwahr. }
+            x0 | N64 = 0.
+            y0 | N64 = 0.
+            x1 | N64 = t/breite.
+            y1 | N64 = t/höhe.
+            wenn ¬neu ∧ t/zellen/länge > 0
+            {
+                ## das kleinste Rechteck um alle geänderten Zellen
+                spalten | N64 = (t/breite + TEXTUR_ZELLE - 1) : TEXTUR_ZELLE.
+                x0 = t/breite.
+                y0 = t/höhe.
+                x1 = 0.
+                y1 = 0.
+                für i | 0..t/zellen/länge
+                {
+                    wenn t/zellen[N64(i)] <= da/stand { weiter. }
+                    x | N64 = N64(i) % spalten * TEXTUR_ZELLE.
+                    y | N64 = N64(i) : spalten * TEXTUR_ZELLE.
+                    x0 = Min(x0; x).
+                    y0 = Min(y0; y).
+                    x1 = Max(x1; Min(x + TEXTUR_ZELLE; t/breite)).
+                    y1 = Max(y1; Min(y + TEXTUR_ZELLE; t/höhe)).
+                }
+            }
+            maße | [6]N64 = { t/breite; t/höhe; x0; y0; x1 - x0; y1 - y0 }.
+            BrowserOs/fenster_textur(ego/Nummer(); N64(textur/kennung); t/bild/Pixel()/daten; maße[..]/daten).
+            da/generation = textur/generation.
+            da/stand = t/stand.
+            ergo wahr.
+        }
+
+        ##* Zeichnet `liste` auf die ganze Fläche des Fensters, `breite` × `höhe` Pixel; die Texturen hat vorher `Übertrage` geschickt
+        Zeichne || (*ego; liste | *Zeichenliste; breite | N64; höhe | N64; hintergrund | Farbe)
+        {
+            ego/befehle/länge = 0.
+            für i | 0..liste/befehle/länge
+            {
+                b | *ZeichenBefehl = &liste/befehle[N64(i)].
+                wenn b/anzahl == 0 { weiter. }
+                textur | N32 = 0.
+                wenn b/hat_textur { textur = b/textur/kennung. }
+                ego/befehle/Anhängen(N32(b/bereich/x)).
+                ego/befehle/Anhängen(N32(b/bereich/y)).
+                ego/befehle/Anhängen(N32(b/bereich/breite)).
+                ego/befehle/Anhängen(N32(b/bereich/höhe)).
+                ego/befehle/Anhängen(textur).
+                ego/befehle/Anhängen(N32(b/erster)).
+                ego/befehle/Anhängen(N32(b/anzahl)).
+            }
+            ecken | []N8 = AlsBytes(liste/ecken/Sicht()).
+            indizes | []N8 = AlsBytes(liste/indizes/Sicht()).
+            befehle | []N8 = AlsBytes(ego/befehle/Sicht()).
+            grund | N64 = N64(hintergrund/r) * 65536 + N64(hintergrund/g) * 256 + N64(hintergrund/b).
+            maße | [6]N64 = { breite; höhe; grund; ecken/länge; indizes/länge; befehle/länge }.
+            BrowserOs/fenster_zeichnen(ego/Nummer(); maße[..]/daten; ecken/daten; indizes/daten; befehle/daten).
+        }
+
+        Nummer || (*ego) -> N64
+        {
+            weiche ego/fenster/zustand
+            {
+                /Etwas(z) => { ergo BrowserNummer(z). }
+                /Nichts => {}
+            }
+            ergo 0.
+        }
+    }
+}
+sonst
+{
+    WebGrafik || (fenster | *Fenster) -> N64 { ergo 0. }
+
+    ##* Nur im Browser
+    WielandWebzeichner || schablone { leer | N8. }
+
+    impl WielandWebzeichner
+    {
+        Neu || (einheit | *Softwaregrafikeinheit; fenster | *Fenster; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego { ergo {}. }
+        Freigeben || (*ego) {}
+        Geht || (*ego) -> Bool { ergo unwahr. }
+        Übertrage || (*ego; liste | *Zeichenliste; schriften | *Schriftsatz) -> Bool { ergo unwahr. }
+        Zeichne || (*ego; liste | *Zeichenliste; breite | N64; höhe | N64; hintergrund | Farbe) {}
+    }
+}

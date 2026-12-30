@@ -27,7 +27,9 @@ async function erwarte(name, zeile, tu) {
 }
 
 const STRG = 2;
-const bild = () => js('document.querySelector("canvas").toDataURL()');
+// Mit WebGL2 zeichnet das Programm auf eine zweite Leinwand über der ersten
+const leinwand = '[...document.querySelectorAll(".fensterflaeche canvas")].at(-1)';
+const bild = async () => (await rufe('Page.captureScreenshot', { format: 'png' })).data;
 const feld = () => js(`(() => { const t = document.querySelector('.fenstereingabe'), r = t.getBoundingClientRect();
     return { x: r.x, y: r.y, höhe: r.height, breite: r.width, deckt: getComputedStyle(t).opacity, art: t.inputMode, text: t.value }; })()`);
 
@@ -40,7 +42,7 @@ async function prüfungen() {
     const füllt = async (dichte) => {
         const [breite, höhe] = await js(`[innerWidth * ${dichte}, innerHeight * ${dichte}]`);
         return zeilen.findLast((z) => z.startsWith('größe ')) === `größe ${breite} ${höhe} ${dichte}` &&
-            (await js('document.querySelector("canvas")?.width')) === breite;
+            (await js(`${leinwand}?.width`)) === breite;
     };
 
     await rufe('Page.navigate', { url: `${ursprung}/unter/pfad/` });
