@@ -1,0 +1,709 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/http (sss-knhy.2), Fristen und Abbrechen in jedem Abschnitt einer Anfrage,
+## Ströme als Rumpf und mehrere Fäden. Nur Loopback, Port 0.
+
+#import "http_gegenseite.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+KURZ      || 60.      ##* Millisekunden: so lange wartet ein Aufruf, bevor etwas abläuft oder ein anderer Faden eingreift
+ZÜGIG     || 5.       ##* Sekunden; dauert ein geweckter Aufruf länger, hat ihn nichts geweckt
+GRENZE    || 100000.  ##* für `LeseAlles`
+GROSS     || 1048576.
+VIEL      || 1073741824. ##* Bytes; mehr, als alle Puffer des Systems fassen
+KLEIN     || 16.
+FÄDEN     || 4.
+RUNDEN    || 25.
+ABBRÜCHE  || 60.
+VERSCHIEDENE || 5.    ##* so viele Zeitpunkte zum Abbrechen
+HÄPPCHEN  || 100000.  ##* so viele Nanosekunden liegen sie auseinander
+
+DA || »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nda«.
+
+BEIDE | [2]Bool = { unwahr; wahr }.
+
+Gleich_vorbei || () -> Frist { ergo Frist/In(Zeitspanne/AusMillisekunden(KURZ)). }
+
+## ---------------------------------------------------------------------------
+## Gegenseiten, die nicht antworten
+## ---------------------------------------------------------------------------
+
+## Nimmt eine Verbindung an, schickt `antwort`, ohne zu lesen, und hält sie dann offen
+Stumme || schablone
+{
+    lauscher | TcpLauscher.
+    v        | TcpVerbindung.
+    antwort  | Text.
+    faden    | Faden.
+}
+
+StummBedienen || (s | *Stumme)
+{
+    v; fehler |= s/lauscher/Annehmen().
+    s/v = v.
+    wenn fehler/IstIo() { s/v/SchreibeRoh(Textbytes(s/antwort)). }
+}
+
+impl Stumme
+{
+    Beginne || (*ego; antwort | Text)
+    {
+        lauscher; fehler |= TcpLauscher/Lauschen(0).
+        PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
+        *ego = { /lauscher = lauscher; /antwort = antwort }.
+        faden; * |= Starten(StummBedienen; ego).
+        ego/faden = faden.
+    }
+
+    Adresse || (*ego) -> Textwirt { ergo FormatiereText(»http://{}/«; ego/lauscher/Adresse()). }
+
+    Ende || (*ego)
+    {
+        ego/lauscher/Schließen().
+        Warten(&ego/faden).
+        ego/v/Freigeben().
+    }
+}
+
+## Ein Port, bei dem Verbinden weder gelingt noch gleich scheitert
+Unerreichbarer || schablone
+{
+    lauscher | TcpLauscher.
+    wartende | [KLEIN]TcpVerbindung.
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ## Windows versucht es bei einem geschlossenen Port rund zwei Sekunden lang
+    Hinhalten || (u | *Unerreichbarer) -> Netzadresse
+    {
+        lauscher; * |= TcpLauscher/Lauschen(0).
+        wo | Netzadresse = lauscher/Adresse().
+        lauscher/Freigeben().
+        ergo wo.
+    }
+}
+sonst
+{
+    ## Linux verwirft neue Verbindungen, wenn die Schlange voll ist
+    Hinhalten || (u | *Unerreichbarer) -> Netzadresse
+    {
+        lauscher; * |= TcpLauscher/Lauschen(0).
+        u/lauscher = lauscher.
+        weiche NetzBetreten(lauscher/kennung)
+        {
+            /Nichts   => { Panik(»Lauschen«). }
+            /Etwas(p) =>
+            {
+                NetzBs/listen(G32(p/sockel); 1).
+                NetzVerlassen(p).
+            }
+        }
+        für i | 0..KLEIN
+        {
+            v; fehler |= TcpVerbindung/Verbinden(lauscher/Adresse(); Gleich_vorbei()).
+            wenn fehler/IstNio() { raus. }
+            u/wartende[i] = v.
+        }
+        ergo lauscher/Adresse().
+    }
+}
+
+Loslassen || (u | *Unerreichbarer)
+{
+    für i | 0..KLEIN { u/wartende[i]/Freigeben(). }
+    u/lauscher/Freigeben().
+}
+
+## Alle Plätze zum Auflösen sind belegt, jede weitere Anfrage wartet; `anzahl` 0 gibt sie wieder frei
+Auflöser_belegen || (anzahl | N64)
+{
+    netz_anfragen_sperre/Sperren().
+    netz_anfragen_laufend = anzahl.
+    netz_anfragen_platz/AlleWecken().
+    netz_anfragen_sperre/Entsperren().
+}
+
+## ---------------------------------------------------------------------------
+## Fristen und Abbrechen
+## ---------------------------------------------------------------------------
+
+## Liefert `rest` Bytes, egal welche
+Vorratsquelle || schablone
+{
+    rest      | N64.
+    geliefert | N64.
+}
+
+impl LeserQuelle für Vorratsquelle
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        anzahl | N64 = Min(ziel/länge; ego/rest).
+        ego/rest -= anzahl.
+        ego/geliefert += anzahl.
+        ergo anzahl; /KeinFehler.
+    }
+}
+
+## Ein Faden schickt eine Anfrage und liest ihre Antwort bis zum Ende
+Lauf || schablone
+{
+    auftraggeber | HttpAuftraggeber.
+    anfrage      | *HttpAnfrage.
+    frist        | Frist.
+    fehler       | Fehler.
+    rumpf_da     | Bool. ##* der Fehler kam erst beim Lesen des Rumpfs
+}
+
+Laufen || (l | *Lauf)
+{
+    antwort; fehler |= l/auftraggeber/Sende(l/anfrage; l/frist).
+    l/fehler = fehler.
+    wenn fehler/IstNio() { ergo. }
+    l/rumpf_da = wahr.
+    inhalt; status |= antwort/LeseAlles(GRENZE).
+    l/fehler = status.
+    inhalt/Freigeben().
+    antwort/Freigeben().
+}
+
+## Dieselbe Anfrage einmal mit kurzer Frist, einmal von einem anderen Faden abgebrochen
+HaltAn || (auftraggeber | *HttpAuftraggeber; anfrage | *HttpAnfrage; mit_abbruch | Bool; im_rumpf | Bool; name | Text)
+{
+    soll | Fehler = /Zeitüberschreitung.
+    l | Lauf = { /auftraggeber = *auftraggeber; /anfrage = anfrage; /frist = Gleich_vorbei() }.
+    wenn mit_abbruch
+    {
+        soll = /Geschlossen.
+        l/frist = Bald().
+    }
+    uhr | Uhr = Uhr/Starten().
+    faden; fehler |= Starten(Laufen; &l).
+    PrüfeFehler(fehler; /KeinFehler; »Starten«).
+    wenn mit_abbruch
+    {
+        Schlafen(KURZ).
+        anfrage/Abbrechen().
+    }
+    Warten(&faden).
+    PrüfeFehler(l/fehler; soll; name).
+    PrüfeGleich(l/rumpf_da; im_rumpf; name).
+    PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(ZÜGIG)/nanos; name).
+}
+
+## Die Gegenseite bleibt nach `antwort` stehen
+Stehen_geblieben || (antwort | Text; im_rumpf | Bool; name | Text)
+{
+    für mit_abbruch | BEIDE
+    {
+        s | Stumme = {}.
+        s/Beginne(antwort).
+        adresse | Textwirt = s/Adresse().
+        anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+        auftraggeber; * |= HttpAuftraggeber/Neu().
+        HaltAn(&auftraggeber; &anfrage; mit_abbruch; im_rumpf; name).
+        auftraggeber/Freigeben().
+        anfrage/Freigeben().
+        adresse/Freigeben().
+        s/Ende().
+    }
+}
+
+## Die ersten 28 Bytes entpacken sich zu einer Zeile, dann fehlt der Rest
+HALB_GEPACKT | [28]N8 = {
+    31; 139; 8; 0; 0; 0; 0; 0; 2; 10; 74; 45; 42; 46; 73; 85; 136; 74; 205; 204; 73; 229; 2; 0; 0; 0; 255; 255
+}.
+
+In_jedem_Abschnitt || ()
+{
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    für mit_abbruch | BEIDE
+    {
+        Auflöser_belegen(NETZ_ANFRAGEN).
+        a | HttpAnfrage = HttpAnfrage/Neu(/GET; »http://localhost:1/«).
+        HaltAn(&auftraggeber; &a; mit_abbruch; unwahr; »Auflösen«).
+        Auflöser_belegen(0).
+        a/Freigeben().
+
+        u | Unerreichbarer = {}.
+        wohin | Textwirt = FormatiereText(»http://{}/«; Hinhalten(&u)).
+        b | HttpAnfrage = HttpAnfrage/Neu(/GET; wohin/AlsText()).
+        HaltAn(&auftraggeber; &b; mit_abbruch; unwahr; »Verbinden«).
+        b/Freigeben().
+        wohin/Freigeben().
+        Loslassen(&u).
+
+        ## Niemand liest, die Leitung läuft voll
+        s | Stumme = {}.
+        s/Beginne(»«).
+        adresse | Textwirt = s/Adresse().
+        quelle | Vorratsquelle = { /rest = VIEL }.
+        c | HttpAnfrage = HttpAnfrage/Neu(/POST; adresse/AlsText()).
+        c/SetzeRumpf(&quelle; VIEL).
+        HaltAn(&auftraggeber; &c; mit_abbruch; unwahr; »Senden«).
+        PrüfeWahr(quelle/geliefert > 0 ∧ quelle/geliefert < VIEL; »mitten im Rumpf«).
+        c/Freigeben().
+        adresse/Freigeben().
+        s/Ende().
+    }
+    auftraggeber/Freigeben().
+
+    Stehen_geblieben(»«; unwahr; »vor der Antwort«).
+    Stehen_geblieben(»HTTP/1.1 200 OK\r\nX: «; unwahr; »in den Kopfzeilen«).
+    Stehen_geblieben(»HTTP/1.1 100 Weiter\r\n\r\n«; unwahr; »nach 1xx«).
+    Stehen_geblieben(»HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHal«; wahr; »im Rumpf«).
+    Stehen_geblieben(»HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHallo\r\n1«; wahr; »in einer Stückzeile«).
+    Stehen_geblieben(»HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX«; wahr; »im Nachspann«).
+    Stehen_geblieben(»HTTP/1.1 200 OK\r\n\r\nHallo«; wahr; »bis zum Ende«).
+
+    ## Erst eine Weiterleitung, dann nichts mehr
+    für mit_abbruch | BEIDE
+    {
+        s | Stumme = {}.
+        s/Beginne(»«).
+        ziel | Textwirt = s/Adresse().
+        um | Textwirt = FormatiereText(»HTTP/1.1 307 Um\r\nLocation: {}\r\nContent-Length: 0\r\n\r\n«; ziel).
+        schritte | [1]Schritt = { { /antwort = um/AlsText() } }.
+        g | Gegenseite = {}.
+        g/Beginne(schritte).
+        final g/Freigeben().
+        adresse | Textwirt = g/Adresse(»/«).
+        anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+        neuer; * |= HttpAuftraggeber/Neu().
+        HaltAn(&neuer; &anfrage; mit_abbruch; unwahr; »nach der Weiterleitung«).
+        neuer/Freigeben().
+        anfrage/Freigeben().
+        adresse/Freigeben().
+        g/Ende().
+        PrüfeGleich(g/erledigt; N64(1); »nach der Weiterleitung«).
+        um/Freigeben().
+        ziel/Freigeben().
+        s/Ende().
+    }
+}
+
+## Nach einer abgelaufenen Frist geht es mit einer neuen ohne Verlust weiter, auch mitten in einer Stückzeile und in gzip
+Weiterlesen || (kopf | Text; teile | []Text; anhang | []N8; soll | Text)
+{
+    s | Stumme = {}.
+    s/Beginne(kopf).
+    adresse | Textwirt = s/Adresse().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    antwort; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    PrüfeFehler(fehler; /KeinFehler; kopf).
+    Warten(&s/faden).
+    erg | Textwirt = {}.
+    puffer | [KLEIN]N8 = {}.
+    nächster | N64 = 0.
+    wenn anhang/länge > 0 { s/v/SchreibeRoh(anhang). }
+    solange wahr
+    {
+        antwort/SetzeFrist(Gleich_vorbei()).
+        n; status |= antwort/LeseRoh(puffer).
+        erg/VersucheAnhängenBytes(puffer[..n]).
+        wenn status/IstIo()
+        {
+            wenn n == 0 { raus. }
+            weiter.
+        }
+        PrüfeFehler(status; /Zeitüberschreitung; soll).
+        wenn nächster == teile/länge { raus. }
+        s/v/SchreibeRoh(Textbytes(teile[nächster])).
+        nächster += 1.
+    }
+    PrüfeGleich(erg/AlsText(); soll).
+    PrüfeGleich(nächster; teile/länge; soll).
+    erg/Freigeben().
+    antwort/Freigeben().
+    auftraggeber/Freigeben().
+    adresse/Freigeben().
+    s/lauscher/Schließen().
+    s/v/Freigeben().
+}
+
+Neue_Frist || ()
+{
+    länge | [2]Text = { »ll«; »o« }.
+    Weiterlesen(»HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHa«; länge; {}; »Hallo«).
+    stücke | [7]Text = { »0«; »5\r«; »\nHal«; »lo«; »\r«; »\n0\r\nX: «; »y\r\n\r\n« }.
+    Weiterlesen(»HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n«; stücke; {}; »Hallo«).
+    keine | []Text = {}.
+    Weiterlesen(»HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 43\r\n\r\n«; keine; HALB_GEPACKT; »erste Zeile\n«).
+}
+
+LiesLauf || schablone
+{
+    antwort | HttpAntwort.
+    fehler  | Fehler.
+}
+
+LiesEinmal || (l | *LiesLauf)
+{
+    puffer | [KLEIN]N8 = {}.
+    *; fehler |= l/antwort/LeseRoh(puffer).
+    l/fehler = fehler.
+}
+
+## `Freigeben` und `SetzeFrist` treffen auch einen Aufruf, der schon wartet
+Andere_Fäden_greifen_ein || ()
+{
+    für mit_frist | BEIDE
+    {
+        s | Stumme = {}.
+        s/Beginne(»HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n«).
+        adresse | Textwirt = s/Adresse().
+        auftraggeber; * |= HttpAuftraggeber/Neu().
+        antwort; * |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+        l | LiesLauf = { /antwort = antwort }.
+        faden; * |= Starten(LiesEinmal; &l).
+        Schlafen(KURZ).
+        soll | Fehler = /Geschlossen.
+        wenn mit_frist
+        {
+            soll = /Zeitüberschreitung.
+            antwort/SetzeFrist(Frist/In(Zeitspanne/NULL)).
+        }
+        sonst { antwort/Freigeben(). }
+        Warten(&faden).
+        PrüfeFehler(l/fehler; soll; »wartender Leser«).
+        antwort/Freigeben().
+        auftraggeber/Freigeben().
+        adresse/Freigeben().
+        s/Ende().
+    }
+
+    ## Was schon angekommen ist, gibt es nach dem Abbrechen nicht mehr
+    s | Stumme = {}.
+    s/Beginne(DA).
+    adresse | Textwirt = s/Adresse().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+    antwort; * |= auftraggeber/Sende(&anfrage; Bald()).
+    anfrage/Abbrechen().
+    puffer | [KLEIN]N8 = {}.
+    *; fehler |= antwort/LeseRoh(puffer).
+    PrüfeFehler(fehler; /Geschlossen; »nach dem Abbrechen«).
+    *; nochmal |= auftraggeber/Sende(&anfrage; Bald()).
+    PrüfeFehler(nochmal; /Geschlossen; »es bleibt dabei«).
+    ## Die Antwort lebt länger als ihre Anfrage
+    anfrage/Freigeben().
+    antwort/Freigeben().
+    auftraggeber/Freigeben().
+    adresse/Freigeben().
+    s/Ende().
+}
+
+## Wer eine erledigte Anfrage abbricht, trifft nicht die nächste über dieselbe Verbindung
+Zu_spät_abgebrochen || ()
+{
+    schritte | [2]Schritt = { { /antwort = DA }; { /antwort = DA } }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/«).
+    eins | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+    zwei | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+    antwort; * |= auftraggeber/Sende(&eins; Bald()).
+    inhalt; * |= antwort/LeseAlles(GRENZE).
+    inhalt/Freigeben().
+    antwort/Freigeben().
+    zweite; fehler |= auftraggeber/Sende(&zwei; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »zweite Anfrage«).
+    eins/Abbrechen().
+    inhalt2; heil |= zweite/LeseAlles(GRENZE).
+    PrüfeWahr(heil/IstIo() ∧ inhalt2/länge == »da«/länge; »die nächste Anfrage ist heil«).
+    inhalt2/Freigeben().
+    zweite/Freigeben().
+    eins/Freigeben().
+    zwei/Freigeben().
+    auftraggeber/Freigeben().
+    adresse/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/annahmen; N64(1); »dieselbe Verbindung«).
+}
+
+## Hat die Gegenseite eine freie Verbindung beendet, merkt es der Auftraggeber vorher: Auch POST gelingt dann
+Vorher_beendet || ()
+{
+    schritte | [2]Schritt = { { /antwort = DA; /schließt = wahr }; { /antwort = DA } }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/«).
+    für 0..2
+    {
+        anfrage | HttpAnfrage = HttpAnfrage/Neu(/POST; adresse/AlsText()).
+        antwort; fehler |= auftraggeber/Sende(&anfrage; Bald()).
+        PrüfeFehler(fehler; /KeinFehler; »POST nach beendeter Verbindung«).
+        inhalt; * |= antwort/LeseAlles(GRENZE).
+        inhalt/Freigeben().
+        antwort/Freigeben().
+        anfrage/Freigeben().
+        Schlafen(KURZ).
+    }
+    auftraggeber/Freigeben().
+    adresse/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/annahmen; N64(2); »zwei Verbindungen«).
+}
+
+## ---------------------------------------------------------------------------
+## Ströme als Rumpf
+## ---------------------------------------------------------------------------
+
+## Liefert einmal etwas und dann `fehler`
+Kaputte || schablone
+{
+    fehler   | Fehler.
+    geliefert | Bool.
+}
+
+impl LeserQuelle für Kaputte
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn ego/geliefert { ergo 0; ego/fehler. }
+        ego/geliefert = wahr.
+        ziel[0] = 1.
+        ergo 1; /KeinFehler.
+    }
+}
+
+StromFall || (quelle | *Kaputte; länge | Option[N64]; soll | Fehler; name | Text)
+{
+    s | Stumme = {}.
+    s/Beginne(»«).
+    adresse | Textwirt = s/Adresse().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/POST; adresse/AlsText()).
+    weiche länge
+    {
+        /Etwas(n) => { anfrage/SetzeRumpf(quelle; n). }
+        /Nichts   => { anfrage/SetzeRumpf(quelle). }
+    }
+    *; fehler |= auftraggeber/Sende(&anfrage; Bald()).
+    PrüfeFehler(fehler; soll; name).
+    anfrage/Freigeben().
+    auftraggeber/Freigeben().
+    adresse/Freigeben().
+    s/Ende().
+}
+
+Ströme || ()
+{
+    eigener | Fehler = /ZugriffVerweigert.
+    a | Kaputte = { /fehler = eigener }.
+    StromFall(&a; /Etwas(9); eigener; »Fehler der Quelle«).
+    b | Kaputte = { /fehler = eigener }.
+    StromFall(&b; /Nichts; eigener; »Fehler der Quelle, in Stücken«).
+    c | Kaputte = {}.
+    StromFall(&c; /Etwas(9); /UnerwartetesEnde; »zu kurze Quelle«).
+
+    ## Größer als alle Puffer dazwischen, mit und ohne Länge
+    für mit_länge | BEIDE
+    {
+        rumpf | N64 = GROSS.
+        ## Je Stück vier Ziffern und zwei Zeilenenden, am Ende das leere Stück
+        wenn ¬mit_länge { rumpf = GROSS + GROSS : HTTP_PUFFER * 8 + »0\r\n\r\n«/länge. }
+        schritte | [1]Schritt = { { /antwort = DA; /rumpf = rumpf } }.
+        g | Gegenseite = {}.
+        g/Beginne(schritte).
+        final g/Freigeben().
+        auftraggeber; * |= HttpAuftraggeber/Neu().
+        adresse | Textwirt = g/Adresse(»/«).
+        anfrage | HttpAnfrage = HttpAnfrage/Neu(/POST; adresse/AlsText()).
+        quelle | Vorratsquelle = { /rest = GROSS }.
+        wenn mit_länge { anfrage/SetzeRumpf(&quelle; GROSS). }
+        sonst { anfrage/SetzeRumpf(&quelle). }
+        antwort; fehler |= auftraggeber/Sende(&anfrage; Bald()).
+        PrüfeFehler(fehler; /KeinFehler; »großer Strom«).
+        antwort/Freigeben().
+        anfrage/Freigeben().
+        auftraggeber/Freigeben().
+        adresse/Freigeben().
+        g/Ende().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Mehrere Fäden
+## ---------------------------------------------------------------------------
+
+## Beantwortet jede Anfrage mit ihrem Pfad, je Verbindung in einem eigenen Faden
+Echo || schablone
+{
+    lauscher  | TcpLauscher.
+    faden     | Faden.
+    sperre    | Sperre.
+    verbindungen | N64.
+    laufend   | N64.
+}
+
+EchoVerbindung || schablone
+{
+    echo | *Echo.
+    v    | TcpVerbindung.
+}
+
+echo_wirt | Haldenwirt.
+
+EchoBedienen || (e | *EchoVerbindung)
+{
+    mit umgebung/speicherwirt = &echo_wirt
+    {
+        anfrage | Textwirt = Textwirt/Neu(&echo_wirt).
+        solange LiesAnfrage(&e/v; 0; &anfrage)
+        {
+            t | Text = anfrage/AlsText().
+            pfad | Text = t/Teiltext(»GET «/länge; weiche t/Finde(» HTTP/«) { /Etwas(n) => n. /Nichts => t/länge. }).
+            antwort | Textwirt = FormatiereText(»HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}«; pfad/länge; pfad).
+            e/v/SchreibeRoh(Textbytes(antwort/AlsText())).
+            antwort/Freigeben().
+        }
+        anfrage/Freigeben().
+        e/v/Freigeben().
+        echo | *Echo = e/echo.
+        Freigeben(e; &echo_wirt).
+        echo/sperre/Sperren().
+        echo/laufend -= 1.
+        echo/sperre/Entsperren().
+    }
+}
+
+EchoAnnehmen || (echo | *Echo)
+{
+    solange wahr
+    {
+        v; fehler |= echo/lauscher/Annehmen().
+        wenn fehler/IstNio() { ergo. }
+        neu; * |= Anfordern(EchoVerbindung; &echo_wirt).
+        weiche neu
+        {
+            /Nichts   => { Panik(»kein Speicher«). }
+            /Etwas(e) =>
+            {
+                *e = { /echo = echo; /v = v }.
+                v/SetzeFrist(Bald()).
+                echo/sperre/Sperren().
+                echo/laufend += 1.
+                echo/verbindungen += 1.
+                echo/sperre/Entsperren().
+                faden; status |= Starten(EchoBedienen; e).
+                PrüfeFehler(status; /KeinFehler; »Starten«).
+                Loslösen(&faden).
+            }
+        }
+    }
+}
+
+EchoBeginnen || (echo | *Echo)
+{
+    lauscher; * |= TcpLauscher/Lauschen(0).
+    echo/lauscher = lauscher.
+    faden; * |= Starten(EchoAnnehmen; echo).
+    echo/faden = faden.
+}
+
+EchoEnde || (echo | *Echo)
+{
+    echo/lauscher/Schließen().
+    Warten(&echo/faden).
+    solange wahr
+    {
+        echo/sperre/Sperren().
+        rest | N64 = echo/laufend.
+        echo/sperre/Entsperren().
+        wenn rest == 0 { ergo. }
+        Schlafen(1).
+    }
+}
+
+Holer || schablone
+{
+    auftraggeber | HttpAuftraggeber.
+    echo         | *Echo.
+    nummer       | N64.
+    falsch       | N64.
+}
+
+Holen || (h | *Holer)
+{
+    für i | 0..RUNDEN
+    {
+        soll | Textwirt = FormatiereText(»/{}/{}«; h/nummer; i).
+        adresse | Textwirt = FormatiereText(»http://{}{}«; h/echo/lauscher/Adresse(); soll).
+        antwort; fehler |= h/auftraggeber/Hole(adresse/AlsText(); Bald()).
+        inhalt; status |= antwort/LeseAlles(GRENZE).
+        wenn fehler/IstNio() ∨ status/IstNio() ∨ BytesAlsText(inhalt/Sicht()) != soll/AlsText() { h/falsch += 1. }
+        inhalt/Freigeben().
+        antwort/Freigeben().
+        adresse/Freigeben().
+        soll/Freigeben().
+    }
+}
+
+Viele_zugleich || ()
+{
+    echo | Echo = {}.
+    EchoBeginnen(&echo).
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    muster | Holer = { /auftraggeber = auftraggeber; /echo = &echo }.
+    holer | [FÄDEN]Holer = { muster; muster; muster; muster }.
+    fäden | [FÄDEN]Faden = {}.
+    für i | 0..FÄDEN
+    {
+        holer[i]/nummer = N64(i).
+        faden; * |= Starten(Holen; &holer[i]).
+        fäden[i] = faden.
+    }
+
+    ## Währenddessen bricht dieser Faden Anfragen zu verschiedenen Zeiten ab. Nie darf das eine der anderen treffen
+    adresse | Textwirt = FormatiereText(»http://{}/x«; echo/lauscher/Adresse()).
+    für i | 0..ABBRÜCHE
+    {
+        anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+        l | Lauf = { /auftraggeber = auftraggeber; /anfrage = &anfrage; /frist = Bald() }.
+        faden; * |= Starten(Laufen; &l).
+        uhr | Uhr = Uhr/Starten().
+        solange uhr/Vergangen()/nanos < G64(i % VERSCHIEDENE) * HÄPPCHEN {}
+        anfrage/Abbrechen().
+        Warten(&faden).
+        PrüfeWahr(l/fehler/IstIo() ∨ l/fehler == /Geschlossen; »abgebrochen oder fertig«).
+        anfrage/Freigeben().
+    }
+    für i | 0..FÄDEN
+    {
+        Warten(&fäden[i]).
+        PrüfeGleich(holer[i]/falsch; N64(0); »Holen neben Abbrüchen«).
+    }
+    adresse/Freigeben().
+    ## Freigeben, während noch jemand sendet, ist erlaubt: Er wird fertig oder hört `Geschlossen`
+    h | Holer = { /auftraggeber = auftraggeber; /echo = &echo }.
+    faden; * |= Starten(Holen; &h).
+    auftraggeber/Freigeben().
+    Warten(&faden).
+    EchoEnde(&echo).
+    PrüfeWahr(echo/verbindungen < FÄDEN * RUNDEN + ABBRÜCHE; »Verbindungen wiederverwendet«).
+}
+
+Ausführen || ()
+{
+    In_jedem_Abschnitt().
+    Neue_Frist().
+    Andere_Fäden_greifen_ein().
+    Zu_spät_abgebrochen().
+    Vorher_beendet().
+    Ströme().
+    Viele_zugleich().
+    Nichts_übrig().
+    #ausgabe 1618.
+}

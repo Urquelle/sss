@@ -1,0 +1,974 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/http, der HttpAuftraggeber (sss-knhy.2) gegen vorbereitete Antworten. Nur
+## Loopback und Port 0. Fristen, Abbrechen und mehrere Fäden prüft http_warten.sss.
+
+#import "http_gegenseite.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+GRENZE || 100000. ## für `LeseAlles`, wo sie keine Rolle spielt
+
+## ---------------------------------------------------------------------------
+## Ohne Verbindung: Adressen, Kodierung, Aufbau
+## ---------------------------------------------------------------------------
+
+AdresseGut || (t | Text; rechner | Text; port | N16; pfad | Text; abfrage | Text; abschnitt | Text; normiert | Text)
+{
+    a; fehler |= Webadresse/Lese(t).
+    PrüfeFehler(fehler; /KeinFehler; t).
+    PrüfeWahr(a/rechner == rechner ∧ a/port == port ∧ a/pfad == pfad ∧ a/abfrage == abfrage ∧ a/abschnitt == abschnitt; t).
+    n | Textwirt = {}.
+    final n/Freigeben().
+    PrüfeFehler(HttpNormieren(&a; &n); /KeinFehler; t).
+    PrüfeGleich(n/AlsText(); normiert; t).
+    ## Noch einmal ändert nichts mehr
+    b; nochmal |= Webadresse/Lese(normiert).
+    PrüfeFehler(nochmal; /KeinFehler; normiert).
+    m | Textwirt = {}.
+    final m/Freigeben().
+    HttpNormieren(&b; &m).
+    PrüfeGleich(m/AlsText(); normiert; t).
+}
+
+AdresseSchlecht || (t | Text; soll | Fehler = /UngültigesFormat)
+{
+    *; fehler |= Webadresse/Lese(t).
+    PrüfeFehler(fehler; soll; t).
+}
+
+Verweis || (basis | Text; ort | Text; soll | Text)
+{
+    z | Textwirt = {}.
+    final z/Freigeben().
+    PrüfeFehler(HttpVerweisAuflösen(basis; ort; &z); /KeinFehler; ort).
+    PrüfeGleich(z/AlsText(); soll; ort).
+}
+
+Adressen || ()
+{
+    AdresseGut(»http://example.org«; »example.org«; 80; »«; »«; »«; »http://example.org/«).
+    AdresseGut(»HTTP://Example.ORG:80/A?b=C#d«; »Example.ORG«; 80; »/A«; »b=C«; »d«; »http://example.org/A?b=C«).
+    AdresseGut(»http://example.org:/«; »example.org«; 80; »/«; »«; »«; »http://example.org/«).
+    AdresseGut(»http://example.org:8080?x«; »example.org«; 8080; »«; »x«; »«; »http://example.org:8080/?x«).
+    AdresseGut(»http://example.org/a?b?c/d#e#f?g«; »example.org«; 80; »/a«; »b?c/d«; »e#f?g«; »http://example.org/a?b?c/d«).
+    AdresseGut(»http://example.org/?«; »example.org«; 80; »/«; »«; »«; »http://example.org/?«).
+    AdresseGut(»http://127.0.0.1:65535/«; »127.0.0.1«; 65535; »/«; »«; »«; »http://127.0.0.1:65535/«).
+    AdresseGut(»http://[2001:DB8::1]:81/x«; »2001:DB8::1«; 81; »/x«; »«; »«; »http://[2001:db8::1]:81/x«).
+    AdresseGut(»http://[::1]«; »::1«; 80; »«; »«; »«; »http://[::1]/«).
+    AdresseGut(»http://a_b-c.example.«; »a_b-c.example.«; 80; »«; »«; »«; »http://a_b-c.example./«).
+    ## Was schon kodiert ist, bleibt; der Rest wird es
+    AdresseGut(»http://x.de/Köln%20Süd/%c3%a4?ort=Fürth&a[]=1«; »x.de«; 80; »/Köln%20Süd/%c3%a4«; »ort=Fürth&a[]=1«; »«;
+        »http://x.de/K%C3%B6ln%20S%C3%BCd/%c3%a4?ort=F%C3%BCrth&a%5B%5D=1«).
+
+    AdresseSchlecht(»«).
+    AdresseSchlecht(»example.org/x«).
+    AdresseSchlecht(»//example.org/x«).
+    AdresseSchlecht(»/x«).
+    AdresseSchlecht(»http:«).
+    AdresseSchlecht(»http:/example.org«).
+    AdresseSchlecht(»http://«).
+    AdresseSchlecht(»http:///x«).
+    AdresseSchlecht(»http://:80/«).
+    AdresseSchlecht(»http://example.org/a b«).
+    AdresseSchlecht(» http://example.org/«).
+    AdresseSchlecht(»http://example.org/a\nb«).
+    AdresseSchlecht(»http://example.org/a\tb«).
+    AdresseSchlecht(»http://example.org\\x«).
+    AdresseSchlecht(»http://name:passwort@example.org/«).
+    AdresseSchlecht(»http://name@example.org/«).
+    AdresseSchlecht(»http://example.org/%«).
+    AdresseSchlecht(»http://example.org/%4«).
+    AdresseSchlecht(»http://example.org/%zz«).
+    AdresseSchlecht(»http://ex%41mple.org/«).
+    AdresseSchlecht(»http://example.org:0/«).
+    AdresseSchlecht(»http://example.org:65536/«).
+    AdresseSchlecht(»http://example.org:80x/«).
+    AdresseSchlecht(»http://example.org:+80/«).
+    AdresseSchlecht(»http://a!b/«).
+    ## Diese Schreibweisen einer IPv4-Adresse liest jedes Programm anders
+    AdresseSchlecht(»http://127.1/«).
+    AdresseSchlecht(»http://2130706433/«).
+    AdresseSchlecht(»http://0x7f.0.0.1/«).
+    AdresseSchlecht(»http://0x7f000001/«).
+    AdresseSchlecht(»http://127.0.0.01/«).
+    AdresseSchlecht(»http://1.2.3.4./«).
+    AdresseSchlecht(»http://[::1/«).
+    AdresseSchlecht(»http://[::1]x/«).
+    AdresseSchlecht(»http://[127.0.0.1]/«).
+    AdresseSchlecht(»http://[fe80::1%253]/«).
+    AdresseSchlecht(»http://::1/«).
+    AdresseSchlecht(»http://müller.de/«; /NichtUnterstützt).
+    AdresseSchlecht(»https://example.org/«; /NichtUnterstützt).
+    AdresseSchlecht(»ftp://example.org/«; /NichtUnterstützt).
+    AdresseSchlecht(»mailto:a@example.org«; /NichtUnterstützt).
+
+    BASIS || »http://a.de:81/b/c/d?q«.
+    Verweis(BASIS; »http://x.de/y«; »http://x.de/y«).
+    Verweis(BASIS; »ftp:z«; »ftp:z«).
+    Verweis(BASIS; »//x.de/y«; »http://x.de/y«).
+    Verweis(BASIS; »/y«; »http://a.de:81/y«).
+    Verweis(BASIS; »y?z#s«; »http://a.de:81/b/c/y?z#s«).
+    Verweis(BASIS; »?z«; »http://a.de:81/b/c/d?z«).
+    Verweis(BASIS; »«; »http://a.de:81/b/c/d?q«).
+    Verweis(BASIS; »#s«; »http://a.de:81/b/c/d?q#s«).
+    Verweis(BASIS; »./y«; »http://a.de:81/b/c/y«).
+    Verweis(BASIS; »../y«; »http://a.de:81/b/y«).
+    Verweis(BASIS; »../..«; »http://a.de:81/«).
+    Verweis(BASIS; »..«; »http://a.de:81/b/«).
+    Verweis(BASIS; ».«; »http://a.de:81/b/c/«).
+    Verweis(BASIS; »../../../../y«; »http://a.de:81/y«).
+    Verweis(BASIS; »/x/./y/../z?a/../b«; »http://a.de:81/x/z?a/../b«).
+    Verweis(BASIS; »y/z:1«; »http://a.de:81/b/c/y/z:1«).
+}
+
+Kodierung || ()
+{
+    k; fehler |= KodiereProzent(»a-._~/ &=+%ä€«).
+    PrüfeFehler(fehler; /KeinFehler; »KodiereProzent«).
+    PrüfeGleich(k/AlsText(); »a-._~%2F%20%26%3D%2B%25%C3%A4%E2%82%AC«).
+    z; fehler2 |= EntschlüssleProzent(k/AlsText()).
+    PrüfeFehler(fehler2; /KeinFehler; »EntschlüssleProzent«).
+    PrüfeGleich(z/AlsText(); »a-._~/ &=+%ä€«).
+    k/Freigeben().
+    z/Freigeben().
+    klein; * |= EntschlüssleProzent(»%c3%A4+«).
+    PrüfeGleich(klein/AlsText(); »ä+«).
+    klein/Freigeben().
+    fälle1 | [3]Text = { »%«; »a%4«; »%g0« }.
+    für t | fälle1
+    {
+        *; schlecht |= EntschlüssleProzent(t).
+        PrüfeFehler(schlecht; /UngültigesFormat; t).
+    }
+}
+
+## Der erste Fehler beim Aufbau bleibt stehen, und nichts geht hinaus
+AufbauFalsch || (aufbau | (*HttpAnfrage); soll | Fehler; name | Text)
+{
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/POST; »http://127.0.0.1:1/«).
+    final anfrage/Freigeben().
+    aufbau(&anfrage).
+    PrüfeFehler(anfrage/Ergebnis(); soll; name).
+    ## Spätere Aufrufe ändern daran nichts
+    anfrage/SetzeKopf(»X«; »y«).
+    anfrage/ErgänzeAbfrage(»a«; »b«).
+    PrüfeFehler(anfrage/Ergebnis(); soll; name).
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    final auftraggeber/Freigeben().
+    *; fehler |= auftraggeber/Sende(&anfrage; Bald()).
+    PrüfeFehler(fehler; soll; name).
+}
+
+Aufbau || ()
+{
+    fälle2 | [3]HttpMethode = { /Andere(»«); /Andere(»A B«); /Andere(»CONNECT«) }.
+    für schlechte | fälle2
+    {
+        anfrage | HttpAnfrage = HttpAnfrage/Neu(schlechte; »http://x.de/«).
+        PrüfeFehler(anfrage/Ergebnis(); /UngültigesArgument; »Methode«).
+        anfrage/Freigeben().
+    }
+    adresse | HttpAnfrage = HttpAnfrage/Neu(/GET; »http://x.de/a b«).
+    PrüfeFehler(adresse/Ergebnis(); /UngültigesFormat; »Adresse«).
+    adresse/Freigeben().
+    PrüfeFehler(adresse/Ergebnis(); /Geschlossen; »freigegeben«).
+
+    UA | Fehler = /UngültigesArgument.
+    AufbauFalsch((a | *HttpAnfrage) { a/SetzeKopf(»Content-length«; »3«). }; UA; »Content-Length«).
+    AufbauFalsch((a | *HttpAnfrage) { a/ErgänzeKopf(»Transfer-Encoding«; »chunked«). }; UA; »Transfer-Encoding«).
+    AufbauFalsch((a | *HttpAnfrage) { a/SetzeKopf(»CONNECTION«; »close«). }; UA; »Connection«).
+    AufbauFalsch((a | *HttpAnfrage) { a/SetzeKopf(»X«; »a\r\nY: b«). }; UA; »Zeilenende im Wert«).
+    AufbauFalsch((a | *HttpAnfrage) { a/SetzeKopf(»X\n«; »a«). }; UA; »Zeilenende im Namen«).
+    AufbauFalsch((a | *HttpAnfrage) { a/SetzeKopf(»X Y«; »a«). }; UA; »Leerzeichen im Namen«).
+    AufbauFalsch((a | *HttpAnfrage) { a/SetzeKopf(»«; »a«). }; UA; »leerer Name«).
+    AufbauFalsch((a | *HttpAnfrage) { a/SetzeKopf(»Host«; »a«). a/ErgänzeKopf(»host«; »b«). }; UA; »zwei Host«).
+
+    abgebrochen | HttpAnfrage = HttpAnfrage/Neu(/GET; »http://127.0.0.1:1/«).
+    final abgebrochen/Freigeben().
+    abgebrochen/Abbrechen().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    *; fehler |= auftraggeber/Sende(&abgebrochen; Bald()).
+    PrüfeFehler(fehler; /Geschlossen; »vorher abgebrochen«).
+    *; spät |= auftraggeber/Hole(»http://127.0.0.1:1/«; Frist/In(Zeitspanne/NULL)).
+    PrüfeFehler(spät; /Zeitüberschreitung; »Frist schon um«).
+    auftraggeber/Freigeben().
+    auftraggeber/Freigeben().
+    *; zu |= auftraggeber/Hole(»http://127.0.0.1:1/«; Bald()).
+    PrüfeFehler(zu; /Geschlossen; »freigegebener Auftraggeber«).
+    keiner | HttpAuftraggeber = {}.
+    *; nie |= keiner/Hole(»http://127.0.0.1:1/«; Bald()).
+    PrüfeFehler(nie; /Geschlossen; »genullter Auftraggeber«).
+}
+
+## ---------------------------------------------------------------------------
+## Eine Antwort nach der anderen
+## ---------------------------------------------------------------------------
+
+## Was auf eine Antwort hin geschehen soll
+Fall || schablone
+{
+    antwort | Text.
+    inhalt  | Text.
+    kopf    | Fehler. ##* aus `Hole`
+    rumpf   | Fehler. ##* aus `LeseAlles`
+}
+
+
+FÄLLE | [66]Fall = {
+    ## Länge des Rumpfs
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHallo«; /inhalt = »Hallo« };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 5\r\ncontent-length: 005\r\n\r\nHalloREST«; /inhalt = »Hallo« };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n« };
+    { /antwort = »HTTP/1.1 200 OK\r\n\r\nbis zum Ende«; /inhalt = »bis zum Ende« };
+    { /antwort = »HTTP/1.1 200\r\n\r\nohne Grund«; /inhalt = »ohne Grund« };
+    { /antwort = »HTTP/1.1 200 \r\n\r\nleerer Grund«; /inhalt = »leerer Grund« };
+    { /antwort = »HTTP/1.0 200 OK\r\nContent-Length: 3\r\n\r\nalt«; /inhalt = »alt« };
+    { /antwort = »HTTP/1.0 200 OK\r\n\r\nalt«; /inhalt = »alt« };
+    { /antwort = »HTTP/1.1 204 Leer\r\n\r\n« };
+    { /antwort = »HTTP/1.1 304 Unverändert\r\nContent-Length: 7\r\n\r\n« };
+    { /antwort = »HTTP/1.1 100 Weiter\r\n\r\nHTTP/1.1 103 Vorab\r\nLink: x\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nda«; /inhalt = »da« };
+    { /antwort = »HTTP/1.1 200 OK\r\nX:\r\nY: \t a \t \r\nContent-Length:3\r\n\r\nabc«; /inhalt = »abc« };
+    ## Stücke
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHallo\r\n0\r\n\r\n«; /inhalt = »Hallo« };
+    { /antwort = »HTTP/1.1 200 OK\r\nTRANSFER-ENCODING: Chunked\r\n\r\n3\r\nHal\r\n00a\r\nlo zusamme\r\n1;x=\"y\"\r\nn\r\n0;z\r\n\r\n«; /inhalt = »Hallo zusammen« };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nA: b\r\nContent-Length: 9\r\n\r\n«; /inhalt = »x« };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n« };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nA\r\n\r\n12345678\r\n0\r\n\r\n«; /inhalt = »\r\n12345678« };
+
+    ## Zu früh zu Ende
+    { /antwort = »«; /kopf = /VerbindungGetrennt };
+    { /antwort = »HTTP/1.1 20«; /kopf = /VerbindungGetrennt };
+    { /antwort = »HTTP/1.1 200 OK\r\nX: y\r\n«; /kopf = /VerbindungGetrennt };
+    { /antwort = »HTTP/1.1 100 Weiter\r\n\r\n«; /kopf = /VerbindungGetrennt };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHall«; /rumpf = /UnerwartetesEnde };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n«; /rumpf = /UnerwartetesEnde };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n«; /rumpf = /UnerwartetesEnde };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5«; /rumpf = /UnerwartetesEnde };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHal«; /rumpf = /UnerwartetesEnde };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHallo\r\n«; /rumpf = /UnerwartetesEnde };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHallo\r\n0\r\n«; /rumpf = /UnerwartetesEnde };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHallo\r\n0\r\nA: b\r\n«; /rumpf = /UnerwartetesEnde };
+
+    ## Statuszeile
+    { /antwort = »\r\nHTTP/1.1 200 OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/2 200 OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.2 200 OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »http/1.1 200 OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1  200 OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 20 OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 2000 OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 099 OK\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 101 Wechsel\r\nUpgrade: x\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »SSH-2.0-OpenSSH_9.6\r\n\r\n«; /kopf = /UngültigesFormat };
+
+    ## Zeilenenden und Kopfzeilen
+    { /antwort = »HTTP/1.1 200 OK\nContent-Length: 0\n\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nX: y\nContent-Length: 0\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nX: a\rb\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nX : y\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nX: y\r\n z\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\n X: y\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nohne Doppelpunkt\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\n: y\r\n\r\n«; /kopf = /UngültigesFormat };
+
+    ## Wo endet der Rumpf?
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\nHallo!«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 5, 5\r\n\r\nHallo«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: +5\r\n\r\nHallo«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\nHallo«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 0x5\r\n\r\nHallo«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length:\r\n\r\nHallo«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551616\r\n\r\nHallo«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: identity\r\n\r\nHallo«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n«; /kopf = /UngültigesFormat };
+    { /antwort = »HTTP/1.0 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n«; /kopf = /UngültigesFormat };
+
+    ## Kaputte Stücke
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5 \r\nHallo\r\n0\r\n\r\n«; /rumpf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0x5\r\nHallo\r\n0\r\n\r\n«; /rumpf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-5\r\nHallo\r\n0\r\n\r\n«; /rumpf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10000000000000005\r\nHallo\r\n0\r\n\r\n«; /rumpf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nHallo\r\n0\r\n\r\n«; /rumpf = /UngültigesFormat };
+    { /antwort = »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\nHallo\r\n0\r\n\r\n«; /rumpf = /UngültigesFormat }
+}.
+
+InhaltIst || (antwort | *HttpAntwort; soll | Text; name | Text)
+{
+    inhalt; fehler |= antwort/LeseAlles(GRENZE).
+    final inhalt/Freigeben().
+    PrüfeFehler(fehler; /KeinFehler; name).
+    PrüfeGleich(BytesAlsText(inhalt/Sicht()); soll; name).
+}
+
+Strenges_Lesen || ()
+{
+    schritte | [66]Schritt = {}.
+    für i | 0..FÄLLE/länge { schritte[i] = { /antwort = FÄLLE[i]/antwort; /schließt = wahr }. }
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/«).
+    für i | 0..FÄLLE/länge
+    {
+        f | Fall = FÄLLE[i].
+        antwort; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+        PrüfeFehler(fehler; f/kopf; f/antwort).
+        wenn fehler/IstNio() { weiter. }
+        wenn f/rumpf/IstIo() { InhaltIst(&antwort; f/inhalt; f/antwort). }
+        sonst
+        {
+            *; kaputt |= antwort/LeseAlles(GRENZE).
+            PrüfeFehler(kaputt; f/rumpf; f/antwort).
+            ## Dabei bleibt es
+            puffer | [1]N8 = {}.
+            *; noch |= antwort/LeseRoh(puffer).
+            PrüfeFehler(noch; f/rumpf; f/antwort).
+        }
+        antwort/Freigeben().
+    }
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/annahmen; FÄLLE/länge).
+}
+
+## Holt `pfad` und gibt den Inhalt wieder frei; liefert den Status
+Hole_ganz || (auftraggeber | *HttpAuftraggeber; g | *Gegenseite; pfad | Text) -> G32
+{
+    adresse | Textwirt = g/Adresse(pfad).
+    final adresse/Freigeben().
+    antwort; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    PrüfeFehler(fehler; /KeinFehler; pfad).
+    final antwort/Freigeben().
+    inhalt; status |= antwort/LeseAlles(GRENZE).
+    PrüfeFehler(status; /KeinFehler; pfad).
+    inhalt/Freigeben().
+    ergo antwort/Status().
+}
+
+## Kopfzeilen und Stückzeilen an ihrer Grenze
+Grenzen || ()
+{
+    genau, darüber, zeilen_genau, zeilen_darüber, vorab, stück, nachspann | Textwirt = {}.
+    kopf | Text = »HTTP/1.1 200 OK\r\nX: «.
+    ende | Text = »\r\nContent-Length: 0\r\n\r\n«.
+    genau/AnhängenText(kopf).
+    solange genau/länge + ende/länge < HTTP_KOPF_BYTES { genau/AnhängenText(»a«). }
+    darüber/AnhängenText(genau/AlsText()).
+    darüber/AnhängenText(»a«).
+    genau/AnhängenText(ende).
+    darüber/AnhängenText(ende).
+    zeilen_genau/AnhängenText(»HTTP/1.1 200 OK\r\nContent-Length: 0\r\n«).
+    für 1..HTTP_KOPF_ZEILEN { zeilen_genau/AnhängenText(»X: y\r\n«). }
+    zeilen_darüber/AnhängenText(zeilen_genau/AlsText()).
+    zeilen_darüber/AnhängenText(»X: y\r\n\r\n«).
+    zeilen_genau/AnhängenText(»\r\n«).
+    ## Auch 1xx-Antworten dürfen nicht endlos kommen
+    solange vorab/länge <= HTTP_KOPF_BYTES { vorab/AnhängenText(»HTTP/1.1 102 Dauert noch\r\nX: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\r\n\r\n«). }
+    stück/AnhängenText(»HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;«).
+    für 0..HTTP_STÜCK_ZEILE { stück/AnhängenText(»a«). }
+    stück/AnhängenText(»\r\nx\r\n0\r\n\r\n«).
+    nachspann/AnhängenText(»HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\n«).
+    für 0..HTTP_KOPF_ZEILEN + 1 { nachspann/AnhängenText(»X: y\r\n«). }
+    nachspann/AnhängenText(»\r\n«).
+
+    schritte | [7]Schritt = {
+        { /antwort = genau/AlsText(); /schließt = wahr }; { /antwort = darüber/AlsText(); /schließt = wahr };
+        { /antwort = zeilen_genau/AlsText(); /schließt = wahr }; { /antwort = zeilen_darüber/AlsText(); /schließt = wahr };
+        { /antwort = vorab/AlsText(); /schließt = wahr };
+        { /antwort = stück/AlsText(); /schließt = wahr }; { /antwort = nachspann/AlsText(); /schließt = wahr }
+    }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/«).
+    PrüfeGleich(genau/länge; N64(HTTP_KOPF_BYTES)).
+    für i | 0..schritte/länge
+    {
+        antwort; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+        weiche i
+        {
+            0 ∨ 2     => { PrüfeFehler(fehler; /KeinFehler; »genau an der Grenze«). }
+            1 ∨ 3 ∨ 4 => { PrüfeFehler(fehler; /PufferVoll; »Kopf zu groß«). }
+            sonst     =>
+            {
+                PrüfeFehler(fehler; /KeinFehler; »Kopf vor zu großen Zeilen im Rumpf«).
+                *; voll |= antwort/LeseAlles(GRENZE).
+                PrüfeFehler(voll; /PufferVoll; »Zeile im Rumpf zu groß«).
+            }
+        }
+        antwort/Freigeben().
+    }
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    g/Ende().
+    genau/Freigeben().
+    darüber/Freigeben().
+    zeilen_genau/Freigeben().
+    zeilen_darüber/Freigeben().
+    vorab/Freigeben().
+    stück/Freigeben().
+    nachspann/Freigeben().
+}
+
+Schicke || (auftraggeber | *HttpAuftraggeber; anfrage | *HttpAnfrage)
+{
+    antwort; fehler |= auftraggeber/Sende(anfrage; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »Sende«).
+    PrüfeWahr(antwort/IstErfolg(); »IstErfolg«).
+    antwort/Freigeben().
+}
+
+## Was hinausgeht, Byte für Byte
+Gesendet || ()
+{
+    LEER || »HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n«.
+    schritte | [9]Schritt = {
+        { /antwort = LEER }; { /antwort = LEER; /rumpf = 5 }; { /antwort = LEER; /rumpf = 5 }; { /antwort = LEER; /rumpf = 20 };
+        { /antwort = LEER }; { /antwort = LEER }; { /antwort = LEER }; { /antwort = LEER }; { /antwort = LEER }
+    }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/pfad?a=1#hier«).
+    ort | Textwirt = FormatiereText(»{}«; g/lauscher/Adresse()).
+    soll | [9]Textwirt = {}.
+
+    eins | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+    eins/ErgänzeAbfrage(»ort«; »Köln & Umgebung«).
+    eins/SetzeKopf(»X-Eins«; »1«).
+    eins/ErgänzeKopf(»x-eins«; »2«).
+    eins/SetzeKopf(»Weg«; »da«).
+    eins/SetzeKopf(»Zuletzt«; »ä«).
+    eins/EntferneKopf(»weg«).
+    Schicke(&auftraggeber; &eins).
+    soll[0]/FormatiereIn(»GET /pfad?a=1&ort=K%C3%B6ln%20%26%20Umgebung HTTP/1.1\r\nHost: {}\r\nX-Eins: 1\r\nx-eins: 2\r\nZuletzt: ä\r\nAccept-Encoding: gzip\r\n\r\n«; ort).
+    eins/Freigeben().
+
+    zwei | HttpAnfrage = HttpAnfrage/Neu(/POST; adresse/AlsText()).
+    zwei/SetzeKopf(»Accept-Encoding«; »br«).
+    zwei/SetzeKopf(»Host«; »anders.de«).
+    zwei/SetzeRumpf(»Hallo«).
+    Schicke(&auftraggeber; &zwei).
+    ## Mit Daten im Speicher geht sie auch ein zweites Mal
+    Schicke(&auftraggeber; &zwei).
+    für i | 1..3 { soll[i]/AnhängenText(»POST /pfad?a=1 HTTP/1.1\r\nHost: anders.de\r\nAccept-Encoding: br\r\nContent-Length: 5\r\n\r\nHallo«). }
+
+    ## Ein Strom ohne Länge, zwei Mal lesbar, geht aber nur ein Mal hinaus
+    quelle | PufferLeser = PufferLeser/Neu(Textbytes(»Hallo Strom«)).
+    zwei/EntferneKopf(»Host«).
+    zwei/SetzeRumpf(&quelle).
+    Schicke(&auftraggeber; &zwei).
+    soll[3]/FormatiereIn(»POST /pfad?a=1 HTTP/1.1\r\nHost: {}\r\nAccept-Encoding: br\r\nTransfer-Encoding: chunked\r\n\r\n000B\r\nHallo Strom\r\n0\r\n\r\n«; ort).
+    *; verbraucht |= auftraggeber/Sende(&zwei; Bald()).
+    PrüfeFehler(verbraucht; /UngültigesArgument; »Strom schon verbraucht«).
+    zwei/Freigeben().
+
+    drei | HttpAnfrage = HttpAnfrage/Neu(/PUT; adresse/AlsText()).
+    Schicke(&auftraggeber; &drei).
+    soll[4]/FormatiereIn(»PUT /pfad?a=1 HTTP/1.1\r\nHost: {}\r\nAccept-Encoding: gzip\r\nContent-Length: 0\r\n\r\n«; ort).
+    drei/Freigeben().
+
+    vier | HttpAnfrage = HttpAnfrage/Neu(/Andere(»HEAD«); adresse/AlsText()).
+    Schicke(&auftraggeber; &vier).
+    soll[5]/FormatiereIn(»HEAD /pfad?a=1 HTTP/1.1\r\nHost: {}\r\n\r\n«; ort).
+    vier/Freigeben().
+
+    ## Ein Ausschnitt eines gepackten Inhalts ließe sich nicht entpacken
+    fünf | HttpAnfrage = HttpAnfrage/Neu(/Andere(»PROPFIND«); adresse/AlsText()).
+    fünf/SetzeKopf(»Range«; »bytes=0-3«).
+    Schicke(&auftraggeber; &fünf).
+    soll[6]/FormatiereIn(»PROPFIND /pfad?a=1 HTTP/1.1\r\nHost: {}\r\nRange: bytes=0-3\r\n\r\n«; ort).
+    fünf/Freigeben().
+
+    ohne | Textwirt = g/Adresse(»«).
+    sechs | HttpAnfrage = HttpAnfrage/Neu(/DELETE; ohne/AlsText()).
+    sechs/ErgänzeAbfrage(»a«; »«).
+    sechs/ErgänzeAbfrage(»b/«; »?«).
+    Schicke(&auftraggeber; &sechs).
+    soll[7]/FormatiereIn(»DELETE /?a=&b%2F=%3F HTTP/1.1\r\nHost: {}\r\nAccept-Encoding: gzip\r\n\r\n«; ort).
+    sechs/Freigeben().
+    PrüfeGleich(Hole_ganz(&auftraggeber; &g; »/Straße«); 200).
+    soll[8]/FormatiereIn(»GET /Stra%C3%9Fe HTTP/1.1\r\nHost: {}\r\nAccept-Encoding: gzip\r\n\r\n«; ort).
+
+    adresse/Freigeben().
+    ohne/Freigeben().
+    ort/Freigeben().
+    auftraggeber/Freigeben().
+    g/Ende().
+    für i | 0..schritte/länge
+    {
+        PrüfeGleich(g/Anfrage(i); soll[i]/AlsText(); »gesendete Anfrage«).
+        soll[i]/Freigeben().
+    }
+    ## Alles über eine Verbindung
+    PrüfeGleich(g/annahmen; N64(1)).
+}
+
+## Die Methoden von `HttpAntwort`, auch nach `Freigeben` und über Kopien
+Antwort || ()
+{
+    schritte | [2]Schritt = {
+        { /antwort = »HTTP/1.1 404 Fehlt\r\nSet-Cookie: a=1\r\nset-cookie: b=2\r\nContent-Length: 12\r\n\r\nNichts da: x« };
+        { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n123456789012« }
+    }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/x#y«).
+    antwort; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »404 ist kein Fehler«).
+    PrüfeWahr(antwort/Status() == 404 ∧ ¬antwort/IstErfolg(); »Status«).
+    erster | Text = weiche antwort/Kopf(»SET-COOKIE«) { /Etwas(t) => t. /Nichts => »«. }.
+    PrüfeGleich(erster; »a=1«).
+    keiner | Bool = weiche antwort/Kopf(»Fehlt«) { /Etwas(*) => unwahr. /Nichts => wahr. }.
+    zeilen | []HttpKopfzeile = antwort/Kopfzeilen().
+    PrüfeWahr(keiner ∧ zeilen/länge == 3 ∧ zeilen[1]/name == »set-cookie« ∧ zeilen[1]/wert == »b=2«; »Kopfzeilen«).
+    PrüfeWahr(adresse/AlsText()/StartetMit(antwort/Adresse()) ∧ antwort/Adresse()/EndetMit(»/x«); »Adresse«).
+
+    ## `LeseAlles` an der Grenze, und zwei Kopien lesen denselben Strom
+    kopie | HttpAntwort = antwort.
+    puffer | [7]N8 = {}.
+    n; * |= kopie/LeseRoh(puffer).
+    PrüfeWahr(n > 0; »LeseRoh«).
+    InhaltIst(&antwort; »Nichts da: x«/Teiltext(n; 12); »Rest«).
+    m; am_ende |= antwort/LeseRoh(puffer).
+    PrüfeWahr(m == 0 ∧ am_ende/IstIo(); »nach dem Ende«).
+    antwort/Freigeben().
+    kopie/Freigeben().
+    PrüfeWahr(kopie/Status() == 0 ∧ kopie/Kopfzeilen()/länge == 0 ∧ kopie/Adresse() == »«; »freigegeben«).
+    *; zu |= kopie/LeseRoh(puffer).
+    PrüfeFehler(zu; /Geschlossen; »LeseRoh nach Freigeben«).
+    *; zu2 |= kopie/LeseAlles(1).
+    PrüfeFehler(zu2; /Geschlossen; »LeseAlles nach Freigeben«).
+    PrüfeFehler(kopie/SetzeFrist(/Nie); /Geschlossen; »SetzeFrist nach Freigeben«).
+
+    ## Der Platz ist neu vergeben, die alte Kopie trifft ihn trotzdem nicht
+    andere; * |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    kopie/Freigeben().
+    PrüfeWahr(kopie/Status() == 0 ∧ andere/Status() == 200; »alte Kopie«).
+    ## Wird der Auftraggeber vorher freigegeben, lässt sie sich zu Ende lesen
+    auftraggeber/Freigeben().
+    InhaltIst(&andere; »123456789012«; »nach dem Auftraggeber«).
+    andere/Freigeben().
+    adresse/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/annahmen; N64(1)).
+}
+
+LeseAllesFall || (auftraggeber | *HttpAuftraggeber; adresse | Text; grenze | N64; soll | Fehler; name | Text)
+{
+    antwort; * |= auftraggeber/Hole(adresse; Bald()).
+    inhalt; fehler |= antwort/LeseAlles(grenze).
+    PrüfeFehler(fehler; soll; name).
+    wenn fehler/IstIo() { PrüfeGleich(BytesAlsText(inhalt/Sicht()); »Hallo«; name). }
+    sonst { PrüfeWahr(inhalt/länge == 0; name). }
+    inhalt/Freigeben().
+    antwort/Freigeben().
+}
+
+LeseAlles_Grenze || ()
+{
+    LÄNGE  || »HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHallo«.
+    STÜCKE || »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nHa\r\n3\r\nllo\r\n0\r\n\r\n«.
+    schritte | [6]Schritt = {
+        { /antwort = LÄNGE; /schließt = wahr }; { /antwort = LÄNGE; /schließt = wahr }; { /antwort = STÜCKE; /schließt = wahr };
+        { /antwort = STÜCKE; /schließt = wahr }; { /antwort = STÜCKE; /schließt = wahr };
+        { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551615\r\n\r\n«; /schließt = wahr }
+    }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/«).
+    LeseAllesFall(&auftraggeber; adresse/AlsText(); 5; /KeinFehler; »Länge genau«).
+    LeseAllesFall(&auftraggeber; adresse/AlsText(); 4; /PufferVoll; »Länge darüber«).
+    LeseAllesFall(&auftraggeber; adresse/AlsText(); 5; /KeinFehler; »Stücke genau«).
+    LeseAllesFall(&auftraggeber; adresse/AlsText(); 4; /PufferVoll; »Stücke darüber«).
+    LeseAllesFall(&auftraggeber; adresse/AlsText(); 0; /PufferVoll; »Grenze 0«).
+    ## Ohne auf den Rumpf zu warten
+    LeseAllesFall(&auftraggeber; adresse/AlsText(); GRENZE; /PufferVoll; »angekündigt«).
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    g/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Freie Verbindungen
+## ---------------------------------------------------------------------------
+
+DA || »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nda«.
+
+## Wie oft wird für diese zwei Anfragen hintereinander verbunden?
+Verbindungen || (erste | Text; soll | N64)
+{
+    schritte | [2]Schritt = { { /antwort = erste }; { /antwort = DA } }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    Hole_ganz(&auftraggeber; &g; »/«).
+    Hole_ganz(&auftraggeber; &g; »/«).
+    auftraggeber/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/annahmen; soll; erste).
+}
+
+## Die zweite Anfrage geht über eine freie Verbindung, die die Gegenseite ohne Antwort beendet
+Weggebrochen || (methode | HttpMethode; strom | Bool; nochmal | Bool)
+{
+    quelle | PufferLeser = PufferLeser/Neu(Textbytes(»Rumpf«)).
+    schritte | [3]Schritt = { { /antwort = DA }; { /schließt = wahr; /rumpf = 5 }; { /antwort = DA; /rumpf = 5 } }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    Hole_ganz(&auftraggeber; &g; »/«).
+    adresse | Textwirt = g/Adresse(»/zwei«).
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(methode; adresse/AlsText()).
+    wenn strom { anfrage/SetzeRumpf(&quelle; 5). }
+    sonst { anfrage/SetzeRumpf(»Rumpf«). }
+    antwort; fehler |= auftraggeber/Sende(&anfrage; Bald()).
+    wenn nochmal { PrüfeFehler(fehler; /KeinFehler; methode/Name()). }
+    sonst { PrüfeFehler(fehler; /VerbindungGetrennt; methode/Name()). }
+    antwort/Freigeben().
+    anfrage/Freigeben().
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    g/Ende().
+    soll | N64 = 1.
+    wenn nochmal { soll = 2. }
+    PrüfeGleich(g/annahmen; soll; methode/Name()).
+    wenn nochmal { PrüfeGleich(g/Anfrage(1); g/Anfrage(2); methode/Name()). }
+}
+
+Vorrat || ()
+{
+    Verbindungen(DA; 1).
+    Verbindungen(»HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nda\r\n0\r\nX: y\r\n\r\n«; 1).
+    Verbindungen(»HTTP/1.1 204 Leer\r\n\r\n«; 1).
+    Verbindungen(»HTTP/1.1 200 OK\r\nConnection: x, Close\r\nContent-Length: 2\r\n\r\nda«; 2).
+    Verbindungen(»HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nda«; 2).
+    ## Mehr, als angekündigt war: Damit fängt keine neue Antwort an
+    Verbindungen(»HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\ndaHTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nfalsch«; 2).
+
+    ## Eine erste Verbindung wird nie wiederholt, auch nicht bei GET
+    schritte | [1]Schritt = { { /schließt = wahr } }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/«).
+    *; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    PrüfeFehler(fehler; /VerbindungGetrennt; »neue Verbindung«).
+    auftraggeber/Freigeben().
+    adresse/Freigeben().
+    g/Ende().
+
+    Weggebrochen(/GET; unwahr; wahr).
+    Weggebrochen(/HEAD; unwahr; wahr).
+    Weggebrochen(/OPTIONS; unwahr; wahr).
+    Weggebrochen(/PUT; unwahr; wahr).
+    Weggebrochen(/DELETE; unwahr; wahr).
+    Weggebrochen(/POST; unwahr; unwahr).
+    Weggebrochen(/PATCH; unwahr; unwahr).
+    Weggebrochen(/Andere(»PROPFIND«); unwahr; unwahr).
+    Weggebrochen(/PUT; wahr; unwahr).
+
+    ## Kam schon ein Byte, hat die Gegenseite gearbeitet
+    halb | [3]Schritt = { { /antwort = DA }; { /antwort = »H«; /schließt = wahr }; { /antwort = DA } }.
+    h | Gegenseite = {}.
+    h/Beginne(halb).
+    final h/Freigeben().
+    auftraggeber2; * |= HttpAuftraggeber/Neu().
+    Hole_ganz(&auftraggeber2; &h; »/«).
+    adresse2 | Textwirt = h/Adresse(»/«).
+    *; fehler2 |= auftraggeber2/Hole(adresse2/AlsText(); Bald()).
+    PrüfeFehler(fehler2; /VerbindungGetrennt; »angefangene Antwort«).
+    adresse2/Freigeben().
+    auftraggeber2/Freigeben().
+    h/Ende().
+}
+
+## Direkt am Vorrat: Grenzen und Ablauf. Die Kennungen sind genullt, Schließen ist dann harmlos.
+Vorrat_Grenzen || ()
+{
+    v | HttpVorrat = {}.
+    für i | 0..HTTP_FREIE_JE_ZIEL + 1 { v/Lege(»http://a«; { /kennung = { /nummer = N32(i) } }). }
+    PrüfeGleich(v/freie/länge; N64(HTTP_FREIE_JE_ZIEL)).
+    PrüfeWahr(v/freie[0]/verbindung/kennung/nummer == 1; »die älteste geht zuerst«).
+    keine | Bool = weiche v/Nimm(»http://a:81«) { /Etwas(*) => unwahr. /Nichts => wahr. }.
+    neueste | N32 = weiche v/Nimm(»http://a«) { /Etwas(w) => w/kennung/nummer. /Nichts => 0. }.
+    PrüfeWahr(keine ∧ neueste == HTTP_FREIE_JE_ZIEL; »nur dieses Ziel, die neueste zuerst«).
+    v/freie[0]/bis = Frist/In(Zeitspanne/NULL).
+    keine = weiche v/Nimm(»http://a«) { /Etwas(*) => unwahr. /Nichts => wahr. }.
+    PrüfeWahr(keine ∧ v/freie/länge == 0; »abgelaufen«).
+    für i | 0..HTTP_FREIE_GESAMT + 5
+    {
+        ziel | Textwirt = FormatiereText(»http://{}«; i).
+        v/Lege(ziel/AlsText(); {}).
+        ziel/Freigeben().
+    }
+    PrüfeGleich(v/freie/länge; N64(HTTP_FREIE_GESAMT)).
+    PrüfeGleich(v/freie[0]/ursprung/AlsText(); »http://5«).
+    v/Leeren().
+}
+
+## ---------------------------------------------------------------------------
+## Weiterleitungen
+## ---------------------------------------------------------------------------
+
+## Schickt `methode` mit Rumpf, bekommt `status` und prüft die erste Zeile der zweiten Anfrage; leer: es gibt keine
+Umgeleitet || (status | G32; methode | HttpMethode; strom | Bool; zweite | Text; mit_rumpf | Bool)
+{
+    quelle | PufferLeser = PufferLeser/Neu(Textbytes(»Rumpf«)).
+    um | Textwirt = FormatiereText(»HTTP/1.1 {} Um\r\nLocation: neu?x=1#s\r\nContent-Length: 0\r\n\r\n«; status).
+    final um/Freigeben().
+    danach | N64 = 0.
+    wenn mit_rumpf { danach = 5. }
+    schritte | [2]Schritt = { { /antwort = um/AlsText(); /rumpf = 5 }; { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n«; /rumpf = danach } }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/a/b?c«).
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(methode; adresse/AlsText()).
+    anfrage/SetzeKopf(»Content-Type«; »text/plain«).
+    anfrage/SetzeKopf(»Authorization«; »geheim«).
+    wenn strom { anfrage/SetzeRumpf(&quelle; 5). }
+    sonst { anfrage/SetzeRumpf(»Rumpf«). }
+    antwort; fehler |= auftraggeber/Sende(&anfrage; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; um/AlsText()).
+    wenn zweite == »«
+    {
+        PrüfeWahr(antwort/Status() == status ∧ antwort/Adresse()/EndetMit(»/a/b?c«); um/AlsText()).
+    }
+    sonst { PrüfeWahr(antwort/Status() == 200 ∧ antwort/Adresse()/EndetMit(»/a/neu?x=1«); um/AlsText()). }
+    antwort/Freigeben().
+    anfrage/Freigeben().
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    g/Ende().
+    wenn zweite == »« { PrüfeGleich(g/erledigt; N64(1); um/AlsText()). }
+    sonst
+    {
+        t | Text = g/Anfrage(1).
+        PrüfeWahr(t/StartetMit(zweite) ∧ t/Enthält(»Authorization: geheim«); zweite).
+        PrüfeGleich(t/Enthält(»Content-Type«); mit_rumpf; zweite).
+        PrüfeGleich(t/EndetMit(»\r\n\r\nRumpf«); mit_rumpf; zweite).
+        PrüfeGleich(g/annahmen; N64(1); »dieselbe Verbindung«).
+    }
+}
+
+## Von einem Ziel zu einem anderen und zurück: Was geheim ist, bleibt ab dem ersten Wechsel weg
+Fremdes_Ziel || (methode | HttpMethode; hin | G32; zurück | G32)
+{
+    eins, zwei | Gegenseite = {}.
+    nach_zwei, nach_eins | Textwirt = {}.
+    schritte_eins | [2]Schritt = {}.
+    schritte_zwei | [1]Schritt = {}.
+    eins/Beginne(schritte_eins).
+    final eins/Freigeben().
+    zwei/Beginne(schritte_zwei).
+    final zwei/Freigeben().
+    nach_zwei/FormatiereIn(»HTTP/1.1 {} Um\r\nLocation: http://{}/fremd\r\nContent-Length: 5\r\n\r\nweg!!«; hin; zwei/lauscher/Adresse()).
+    nach_eins/FormatiereIn(»HTTP/1.1 {} Um\r\nLocation: http://{}/zurück\r\nContent-Length: 0\r\n\r\n«; zurück; eins/lauscher/Adresse()).
+    schritte_eins[0]/antwort = nach_zwei/AlsText().
+    schritte_eins[1]/antwort = DA.
+    schritte_zwei[0]/antwort = nach_eins/AlsText().
+
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = eins/Adresse(»/«).
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(methode; adresse/AlsText()).
+    anfrage/SetzeKopf(»Authorization«; »geheim«).
+    anfrage/SetzeKopf(»cookie«; »geheim«).
+    anfrage/SetzeKopf(»Proxy-Authorization«; »geheim«).
+    anfrage/SetzeKopf(»Host«; »geheim«).
+    anfrage/SetzeKopf(»X-Offen«; »ja«).
+    antwort; fehler |= auftraggeber/Sende(&anfrage; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »fremdes Ziel«).
+    PrüfeWahr(antwort/Status() == 200 ∧ antwort/Adresse()/EndetMit(»/zur%C3%BCck«); »wieder zurück«).
+    antwort/Freigeben().
+    anfrage/Freigeben().
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    eins/Ende().
+    zwei/Ende().
+    PrüfeWahr(eins/Anfrage(0)/Enthält(»Authorization: geheim«) ∧ eins/Anfrage(0)/Enthält(»Host: geheim«); »erstes Ziel«).
+    fälle3 | [2]Text = { zwei/Anfrage(0); eins/Anfrage(1) }.
+    für t | fälle3
+    {
+        PrüfeWahr(¬t/Enthält(»geheim«) ∧ t/Enthält(»X-Offen: ja«) ∧ t/Enthält(»Host: 127.0.0.1:«); t).
+    }
+    ## Der Rumpf der Weiterleitung ist weggelesen, die Verbindung zum ersten Ziel dient noch einmal
+    PrüfeGleich(eins/annahmen; N64(1)).
+    nach_zwei/Freigeben().
+    nach_eins/Freigeben().
+}
+
+## Nach wie vielen Weiterleitungen ist Schluss, und welche sind keine?
+Weiterleitungsfall || (antwort_text | Text; höchstens | Option[N64]; soll | Fehler; status | G32; anfragen | N64)
+{
+    schritte | [12]Schritt = {}.
+    für i | 0..schritte/länge { schritte[i]/antwort = antwort_text. }
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/«).
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+    weiche höchstens { /Etwas(n) => { anfrage/SetzeWeiterleitungen(n). } /Nichts => {} }
+    antwort; fehler |= auftraggeber/Sende(&anfrage; Bald()).
+    PrüfeFehler(fehler; soll; antwort_text).
+    PrüfeGleich(antwort/Status(); status; antwort_text).
+    antwort/Freigeben().
+    anfrage/Freigeben().
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/erledigt; anfragen; antwort_text).
+}
+
+Weiterleitungen || ()
+{
+    fälle4 | [2]G32 = { 301; 302 }.
+    für s | fälle4
+    {
+        Umgeleitet(s; /POST; unwahr; »GET /a/neu?x=1 «; unwahr).
+        Umgeleitet(s; /PUT; unwahr; »PUT /a/neu?x=1 «; wahr).
+        Umgeleitet(s; /POST; wahr; »GET /a/neu?x=1 «; unwahr).
+        Umgeleitet(s; /PUT; wahr; »«; unwahr).
+    }
+    Umgeleitet(303; /POST; unwahr; »GET /a/neu?x=1 «; unwahr).
+    Umgeleitet(303; /DELETE; wahr; »GET /a/neu?x=1 «; unwahr).
+    Umgeleitet(303; /HEAD; unwahr; »HEAD /a/neu?x=1 «; unwahr).
+    fälle5 | [2]G32 = { 307; 308 }.
+    für s | fälle5
+    {
+        Umgeleitet(s; /POST; unwahr; »POST /a/neu?x=1 «; wahr).
+        Umgeleitet(s; /POST; wahr; »«; unwahr).
+    }
+    fälle6 | [4]G32 = { 300; 304; 305; 306 }.
+    für s | fälle6 { Umgeleitet(s; /POST; unwahr; »«; unwahr). }
+    Fremdes_Ziel(/GET; 302; 307).
+    ## Auch, wenn der zweite Schritt aus POST ein GET macht
+    Fremdes_Ziel(/POST; 307; 302).
+
+    KREIS || »HTTP/1.1 302 Um\r\nLocation: /\r\nContent-Length: 0\r\n\r\n«.
+    ZU_VIELE | Fehler = /Nachricht(»zu viele Weiterleitungen«).
+    Weiterleitungsfall(KREIS; /Nichts; ZU_VIELE; 0; 11).
+    Weiterleitungsfall(KREIS; /Etwas(2); ZU_VIELE; 0; 3).
+    Weiterleitungsfall(KREIS; /Etwas(0); /KeinFehler; 302; 1).
+    Weiterleitungsfall(»HTTP/1.1 302 Um\r\nContent-Length: 0\r\n\r\n«; /Nichts; /KeinFehler; 302; 1).
+    Weiterleitungsfall(»HTTP/1.1 302 Um\r\nLocation: /a\r\nLocation: /b\r\nContent-Length: 0\r\n\r\n«; /Nichts; /UngültigesFormat; 0; 1).
+    Weiterleitungsfall(»HTTP/1.1 302 Um\r\nLocation: http://x y/\r\nContent-Length: 0\r\n\r\n«; /Nichts; /UngültigesFormat; 0; 1).
+    Weiterleitungsfall(»HTTP/1.1 302 Um\r\nLocation: https://example.org/\r\nContent-Length: 0\r\n\r\n«; /Nichts; /NichtUnterstützt; 0; 1).
+    Weiterleitungsfall(»HTTP/1.1 302 Um\r\nLocation: file:///etc/passwd\r\nContent-Length: 0\r\n\r\n«; /Nichts; /NichtUnterstützt; 0; 1).
+}
+
+## ---------------------------------------------------------------------------
+## gzip
+## ---------------------------------------------------------------------------
+
+## »erste Zeile\nzweite Zeile\n« aus zlib 1.3 (Python)
+GEPACKT | [43]N8 = {
+    31; 139; 8; 0; 0; 0; 0; 0; 2; 10; 74; 45; 42; 46; 73; 85; 136; 74; 205; 204; 73; 229; 2; 0; 0; 0; 255; 255; 171;
+    42; 79; 205; 132; 115; 0; 169; 79; 51; 219; 25; 0; 0; 0
+}.
+KLARTEXT || »erste Zeile\nzweite Zeile\n«.
+
+Gepackt || ()
+{
+    K43 || »HTTP/1.1 200 OK\r\nX: y\r\nContent-Encoding: gzip\r\nContent-Length: 43\r\n\r\n«.
+    kaputt | [43]N8 = GEPACKT.
+    kaputt[35] = 1. ##* die Prüfsumme
+    alle | []N8 = GEPACKT.
+    schritte | [7]Schritt = {
+        { /antwort = K43; /anhang = alle };
+        { /antwort = K43; /anhang = alle };
+        { /antwort = K43; /anhang = kaputt };
+        { /antwort = »HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 40\r\n\r\n«; /anhang = alle[..40] };
+        { /antwort = K43; /anhang = alle };
+        { /antwort = K43 };
+        { /antwort = »HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: 2\r\n\r\nda« }
+    }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/«).
+    eins; * |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    PrüfeWahr(eins/Kopfzeilen()/länge == 1; »Kopfzeilen des gepackten Rumpfs sind weg«).
+    InhaltIst(&eins; KLARTEXT; »gzip«).
+    eins/Freigeben().
+    ## Die Grenze zählt entpackte Bytes, auch wenn `Content-Length` größer ist
+    zwei; * |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    inhalt; genau |= zwei/LeseAlles(KLARTEXT/länge).
+    PrüfeFehler(genau; /KeinFehler; »Grenze entpackt«).
+    inhalt/Freigeben().
+    zwei/Freigeben().
+
+    drei; * |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    *; falsch |= drei/LeseAlles(GRENZE).
+    PrüfeFehler(falsch; /UngültigesFormat; »Prüfsumme«).
+    drei/Freigeben().
+    vier; * |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    *; kurz |= vier/LeseAlles(GRENZE).
+    PrüfeFehler(kurz; /UnerwartetesEnde; »abgeschnitten«).
+    vier/Freigeben().
+
+    ## Wer selbst fragt, bekommt es, wie es ist
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+    anfrage/SetzeKopf(»Accept-Encoding«; »gzip«).
+    fünf; * |= auftraggeber/Sende(&anfrage; Bald()).
+    PrüfeWahr(fünf/Kopfzeilen()/länge == 3; »Kopfzeilen bleiben«).
+    roh; * |= fünf/LeseAlles(GRENZE).
+    PrüfeWahr(roh/länge == 43 ∧ roh[0] == 31; »roh«).
+    roh/Freigeben().
+    fünf/Freigeben().
+    anfrage/Freigeben().
+
+    kopf | HttpAnfrage = HttpAnfrage/Neu(/HEAD; adresse/AlsText()).
+    sechs; * |= auftraggeber/Sende(&kopf; Bald()).
+    PrüfeWahr(sechs/Kopfzeilen()/länge == 3; »HEAD«).
+    InhaltIst(&sechs; »«; »HEAD«).
+    sechs/Freigeben().
+    kopf/Freigeben().
+    sieben; * |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    InhaltIst(&sieben; »da«; »andere Kodierung«).
+    sieben/Freigeben().
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/annahmen; N64(1); »nach gzip wiederverwendet«).
+}
+
+Ausführen || ()
+{
+    Adressen().
+    Kodierung().
+    Aufbau().
+    Strenges_Lesen().
+    Grenzen().
+    Gesendet().
+    Antwort().
+    LeseAlles_Grenze().
+    Vorrat().
+    Vorrat_Grenzen().
+    Weiterleitungen().
+    Gepackt().
+    Nichts_übrig().
+    #ausgabe 1618.
+}

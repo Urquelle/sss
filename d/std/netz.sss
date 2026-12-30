@@ -2,8 +2,8 @@
 ##
 ## Einbinden mit:  Netz || #import "std/netz.sss".
 ##
-## Aufrufe warten einfach, wie bei Dateien; ein Server nimmt je Verbindung einen Faden. Wie lange gewartet wird, begrenzt
-## eine `Frist` (std/zeit.sss):
+## Aufrufe warten einfach, wie bei Dateien; ein Auftragnehmer nimmt je Verbindung einen Faden. Wie lange gewartet wird,
+## begrenzt eine `Frist` (std/zeit.sss):
 ##
 ##     frist |= Frist/In(Zeitspanne/AusSekunden(10)).
 ##     v; fehler |= Netz/TcpVerbindung/Verbinden(»example.org«; 443; frist).
@@ -11,8 +11,8 @@
 ##     v/SetzeFrist(frist).                       ## gilt auch für Aufrufe, die schon warten
 ##     v/SchreibeZeile(»Hallo {}«; name) oder_ergo.
 ##
-## `TcpVerbindung`, `TcpLauscher` und `UdpSockel` sind Griffe: Kopien meinen dieselbe Verbindung und dürfen in andere Fäden
-## wandern. `Schließen` weckt Aufrufe, die in anderen Fäden darauf warten; sie melden `Geschlossen`, wie jede spätere
+## `TcpVerbindung`, `TcpLauscher` und `UdpSockel` sind Kennungen: Kopien meinen dieselbe Verbindung und dürfen in andere
+## Fäden wandern. `Schließen` weckt Aufrufe, die in anderen Fäden darauf warten; sie melden `Geschlossen`, wie jede spätere
 ## Benutzung über eine Kopie.
 ##
 ## Fehler sind `Kern/Fehler`: `VerbindungAbgelehnt`, `VerbindungGetrennt`, `NichtErreichbar`, `AdresseBelegt`, `Geschlossen`,
@@ -20,6 +20,7 @@
 ## Im Browser melden alle Aufrufe `NichtUnterstützt`.
 
 #lade "netz_system.sss"
+NetzAtomar || #import "std/atomar.sss".
 #import "std/ea.sss".
 #import "std/kern.sss".
 #import "std/sammlung/liste.sss".
@@ -404,7 +405,7 @@ NetzFamilie || (ip | *IpAdresse) -> G32
 ## Tabelle der offenen Sockel
 ## ---------------------------------------------------------------------------
 ##
-## Ein Griff ist Platznummer und Generation. Schließen lässt die Generation veralten, deshalb erkennt jeder Aufruf eine
+## Eine Kennung ist Platznummer und Generation. Schließen lässt die Generation veralten, deshalb erkennt jeder Aufruf eine
 ## alte Kopie. Den Sockel selbst schließt erst, wer sicher ist, dass kein Aufruf mehr darin steckt: Sonst könnte das
 ## Betriebssystem seine Nummer neu vergeben, während jemand noch damit liest.
 ##
@@ -417,7 +418,7 @@ NetzRichtung || variante(N8)
     Schreiben.
 }
 
-NetzGriff || schablone
+NetzKennung || schablone
 {
     nummer     | N32.
     generation | N32. ##* 0: war nie offen
@@ -459,7 +460,7 @@ netz_plätze | Liste[*NetzPlatz].
 netz_freie  | Liste[N32].
 
 ## Nimmt `sockel` in die Tabelle auf; scheitert das, ist er geschlossen
-NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (griff | NetzGriff = {}; fehler | Fehler = /KeinFehler)
+NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
 {
     netz_sperre/Sperren().
     final netz_sperre/Entsperren().
@@ -493,7 +494,7 @@ NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (griff | N
 }
 
 ## Dasselbe für eine TCP-Verbindung, die gerade zustande gekommen ist
-NetzAufnehmenTcp || (sockel | N64; familie | G32; fern | Netzadresse) -> (griff | NetzGriff = {}; fehler | Fehler = /KeinFehler)
+NetzAufnehmenTcp || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
 {
     status | Fehler = NetzBsVerbunden(sockel).
     wenn status/IstNio()
@@ -502,8 +503,8 @@ NetzAufnehmenTcp || (sockel | N64; familie | G32; fern | Netzadresse) -> (griff 
         ergo fehler = status.
     }
     NetzBsTcpEinstellen(sockel).
-    griff; voll |= NetzAufnehmen(sockel; familie; fern).
-    ergo griff; voll.
+    kennung; voll |= NetzAufnehmen(sockel; familie; fern).
+    ergo kennung; voll.
 }
 
 ## Nur unter der Sperre der Tabelle
@@ -536,25 +537,25 @@ NetzPlatzBesorgen || () -> (platz | Option[*NetzPlatz] = /Nichts; fehler | Fehle
     }
 }
 
-NetzPlatzZu || (griff | NetzGriff) -> Option[*NetzPlatz]
+NetzPlatzZu || (kennung | NetzKennung) -> Option[*NetzPlatz]
 {
     netz_sperre/Sperren().
     final netz_sperre/Entsperren().
-    wenn griff/generation == 0 ∨ N64(griff/nummer) >= netz_plätze/länge { ergo /Nichts. }
-    ergo /Etwas(netz_plätze[N64(griff/nummer)]).
+    wenn kennung/generation == 0 ∨ N64(kennung/nummer) >= netz_plätze/länge { ergo /Nichts. }
+    ergo /Etwas(netz_plätze[N64(kennung/nummer)]).
 }
 
 ## Beginnt einen Aufruf, zu dem genau ein `NetzVerlassen` gehört; `/Nichts`: geschlossen
-NetzBetreten || (griff | NetzGriff) -> Option[*NetzPlatz]
+NetzBetreten || (kennung | NetzKennung) -> Option[*NetzPlatz]
 {
-    weiche NetzPlatzZu(griff)
+    weiche NetzPlatzZu(kennung)
     {
         /Nichts   => { ergo /Nichts. }
         /Etwas(p) =>
         {
             p/sperre/Sperren().
             final p/sperre/Entsperren().
-            wenn ¬p/offen ∨ p/generation != griff/generation { ergo /Nichts. }
+            wenn ¬p/offen ∨ p/generation != kennung/generation { ergo /Nichts. }
             p/laufend += 1.
             ergo /Etwas(p).
         }
@@ -589,15 +590,15 @@ NetzWecken || (p | *NetzPlatz; richtung | NetzRichtung)
 }
 
 ## Weckt die Wartenden, wartet, bis der letzte gegangen ist, und schließt dann. Danach ist auch der Port wieder frei.
-NetzSchließen || (griff | NetzGriff)
+NetzSchließen || (kennung | NetzKennung)
 {
-    weiche NetzPlatzZu(griff)
+    weiche NetzPlatzZu(kennung)
     {
         /Nichts   => {}
         /Etwas(p) =>
         {
             p/sperre/Sperren().
-            wenn ¬p/offen ∨ p/generation != griff/generation
+            wenn ¬p/offen ∨ p/generation != kennung/generation
             {
                 p/sperre/Entsperren().
                 ergo.
@@ -638,16 +639,16 @@ NetzVorratFreigeben || (vorrat | Option[*NetzStelle])
     }
 }
 
-NetzSetzeFrist || (griff | NetzGriff; richtung | NetzRichtung; frist | Frist) -> Fehler
+NetzSetzeFrist || (kennung | NetzKennung; richtung | NetzRichtung; frist | Frist) -> Fehler
 {
-    weiche NetzPlatzZu(griff)
+    weiche NetzPlatzZu(kennung)
     {
         /Nichts   => { ergo /Geschlossen. }
         /Etwas(p) =>
         {
             p/sperre/Sperren().
             final p/sperre/Entsperren().
-            wenn ¬p/offen ∨ p/generation != griff/generation { ergo /Geschlossen. }
+            wenn ¬p/offen ∨ p/generation != kennung/generation { ergo /Geschlossen. }
             wenn richtung == /Lesen { p/lesefrist = frist. }
             sonst { p/schreibfrist = frist. }
             NetzWecken(p; richtung).
@@ -656,15 +657,15 @@ NetzSetzeFrist || (griff | NetzGriff; richtung | NetzRichtung; frist | Frist) ->
     }
 }
 
-NetzSetzeBeideFristen || (griff | NetzGriff; frist | Frist) -> Fehler
+NetzSetzeBeideFristen || (kennung | NetzKennung; frist | Frist) -> Fehler
 {
-    NetzSetzeFrist(griff; /Lesen; frist) oder_ergo.
-    ergo NetzSetzeFrist(griff; /Schreiben; frist).
+    NetzSetzeFrist(kennung; /Lesen; frist) oder_ergo.
+    ergo NetzSetzeFrist(kennung; /Schreiben; frist).
 }
 
-NetzLokal || (griff | NetzGriff) -> Netzadresse
+NetzLokal || (kennung | NetzKennung) -> Netzadresse
 {
-    weiche NetzBetreten(griff)
+    weiche NetzBetreten(kennung)
     {
         /Nichts   => { ergo {}. }
         /Etwas(p) =>
@@ -675,9 +676,9 @@ NetzLokal || (griff | NetzGriff) -> Netzadresse
     }
 }
 
-NetzFern || (griff | NetzGriff) -> Netzadresse
+NetzFern || (kennung | NetzKennung) -> Netzadresse
 {
-    weiche NetzBetreten(griff)
+    weiche NetzBetreten(kennung)
     {
         /Nichts   => { ergo {}. }
         /Etwas(p) =>
@@ -831,9 +832,9 @@ NetzErledige || (p | *NetzPlatz; v | *NetzVorgang; richtung | NetzRichtung) -> F
 ##* Mehr übergibt ein Aufruf dem Betriebssystem nicht auf einmal
 NETZ_STÜCK || 1048576.
 
-NetzLese || (griff | NetzGriff; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+NetzLese || (kennung | NetzKennung; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
 {
-    weiche NetzBetreten(griff)
+    weiche NetzBetreten(kennung)
     {
         /Nichts   => { ergo 0; /Geschlossen. }
         /Etwas(p) =>
@@ -877,9 +878,9 @@ NetzSchreibenAufhören || (p | *NetzPlatz)
     p/sperre/Entsperren().
 }
 
-NetzSchreibe || (griff | NetzGriff; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+NetzSchreibe || (kennung | NetzKennung; daten | []N8) -> (anzahl | N64; fehler | Fehler)
 {
-    weiche NetzBetreten(griff)
+    weiche NetzBetreten(kennung)
     {
         /Nichts   => { ergo 0; /Geschlossen. }
         /Etwas(p) =>
@@ -899,6 +900,87 @@ NetzSchreibe || (griff | NetzGriff; daten | []N8) -> (anzahl | N64; fehler | Feh
             }
             ergo fertig; /KeinFehler.
         }
+    }
+}
+
+## Steht für eine freie Verbindung aus std/http fest, dass sie noch zu gebrauchen ist? Ist etwas angekommen, auch das Ende,
+## ist sie es nicht; das Byte ist dann verbraucht.
+NetzIstStill || (kennung | NetzKennung) -> Bool
+{
+    weiche NetzBetreten(kennung)
+    {
+        /Nichts   => { ergo unwahr. }
+        /Etwas(p) =>
+        {
+            final NetzVerlassen(p).
+            genommen; status |= NetzStelleNehmen(p; /Lesen).
+            wenn status/IstNio() { ergo unwahr. }
+            weiche genommen
+            {
+                /Nichts        => { ergo unwahr. }
+                /Etwas(stelle) =>
+                {
+                    final NetzStelleZurückgeben(p; stelle).
+                    puffer | [1]N8 = {}.
+                    v | NetzVorgang = { /auftrag = /Empfangen; /sockel = p/sockel; /puffer = puffer }.
+                    wenn NetzBsStarten(&v; &stelle/bs) != /Wartet { ergo unwahr. }
+                    ergo NetzBsAbbrechen(&v; &stelle/bs) != /Fertig.
+                }
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Abbrechen
+## ---------------------------------------------------------------------------
+
+##* So oft sehen Auflösen und Verbinden nach, ob jemand abgebrochen hat, Millisekunden
+NETZ_ABBRUCH_TAKT || 100.
+
+##* Ein Zeichen aus einem anderen Faden, dass niemand mehr auf das Ergebnis wartet; einmal gesetzt, bleibt es dabei. Eine
+##* stehende Verbindung schließt man stattdessen.
+NetzAbbruch || schablone
+{
+    gesetzt | N32.
+}
+
+impl NetzAbbruch
+{
+    Setze      || (*ego) { NetzAtomar/Speichern(&ego/gesetzt; 1). }
+    IstGesetzt || (*ego) -> Bool { ergo NetzAtomar/Laden(&ego/gesetzt) != 0. }
+}
+
+NetzAbgebrochen || (abbruch | Option[*NetzAbbruch]) -> Bool
+{
+    ergo weiche abbruch { /Etwas(a) => a/IstGesetzt(). /Nichts => unwahr. }.
+}
+
+## Bis wann höchstens geschlafen wird: mit Abbruchzeichen nur kurz, dann sieht der Aufrufer wieder danach
+NetzSchlafBis || (frist | Frist; abbruch | Option[*NetzAbbruch]) -> Frist
+{
+    weiche abbruch
+    {
+        /Nichts   => { ergo frist. }
+        /Etwas(*) => { ergo NetzFrüher(frist; Frist/In(Zeitspanne/AusMillisekunden(NETZ_ABBRUCH_TAKT))). }
+    }
+}
+
+## Was spricht dagegen, weiter zu warten?
+NetzWartehindernis || (frist | Frist; abbruch | Option[*NetzAbbruch]) -> Fehler
+{
+    wenn NetzAbgebrochen(abbruch) { ergo /Geschlossen. }
+    wenn frist/IstAbgelaufen() { ergo /Zeitüberschreitung. }
+    ergo /KeinFehler.
+}
+
+## Wartet auf ein Zeichen, höchstens bis `bis`
+NetzWarteAuf || (bedingung | *NetzBedingung; sperre | *NetzSperre; bis | Frist)
+{
+    weiche bis/Rest()
+    {
+        /Nichts      => { bedingung/Warten(sperre). }
+        /Etwas(rest) => { bedingung/WartenBis(sperre; rest). }
     }
 }
 
@@ -956,25 +1038,18 @@ NetzAnfrageBeantworten || (a | *NetzAnfrage)
     }
 }
 
-## Belegt einen der Plätze für laufende Anfragen; `unwahr`: Die Frist ist um
-NetzAnfragePlatzNehmen || (frist | Frist) -> Bool
+## Belegt einen der Plätze für laufende Anfragen
+NetzAnfragePlatzNehmen || (frist | Frist; abbruch | Option[*NetzAbbruch]) -> Fehler
 {
     netz_anfragen_sperre/Sperren().
     final netz_anfragen_sperre/Entsperren().
     solange netz_anfragen_laufend >= NETZ_ANFRAGEN
     {
-        weiche frist/Rest()
-        {
-            /Nichts      => { netz_anfragen_platz/Warten(&netz_anfragen_sperre). }
-            /Etwas(rest) =>
-            {
-                wenn rest/nanos == 0 { ergo unwahr. }
-                netz_anfragen_platz/WartenBis(&netz_anfragen_sperre; rest).
-            }
-        }
+        NetzWartehindernis(frist; abbruch) oder_ergo.
+        NetzWarteAuf(&netz_anfragen_platz; &netz_anfragen_sperre; NetzSchlafBis(frist; abbruch)).
     }
     netz_anfragen_laufend += 1.
-    ergo wahr.
+    ergo /KeinFehler.
 }
 
 NetzAnfragePlatzAbgeben || ()
@@ -987,12 +1062,15 @@ NetzAnfragePlatzAbgeben || ()
 
 #wenn BETRIEBSSYSTEM == /Web
 {
-    NetzAuflösenBis || (name | Text; frist | Frist; ziel | *Liste[NetzBsAdresse]) -> Fehler { ergo /NichtUnterstützt. }
+    NetzAuflösenBis || (name | Text; frist | Frist; abbruch | Option[*NetzAbbruch]; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    {
+        ergo /NichtUnterstützt.
+    }
 }
 sonst
 {
     ## Fragt in einem losgelösten Faden, weil sich die Systemfunktion nicht unterbrechen lässt
-    NetzAuflösenBis || (name | Text; frist | Frist; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    NetzAuflösenBis || (name | Text; frist | Frist; abbruch | Option[*NetzAbbruch]; ziel | *Liste[NetzBsAdresse]) -> Fehler
     {
         neu |= Anfordern(NetzAnfrage; &netz_wirt) oder_ergo.
         weiche neu
@@ -1002,7 +1080,7 @@ sonst
             {
                 *a = { /name = { /wirt = /Etwas(&netz_wirt) }; /adressen = { /wirt = /Etwas(&netz_wirt) } }.
                 status | Fehler = a/name/VersucheAnhängenText(name).
-                wenn status/IstIo() ∧ ¬NetzAnfragePlatzNehmen(frist) { status = /Zeitüberschreitung. }
+                wenn status/IstIo() { status = NetzAnfragePlatzNehmen(frist; abbruch). }
                 wenn status/IstNio()
                 {
                     NetzAnfrageFreigeben(a).
@@ -1018,18 +1096,16 @@ sonst
                 NetzFaden/Loslösen(&faden).
 
                 netz_anfragen_sperre/Sperren().
-                solange ¬a/fertig ∧ ¬frist/IstAbgelaufen()
+                hindernis | Fehler = /KeinFehler.
+                solange ¬a/fertig
                 {
-                    weiche frist/Rest()
-                    {
-                        /Nichts      => { a/beantwortet/Warten(&netz_anfragen_sperre). }
-                        /Etwas(rest) => { a/beantwortet/WartenBis(&netz_anfragen_sperre; rest). }
-                    }
+                    hindernis = NetzWartehindernis(frist; abbruch).
+                    wenn hindernis/IstNio() { raus. }
+                    NetzWarteAuf(&a/beantwortet; &netz_anfragen_sperre; NetzSchlafBis(frist; abbruch)).
                 }
-                fertig | Bool = a/fertig.
-                a/aufgegeben = ¬fertig.
+                a/aufgegeben = ¬a/fertig.
                 netz_anfragen_sperre/Entsperren().
-                wenn ¬fertig { ergo /Zeitüberschreitung. }
+                wenn hindernis/IstNio() { ergo hindernis. }
                 final NetzAnfrageFreigeben(a).
                 wenn a/fehler/IstNio() { ergo a/fehler. }
                 ergo ziel/VersucheAnhängenAlle(a/adressen/Sicht()).
@@ -1043,6 +1119,13 @@ sonst
 ##* gelesen. Ein unbekannter Name ist `NichtGefunden`, ein stummer Namensdienst `NichtErreichbar`.
 Auflösen || (name | Text; frist | Frist = /Nie) -> (adressen | Liste[IpAdresse] = {}; fehler | Fehler = /KeinFehler)
 {
+    erg; status |= NetzAuflösen(name; frist; /Nichts).
+    ergo erg; status.
+}
+
+NetzAuflösen || (name | Text; frist | Frist; abbruch | Option[*NetzAbbruch])
+    -> (adressen | Liste[IpAdresse] = {}; fehler | Fehler = /KeinFehler)
+{
     erg | Liste[IpAdresse] = {}.
     ip; keine_adresse |= IpAdresse/Lese(name).
     wenn keine_adresse/IstIo()
@@ -1052,15 +1135,17 @@ Auflösen || (name | Text; frist | Frist = /Nie) -> (adressen | Liste[IpAdresse]
     }
     ## Ein leerer Name hieße beim System: dieser Rechner
     wenn name/länge == 0 { ergo erg; /UngültigesArgument. }
-    wenn frist/IstAbgelaufen() { ergo erg; /Zeitüberschreitung. }
+    NetzWartehindernis(frist; abbruch) oder_ergo.
     NetzBereitmachen() oder_ergo.
 
     gefunden | Liste[NetzBsAdresse] = {}.
     final gefunden/Freigeben().
     ohne_frist | Bool = weiche frist { /Nie => wahr. sonst => unwahr. }.
-    status | Fehler = /KeinFehler.
-    wenn ohne_frist { status = NetzBsAuflösen(name; &gefunden). }
-    sonst { status = NetzAuflösenBis(name; frist; &gefunden). }
+    ohne_abbruch | Bool = weiche abbruch { /Nichts => wahr. sonst => unwahr. }.
+    status | Fehler = /FadenFehler.
+    wenn ¬ohne_frist ∨ ¬ohne_abbruch { status = NetzAuflösenBis(name; frist; abbruch; &gefunden). }
+    ## Ohne Frist geht es auch dort, wo es keine Fäden gibt; abbrechen lässt es sich dann erst danach
+    wenn ohne_frist ∧ status == /FadenFehler { status = NetzBsAuflösen(name; &gefunden). }
     wenn status/IstNio() { ergo erg; status. }
     für i | 0..gefunden/länge
     {
@@ -1173,10 +1258,10 @@ NetzSpurWeiter || (spur | *NetzSpur; ziele | []Netzadresse; frist | Frist; erste
 
 ## Versucht die Ziele versetzt wie Go (»Happy Eyeballs«): zuerst die Familie der ersten Adresse, nach kurzer Zeit oder wenn
 ## die gescheitert ist, daneben die andere. Es gilt die erste Verbindung, die steht.
-NetzVerbindeEines || (ziele | []Netzadresse; frist | Frist) -> (griff | NetzGriff = {}; fehler | Fehler = /KeinFehler)
+NetzVerbindeEines || (ziele | []Netzadresse; frist | Frist; abbruch | Option[*NetzAbbruch])
+    -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
 {
     wenn ziele/länge == 0 { ergo fehler = /NichtGefunden. }
-    wenn frist/IstAbgelaufen() { ergo fehler = /Zeitüberschreitung. }
     NetzBereitmachen() oder_ergo.
     andere | G32 = NetzWert/AF_INET.
     wenn ¬ziele[0]/ip/ist_v6 { andere = NetzWert/AF_INET6. }
@@ -1186,8 +1271,9 @@ NetzVerbindeEines || (ziele | []Netzadresse; frist | Frist) -> (griff | NetzGrif
     zweite_ab | Frist = Frist/In(Zeitspanne/AusMillisekunden(NETZ_VORSPRUNG)).
     zweite_läuft | Bool = unwahr.
     erster_fehler | Fehler = /KeinFehler.
-    solange ¬frist/IstAbgelaufen()
+    solange wahr
     {
+        NetzWartehindernis(frist; abbruch) oder_ergo.
         für s | 0..2
         {
             wenn s == 1 ∧ ¬zweite_läuft { zweite_läuft = spuren[0]/erledigt ∨ zweite_ab/IstAbgelaufen(). }
@@ -1195,17 +1281,30 @@ NetzVerbindeEines || (ziele | []Netzadresse; frist | Frist) -> (griff | NetzGrif
             wenn NetzSpurWeiter(&spuren[s]; ziele; frist; &erster_fehler) == /Fertig
             {
                 sockel | N64 = spuren[s]/versuch/sockel.
-                griff; status |= NetzAufnehmenTcp(sockel; spuren[s]/familie; ziele[spuren[s]/zuletzt]).
-                ergo griff; status.
+                kennung; status |= NetzAufnehmenTcp(sockel; spuren[s]/familie; ziele[spuren[s]/zuletzt]).
+                ergo kennung; status.
             }
         }
         wenn spuren[0]/erledigt ∧ spuren[1]/erledigt { ergo fehler = erster_fehler. }
-        bis | Frist = frist.
+        bis | Frist = NetzSchlafBis(frist; abbruch).
         für s | 0..2 { wenn spuren[s]/versuch/läuft { bis = NetzFrüher(bis; spuren[s]/bis). } }
         wenn ¬zweite_läuft { bis = NetzFrüher(bis; zweite_ab). }
         NetzBsVersucheAbwarten(&spuren[0]/versuch; &spuren[1]/versuch; bis).
     }
-    ergo fehler = /Zeitüberschreitung.
+    unerreichbar.
+}
+
+NetzVerbinde || (name | Text; port | N16; frist | Frist; abbruch | Option[*NetzAbbruch])
+    -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
+{
+    gefunden; status |= NetzAuflösen(name; frist; abbruch).
+    final gefunden/Freigeben().
+    wenn status/IstNio() { ergo fehler = status. }
+    ziele | Liste[Netzadresse] = {}.
+    final ziele/Freigeben().
+    für ip | gefunden { ziele/VersucheAnhängen({ /ip = ip; /port = port }) oder_ergo. }
+    kennung; grund |= NetzVerbindeEines(ziele/Sicht(); frist; abbruch).
+    ergo kennung; grund.
 }
 
 ## ---------------------------------------------------------------------------
@@ -1238,31 +1337,26 @@ Verbindung || vertrag | LeserQuelle ∧ SchreiberQuelle
 ##* Eine TCP-Verbindung aus `Verbinden` oder `TcpLauscher/Annehmen`. Kopien meinen dieselbe Verbindung.
 TcpVerbindung || schablone
 {
-    griff | NetzGriff.
+    kennung | NetzKennung.
 }
 
 impl TcpVerbindung
 {
     ##* Verbindet mit `name` (Rechnername oder IP-Adresse) und `port`. Hat der Name mehrere Adressen, versucht es sie
     ##* versetzt; scheitern alle, gilt der Fehler der ersten. Die Frist deckt auch das Auflösen ab.
-    Verbinden || (name | Text; port | N16; frist | Frist = /Nie) -> (verbindung | TcpVerbindung = {}; fehler | Fehler = /KeinFehler)
+    Verbinden || (name | Text; port | N16; frist | Frist = /Nie)
+        -> (verbindung | TcpVerbindung = {}; fehler | Fehler = /KeinFehler)
     {
-        gefunden; status |= Auflösen(name; frist).
-        final gefunden/Freigeben().
-        wenn status/IstNio() { ergo fehler = status. }
-        ziele | Liste[Netzadresse] = {}.
-        final ziele/Freigeben().
-        für ip | gefunden { ziele/VersucheAnhängen({ /ip = ip; /port = port }) oder_ergo. }
-        griff |= NetzVerbindeEines(ziele/Sicht(); frist) oder_ergo.
-        ergo { /griff = griff }.
+        kennung |= NetzVerbinde(name; port; frist; /Nichts) oder_ergo.
+        ergo { /kennung = kennung }.
     }
 
     ##* Verbindet mit genau dieser Adresse
     Verbinden || (ziel | Netzadresse; frist | Frist = /Nie) -> (verbindung | TcpVerbindung = {}; fehler | Fehler = /KeinFehler)
     {
         ziele | [1]Netzadresse = { ziel }.
-        griff |= NetzVerbindeEines(ziele; frist) oder_ergo.
-        ergo { /griff = griff }.
+        kennung |= NetzVerbindeEines(ziele; frist; /Nichts) oder_ergo.
+        ergo { /kennung = kennung }.
     }
 }
 
@@ -1270,7 +1364,7 @@ impl LeserQuelle für TcpVerbindung
 {
     LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        n; status |= NetzLese(ego/griff; ziel).
+        n; status |= NetzLese(ego/kennung; ziel).
         ergo n; status.
     }
 }
@@ -1279,21 +1373,21 @@ impl SchreiberQuelle für TcpVerbindung
 {
     SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        n; status |= NetzSchreibe(ego/griff; daten).
+        n; status |= NetzSchreibe(ego/kennung; daten).
         ergo n; status.
     }
 }
 
 impl Verbindung für TcpVerbindung
 {
-    SetzeFrist        || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeBeideFristen(ego/griff; frist). }
-    SetzeLesefrist    || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/griff; /Lesen; frist). }
-    SetzeSchreibfrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/griff; /Schreiben; frist). }
+    SetzeFrist        || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeBeideFristen(ego/kennung; frist). }
+    SetzeLesefrist    || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/kennung; /Lesen; frist). }
+    SetzeSchreibfrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/kennung; /Schreiben; frist). }
 
     ## Wartet, bis ein Aufruf in einem anderen Faden zu Ende geschrieben hat
     SchreibenBeenden || (*ego) -> Fehler
     {
-        weiche NetzBetreten(ego/griff)
+        weiche NetzBetreten(ego/kennung)
         {
             /Nichts   => { ergo /Geschlossen. }
             /Etwas(p) =>
@@ -1309,14 +1403,14 @@ impl Verbindung für TcpVerbindung
         }
     }
 
-    Schließen   || (*ego) { NetzSchließen(ego/griff). }
-    Adresse     || (*ego) -> Netzadresse { ergo NetzLokal(ego/griff). }
-    Gegenstelle || (*ego) -> Netzadresse { ergo NetzFern(ego/griff). }
+    Schließen   || (*ego) { NetzSchließen(ego/kennung). }
+    Adresse     || (*ego) -> Netzadresse { ergo NetzLokal(ego/kennung). }
+    Gegenstelle || (*ego) -> Netzadresse { ergo NetzFern(ego/kennung). }
 }
 
 impl MitFreigabe für TcpVerbindung
 {
-    Freigeben || (*ego) { NetzSchließen(ego/griff). }
+    Freigeben || (*ego) { NetzSchließen(ego/kennung). }
 }
 
 ## ---------------------------------------------------------------------------
@@ -1383,7 +1477,7 @@ NetzBindenPort || (port | N16; reichweite | Reichweite; art | G32)
 ##* Nimmt TCP-Verbindungen an einem Port an. Kopien meinen denselben Lauscher.
 TcpLauscher || schablone
 {
-    griff | NetzGriff.
+    kennung | NetzKennung.
 }
 
 NetzLauschen || (sockel | N64; familie | G32) -> (lauscher | TcpLauscher = {}; fehler | Fehler = /KeinFehler)
@@ -1394,8 +1488,8 @@ NetzLauschen || (sockel | N64; familie | G32) -> (lauscher | TcpLauscher = {}; f
         NetzBsSchließen(sockel).
         ergo fehler = status.
     }
-    griff |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
-    ergo { /griff = griff }.
+    kennung |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
+    ergo { /kennung = kennung }.
 }
 
 impl TcpLauscher
@@ -1419,7 +1513,7 @@ impl TcpLauscher
     ##* Wartet auf die nächste Verbindung. Das dürfen auch mehrere Fäden zugleich.
     Annehmen || (*ego) -> (verbindung | TcpVerbindung = {}; fehler | Fehler = /KeinFehler)
     {
-        weiche NetzBetreten(ego/griff)
+        weiche NetzBetreten(ego/kennung)
         {
             /Nichts   => { ergo fehler = /Geschlossen. }
             /Etwas(p) =>
@@ -1428,25 +1522,25 @@ impl TcpLauscher
                 v | NetzVorgang = { /auftrag = /Annehmen; /sockel = p/sockel; /familie = p/familie }.
                 NetzErledige(p; &v; /Lesen) oder_ergo.
                 fern | NetzBsAdresse = NetzBsFern(v/neuer).
-                griff |= NetzAufnehmenTcp(v/neuer; p/familie; NetzVonBs(&fern)) oder_ergo.
-                ergo { /griff = griff }.
+                kennung |= NetzAufnehmenTcp(v/neuer; p/familie; NetzVonBs(&fern)) oder_ergo.
+                ergo { /kennung = kennung }.
             }
         }
     }
 
     ##* Bis wann `Annehmen` fertig sein muss, auch ein Aufruf, der schon wartet
-    SetzeFrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/griff; /Lesen; frist). }
+    SetzeFrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/kennung; /Lesen; frist). }
 
     ##* Woran er lauscht, mit dem wirklichen Port; genullt, wenn er geschlossen ist
-    Adresse || (*ego) -> Netzadresse { ergo NetzLokal(ego/griff). }
+    Adresse || (*ego) -> Netzadresse { ergo NetzLokal(ego/kennung). }
 
     ##* Weckt wartende Aufrufe von `Annehmen` und gibt den Port frei; angenommene Verbindungen bleiben. Mehrfach ist harmlos.
-    Schließen || (*ego) { NetzSchließen(ego/griff). }
+    Schließen || (*ego) { NetzSchließen(ego/kennung). }
 }
 
 impl MitFreigabe für TcpLauscher
 {
-    Freigeben || (*ego) { NetzSchließen(ego/griff). }
+    Freigeben || (*ego) { NetzSchließen(ego/kennung). }
 }
 
 ## ---------------------------------------------------------------------------
@@ -1457,7 +1551,7 @@ impl MitFreigabe für TcpLauscher
 ##* meinen denselben Sockel.
 UdpSockel || schablone
 {
-    griff | NetzGriff.
+    kennung | NetzKennung.
 }
 
 impl UdpSockel
@@ -1467,22 +1561,22 @@ impl UdpSockel
     Öffnen || (port | N16; reichweite | Reichweite = /Überall) -> (sockel | UdpSockel = {}; fehler | Fehler = /KeinFehler)
     {
         sockel; familie |= NetzBindenPort(port; reichweite; NetzWert/SOCK_DGRAM) oder_ergo.
-        griff |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
-        ergo { /griff = griff }.
+        kennung |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
+        ergo { /kennung = kennung }.
     }
 
     ##* Öffnet genau diese Adresse; eine IPv6-Adresse kann nur IPv6
     Öffnen || (adresse | Netzadresse) -> (sockel | UdpSockel = {}; fehler | Fehler = /KeinFehler)
     {
         sockel; familie |= NetzBinden(adresse; NetzWert/SOCK_DGRAM; /NurEigene) oder_ergo.
-        griff |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
-        ergo { /griff = griff }.
+        kennung |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
+        ergo { /kennung = kennung }.
     }
 
     ##* Schickt `daten` als ein Paket. Ob es ankommt, erfährt man nicht.
     Sende || (*ego; daten | []N8; ziel | Netzadresse) -> Fehler
     {
-        weiche NetzBetreten(ego/griff)
+        weiche NetzBetreten(ego/kennung)
         {
             /Nichts   => { ergo /Geschlossen. }
             /Etwas(p) =>
@@ -1502,7 +1596,7 @@ impl UdpSockel
     ##* Ein leeres Paket hat 0 Bytes und keinen Fehler.
     Empfange || (*ego; ziel | []N8) -> (anzahl | N64 = 0; von | Netzadresse = {}; fehler | Fehler = /KeinFehler)
     {
-        weiche NetzBetreten(ego/griff)
+        weiche NetzBetreten(ego/kennung)
         {
             /Nichts   => { ergo fehler = /Geschlossen. }
             /Etwas(p) =>
@@ -1518,16 +1612,16 @@ impl UdpSockel
     }
 
     ##* Bis wann `Empfange` und `Sende` fertig sein müssen, auch Aufrufe, die schon warten
-    SetzeFrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeBeideFristen(ego/griff; frist). }
+    SetzeFrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeBeideFristen(ego/kennung; frist). }
 
     ##* Die eigene Adresse mit dem wirklichen Port; genullt, wenn er geschlossen ist
-    Adresse || (*ego) -> Netzadresse { ergo NetzLokal(ego/griff). }
+    Adresse || (*ego) -> Netzadresse { ergo NetzLokal(ego/kennung). }
 
     ##* Weckt wartende Aufrufe und schließt; mehrfach ist harmlos
-    Schließen || (*ego) { NetzSchließen(ego/griff). }
+    Schließen || (*ego) { NetzSchließen(ego/kennung). }
 }
 
 impl MitFreigabe für UdpSockel
 {
-    Freigeben || (*ego) { NetzSchließen(ego/griff). }
+    Freigeben || (*ego) { NetzSchließen(ego/kennung). }
 }

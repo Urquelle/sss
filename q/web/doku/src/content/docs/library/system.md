@@ -195,8 +195,8 @@ Sind Tag und Wochentag angegeben, genügt wie bei `cron` eines von beiden.
 
 ## Netzwerk
 
-`#import "std/netz.sss".`. TCP, UDP und Namensauflösung für IPv4 und IPv6. Aufrufe warten einfach, wie bei Dateien; ein Server
-nimmt je Verbindung einen [Faden](../../language/concurrency/).
+`#import "std/netz.sss".`. TCP, UDP und Namensauflösung für IPv4 und IPv6. Aufrufe warten einfach, wie bei Dateien; ein
+Auftragnehmer nimmt je Verbindung einen [Faden](../../language/concurrency/).
 
 ```sss
 #import "std/ea.sss".
@@ -260,10 +260,97 @@ hebt sie auf. `SetzeFrist`, `SetzeLesefrist` und `SetzeSchreibfrist` gelten auch
 während ein anderer schreibt, und zwei Schreiber verschränken sich nicht.
 
 **Fehler.** `VerbindungAbgelehnt`, `VerbindungGetrennt`, `NichtErreichbar`, `AdresseBelegt`, `Geschlossen`, dazu `Zeitüberschreitung` und
-`NichtGefunden` für einen unbekannten Namen. Im Browser melden alle Aufrufe `NichtUnterstützt`. Verschlüsselung (TLS) und HTTP
-gibt es noch nicht.
+`NichtGefunden` für einen unbekannten Namen. Im Browser melden alle Aufrufe `NichtUnterstützt`. Verschlüsselung
+(TLS) gibt es noch nicht.
 
-Beispiel mit Server und Client: `d/beispiel_netz.sss`.
+Beispiel mit Auftragnehmer (er lauscht und antwortet) und Auftraggeber (er fragt): `d/beispiel_netz.sss`.
+
+## HTTP
+
+`Http || #import "std/http.sss".`. Der `HttpAuftraggeber` schickt Anfragen über HTTP/1.1 und empfängt die Antworten. Er hebt freie
+Verbindungen auf und benutzt sie wieder, folgt Weiterleitungen und entpackt gzip von selbst. Mehrere Fäden dürfen ihn zugleich
+benutzen.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+Http || #import "std/http.sss".
+
+Melde_an || (auftraggeber | *Http/HttpAuftraggeber; name | Text) -> Fehler
+{
+    anfrage |= Http/HttpAnfrage/Neu(/POST; »http://localhost:7000/gäste«).
+    final anfrage/Freigeben().
+    anfrage/ErgänzeAbfrage(»ort«; »Köln & Umgebung«).
+    anfrage/SetzeKopf(»Content-Type«; »text/plain«).
+    anfrage/SetzeRumpf(name).
+    antwort |= auftraggeber/Sende(&anfrage; Frist/In(Zeitspanne/AusSekunden(30))) oder_ergo.
+    final antwort/Freigeben().
+    wenn ¬antwort/IstErfolg()
+    {
+        AusgabeZeile(»Status {}«; antwort/Status()).
+        ergo /KeinFehler.
+    }
+    inhalt |= antwort/LeseAlles(1048576) oder_ergo.
+    final inhalt/Freigeben().
+    AusgabeZeile(»{}«; BytesAlsText(inhalt/Sicht())).
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    auftraggeber; * |= Http/HttpAuftraggeber/Neu().
+    final auftraggeber/Freigeben().
+    weiche Melde_an(&auftraggeber; »Jürgen«)
+    {
+        /KeinFehler          => {}
+        /VerbindungAbgelehnt => { AusgabeZeile(»Dort lauscht niemand.«). }
+        sonst                => { ergo 1. }
+    }
+    ergo 0.
+}
+```
+
+| Aufruf | Bedeutung |
+|---|---|
+| `a/Hole(adresse; frist)` | holt eine Adresse mit `GET` |
+| `a/Sende(&anfrage; frist)` | schickt eine `HttpAnfrage` und kehrt zurück, sobald Status und Kopfzeilen da sind |
+| `HttpAnfrage/Neu(methode; adresse)` | `/GET`, `/HEAD`, `/POST`, `/PUT`, `/PATCH`, `/DELETE`, `/OPTIONS` oder `/Andere(»PROPFIND«)` |
+| `q/ErgänzeAbfrage(name; inhalt)` | hängt `name=inhalt` an die Adresse an und kodiert beides |
+| `q/SetzeKopf(name; inhalt)`, `q/ErgänzeKopf`, `q/EntferneKopf` | Kopfzeilen; `Content-Length`, `Transfer-Encoding` und `Connection` setzt nur die Bibliothek |
+| `q/SetzeRumpf(daten)` | `[]N8` oder `Text`; `(quelle; länge)` nimmt eine `LeserQuelle`, `(quelle)` sendet sie in Stücken (»chunked«) |
+| `q/SetzeWeiterleitungen(n)` | so vielen folgt er höchstens, sonst 10; bei 0 kommt die 3xx-Antwort selbst |
+| `q/Abbrechen()` | aus einem anderen Faden: Alles, was aus der Anfrage läuft, meldet `Geschlossen` |
+| `w/Status()`, `w/IstErfolg()` | 404 oder 500 ist kein Fehler; `IstErfolg` heißt 200 bis 299 |
+| `w/Kopf(name)`, `w/Kopfzeilen()`, `w/Adresse()` | gelten bis `Freigeben`; `Adresse` nennt die Herkunft nach allen Weiterleitungen |
+| `w/LeseAlles(grenze)` | der ganze Inhalt; `PufferVoll`, wenn er länger ist |
+| `w/LeseRoh(puffer)` | stückweise; `HttpAntwort` ist eine `LeserQuelle` |
+| `Webadresse/Lese(text)` | zerlegt eine Adresse in Schema, Rechner, Port, Pfad, Abfrage und Abschnitt |
+| `KodiereProzent(text)`, `EntschlüssleProzent(text)` | `%XX` für Teile einer Adresse |
+
+`a` ist ein `HttpAuftraggeber`, `q` eine `HttpAnfrage`, `w` eine `HttpAntwort`.
+
+**Fristen.** Eine Frist ist Pflicht und deckt alles ab, vom Auflösen des Namens bis zum letzten Byte des Inhalts. Wer keine will,
+schreibt `/Nie`; `w/SetzeFrist` setzt eine neue. Schickt die Gegenseite viel zurück, bevor sie den Rumpf der Anfrage ganz gelesen hat,
+warten beide aufeinander, bis die Frist abläuft.
+
+**Freigeben.** Jede Antwort muss freigegeben werden. War ihr Inhalt ganz gelesen, dient die Verbindung danach der nächsten Anfrage.
+
+**Weiterleitungen.** Bei 301 und 302 wird aus `POST` ein `GET` ohne Rumpf, bei 303 aus jeder Methode außer `HEAD`; bei 307 und 308 bleibt
+alles, wie es war. Zu einem anderen Rechner oder Port gehen `Authorization`, `Cookie`, `Proxy-Authorization` und ein eigener `Host` nicht mit.
+
+**Wiederholen.** Bricht eine aufgehobene Verbindung weg, bevor etwas von der Antwort da ist, versucht er es einmal neu, aber nicht bei
+`POST` und `PATCH`: Die Gegenseite könnte schon gehandelt haben.
+
+**Fehler.** Zu denen von `std/netz` kommen `UngültigesFormat` (die Adresse gilt nicht, oder die Gegenseite hält sich nicht an das
+Protokoll), `UnerwartetesEnde` (der Inhalt ist zu kurz) und `PufferVoll`. Fehler beim Aufbau einer Anfrage meldet `Sende`, vorher
+`q/Ergebnis()`.
+
+Noch nicht dabei: `https`, die Seite des Auftragnehmers und Umlaute im Rechnernamen. Im Browser meldet jede Anfrage
+`NichtUnterstützt`.
+
+Beispiel: `d/beispiel_http.sss`.
 
 ## Programm und Prozesse
 

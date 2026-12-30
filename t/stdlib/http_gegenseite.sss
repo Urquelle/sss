@@ -1,0 +1,152 @@
+## Prüfmodul für http.sss und http_warten.sss: ein Auftragnehmer, der vorbereitete Antworten schickt, auch kaputte. Er läuft
+## in einem eigenen Faden, über Loopback und Port 0, und merkt sich jede Anfrage.
+
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+GEDULD   || 20.   ##* Sekunden, die ein Schritt höchstens dauern darf
+SCHRITTE || 120.  ##* so viele Schritte hat ein Plan höchstens
+PUFFER   || 4096.
+
+Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
+
+##* Was die Gegenseite nach einer vollständigen Anfrage tut
+Schritt || schablone
+{
+    antwort  | Text.
+    anhang   | []N8.  ##* geht hinter `antwort` hinaus
+    schließt | Bool.  ##* danach; sonst kommt die nächste Anfrage über dieselbe Verbindung oder eine neue
+    rumpf    | N64.   ##* so viele Bytes hat der Rumpf der Anfrage
+}
+
+Gegenseite || schablone
+{
+    schritte | []Schritt.
+    lauscher | TcpLauscher.
+    faden    | Faden.
+    beendet  | Bool.
+    annahmen | N64.    ##* so viele Verbindungen gab es
+    erledigt | N64.    ##* so viele Schritte sind getan
+    anfragen | [SCHRITTE]Textwirt.
+}
+
+## Lebt länger als der Speicherwirt des Fadens, der sie startet
+gegenseite_wirt | Haldenwirt.
+
+impl Gegenseite
+{
+    Beginne || (*ego; schritte | []Schritt)
+    {
+        PrüfeWahr(schritte/länge <= SCHRITTE; »zu viele Schritte«).
+        lauscher; fehler |= TcpLauscher/Lauschen(0).
+        PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
+        *ego = { /schritte = schritte; /lauscher = lauscher }.
+        für i | 0..SCHRITTE { ego/anfragen[i] = Textwirt/Neu(&gegenseite_wirt). }
+        faden; status |= Starten(Bedienen; ego).
+        PrüfeFehler(status; /KeinFehler; »Starten«).
+        ego/faden = faden.
+    }
+
+    ##* `http://127.0.0.1:port` und dahinter `pfad`; gehört dem Aufrufer
+    Adresse || (*ego; pfad | Text) -> Textwirt { ergo FormatiereText(»http://{}{}«; ego/lauscher/Adresse(); pfad). }
+
+    ##* Wartet, bis der Faden fertig ist; erst danach lässt sich lesen, was er mitgeschrieben hat. Vorher muss der
+    ##* Auftraggeber freigegeben sein, sonst wartet er noch auf ihn. Mehrfach ist harmlos.
+    Ende || (*ego)
+    {
+        wenn ego/beendet { ergo. }
+        ego/beendet = wahr.
+        ego/lauscher/Schließen().
+        Warten(&ego/faden).
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/Ende().
+        für i | 0..SCHRITTE { ego/anfragen[i]/Freigeben(). }
+    }
+
+    Anfrage || (*ego; nummer | N64) -> Text { ergo ego/anfragen[nummer]/AlsText(). }
+}
+
+## Unwahr, wenn die Verbindung vor dem Ende der Anfrage zu Ende ist
+LiesAnfrage || (v | *TcpVerbindung; rumpf | N64; ziel | *Textwirt) -> Bool
+{
+    puffer | [PUFFER]N8 = {}.
+    ziel/Leeren().
+    kopf_bis | N64 = 0.
+    solange kopf_bis == 0 ∨ ziel/länge < kopf_bis + rumpf
+    {
+        n; fehler |= v/LeseRoh(puffer).
+        wenn n == 0 ∨ fehler/IstNio() { ergo unwahr. }
+        ziel/VersucheAnhängenBytes(puffer[..n]).
+        wenn kopf_bis == 0
+        {
+            weiche ziel/AlsText()/Finde(»\r\n\r\n«) { /Etwas(stelle) => { kopf_bis = stelle + »\r\n\r\n«/länge. } /Nichts => {} }
+        }
+    }
+    ergo wahr.
+}
+
+Bedienen || (g | *Gegenseite)
+{
+    v | TcpVerbindung = {}.
+    verbunden | Bool = unwahr.
+    solange g/erledigt < g/schritte/länge
+    {
+        wenn ¬verbunden
+        {
+            neu; fehler |= g/lauscher/Annehmen().
+            wenn fehler/IstNio() { ergo. }
+            g/annahmen += 1.
+            v = neu.
+            v/SetzeFrist(Bald()).
+            verbunden = wahr.
+        }
+        s | *Schritt = &g/schritte[g/erledigt].
+        wenn ¬LiesAnfrage(&v; s/rumpf; &g/anfragen[g/erledigt])
+        {
+            v/Freigeben().
+            verbunden = unwahr.
+            weiter.
+        }
+        g/erledigt += 1.
+        v/SchreibeRoh(Textbytes(s/antwort)).
+        v/SchreibeRoh(s/anhang).
+        wenn s/schließt
+        {
+            v/Freigeben().
+            verbunden = unwahr.
+        }
+    }
+    ## Hält offen, bis der Auftraggeber geht
+    wenn verbunden
+    {
+        rest | [1]N8 = {}.
+        v/LeseRoh(rest).
+        v/Freigeben().
+    }
+}
+
+##* Am Ende, wenn alles freigegeben ist: Von std/http stehen nur noch die beiden Tafeln, und auf ihnen kein Platz mehr
+Nichts_übrig || ()
+{
+    PrüfeGleich(http_austausche/freie/länge; http_austausche/plätze/länge; »Antworten alle zurückgegeben«).
+    PrüfeGleich(http_vorräte/freie/länge; http_vorräte/plätze/länge; »Auftraggeber alle zurückgegeben«).
+    http_austausche/plätze/Freigeben().
+    http_austausche/freie/Freigeben().
+    http_vorräte/plätze/Freigeben().
+    http_vorräte/freie/Freigeben().
+    PrüfeWahr(http_wirt/belegt == 0; »Speicher von std/http«).
+    ## Auch kein Sockel ist übrig
+    offen | N64 = 0.
+    für p | netz_plätze { wenn p/offen { offen += 1. } }
+    PrüfeGleich(offen; N64(0); »Sockel«).
+}

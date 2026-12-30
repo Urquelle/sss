@@ -15,7 +15,7 @@ rmSync(ordner, { recursive: true, force: true }); // nichts von einem früheren 
 mkdirSync(ordner, { recursive: true });
 
 // Brauchen Fäden, C-Funktionen, das Betriebssystem oder eine Werkbank zur Laufzeit
-const ohneWeb = /^(auswahl|bedingte_|datenrennen|faeden_vm|fremd|kanal|losloesen|parallel|pool|sperren|standardwirt|lsp_inaktive|d3d12|dateisystem|dateien_ablegen|fenster|netz|snake|wuerfel|werkbank|ersteller|erweiterung|eigene_syntax|code_eigene|eingriffe|fast_gleich|frontend|stapelverlauf)/; // der Aufrufstapel ist in WebAssembly nicht zu lesen
+const ohneWeb = /^(auswahl|bedingte_|datenrennen|faeden_vm|fremd|kanal|losloesen|parallel|pool|sperren|standardwirt|lsp_inaktive|d3d12|dateisystem|dateien_ablegen|fenster|netz|http|snake|wuerfel|werkbank|ersteller|erweiterung|eigene_syntax|code_eigene|eingriffe|fast_gleich|frontend|stapelverlauf)/; // der Aufrufstapel ist in WebAssembly nicht zu lesen
 const wieland = new Set(['wieland_hallo', 'wieland_kacheln']);
 
 const stand = new Prüfstand();

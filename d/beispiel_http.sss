@@ -1,0 +1,131 @@
+## Beispielprogramm: Webseiten und Daten holen mit std/http
+## Alles in einem Programm, ohne Internet:  e/sss d/beispiel_http.sss
+## Eine Adresse holen:                      e/sss d/beispiel_http.sss -- http://example.org/
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/sammlung/liste.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+Http || #import "std/http.sss".
+
+GEDULD  || 10.       ## Sekunden für alles zusammen, vom Auflösen des Namens bis zum letzten Byte
+GRENZE  || 1048576.  ## mehr Bytes nimmt `LeseAlles` nicht an
+PUFFER  || 4096.
+
+Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
+
+## Status, Adresse, Kopfzeilen und Inhalt
+Zeige || (antwort | *Http/HttpAntwort) -> Fehler
+{
+    AusgabeZeile(»{} von {}«; antwort/Status(); antwort/Adresse()).
+    für zeile | antwort/Kopfzeilen() { AusgabeZeile(»  {}: {}«; zeile/name; zeile/wert). }
+    inhalt |= antwort/LeseAlles(GRENZE) oder_ergo.
+    final inhalt/Freigeben().
+    AusgabeZeile(»{}«; BytesAlsText(inhalt/Sicht())).
+    ergo /KeinFehler.
+}
+
+Hole || (auftraggeber | *Http/HttpAuftraggeber; adresse | Text) -> Fehler
+{
+    antwort |= auftraggeber/Hole(adresse; Bald()) oder_ergo.
+    ## Danach steht die Verbindung der nächsten Anfrage zur Verfügung
+    final antwort/Freigeben().
+    ergo Zeige(&antwort).
+}
+
+## Schickt ein Formular ab
+Melde_an || (auftraggeber | *Http/HttpAuftraggeber; adresse | Text) -> Fehler
+{
+    anfrage |= Http/HttpAnfrage/Neu(/POST; adresse).
+    final anfrage/Freigeben().
+    anfrage/ErgänzeAbfrage(»ort«; »Köln & Umgebung«).
+    anfrage/SetzeKopf(»Content-Type«; »application/json«).
+    anfrage/SetzeRumpf(»{\"name\": \"Jürgen\"}«).
+    antwort |= auftraggeber/Sende(&anfrage; Bald()) oder_ergo.
+    final antwort/Freigeben().
+    wenn ¬antwort/IstErfolg() { AusgabeZeile(»Das hat nicht geklappt.«). }
+    ergo Zeige(&antwort).
+}
+
+Erkläre || (fehler | Fehler)
+{
+    weiche fehler
+    {
+        /KeinFehler          => {}
+        /NichtGefunden       => { AusgabeZeile(»Diesen Rechner gibt es nicht.«). }
+        /VerbindungAbgelehnt => { AusgabeZeile(»Dort lauscht niemand.«). }
+        /Zeitüberschreitung  => { AusgabeZeile(»Keine Antwort.«). }
+        /PufferVoll          => { AusgabeZeile(»Mehr, als erlaubt ist.«). }
+        /NichtUnterstützt    => { AusgabeZeile(»Nur http://, https gibt es noch nicht.«). }
+        /UngültigesFormat    => { AusgabeZeile(»Die Adresse oder die Antwort ist ungültig.«). }
+        sonst                => { AusgabeZeile(»Fehler {}«; fehler/Kennung()). }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Die Gegenseite: drei vorbereitete Antworten nacheinander, über eine Verbindung
+## ---------------------------------------------------------------------------
+
+ANTWORTEN | [3]Text = {
+    »HTTP/1.1 301 Umgezogen\r\nLocation: /neu\r\nContent-Length: 0\r\n\r\n«;
+    »HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n6\r\nGrüß\r\n5\r\n Gott\r\n0\r\n\r\n«;
+    »HTTP/1.1 201 Angelegt\r\nContent-Length: 18\r\n\r\nSchön, dich hier!«
+}.
+
+Bediene || (lauscher | *TcpLauscher)
+{
+    v; fehler |= lauscher/Annehmen().
+    wenn fehler/IstNio() { ergo. }
+    final v/Freigeben().
+    v/SetzeFrist(Bald()).
+    puffer | [PUFFER]N8 = {}.
+    für text | ANTWORTEN
+    {
+        ## Hier reicht es, bis zum Ende der Kopfzeilen zu lesen; der Auftragnehmer der Bibliothek kommt noch
+        anfrage | Textwirt = {}.
+        final anfrage/Freigeben().
+        solange ¬anfrage/AlsText()/Enthält(»\r\n\r\n«)
+        {
+            n; status |= v/LeseRoh(puffer).
+            wenn n == 0 ∨ status/IstNio() { ergo. }
+            anfrage/VersucheAnhängenBytes(puffer[..n]).
+        }
+        v/SchreibeRoh(Textbytes(text)).
+    }
+}
+
+Vorführen || (auftraggeber | *Http/HttpAuftraggeber) -> Fehler
+{
+    lauscher |= TcpLauscher/Lauschen(0) oder_ergo.
+    final lauscher/Freigeben().
+    bedienung |= Starten(Bediene; &lauscher) oder_ergo.
+    alt | Textwirt = FormatiereText(»http://{}/alt«; lauscher/Adresse()).
+    final alt/Freigeben().
+    orte | Textwirt = FormatiereText(»http://{}/orte«; lauscher/Adresse()).
+    final orte/Freigeben().
+    fehler | Fehler = Hole(auftraggeber; alt/AlsText()).
+    wenn fehler/IstIo() { fehler = Melde_an(auftraggeber; orte/AlsText()). }
+    ## Weckt den Faden, falls er noch in `Annehmen` wartet
+    lauscher/Schließen().
+    Warten(&bedienung).
+    ergo fehler.
+}
+
+Ausführen || ()
+{
+    auftraggeber; fehler |= Http/HttpAuftraggeber/Neu().
+    wenn fehler/IstNio()
+    {
+        Erkläre(fehler).
+        ergo.
+    }
+    final auftraggeber/Freigeben().
+    ## An Stelle 0 steht der Programmname
+    argumente | []Text = Argumente()[1..].
+    wenn argumente/länge == 0 { Erkläre(Vorführen(&auftraggeber)). }
+    für adresse | argumente { Erkläre(Hole(&auftraggeber; adresse)). }
+}

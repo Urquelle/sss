@@ -1,0 +1,36 @@
+## Prüfprogramm (s/wasm_prüfen.mjs): Im Browser gibt es keine Sockel. std/http übersetzt trotzdem, jede Anfrage meldet
+## `NichtUnterstützt`, und Adressen und Prozentkodierung gehen auch dort.
+
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+#import "std/zeit.sss".
+
+GEDULD || 5.  ##* Sekunden
+PORT   || 80.
+
+Ausführen || ()
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(GEDULD)).
+    auftraggeber; fehler |= HttpAuftraggeber/Neu().
+    PrüfeFehler(fehler; /KeinFehler; »Neu«).
+    antwort; fehler2 |= auftraggeber/Hole(»http://127.0.0.1/«; frist).
+    PrüfeFehler(fehler2; /NichtUnterstützt; »Hole«).
+    antwort/Freigeben().
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/POST; »http://localhost/«).
+    anfrage/SetzeRumpf(»Hallo«).
+    *; fehler3 |= auftraggeber/Sende(&anfrage; frist).
+    PrüfeFehler(fehler3; /NichtUnterstützt; »Sende«).
+    anfrage/Abbrechen().
+    *; fehler4 |= auftraggeber/Sende(&anfrage; frist).
+    PrüfeFehler(fehler4; /Geschlossen; »abgebrochen«).
+    anfrage/Freigeben().
+    auftraggeber/Freigeben().
+
+    a; gut |= Webadresse/Lese(»http://example.org/a?b#c«).
+    PrüfeWahr(gut/IstIo() ∧ a/rechner == »example.org« ∧ a/port == PORT ∧ a/ziel == »/a?b«; »Webadresse«).
+    kodiert; gut2 |= KodiereProzent(»a b«).
+    PrüfeWahr(gut2/IstIo() ∧ kodiert/AlsText() == »a%20b«; »KodiereProzent«).
+    kodiert/Freigeben().
+    #ausgabe 1618.
+}

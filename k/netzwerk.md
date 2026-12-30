@@ -1,6 +1,6 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13), of which only `Entpackleser` is implemented. Stages 3 and 4 still have to be grilled.  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13); implemented are `Entpackleser` and the `HttpAuftraggeber` side (`d/std/http.sss`, `t/stdlib/http.sss`, `t/stdlib/http_warten.sss`), still missing are the `HttpAuftragnehmer` and IDNA. Stages 3 and 4 still have to be grilled.  
 **Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
@@ -379,7 +379,7 @@ Chunk extensions and headers after the body are read and dropped, within the lim
 | Issue | Content | Waits for |
 |---|---|---|
 | `sss-knhy.5` | `Entpackleser` in `std/zlib` (implemented) | |
-| `sss-knhy.2` | `Webadresse`, headers, strict reading, `HttpAuftraggeber`, abort in `std/netz` | `sss-knhy.5` |
+| `sss-knhy.2` | `Webadresse`, headers, strict reading, `HttpAuftraggeber`, abort in `std/netz` (implemented) | `sss-knhy.5` |
 | `sss-knhy.6` | `HttpAuftragnehmer` | `sss-knhy.2` |
 | `sss-knhy.7` | umlauts in host names (IDNA, Punycode) | `sss-knhy.2` |
 

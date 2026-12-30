@@ -197,8 +197,8 @@ If both day and weekday are given, one of them is enough, as in `cron`.
 
 ## Networking
 
-`#import "std/netz.sss".`. TCP, UDP and name resolution for IPv4 and IPv6. Calls simply wait, as with files; a server uses one
-[thread](../../language/concurrency/) per connection.
+`#import "std/netz.sss".`. TCP, UDP and name resolution for IPv4 and IPv6. Calls simply wait, as with files; the listening side, in
+this library the *Auftragnehmer*, uses one [thread](../../language/concurrency/) per connection. The asking side is the *Auftraggeber*.
 
 ```sss
 #import "std/ea.sss".
@@ -263,9 +263,96 @@ writers do not interleave.
 
 **Errors.** `VerbindungAbgelehnt` (refused), `VerbindungGetrennt` (reset), `NichtErreichbar` (unreachable), `AdresseBelegt` (address in use),
 `Geschlossen` (closed), plus `Zeitüberschreitung` and `NichtGefunden` for an unknown name. In the browser every call reports
-`NichtUnterstützt`. There is no encryption (TLS) and no HTTP yet.
+`NichtUnterstützt`. There is no encryption (TLS) yet.
 
-Example with server and client: `d/beispiel_netz.sss`.
+Example with both sides: `d/beispiel_netz.sss`.
+
+## HTTP
+
+`Http || #import "std/http.sss".`. The `HttpAuftraggeber` (the side that asks, a client) sends requests over HTTP/1.1 and receives the
+answers. It keeps free connections and uses them again, follows redirects and unpacks gzip by itself. Several threads may use one at
+the same time.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+Http || #import "std/http.sss".
+
+Melde_an || (auftraggeber | *Http/HttpAuftraggeber; name | Text) -> Fehler
+{
+    anfrage |= Http/HttpAnfrage/Neu(/POST; »http://localhost:7000/gäste«).
+    final anfrage/Freigeben().
+    anfrage/ErgänzeAbfrage(»ort«; »Köln & Umgebung«).
+    anfrage/SetzeKopf(»Content-Type«; »text/plain«).
+    anfrage/SetzeRumpf(name).
+    antwort |= auftraggeber/Sende(&anfrage; Frist/In(Zeitspanne/AusSekunden(30))) oder_ergo.
+    final antwort/Freigeben().
+    wenn ¬antwort/IstErfolg()
+    {
+        AusgabeZeile(»Status {}«; antwort/Status()).
+        ergo /KeinFehler.
+    }
+    inhalt |= antwort/LeseAlles(1048576) oder_ergo.
+    final inhalt/Freigeben().
+    AusgabeZeile(»{}«; BytesAlsText(inhalt/Sicht())).
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    auftraggeber; * |= Http/HttpAuftraggeber/Neu().
+    final auftraggeber/Freigeben().
+    weiche Melde_an(&auftraggeber; »Jürgen«)
+    {
+        /KeinFehler          => {}
+        /VerbindungAbgelehnt => { AusgabeZeile(»Nobody is listening there.«). }
+        sonst                => { ergo 1. }
+    }
+    ergo 0.
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `a/Hole(adresse; frist)` | fetches an address with `GET` |
+| `a/Sende(&anfrage; frist)` | sends an `HttpAnfrage` and returns once status and headers are there |
+| `HttpAnfrage/Neu(methode; adresse)` | `/GET`, `/HEAD`, `/POST`, `/PUT`, `/PATCH`, `/DELETE`, `/OPTIONS` or `/Andere(»PROPFIND«)` |
+| `q/ErgänzeAbfrage(name; inhalt)` | appends `name=inhalt` to the address and encodes both |
+| `q/SetzeKopf(name; inhalt)`, `q/ErgänzeKopf`, `q/EntferneKopf` | set, add and remove headers; only the library sets `Content-Length`, `Transfer-Encoding` and `Connection` |
+| `q/SetzeRumpf(daten)` | the body, `[]N8` or `Text`; `(quelle; länge)` takes a `LeserQuelle`, `(quelle)` sends it chunked |
+| `q/SetzeWeiterleitungen(n)` | follows at most this many redirects, 10 by default; with 0 you get the 3xx answer itself |
+| `q/Abbrechen()` | from another thread: everything started by this request reports `Geschlossen` |
+| `w/Status()`, `w/IstErfolg()` | 404 or 500 is not an error; `IstErfolg` means 200 to 299 |
+| `w/Kopf(name)`, `w/Kopfzeilen()`, `w/Adresse()` | valid until `Freigeben`; `Adresse` tells where the answer came from after all redirects |
+| `w/LeseAlles(grenze)` | the whole content; `PufferVoll` if it is longer |
+| `w/LeseRoh(puffer)` | piece by piece; `HttpAntwort` is a `LeserQuelle` |
+| `Webadresse/Lese(text)` | splits an address into scheme, host, port, path, query and fragment |
+| `KodiereProzent(text)`, `EntschlüssleProzent(text)` | `%XX` for parts of an address |
+
+`a` is an `HttpAuftraggeber`, `q` an `HttpAnfrage`, `w` an `HttpAntwort`.
+
+**Deadlines.** A deadline is required and covers everything, from resolving the name to the last byte of the content. If you want none,
+write `/Nie`; `w/SetzeFrist` sets a new one. If the other side sends a lot before it has read the whole request body, both wait for each
+other until the deadline passes.
+
+**Freeing.** Every answer must be freed. If its content was read to the end, the connection then serves the next request.
+
+**Redirects.** With 301 and 302 a `POST` becomes a `GET` without a body, with 303 every method except `HEAD` does; with 307 and 308
+everything stays as it was. `Authorization`, `Cookie`, `Proxy-Authorization` and your own `Host` are not sent to another host or port.
+
+**Retrying.** If a kept connection breaks before anything of the answer has arrived, the request is tried once more, but not for `POST`
+and `PATCH`: the other side may already have acted.
+
+**Errors.** In addition to those of `std/netz` there are `UngültigesFormat` (the address is invalid, or the other side breaks the
+protocol), `UnerwartetesEnde` (the content is too short) and `PufferVoll`. Errors while building a request are reported by `Sende`, or
+earlier by `q/Ergebnis()`.
+
+Not included yet: `https`, the answering side (a server), and non-ASCII host names. In the browser every request reports
+`NichtUnterstützt`.
+
+Example: `d/beispiel_http.sss`.
 
 ## Program and processes
 

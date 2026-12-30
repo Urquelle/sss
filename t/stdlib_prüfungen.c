@@ -526,8 +526,8 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     (void)schöpfer;
     (void)prüfer;
     static const char* const module[] = {
-        "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "json", "kern",
-        "mathe", "mathe/rechteck", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
+        "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "http", "json", "kern",
+        "mathe", "mathe/rechteck", "netz", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
         "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "zeit", "zeitplan", "zlib", "zufall",
         "grafik/bild", "grafik/bilddatei", "grafik/jpeg", "grafik/png", "grafik/d3d12", "grafik/einheit", "grafik/hlsl", "grafik/kennungsliste", "grafik/schrift",
@@ -651,6 +651,22 @@ stdlib_prüfer_netz_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
     (void)schöpfer;
     (void)prüfer;
     return qs_stdlib_programm_prüfen("t/stdlib/netz_warten.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_http_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/http.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_http_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/http_warten.sss");
 }
 
 Prüfung_Ergebnis
@@ -2065,6 +2081,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ergebnisse eines Aufrufs vor einer Schleife"), stdlib_prüfer_ergebnisse_vor_schleife_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/netz: Adressen, TCP, UDP"), stdlib_prüfer_netz_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/netz: Fristen, Schließen, mehrere Fäden"), stdlib_prüfer_netz_warten_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Adressen, strenges Lesen, Weiterleitungen, gzip"), stdlib_prüfer_http_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Fristen, Abbrechen, mehrere Fäden"), stdlib_prüfer_http_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Aufruf über eine Schranke bei gleichen Namen"), stdlib_prüfer_schranken_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Überladung: generische Routinen, mehrere impl, mehrere Module"), stdlib_prüfer_überladung_module_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Werte, Typen, Module, Überladung, Ausdrücke"), stdlib_prüfer_prägen_prüfen, ausgabe);

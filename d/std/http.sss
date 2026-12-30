@@ -1,0 +1,2139 @@
+## Standardmodul: HTTP/1.1, die Seite des Auftraggebers (k/netzwerk.md 9, 10 und 12)
+##
+## Einbinden mit:  Http || #import "std/http.sss".
+##
+##     auftraggeber |= Http/HttpAuftraggeber/Neu() oder_ergo.
+##     final auftraggeber/Freigeben().
+##     antwort |= auftraggeber/Hole(»http://example.org/daten.json«; Frist/In(Zeitspanne/AusSekunden(30))) oder_ergo.
+##     final antwort/Freigeben().
+##     wenn antwort/IstErfolg() { inhalt |= antwort/LeseAlles(1048576) oder_ergo. … }
+##
+## Aufrufe warten einfach, wie bei std/netz. `Hole` und `Sende` kehren zurück, sobald Status und Kopfzeilen da sind; der
+## Rumpf ist ein Strom. Eine Frist deckt alles ab, vom Auflösen des Namens bis zum letzten Byte des Rumpfs.
+##
+## Der `HttpAuftraggeber` hebt freie Verbindungen auf und benutzt sie wieder. Er folgt Weiterleitungen und entpackt gzip von
+## selbst. Ein Status wie 404 ist kein Fehler, danach fragt `IstErfolg`.
+##
+## Fehler sind `Kern/Fehler`: beim Auflösen, Verbinden, Warten und Abbrechen wie in std/netz, dazu `UngültigesFormat` (die
+## Gegenseite hält sich nicht an das Protokoll), `VerbindungGetrennt` (sie bricht vor dem Ende der Kopfzeilen ab),
+## `UnerwartetesEnde` (der Rumpf ist zu kurz) und `PufferVoll` (Kopfzeilen oder `LeseAlles` über der Grenze).
+##
+## Noch nicht: https, der `HttpAuftragnehmer`, Umlaute im Rechnernamen. Im Browser meldet jeder Aufruf `NichtUnterstützt`.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/sammlung/gemeinsam.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+#import "std/zlib.sss".
+
+##* So viele Bytes dürfen Statuszeile und Kopfzeilen einer Antwort zusammen haben, auch die übersprungener 1xx-Antworten
+HTTP_KOPF_BYTES  || 65536.
+##* So viele Kopfzeilen darf eine Antwort haben
+HTTP_KOPF_ZEILEN || 100.
+##* So lang darf die Zeile vor einem Stück (»chunk«) mit ihren Zusätzen sein
+HTTP_STÜCK_ZEILE || 4096.
+##* So vielen Weiterleitungen folgt eine Anfrage, wenn sie nichts anderes sagt
+HTTP_WEITERLEITUNGEN || 10.
+##* Freie Verbindungen je Ziel und insgesamt, und wie lange sie höchstens aufgehoben werden, Sekunden
+HTTP_FREIE_JE_ZIEL || 2.
+HTTP_FREIE_GESAMT  || 100.
+HTTP_FREI_BIS      || 90.
+
+## So viel wird auf einmal gelesen und als ein Stück gesendet
+HTTP_PUFFER || 8192.
+## Bis hierhin wird der Rumpf einer Weiterleitung gelesen, damit die Verbindung brauchbar bleibt; bei mehr lohnt es nicht
+HTTP_WEGLESEN || 4096.
+
+HTTP_PORT  || 80.
+HTTPS_PORT || 443.
+
+HttpZeichen || schablone { }
+impl HttpZeichen
+{
+    TAB           | N8 = 9.
+    ZEILENENDE    | N8 = 10.
+    WAGENRÜCKLAUF | N8 = 13.
+    LEERZEICHEN   | N8 = 32.
+    PROZENT       | N8 = 37.
+    PUNKT         | N8 = 46.
+    SCHRÄGSTRICH  | N8 = 47.
+    NULL          | N8 = 48.
+    NEUN          | N8 = 57.
+    DOPPELPUNKT   | N8 = 58.
+    KLAMMER_AUF   | N8 = 91.
+    A_KLEIN       | N8 = 97.
+    Z_KLEIN       | N8 = 122.
+    LÖSCHEN       | N8 = 127.
+}
+
+## ---------------------------------------------------------------------------
+## Zeichen und Prozentkodierung
+## ---------------------------------------------------------------------------
+
+HttpIstZiffer    || (b | N8) -> Bool { ergo b >= HttpZeichen/NULL ∧ b <= HttpZeichen/NEUN. }
+HttpIstBuchstabe || (b | N8) -> Bool { ergo KleinByte(b) >= HttpZeichen/A_KLEIN ∧ KleinByte(b) <= HttpZeichen/Z_KLEIN. }
+
+HttpKommtVor || (b | N8; zeichen | Text) -> Bool
+{
+    für z | Textbytes(zeichen) { wenn z == b { ergo wahr. } }
+    ergo unwahr.
+}
+
+HttpIstEines || (b | N8; zeichen | Text) -> Bool
+{
+    ergo HttpIstBuchstabe(b) ∨ HttpIstZiffer(b) ∨ HttpKommtVor(b; zeichen).
+}
+
+HttpIstSteuerzeichen || (b | N8) -> Bool { ergo b < HttpZeichen/LEERZEICHEN ∨ b == HttpZeichen/LÖSCHEN. }
+
+## Methoden und Namen von Kopfzeilen (»token« in RFC 9110)
+HttpIstWort || (bytes | []N8) -> Bool
+{
+    für b | bytes { wenn ¬HttpIstEines(b; »!#$%&'*+-.^_`|~«) { ergo unwahr. } }
+    ergo bytes/länge > 0.
+}
+
+HttpGleich || (a | Text; b | Text) -> Bool { ergo a/Gleich(b; /GroßKleinschreibungIgnorieren). }
+
+## Ohne Prozentzeichen stehen in jedem Teil einer Adresse nur diese und Buchstaben und Ziffern fest für sich
+HTTP_FREI || »-._~«.
+## Was in Pfad und Abfrage außerdem stehen darf. Das Prozentzeichen gehört hier schon zu einer Kodierung.
+HTTP_IM_ZIEL || »-._~!$&'()*+,;=:@/?%«.
+HTTP_HEX || »0123456789ABCDEF«.
+
+HttpKodiere || (t | Text; erlaubt | Text; ziel | *Textwirt) -> Fehler
+{
+    bytes | []N8 = Textbytes(t).
+    ziffern | []N8 = Textbytes(HTTP_HEX).
+    von | N64 = 0.
+    für i | 0..bytes/länge
+    {
+        b | N8 = bytes[i].
+        wenn HttpIstEines(b; erlaubt) { weiter. }
+        ziel/VersucheAnhängenBytes(bytes[von..i]) oder_ergo.
+        kodiert | [3]N8 = { HttpZeichen/PROZENT; ziffern[N64(b : 16)]; ziffern[N64(b % 16)] }.
+        ziel/VersucheAnhängenBytes(kodiert) oder_ergo.
+        von = i + 1.
+    }
+    ergo ziel/VersucheAnhängenBytes(bytes[von..bytes/länge]).
+}
+
+##* Schreibt `t` so, dass es überall in einer Adresse stehen darf: Alles außer Buchstaben, Ziffern und `-._~` wird zu `%XX`,
+##* Umlaute als UTF-8. Der `Textwirt` gehört dem Aufrufer. `ErgänzeAbfrage` macht das von selbst.
+KodiereProzent || (t | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    -> (kodiert | Textwirt = {}; fehler | Fehler = /KeinFehler)
+{
+    erg | Textwirt = Textwirt/Neu(wirt).
+    status | Fehler = HttpKodiere(t; HTTP_FREI; &erg).
+    wenn status/IstNio()
+    {
+        erg/Freigeben().
+        ergo fehler = status.
+    }
+    ergo erg.
+}
+
+##* Macht aus jedem `%XX` wieder sein Byte; `UngültigesFormat`, wenn dahinter keine zwei Hexadezimalziffern stehen. Das
+##* Ergebnis kann jedes Byte enthalten, auch ein Nullbyte, `/` oder ungültiges UTF-8. `+` bleibt `+`.
+EntschlüssleProzent || (t | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    -> (klartext | Textwirt = {}; fehler | Fehler = /KeinFehler)
+{
+    bytes | []N8 = Textbytes(t).
+    wenn ¬HttpProzenteGelten(bytes) { ergo fehler = /UngültigesFormat. }
+    erg | Textwirt = Textwirt/Neu(wirt).
+    i | N64 = 0.
+    solange i < bytes/länge
+    {
+        b | [1]N8 = { bytes[i] }.
+        i += 1.
+        wenn b[0] == HttpZeichen/PROZENT
+        {
+            b[0] = HttpHexZiffer(bytes[i]) * 16 + HttpHexZiffer(bytes[i + 1]).
+            i += 2.
+        }
+        status | Fehler = erg/VersucheAnhängenBytes(b).
+        wenn status/IstNio()
+        {
+            erg/Freigeben().
+            ergo fehler = status.
+        }
+    }
+    ergo erg.
+}
+
+## Nur für Bytes, die `IstHexZiffer` kennt
+HttpHexZiffer || (b | N8) -> N8 { ergo weiche HexWert(b) { /Etwas(z) => z. /Nichts => 0. }. }
+
+HttpProzenteGelten || (bytes | []N8) -> Bool
+{
+    für i | 0..bytes/länge
+    {
+        wenn bytes[i] != HttpZeichen/PROZENT { weiter. }
+        wenn i + 2 >= bytes/länge { ergo unwahr. }
+        wenn ¬IstHexZiffer(bytes[i + 1]) ∨ ¬IstHexZiffer(bytes[i + 2]) { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
+## ---------------------------------------------------------------------------
+## Webadressen
+## ---------------------------------------------------------------------------
+
+Webschema || variante(N8)
+{
+    Http.
+    Https.
+}
+
+##* Eine zerlegte Adresse. Die Texte sind Teile des gelesenen Textes und gelten so lange wie er, noch mit ihren `%XX`.
+Webadresse || schablone
+{
+    schema    | Webschema.
+    rechner   | Text. ##* Name oder IP-Adresse, IPv6 ohne die eckigen Klammern
+    port      | N16.  ##* ohne Angabe der übliche des Schemas
+    pfad      | Text. ##* ab dem ersten `/`, oder leer
+    abfrage   | Text. ##* hinter dem `?`
+    abschnitt | Text. ##* hinter dem `#`; geht nie zur Gegenseite
+    ziel      | Text. ##* Pfad und Abfrage zusammen, wie sie dastehen
+}
+
+## Die erste Stelle ab `ab`, an der eines der Zeichen steht, sonst das Ende
+HttpSucheEines || (bytes | []N8; ab | N64; zeichen | Text) -> N64
+{
+    i | N64 = ab.
+    solange i < bytes/länge ∧ ¬HttpKommtVor(bytes[i]; zeichen) { i += 1. }
+    ergo i.
+}
+
+## Länge des Schemas vor dem Doppelpunkt; 0, wenn der Text nicht mit einem beginnt
+HttpSchemaLänge || (bytes | []N8) -> N64
+{
+    i | N64 = 0.
+    solange i < bytes/länge ∧ HttpIstEines(bytes[i]; »+-.«) { i += 1. }
+    wenn i == 0 ∨ i == bytes/länge { ergo 0. }
+    wenn ¬HttpIstBuchstabe(bytes[0]) ∨ bytes[i] != HttpZeichen/DOPPELPUNKT { ergo 0. }
+    ergo i.
+}
+
+## Ein Name aus Buchstaben, Ziffern und `-._`. Endet er auf eine Zahl, muss er eine IPv4-Adresse sein: `127.1` und
+## `0x7f.0.0.1` liest jedes Programm anders.
+HttpRechnerPrüfen || (rechner | Text) -> Fehler
+{
+    bytes | []N8 = Textbytes(rechner).
+    wenn bytes/länge == 0 { ergo /UngültigesFormat. }
+    für b | bytes
+    {
+        wenn b > HttpZeichen/LÖSCHEN { ergo /NichtUnterstützt. }
+        wenn ¬HttpIstEines(b; »-._«) { ergo /UngültigesFormat. }
+    }
+    bis | N64 = bytes/länge.
+    wenn bytes[bis - 1] == HttpZeichen/PUNKT { bis -= 1. }
+    von | N64 = bis.
+    solange von > 0 ∧ bytes[von - 1] != HttpZeichen/PUNKT { von -= 1. }
+    ist_zahl | Bool = von < bis.
+    für b | bytes[von..bis] { wenn ¬HttpIstZiffer(b) { ist_zahl = unwahr. } }
+    wenn ¬ist_zahl ∧ ¬rechner/Teiltext(von; bis)/StartetMit(»0x«; /GroßKleinschreibungIgnorieren) { ergo /KeinFehler. }
+    *; status |= IpAdresse/Lese(rechner).
+    ergo status.
+}
+
+HttpÜblicherPort || (schema | Webschema) -> N16
+{
+    wenn schema == /Https { ergo HTTPS_PORT. }
+    ergo HTTP_PORT.
+}
+
+impl Webadresse
+{
+    ##* Zerlegt `http://rechner:port/pfad?abfrage#abschnitt`. Es wird nichts geraten: Leerzeichen, Steuerzeichen, `\`, ein `%`
+    ##* ohne zwei Hexadezimalziffern und `name:passwort@` sind `UngültigesFormat`. Umlaute dürfen in Pfad und Abfrage stehen,
+    ##* beim Senden werden sie kodiert. Im Rechnernamen sind sie `NichtUnterstützt`, ebenso jedes Schema außer `http`.
+    Lese || (t | Text) -> (adresse | Webadresse = {}; fehler | Fehler = /KeinFehler)
+    {
+        bytes | []N8 = Textbytes(t).
+        für b | bytes
+        {
+            wenn HttpIstSteuerzeichen(b) ∨ HttpKommtVor(b; » \\«) { ergo fehler = /UngültigesFormat. }
+        }
+        wenn ¬HttpProzenteGelten(bytes) { ergo fehler = /UngültigesFormat. }
+        schema_bis |= HttpSchemaLänge(bytes).
+        wenn schema_bis == 0 { ergo fehler = /UngültigesFormat. }
+        wenn ¬HttpGleich(t/Teiltext(0; schema_bis); »http«) { ergo fehler = /NichtUnterstützt. }
+        wenn ¬t/Teiltext(schema_bis; t/länge)/StartetMit(»://«) { ergo fehler = /UngültigesFormat. }
+
+        von | N64 = schema_bis + »://«/länge.
+        ziel_von |= HttpSucheEines(bytes; von; »/?#«).
+        wenn HttpSucheEines(bytes[..ziel_von]; von; »@«) < ziel_von { ergo fehler = /UngültigesFormat. }
+        erg | Webadresse = { /schema = /Http }.
+        rechner_bis | N64 = 0.
+        wenn von < ziel_von ∧ bytes[von] == HttpZeichen/KLAMMER_AUF
+        {
+            zu |= HttpSucheEines(bytes[..ziel_von]; von; »]«).
+            wenn zu == ziel_von { ergo fehler = /UngültigesFormat. }
+            erg/rechner = t/Teiltext(von + 1; zu).
+            ## Eine Zone gilt nur auf diesem Rechner und gehört nicht in eine Adresse
+            wenn erg/rechner/Enthält(»%«) ∨ ¬erg/rechner/Enthält(»:«) { ergo fehler = /UngültigesFormat. }
+            IpAdresse/Lese(erg/rechner) oder_ergo.
+            rechner_bis = zu + 1.
+        }
+        sonst
+        {
+            rechner_bis = HttpSucheEines(bytes[..ziel_von]; von; »:«).
+            erg/rechner = t/Teiltext(von; rechner_bis).
+            HttpRechnerPrüfen(erg/rechner) oder_ergo.
+        }
+        erg/port = HttpÜblicherPort(erg/schema).
+        wenn rechner_bis < ziel_von
+        {
+            wenn bytes[rechner_bis] != HttpZeichen/DOPPELPUNKT { ergo fehler = /UngültigesFormat. }
+            ## `http://rechner:/` ist erlaubt und meint den üblichen Port
+            wenn rechner_bis + 1 < ziel_von
+            {
+                port; danach; gut |= NetzZahlLesen(bytes[..ziel_von]; rechner_bis + 1; NETZ_DEZIMAL; NETZ_ZIFFERN_PORT; N64(N16/MAX)).
+                wenn ¬gut ∨ danach < ziel_von ∨ port == 0 { ergo fehler = /UngültigesFormat. }
+                erg/port = N16(port).
+            }
+        }
+
+        abschnitt_von |= HttpSucheEines(bytes; ziel_von; »#«).
+        pfad_bis |= HttpSucheEines(bytes[..abschnitt_von]; ziel_von; »?«).
+        erg/ziel = t/Teiltext(ziel_von; abschnitt_von).
+        erg/pfad = t/Teiltext(ziel_von; pfad_bis).
+        wenn pfad_bis < abschnitt_von { erg/abfrage = t/Teiltext(pfad_bis + 1; abschnitt_von). }
+        wenn abschnitt_von < t/länge { erg/abschnitt = t/Teiltext(abschnitt_von + 1; t/länge). }
+        ergo erg.
+    }
+}
+
+## Die Adresse, wie sie gesendet wird: Schema und Rechner klein, der übliche Port weggelassen, Pfad und Abfrage kodiert, ohne
+## Abschnitt. Gleiche Ziele haben danach Byte für Byte gleiche Anfänge.
+HttpNormieren || (a | *Webadresse; ziel | *Textwirt) -> Fehler
+{
+    schema | Text = »http://«.
+    wenn a/schema == /Https { schema = »https://«. }
+    ziel/VersucheAnhängenText(schema) oder_ergo.
+    ist_v6 | Bool = a/rechner/Enthält(»:«).
+    wenn ist_v6 { ziel/VersucheAnhängenText(»[«) oder_ergo. }
+    für b | Textbytes(a/rechner)
+    {
+        klein | [1]N8 = { KleinByte(b) }.
+        ziel/VersucheAnhängenBytes(klein) oder_ergo.
+    }
+    wenn ist_v6 { ziel/VersucheAnhängenText(»]«) oder_ergo. }
+    wenn a/port != HttpÜblicherPort(a/schema) { ziel/FormatiereIn(»:{}«; a/port) oder_ergo. }
+    wenn a/pfad/länge == 0 { ziel/VersucheAnhängenText(»/«) oder_ergo. }
+    ergo HttpKodiere(a/ziel; HTTP_IM_ZIEL; ziel).
+}
+
+## Der Anfang einer normierten Adresse bis vor den Pfad: Schema, Rechner und Port
+HttpUrsprung || (adresse | Text) -> Text
+{
+    a; * |= Webadresse/Lese(adresse).
+    ergo adresse/Teiltext(0; adresse/länge - a/ziel/länge).
+}
+
+## Löst `.` und `..` in einem Pfad auf, der mit `/` beginnt (RFC 3986, 5.2.4)
+HttpPunkteAuflösen || (pfad | Text; ziel | *Textwirt) -> Fehler
+{
+    bytes | []N8 = Textbytes(pfad).
+    anfang | N64 = ziel/länge.
+    i | N64 = 0.
+    solange i < bytes/länge
+    {
+        ende |= HttpSucheEines(bytes; i + 1; »/«).
+        stück | Text = pfad/Teiltext(i + 1; ende).
+        wenn stück == »..«
+        {
+            block | []N8 = ziel/Block().
+            solange ziel/länge > anfang
+            {
+                ziel/länge -= 1.
+                wenn block[ziel/länge] == HttpZeichen/SCHRÄGSTRICH { raus. }
+            }
+        }
+        wenn stück != »..« ∧ stück != ».« { ziel/VersucheAnhängenText(pfad/Teiltext(i; ende)) oder_ergo. }
+        sonst wenn ende == bytes/länge { ziel/VersucheAnhängenText(»/«) oder_ergo. }
+        i = ende.
+    }
+    ergo /KeinFehler.
+}
+
+## Löst `ort` aus einer Weiterleitung gegen die normierte Adresse `basis` auf; das Ergebnis ist noch ungeprüft
+HttpVerweisAuflösen || (basis | Text; ort | Text; ziel | *Textwirt) -> Fehler
+{
+    ort_bytes | []N8 = Textbytes(ort).
+    wenn HttpSchemaLänge(ort_bytes) > 0 { ergo ziel/VersucheAnhängenText(ort). }
+    a |= Webadresse/Lese(basis) oder_ergo.
+    wenn ort/StartetMit(»//«)
+    {
+        ziel/VersucheAnhängenText(basis/Teiltext(0; HttpSchemaLänge(Textbytes(basis)) + 1)) oder_ergo.
+        ergo ziel/VersucheAnhängenText(ort).
+    }
+    ort_pfad_bis |= HttpSucheEines(ort_bytes; 0; »?#«).
+    ort_pfad | Text = ort/Teiltext(0; ort_pfad_bis).
+    ziel/VersucheAnhängenText(HttpUrsprung(basis)) oder_ergo.
+    wenn ort_pfad/länge == 0
+    {
+        ## Nur eine neue Abfrage, oder dieselbe Adresse noch einmal
+        hat_abfrage | Bool = ort/StartetMit(»?«).
+        wenn hat_abfrage { ziel/VersucheAnhängenText(a/pfad) oder_ergo. }
+        sonst { ziel/VersucheAnhängenText(a/ziel) oder_ergo. }
+        ergo ziel/VersucheAnhängenText(ort).
+    }
+    ganz | Textwirt = Textwirt/Neu(&http_wirt).
+    final ganz/Freigeben().
+    wenn ¬ort_pfad/StartetMit(»/«)
+    {
+        ## Ersetzt den Teil hinter dem letzten `/`
+        bis | N64 = a/pfad/länge.
+        solange a/pfad/daten[bis - 1] != HttpZeichen/SCHRÄGSTRICH { bis -= 1. }
+        ganz/VersucheAnhängenText(a/pfad/Teiltext(0; bis)) oder_ergo.
+    }
+    ganz/VersucheAnhängenText(ort_pfad) oder_ergo.
+    HttpPunkteAuflösen(ganz/AlsText(); ziel) oder_ergo.
+    ergo ziel/VersucheAnhängenText(ort/Teiltext(ort_pfad_bis; ort/länge)).
+}
+
+## ---------------------------------------------------------------------------
+## Lesen von der Verbindung
+## ---------------------------------------------------------------------------
+
+## Puffer vor einer Verbindung. Er liest nie über das hinaus, was schon angekommen ist.
+HttpEingang || schablone
+{
+    quelle  | *dyn LeserQuelle.
+    von     | N64.
+    bis     | N64.
+    berührt | Bool. ##* seit `Beginne` ist etwas angekommen
+    puffer  | [HTTP_PUFFER]N8.
+}
+
+impl HttpEingang
+{
+    Beginne || (*ego; quelle | *dyn LeserQuelle)
+    {
+        ego/quelle = quelle.
+        ego/von = 0.
+        ego/bis = 0.
+        ego/berührt = unwahr.
+    }
+
+    IstLeer || (*ego) -> Bool { ergo ego/von == ego/bis. }
+
+    ## Hängt an `zeile` an, bis sie mit `\n` endet. Nach einem Fehler, etwa einer abgelaufenen Frist, setzt der nächste Aufruf
+    ## sie fort. `EndeDerDatei`: Die Gegenseite hat vorher beendet. `PufferVoll`: `zeile` würde länger als `grenze`.
+    LiesZeile || (*ego; zeile | *Liste[N8]; grenze | N64) -> Fehler
+    {
+        solange wahr
+        {
+            wenn ego/IstLeer()
+            {
+                ego/von = 0.
+                ego/bis = 0.
+                n |= ego/quelle/LeseRoh(ego/puffer) oder_ergo.
+                wenn n == 0 { ergo /EndeDerDatei. }
+                ego/bis = n.
+                ego/berührt = wahr.
+            }
+            da | []N8 = ego/puffer[..ego/bis].
+            ende | N64 = TextBytestelle(da; HttpZeichen/ZEILENENDE; ego/von).
+            fertig | Bool = ende < da/länge.
+            wenn fertig { ende += 1. }
+            wenn zeile/länge + (ende - ego/von) > grenze { ergo /PufferVoll. }
+            zeile/VersucheAnhängenAlle(da[ego/von..ende]) oder_ergo.
+            ego/von = ende.
+            wenn fertig { ergo /KeinFehler. }
+        }
+        unerreichbar.
+    }
+}
+
+impl LeserQuelle für HttpEingang
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn ego/IstLeer()
+        {
+            n; status |= ego/quelle/LeseRoh(ziel).
+            ergo n; status.
+        }
+        anzahl | N64 = Min(ziel/länge; ego/bis - ego/von).
+        SpeicherKopieren(ziel/daten; ego/puffer/daten + ego/von; anzahl).
+        ego/von += anzahl.
+        ergo anzahl; /KeinFehler.
+    }
+}
+
+## Eine gelesene Zeile ohne ihr Ende; `gut` ist unwahr, wenn sie nicht mit `\r\n` endet oder Steuerzeichen enthält
+HttpZeileninhalt || (zeile | []N8) -> (inhalt | []N8; gut | Bool)
+{
+    wenn zeile/länge < 2 ∨ zeile[zeile/länge - 2] != HttpZeichen/WAGENRÜCKLAUF { ergo {}; unwahr. }
+    inhalt | []N8 = zeile[..zeile/länge - 2].
+    für b | inhalt { wenn HttpIstSteuerzeichen(b) ∧ b != HttpZeichen/TAB { ergo inhalt; unwahr. } }
+    ergo inhalt; wahr.
+}
+
+##* Eine Kopfzeile. Bei Namen zählt Groß und Klein nicht.
+HttpKopfzeile || schablone
+{
+    name | Text.
+    wert | Text.
+}
+
+HttpIstLeerraum || (b | N8) -> Bool { ergo b == HttpZeichen/LEERZEICHEN ∨ b == HttpZeichen/TAB. }
+
+## Zerlegt `Name: Wert`. Leerraum vor dem Doppelpunkt und umbrochene Zeilen sind verboten, beides macht den Namen ungültig.
+HttpKopfzeileLesen || (inhalt | []N8) -> (zeile | HttpKopfzeile = {}; fehler | Fehler = /KeinFehler)
+{
+    trenner |= HttpSucheEines(inhalt; 0; »:«).
+    wenn trenner == inhalt/länge ∨ ¬HttpIstWort(inhalt[..trenner]) { ergo fehler = /UngültigesFormat. }
+    von | N64 = trenner + 1.
+    bis | N64 = inhalt/länge.
+    solange von < bis ∧ HttpIstLeerraum(inhalt[von]) { von += 1. }
+    solange bis > von ∧ HttpIstLeerraum(inhalt[bis - 1]) { bis -= 1. }
+    ergo { /name = BytesAlsText(inhalt[..trenner]); /wert = BytesAlsText(inhalt[von..bis]) }.
+}
+
+## Startzeile und Kopfzeilen einer Nachricht. Die Texte zeigen in `bytes` und gelten, bis der nächste Kopf gelesen wird.
+HttpKopf || schablone
+{
+    bytes  | Liste[N8].
+    enden  | Liste[N64]. ##* Ende jeder Zeile in `bytes`, die Startzeile zuerst
+    zeilen | Liste[HttpKopfzeile].
+}
+
+impl HttpKopf
+{
+    Neu || () -> HttpKopf
+    {
+        ergo {
+            /bytes = Liste[N8]/Neu(&http_wirt); /enden = Liste[N64]/Neu(&http_wirt); /zeilen = Liste[HttpKopfzeile]/Neu(&http_wirt)
+        }.
+    }
+
+    ## Liest alles bis zur leeren Zeile und liefert die Startzeile. `rest` sinkt um das, was gelesen wurde.
+    Lies || (*ego; eingang | *HttpEingang; rest | *N64) -> (startzeile | []N8 = {}; fehler | Fehler = /KeinFehler)
+    {
+        ego/bytes/Leeren().
+        ego/enden/Leeren().
+        ego/zeilen/Leeren().
+        solange wahr
+        {
+            von | N64 = ego/bytes/länge.
+            eingang/LiesZeile(&ego/bytes; *rest) oder_ergo.
+            inhalt; gut |= HttpZeileninhalt(ego/bytes/Sicht()[von..]).
+            wenn ¬gut { ergo fehler = /UngültigesFormat. }
+            wenn inhalt/länge == 0 { raus. }
+            ## Außer der Startzeile
+            wenn ego/enden/länge > HTTP_KOPF_ZEILEN { ergo fehler = /PufferVoll. }
+            ego/enden/VersucheAnhängen(von + inhalt/länge) oder_ergo.
+        }
+        *rest -= ego/bytes/länge.
+        wenn ego/enden/länge == 0 { ergo fehler = /UngültigesFormat. }
+
+        ## Erst jetzt wächst `bytes` nicht mehr, und Texte darin bleiben gültig
+        bytes | []N8 = ego/bytes/Sicht().
+        von | N64 = ego/enden[0] + »\r\n«/länge.
+        für ende | ego/enden/Sicht()[1..]
+        {
+            zeile |= HttpKopfzeileLesen(bytes[von..ende]) oder_ergo.
+            ego/zeilen/VersucheAnhängen(zeile) oder_ergo.
+            von = ende + »\r\n«/länge.
+        }
+        ergo bytes[..ego/enden[0]].
+    }
+
+    Zahl || (*ego; name | Text) -> N64
+    {
+        erg | N64 = 0.
+        für z | ego/zeilen { wenn HttpGleich(z/name; name) { erg += 1. } }
+        ergo erg.
+    }
+
+    Wert || (*ego; name | Text) -> Option[Text]
+    {
+        für z | ego/zeilen { wenn HttpGleich(z/name; name) { ergo /Etwas(z/wert). } }
+        ergo /Nichts.
+    }
+
+    ## Steht `wort` in der Aufzählung, die alle Zeilen dieses Namens zusammen ergeben?
+    Nennt || (*ego; name | Text; wort | Text) -> Bool
+    {
+        für z | ego/zeilen
+        {
+            wenn ¬HttpGleich(z/name; name) { weiter. }
+            für teil | z/wert/Teile(»,«) { wenn HttpGleich(teil/Zuschneiden(); wort) { ergo wahr. } }
+        }
+        ergo unwahr.
+    }
+
+    Entferne || (*ego; name | Text)
+    {
+        i | N64 = 0.
+        solange i < ego/zeilen/länge
+        {
+            wenn HttpGleich(ego/zeilen[i]/name; name) { ego/zeilen/Entfernen(i). }
+            sonst { i += 1. }
+        }
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/bytes/Freigeben().
+        ego/enden/Freigeben().
+        ego/zeilen/Freigeben().
+    }
+}
+
+HttpFassung || variante(N8)
+{
+    Http10.
+    Http11.
+}
+
+## Wie lang ein Rumpf ist
+HttpRumpfart || variante
+{
+    Leer.
+    Länge | N64. ##* genau so viele Bytes, nie 0
+    Stücke.      ##* »chunked«: jedes Stück nennt seine Länge
+    BisEnde.     ##* bis die Gegenseite die Verbindung beendet
+}
+
+## Bestimmt aus den Kopfzeilen, wo der Rumpf endet. Läsen zwei Programme das verschieden, ließe sich eine zweite Nachricht
+## einschmuggeln, deshalb wird hier nichts geraten. Ohne Angabe ist es `/BisEnde`.
+HttpRumpfartLesen || (kopf | *HttpKopf; fassung | HttpFassung) -> (art | HttpRumpfart = /Leer; fehler | Fehler = /KeinFehler)
+{
+    längen |= kopf/Zahl(»Content-Length«).
+    kodierungen |= kopf/Zahl(»Transfer-Encoding«).
+    wenn kodierungen > 0
+    {
+        weiche kopf/Wert(»Transfer-Encoding«)
+        {
+            /Nichts        => { unerreichbar. }
+            /Etwas(angabe) =>
+            {
+                gut | Bool = kodierungen == 1 ∧ längen == 0 ∧ fassung == /Http11 ∧ HttpGleich(angabe; »chunked«).
+                wenn ¬gut { ergo fehler = /UngültigesFormat. }
+                ergo /Stücke.
+            }
+        }
+    }
+    wenn längen == 0 { ergo /BisEnde. }
+    länge | N64 = 0.
+    erste | Bool = wahr.
+    für z | kopf/zeilen
+    {
+        wenn ¬HttpGleich(z/name; »Content-Length«) { weiter. }
+        für b | Textbytes(z/wert) { wenn ¬HttpIstZiffer(b) { ergo fehler = /UngültigesFormat. } }
+        zahl; status |= LeseN64(z/wert).
+        wenn status/IstNio() ∨ (¬erste ∧ zahl != länge) { ergo fehler = /UngültigesFormat. }
+        länge = zahl.
+        erste = unwahr.
+    }
+    wenn länge == 0 { ergo /Leer. }
+    ergo /Länge(länge).
+}
+
+## Was in einem Rumpf aus Stücken als Nächstes kommt
+HttpStückteil || variante(N8)
+{
+    Größe.
+    Daten.
+    Trenner.   ##* das Zeilenende hinter den Daten
+    Nachspann. ##* Kopfzeilen hinter dem letzten Stück; sie werden geprüft und verworfen
+}
+
+## Liest einen Rumpf und nur ihn. Nach einer abgelaufenen Frist geht es mit einer neuen weiter, bei jedem anderen Fehler bleibt es.
+HttpRumpf || schablone
+{
+    eingang  | *HttpEingang.
+    art      | HttpRumpfart.
+    rest     | N64.  ##* so viele Bytes fehlen noch, bei Stücken bis zum Ende dieses Stücks
+    teil     | HttpStückteil.
+    zeile    | Liste[N8].
+    nachspann_bytes, nachspann_zeilen | N64.
+    fertig   | Bool.
+    fehler   | Fehler.
+}
+
+impl HttpRumpf
+{
+    Beginne || (*ego; eingang | *HttpEingang; art | HttpRumpfart)
+    {
+        ego/zeile/Leeren().
+        *ego = { /eingang = eingang; /art = art; /zeile = ego/zeile }.
+        ego/zeile/wirt = /Etwas(&http_wirt).
+        weiche art
+        {
+            /Leer     => { ego/fertig = wahr. }
+            /Länge(n) => { ego/rest = n. }
+            sonst     => {}
+        }
+    }
+
+    ## Bytes, von denen `rest` sagt, wie viele noch kommen müssen
+    LiesDaten || (*ego; ziel | []N8) -> (anzahl | N64 = 0; fehler | Fehler = /KeinFehler)
+    {
+        n |= ego/eingang/LeseRoh(ziel[..Min(ziel/länge; ego/rest)]) oder_ergo.
+        wenn n == 0 { ergo fehler = /UnerwartetesEnde. }
+        ego/rest -= n.
+        ergo n.
+    }
+
+    ## `1a2b;zusatz=…`
+    GrößeLesen || (*ego; inhalt | []N8) -> Fehler
+    {
+        ende |= HttpSucheEines(inhalt; 0; »;«).
+        größe; danach; gut |= NetzZahlLesen(inhalt; 0; NETZ_HEX; TypGröße(N64) * 2; N64/MAX).
+        wenn ¬gut ∨ danach != ende { ergo /UngültigesFormat. }
+        ego/rest = größe.
+        ego/teil = /Daten.
+        wenn größe == 0 { ego/teil = /Nachspann. }
+        ergo /KeinFehler.
+    }
+
+    ## Bringt den Leser bis vor die nächsten Daten oder ans Ende
+    LiesZwischenzeile || (*ego) -> Fehler
+    {
+        grenze | N64 = HTTP_STÜCK_ZEILE.
+        wenn ego/teil == /Nachspann { grenze = HTTP_KOPF_BYTES - ego/nachspann_bytes. }
+        ego/eingang/LiesZeile(&ego/zeile; grenze) oder_ergo.
+        final ego/zeile/Leeren().
+        inhalt; gut |= HttpZeileninhalt(ego/zeile/Sicht()).
+        wenn ¬gut { ergo /UngültigesFormat. }
+        weiche ego/teil
+        {
+            /Größe     => { ergo ego/GrößeLesen(inhalt). }
+            /Trenner   =>
+            {
+                wenn inhalt/länge > 0 { ergo /UngültigesFormat. }
+                ego/teil = /Größe.
+            }
+            /Nachspann =>
+            {
+                ego/fertig = inhalt/länge == 0.
+                wenn ego/fertig { ergo /KeinFehler. }
+                ego/nachspann_bytes += ego/zeile/länge.
+                ego/nachspann_zeilen += 1.
+                wenn ego/nachspann_zeilen > HTTP_KOPF_ZEILEN { ergo /PufferVoll. }
+                HttpKopfzeileLesen(inhalt) oder_ergo.
+            }
+            /Daten     => { unerreichbar. }
+        }
+        ergo /KeinFehler.
+    }
+
+    Lies || (*ego; ziel | []N8) -> (anzahl | N64 = 0; fehler | Fehler = /KeinFehler)
+    {
+        weiche ego/art
+        {
+            /Leer     => { ego/fertig = wahr. }
+            /Länge(*) =>
+            {
+                n |= ego/LiesDaten(ziel) oder_ergo.
+                ego/fertig = ego/rest == 0.
+                ergo n.
+            }
+            /BisEnde  =>
+            {
+                n |= ego/eingang/LeseRoh(ziel) oder_ergo.
+                ego/fertig = n == 0.
+                ergo n.
+            }
+            /Stücke   =>
+            {
+                solange ¬ego/fertig
+                {
+                    wenn ego/teil == /Daten
+                    {
+                        n |= ego/LiesDaten(ziel) oder_ergo.
+                        wenn ego/rest == 0 { ego/teil = /Trenner. }
+                        ergo n.
+                    }
+                    ego/LiesZwischenzeile() oder_ergo.
+                }
+            }
+        }
+        ergo 0.
+    }
+}
+
+impl LeserQuelle für HttpRumpf
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn ego/fehler/IstNio() { ergo 0; ego/fehler. }
+        wenn ego/fertig ∨ ziel/länge == 0 { ergo 0; /KeinFehler. }
+        n; status |= ego/Lies(ziel).
+        weiche status
+        {
+            /KeinFehler         => {}
+            /Zeitüberschreitung => {}
+            ## Ob die Gegenseite ordentlich beendet hat oder weggebrochen ist: Es fehlt etwas
+            /EndeDerDatei       => { ego/fehler = /UnerwartetesEnde. }
+            /VerbindungGetrennt => { ego/fehler = /UnerwartetesEnde. }
+            sonst               => { ego/fehler = status. }
+        }
+        wenn ego/fehler/IstNio() { ergo 0; ego/fehler. }
+        ergo n; status.
+    }
+}
+
+## Alles, was `quelle` noch liefert, höchstens `grenze` Bytes
+HttpAllesLesen || (quelle | *dyn LeserQuelle; grenze | N64; wirt | *dyn Speicherwirt)
+    -> (inhalt | Liste[N8] = {}; fehler | Fehler = /KeinFehler)
+{
+    erg | Liste[N8] = Liste[N8]/Neu(wirt).
+    status | Fehler = /KeinFehler.
+    solange status/IstIo()
+    {
+        wenn erg/länge == grenze
+        {
+            ## Kommt noch etwas?
+            eines | [1]N8 = {}.
+            n; ende |= quelle/LeseRoh(eines).
+            status = ende.
+            wenn n > 0 { status = /PufferVoll. }
+            wenn status/IstIo() { ergo erg. }
+            raus.
+        }
+        status = erg/VersucheReserviere(erg/länge + Min(grenze - erg/länge; HTTP_PUFFER)).
+        wenn status/IstNio() { raus. }
+        block | []N8 = erg/Block().
+        n; ende |= quelle/LeseRoh(block[erg/länge..Min(block/länge; grenze)]).
+        erg/länge += n.
+        status = ende.
+        wenn n == 0 ∧ status/IstIo() { ergo erg. }
+    }
+    erg/Freigeben().
+    ergo fehler = status.
+}
+
+## ---------------------------------------------------------------------------
+## Tafel: was hinter einer Kennung steht
+## ---------------------------------------------------------------------------
+##
+## Wie bei den Sockeln in std/netz ist eine Kennung Platznummer und Generation, und alte Kopien fallen auf. Den Inhalt gibt
+## erst frei, wer mit `Abwarten` sicher ist, dass kein Aufruf mehr darin steckt.
+
+HttpKennung || schablone
+{
+    nummer     | N32.
+    generation | N32. ##* 0: war nie offen
+}
+
+HttpPlatz[T] || schablone
+{
+    generation | N32.
+    offen      | Bool.
+    laufend    | N64. ##* Aufrufe, die den Inhalt benutzen
+    inhalt     | Option[*T].
+}
+
+HttpTafel[T] || schablone
+{
+    sperre | NetzSperre.
+    leer   | NetzBedingung. ##* irgendein Platz ist leer geworden
+    plätze | Liste[HttpPlatz[T]].
+    freie  | Liste[N32].
+}
+
+impl[T] HttpTafel[T]
+{
+    Aufnehmen || (*ego; inhalt | *T) -> (kennung | HttpKennung = {}; fehler | Fehler = /KeinFehler)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ego/plätze/wirt = /Etwas(&http_wirt).
+        ego/freie/wirt = /Etwas(&http_wirt).
+        wenn ego/freie/IstLeer()
+        {
+            ## So viel, dass das Zurückgeben in `Abwarten` nie an Speicher scheitert
+            ego/freie/VersucheReserviere(ego/plätze/länge + 1) oder_ergo.
+            ego/plätze/VersucheAnhängen({}) oder_ergo.
+            ego/freie/VersucheAnhängen(N32(ego/plätze/länge - 1)) oder_ergo.
+        }
+        nummer | N32 = weiche ego/freie/Pop() { /Etwas(n) => n. /Nichts => 0. }.
+        p | *HttpPlatz[T] = &ego/plätze[N64(nummer)].
+        p/generation = p/generation +% 1.
+        wenn p/generation == 0 { p/generation = 1. }
+        p/offen = wahr.
+        p/inhalt = /Etwas(inhalt).
+        ergo { /nummer = nummer; /generation = p/generation }.
+    }
+
+    ## Nur unter der Sperre
+    Platz || (*ego; kennung | HttpKennung) -> Option[*HttpPlatz[T]]
+    {
+        wenn kennung/generation == 0 ∨ N64(kennung/nummer) >= ego/plätze/länge { ergo /Nichts. }
+        p | *HttpPlatz[T] = &ego/plätze[N64(kennung/nummer)].
+        wenn ¬p/offen ∨ p/generation != kennung/generation { ergo /Nichts. }
+        ergo /Etwas(p).
+    }
+
+    ## Beginnt einen Aufruf, zu dem genau ein `Verlassen` gehört; `/Nichts`: geschlossen
+    Betreten || (*ego; kennung | HttpKennung) -> Option[*T]
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        weiche ego/Platz(kennung)
+        {
+            /Nichts   => { ergo /Nichts. }
+            /Etwas(p) =>
+            {
+                p/laufend += 1.
+                ergo p/inhalt.
+            }
+        }
+    }
+
+    Verlassen || (*ego; kennung | HttpKennung)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        p | *HttpPlatz[T] = &ego/plätze[N64(kennung/nummer)].
+        p/laufend -= 1.
+        wenn p/laufend == 0 { ego/leer/AlleWecken(). }
+    }
+
+    ## Lässt keinen neuen Aufruf mehr hinein. Nur der erste Rufer bekommt den Inhalt und ruft danach `Abwarten`;
+    ## `in_arbeit`: Vorher muss er noch jemanden wecken.
+    Abmelden || (*ego; kennung | HttpKennung) -> (inhalt | Option[*T] = /Nichts; in_arbeit | Bool = unwahr)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        weiche ego/Platz(kennung)
+        {
+            /Nichts   => { ergo /Nichts. }
+            /Etwas(p) =>
+            {
+                p/offen = unwahr.
+                ergo p/inhalt; p/laufend > 0.
+            }
+        }
+    }
+
+    ## Wartet, bis der letzte Aufruf gegangen ist, und gibt den Platz zurück
+    Abwarten || (*ego; kennung | HttpKennung)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        nummer | N64 = N64(kennung/nummer).
+        solange ego/plätze[nummer]/laufend > 0 { ego/leer/Warten(&ego/sperre). }
+        ego/plätze[nummer]/inhalt = /Nichts.
+        ego/freie/Anhängen(kennung/nummer).
+    }
+}
+
+## Eigene Halde: Was hier liegt, darf nicht am Speicherwirt des Aufrufers hängen, denn ein anderer Faden kann es freigeben
+http_wirt       | Haldenwirt.
+http_austausche | HttpTafel[HttpAustausch].
+http_vorräte    | HttpTafel[HttpVorrat].
+
+## ---------------------------------------------------------------------------
+## Abbrechen
+## ---------------------------------------------------------------------------
+
+## Gehört einer Anfrage und allem, was aus ihr entstanden und noch nicht freigegeben ist
+HttpAbbruch || schablone
+{
+    zeichen    | NetzAbbruch.
+    sperre     | NetzSperre.
+    verweise   | N64.                    ##* die Anfrage selbst und jeder Austausch
+    austausche | Option[*HttpAustausch]. ##* verkettet über `nächster`
+}
+
+impl HttpAbbruch
+{
+    ## Schließt unter der Sperre: Danach kann die Verbindung schon einer anderen Anfrage gehören
+    Auslösen || (*ego)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ego/zeichen/Setze().
+        rest | Option[*HttpAustausch] = ego/austausche.
+        solange wahr
+        {
+            weiche rest
+            {
+                /Nichts   => { ergo. }
+                /Etwas(a) =>
+                {
+                    a/verbindung/Schließen().
+                    rest = a/nächster.
+                }
+            }
+        }
+    }
+
+    Anmelden || (*ego; a | *HttpAustausch)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        a/nächster = ego/austausche.
+        ego/austausche = /Etwas(a).
+        ego/verweise += 1.
+    }
+
+    Abmelden || (*ego; a | *HttpAustausch)
+    {
+        ego/sperre/Sperren().
+        wo | *Option[*HttpAustausch] = &ego/austausche.
+        solange wahr
+        {
+            weiche *wo
+            {
+                /Nichts   => { unerreichbar. }
+                /Etwas(b) =>
+                {
+                    wenn a == b
+                    {
+                        *wo = a/nächster.
+                        raus.
+                    }
+                    wo = &b/nächster.
+                }
+            }
+        }
+        ego/sperre/Entsperren().
+        ego/VerweisAbgeben().
+    }
+
+    VerweisAbgeben || (*ego)
+    {
+        ego/sperre/Sperren().
+        ego/verweise -= 1.
+        letzter | Bool = ego/verweise == 0.
+        ego/sperre/Entsperren().
+        wenn letzter { Freigeben(ego; &http_wirt). }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Anfragen
+## ---------------------------------------------------------------------------
+
+##* Was mit der Adresse geschehen soll. `/Andere(»PROPFIND«)` steht für jede weitere Methode.
+HttpMethode || variante
+{
+    GET.
+    HEAD.
+    POST.
+    PUT.
+    PATCH.
+    DELETE.
+    OPTIONS.
+    Andere | Text.
+}
+
+impl HttpMethode
+{
+    Name || (*ego) -> Text
+    {
+        weiche *ego
+        {
+            /GET          => { ergo »GET«. }
+            /HEAD         => { ergo »HEAD«. }
+            /POST         => { ergo »POST«. }
+            /PUT          => { ergo »PUT«. }
+            /PATCH        => { ergo »PATCH«. }
+            /DELETE       => { ergo »DELETE«. }
+            /OPTIONS      => { ergo »OPTIONS«. }
+            /Andere(name) => { ergo name. }
+        }
+    }
+
+    ## Darf dieselbe Anfrage zweimal ankommen?
+    IstWiederholbar || (*ego) -> Bool
+    {
+        weiche *ego
+        {
+            /GET ∨ /HEAD ∨ /OPTIONS ∨ /PUT ∨ /DELETE => { ergo wahr. }
+            sonst                                    => { ergo unwahr. }
+        }
+    }
+}
+
+HTTP_METHODEN | [7]HttpMethode = { /GET; /HEAD; /POST; /PUT; /PATCH; /DELETE; /OPTIONS }.
+
+## `/Andere(»HEAD«)` muss dasselbe sein wie `/HEAD`, sonst wartete der Leser auf einen Rumpf, der nie kommt
+HttpMethodeOrdnen || (methode | HttpMethode) -> HttpMethode
+{
+    für m | HTTP_METHODEN { wenn m/Name() == methode/Name() { ergo m. } }
+    ergo methode.
+}
+
+## `Name: Wert\r\n`, fertig zum Senden
+HttpEigeneZeile || schablone
+{
+    text       | Textwirt.
+    name_länge | N64.
+}
+
+impl HttpEigeneZeile
+{
+    Name || (*ego) -> Text { ergo ego/text/AlsText()/Teiltext(0; ego/name_länge). }
+    Wert || (*ego) -> Text
+    {
+        ergo ego/text/AlsText()/Teiltext(ego/name_länge + »: «/länge; ego/text/länge - »\r\n«/länge).
+    }
+}
+
+HttpRumpfquelle || variante
+{
+    Leer.
+    Daten | []N8.
+    Strom | *dyn LeserQuelle.
+}
+
+##* Eine Anfrage, die `HttpAuftraggeber/Sende` verschickt, auch mehrmals. Am Ende `Freigeben`.
+##*
+##* Fehler beim Aufbau bleiben stehen: Der erste gilt, weitere Aufrufe sind wirkungslos, und `Sende` meldet ihn, ohne etwas zu
+##* schicken. Wer es vorher wissen will, fragt `Ergebnis`.
+##*
+##*     anfrage |= HttpAnfrage/Neu(/POST; »http://example.org/orte«).
+##*     final anfrage/Freigeben().
+##*     anfrage/ErgänzeAbfrage(»name«; »Köln & Umgebung«).
+##*     anfrage/SetzeKopf(»Content-Type«; »application/json«).
+##*     anfrage/SetzeRumpf(daten).
+##*     antwort |= auftraggeber/Sende(&anfrage; frist) oder_ergo.
+HttpAnfrage || schablone
+{
+    methode         | HttpMethode. ##* der Name in `/Andere` steht in `methode_text`
+    methode_text    | Textwirt.
+    adresse         | Textwirt.    ##* normiert
+    kopf            | Liste[HttpEigeneZeile].
+    rumpf           | HttpRumpfquelle.
+    rumpflänge      | Option[N64].
+    verbraucht      | Bool.        ##* der Strom ist schon angelesen
+    weiterleitungen | N64.
+    fehler          | Fehler.
+    abbruch         | Option[*HttpAbbruch].
+}
+
+## Eine Anfrage, die sich nicht abbrechen lässt
+HttpAnfrageBauen || (methode | HttpMethode; adresse | Text; wirt | *dyn Speicherwirt) -> HttpAnfrage
+{
+    erg | HttpAnfrage = {
+        /methode_text = Textwirt/Neu(wirt); /adresse = Textwirt/Neu(wirt); /kopf = Liste[HttpEigeneZeile]/Neu(wirt);
+        /weiterleitungen = HTTP_WEITERLEITUNGEN
+    }.
+    erg/fehler = erg/Einrichten(methode; adresse).
+    ergo erg.
+}
+
+## Diese Kopfzeilen bestimmen, wo eine Nachricht endet; sie setzt nur die Bibliothek
+HttpGehörtBibliothek || (name | Text) -> Bool
+{
+    ergo HttpGleich(name; »Content-Length«) ∨ HttpGleich(name; »Transfer-Encoding«) ∨ HttpGleich(name; »Connection«).
+}
+
+impl HttpAnfrage
+{
+    ##* Methode und Adresse werden kopiert, ebenso alle Kopfzeilen; `wirt` liefert den Speicher dafür. Welche Adressen gelten,
+    ##* steht bei `Webadresse/Lese`.
+    Neu || (methode | HttpMethode; adresse | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> HttpAnfrage
+    {
+        erg | HttpAnfrage = HttpAnfrageBauen(methode; adresse; wirt).
+        neu; status |= Anfordern(HttpAbbruch; &http_wirt).
+        weiche neu
+        {
+            /Nichts   => { erg/Merke(/KeinSpeicher). }
+            /Etwas(a) =>
+            {
+                *a = { /verweise = 1 }.
+                erg/abbruch = neu.
+            }
+        }
+        erg/Merke(status).
+        ergo erg.
+    }
+
+    Einrichten || (*ego; methode | HttpMethode; adresse | Text) -> Fehler
+    {
+        name | Text = methode/Name().
+        ## CONNECT macht aus der Verbindung einen Tunnel, danach gilt HTTP nicht mehr
+        wenn ¬HttpIstWort(Textbytes(name)) ∨ name == »CONNECT« { ergo /UngültigesArgument. }
+        ego/methode_text/VersucheAnhängenText(name) oder_ergo.
+        ego/methode = HttpMethodeOrdnen(/Andere(ego/methode_text/AlsText())).
+        a |= Webadresse/Lese(adresse) oder_ergo.
+        ergo HttpNormieren(&a; &ego/adresse).
+    }
+
+    Merke || (*ego; fehler | Fehler) { wenn ego/fehler/IstIo() { ego/fehler = fehler. } }
+
+    ##* Der erste Fehler beim Aufbau
+    Ergebnis || (*ego) -> Fehler { ergo ego/fehler. }
+
+    ##* Hängt `name=inhalt` an die Abfrage der Adresse an; beide werden vollständig kodiert
+    ErgänzeAbfrage || (*ego; name | Text; inhalt | Text)
+    {
+        wenn ego/fehler/IstNio() { ergo. }
+        trenner | Text = »?«.
+        wenn ego/adresse/AlsText()/Enthält(»?«) { trenner = »&«. }
+        ## Hinter `…?` oder `…&` fehlt keiner mehr
+        ende | Text = ego/adresse/AlsText().
+        wenn ende/EndetMit(»?«) ∨ ende/EndetMit(»&«) { trenner = »«. }
+        ego/Merke(ego/adresse/VersucheAnhängenText(trenner)).
+        ego/Merke(HttpKodiere(name; HTTP_FREI; &ego/adresse)).
+        ego/Merke(ego/adresse/VersucheAnhängenText(»=«)).
+        ego/Merke(HttpKodiere(inhalt; HTTP_FREI; &ego/adresse)).
+    }
+
+    ##* Ersetzt alle Zeilen dieses Namens. Wo die Nachricht endet, sagt die Bibliothek selbst: `Content-Length`,
+    ##* `Transfer-Encoding` und `Connection` sind `UngültigesArgument`, ebenso Steuerzeichen in Name oder Inhalt.
+    SetzeKopf || (*ego; name | Text; inhalt | Text)
+    {
+        ego/EntferneKopf(name).
+        ego/ErgänzeKopf(name; inhalt).
+    }
+
+    ##* Hängt eine weitere Zeile dieses Namens an
+    ErgänzeKopf || (*ego; name | Text; inhalt | Text)
+    {
+        wenn ego/fehler/IstNio() { ergo. }
+        gut | Bool = HttpIstWort(Textbytes(name)) ∧ ¬HttpGehörtBibliothek(name).
+        ## Zwei Rechnernamen läse jede Gegenseite anders
+        wenn HttpGleich(name; »Host«) ∧ ego/HatKopf(name) { gut = unwahr. }
+        für b | Textbytes(inhalt) { wenn HttpIstSteuerzeichen(b) { gut = unwahr. } }
+        wenn ¬gut
+        {
+            ego/fehler = /UngültigesArgument.
+            ergo.
+        }
+        neu | HttpEigeneZeile = { /text = Textwirt/Neu(SammlungWirt(&ego/kopf/wirt)); /name_länge = name/länge }.
+        ego/Merke(neu/text/FormatiereIn(»{}: {}\r\n«; name; inhalt)).
+        wenn ego/fehler/IstIo() { ego/fehler = ego/kopf/VersucheAnhängen(neu). }
+        wenn ego/fehler/IstNio() { neu/text/Freigeben(). }
+    }
+
+    ##* Nimmt alle Zeilen dieses Namens heraus
+    EntferneKopf || (*ego; name | Text)
+    {
+        wenn ego/fehler/IstNio() { ergo. }
+        i | N64 = 0.
+        solange i < ego/kopf/länge
+        {
+            wenn HttpGleich(ego/kopf[i]/Name(); name)
+            {
+                alt | HttpEigeneZeile = ego/kopf/Entfernen(i).
+                alt/text/Freigeben().
+            }
+            sonst { i += 1. }
+        }
+    }
+
+    HatKopf || (*ego; name | Text) -> Bool
+    {
+        für z | ego/kopf { wenn HttpGleich(z/Name(); name) { ergo wahr. } }
+        ergo unwahr.
+    }
+
+    ##* Schickt `daten` mit. Sie sind nur geliehen, bis `Sende` zurückkehrt, wie jeder Rumpf.
+    SetzeRumpf || (*ego; daten | []N8)
+    {
+        ego/rumpf = /Daten(daten).
+        ego/rumpflänge = /Etwas(daten/länge).
+        ego/verbraucht = unwahr.
+    }
+
+    SetzeRumpf || (*ego; daten | Text) { ego/SetzeRumpf(Textbytes(daten)). }
+
+    ##* Schickt genau `länge` Bytes aus `quelle`; hat sie weniger, meldet `Sende` `UnerwartetesEnde`. Ein Strom geht nur
+    ##* einmal hinaus, ein zweites `Sende` meldet `UngültigesArgument`.
+    SetzeRumpf || (*ego; quelle | *dyn LeserQuelle; länge | N64)
+    {
+        ego/rumpf = /Strom(quelle).
+        ego/rumpflänge = /Etwas(länge).
+        ego/verbraucht = unwahr.
+    }
+
+    ##* Schickt, was `quelle` liefert, bis sie zu Ende ist, in Stücken (»chunked«). Das versteht nicht jede Gegenseite; ist
+    ##* die Länge bekannt, gehört sie als zweites Argument dazu.
+    SetzeRumpf || (*ego; quelle | *dyn LeserQuelle)
+    {
+        ego/rumpf = /Strom(quelle).
+        ego/rumpflänge = /Nichts.
+        ego/verbraucht = unwahr.
+    }
+
+    HatStrom || (*ego) -> Bool { ergo weiche ego/rumpf { /Strom(*) => wahr. sonst => unwahr. }. }
+
+    ##* So vielen Weiterleitungen folgt `Sende` höchstens, eine mehr ist ein Fehler. 0 liefert die 3xx-Antwort selbst.
+    SetzeWeiterleitungen || (*ego; höchstens | N64) { ego/weiterleitungen = höchstens. }
+
+    ##* Bricht aus einem anderen Faden ab, was aus dieser Anfrage gerade läuft: Auflösen, Verbinden, Senden und Lesen, bis die
+    ##* Antwort freigegeben ist. Wartende Aufrufe melden `Geschlossen`. Es bleibt dabei, auch für ein späteres `Sende`.
+    ##* `Freigeben` darf erst danach kommen.
+    Abbrechen || (*ego) { weiche ego/abbruch { /Etwas(a) => { a/Auslösen(). } /Nichts => {} } }
+}
+
+impl MitFreigabe für HttpAnfrage
+{
+    Freigeben || (*ego)
+    {
+        für z | ego/kopf { z/text/Freigeben(). }
+        ego/kopf/Freigeben().
+        ego/adresse/Freigeben().
+        ego/methode_text/Freigeben().
+        weiche ego/abbruch { /Etwas(a) => { a/VerweisAbgeben(). } /Nichts => {} }
+        *ego = { /fehler = /Geschlossen }.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Freie Verbindungen
+## ---------------------------------------------------------------------------
+
+HttpFreie || schablone
+{
+    ursprung   | Textwirt.
+    verbindung | TcpVerbindung.
+    bis        | Frist.
+}
+
+## Die freien Verbindungen eines Auftraggebers, die älteste zuerst
+HttpVorrat || schablone
+{
+    sperre | NetzSperre.
+    freie  | Liste[HttpFreie].
+}
+
+impl HttpVorrat
+{
+    ## Diese drei nur unter der Sperre
+    Herausnehmen || (*ego; stelle | N64) -> TcpVerbindung
+    {
+        alt | HttpFreie = ego/freie/Entfernen(stelle).
+        alt/ursprung/Freigeben().
+        ergo alt/verbindung.
+    }
+
+    Schließe || (*ego; stelle | N64)
+    {
+        v | TcpVerbindung = ego/Herausnehmen(stelle).
+        v/Schließen().
+    }
+
+    Aufräumen || (*ego)
+    {
+        i | N64 = 0.
+        solange i < ego/freie/länge
+        {
+            wenn ego/freie[i]/bis/IstAbgelaufen() { ego/Schließe(i). }
+            sonst { i += 1. }
+        }
+    }
+
+    ## Die zuletzt benutzte Verbindung zu diesem Ziel, sie lebt am ehesten noch
+    Nimm || (*ego; ursprung | Text) -> Option[TcpVerbindung]
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ego/Aufräumen().
+        i | N64 = ego/freie/länge.
+        solange i > 0
+        {
+            i -= 1.
+            wenn ego/freie[i]/ursprung/AlsText() == ursprung { ergo /Etwas(ego/Herausnehmen(i)). }
+        }
+        ergo /Nichts.
+    }
+
+    Lege || (*ego; ursprung | Text; v | TcpVerbindung)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ego/Aufräumen().
+        gleiche | N64 = 0.
+        älteste | N64 = 0.
+        i | N64 = ego/freie/länge.
+        solange i > 0
+        {
+            i -= 1.
+            wenn ego/freie[i]/ursprung/AlsText() != ursprung { weiter. }
+            gleiche += 1.
+            älteste = i.
+        }
+        wenn gleiche >= HTTP_FREIE_JE_ZIEL { ego/Schließe(älteste). }
+        sonst wenn ego/freie/länge >= HTTP_FREIE_GESAMT { ego/Schließe(0). }
+
+        neu | HttpFreie = {
+            /ursprung = Textwirt/Neu(&http_wirt); /verbindung = v; /bis = Frist/In(Zeitspanne/AusSekunden(HTTP_FREI_BIS))
+        }.
+        ego/freie/wirt = /Etwas(&http_wirt).
+        status | Fehler = neu/ursprung/VersucheAnhängenText(ursprung).
+        wenn status/IstIo() { status = ego/freie/VersucheAnhängen(neu). }
+        wenn status/IstNio()
+        {
+            neu/ursprung/Freigeben().
+            v/Schließen().
+        }
+    }
+
+    Leeren || (*ego)
+    {
+        solange ego/freie/länge > 0 { ego/Schließe(ego/freie/länge - 1). }
+        ego/freie/Freigeben().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Austausch: eine Anfrage und ihre Antwort
+## ---------------------------------------------------------------------------
+
+## Ein Schritt auf dem Weg durch die Weiterleitungen
+HttpSchritt || schablone
+{
+    methode   | HttpMethode.
+    mit_rumpf | Bool.
+    fremd     | Bool. ##* es ging schon einmal zu einem anderen Ziel, was geheim ist, bleibt weg
+}
+
+HttpAustausch || schablone
+{
+    auftraggeber | HttpKennung.
+    abbruch      | Option[*HttpAbbruch].
+    nächster     | Option[*HttpAustausch]. ##* gehört `abbruch`
+    frist        | Frist.
+    adresse      | Textwirt.       ##* normiert
+    verbindung   | TcpVerbindung.  ##* genullt: gerade keine
+    behalten     | Bool.           ##* nach dem Rumpf darf eine weitere Anfrage über die Verbindung gehen
+    status       | G32.
+    kopf         | HttpKopf.
+    rumpf        | HttpRumpf.
+    gepackt      | Bool.           ##* gelesen wird über `entpacker`
+    entpacker    | Entpackleser.
+    lesen        | NetzSperre.     ##* ein Leser nach dem anderen
+    eingang      | HttpEingang.
+}
+
+HttpAustauschNeu || (auftraggeber | HttpKennung; anfrage | *HttpAnfrage; frist | Frist)
+    -> (austausch | Option[*HttpAustausch] = /Nichts; fehler | Fehler = /KeinFehler)
+{
+    neu |= Anfordern(HttpAustausch; &http_wirt) oder_ergo.
+    weiche neu
+    {
+        /Nichts   => { ergo fehler = /KeinSpeicher. }
+        /Etwas(a) =>
+        {
+            a/auftraggeber = auftraggeber.
+            a/abbruch = anfrage/abbruch.
+            a/frist = frist.
+            a/adresse = Textwirt/Neu(&http_wirt).
+            a/kopf = HttpKopf/Neu().
+            weiche a/abbruch { /Etwas(b) => { b/Anmelden(a). } /Nichts => {} }
+            ergo neu.
+        }
+    }
+}
+
+## Diese Kopfzeilen beschreiben den Rumpf und gehen mit ihm
+HTTP_ZUM_RUMPF | [4]Text = { »Content-Type«; »Content-Encoding«; »Content-Language«; »Content-Location« }.
+## Diese sind nur für das erste Ziel bestimmt
+HTTP_GEHEIM | [3]Text = { »Authorization«; »Cookie«; »Proxy-Authorization« }.
+
+HttpIstEinerVon || (name | Text; namen | []Text) -> Bool
+{
+    für n | namen { wenn HttpGleich(name; n) { ergo wahr. } }
+    ergo unwahr.
+}
+
+impl HttpAustausch
+{
+    IstAbgebrochen || (*ego) -> Bool { ergo weiche ego/abbruch { /Etwas(b) => b/zeichen/IstGesetzt(). /Nichts => unwahr. }. }
+
+    ## Ab hier trifft ein Abbruch die Verbindung
+    VerbindungSetzen || (*ego; v | TcpVerbindung) -> Fehler
+    {
+        weiche ego/abbruch
+        {
+            /Nichts   => { ego/verbindung = v. }
+            /Etwas(b) =>
+            {
+                b/sperre/Sperren().
+                final b/sperre/Entsperren().
+                wenn b/zeichen/IstGesetzt()
+                {
+                    v/Schließen().
+                    ergo /Geschlossen.
+                }
+                ego/verbindung = v.
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Und ab hier nicht mehr
+    VerbindungNehmen || (*ego) -> TcpVerbindung
+    {
+        weiche ego/abbruch { /Etwas(b) => { b/sperre/Sperren(). } /Nichts => {} }
+        v | TcpVerbindung = ego/verbindung.
+        ego/verbindung = {}.
+        weiche ego/abbruch { /Etwas(b) => { b/sperre/Entsperren(). } /Nichts => {} }
+        ergo v.
+    }
+
+    ## Hebt die Verbindung auf, wenn die Antwort vollständig gelesen ist, sonst schließt sie
+    VerbindungAbgeben || (*ego)
+    {
+        v | TcpVerbindung = ego/VerbindungNehmen().
+        wenn ego/behalten ∧ ego/rumpf/fertig ∧ ego/eingang/IstLeer() ∧ ¬ego/IstAbgebrochen()
+        {
+            weiche http_vorräte/Betreten(ego/auftraggeber)
+            {
+                /Nichts        => {}
+                /Etwas(vorrat) =>
+                {
+                    vorrat/Lege(HttpUrsprung(ego/adresse/AlsText()); v).
+                    http_vorräte/Verlassen(ego/auftraggeber).
+                    ergo.
+                }
+            }
+        }
+        v/Schließen().
+    }
+
+    AusVorrat || (*ego) -> Option[TcpVerbindung]
+    {
+        weiche http_vorräte/Betreten(ego/auftraggeber)
+        {
+            /Nichts        => { ergo /Nichts. }
+            /Etwas(vorrat) =>
+            {
+                final http_vorräte/Verlassen(ego/auftraggeber).
+                solange wahr
+                {
+                    weiche vorrat/Nimm(HttpUrsprung(ego/adresse/AlsText()))
+                    {
+                        /Nichts   => { ergo /Nichts. }
+                        /Etwas(v) =>
+                        {
+                            ## Hat die Gegenseite inzwischen beendet, ist die nächste dran
+                            wenn NetzIstStill(v/kennung) { ergo /Etwas(v). }
+                            v/Schließen().
+                        }
+                    }
+                }
+                unerreichbar.
+            }
+        }
+    }
+
+    VerbindungBesorgen || (*ego; nur_neue | Bool) -> (gebraucht | Bool = unwahr; fehler | Fehler = /KeinFehler)
+    {
+        gebraucht | Bool = unwahr.
+        v | TcpVerbindung = {}.
+        wenn ¬nur_neue
+        {
+            weiche ego/AusVorrat()
+            {
+                /Nichts     => {}
+                /Etwas(alt) =>
+                {
+                    v = alt.
+                    gebraucht = wahr.
+                }
+            }
+        }
+        wenn ¬gebraucht
+        {
+            a |= Webadresse/Lese(ego/adresse/AlsText()) oder_ergo.
+            zeichen | Option[*NetzAbbruch] = weiche ego/abbruch { /Etwas(b) => /Etwas(&b/zeichen). /Nichts => /Nichts. }.
+            kennung |= NetzVerbinde(a/rechner; a/port; ego/frist; zeichen) oder_ergo.
+            v/kennung = kennung.
+        }
+        v/SetzeFrist(ego/frist).
+        ego/VerbindungSetzen(v) oder_ergo.
+        ego/eingang/Beginne(&ego/verbindung).
+        ergo gebraucht.
+    }
+
+    KopfBauen || (*ego; anfrage | *HttpAnfrage; schritt | *HttpSchritt; ziel | *Textwirt) -> Fehler
+    {
+        a |= Webadresse/Lese(ego/adresse/AlsText()) oder_ergo.
+        ziel/FormatiereIn(»{} {} HTTP/1.1\r\nHost: «; schritt/methode/Name(); a/ziel) oder_ergo.
+        ursprung | Text = HttpUrsprung(ego/adresse/AlsText()).
+        rechner | Text = ursprung/Teiltext(HttpSchemaLänge(Textbytes(ursprung)) + »://«/länge; ursprung/länge).
+        wenn ¬schritt/fremd { für z | anfrage/kopf { wenn HttpGleich(z/Name(); »Host«) { rechner = z/Wert(). } } }
+        ziel/FormatiereIn(»{}\r\n«; rechner) oder_ergo.
+        für z | anfrage/kopf
+        {
+            name | Text = z/Name().
+            wenn HttpGleich(name; »Host«) { weiter. }
+            wenn schritt/fremd ∧ HttpIstEinerVon(name; HTTP_GEHEIM) { weiter. }
+            wenn ¬schritt/mit_rumpf ∧ HttpIstEinerVon(name; HTTP_ZUM_RUMPF) { weiter. }
+            ziel/VersucheAnhängenText(z/text/AlsText()) oder_ergo.
+        }
+        wenn HttpWillGepackt(anfrage; schritt) { ziel/VersucheAnhängenText(»Accept-Encoding: gzip\r\n«) oder_ergo. }
+
+        hat_rumpf | Bool = schritt/mit_rumpf ∧ (weiche anfrage/rumpf { /Leer => unwahr. sonst => wahr. }).
+        wenn hat_rumpf
+        {
+            weiche anfrage/rumpflänge
+            {
+                /Etwas(länge) => { ziel/FormatiereIn(»Content-Length: {}\r\n«; länge) oder_ergo. }
+                /Nichts       => { ziel/VersucheAnhängenText(»Transfer-Encoding: chunked\r\n«) oder_ergo. }
+            }
+        }
+        ## Bei diesen Methoden erwartet die Gegenseite einen Rumpf und will hören, dass keiner kommt
+        sonst wenn schritt/methode == /POST ∨ schritt/methode == /PUT ∨ schritt/methode == /PATCH
+        {
+            ziel/VersucheAnhängenText(»Content-Length: 0\r\n«) oder_ergo.
+        }
+        ergo ziel/VersucheAnhängenText(»\r\n«).
+    }
+
+    SchreibeAlle || (*ego; daten | []N8) -> Fehler
+    {
+        *; status |= ego/verbindung/SchreibeRoh(daten).
+        ergo status.
+    }
+
+    ## `quellfehler` kommt vom Strom des Aufrufers, `fehler` von der Verbindung
+    RumpfSchreiben || (*ego; anfrage | *HttpAnfrage) -> (fehler | Fehler = /KeinFehler; quellfehler | Fehler = /KeinFehler)
+    {
+        weiche anfrage/rumpf
+        {
+            /Leer          => { ergo /KeinFehler. }
+            /Daten(daten)  => { ergo ego/SchreibeAlle(daten). }
+            /Strom(quelle) =>
+            {
+                anfrage/verbraucht = wahr.
+                weiche anfrage/rumpflänge
+                {
+                    /Etwas(länge) => { fehler; grund |= ego/StromSchreiben(quelle; länge). ergo fehler; grund. }
+                    /Nichts       => { fehler; grund |= ego/StückeSchreiben(quelle). ergo fehler; grund. }
+                }
+            }
+        }
+    }
+
+    StromSchreiben || (*ego; quelle | *dyn LeserQuelle; länge | N64)
+        -> (fehler | Fehler = /KeinFehler; quellfehler | Fehler = /KeinFehler)
+    {
+        puffer | [HTTP_PUFFER]N8 = {}.
+        rest | N64 = länge.
+        solange rest > 0
+        {
+            n; status |= HttpAusQuelle(quelle; puffer[..Min(rest; HTTP_PUFFER)]).
+            wenn status/IstNio() { ergo /KeinFehler; status. }
+            wenn n == 0 { ergo /KeinFehler; /UnerwartetesEnde. }
+            ego/SchreibeAlle(puffer[..n]) oder_ergo.
+            rest -= n.
+        }
+        ergo /KeinFehler.
+    }
+
+    StückeSchreiben || (*ego; quelle | *dyn LeserQuelle) -> (fehler | Fehler = /KeinFehler; quellfehler | Fehler = /KeinFehler)
+    {
+        ## Vorn und hinten bleibt Platz für die Größe und das Zeilenende, damit jedes Stück mit einem Aufruf hinausgeht
+        puffer | [HTTP_STÜCK_VORN + HTTP_PUFFER + 2]N8 = {}.
+        solange wahr
+        {
+            daten | []N8 = puffer[HTTP_STÜCK_VORN..HTTP_STÜCK_VORN + HTTP_PUFFER].
+            n; status |= HttpAusQuelle(quelle; daten).
+            wenn status/IstNio() { ergo /KeinFehler; status. }
+            wenn n == 0 { raus. }
+            FormatiereHex(puffer[..HTTP_STÜCK_ZIFFERN]; n; HTTP_STÜCK_ZIFFERN).
+            ende | N64 = HTTP_STÜCK_VORN + n.
+            HttpZeilenendeSetzen(puffer[HTTP_STÜCK_ZIFFERN..]).
+            HttpZeilenendeSetzen(puffer[ende..]).
+            ego/SchreibeAlle(puffer[..ende + 2]) oder_ergo.
+        }
+        ergo ego/SchreibeAlle(Textbytes(»0\r\n\r\n«)).
+    }
+
+    ## Liest Status und Kopfzeilen und stellt fest, wo der Rumpf endet. 1xx-Antworten gehen der eigentlichen nur voraus.
+    AntwortLesen || (*ego; methode | HttpMethode) -> Fehler
+    {
+        rest | N64 = HTTP_KOPF_BYTES.
+        fassung | HttpFassung = /Http11.
+        solange wahr
+        {
+            startzeile; status |= ego/kopf/Lies(&ego/eingang; &rest).
+            wenn status == /EndeDerDatei { ergo /VerbindungGetrennt. }
+            wenn status/IstNio() { ergo status. }
+            zeile |= HttpStatuszeileLesen(startzeile) oder_ergo.
+            ego/status = zeile/status.
+            fassung = zeile/fassung.
+            ## Um ein anderes Protokoll (101) hat niemand gebeten
+            wenn zeile/status == HttpStatus/PROTOKOLLWECHSEL { ergo /UngültigesFormat. }
+            wenn zeile/status >= HttpStatus/ERFOLG { raus. }
+        }
+        art |= HttpRumpfartLesen(&ego/kopf; fassung) oder_ergo.
+        ohne_rumpf | Bool = methode == /HEAD ∨ ego/status == HttpStatus/KEIN_INHALT ∨ ego/status == HttpStatus/UNVERÄNDERT.
+        wenn ohne_rumpf { art = /Leer. }
+        bis_ende | Bool = weiche art { /BisEnde => wahr. sonst => unwahr. }.
+        ego/behalten = fassung == /Http11 ∧ ¬bis_ende ∧ ¬ego/kopf/Nennt(»Connection«; »close«).
+        ego/rumpf/Beginne(&ego/eingang; art).
+        ergo /KeinFehler.
+    }
+
+    ## Ein Versuch über die Verbindung, die gerade steht
+    Versuche || (*ego; anfrage | *HttpAnfrage; schritt | *HttpSchritt) -> Fehler
+    {
+        kopf | Textwirt = Textwirt/Neu(&http_wirt).
+        final kopf/Freigeben().
+        ego/KopfBauen(anfrage; schritt; &kopf) oder_ergo.
+        gesendet | Fehler = ego/SchreibeAlle(Textbytes(kopf/AlsText())).
+        wenn gesendet/IstIo() ∧ schritt/mit_rumpf
+        {
+            status; grund |= ego/RumpfSchreiben(anfrage).
+            wenn grund/IstNio() { ergo grund. }
+            gesendet = status.
+        }
+        ## Vielleicht hat die Gegenseite schon geantwortet und wollte den Rest nicht mehr hören, etwa mit 413
+        wenn gesendet/IstNio() ∧ gesendet != /VerbindungGetrennt { ergo gesendet. }
+        gelesen | Fehler = ego/AntwortLesen(schritt/methode).
+        wenn gesendet/IstNio()
+        {
+            ego/behalten = unwahr.
+            wenn gelesen/IstNio() { ergo gesendet. }
+        }
+        ergo gelesen.
+    }
+
+    ## Bis Status und Kopfzeilen zu diesem Schritt da sind. Eine freie Verbindung kann die Gegenseite genau jetzt beendet haben;
+    ## dann noch einmal über eine neue, aber nur, wenn die Anfrage gefahrlos zweimal ankommen darf.
+    Austauschen || (*ego; anfrage | *HttpAnfrage; schritt | *HttpSchritt) -> Fehler
+    {
+        gebraucht |= ego/VerbindungBesorgen(unwahr) oder_ergo.
+        status | Fehler = ego/Versuche(anfrage; schritt).
+        strom | Bool = schritt/mit_rumpf ∧ anfrage/HatStrom().
+        weggebrochen | Bool = gebraucht ∧ status == /VerbindungGetrennt ∧ ¬ego/eingang/berührt.
+        nochmal | Bool = weggebrochen ∧ schritt/methode/IstWiederholbar() ∧ ¬strom.
+        wenn ¬nochmal { ergo status. }
+        ego/Trennen().
+        ego/VerbindungBesorgen(wahr) oder_ergo.
+        ergo ego/Versuche(anfrage; schritt).
+    }
+
+    Trennen || (*ego)
+    {
+        v | TcpVerbindung = ego/VerbindungNehmen().
+        v/Schließen().
+    }
+
+    ## Bereitet den nächsten Schritt vor, wenn die Antwort eine Weiterleitung ist, der gefolgt wird
+    Weiterleiten || (*ego; anfrage | *HttpAnfrage; schritt | *HttpSchritt; gefolgt | N64)
+        -> (folgen | Bool = unwahr; fehler | Fehler = /KeinFehler)
+    {
+        wenn anfrage/weiterleitungen == 0 { ergo unwahr. }
+        neu | HttpSchritt = *schritt.
+        weiche ego/status
+        {
+            HttpStatus/DAUERHAFT ∨ HttpStatus/GEFUNDEN =>
+            {
+                wenn neu/methode == /POST { neu = { /methode = /GET; /fremd = neu/fremd }. }
+            }
+            HttpStatus/SIEHE_DORT =>
+            {
+                neu/mit_rumpf = unwahr.
+                wenn neu/methode != /HEAD { neu/methode = /GET. }
+            }
+            HttpStatus/VORLÄUFIG ∨ HttpStatus/DAUERHAFT_GLEICH => {}
+            sonst => { ergo unwahr. }
+        }
+        ort | Text = »«.
+        weiche ego/kopf/Wert(»Location«)
+        {
+            /Nichts       => { ergo unwahr. }
+            /Etwas(steht) => { ort = steht. }
+        }
+        für z | ego/kopf/zeilen { wenn HttpGleich(z/name; »Location«) ∧ z/wert != ort { ergo fehler = /UngültigesFormat. } }
+        ## Der Strom ist schon verbraucht
+        wenn neu/mit_rumpf ∧ anfrage/HatStrom() { ergo unwahr. }
+        wenn gefolgt >= anfrage/weiterleitungen { ergo fehler = /Nachricht(»zu viele Weiterleitungen«). }
+
+        ganz | Textwirt = Textwirt/Neu(&http_wirt).
+        final ganz/Freigeben().
+        HttpVerweisAuflösen(ego/adresse/AlsText(); ort; &ganz) oder_ergo.
+        a |= Webadresse/Lese(ganz/AlsText()) oder_ergo.
+        nächste | Textwirt = Textwirt/Neu(&http_wirt).
+        status | Fehler = HttpNormieren(&a; &nächste).
+        wenn status/IstNio()
+        {
+            nächste/Freigeben().
+            ergo fehler = status.
+        }
+        wenn HttpUrsprung(nächste/AlsText()) != HttpUrsprung(ego/adresse/AlsText()) { neu/fremd = wahr. }
+
+        ego/RumpfWeglesen().
+        ego/VerbindungAbgeben().
+        ego/adresse/Freigeben().
+        ego/adresse = nächste.
+        *schritt = neu.
+        ergo wahr.
+    }
+
+    RumpfWeglesen || (*ego)
+    {
+        puffer | [HTTP_WEGLESEN]N8 = {}.
+        gelesen | N64 = 0.
+        solange ¬ego/rumpf/fertig ∧ ego/behalten ∧ gelesen < HTTP_WEGLESEN
+        {
+            weiche ego/rumpf/art { /Länge(*) => { wenn ego/rumpf/rest > HTTP_WEGLESEN { ergo. } } sonst => {} }
+            n; status |= ego/rumpf/LeseRoh(puffer).
+            wenn status/IstNio() { ergo. }
+            gelesen += n.
+        }
+    }
+
+    ## Die ganze Anfrage samt Weiterleitungen, bis eine Antwort da ist, deren Rumpf der Aufrufer liest
+    Ausführen || (*ego; anfrage | *HttpAnfrage) -> Fehler
+    {
+        schritt | HttpSchritt = { /methode = anfrage/methode; /mit_rumpf = wahr }.
+        ego/adresse/VersucheAnhängenText(anfrage/adresse/AlsText()) oder_ergo.
+        gefolgt | N64 = 0.
+        solange wahr
+        {
+            ego/Austauschen(anfrage; &schritt) oder_ergo.
+            folgen |= ego/Weiterleiten(anfrage; &schritt; gefolgt) oder_ergo.
+            wenn ¬folgen { raus. }
+            gefolgt += 1.
+        }
+
+        ## Nur, wenn die Bibliothek darum gebeten hat; wer es selbst tut, bekommt die Bytes, wie sie sind
+        wenn ego/rumpf/fertig ∨ ¬HttpWillGepackt(anfrage; &schritt) ∨ ego/kopf/Zahl(»Content-Encoding«) != 1 { ergo /KeinFehler. }
+        wenn ¬ego/kopf/Nennt(»Content-Encoding«; »gzip«) { ergo /KeinFehler. }
+        weiche ego/kopf/Wert(»Content-Encoding«) { /Etwas(w) => { wenn w/Enthält(»,«) { ergo /KeinFehler. } } /Nichts => {} }
+        entpacker |= Entpackleser/Neu(&ego/rumpf; /Gzip; &http_wirt) oder_ergo.
+        ego/entpacker = entpacker.
+        ego/gepackt = wahr.
+        ego/kopf/Entferne(»Content-Encoding«).
+        ego/kopf/Entferne(»Content-Length«).
+        ergo /KeinFehler.
+    }
+
+    Lies || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        ego/lesen/Sperren().
+        final ego/lesen/Entsperren().
+        wenn ego/IstAbgebrochen() { ergo 0; /Geschlossen. }
+        quelle | *dyn LeserQuelle = &ego/rumpf.
+        wenn ego/gepackt { quelle = &ego/entpacker. }
+        n; status |= quelle/LeseRoh(ziel).
+        ergo n; status.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/VerbindungAbgeben().
+        ego/entpacker/Freigeben().
+        ego/rumpf/zeile/Freigeben().
+        ego/kopf/Freigeben().
+        ego/adresse/Freigeben().
+        weiche ego/abbruch { /Etwas(b) => { b/Abmelden(ego). } /Nichts => {} }
+        Freigeben(ego; &http_wirt).
+    }
+}
+
+## Größe eines gesendeten Stücks mit fester Breite, dahinter ein Zeilenende
+HTTP_STÜCK_ZIFFERN || 4.
+HTTP_STÜCK_VORN    || 6.
+
+HttpZeilenendeSetzen || (ziel | []N8)
+{
+    ziel[0] = HttpZeichen/WAGENRÜCKLAUF.
+    ziel[1] = HttpZeichen/ZEILENENDE.
+}
+
+HttpAusQuelle || (quelle | *dyn LeserQuelle; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+{
+    n; status |= quelle/LeseRoh(ziel).
+    wenn status == /EndeDerDatei { ergo n; /KeinFehler. }
+    ergo n; status.
+}
+
+## Bittet die Bibliothek selbst um gzip? Nicht bei einem Ausschnitt: Der ließe sich allein nicht entpacken
+HttpWillGepackt || (anfrage | *HttpAnfrage; schritt | *HttpSchritt) -> Bool
+{
+    ergo schritt/methode != /HEAD ∧ ¬anfrage/HatKopf(»Accept-Encoding«) ∧ ¬anfrage/HatKopf(»Range«).
+}
+
+HttpStatus || schablone { }
+impl HttpStatus
+{
+    PROTOKOLLWECHSEL | G32 = 101.
+    ERFOLG           | G32 = 200.
+    KEIN_INHALT      | G32 = 204.
+    ERFOLG_BIS       | G32 = 299.
+    DAUERHAFT        | G32 = 301.
+    GEFUNDEN         | G32 = 302.
+    SIEHE_DORT       | G32 = 303.
+    UNVERÄNDERT      | G32 = 304.
+    VORLÄUFIG        | G32 = 307.
+    DAUERHAFT_GLEICH | G32 = 308.
+}
+
+HttpStatuszeile || schablone
+{
+    fassung | HttpFassung.
+    status  | G32.
+}
+
+## `HTTP/1.1 200 OK`; der Text hinter der Zahl darf fehlen und bedeutet nichts
+HttpStatuszeileLesen || (zeile | []N8) -> (gelesen | HttpStatuszeile = {}; fehler | Fehler = /KeinFehler)
+{
+    t | Text = BytesAlsText(zeile).
+    fassung | HttpFassung = /Http11.
+    wenn t/StartetMit(»HTTP/1.0 «) { fassung = /Http10. }
+    sonst wenn ¬t/StartetMit(»HTTP/1.1 «) { ergo fehler = /UngültigesFormat. }
+    zahl; danach; gut |= NetzZahlLesen(zeile; »HTTP/1.1 «/länge; NETZ_DEZIMAL; HTTP_STATUS_ZIFFERN; HTTP_STATUS_HÖCHSTENS).
+    wenn ¬gut ∨ zahl < HTTP_STATUS_MINDESTENS { ergo fehler = /UngültigesFormat. }
+    wenn danach < zeile/länge ∧ zeile[danach] != HttpZeichen/LEERZEICHEN { ergo fehler = /UngültigesFormat. }
+    ergo { /fassung = fassung; /status = G32(zahl) }.
+}
+
+HTTP_STATUS_ZIFFERN    || 3.
+HTTP_STATUS_MINDESTENS || 100.
+HTTP_STATUS_HÖCHSTENS  || 599.
+
+## ---------------------------------------------------------------------------
+## Auftraggeber und Antwort
+## ---------------------------------------------------------------------------
+
+##* Schickt Anfragen und hebt freie Verbindungen für die nächste auf: höchstens 2 je Ziel, 100 insgesamt, 90 Sekunden lang.
+##* Kopien meinen denselben, und mehrere Fäden dürfen ihn zugleich benutzen. Am Ende `Freigeben`.
+HttpAuftraggeber || schablone
+{
+    kennung | HttpKennung.
+}
+
+##* Die Antwort auf eine Anfrage und zugleich die `LeserQuelle` für ihren Rumpf. Kopien meinen dieselbe. `Freigeben` ist
+##* Pflicht: Ist der Rumpf bis zum Ende gelesen, steht die Verbindung danach der nächsten Anfrage zur Verfügung, sonst wird
+##* sie geschlossen. Danach melden alle Kopien `Geschlossen`.
+HttpAntwort || schablone
+{
+    kennung | HttpKennung.
+}
+
+impl HttpAuftraggeber
+{
+    Neu || () -> (auftraggeber | HttpAuftraggeber = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu |= Anfordern(HttpVorrat; &http_wirt) oder_ergo.
+        weiche neu
+        {
+            /Nichts        => { ergo fehler = /KeinSpeicher. }
+            /Etwas(vorrat) =>
+            {
+                kennung; status |= http_vorräte/Aufnehmen(vorrat).
+                wenn status/IstNio()
+                {
+                    Freigeben(vorrat; &http_wirt).
+                    ergo fehler = status.
+                }
+                ergo { /kennung = kennung }.
+            }
+        }
+    }
+
+    ##* Holt eine Adresse mit `GET`. Lässt sich nicht abbrechen; dafür, für eigene Kopfzeilen und andere Methoden gibt es
+    ##* `Sende`. Wer ohne Frist warten will, schreibt `/Nie`.
+    Hole || (*ego; adresse | Text; frist | Frist) -> (antwort | HttpAntwort = {}; fehler | Fehler = /KeinFehler)
+    {
+        anfrage | HttpAnfrage = HttpAnfrageBauen(/GET; adresse; &http_wirt).
+        final anfrage/Freigeben().
+        antwort; status |= ego/Sende(&anfrage; frist).
+        ergo antwort; status.
+    }
+
+    ##* Schickt die Anfrage und kehrt zurück, sobald Status und Kopfzeilen da sind. Die Frist gilt auch noch für den Rumpf der
+    ##* Antwort, `HttpAntwort/SetzeFrist` setzt eine neue.
+    ##*
+    ##* Weiterleitungen folgt er selbst. Dabei wird aus `POST` bei 301 und 302 ein `GET`, bei 303 aus jeder Methode außer
+    ##* `HEAD`. Zu einem anderen Schema, Rechner oder Port gehen `Authorization`, `Cookie`, `Proxy-Authorization` und ein eigener
+    ##* `Host` nicht mit. Müsste ein Strom noch einmal gesendet werden, kommt die 3xx-Antwort selbst zurück.
+    ##*
+    ##* Bricht eine aufgehobene Verbindung weg, bevor etwas von der Antwort da ist, versucht er es einmal neu, aber nur bei `GET`,
+    ##* `HEAD`, `OPTIONS`, `PUT` und `DELETE` und nicht mit einem Strom. Sonst wird nie etwas wiederholt.
+    Sende || (*ego; anfrage | *HttpAnfrage; frist | Frist) -> (antwort | HttpAntwort = {}; fehler | Fehler = /KeinFehler)
+    {
+        weiche http_vorräte/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo fehler = /Geschlossen. }
+            /Etwas(*) => { http_vorräte/Verlassen(ego/kennung). }
+        }
+        anfrage/Ergebnis() oder_ergo.
+        wenn anfrage/HatStrom() ∧ anfrage/verbraucht { ergo fehler = /UngültigesArgument. }
+        neu |= HttpAustauschNeu(ego/kennung; anfrage; frist) oder_ergo.
+        weiche neu
+        {
+            /Nichts   => { ergo fehler = /KeinSpeicher. }
+            /Etwas(a) =>
+            {
+                status | Fehler = NetzWartehindernis(frist; /Nichts).
+                wenn a/IstAbgebrochen() { status = /Geschlossen. }
+                wenn status/IstIo() { status = a/Ausführen(anfrage). }
+                wenn status/IstIo()
+                {
+                    kennung; voll |= http_austausche/Aufnehmen(a).
+                    wenn voll/IstIo() { ergo { /kennung = kennung }. }
+                    status = voll.
+                }
+                wenn a/IstAbgebrochen() { status = /Geschlossen. }
+                a/behalten = unwahr.
+                a/Freigeben().
+                ergo fehler = status.
+            }
+        }
+    }
+}
+
+impl MitFreigabe für HttpAuftraggeber
+{
+    ##* Schließt die freien Verbindungen. Antworten, die noch offen sind, lassen sich zu Ende lesen. Mehrfach ist harmlos.
+    Freigeben || (*ego)
+    {
+        vorrat; * |= http_vorräte/Abmelden(ego/kennung).
+        weiche vorrat
+        {
+            /Nichts   => {}
+            /Etwas(p) =>
+            {
+                http_vorräte/Abwarten(ego/kennung).
+                p/Leeren().
+                Freigeben(p; &http_wirt).
+            }
+        }
+    }
+}
+
+impl HttpAntwort
+{
+    ##* Der Status, etwa 200 oder 404; 0, wenn die Antwort freigegeben ist
+    Status || (*ego) -> G32
+    {
+        weiche http_austausche/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo 0. }
+            /Etwas(a) =>
+            {
+                final http_austausche/Verlassen(ego/kennung).
+                ergo a/status.
+            }
+        }
+    }
+
+    ##* Liegt der Status zwischen 200 und 299?
+    IstErfolg || (*ego) -> Bool
+    {
+        status | G32 = ego/Status().
+        ergo status >= HttpStatus/ERFOLG ∧ status <= HttpStatus/ERFOLG_BIS.
+    }
+
+    ##* Die erste Kopfzeile dieses Namens; Groß und Klein zählt nicht. Der Text gilt bis `Freigeben`. Ist die Antwort gepackt
+    ##* angekommen, fehlen `Content-Encoding` und `Content-Length`: Sie beschrieben etwas, das schon entpackt ist.
+    Kopf || (*ego; name | Text) -> Option[Text]
+    {
+        für z | ego/Kopfzeilen() { wenn HttpGleich(z/name; name) { ergo /Etwas(z/wert). } }
+        ergo /Nichts.
+    }
+
+    ##* Alle Kopfzeilen in ihrer Reihenfolge, gültig bis `Freigeben`
+    Kopfzeilen || (*ego) -> []HttpKopfzeile
+    {
+        weiche http_austausche/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo {}. }
+            /Etwas(a) =>
+            {
+                final http_austausche/Verlassen(ego/kennung).
+                ergo a/kopf/zeilen/Sicht().
+            }
+        }
+    }
+
+    ##* Woher die Antwort wirklich kommt, nach allen Weiterleitungen, kodiert und ohne `#abschnitt`; gilt bis `Freigeben`
+    Adresse || (*ego) -> Text
+    {
+        weiche http_austausche/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo »«. }
+            /Etwas(a) =>
+            {
+                final http_austausche/Verlassen(ego/kennung).
+                ergo a/adresse/AlsText().
+            }
+        }
+    }
+
+    ##* Bis wann der Rumpf gelesen sein muss, auch für einen Aufruf, der schon wartet. Nach `Zeitüberschreitung` geht es damit
+    ##* ohne Verlust weiter.
+    SetzeFrist || (*ego; frist | Frist) -> Fehler
+    {
+        weiche http_austausche/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo /Geschlossen. }
+            /Etwas(a) =>
+            {
+                final http_austausche/Verlassen(ego/kennung).
+                ergo a/verbindung/SetzeFrist(frist).
+            }
+        }
+    }
+
+    ##* Der ganze übrige Rumpf, höchstens `grenze` Bytes; ist er länger, `PufferVoll`, bei passendem `Content-Length` sofort. Es
+    ##* zählt, was entpackt ist. Die Liste gehört dem Aufrufer. Nach einem Fehler ist verloren, was schon gelesen war.
+    LeseAlles || (*ego; grenze | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        -> (inhalt | Liste[N8] = {}; fehler | Fehler = /KeinFehler)
+    {
+        weiche http_austausche/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo fehler = /Geschlossen. }
+            /Etwas(a) =>
+            {
+                final http_austausche/Verlassen(ego/kennung).
+                bekannt | N64 = weiche a/rumpf/art { /Länge(*) => a/rumpf/rest. sonst => 0. }.
+                wenn ¬a/gepackt ∧ bekannt > grenze { ergo fehler = /PufferVoll. }
+            }
+        }
+        inhalt; status |= HttpAllesLesen(ego; grenze; wirt).
+        ergo inhalt; status.
+    }
+}
+
+impl LeserQuelle für HttpAntwort
+{
+    ##* Liest vom Rumpf, was da ist, entpackt; 0 Bytes ohne Fehler heißen: zu Ende
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        weiche http_austausche/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo 0; /Geschlossen. }
+            /Etwas(a) =>
+            {
+                final http_austausche/Verlassen(ego/kennung).
+                n; status |= a/Lies(ziel).
+                ergo n; status.
+            }
+        }
+    }
+}
+
+impl MitFreigabe für HttpAntwort
+{
+    ##* Weckt auch einen Aufruf, der in einem anderen Faden noch liest. Mehrfach ist harmlos.
+    Freigeben || (*ego)
+    {
+        austausch; in_arbeit |= http_austausche/Abmelden(ego/kennung).
+        weiche austausch
+        {
+            /Nichts   => {}
+            /Etwas(a) =>
+            {
+                wenn in_arbeit { a/verbindung/Schließen(). }
+                http_austausche/Abwarten(ego/kennung).
+                wenn in_arbeit { a/behalten = unwahr. }
+                a/Freigeben().
+            }
+        }
+    }
+}

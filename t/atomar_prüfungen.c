@@ -389,7 +389,7 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     };
     static const char* const beispiele[] = {
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
-        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "t/stdlib/auswahl.sss",
+        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "d/beispiel_http.sss", "t/stdlib/auswahl.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -415,23 +415,28 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     return prüfung_ergebnis_erfolg();
 }
 
+// Wie bei den Prüfprogrammen der Standardbibliothek
+#define QS_FADEN_MAX_SCHRITTE 200000000ULL
+
 // Führt `quelle` in der VM aus, mit eigenem Speicher, der sofort wieder freigegeben wird (auch wenn
 // ein aufgegebener Faden noch läuft). Die Fehlermeldung bleibt bis zum nächsten Aufruf gültig.
+// Relative Importe gehen von `pfad` aus.
 static SPF_backend_ergebnis_t
-qs_faden_vm_mit(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis, FILE* datenrennen)
+qs_faden_vm_mit(BIS_betriebssystem_t bs, const char* pfad, const char* quelle, w32 mit_erlaubnis, FILE* datenrennen)
 {
     static char meldung[512];
     SPF_backend_ergebnis_t erg = { .erfolgreich = false, .fehler_text = bis_text("Übersetzung fehlgeschlagen") };
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
-        &sp, bs, bis_text("e/qs_atomar_faden.sss"), bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+        &sp, bs, bis_text((char*)pfad), bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
     SPF_backend_t backend = spf_vm_backend();
     void* art = modul != NULL ? backend.Übersetzen(&sp, modul, spf_diagnostik(&sp)) : NULL;
     if (art != NULL)
     {
         SPF_fremd_t* fremd = mit_erlaubnis ? spf_fremd_erstellen(&sp) : NULL;
         SPF_backend_optionen_t opt = {
-            .fremd = fremd, .datenrennen = datenrennen != NULL, .warnung_ausgabe = datenrennen };
+            .max_schritte = QS_FADEN_MAX_SCHRITTE, .fremd = fremd, .datenrennen = datenrennen != NULL,
+            .warnung_ausgabe = datenrennen };
         erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
         spf_fremd_freigeben(fremd);
     }
@@ -445,7 +450,7 @@ qs_faden_vm_mit(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis, 
 static SPF_backend_ergebnis_t
 qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis)
 {
-    return qs_faden_vm_mit(bs, quelle, mit_erlaubnis, NULL);
+    return qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss", quelle, mit_erlaubnis, NULL);
 }
 
 Prüfung_Ergebnis
@@ -459,7 +464,7 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     // Dieselben Beispiele wie nativ
     static const char* const beispiele[] = {
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
-        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "t/stdlib/auswahl.sss",
+        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "d/beispiel_http.sss", "t/stdlib/auswahl.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -647,12 +652,14 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
         { "t/stdlib/auswahl.sss", 0 },
         { "d/beispiel_netz.sss", 0 },
         { "t/stdlib/netz_warten.sss", 0 },
+        { "d/beispiel_http.sss", 0 },
+        { "t/stdlib/http_warten.sss", 0 },
     };
     for (size_t i = 0; i < sizeof(beispiele) / sizeof(beispiele[0]); ++i)
     {
         BIS_datei_t datei = {0};
         TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, &bs, bis_text((char*)beispiele[i].datei), &datei), "Beispiel fehlt");
-        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, datei.inhalt.daten, true, ausgabe);
+        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, beispiele[i].datei, datei.inhalt.daten, true, ausgabe);
         TEST_ANNAHME(erg.erfolgreich && !erg.datenrennen_unvollständig, (char*)beispiele[i].datei);
         TEST_ANNAHME_GL_G32((g32)beispiele[i].anzahl, (g32)erg.datenrennen, (char*)beispiele[i].datei);
     }
@@ -706,7 +713,7 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
-        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, fälle[i].quelle, true, ausgabe);
+        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss", fälle[i].quelle, true, ausgabe);
         if (!erg.erfolgreich || (erg.datenrennen > 0) != fälle[i].rennen)
         {
             fprintf(stderr, "\n  Fall %d: %llu Datenrennen, »%.*s«\n", (int)i, (unsigned long long)erg.datenrennen,

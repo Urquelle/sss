@@ -984,7 +984,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo /KeinFehler.
     }
 
-    ## Ein neu gestarteter Server bekommt seinen Port sofort wieder
+    ## Ein neu gestarteter Auftragnehmer bekommt seinen Port sofort wieder
     NetzBsLauscherEinstellen || (sockel | N64) -> Fehler
     {
         ergo NetzBsEinstellen(sockel; NetzWert/SOL_SOCKET; NetzWert/SO_REUSEADDR; 1).

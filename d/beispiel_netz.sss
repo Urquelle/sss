@@ -1,7 +1,7 @@
-## Beispielprogramm: Echo-Server und -Client mit std/netz
+## Beispielprogramm: Echo mit Auftragnehmer und Auftraggeber über std/netz
 ## Beides in einem Programm:  e/sss d/beispiel_netz.sss
-## Als Server:                e/sss d/beispiel_netz.sss -- server 7000
-## Als Client:                e/sss d/beispiel_netz.sss -- client localhost 7000 "Guten Tag"
+## Als Auftragnehmer:         e/sss d/beispiel_netz.sss -- auftragnehmer 7000
+## Als Auftraggeber:          e/sss d/beispiel_netz.sss -- auftraggeber localhost 7000 "Guten Tag"
 
 #import "std/ea.sss".
 #import "std/kern.sss".
@@ -115,13 +115,13 @@ Vorführen || () -> Fehler
 {
     ## Port 0 nimmt einen freien
     lauscher |= TcpLauscher/Lauschen(0) oder_ergo.
-    server |= Starten(Bediene_alle; &lauscher) oder_ergo.
+    bedienung |= Starten(Bediene_alle; &lauscher) oder_ergo.
     port | N16 = lauscher/Adresse()/port.
     fehler | Fehler = Frage(»localhost«; port; »Grüße aus dem eigenen Rechner«).
     wenn fehler/IstIo() { fehler = Frage(»127.0.0.1«; port; »Noch einmal«). }
     ## Weckt den Faden, der in `Annehmen` wartet
     lauscher/Schließen().
-    Warten(&server).
+    Warten(&bedienung).
     ergo fehler.
 }
 
@@ -134,7 +134,7 @@ Ausführen || ()
         Melde(Vorführen()).
         ergo.
     }
-    wenn argumente[0] == »server« ∧ argumente/länge == 2
+    wenn argumente[0] == »auftragnehmer« ∧ argumente/länge == 2
     {
         lauscher; fehler |= TcpLauscher/Lauschen(Lies_Port(argumente[1])).
         wenn fehler/IstNio()
@@ -146,10 +146,10 @@ Ausführen || ()
         Bediene_alle(&lauscher).
         ergo.
     }
-    wenn argumente[0] == »client« ∧ argumente/länge == 4
+    wenn argumente[0] == »auftraggeber« ∧ argumente/länge == 4
     {
         Melde(Frage(argumente[1]; Lies_Port(argumente[2]); argumente[3])).
         ergo.
     }
-    AusgabeZeile(»Aufruf: [server <port> | client <name> <port> <text>]«).
+    AusgabeZeile(»Aufruf: [auftragnehmer <port> | auftraggeber <name> <port> <text>]«).
 }
