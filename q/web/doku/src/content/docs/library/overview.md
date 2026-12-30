@@ -51,7 +51,7 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/datum.sss` | `#import` | `Datum`, `Uhrzeit`, `Kalenderspanne`: vergleichen, Tage, Monate und Jahre addieren und abziehen | [Dateien, Zeit und System](../system/#datum) |
 | `std/zeitplan.sss` | `#import` | `Zeitplan`: Cron-Ausdrücke lesen, den nächsten Termin finden, den Plan beschreiben | [Dateien, Zeit und System](../system/#zeitpläne) |
 | `std/netz.sss` | `#import` | `TcpVerbindung`, `TcpLauscher`, `UdpSockel`, `Auflösen`, `IpAdresse`, `Netzadresse` | [Dateien, Zeit und System](../system/#netzwerk) |
-| `std/http.sss` | `Http \|\| #import` | `HttpAuftraggeber`, `HttpAnfrage`, `HttpAntwort`, `Webadresse`, `KodiereProzent`: eine Seite holen, Anfragen senden, Adressen zerlegen und kodieren | [Dateien, Zeit und System](../system/#http) |
+| `std/http.sss` | `Http \|\| #import` | `HttpAuftraggeber`, `HttpAnfrage`, `HttpAntwort`, `HttpAuftragnehmer`, `HttpAuftrag`, `Webadresse`, `KodiereProzent`: eine Seite holen, Anfragen senden und beantworten, Adressen zerlegen und kodieren | [Dateien, Zeit und System](../system/#http) |
 | `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Dateien, Zeit und System](../system/) |
 | `std/bündel.sss` | `#import` | `Bündel[T; N]` und `Maske[T; N]`: mehrere Zahlen je Befehl, `D32x4`, `N8x16`, … | [Bündel (SIMD)](../bundles/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomares `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Fäden und Atomares](../../language/concurrency/) |

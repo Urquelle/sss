@@ -357,10 +357,94 @@ and `PATCH`: the other side may already have acted.
 protocol), `UnerwartetesEnde` (the content is too short) and `PufferVoll`. Errors while building a request are reported by `Sende`, or
 earlier by `q/Ergebnis()`.
 
-Not included yet: `https`, the answering side (a server), and non-ASCII host names. In the browser every request reports
+Not included yet: `https` and non-ASCII host names. In the browser every request reports
 `NichtUnterstützt`.
 
 Example: `d/beispiel_http.sss`.
+
+### Answering requests
+
+The `HttpAuftragnehmer` (the side that answers, a server) listens on a port and calls the handler (»Steuerung«) for every request. That
+is a closure or anything else that fulfils the contract `HttpSteuerung`.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+Http || #import "std/http.sss".
+
+NAME_BIS || 200.
+TEXT     || »text/plain; charset=utf-8«.
+
+Bearbeite || (auftrag | *Http/HttpAuftrag) -> Fehler
+{
+    wenn auftrag/Pfad() != »/gruß« { ergo auftrag/Antworte(404; TEXT; »There is no such thing here.«). }
+    wenn auftrag/Methode() == /POST
+    {
+        name; fehler |= auftrag/LeseAlles(NAME_BIS; umgebung/temp_speicherwirt).
+        wenn fehler == /PufferVoll { ergo auftrag/Antworte(413). }
+        wenn fehler/IstNio() { ergo fehler. }
+        ergo auftrag/Antworte(200; TEXT; FormatiereTemp(»Hello {}!«; BytesAlsText(name/Sicht()))).
+    }
+    ergo auftrag/Antworte(200; TEXT; »Hello!«).
+}
+
+Bedienen || () -> Fehler
+{
+    auftragnehmer |= Http/HttpAuftragnehmer/Lauschen(8080) oder_ergo.
+    final auftragnehmer/Freigeben().
+    AusgabeZeile(»http://{}/gru%C3%9F«; auftragnehmer/Adresse()).
+    ergo auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag) { ergo Bearbeite(auftrag). }).
+}
+
+Ausführen || () -> G32
+{
+    weiche Bedienen()
+    {
+        /KeinFehler => {}
+        sonst       => { ergo 1. }
+    }
+    ergo 0.
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen)` | without `/Überall` only this computer can connect; port 0 takes a free one, `Adresse()` tells which |
+| `n/Bediene(steuerung)` | serves until someone calls `Schließen` or `Beenden`, then waits until no handler is running any more |
+| `n/Beenden(frist)` | accepts nothing new and lets running requests finish until the deadline |
+| `n/Schließen()` | disconnects everything at once; the handler may call it too |
+| `a/Methode()`, `a/Pfad()`, `a/Abfrage(name)` | method, path and query; path and query are already decoded |
+| `a/Kopf(name)`, `a/Kopfzeilen()`, `a/Gegenstelle()` | headers and the address of the other side, valid until the handler returns |
+| `a/LeseAlles(grenze)`, `a/LeseRoh(puffer)` | the body; `HttpAuftrag` is a `LeserQuelle` |
+| `a/SetzeAntwortkopf(name; inhalt)`, `a/ErgänzeAntwortkopf` | set and add headers, before the answer |
+| `a/Antworte(status)`, `a/Antworte(status; inhaltstyp; daten)` | the whole answer, `[]N8` or `Text` |
+| `a/Beginne(status; inhaltstyp)` | an answer whose length nobody knows yet; returns a `SchreiberQuelle`, `a/Spüle()` sends at once |
+
+`n` is an `HttpAuftragnehmer`, `a` an `HttpAuftrag`.
+
+**Threads and memory.** Every connection has its own thread, so the handler runs several times at once, and shared data needs a lock.
+Inside it `umgebung/temp_speicherwirt` is an arena that is emptied after every request.
+
+**Errors of the handler.** If it reports an error or does not answer at all, the other side gets a 500 without a reason. If it fails in
+the middle of an answer from `Beginne`, the connection is cut without the final chunk, so the other side sees that something is missing.
+HTTP/1.0 has no sign for that.
+
+**Limits.** `HttpGrenzen` has safe defaults, `{ /verbindungen = 64 }` changes only this field.
+
+| Field | Default | Beyond it |
+|---|---|---|
+| `verbindungen` | 256 connections | idle ones are closed, otherwise new ones wait |
+| `anfragezeile` | 8 KiB for the request line | 414 |
+| `kopfbytes`, `kopfzeilen` | 64 KiB, 100 headers | 431 |
+| `kopfzeit` | 10 s until the end of the headers | 408 |
+| `stillstand` | 30 s without progress while reading or writing | `Zeitüberschreitung` in the handler |
+| `ruhe` | 60 s without a request | the connection is closed |
+
+A request that breaks the protocol or could be read in two ways gets 400 (or 417, 501, 505), and the handler never sees it. In the
+browser `Lauschen` reports `NichtUnterstützt`. There is no `https` yet.
+
+Example: `d/beispiel_http_auftragnehmer.sss`.
 
 ## Program and processes
 

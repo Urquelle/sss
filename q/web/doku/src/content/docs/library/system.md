@@ -353,10 +353,94 @@ alles, wie es war. Zu einem anderen Rechner oder Port gehen `Authorization`, `Co
 Protokoll), `UnerwartetesEnde` (der Inhalt ist zu kurz) und `PufferVoll`. Fehler beim Aufbau einer Anfrage meldet `Sende`, vorher
 `q/Ergebnis()`.
 
-Noch nicht dabei: `https`, die Seite des Auftragnehmers und Umlaute im Rechnernamen. Im Erkunder meldet jede Anfrage
+Noch nicht dabei: `https` und Umlaute im Rechnernamen. Im Erkunder meldet jede Anfrage
 `NichtUnterstützt`.
 
 Beispiel: `d/beispiel_http.sss`.
+
+### Anfragen beantworten
+
+Der `HttpAuftragnehmer` lauscht an einem Port und ruft für jeden Auftrag die Steuerung auf, eine Closure oder etwas anderes, das den
+Vertrag `HttpSteuerung` erfüllt.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+Http || #import "std/http.sss".
+
+NAME_BIS || 200.
+TEXT     || »text/plain; charset=utf-8«.
+
+Bearbeite || (auftrag | *Http/HttpAuftrag) -> Fehler
+{
+    wenn auftrag/Pfad() != »/gruß« { ergo auftrag/Antworte(404; TEXT; »Das gibt es hier nicht.«). }
+    wenn auftrag/Methode() == /POST
+    {
+        name; fehler |= auftrag/LeseAlles(NAME_BIS; umgebung/temp_speicherwirt).
+        wenn fehler == /PufferVoll { ergo auftrag/Antworte(413). }
+        wenn fehler/IstNio() { ergo fehler. }
+        ergo auftrag/Antworte(200; TEXT; FormatiereTemp(»Hallo {}!«; BytesAlsText(name/Sicht()))).
+    }
+    ergo auftrag/Antworte(200; TEXT; »Hallo!«).
+}
+
+Bedienen || () -> Fehler
+{
+    auftragnehmer |= Http/HttpAuftragnehmer/Lauschen(8080) oder_ergo.
+    final auftragnehmer/Freigeben().
+    AusgabeZeile(»http://{}/gru%C3%9F«; auftragnehmer/Adresse()).
+    ergo auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag) { ergo Bearbeite(auftrag). }).
+}
+
+Ausführen || () -> G32
+{
+    weiche Bedienen()
+    {
+        /KeinFehler => {}
+        sonst       => { ergo 1. }
+    }
+    ergo 0.
+}
+```
+
+| Aufruf | Bedeutung |
+|---|---|
+| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen)` | ohne `/Überall` erreicht ihn nur dieser Rechner; Port 0 nimmt einen freien, `Adresse()` nennt ihn |
+| `n/Bediene(steuerung)` | bedient, bis jemand `Schließen` oder `Beenden` aufruft, und wartet dann, bis keine Steuerung mehr läuft |
+| `n/Beenden(frist)` | nimmt nichts Neues an und lässt laufende Aufträge bis zur Frist fertig werden |
+| `n/Schließen()` | trennt sofort alles; geht auch aus der Steuerung |
+| `a/Methode()`, `a/Pfad()`, `a/Abfrage(name)` | Pfad und Abfrage sind schon entschlüsselt |
+| `a/Kopf(name)`, `a/Kopfzeilen()`, `a/Gegenstelle()` | gelten, bis die Steuerung zurückkehrt |
+| `a/LeseAlles(grenze)`, `a/LeseRoh(puffer)` | der Rumpf; `HttpAuftrag` ist eine `LeserQuelle` |
+| `a/SetzeAntwortkopf(name; inhalt)`, `a/ErgänzeAntwortkopf` | Kopfzeilen, vor der Antwort |
+| `a/Antworte(status)`, `a/Antworte(status; inhaltstyp; daten)` | die ganze Antwort, `[]N8` oder `Text` |
+| `a/Beginne(status; inhaltstyp)` | eine Antwort, deren Länge noch niemand weiß; liefert eine `SchreiberQuelle`, `a/Spüle()` schickt sofort |
+
+`n` ist ein `HttpAuftragnehmer`, `a` ein `HttpAuftrag`.
+
+**Fäden und Speicher.** Jede Verbindung hat einen eigenen Faden, die Steuerung läuft also mehrfach zugleich, und gemeinsame Daten
+brauchen eine Sperre. `umgebung/temp_speicherwirt` ist darin eine Arena, die nach jedem Auftrag geleert wird.
+
+**Fehler der Steuerung.** Meldet sie einen Fehler oder antwortet sie gar nicht, geht 500 ohne Grund hinaus. Scheitert sie mitten in
+einer Antwort aus `Beginne`, wird die Verbindung ohne Schlussmarke getrennt; der Auftraggeber sieht, dass etwas fehlt. Bei HTTP/1.0
+gibt es dafür kein Zeichen.
+
+**Grenzen.** `HttpGrenzen` hat sichere Vorgaben, `{ /verbindungen = 64 }` ändert nur dieses Feld.
+
+| Feld | Vorgabe | Darüber |
+|---|---|---|
+| `verbindungen` | 256 | ruhende werden geschlossen, sonst warten neue |
+| `anfragezeile` | 8 KiB | 414 |
+| `kopfbytes`, `kopfzeilen` | 64 KiB, 100 | 431 |
+| `kopfzeit` | 10 s bis zum Ende der Kopfzeilen | 408 |
+| `stillstand` | 30 s, in denen beim Lesen oder Schreiben nichts vorangeht | `Zeitüberschreitung` in der Steuerung |
+| `ruhe` | 60 s ohne Auftrag | die Verbindung wird geschlossen |
+
+Verstößt eine Anfrage gegen das Protokoll oder ließe sie sich verschieden verstehen, bekommt sie 400 (oder 417, 501, 505), und die
+Steuerung sieht sie nie. Im Erkunder meldet `Lauschen` `NichtUnterstützt`. `https` gibt es noch nicht.
+
+Beispiel: `d/beispiel_http_auftragnehmer.sss`.
 
 ## Programm und Prozesse
 

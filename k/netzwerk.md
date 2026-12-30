@@ -1,6 +1,6 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13); implemented are `Entpackleser` and the `HttpAuftraggeber` side (`d/std/http.sss`, `t/stdlib/http.sss`, `t/stdlib/http_warten.sss`), still missing are the `HttpAuftragnehmer` and IDNA. Stages 3 and 4 still have to be grilled.  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13); implemented are `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`), still missing is IDNA (`sss-knhy.7`). Stages 3 and 4 still have to be grilled.  
 **Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
@@ -305,6 +305,8 @@ fehler |= auftragnehmer/Bediene((auftrag | *HttpAuftrag) mit (&bestand)
 - One thread per connection. The Steuerung runs in several threads at once; the program protects shared data itself.
 - As with `TcpLauscher` only the own computer can connect unless `/Überall` is given.
 - If the Steuerung reports an error before its answer has begun, the library sends 500 without the reason and disconnects.
+- If the error is due to a broken body (`UngültigesFormat` while reading), the answer is 400 instead.
+- `Bediene` returns `KeinFehler` after `Schließen` or `Beenden`, `BereitsVorhanden` if it is already running, `Geschlossen` after `Freigeben` and `FadenFehler` on a target without threads. A failed accept is repeated after a pause.
 - A panic in the Steuerung ends the whole program ([memory-safety-and-context.md](memory-safety-and-context.md) 2.5).
 - During the Steuerung `umgebung/temp_speicherwirt` is an arena that is emptied after every request. `umgebung/speicherwirt` stays as it is.
 
@@ -314,7 +316,8 @@ Rejected: fetching requests in a loop of one's own (keep-alive would need the ne
 
 - `Antworte(status)`, or `Antworte(status; inhaltstyp; daten)` with `[]N8` or `Text`, sends everything with `Content-Length`.
 - `Beginne(status; inhaltstyp)` returns a `*dyn SchreiberQuelle`; the answer goes out chunked and buffered, `Spüle()` sends at once. The library ends it when the Steuerung returns. If the Steuerung fails in the middle, the connection is cut without the final chunk, so the other side notices. A returned `*dyn` cannot have a default value, so with an error `Beginne` returns a writer that only reports it.
-- `SetzeAntwortkopf` comes before both. A second answer reports `BereitsVorhanden`.
+- An error while sending a stream stays: every later write and `Spüle` report it.
+- `SetzeAntwortkopf` comes before both. `Content-Type` and `Date` are `UngültigesArgument` there, like the lengths and `Connection`. An error stays, too: `Antworte` and `Beginne` then report it and send nothing. A second answer reports `BereitsVorhanden`.
 - Returning without an answer is a 500, unlike the empty 200 in Go, which hides forgotten branches. An empty answer is `Antworte(204)`.
 - For `HEAD` the library leaves out the body.
 - The body of the request is read like that of an answer: `LeseRoh`, `LeseAlles(grenze)`. If it is not read to its end, up to 256 KiB are skipped, otherwise the connection is closed. `Expect: 100-continue` is answered when the Steuerung starts reading.
@@ -336,12 +339,14 @@ Safe defaults, each adjustable by a named field in the last parameter of `Lausch
 | reading the body, writing the answer | 30 s without progress | `Zeitüberschreitung` in the Steuerung, closed |
 | idle connection | 60 s | closed |
 
+A new connection that has not sent a byte yet does not count as idle, because its request may be on the way; after the time for the headers it is closed without an answer. If an idle connection is closed to make room while the next request is on its way, the Auftraggeber sees `VerbindungGetrennt`, unless it may repeat the request (not for `POST` and `PATCH`). HTTP/1.1 cannot avoid this.
+
 The header limits also apply to the answers an `HttpAuftraggeber` reads. The size of a body is limited by `LeseAlles`.
 
 ### 11.4 Ending
 
 - `Schließen()` accepts nothing more and disconnects everything at once; running calls report `Geschlossen`. The Steuerung itself may call it, so it does not wait.
-- `Beenden(frist)` accepts nothing more, closes idle connections and lets running requests finish until the deadline; then it acts like `Schließen()`.
+- `Beenden(frist)` accepts nothing more, closes idle connections and lets running requests finish until the deadline; then it acts like `Schließen()` and reports `Zeitüberschreitung`.
 - `Bediene` returns only when no Steuerung is running any more. Afterwards shared data may be freed.
 
 ---
@@ -369,6 +374,9 @@ If two programs read the same message differently, a second request can be smugg
 - line ends without `\r`, white space before the colon, folded headers
 - a missing or repeated `Host` in HTTP/1.1
 - broken chunk sizes
+- in the target: a wrong percent code, `#`, non-ASCII bytes, or an absolute address whose host is not that of `Host`
+
+The Auftragnehmer answers `CONNECT` with 501 and an `Expect` other than `100-continue` with 417. After its last answer it waits up to 2 s for the other side to close, so that the answer is not lost.
 
 Chunk extensions and headers after the body are read and dropped, within the limits. HTTP/1.0 is understood without keep-alive and chunked. The Auftragnehmer answers other versions with 505.
 
@@ -380,7 +388,7 @@ Chunk extensions and headers after the body are read and dropped, within the lim
 |---|---|---|
 | `sss-knhy.5` | `Entpackleser` in `std/zlib` (implemented) | |
 | `sss-knhy.2` | `Webadresse`, headers, strict reading, `HttpAuftraggeber`, abort in `std/netz` (implemented) | `sss-knhy.5` |
-| `sss-knhy.6` | `HttpAuftragnehmer` | `sss-knhy.2` |
+| `sss-knhy.6` | `HttpAuftragnehmer` (implemented) | `sss-knhy.2` |
 | `sss-knhy.7` | umlauts in host names (IDNA, Punycode) | `sss-knhy.2` |
 
 Tests use the loopback interface and port 0 only, and pass on Windows and Linux, natively and in the VM. The `HttpAuftraggeber` is tested against prepared answers from a `TcpLauscher`, also broken ones, which our own `HttpAuftragnehmer` never sends; likewise the `HttpAuftragnehmer` against prepared requests over a `TcpVerbindung`. Afterwards both are tested against each other.

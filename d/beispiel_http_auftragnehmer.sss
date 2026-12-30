@@ -1,0 +1,182 @@
+## Beispielprogramm: Anfragen beantworten mit std/http
+## Alles in einem Programm:             e/sss d/beispiel_http_auftragnehmer.sss
+## Bedienen, bis jemand /ende aufruft:  e/sss d/beispiel_http_auftragnehmer.sss -- 8080
+##                                      und dann im Erkunder http://127.0.0.1:8080/ öffnen
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+Http || #import "std/http.sss".
+
+GEDULD    || 10.     ## Sekunden
+NAME_BIS  || 200.    ## Bytes; mehr nimmt der Auftragnehmer als Namen nicht an
+GRENZE    || 65536.
+ZEILEN    || 3.
+TEXT      || »text/plain; charset=utf-8«.
+SEITE     || »<!doctype html><title>Gäste</title><h1>Gästebuch</h1><p><a href=\"/gäste\">Wer da ist</a></p>«.
+
+Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
+
+## Die Steuerung läuft in mehreren Fäden zugleich, deshalb gehört zur Liste eine Sperre
+Gästebuch || schablone
+{
+    sperre | Sperre.
+    namen  | Textwirt. ## einer je Zeile
+}
+
+impl Gästebuch
+{
+    Trage_ein || (*ego; name | Text) -> Fehler
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ergo ego/namen/FormatiereIn(»{}\n«; name).
+    }
+
+    ## Eine Kopie: Sobald die Sperre frei ist, darf ein anderer Faden weiterschreiben
+    Alle || (*ego) -> Text
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ergo FormatiereTemp(»{}«; ego/namen).
+    }
+}
+
+## Was unter welcher Adresse geschieht
+Bearbeite || (auftrag | *Http/HttpAuftrag; buch | *Gästebuch; auftragnehmer | *Http/HttpAuftragnehmer) -> Fehler
+{
+    pfad | Text = auftrag/Pfad().
+    wenn pfad == »/« { ergo auftrag/Antworte(200; »text/html; charset=utf-8«; SEITE). }
+
+    wenn pfad == »/gäste« ∧ auftrag/Methode() == /GET { ergo auftrag/Antworte(200; TEXT; buch/Alle()). }
+    wenn pfad == »/gäste« ∧ auftrag/Methode() == /POST
+    {
+        ## Aus der Arena des Auftrags, freigeben muss sie niemand
+        name; fehler |= auftrag/LeseAlles(NAME_BIS; umgebung/temp_speicherwirt).
+        wenn fehler == /PufferVoll { ergo auftrag/Antworte(413; TEXT; »So lang ist kein Name.«). }
+        wenn fehler/IstNio() { ergo fehler. }
+        buch/Trage_ein(BytesAlsText(name/Sicht())) oder_ergo.
+        auftrag/SetzeAntwortkopf(»Location«; »/g%C3%A4ste«).
+        ergo auftrag/Antworte(201).
+    }
+    wenn pfad == »/gäste«
+    {
+        auftrag/SetzeAntwortkopf(»Allow«; »GET, POST«).
+        ergo auftrag/Antworte(405).
+    }
+
+    wenn pfad == »/zeilen«
+    {
+        ## Wie lang die Antwort wird, muss niemand vorher wissen
+        ziel | *dyn SchreiberQuelle = auftrag/Beginne(200; TEXT).
+        für i | 1..=ZEILEN
+        {
+            ziel/SchreibeZeile(»Zeile {} für {}«; i; weiche auftrag/Abfrage(»name«) { /Etwas(n) => n. /Nichts => »alle«. }) oder_ergo.
+        }
+        ergo /KeinFehler.
+    }
+
+    wenn pfad == »/ende«
+    {
+        auftrag/Antworte(200; TEXT; »Bis bald!«) oder_ergo.
+        auftragnehmer/Schließen().
+        ergo /KeinFehler.
+    }
+    ergo auftrag/Antworte(404; TEXT; »Das gibt es hier nicht.«).
+}
+
+Laden || schablone
+{
+    auftragnehmer | Http/HttpAuftragnehmer.
+    buch          | Gästebuch.
+}
+
+Öffne || (l | *Laden)
+{
+    ## Kehrt erst zurück, wenn der Auftragnehmer geschlossen und kein Auftrag mehr in Arbeit ist
+    fehler | Fehler = l/auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag) mit (l)
+    {
+        ergo Bearbeite(auftrag; &l/buch; &l/auftragnehmer).
+    }).
+    wenn fehler/IstNio() { AusgabeZeile(»Bediene: Fehler {}«; fehler/Kennung()). }
+}
+
+## Schickt eine Anfrage und zeigt, was zurückkommt
+Frage || (auftraggeber | *Http/HttpAuftraggeber; methode | Http/HttpMethode; wo | Netzadresse; pfad | Text; rumpf | Text = »«) -> Fehler
+{
+    adresse | Textwirt = FormatiereText(»http://{}{}«; wo; pfad).
+    final adresse/Freigeben().
+    anfrage |= Http/HttpAnfrage/Neu(methode; adresse/AlsText()).
+    final anfrage/Freigeben().
+    wenn rumpf/länge > 0 { anfrage/SetzeRumpf(rumpf). }
+    antwort |= auftraggeber/Sende(&anfrage; Bald()) oder_ergo.
+    final antwort/Freigeben().
+    inhalt |= antwort/LeseAlles(GRENZE) oder_ergo.
+    final inhalt/Freigeben().
+    AusgabeZeile(»{} {}: {}«; methode/Name(); pfad; antwort/Status()).
+    wenn inhalt/länge > 0 { AusgabeZeile(»{}«; BytesAlsText(inhalt/Sicht())/Zuschneiden()). }
+    ergo /KeinFehler.
+}
+
+Vorführen || (l | *Laden) -> Fehler
+{
+    faden |= Starten(Öffne; l) oder_ergo.
+    final Warten(&faden).
+    ## Lässt laufende Aufträge fertig werden; danach kehrt `Bediene` zurück
+    final l/auftragnehmer/Beenden(Bald()).
+    auftraggeber |= Http/HttpAuftraggeber/Neu() oder_ergo.
+    final auftraggeber/Freigeben().
+    wo | Netzadresse = l/auftragnehmer/Adresse().
+    Frage(&auftraggeber; /GET; wo; »/«) oder_ergo.
+    Frage(&auftraggeber; /POST; wo; »/gäste«; »Jürgen«) oder_ergo.
+    Frage(&auftraggeber; /POST; wo; »/gäste«; »Änne«) oder_ergo.
+    Frage(&auftraggeber; /GET; wo; »/gäste«) oder_ergo.
+    Frage(&auftraggeber; /DELETE; wo; »/gäste«) oder_ergo.
+    Frage(&auftraggeber; /GET; wo; »/zeilen?name=J%C3%BCrgen+M.«) oder_ergo.
+    ergo Frage(&auftraggeber; /GET; wo; »/keller«).
+}
+
+Ausführen || () -> G32
+{
+    argumente | []Text = Argumente()[1..].
+    port | N64 = 0. ## ein freier
+    wenn argumente/länge > 0
+    {
+        zahl; falsch |= LeseN64(argumente[0]).
+        wenn falsch/IstNio() ∨ zahl > N64(N16/MAX)
+        {
+            AusgabeZeile(»Das ist kein Port: {}«; argumente[0]).
+            ergo 1.
+        }
+        port = zahl.
+    }
+
+    ## Ohne `/Überall` erreicht ihn nur dieser Rechner
+    auftragnehmer; fehler |= Http/HttpAuftragnehmer/Lauschen(N16(port); /NurHier; { /verbindungen = 32 }).
+    wenn fehler == /AdresseBelegt { AusgabeZeile(»Port {} ist schon vergeben.«; port). }
+    sonst wenn fehler/IstNio() { AusgabeZeile(»Lauschen: Fehler {}«; fehler/Kennung()). }
+    wenn fehler/IstNio() { ergo 1. }
+    l | Laden = { /auftragnehmer = auftragnehmer }.
+    final l/buch/namen/Freigeben().
+    final l/auftragnehmer/Freigeben().
+
+    wenn argumente/länge > 0
+    {
+        AusgabeZeile(»http://{}/«; auftragnehmer/Adresse()).
+        Öffne(&l).
+        ergo 0.
+    }
+    status | Fehler = Vorführen(&l).
+    wenn status/IstNio()
+    {
+        AusgabeZeile(»Fehler {}«; status/Kennung()).
+        ergo 1.
+    }
+    ergo 0.
+}

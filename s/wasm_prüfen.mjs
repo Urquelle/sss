@@ -30,6 +30,7 @@ const ohneWasm = {
     fremd_vm: fremd,
     netz: fäden,
     http: fäden,
+    http_auftragnehmer: fäden,
     fremd_zeiger: fremd,
     kanal: fäden,
     losloesen: fäden,

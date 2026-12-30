@@ -1,0 +1,637 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/http, der HttpAuftragnehmer (sss-knhy.6): Zeiten, Zahl der Verbindungen,
+## Schließen, Beenden, und Auftraggeber und Auftragnehmer gegeneinander in vielen Fäden. Nur Loopback, Port 0.
+
+#import "http_dienst.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+KURZ     || 60.       ##* Millisekunden: so lange wartet ein Aufruf, bevor etwas abläuft oder ein anderer Faden eingreift
+VERSUCHE || 5.        ##* so oft, jedes Mal viermal so lange, falls der Rechner ausgelastet ist
+ZÜGIG    || 5.        ##* Sekunden; dauert ein geweckter Aufruf länger, hat ihn nichts geweckt
+GRENZE   || 100000.   ##* für `LeseAlles`
+GROSS    || 8388608.  ##* Bytes; mehr, als die Puffer des Systems fassen
+TEILE    || 8.
+HAPPEN   || 65536.
+KLEIN    || 16.
+FÄDEN    || 4.
+RUNDEN   || 25.
+
+Gleich_vorbei || () -> Frist { ergo Frist/In(Zeitspanne/AusMillisekunden(KURZ)). }
+
+## In Ruhe reicht der erste Versuch
+Dauer || (versuch | G32) -> G64
+{
+    dauer | G64 = KURZ.
+    für 0..versuch { dauer *= 4. }
+    ergo dauer.
+}
+
+## ---------------------------------------------------------------------------
+## Eine Steuerung, die auf Zeichen wartet
+## ---------------------------------------------------------------------------
+
+Wächter || schablone
+{
+    auftragnehmer | HttpAuftragnehmer. ##* für »/schließe«
+    drin    | Semaphor.  ##* ein Platz je Auftrag, der angekommen ist und jetzt wartet
+    weiter_so | Semaphor. ##* ein Platz lässt einen davon weiter
+    gehört  | Semaphor.  ##* ein Platz, sobald `fehler` feststeht
+    sperre  | Sperre.
+    fehler  | Fehler.
+    laufend | N64.
+    summe   | N64.
+}
+
+impl Wächter
+{
+    Merke || (*ego; fehler | Fehler)
+    {
+        ego/sperre/Sperren().
+        ego/fehler = fehler.
+        ego/sperre/Entsperren().
+        ego/gehört/Abgeben().
+    }
+
+    ##* Der nächste gemerkte Fehler
+    Gemerkt || (*ego) -> Fehler
+    {
+        ego/gehört/Nehmen().
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ergo ego/fehler.
+    }
+
+    Zähle || (*ego; mehr | Bool)
+    {
+        ego/sperre/Sperren().
+        wenn mehr { ego/laufend += 1. }
+        sonst { ego/laufend -= 1. }
+        ego/sperre/Entsperren().
+    }
+
+    Lies || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        ego/drin/Abgeben().
+        puffer | [KLEIN]N8 = {}.
+        gelesen | N64 = 0.
+        solange wahr
+        {
+            n; fehler |= a/LeseRoh(puffer).
+            gelesen += n.
+            wenn fehler/IstNio()
+            {
+                ## Der Fehler bleibt stehen
+                *; nochmal |= a/LeseRoh(puffer).
+                PrüfeFehler(nochmal; fehler; »noch einmal lesen«).
+                ## Vor dieser Steuerung darf `Bediene` nicht zurückkehren
+                Schlafen(KURZ).
+                ego/Merke(fehler).
+                ergo fehler.
+            }
+            wenn n == 0 { raus. }
+        }
+        ergo a/Antworte(200; »«; FormatiereTemp(»{}«; gelesen)).
+    }
+
+    ## Schreibt, bis es nicht mehr geht
+    Schreib || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        block | [KLEIN * 256]N8 = {}.
+        ziel | *dyn SchreiberQuelle = a/Beginne(200; »«).
+        solange wahr
+        {
+            *; fehler |= ziel/SchreibeRoh(block).
+            wenn fehler/IstIo() { weiter. }
+            PrüfeFehler(ziel/Schreibe(»x«); fehler; »noch einmal schreiben«).
+            ego/Merke(fehler).
+            ergo fehler.
+        }
+        unerreichbar.
+    }
+
+    Arbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        pfad | Text = a/Pfad().
+        wenn pfad == »/lies« { ergo ego/Lies(a). }
+        wenn pfad == »/schreib« { ergo ego/Schreib(a). }
+        wenn pfad == »/warte«
+        {
+            ego/drin/Abgeben().
+            ego/weiter_so/Nehmen().
+            fehler | Fehler = a/Antworte(200; »«; »ok«).
+            ego/Merke(fehler).
+            ergo fehler.
+        }
+        wenn pfad == »/schließe«
+        {
+            ego/auftragnehmer/Schließen().
+            ego/Merke(a/Antworte(200)).
+            ergo /KeinFehler.
+        }
+        wenn pfad == »/groß«
+        {
+            block; * |= AnfordernBytes(GROSS; umgebung/temp_speicherwirt).
+            fehler | Fehler = a/Antworte(200; »«; block).
+            ego/Merke(fehler).
+            ergo fehler.
+        }
+        wenn pfad == »/abbruch«
+        {
+            a/Beginne(200; »«)/Schreibe(»Anfang«) oder_ergo.
+            a/Spüle() oder_ergo.
+            ergo /ZugriffVerweigert.
+        }
+        wenn pfad == »/rechne«
+        {
+            inhalt |= a/LeseAlles(GRENZE; umgebung/temp_speicherwirt) oder_ergo.
+            zahl; * |= LeseN64(weiche a/Abfrage(»n«) { /Etwas(t) => t. /Nichts => »0«. }).
+            ego/sperre/Sperren().
+            ego/summe += zahl.
+            ego/sperre/Entsperren().
+            ergo a/Antworte(200; »«; FormatiereTemp(»{}:{}«; zahl; BytesAlsText(inhalt/Sicht()))).
+        }
+        ergo a/Antworte(200; »«; »ok«).
+    }
+}
+
+impl HttpSteuerung für Wächter
+{
+    Bearbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        ego/Zähle(wahr).
+        final ego/Zähle(unwahr).
+        ergo ego/Arbeite(a).
+    }
+}
+
+Beginne || (d | *Dienst; w | *Wächter; grenzen | HttpGrenzen = {})
+{
+    *w = { /drin = Semaphor/Neu(0); /weiter_so = Semaphor/Neu(0); /gehört = Semaphor/Neu(0) }.
+    d/Beginne(w; grenzen).
+    w/auftragnehmer = d/auftragnehmer.
+}
+
+Beende || (d | *Dienst; w | *Wächter)
+{
+    d/Ende().
+    PrüfeGleich(w/laufend; N64(0); »Bediene wartet auf jede Steuerung«).
+}
+
+Bitte || (v | *TcpVerbindung; pfad | Text) { v/Schreibe(»GET {} HTTP/1.1\r\nHost: a\r\n\r\n«; pfad). }
+
+OK_ZU || »HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok«.
+
+## So viele Verbindungen ruhen gerade
+Ruhende || (d | *Dienst) -> N64
+{
+    erg | N64 = 0.
+    weiche http_betriebe/Betreten(d/auftragnehmer/kennung)
+    {
+        /Nichts   => {}
+        /Etwas(b) =>
+        {
+            b/sperre/Sperren().
+            für x | b/bedienungen { wenn x/ruht_seit > 0 { erg += 1. } }
+            b/sperre/Entsperren().
+            http_betriebe/Verlassen(d/auftragnehmer/kennung).
+        }
+    }
+    ergo erg.
+}
+
+## Eine Verbindung, über die schon ein Auftrag ging und die jetzt auf den nächsten wartet
+Ruhende_Verbindung || (d | *Dienst; schon | N64) -> TcpVerbindung
+{
+    v | TcpVerbindung = d/Verbinde().
+    Bitte(&v; »/«).
+    HöreBis(&v; »\r\n\r\nok«; »ruhende Verbindung«).
+    uhr | Uhr = Uhr/Starten().
+    solange Ruhende(d) <= schon
+    {
+        PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(GEDULD)/nanos; »die Verbindung ruht«).
+        Schlafen(1).
+    }
+    ergo v.
+}
+
+## Kommt innerhalb von KURZ nichts?
+Schweigt || (v | *TcpVerbindung; name | Text)
+{
+    puffer | [KLEIN]N8 = {}.
+    v/SetzeLesefrist(Gleich_vorbei()).
+    *; fehler |= v/LeseRoh(puffer).
+    PrüfeFehler(fehler; /Zeitüberschreitung; name).
+    v/SetzeLesefrist(Bald()).
+}
+
+## Der Auftragnehmer hat geschlossen, ohne noch etwas zu sagen
+Ist_zu || (v | *TcpVerbindung; name | Text)
+{
+    uhr | Uhr = Uhr/Starten().
+    HöreBisEnde(v; »«; name).
+    PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(ZÜGIG)/nanos; name).
+    v/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Zeiten
+## ---------------------------------------------------------------------------
+
+LANGSAM || »HTTP/1.1 408 Request Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n«.
+
+Kopfzeit || ()
+{
+    anfänge | [4]Text = { »G«; »GET / HTTP/1.1\r\n«; »GET / HTTP/1.1\r\nHost: a\r\nX: «; »« }.
+    für anfang | anfänge
+    {
+        für versuch | 0..VERSUCHE
+        {
+            w | Wächter = {}.
+            d | Dienst = {}.
+            Beginne(&d; &w; { /kopfzeit = Zeitspanne/AusMillisekunden(Dauer(versuch)) }).
+            v | TcpVerbindung = d/Verbinde().
+            v/Schreibe(»{}«; anfang).
+            alles | Textwirt = {}.
+            solange HöreMehr(&v; &alles) {}
+            kam_an | Bool = alles/länge > 0 ∨ anfang/länge == 0.
+            wenn kam_an
+            {
+                ohne | Textwirt = OhneDatum(alles/AlsText()).
+                soll | Text = LANGSAM.
+                ## Wer gar nichts fragt, bekommt auch keine Antwort
+                wenn anfang/länge == 0 { soll = »«. }
+                PrüfeGleich(ohne/AlsText(); soll; anfang).
+                ohne/Freigeben().
+            }
+            alles/Freigeben().
+            v/Freigeben().
+            Beende(&d; &w).
+            ## Sonst war die Zeit um, bevor die ersten Bytes ankamen
+            wenn kam_an { raus. }
+            PrüfeWahr(versuch + 1 < VERSUCHE; anfang).
+        }
+    }
+
+    ## Ein Byte nach dem anderen verlängert nichts
+    w | Wächter = {}.
+    d | Dienst = {}.
+    Beginne(&d; &w; { /kopfzeit = Zeitspanne/AusMillisekunden(KURZ * 4) }).
+    v | TcpVerbindung = d/Verbinde().
+    v/Schreibe(»GET / HTTP/1.1\r\nHost: «).
+    uhr | Uhr = Uhr/Starten().
+    puffer | [KLEIN]N8 = {}.
+    solange wahr
+    {
+        PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(GEDULD)/nanos; »tröpfelnde Kopfzeilen«).
+        v/Schreibe(»a«).
+        v/SetzeLesefrist(Gleich_vorbei()).
+        n; fehler |= v/LeseRoh(puffer).
+        wenn fehler == /Zeitüberschreitung { weiter. }
+        PrüfeGleich(BytesAlsText(puffer[..n]); LANGSAM/Teiltext(0; KLEIN); »tröpfelnde Kopfzeilen«).
+        raus.
+    }
+    v/Freigeben().
+    Beende(&d; &w).
+}
+
+Stillstand || ()
+{
+    w | Wächter = {}.
+    d | Dienst = {}.
+    Beginne(&d; &w; { /stillstand = Zeitspanne/AusMillisekunden(KURZ) }).
+    ## Der Rest des Rumpfs kommt nie
+    d/Rede(»POST /lies HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\nda«;
+        »HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n«).
+    PrüfeFehler(w/Gemerkt(); /Zeitüberschreitung; »Rumpf bleibt aus«).
+    ## Niemand liest die Antwort
+    v | TcpVerbindung = d/Verbinde().
+    Bitte(&v; »/schreib«).
+    PrüfeFehler(w/Gemerkt(); /Zeitüberschreitung; »niemand liest«).
+    v/Freigeben().
+    Beende(&d; &w).
+
+    ## Solange etwas vorangeht, darf beides länger dauern
+    für versuch | 0..VERSUCHE
+    {
+        x | Wächter = {}.
+        e | Dienst = {}.
+        dauer | G64 = Dauer(versuch).
+        Beginne(&e; &x; { /stillstand = Zeitspanne/AusMillisekunden(dauer) }).
+        l | TcpVerbindung = e/Verbinde().
+        l/Schreibe(»POST /lies HTTP/1.1\r\nHost: a\r\nContent-Length: {}\r\n\r\n«; N64(TEILE)).
+        für 0..TEILE
+        {
+            Schlafen(N32(dauer : 3)).
+            l/Schreibe(»x«).
+        }
+        alles | Textwirt = {}.
+        solange ¬alles/AlsText()/EndetMit(»\r\n\r\n8«) { wenn ¬HöreMehr(&l; &alles) { raus. } }
+        gelungen | Bool = alles/AlsText()/StartetMit(»HTTP/1.1 200 «).
+        alles/Freigeben().
+
+        wenn gelungen
+        {
+            Bitte(&l; »/gro%C3%9F«).
+            block; * |= AnfordernBytes(HAPPEN).
+            gelesen | N64 = 0.
+            pause_bei | N64 = 0.
+            solange gelesen < GROSS
+            {
+                wenn gelesen >= pause_bei
+                {
+                    Schlafen(N32(dauer : 3)).
+                    pause_bei += GROSS : TEILE.
+                }
+                n; fehler |= l/LeseRoh(block).
+                wenn n == 0 ∨ fehler/IstNio() { raus. }
+                gelesen += n.
+            }
+            FreigebenBytes(block).
+            gelungen = x/Gemerkt()/IstIo() ∧ gelesen >= GROSS.
+        }
+        l/Freigeben().
+        Beende(&e; &x).
+        wenn gelungen { raus. }
+        PrüfeWahr(versuch + 1 < VERSUCHE; »langsam, aber es geht voran«).
+    }
+}
+
+Ruhe || ()
+{
+    w | Wächter = {}.
+    d | Dienst = {}.
+    Beginne(&d; &w; { /ruhe = Zeitspanne/AusMillisekunden(KURZ) }).
+    v | TcpVerbindung = d/Verbinde().
+    Bitte(&v; »/«).
+    HöreBis(&v; »\r\n\r\nok«; »vor der Ruhe«).
+    Ist_zu(&v; »zu lange geruht«).
+    Beende(&d; &w).
+}
+
+## ---------------------------------------------------------------------------
+## Zahl der Verbindungen
+## ---------------------------------------------------------------------------
+
+Voll || ()
+{
+    w | Wächter = {}.
+    d | Dienst = {}.
+    Beginne(&d; &w; { /verbindungen = 2 }).
+
+    ## Beide Plätze arbeiten: Die dritte wartet, bis einer frei wird
+    a | TcpVerbindung = d/Verbinde().
+    b | TcpVerbindung = d/Verbinde().
+    Bitte(&a; »/warte«).
+    Bitte(&b; »/warte«).
+    w/drin/Nehmen().
+    w/drin/Nehmen().
+    c | TcpVerbindung = d/Verbinde().
+    Bitte(&c; »/«).
+    Schweigt(&c; »alle Plätze arbeiten«).
+    w/weiter_so/Abgeben().
+    HöreBis(&c; »\r\n\r\nok«; »ein Platz wurde frei«).
+    w/weiter_so/Abgeben().
+    HöreBis(&a; »\r\n\r\nok«; »erste fertig«).
+    HöreBis(&b; »\r\n\r\nok«; »zweite fertig«).
+    a/Freigeben().
+    b/Freigeben().
+    c/Freigeben().
+
+    ## Ruhen welche, macht die am längsten ruhende Platz
+    uhr | Uhr = Uhr/Starten().
+    solange Ruhende(&d) > 0
+    {
+        PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(GEDULD)/nanos; »alle weg«).
+        Schlafen(1).
+    }
+    a = Ruhende_Verbindung(&d; 0).
+    b = Ruhende_Verbindung(&d; 1).
+    c = d/Verbinde().
+    Bitte(&c; »/«).
+    HöreBis(&c; »\r\n\r\nok«; »ruhende machen Platz«).
+    Ist_zu(&a; »die älteste muss gehen«).
+    Bitte(&b; »/«).
+    HöreBis(&b; »\r\n\r\nok«; »die jüngere bleibt«).
+    b/Freigeben().
+    c/Freigeben().
+    Beende(&d; &w).
+
+    ## Eine neue Verbindung, von der noch nichts kam, ruht nicht: Ihre Anfrage kann unterwegs sein
+    Beginne(&d; &w; { /verbindungen = 1 }).
+    a = d/Verbinde().
+    b = d/Verbinde().
+    Bitte(&b; »/«).
+    Schweigt(&b; »die stille hat den Platz«).
+    Bitte(&a; »/«).
+    HöreBis(&a; »\r\n\r\nok«; »die stille fragt doch noch«).
+    HöreBis(&b; »\r\n\r\nok«; »danach ist die andere dran«).
+    a/Freigeben().
+    b/Freigeben().
+
+    ## Schließen, während eine auf ihren Platz wartet
+    a = d/Verbinde().
+    Bitte(&a; »/warte«).
+    w/drin/Nehmen().
+    b = d/Verbinde().
+    Schlafen(KURZ).
+    d/auftragnehmer/Schließen().
+    w/weiter_so/Abgeben().
+    PrüfeFehler(w/Gemerkt(); /Geschlossen; »Antwort nach dem Schließen«).
+    a/Freigeben().
+    b/Freigeben().
+    Beende(&d; &w).
+}
+
+## ---------------------------------------------------------------------------
+## Schließen und Beenden
+## ---------------------------------------------------------------------------
+
+Schließen_überall || ()
+{
+    ## Aus der Steuerung heraus
+    w | Wächter = {}.
+    d | Dienst = {}.
+    Beginne(&d; &w).
+    ruht | TcpVerbindung = Ruhende_Verbindung(&d; 0).
+    v | TcpVerbindung = d/Verbinde().
+    Bitte(&v; »/schlie%C3%9Fe«).
+    PrüfeFehler(w/Gemerkt(); /Geschlossen; »Antwort nach dem eigenen Schließen«).
+    Ist_zu(&v; »von der Steuerung geschlossen«).
+    Ist_zu(&ruht; »auch die ruhende«).
+    Beende(&d; &w).
+
+    ## Von außen, während eine Steuerung liest, eine schreibt, ein Kopf unvollständig ist und eine Verbindung ruht
+    Beginne(&d; &w).
+    ruht = Ruhende_Verbindung(&d; 0).
+    halb | TcpVerbindung = d/Verbinde().
+    halb/Schreibe(»GET / HT«).
+    v = d/Verbinde().
+    v/Schreibe(»POST /lies HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\nda«).
+    w/drin/Nehmen().
+    uhr | Uhr = Uhr/Starten().
+    d/Ende().
+    PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(ZÜGIG)/nanos; »Schließen weckt«).
+    PrüfeGleich(w/laufend; N64(0); »Bediene wartet auf jede Steuerung«).
+    PrüfeFehler(w/Gemerkt(); /Geschlossen; »lesende Steuerung«).
+    ruht/Freigeben().
+    halb/Freigeben().
+    v/Freigeben().
+
+    Beginne(&d; &w).
+    v = d/Verbinde().
+    Bitte(&v; »/schreib«).
+    HöreBis(&v; »\0\0«; »es kommt etwas an«).
+    ## `Freigeben` in einem anderen Faden als `Bediene` schließt und wartet auf ihn
+    d/auftragnehmer/Freigeben().
+    PrüfeGleich(w/laufend; N64(0); »Freigeben wartet auf jede Steuerung«).
+    PrüfeFehler(w/Gemerkt(); /Geschlossen; »schreibende Steuerung«).
+    v/Freigeben().
+    Beende(&d; &w).
+}
+
+Beender || schablone
+{
+    auftragnehmer | HttpAuftragnehmer.
+    frist         | Frist.
+    ergebnis      | Fehler.
+}
+
+BeenderLaufen || (b | *Beender) { b/ergebnis = b/auftragnehmer/Beenden(b/frist). }
+
+Beenden_wartet || ()
+{
+    ## Ein Auftrag läuft: `Beenden` lässt ihn fertig werden, nimmt aber nichts Neues mehr an
+    w | Wächter = {}.
+    d | Dienst = {}.
+    Beginne(&d; &w).
+    ruht | TcpVerbindung = Ruhende_Verbindung(&d; 0).
+    v | TcpVerbindung = d/Verbinde().
+    Bitte(&v; »/warte«).
+    w/drin/Nehmen().
+    PrüfeFehler(d/auftragnehmer/Bediene(&w); /BereitsVorhanden; »zweimal Bediene«).
+    b | Beender = { /auftragnehmer = d/auftragnehmer; /frist = Bald() }.
+    faden; status |= Starten(BeenderLaufen; &b).
+    PrüfeFehler(status; /KeinFehler; »Starten«).
+    ## Die ruhende geht sofort, der Auftrag arbeitet noch
+    Ist_zu(&ruht; »Beenden trennt ruhende«).
+    PrüfeGleich(w/laufend; N64(1); »der Auftrag läuft noch«).
+    w/weiter_so/Abgeben().
+    HöreBisEnde(&v; OK_ZU; »Antwort trotz Beenden«).
+    v/Freigeben().
+    Warten(&faden).
+    PrüfeFehler(b/ergebnis; /KeinFehler; »Beenden«).
+    PrüfeFehler(w/Gemerkt(); /KeinFehler; »Auftrag wurde fertig«).
+    Beende(&d; &w).
+
+    ## Wer nicht fertig wird, wird nach der Frist getrennt
+    Beginne(&d; &w).
+    v = d/Verbinde().
+    v/Schreibe(»POST /lies HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\nda«).
+    w/drin/Nehmen().
+    PrüfeFehler(d/auftragnehmer/Beenden(Gleich_vorbei()); /Zeitüberschreitung; »Beenden mit Frist«).
+    PrüfeFehler(w/Gemerkt(); /Geschlossen; »abgeschnitten«).
+    v/Freigeben().
+    Beende(&d; &w).
+}
+
+## ---------------------------------------------------------------------------
+## Auftraggeber und Auftragnehmer gegeneinander
+## ---------------------------------------------------------------------------
+
+Frager || schablone
+{
+    auftraggeber | *HttpAuftraggeber.
+    dienst       | *Dienst.
+    methode      | HttpMethode.
+    nummer       | N64.
+}
+
+Fragen || (f | *Frager)
+{
+    für i | 0..RUNDEN
+    {
+        n | N64 = f/nummer * RUNDEN + N64(i).
+        adresse | Textwirt = FormatiereText(»http://{}/rechne?n={}«; f/dienst/adresse; n).
+        anfrage |= HttpAnfrage/Neu(f/methode; adresse/AlsText()).
+        anfrage/SetzeRumpf(»Rumpf«).
+        antwort; fehler |= f/auftraggeber/Sende(&anfrage; Bald()).
+        PrüfeFehler(fehler; /KeinFehler; »viele Fäden«).
+        inhalt; gelesen |= antwort/LeseAlles(GRENZE).
+        PrüfeFehler(gelesen; /KeinFehler; »viele Fäden, Rumpf«).
+        soll | Textwirt = FormatiereText(»{}:Rumpf«; n).
+        PrüfeGleich(BytesAlsText(inhalt/Sicht()); soll/AlsText(); »jeder bekommt seine Antwort«).
+        soll/Freigeben().
+        inhalt/Freigeben().
+        antwort/Freigeben().
+        anfrage/Freigeben().
+        adresse/Freigeben().
+    }
+}
+
+Viele_Fäden || (verbindungen | N64; methode | HttpMethode)
+{
+    w | Wächter = {}.
+    d | Dienst = {}.
+    Beginne(&d; &w; { /verbindungen = verbindungen }).
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    fäden | Liste[Faden] = {}.
+    frager | Liste[Frager] = {}.
+    für i | 0..FÄDEN { frager/Anhängen({ /auftraggeber = &auftraggeber; /dienst = &d; /methode = methode; /nummer = N64(i) }). }
+    für i | 0..frager/länge
+    {
+        faden; status |= Starten(Fragen; &frager[i]).
+        PrüfeFehler(status; /KeinFehler; »Starten«).
+        fäden/Anhängen(faden).
+    }
+    für i | 0..fäden/länge { Warten(&fäden[i]). }
+    fäden/Freigeben().
+    frager/Freigeben().
+    auftraggeber/Freigeben().
+    Beende(&d; &w).
+    anzahl | N64 = FÄDEN * RUNDEN.
+    PrüfeGleich(w/summe; anzahl * (anzahl - 1) : 2; »jeder Auftrag genau einmal«).
+}
+
+## Bricht die Steuerung im Strom ab, sieht der Auftraggeber das und hält den Rumpf nicht für vollständig
+Abbruch || ()
+{
+    w | Wächter = {}.
+    d | Dienst = {}.
+    Beginne(&d; &w).
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = d/Adresse(»/abbruch«).
+    antwort; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »Kopf vor dem Abbruch«).
+    inhalt; status |= antwort/LeseAlles(GRENZE).
+    PrüfeWahr(status/IstNio(); »abgebrochener Strom«).
+    inhalt/Freigeben().
+    antwort/Freigeben().
+    adresse/Freigeben().
+    auftraggeber/Freigeben().
+    Beende(&d; &w).
+}
+
+Ausführen || ()
+{
+    Kopfzeit().
+    Stillstand().
+    Ruhe().
+    Voll().
+    Schließen_überall().
+    Beenden_wartet().
+    Viele_Fäden(FÄDEN; /POST).
+    ## Weniger Plätze als Fäden: Ruhende müssen ständig weichen, auch wenn die nächste Anfrage schon unterwegs ist. Dann darf
+    ## der Auftraggeber sie wiederholen, bei PUT anders als bei POST; ausgeführt wird sie trotzdem nur einmal.
+    Viele_Fäden(2; /PUT).
+    Abbruch().
+    Nichts_übrig().
+    #ausgabe 1618.
+}

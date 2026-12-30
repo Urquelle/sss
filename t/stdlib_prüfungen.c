@@ -678,6 +678,22 @@ stdlib_prüfer_http_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_http_auftragnehmer_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/http_auftragnehmer.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_http_auftragnehmer_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/http_auftragnehmer_warten.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_schranken_methoden_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2092,6 +2108,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/netz: Fristen, Schließen, mehrere Fäden"), stdlib_prüfer_netz_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Adressen, strenges Lesen, Weiterleitungen, gzip"), stdlib_prüfer_http_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Fristen, Abbrechen, mehrere Fäden"), stdlib_prüfer_http_warten_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, strenges Lesen, Antworten, Grenzen"), stdlib_prüfer_http_auftragnehmer_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, Zeiten, Schließen, mehrere Fäden"), stdlib_prüfer_http_auftragnehmer_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Aufruf über eine Schranke bei gleichen Namen"), stdlib_prüfer_schranken_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Überladung: generische Routinen, mehrere impl, mehrere Module"), stdlib_prüfer_überladung_module_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Werte, Typen, Module, Überladung, Ausdrücke"), stdlib_prüfer_prägen_prüfen, ausgabe);

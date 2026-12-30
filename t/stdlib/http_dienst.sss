@@ -1,0 +1,150 @@
+## Prüfmodul für http_auftragnehmer.sss und http_auftragnehmer_warten.sss: ein HttpAuftragnehmer in einem eigenen Faden, und
+## ein Auftraggeber, der vorbereitete Bytes schickt, auch kaputte. Nur Loopback, Port 0.
+
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+GEDULD || 20.   ##* Sekunden, die ein Schritt höchstens dauern darf
+PUFFER || 4096.
+
+Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
+
+Dienst || schablone
+{
+    auftragnehmer | HttpAuftragnehmer.
+    steuerung     | Option[*dyn HttpSteuerung].
+    adresse       | Netzadresse.
+    faden         | Faden.
+    ergebnis      | Fehler. ##* von `Bediene`, nach `Ende`
+    beendet       | Bool.
+}
+
+DienstBedienen || (d | *Dienst)
+{
+    weiche d/steuerung { /Etwas(s) => { d/ergebnis = d/auftragnehmer/Bediene(s). } /Nichts => {} }
+}
+
+impl Dienst
+{
+    Beginne || (*ego; steuerung | *dyn HttpSteuerung; grenzen | HttpGrenzen = {})
+    {
+        auftragnehmer; fehler |= HttpAuftragnehmer/Lauschen(0; /NurHier; grenzen).
+        PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
+        *ego = { /auftragnehmer = auftragnehmer; /steuerung = /Etwas(steuerung); /adresse = auftragnehmer/Adresse() }.
+        faden; status |= Starten(DienstBedienen; ego).
+        PrüfeFehler(status; /KeinFehler; »Starten«).
+        ego/faden = faden.
+    }
+
+    ##* Wartet, bis `Bediene` zurück ist; erst danach lässt sich lesen, was die Steuerung mitgeschrieben hat
+    Ende || (*ego)
+    {
+        wenn ego/beendet { ergo. }
+        ego/beendet = wahr.
+        ego/auftragnehmer/Schließen().
+        Warten(&ego/faden).
+        PrüfeFehler(ego/ergebnis; /KeinFehler; »Bediene«).
+        ego/auftragnehmer/Freigeben().
+    }
+
+    Verbinde || (*ego) -> TcpVerbindung
+    {
+        v; fehler |= TcpVerbindung/Verbinden(ego/adresse; Bald()).
+        PrüfeFehler(fehler; /KeinFehler; »Verbinden«).
+        v/SetzeFrist(Bald()).
+        ergo v.
+    }
+
+    ##* `http://127.0.0.1:port` und dahinter `pfad`; gehört dem Aufrufer
+    Adresse || (*ego; pfad | Text) -> Textwirt { ergo FormatiereText(»http://{}{}«; ego/adresse; pfad). }
+
+    ##* Schickt `anfrage` über eine neue Verbindung und liest, bis der Auftragnehmer sie beendet
+    Rede || (*ego; anfrage | Text; soll | Text)
+    {
+        v | TcpVerbindung = ego/Verbinde().
+        final v/Freigeben().
+        v/SchreibeRoh(Textbytes(anfrage)).
+        HöreBisEnde(&v; soll; anfrage).
+    }
+}
+
+DATUM_MUSTER || »Date: Thu, 31 Dec 2026 23:59:59 GMT\r\n«.
+
+##* Hängt an, was gerade ankommt, ohne die Zeilen `Date`; `unwahr`: Ende oder Fehler
+HöreMehr || (v | *TcpVerbindung; ziel | *Textwirt) -> Bool
+{
+    puffer | [PUFFER]N8 = {}.
+    n; fehler |= v/LeseRoh(puffer).
+    wenn n == 0 ∨ fehler/IstNio()
+    {
+        PrüfeWahr(fehler != /Zeitüberschreitung; »Der Auftragnehmer antwortet und trennt«).
+        ergo unwahr.
+    }
+    ziel/VersucheAnhängenBytes(puffer[..n]).
+    ergo wahr.
+}
+
+##* Alle Antworten ohne ihre Zeilen `Date`
+OhneDatum || (t | Text) -> Textwirt
+{
+    erg | Textwirt = {}.
+    rest | Text = t.
+    solange wahr
+    {
+        weiche rest/Finde(»Date: «)
+        {
+            /Nichts       => { raus. }
+            /Etwas(stelle) =>
+            {
+                erg/VersucheAnhängenText(rest/Teiltext(0; stelle)).
+                PrüfeWahr(rest/länge >= stelle + DATUM_MUSTER/länge; »Datum abgeschnitten«).
+                PrüfeWahr(rest/Teiltext(stelle; stelle + DATUM_MUSTER/länge)/EndetMit(» GMT\r\n«); »Form des Datums«).
+                rest = rest/Teiltext(stelle + DATUM_MUSTER/länge; rest/länge).
+            }
+        }
+    }
+    erg/VersucheAnhängenText(rest).
+    ergo erg.
+}
+
+HöreBisEnde || (v | *TcpVerbindung; soll | Text; name | Text)
+{
+    alles | Textwirt = {}.
+    solange HöreMehr(v; &alles) {}
+    ohne | Textwirt = OhneDatum(alles/AlsText()).
+    PrüfeGleich(ohne/AlsText(); soll; name).
+    alles/Freigeben().
+    ohne/Freigeben().
+}
+
+##* Liest, bis `ende` angekommen ist, und lässt die Verbindung offen
+HöreBis || (v | *TcpVerbindung; ende | Text; name | Text)
+{
+    alles | Textwirt = {}.
+    solange ¬alles/AlsText()/EndetMit(ende) { PrüfeWahr(HöreMehr(v; &alles); name). }
+    alles/Freigeben().
+}
+
+##* Am Ende, wenn alles freigegeben ist: Von std/http stehen nur noch die Tafeln, und auf ihnen kein Platz mehr
+Nichts_übrig || ()
+{
+    PrüfeGleich(http_betriebe/freie/länge; http_betriebe/plätze/länge; »Auftragnehmer alle zurückgegeben«).
+    PrüfeGleich(http_austausche/freie/länge; http_austausche/plätze/länge; »Antworten alle zurückgegeben«).
+    PrüfeGleich(http_vorräte/freie/länge; http_vorräte/plätze/länge; »Auftraggeber alle zurückgegeben«).
+    http_betriebe/plätze/Freigeben().
+    http_betriebe/freie/Freigeben().
+    http_austausche/plätze/Freigeben().
+    http_austausche/freie/Freigeben().
+    http_vorräte/plätze/Freigeben().
+    http_vorräte/freie/Freigeben().
+    PrüfeGleich(http_wirt/belegt; N64(0); »Speicher von std/http«).
+    offen | N64 = 0.
+    für p | netz_plätze { wenn p/offen { offen += 1. } }
+    PrüfeGleich(offen; N64(0); »Sockel«).
+}

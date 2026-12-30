@@ -27,6 +27,9 @@ Ausführen || ()
     anfrage/Freigeben().
     auftraggeber/Freigeben().
 
+    *; fehler5 |= HttpAuftragnehmer/Lauschen(0).
+    PrüfeFehler(fehler5; /NichtUnterstützt; »Lauschen«).
+
     a; gut |= Webadresse/Lese(»http://example.org/a?b#c«).
     PrüfeWahr(gut/IstIo() ∧ a/rechner == »example.org« ∧ a/port == PORT ∧ a/ziel == »/a?b«; »Webadresse«).
     kodiert; gut2 |= KodiereProzent(»a b«).

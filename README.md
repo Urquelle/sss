@@ -636,7 +636,22 @@ wenn antwort/IstErfolg()                          ## 404 ist kein Fehler, sonder
 }
 ```
 
-Beispiel: [`d/beispiel_http.sss`](d/beispiel_http.sss). `https` und die Seite des Auftragnehmers gibt es noch nicht.
+Der `HttpAuftragnehmer` beantwortet Anfragen. Er ruft die Steuerung für jeden Auftrag auf, in mehreren Fäden zugleich; `umgebung/temp_speicherwirt` ist darin eine Arena, die nach dem Auftrag geleert wird. Ohne `/Überall` erreicht ihn nur dieser Rechner:
+
+```sss
+auftragnehmer |= Http/HttpAuftragnehmer/Lauschen(8080; /NurHier; { /verbindungen = 64 }) oder_ergo.
+final auftragnehmer/Freigeben().
+auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag)          ## bis zu Schließen() oder Beenden(frist)
+{
+    wenn auftrag/Pfad() != »/gruß« { ergo auftrag/Antworte(404). }
+    name | Text = weiche auftrag/Abfrage(»name«) { /Etwas(n) => n. /Nichts => »du«. }.
+    ergo auftrag/Antworte(200; »text/plain; charset=utf-8«; FormatiereTemp(»Hallo {}!«; name)).
+}) oder_ergo.
+```
+
+Wie lang Kopfzeilen sein dürfen und wie lange der Auftragnehmer wartet, begrenzt `HttpGrenzen` mit sicheren Vorgaben. Was gegen das Protokoll verstößt, lehnt er selbst ab.
+
+Beispiele: [`d/beispiel_http.sss`](d/beispiel_http.sss) und [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss). `https` gibt es noch nicht.
 
 ### 9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)
 
@@ -1272,6 +1287,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_closures.sss`](d/beispiel_closures.sss) | Closures: Lambdas mit `mit (n; &m; name = …)` für Verträge, dynamisch, statisch & als Wert | `e/sss d/beispiel_closures.sss` |
 | [`d/beispiel_netz.sss`](d/beispiel_netz.sss) | `std/netz.sss`: Echo mit Auftragnehmer und Auftraggeber, ein Faden je Verbindung, Fristen | `e/sss d/beispiel_netz.sss` |
 | [`d/beispiel_http.sss`](d/beispiel_http.sss) | `std/http.sss`: Adressen holen, Anfrage mit Rumpf, Weiterleitung, Fehler erklären | `e/sss d/beispiel_http.sss` |
+| [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss) | `std/http.sss`: Anfragen beantworten, Rumpf lesen, Antwort als Strom, gemeinsame Daten mit Sperre, sauber beenden | `e/sss d/beispiel_http_auftragnehmer.sss` |
 | [`d/beispiel_entpacken.sss`](d/beispiel_entpacken.sss) | `std/zlib.sss`: gzip stückweise entpacken, Zeile für Zeile oder von Datei zu Datei | `e/sss d/beispiel_entpacken.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |

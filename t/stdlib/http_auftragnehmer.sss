@@ -1,0 +1,538 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/http, der HttpAuftragnehmer (sss-knhy.6) gegen vorbereitete Anfragen. Fristen,
+## Schließen, Beenden und mehrere Fäden prüft http_auftragnehmer_warten.sss.
+
+#import "http_dienst.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+RUMPF_BIS || 100.    ##* so viele Bytes nimmt »/spiegel« höchstens an
+GROSS     || 20000.  ##* mehr als zwei volle Stücke
+VIEL      || 300000. ##* mehr, als die Bibliothek von einem ungelesenen Rumpf überspringt
+WENIG     || 200000. ##* und weniger
+HTML      || »text/html«.
+KLAR      || »text/plain«.
+
+## ---------------------------------------------------------------------------
+## Eine Steuerung, die unter jedem Pfad etwas anderes tut
+## ---------------------------------------------------------------------------
+
+Probe || schablone
+{
+    aufträge   | N64.
+    gesehen    | Fehler. ##* was der letzte besondere Aufruf gemeldet hat
+    arena_leer | Bool.
+}
+
+Text_oder_strich || (t | Option[Text]) -> Text { ergo weiche t { /Etwas(x) => x. /Nichts => »-«. }. }
+
+impl Probe
+{
+    ## Methode, Pfad, zwei Werte aus der Abfrage, Rumpf
+    Spiegeln || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        rumpf |= a/LeseAlles(RUMPF_BIS; umgebung/temp_speicherwirt) oder_ergo.
+        methode | HttpMethode = a/Methode().
+        ergo a/Antworte(200; KLAR; FormatiereTemp(»{}|{}|{}|{}|{}«; methode/Name(); a/Pfad(); Text_oder_strich(a/Abfrage(»a«));
+            Text_oder_strich(a/Abfrage(»ä b«)); BytesAlsText(rumpf/Sicht()))).
+    }
+
+    Doppelt || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        PrüfeFehler(a/Antworte(200; KLAR; »eins«); /KeinFehler; »erste Antwort«).
+        PrüfeFehler(a/Antworte(200; KLAR; »zwei«); /BereitsVorhanden; »zweite Antwort«).
+        PrüfeFehler(a/SetzeAntwortkopf(»X«; »y«); /BereitsVorhanden; »Kopfzeile nach der Antwort«).
+        ziel | *dyn SchreiberQuelle = a/Beginne(200; KLAR).
+        PrüfeFehler(ziel/Schreibe(»drei«); /BereitsVorhanden; »Strom nach der Antwort«).
+        PrüfeFehler(a/Spüle(); /UngültigesArgument; »Spüle ohne Strom«).
+        ergo /KeinFehler.
+    }
+
+    Köpfe || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        a/SetzeAntwortkopf(»X-Alt«; »weg«) oder_ergo.
+        a/SetzeAntwortkopf(»x-alt«; »neu«) oder_ergo.
+        a/ErgänzeAntwortkopf(»Set-Cookie«; »a=1«) oder_ergo.
+        a/ErgänzeAntwortkopf(»Set-Cookie«; »b=2«) oder_ergo.
+        ergo a/Antworte(200; HTML; »«).
+    }
+
+    ## Ein Fehler beim Setzen bleibt, auch wenn ihn niemand ansieht
+    Kopf_falsch || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        a/SetzeAntwortkopf(»Gut«; »ja«).
+        a/SetzeAntwortkopf(Text_oder_strich(a/Abfrage(»name«)); Text_oder_strich(a/Abfrage(»inhalt«))).
+        a/SetzeAntwortkopf(»Auch-gut«; »ja«).
+        ego/gesehen = a/Antworte(200; HTML; »nie«).
+        ziel | *dyn SchreiberQuelle = a/Beginne(200; HTML).
+        PrüfeFehler(ziel/Schreibe(»nie«); /UngültigesArgument; »Strom nach falscher Kopfzeile«).
+        ergo ego/gesehen.
+    }
+
+    Strömen || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        ziel | *dyn SchreiberQuelle = a/Beginne(200; KLAR).
+        ziel/Schreibe(»eins«) oder_ergo.
+        ziel/Schreibe(»zwei«) oder_ergo.
+        a/Spüle() oder_ergo.
+        ## Hier wäre ein leeres Stück das Ende
+        a/Spüle() oder_ergo.
+        ziel/Schreibe(»«) oder_ergo.
+        ergo ziel/Schreibe(»drei«).
+    }
+
+    Groß || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        block; * |= AnfordernBytes(GROSS; umgebung/temp_speicherwirt).
+        für i | 0..GROSS { block[i] = N8(i % 251). }
+        wenn a/Abfrage(»ganz«) != /Nichts { ergo a/Antworte(200; KLAR; block). }
+        ziel | *dyn SchreiberQuelle = a/Beginne(200; KLAR).
+        ## Ungleiche Happen, die nicht in die Stücke passen
+        von | N64 = 0.
+        solange von < GROSS
+        {
+            bis | N64 = Min(von + 7001; GROSS).
+            n; status |= ziel/SchreibeRoh(block[von..bis]).
+            wenn status/IstNio() { ergo status. }
+            PrüfeGleich(n; bis - von; »alles geschrieben«).
+            von = bis.
+        }
+        ergo /KeinFehler.
+    }
+
+    Status || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        zahl; * |= LeseN64(Text_oder_strich(a/Abfrage(»s«))).
+        wenn a/Abfrage(»strom«) != /Nichts
+        {
+            ziel | *dyn SchreiberQuelle = a/Beginne(G32(zahl); »«).
+            ego/gesehen = ziel/Schreibe(»x«).
+            ergo ego/gesehen.
+        }
+        ego/gesehen = a/Antworte(G32(zahl); »«; Text_oder_strich(a/Abfrage(»t«))).
+        ergo ego/gesehen.
+    }
+
+    ## Die Arena ist bei jedem Auftrag wieder leer: Dieselbe Anforderung bekommt denselben Platz
+    Arena || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        eins; * |= AnfordernBytes(1000; umgebung/temp_speicherwirt).
+        zwei; * |= AnfordernBytes(1000; umgebung/temp_speicherwirt).
+        ergo a/Antworte(200; »«; FormatiereTemp(»{} {}«; eins/länge; zwei/länge)).
+    }
+}
+
+impl HttpSteuerung für Probe
+{
+    Bearbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        ego/aufträge += 1.
+        pfad | Text = a/Pfad().
+        wenn pfad == »/doppelt« { ergo ego/Doppelt(a). }
+        wenn pfad == »/köpfe« { ergo ego/Köpfe(a). }
+        wenn pfad == »/kopf_falsch« { ergo ego/Kopf_falsch(a). }
+        wenn pfad == »/strom« { ergo ego/Strömen(a). }
+        wenn pfad == »/groß« { ergo ego/Groß(a). }
+        wenn pfad == »/status« { ergo ego/Status(a). }
+        wenn pfad == »/arena« { ergo ego/Arena(a). }
+        wenn pfad == »/vergessen« { ergo /KeinFehler. }
+        wenn pfad == »/fehler«
+        {
+            a/SetzeAntwortkopf(»Set-Cookie«; »geheim=1«).
+            ergo /ZugriffVerweigert.
+        }
+        wenn pfad == »/ungelesen« { ergo a/Antworte(200; »«; »ok«). }
+        wenn pfad == »/zu_spät«
+        {
+            a/Antworte(200; »«; »ok«) oder_ergo.
+            puffer | [4]N8 = {}.
+            *; fehler |= a/LeseRoh(puffer).
+            ego/gesehen = fehler.
+            ergo /KeinFehler.
+        }
+        wenn pfad == »/danach« { a/Antworte(200; »«; »ok«) oder_ergo. ergo /ZugriffVerweigert. }
+        wenn pfad == »/abbruch«
+        {
+            ziel | *dyn SchreiberQuelle = a/Beginne(200; »«).
+            ziel/Schreibe(»Anfang«) oder_ergo.
+            ergo /ZugriffVerweigert.
+        }
+        wenn pfad == »/kopfzeilen«
+        {
+            ergo a/Antworte(200; »«; FormatiereTemp(»{}|{}|{}|{}«; a/Kopfzeilen()/länge; Text_oder_strich(a/Kopf(»x-eins«));
+                Text_oder_strich(a/Kopf(»fehlt«)); a/Ziel())).
+        }
+        ergo ego/Spiegeln(a).
+    }
+}
+
+ZU || »Connection: close\r\n«.
+
+Antwort || (d | *Dienst; anfrage | Text; erste_zeile | Text; kopf | Text; rumpf | Text)
+{
+    soll | Textwirt = FormatiereText(»HTTP/1.1 {}\r\n{}{}\r\n{}«; erste_zeile; kopf; ZU; rumpf).
+    d/Rede(anfrage; soll/AlsText()).
+    soll/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Lesen
+## ---------------------------------------------------------------------------
+
+## Schickt `anfrage` mit einer Bitte ums Schließen und erwartet `rumpf` als Klartext
+Gut || (d | *Dienst; anfrage | Text; rumpf | Text)
+{
+    kopf | Textwirt = FormatiereText(»Content-Type: text/plain\r\nContent-Length: {}\r\n«; rumpf/länge).
+    Antwort(d; anfrage; »200 OK«; kopf/AlsText(); rumpf).
+    kopf/Freigeben().
+}
+
+Abgelehnt || (d | *Dienst; erste_zeile | Text; anfrage | Text)
+{
+    Antwort(d; anfrage; erste_zeile; »Content-Length: 0\r\n«; »«).
+}
+
+Annehmbares || (d | *Dienst)
+{
+    Gut(d; »GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »GET|/|-|-|«).
+    Gut(d; »GET /x HTTP/1.1\r\nhOST:a:80\r\nconnection:\t foo , CLOSE \r\n\r\n«; »GET|/x|-|-|«).
+    Gut(d; »GET /K%C3%B6ln%2Fx%20y?a=1&a=2&%C3%A4+b=%26%3D+x HTTP/1.1\r\nHost: [::1]:80\r\nConnection: close\r\n\r\n«;
+        »GET|/Köln/x y|1|&= x|«).
+    Gut(d; »GET /+?&&a&b=1 HTTP/1.1\r\nHost:\r\nConnection: close\r\n\r\n«; »GET|/+||-|«).
+    Gut(d; »GET /?a=b=c HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »GET|/|b=c|-|«).
+    Gut(d; »GET http://A.de:81?a=1 HTTP/1.1\r\nHost: a.de:81\r\nConnection: close\r\n\r\n«; »GET|/|1|-|«).
+    Gut(d; »GET http://a.de/x HTTP/1.1\r\nHost: a.de\r\nConnection: close\r\n\r\n«; »GET|/x|-|-|«).
+    Gut(d; »OPTIONS * HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »OPTIONS|*|-|-|«).
+    Gut(d; »PROPFIND /a HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »PROPFIND|/a|-|-|«).
+    ## Rümpfe
+    Gut(d; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nConnection: close\r\n\r\nHallo«; »POST|/|-|-|Hallo«).
+    Gut(d; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2\r\nContent-Length: 2\r\nConnection: close\r\n\r\nda«; »POST|/|-|-|da«).
+    Gut(d; »POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: Chunked\r\nConnection: close\r\n\r\n3;x=y\r\nHal\r\n02\r\nlo\r\n0\r\nX: y\r\n\r\n«;
+        »POST|/|-|-|Hallo«).
+    ## HTTP/1.0: ohne Host, und danach ist immer Schluss
+    Gut(d; »GET / HTTP/1.0\r\n\r\n«; »GET|/|-|-|«).
+    Gut(d; »POST / HTTP/1.0\r\nConnection: keep-alive\r\nContent-Length: 2\r\nExpect: 100-continue\r\n\r\nda«; »POST|/|-|-|da«).
+
+    Antwort(d; »GET /kopfzeilen?%41=/ HTTP/1.1\r\nHost: a\r\nX-Eins: 1 2 \r\nX-Eins: 3\r\nConnection: close\r\n\r\n«; »200 OK«;
+        »Content-Length: 25\r\n«; »4|1 2|-|/kopfzeilen?%41=/«).
+}
+
+Strenges_Lesen || (d | *Dienst)
+{
+    FALSCH || »400 Bad Request«.
+    NIE    || »501 Not Implemented«.
+    ALT    || »505 HTTP Version Not Supported«.
+    ## Die Startzeile
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »\r\nGET / HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET /\r\n«).
+    Abgelehnt(d; FALSCH; »GET\r\n«).
+    Abgelehnt(d; FALSCH; »GET  / HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1 \r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; » GET / HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET\t/ HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET /\tx HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / http/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/11\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.10\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »G(T / HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET x HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET * HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET /a#b HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET /%zz HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET /?a=%4 HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET /ä HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET https://a/ HTTP/1.1\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; ALT; »GET / HTTP/2.0\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; ALT; »GET / HTTP/1.2\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; ALT; »GET / HTTP/0.9\r\n\r\n«).
+    Abgelehnt(d; NIE; »CONNECT a:80 HTTP/1.1\r\nHost: a:80\r\n\r\n«).
+    ## Kopfzeilen
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a\r\nX : y\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a\r\nX: y\r\n z\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a\r\nX\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a\r\n: y\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a\r\nX: \0\r\n\r\n«).
+    ## Host
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.0\r\nHost: a\r\nHost: a\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a/b\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET / HTTP/1.1\r\nHost: a@b\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »GET http://a/ HTTP/1.1\r\nHost: b\r\n\r\n«).
+    ## Wo der Rumpf endet
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\nContent-Length: 5\r\n\r\n«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: +1\r\n\r\na«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: -1\r\n\r\na«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1, 1\r\n\r\na«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 0x1\r\n\r\na«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length:\r\n\r\na«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 18446744073709551616\r\n\r\na«).
+    Abgelehnt(d; FALSCH; »POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n«).
+    Abgelehnt(d; NIE; »POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\n\r\n«).
+    Abgelehnt(d; NIE; »POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n«).
+    Abgelehnt(d; NIE; »POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n«).
+    Abgelehnt(d; NIE; »POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding:\r\n\r\n«).
+    Abgelehnt(d; »417 Expectation Failed«; »POST / HTTP/1.1\r\nHost: a\r\nExpect: 200-ok\r\nContent-Length: 1\r\n\r\na«).
+}
+
+## Kaputte Stücke fallen erst auf, wenn die Steuerung liest
+Kaputte_Stücke || (d | *Dienst)
+{
+    rümpfe | [9]Text = {
+        »x\r\n«; »5\nHallo\r\n0\r\n\r\n«; »5 \r\nHallo\r\n0\r\n\r\n«; »5\r\nHalloX\r\n0\r\n\r\n«; »\r\n«; »-1\r\n«; »0x5\r\nHallo\r\n0\r\n\r\n«;
+        »10000000000000000\r\n«; »0\r\nX : y\r\n\r\n«
+    }.
+    für r | rümpfe
+    {
+        anfrage | Textwirt = FormatiereText(»POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n{}«; r).
+        Abgelehnt(d; »400 Bad Request«; anfrage/AlsText()).
+        anfrage/Freigeben().
+    }
+    ## Zu lang für die Steuerung, mit und ohne Ansage
+    Abgelehnt(d; »500 Internal Server Error«; »POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 101\r\n\r\n«).
+    Abgelehnt(d; »500 Internal Server Error«; »POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n65\r\n0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789x\r\n0\r\n\r\n«).
+}
+
+## ---------------------------------------------------------------------------
+## Antworten
+## ---------------------------------------------------------------------------
+
+Antworten || (d | *Dienst)
+{
+    Antwort(d; »GET /doppelt HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »200 OK«; »Content-Type: text/plain\r\nContent-Length: 4\r\n«; »eins«).
+    Antwort(d; »GET /k%C3%B6pfe HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »200 OK«;
+        »Content-Type: text/html\r\nContent-Length: 0\r\nx-alt: neu\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\n«; »«).
+    ## Vergessen und gescheitert: Von der Steuerung kommt nichts hinaus, auch keine Kopfzeile
+    scheiternde | [16]Text = {
+        »/vergessen«; »/fehler«; »/kopf_falsch?name=Content-Length&inhalt=1«; »/kopf_falsch?name=Connection&inhalt=x«;
+        »/kopf_falsch?name=transfer-encoding&inhalt=x«; »/kopf_falsch?name=Content-Type&inhalt=x«; »/kopf_falsch?name=Date&inhalt=x«;
+        »/kopf_falsch?name=a%20b&inhalt=x«; »/kopf_falsch?name=X&inhalt=a%0D%0AY:%20b«; »/kopf_falsch?name=&inhalt=x«;
+        »/status?s=199&t=«; »/status?s=600&t=«; »/status?s=204&t=x«; »/status?s=304&t=x«; »/status?s=204&strom«; »/status?s=99&strom«
+    }.
+    für pfad | scheiternde
+    {
+        anfrage | Textwirt = FormatiereText(»GET {} HTTP/1.1\r\nHost: a\r\n\r\n«; pfad).
+        Antwort(d; anfrage/AlsText(); »500 Internal Server Error«; »Content-Length: 0\r\n«; »«).
+        anfrage/Freigeben().
+    }
+    Antwort(d; »GET /status?s=204&t= HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »204 No Content«; »«; »«).
+    Antwort(d; »GET /status?s=304&t= HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »304 Not Modified«; »«; »«).
+    Antwort(d; »GET /status?s=299&t=x HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »299 «; »Content-Length: 1\r\n«; »x«).
+    ## HEAD: alles außer dem Rumpf
+    Antwort(d; »HEAD /doppelt HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »200 OK«; »Content-Type: text/plain\r\nContent-Length: 4\r\n«; »«).
+    Antwort(d; »HEAD /strom HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »200 OK«; »Content-Type: text/plain\r\nTransfer-Encoding: chunked\r\n«; »«).
+    ## Ströme
+    Antwort(d; »GET /strom HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«; »200 OK«; »Content-Type: text/plain\r\nTransfer-Encoding: chunked\r\n«;
+        »0008\r\neinszwei\r\n0004\r\ndrei\r\n0\r\n\r\n«).
+    Antwort(d; »GET /strom HTTP/1.0\r\n\r\n«; »200 OK«; »Content-Type: text/plain\r\n«; »einszweidrei«).
+    ## Mittendrin gescheitert: Die Schlussmarke fehlt, und die Verbindung ist trotz keep-alive zu Ende
+    d/Rede(»GET /abbruch HTTP/1.1\r\nHost: a\r\n\r\n«; »HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0006\r\nAnfang\r\n«).
+    ## Nach der vollständigen Antwort gescheitert: Sie bleibt, aber danach ist Schluss
+    d/Rede(»GET /danach HTTP/1.1\r\nHost: a\r\n\r\nGET / HTTP/1.1\r\nHost: a\r\n\r\n«; »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok«).
+}
+
+## Mehrere Aufträge über eine Verbindung, alle auf einmal geschickt
+Nacheinander || (d | *Dienst)
+{
+    LETZTER || »GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«.
+    LETZTE  || »HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 10\r\nConnection: close\r\n\r\nGET|/|-|-|«.
+    OK      || »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok«.
+    vorige | [3]Text = {
+        »GET /ungelesen HTTP/1.1\r\nHost: a\r\n\r\n«;
+        ## Einen Rumpf, den die Steuerung nicht ansieht, hält niemand für den nächsten Auftrag
+        »POST /ungelesen HTTP/1.1\r\nHost: a\r\nContent-Length: 30\r\n\r\nGET /strom HTTP/1.1\r\nHost: a\r\n«;
+        »POST /ungelesen HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nGET\r\n0\r\nX: y\r\n\r\n«
+    }.
+    für vorher | vorige
+    {
+        anfrage | Textwirt = FormatiereText(»{}{}«; vorher; LETZTER).
+        soll | Textwirt = FormatiereText(»{}{}«; OK; LETZTE).
+        d/Rede(anfrage/AlsText(); soll/AlsText()).
+        anfrage/Freigeben().
+        soll/Freigeben().
+    }
+    ## Reste des vorigen Auftrags sind weg
+    drei | Textwirt = FormatiereText(»{}{}{}«; »GET /k%C3%B6pfe HTTP/1.1\r\nHost: a\r\n\r\n«; »GET /?a=1 HTTP/1.1\r\nHost: a\r\n\r\n«; LETZTER).
+    soll | Textwirt = FormatiereText(»{}{}{}«;
+        »HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 0\r\nx-alt: neu\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\n\r\n«;
+        »HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 10\r\n\r\nGET|/|1|-|«; LETZTE).
+    d/Rede(drei/AlsText(); soll/AlsText()).
+    drei/Freigeben().
+    soll/Freigeben().
+    ## Nach HTTP/1.0 und nach einer Ablehnung wird nichts mehr gelesen
+    d/Rede(»GET /ungelesen HTTP/1.0\r\n\r\nGET / HTTP/1.1\r\nHost: a\r\n\r\n«; »HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok«).
+    d/Rede(»GET / HTTP/1.1\r\n\r\nGET / HTTP/1.1\r\nHost: a\r\n\r\n«; »HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n«).
+    ## Ein kaputter Rumpf, den niemand las, beendet die Verbindung nach der Antwort
+    d/Rede(»POST /ungelesen HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nx\r\nGET / HTTP/1.1\r\nHost: a\r\n\r\n«; OK).
+}
+
+## Bis 256 KiB übersprungen, darüber getrennt; die Antwort kommt in jedem Fall an
+Übersprungen || (d | *Dienst)
+{
+    längen | [2]N64 = { WENIG; VIEL }.
+    beide | [2]Bool = { unwahr; wahr }.
+    für n | längen
+    {
+        für in_stücken | beide
+        {
+            anfrage | Textwirt = {}.
+            anfrage/VersucheAnhängenText(»POST /ungelesen HTTP/1.1\r\nHost: a\r\n«).
+            wenn in_stücken { anfrage/FormatiereIn(»Transfer-Encoding: chunked\r\n\r\n{:x}\r\n«; n). }
+            sonst { anfrage/FormatiereIn(»Content-Length: {}\r\n\r\n«; n). }
+            anfrage/VersucheReserviere(anfrage/länge + n + PUFFER).
+            block | []N8 = anfrage/Block().
+            SpeicherSetzen(block/daten + anfrage/länge; »x«/daten[0]; n).
+            anfrage/länge += n.
+            wenn in_stücken { anfrage/VersucheAnhängenText(»\r\n0\r\n\r\n«). }
+            anfrage/VersucheAnhängenText(»GET /ungelesen HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«).
+            soll | Text = »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nokHTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok«.
+            wenn n > HTTP_ÜBERSPRINGEN
+            {
+                soll = »HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok«.
+                ## Dass es zu viel wird, war bei der Antwort noch nicht bekannt
+                wenn in_stücken { soll = »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok«. }
+            }
+            v | TcpVerbindung = d/Verbinde().
+            v/SchreibeRoh(Textbytes(anfrage/AlsText())).
+            HöreBisEnde(&v; soll; »ungelesener Rumpf«).
+            v/Freigeben().
+            anfrage/Freigeben().
+        }
+    }
+}
+
+Hundert_weiter || (d | *Dienst)
+{
+    KOPF || » HTTP/1.1\r\nHost: a\r\nExpect: 100-Continue\r\nContent-Length: 2\r\n\r\n«.
+    v | TcpVerbindung = d/Verbinde().
+    v/Schreibe(»POST /{}«; KOPF).
+    HöreBis(&v; »HTTP/1.1 100 Continue\r\n\r\n«; »100 Continue«).
+    v/Schreibe(»da«).
+    HöreBis(&v; »\r\n\r\nPOST|/|-|-|da«; »nach 100 Continue«).
+    ## Die Verbindung steht noch. Ohne zu lesen geantwortet: kein 100, und danach ist Schluss
+    v/Schreibe(»POST /ungelesen{}«; KOPF).
+    HöreBisEnde(&v; »HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok«; »100 nicht nötig«).
+    v/Freigeben().
+    anfrage | Textwirt = FormatiereText(»POST /zu_sp%C3%A4t{}«; KOPF).
+    d/Rede(anfrage/AlsText(); »HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok«).
+    anfrage/Freigeben().
+    ## Ohne Rumpf ist nichts zu erwarten
+    Gut(d; »GET / HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n«; »GET|/|-|-|«).
+}
+
+## Auch über die Stücke hinweg kommt jedes Byte an; der HttpAuftraggeber liest mit
+Große_Antworten || (d | *Dienst)
+{
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    pfade | [4]Text = { »/gro%C3%9F«; »/gro%C3%9F?ganz«; »/arena«; »/arena« }.
+    für pfad | pfade
+    {
+        adresse | Textwirt = d/Adresse(pfad).
+        antwort; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
+        PrüfeFehler(fehler; /KeinFehler; pfad).
+        inhalt; status |= antwort/LeseAlles(GROSS).
+        PrüfeFehler(status; /KeinFehler; pfad).
+        wenn pfad == »/arena« { PrüfeGleich(BytesAlsText(inhalt/Sicht()); »1000 1000«; pfad). }
+        sonst
+        {
+            PrüfeGleich(inhalt/länge; N64(GROSS); pfad).
+            falsch | N64 = 0.
+            für i | 0..inhalt/länge { wenn inhalt[i] != N8(i % 251) { falsch += 1. } }
+            PrüfeGleich(falsch; N64(0); pfad).
+        }
+        inhalt/Freigeben().
+        antwort/Freigeben().
+        adresse/Freigeben().
+    }
+    auftraggeber/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Grenzen
+## ---------------------------------------------------------------------------
+
+Grenzen || ()
+{
+    vorgabe | HttpGrenzen = {}.
+    PrüfeWahr(vorgabe/verbindungen == 256 ∧ vorgabe/anfragezeile == 8192 ∧ vorgabe/kopfbytes == 65536 ∧ vorgabe/kopfzeilen == 100;
+        »Vorgaben«).
+    PrüfeWahr(vorgabe/kopfzeit/nanos == 10000000000 ∧ vorgabe/stillstand/nanos == 30000000000 ∧ vorgabe/ruhe/nanos == 60000000000;
+        »Vorgaben der Zeiten«).
+    p | Probe = {}.
+    d | Dienst = {}.
+    ## »GET /1234 HTTP/1.1\r\n« hat 20 Bytes, »Host: a\r\nX: 1\r\nConnection: close\r\n\r\n« 36
+    d/Beginne(&p; { /anfragezeile = 20; /kopfbytes = 36; /kopfzeilen = 3 }).
+    Gut(&d; »GET /1234 HTTP/1.1\r\nHost: a\r\nX: 1\r\nConnection: close\r\n\r\n«; »GET|/1234|-|-|«).
+    Abgelehnt(&d; »414 URI Too Long«; »GET /12345 HTTP/1.1\r\nHost: a\r\nX: 1\r\nConnection: close\r\n\r\n«).
+    Abgelehnt(&d; »431 Request Header Fields Too Large«; »GET /1234 HTTP/1.1\r\nHost: a\r\nX: 12\r\nConnection: close\r\n\r\n«).
+    Abgelehnt(&d; »431 Request Header Fields Too Large«; »GET / HTTP/1.1\r\nHost: a\r\nA:\r\nB:\r\nC:\r\n\r\n«).
+    ## Was bei der Startzeile übrig ist, kommt den Kopfzeilen nicht zugute
+    Abgelehnt(&d; »431 Request Header Fields Too Large«; »GET / HTTP/1.1\r\nHost: a\r\nX: 12\r\nConnection: close\r\n\r\n«).
+    d/Ende().
+    PrüfeGleich(p/aufträge; N64(1); »über der Grenze läuft keine Steuerung«).
+
+    *; keine |= HttpAuftragnehmer/Lauschen(0; /NurHier; { /verbindungen = 0 }).
+    PrüfeFehler(keine; /UngültigesArgument; »keine Verbindungen«).
+}
+
+Kennungen || ()
+{
+    leer | HttpAuftragnehmer = {}.
+    PrüfeFehler(leer/Bediene((a | *HttpAuftrag) { ergo a/Antworte(204). }); /Geschlossen; »genullt«).
+    a; fehler |= HttpAuftragnehmer/Lauschen({ /ip = IpAdresse/LOKAL }).
+    PrüfeFehler(fehler; /KeinFehler; »Lauschen an einer Adresse«).
+    PrüfeWahr(a/Adresse()/port != 0; »Port«).
+    *; belegt |= HttpAuftragnehmer/Lauschen(a/Adresse()).
+    PrüfeFehler(belegt; /AdresseBelegt; »zweimal derselbe Port«).
+    kopie | HttpAuftragnehmer = a.
+    kopie/Schließen().
+    PrüfeWahr(a/Adresse()/port == 0; »geschlossen«).
+    PrüfeFehler(a/Bediene((x | *HttpAuftrag) { ergo x/Antworte(204). }); /KeinFehler; »Bediene nach dem Schließen«).
+    PrüfeFehler(a/Beenden(Bald()); /KeinFehler; »Beenden nach dem Schließen«).
+    a/Freigeben().
+    kopie/Freigeben().
+    kopie/Schließen().
+    PrüfeFehler(kopie/Bediene((x | *HttpAuftrag) { ergo x/Antworte(204). }); /Geschlossen; »freigegeben«).
+    PrüfeFehler(kopie/Beenden(/Nie); /Geschlossen; »Beenden nach dem Freigeben«).
+}
+
+DatumIst || (sekunden | G64; soll | Text)
+{
+    t | Textwirt = {}.
+    HttpDatum(sekunden; &t).
+    PrüfeGleich(t/AlsText(); soll).
+    t/Freigeben().
+}
+
+Ausführen || ()
+{
+    DatumIst(784111777; »Sun, 06 Nov 1994 08:49:37 GMT«).
+    DatumIst(0; »Thu, 01 Jan 1970 00:00:00 GMT«).
+    DatumIst(1798761599; »Thu, 31 Dec 2026 23:59:59 GMT«).
+    p | Probe = {}.
+    d | Dienst = {}.
+    d/Beginne(&p).
+    Strenges_Lesen(&d).
+    Annehmbares(&d).
+    Kaputte_Stücke(&d).
+    Antworten(&d).
+    Nacheinander(&d).
+    Übersprungen(&d).
+    Hundert_weiter(&d).
+    Große_Antworten(&d).
+    d/Ende().
+    Grenzen().
+    Kennungen().
+    Nichts_übrig().
+    #ausgabe 1618.
+}
