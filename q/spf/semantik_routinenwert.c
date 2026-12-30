@@ -174,7 +174,7 @@ sem_methode_als_wert_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_
     SEM_datentyp_t* von = NULL;
     if (typ->art == SPF_DATENTYP_ART_VERTRAG && !typ_als)
     {
-        if (sem_vertrag_methode_mit_ober_suchen(typ, name, &von, 0) == NULL)
+        if (sem_vertrag_methode_mit_ober_suchen(typ, name, &von) == NULL)
         {
             return false;
         }
@@ -200,7 +200,7 @@ sem_methode_als_wert_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_
         w32 mehrdeutig = false;
         w32 erfüllt = !typ_als || sem_typ_implementiert_vertrag(semantik, typ, vertrag);
         SEM_datentyp_vertrag_methode_t* vm = !erfüllt ? NULL
-            : typ_als ? sem_vertrag_methode_mit_ober_suchen(vertrag, name, &von, 0)
+            : typ_als ? sem_vertrag_methode_mit_ober_suchen(vertrag, name, &von)
             : sem_schranken_methode_suchen(typ->generik_param.schranken, name, &von, &mehrdeutig);
         if (vm == NULL)
         {
@@ -228,13 +228,16 @@ sem_methode_als_wert_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_
     }
 
     // Im ausgeprägten Rumpf meint `T/M` weiter die Methode aus der Schranke von `T`
+    w32 schranke_mehrdeutig = false;
     if (vertrag == NULL && basis->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
-        vertrag = sem_schranke_in_zone_suchen(semantik->zone, &basis->ausdruck->bezeichner.wert, typ, name);
+        vertrag = sem_schranke_in_zone_suchen(
+            semantik->zone, &basis->ausdruck->bezeichner.wert, typ, name, &schranke_mehrdeutig);
     }
     w32 mehrdeutig = false;
-    SEM_impl_methode_t* methode = sem_methode_für_typ_suchen(
+    SEM_impl_methode_t* methode = schranke_mehrdeutig ? NULL : sem_methode_für_typ_suchen(
         speicher, semantik, typ, name, vertrag, NULL, &mehrdeutig);
+    mehrdeutig = mehrdeutig || schranke_mehrdeutig;
     if (methode == NULL || methode->symbol == NULL)
     {
         if (!mehrdeutig && !typ_als)

@@ -486,7 +486,9 @@ unbounded `T` can only be copied and passed on.
 
 A call through a bound always means the method of that contract, even if the actual type has its own
 method of the same name or one from another contract. If the bound names two contracts that both
-declare the method, put the contract in front:
+declare the method, the call is ambiguous, also when both only come in through super-contracts. Then
+put the contract in front. The same holds for `ego/M()` in a default method of the contract. A method
+the sub-contract declares itself wins:
 
 ```sss fragment
 Zeige  || (x | *?T | Anzeige) { AusgabeZeile(x/Beschreibe()). }          ## the one from Anzeige

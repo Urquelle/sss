@@ -8125,8 +8125,8 @@ sem_aufruf_analysieren(
             if (sem_datentyp_ist_dyn_zeiger(eb->datentyp))
             {
                 SEM_datentyp_t* vdt = eb->datentyp->zeiger.basis->dyn.vertrag;
-                SEM_dyn_methode_t gefunden = {0};
-                sem_dyn_methode_suchen(vdt, mname, &gefunden);
+                SEM_vertrag_fund_t gefunden = {0};
+                sem_vertrag_methode_suchen(vdt, mname, &gefunden);
                 SEM_datentyp_vertrag_methode_t* gefunden_vm = gefunden.methode;
                 if (gefunden_vm == NULL)
                 {
@@ -8207,20 +8207,21 @@ sem_aufruf_analysieren(
             {
                 SEM_datentyp_t* von = NULL;
                 w32 mehrdeutig = false;
+                w32 schranke_mehrdeutig = false;
                 w32 sicher = false;
                 // Mit einem offenen Typ ausgeprägt gilt die Schranke der Vorlage, nicht die des eingesetzten Typs
                 SEM_datentyp_t* schranke = sem_aufruf_schranke(
-                    speicher, semantik, knoten, eb_ohne_zgr, mname, &sicher);
+                    speicher, semantik, knoten, eb_ohne_zgr, mname, &sicher, &schranke_mehrdeutig);
                 SEM_datentyp_vertrag_methode_t* gefunden_vm = schranke != NULL && sicher
-                    ? sem_vertrag_methode_mit_ober_suchen(schranke, mname, &von, 0)
+                    ? sem_vertrag_methode_mit_ober_suchen(schranke, mname, &von)
                     : sem_schranken_methode_suchen(
                         eb_ohne_zgr->generik_param.schranken, mname, &von, &mehrdeutig);
                 if (mehrdeutig && schranke != NULL)
                 {
-                    gefunden_vm = sem_vertrag_methode_mit_ober_suchen(schranke, mname, &von, 0);
+                    gefunden_vm = sem_vertrag_methode_mit_ober_suchen(schranke, mname, &von);
                     mehrdeutig = false;
                 }
-                if (mehrdeutig)
+                if (mehrdeutig || schranke_mehrdeutig)
                 {
                     spf_diagnostik_melden_fehler_vertrag(
                         speicher, semantik->diagnostik, ef->spanne,
@@ -8275,7 +8276,7 @@ sem_aufruf_analysieren(
                     sem_typ_implementiert_vertrag(semantik, ziel_t, vdt))
                 {
                     SEM_datentyp_t* von = NULL;
-                    SEM_datentyp_vertrag_methode_t* vm = sem_vertrag_methode_mit_ober_suchen(vdt, mname, &von, 0);
+                    SEM_datentyp_vertrag_methode_t* vm = sem_vertrag_methode_mit_ober_suchen(vdt, mname, &von);
                     if (vm != NULL && von == vdt)
                     {
                         sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, ziel_t, von, vm, 0);

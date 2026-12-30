@@ -68,6 +68,20 @@ Gewandelt || (l | *?U | Wandler[G32]) -> G64 { z | G64 = 7. ergo l/Wandle(z; (a 
 NenneGrenze || (l | ?U | Grenze[G32]) -> G32 { ergo U/GRENZE + 3. }
 FremdeMarke || (l | *?U | Marker) -> G32 { ergo l/Setze_marke({ /n = 3 })/n. }
 
+## Oberverträge mit gleichem Methodennamen (sss-xp45): Derselbe Vertrag auf zwei Wegen zählt einmal, eine eigene Methode
+## des Untervertrags verdeckt sie, und `Vertrag/Methode` wählt aus
+Links || vertrag | V1 { }
+Rechts || vertrag | V1 { }
+Raute || vertrag | Links ∧ Rechts { Über_ego || (*ego) -> G32 { ergo ego/M(). } }
+Verdeckt || vertrag | V1 ∧ V2 { M || (*ego) -> G32. Beide_ego || (*ego) -> G32 { ergo V1/M(ego) * 100 + V2/M(ego). } }
+impl Links für S { }
+impl Rechts für S { }
+impl Raute für S { }
+impl Verdeckt für S { M || (*ego) -> G32 { ergo ego/x + 5. } }
+ÜberRaute || (s | *?F | Raute) -> G32 { ergo s/M() * 100 + s/Über_ego(). }
+ÜberVerdeckt || (s | *?F | Verdeckt) -> G32 { ergo s/M(). }
+Nenne_ober || (s | *?F | Verdeckt) -> G32 { ergo V2/M(s) * 10000 + s/Beide_ego(). }
+
 Ausführen || () -> G32
 {
     z | Box[G32] = { /w = 4 }.
@@ -85,6 +99,7 @@ Ausführen || () -> G32
     PrüfeWahr(Fest1(&s) == 5 ∧ Fest2(&s) == 6; »Methode ohne ego«).
     PrüfeWahr(Beide(&s; &s) == 1112; »Zwei Parameter, ein Typ«).
     PrüfeWahr(Ober(&s) == 1113 ∧ Doppelt_verlangt(&s) == 11; »Obervertrag«).
+    PrüfeWahr(ÜberRaute(&s) == 1111 ∧ ÜberVerdeckt(&s) == 15 ∧ Nenne_ober(&s) == 121112; »Gleiche Namen in Oberverträgen«).
     PrüfeWahr(s/Verdoppelt() == 22; »Vorgabe des Vertrags«).
     PrüfeWahr(Weiter1(&s) == 1111 ∧ Tief(&s; 3) == 12; »Weitergereicht«).
     PrüfeWahr(Eingefangen(&s) == 12; »Closure im Rumpf«).

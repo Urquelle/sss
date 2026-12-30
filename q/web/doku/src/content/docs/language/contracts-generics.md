@@ -480,7 +480,8 @@ kopieren und weiterreichen.
 
 Ein Aufruf über eine Schranke meint immer die Methode dieses Vertrags, auch wenn der tatsächliche Typ eine eigene Methode
 gleichen Namens hat oder eine aus einem anderen Vertrag. Nennt die Schranke zwei Verträge, die beide die Methode
-deklarieren, stellt man den Vertrag voran:
+deklarieren, ist der Aufruf mehrdeutig, auch wenn beide erst über Oberverträge hereinkommen. Dann stellt man den Vertrag
+voran. Dasselbe gilt für `ego/M()` in einer Vorgabemethode des Vertrags. Eine eigene Methode des Untervertrags geht vor:
 
 ```sss fragment
 Zeige  || (x | *?T | Anzeige) { AusgabeZeile(x/Beschreibe()). }          ## die aus Anzeige

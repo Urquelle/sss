@@ -898,6 +898,10 @@ sem_vertrag_analysieren(
         {
             sem_vertrag_analysieren(speicher, semantik, sv_dt->symbol, sv_dt->deklaration);
         }
+        if (sv_dt->status == SPF_DATENTYP_STATUS_IN_BEHANDLUNG)
+        {
+            continue; // ein Kreis, schon gemeldet: Wer den Oberverträgen folgt, soll nicht darin hängen bleiben
+        }
         bis_feld_zgr_hinzufügen(speicher, &dt->vertrag.super_verträge, &sv_dt);
     }
 
@@ -1025,17 +1029,18 @@ sem_dyn_ober_platz(const SEM_datentyp_t* vertrag, const SEM_datentyp_t* ober)
     return -1;
 }
 
-// Eine Methode, die `*dyn Vertrag` kennt
-typedef struct SEM_dyn_methode_t
+// Eine Methode, die ein Vertrag selbst oder über seine Oberverträge verlangt
+typedef struct SEM_vertrag_fund_t
 {
     SEM_datentyp_t* vertrag; // der sie deklariert
     SEM_datentyp_vertrag_methode_t* methode; // NULL: keine gefunden
     SEM_datentyp_t* anderer; // ein zweiter Obervertrag mit einer Methode dieses Namens, sonst NULL
-} SEM_dyn_methode_t;
+} SEM_vertrag_fund_t;
 
-// Eine eigene Methode verdeckt die der Oberverträge. Derselbe Vertrag auf zwei Wegen zählt einmal
+// Eine eigene Methode verdeckt die der Oberverträge. Derselbe Vertrag auf zwei Wegen zählt einmal. Für mehrere Schranken
+// nacheinander mit demselben `erg` rufen: Es sammelt weiter
 static void
-sem_dyn_methode_suchen(SEM_datentyp_t* vertrag, BIS_text_t name, SEM_dyn_methode_t* erg)
+sem_vertrag_methode_suchen(SEM_datentyp_t* vertrag, BIS_text_t name, SEM_vertrag_fund_t* erg)
 {
     if (vertrag == NULL || vertrag->art != SPF_DATENTYP_ART_VERTRAG)
     {
@@ -1061,14 +1066,14 @@ sem_dyn_methode_suchen(SEM_datentyp_t* vertrag, BIS_text_t name, SEM_dyn_methode
     }
     for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.super_verträge) && erg->anderer == NULL; ++i)
     {
-        sem_dyn_methode_suchen(*(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.super_verträge, i), name, erg);
+        sem_vertrag_methode_suchen(*(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.super_verträge, i), name, erg);
     }
 }
 
 // Warum `*dyn` die gefundene Methode eines Obervertrags nicht rufen kann
 static void
 sem_dyn_methode_melden(
-    BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, BIS_text_t name, const SEM_dyn_methode_t* gefunden)
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, BIS_text_t name, const SEM_vertrag_fund_t* gefunden)
 {
     BIS_text_t v = sem_typ_kurzname(speicher, gefunden->vertrag);
     char puffer[512];

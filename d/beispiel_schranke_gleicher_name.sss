@@ -26,6 +26,14 @@ Alles || (x | *?T | Anzeige ∧ Protokoll)
     AusgabeZeile(»{} + {}«; Anzeige/Beschreibe(x); Protokoll/Beschreibe(x)).
 }
 
+## Dasselbe über einen Untervertrag: `ego/Beschreibe()` und `x/Beschreibe()` wären mehrdeutig (E0040)
+Aushang || vertrag | Anzeige ∧ Protokoll
+{
+    Länge || (*ego) -> N64 { ergo Anzeige/Beschreibe(ego)/länge. }
+}
+impl Aushang für Auftrag { }
+Hänge_aus || (x | *?T | Aushang) { AusgabeZeile(»{} ({} Bytes)«; Protokoll/Beschreibe(x); x/Länge()). }
+
 Ausführen || () -> G32
 {
     a | Auftrag = { /nummer = 7 }.
@@ -33,5 +41,6 @@ Ausführen || () -> G32
     Schreibe(&a).
     Beides(&a; &a).
     Alles(&a).
+    Hänge_aus(&a).
     ergo 0.
 }

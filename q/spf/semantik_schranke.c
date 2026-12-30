@@ -7,68 +7,44 @@
 //
 // Wird nach `semantik_methode.c` eingebunden.
 
-// Die Methode `name` eines Vertrags oder seiner Oberverträge; `*von` ist der Vertrag, der sie deklariert
+// Die Methode `name` eines Vertrags oder seiner Oberverträge; `*von` ist der Vertrag, der sie deklariert. Ob es mehrere
+// gibt, sagt nur `sem_vertrag_methode_suchen`
 static SEM_datentyp_vertrag_methode_t*
-sem_vertrag_methode_mit_ober_suchen(SEM_datentyp_t* vertrag, BIS_text_t name, SEM_datentyp_t** von, g32 tiefe)
+sem_vertrag_methode_mit_ober_suchen(SEM_datentyp_t* vertrag, BIS_text_t name, SEM_datentyp_t** von)
 {
-    if (vertrag == NULL || vertrag->art != SPF_DATENTYP_ART_VERTRAG || tiefe > 32)
-    {
-        return NULL;
-    }
-    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.methoden); ++i)
-    {
-        SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(vertrag->vertrag.methoden, i);
-        if (bis_text_ist_gleich(vm->name, name))
-        {
-            *von = vertrag;
-            return vm;
-        }
-    }
-    for (g32 i = 0; i < bis_feld_anzahl(vertrag->vertrag.super_verträge); ++i)
-    {
-        SEM_datentyp_t* ober = *(SEM_datentyp_t**)bis_feld_zgr_element(vertrag->vertrag.super_verträge, i);
-        SEM_datentyp_vertrag_methode_t* vm = sem_vertrag_methode_mit_ober_suchen(ober, name, von, tiefe + 1);
-        if (vm != NULL)
-        {
-            return vm;
-        }
-    }
-    return NULL;
+    SEM_vertrag_fund_t fund = {0};
+    sem_vertrag_methode_suchen(vertrag, name, &fund);
+    *von = fund.vertrag;
+    return fund.methode;
 }
 
-// Die Methode aus den Schranken eines offenen Typparameters. Verlangen zwei Schranken verschiedene Methoden dieses
-// Namens, ist der Aufruf mehrdeutig
+// Die Methode aus den Schranken eines offenen Typparameters. Verlangen sie oder ihre Oberverträge verschiedene Methoden
+// dieses Namens, ist der Aufruf mehrdeutig
 static SEM_datentyp_vertrag_methode_t*
 sem_schranken_methode_suchen(
     BIS_Feld(SEM_datentyp_t*) schranken, BIS_text_t name, SEM_datentyp_t** von, w32* mehrdeutig)
 {
-    SEM_datentyp_vertrag_methode_t* erg = NULL;
-    for (g32 i = 0; i < bis_feld_anzahl(schranken); ++i)
+    SEM_vertrag_fund_t fund = {0};
+    for (g32 i = 0; i < bis_feld_anzahl(schranken) && fund.anderer == NULL; ++i)
     {
-        SEM_datentyp_t* v = NULL;
-        SEM_datentyp_vertrag_methode_t* vm = sem_vertrag_methode_mit_ober_suchen(
-            *(SEM_datentyp_t**)bis_feld_zgr_element(schranken, i), name, &v, 0);
-        if (vm == NULL)
-        {
-            continue;
-        }
-        if (erg != NULL && v != *von)
-        {
-            *mehrdeutig = true;
-            return NULL;
-        }
-        erg = vm;
-        *von = v;
+        sem_vertrag_methode_suchen(*(SEM_datentyp_t**)bis_feld_zgr_element(schranken, i), name, &fund);
     }
-    return erg;
+    if (fund.anderer != NULL)
+    {
+        *mehrdeutig = true;
+        return NULL;
+    }
+    *von = fund.vertrag;
+    return fund.methode;
 }
 
 // Der Vertrag mit der Methode `methode`, den eine Schranke in `zone` oder darüber für `typ` verlangt; mit `param` nur
-// für den Typparameter dieses Namens. NULL, wenn es keinen gibt oder mehrere verschiedene
+// für den Typparameter dieses Namens. NULL, wenn es keinen gibt oder mehrere verschiedene; dann ist `*mehrdeutig` wahr
 static SEM_datentyp_t*
-sem_schranke_in_zone_suchen(SEM_zone_t* zone, const BIS_text_t* param, SEM_datentyp_t* typ, BIS_text_t methode)
+sem_schranke_in_zone_suchen(
+    SEM_zone_t* zone, const BIS_text_t* param, SEM_datentyp_t* typ, BIS_text_t methode, w32* mehrdeutig)
 {
-    SEM_datentyp_t* erg = NULL;
+    SEM_vertrag_fund_t fund = {0};
     for (SEM_zone_t* z = zone; z != NULL; z = z->über)
     {
         w32 benannt = false;
@@ -80,24 +56,23 @@ sem_schranke_in_zone_suchen(SEM_zone_t* zone, const BIS_text_t* param, SEM_daten
                 continue;
             }
             benannt = param != NULL;
-            SEM_datentyp_t* v = NULL;
-            if (!sem_datentyp_ist_gleich_nominal(s->typ, typ) ||
-                sem_vertrag_methode_mit_ober_suchen(s->vertrag, methode, &v, 0) == NULL)
+            if (!sem_datentyp_ist_gleich_nominal(s->typ, typ))
             {
                 continue;
             }
-            if (erg != NULL && erg != v)
+            sem_vertrag_methode_suchen(s->vertrag, methode, &fund);
+            if (fund.anderer != NULL)
             {
+                *mehrdeutig = true;
                 return NULL;
             }
-            erg = v;
         }
         if (benannt)
         {
             break; // ein gleichnamiger Parameter weiter außen ist ein anderer
         }
     }
-    return erg;
+    return fund.vertrag;
 }
 
 // Führt die Definitionsprüfung der gerade ausgeprägten Vorlage nur aus, um ihre Aufrufe zu beschriften: Wer sie ruft,
@@ -158,13 +133,14 @@ sem_aufruf_beschriftung(const SYN_knoten_t* aufruf)
 
 // Der Vertrag, dessen Methode `name` der Aufruf in einem ausgeprägten Rumpf meint; NULL: keine Schranke betrifft ihn.
 // Ist `*sicher` unwahr, sagt nur der Typ des Empfängers, dass eine gemeint sein kann: Das zählt erst, wenn die
-// gewöhnliche Suche mehrdeutig ist
+// gewöhnliche Suche mehrdeutig ist. `*mehrdeutig` wird wahr, wenn die Schranke selbst mehrere Methoden dieses Namens verlangt
 static SEM_datentyp_t*
 sem_aufruf_schranke(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* aufruf, SEM_datentyp_t* empfänger, BIS_text_t name,
-    w32* sicher)
+    w32* sicher, w32* mehrdeutig)
 {
     *sicher = false;
+    *mehrdeutig = false;
     if (empfänger == NULL)
     {
         return NULL;
@@ -192,7 +168,7 @@ sem_aufruf_schranke(
             const SEM_schranke_t* s = bis_feld_zgr_element(z->schranken, i);
             SEM_datentyp_t* v = NULL;
             betroffen = sem_datentyp_ist_gleich_nominal(s->typ, empfänger) &&
-                sem_vertrag_methode_mit_ober_suchen(s->vertrag, name, &v, 0) != NULL;
+                sem_vertrag_methode_mit_ober_suchen(s->vertrag, name, &v) != NULL;
         }
     }
     if (!betroffen)
@@ -210,17 +186,18 @@ sem_aufruf_schranke(
     {
         *sicher = true;
         return sem_schranke_in_zone_suchen(
-            semantik->zone, &beschriftung->ausdruck->aufruf.empfänger_param, empfänger, name);
+            semantik->zone, &beschriftung->ausdruck->aufruf.empfänger_param, empfänger, name, mehrdeutig);
     }
     // Eine Vorgabe kennt von `Ego` nur ihren Vertrag
     BIS_text_t ego = bis_text(SCHLÜSSELWORT_EGO_TYP);
-    SEM_datentyp_t* erg = sem_schranke_in_zone_suchen(semantik->zone, &ego, empfänger, name);
-    if (erg != NULL)
+    SEM_datentyp_t* erg = sem_schranke_in_zone_suchen(semantik->zone, &ego, empfänger, name, mehrdeutig);
+    if (erg != NULL || *mehrdeutig)
     {
         *sicher = true;
         return erg;
     }
-    return beschriftung == NULL ? sem_schranke_in_zone_suchen(semantik->zone, NULL, empfänger, name) : NULL;
+    w32 egal = false; // hier ist nur der Typ bekannt, nicht der Parameter
+    return beschriftung == NULL ? sem_schranke_in_zone_suchen(semantik->zone, NULL, empfänger, name, &egal) : NULL;
 }
 
 // `sem_methode_für_typ_suchen` für einen Aufruf ohne genannten Vertrag: Eine Schranke geht vor
@@ -230,7 +207,11 @@ sem_methode_für_aufruf_suchen(
     SEM_impl_eintrag_t** impl, w32* mehrdeutig)
 {
     w32 sicher = false;
-    SEM_datentyp_t* vertrag = sem_aufruf_schranke(speicher, semantik, aufruf, typ, name, &sicher);
+    SEM_datentyp_t* vertrag = sem_aufruf_schranke(speicher, semantik, aufruf, typ, name, &sicher, mehrdeutig);
+    if (*mehrdeutig)
+    {
+        return NULL;
+    }
     if (vertrag != NULL && sicher)
     {
         SEM_impl_methode_t* erg = sem_methode_für_typ_suchen(speicher, semantik, typ, name, vertrag, impl, NULL);

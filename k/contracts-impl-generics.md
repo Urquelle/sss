@@ -74,7 +74,7 @@ Aggregates have no built-in comparison. Comparing a `schablone` requires `impl G
 #### Super-contracts behind `*dyn` (`sss-k537`, implemented 2026-12-30)
 
 - `v/M(...)` also finds the methods of all super-contracts, at any depth. Methods declared by `V` itself take precedence.
-- If two different super-contracts declare `M`, the call is ambiguous (E0040), as on a concrete type. Converting first selects one: `a | *dyn A = v.` The message has to say so, because `A/M(v)` is not available on `*dyn`. The same contract reached on two paths is not ambiguous. Generic code still chooses silently here, which is a bug (`sss-xp45`).
+- If two different super-contracts declare `M`, the call is ambiguous (E0040), as on a concrete type. Converting first selects one: `a | *dyn A = v.` The message has to say so, because `A/M(v)` is not available on `*dyn`. The same contract reached on two paths is not ambiguous. Generic code follows the same rule (`sss-xp45`); there `A/M(x)` selects.
 - `*dyn V` converts to `*dyn` of a super-contract wherever `*T` converts to `*dyn`. `Option[*dyn V]` does not convert along.
 - Nothing converts downwards. `Selbst/DahinterAls` still gives the concrete type.
 - If a super-contract is not object-safe, `*dyn V` stays allowed. Only calling its methods and converting to it are errors, which name the reason.
@@ -123,7 +123,7 @@ impl Gleich für Vektor
   - Instance method: `vec/Länge()` (with automatic referencing/dereferencing of the receiver as in Rust).
   - Associated (static) function: `Vektor/Neu(1,0; 2,0)`.
 - **Disambiguation (UFCS):** When multiple contracts in scope define a method with the same name on a type, callers disambiguate explicitly via `Vertrag/Methode(&x)` (e.g. `Anzeige/Schreibe(&v; ziel)`). Associated types disambiguate via `(Typ als Vertrag)/Element` (e.g. `(MeinIter als Iterator)/Element`).
-  - Calls on a bounded type parameter and on `ego` in a default method are not ambiguous: they mean the method of the bound or of the contract itself (`polymorphism.md` 2.4).
+  - Calls on a bounded type parameter and on `ego` in a default method are not ambiguous: they mean the method of the bound or of the contract itself, unless two super-contracts declare it (`polymorphism.md` 2.4).
 
 ### 3.3 Extending Built-In / Foreign Types & Coherence
 

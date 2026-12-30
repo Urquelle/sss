@@ -231,6 +231,7 @@ polymorphie_prüfer_methoden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
 #define QS_S "A || vertrag { Zeige || (*ego). }\nS || schablone { v | G32. }\n"
 #define QS_K "K[T] || schablone { v | T. }\n"
 #define QS_Z QS_S "B || vertrag { Zeige || (*ego). }\nimpl A für S { Zeige || (*ego) { } }\nimpl B für S { Zeige || (*ego) { } }\n"
+#define QS_C "C || vertrag | A ∧ B { }\nimpl C für S { }\n"
     static const char* const fälle[][2] = {
         { QS_S "impl S { F || (*ego; y | ?U) { } F || (*ego; z | ?W) { } }", "bereits vorhanden" },
         { QS_S "impl S { F || (*ego; y | G32) { } F || (*ego; y | ?U) { } }\nR || (s | *S) { s/F(1). s/F(wahr). }", NULL },
@@ -258,6 +259,20 @@ polymorphie_prüfer_methoden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
         { QS_Z "R || (x | *S) { x/Zeige(). }", "Mehrdeutiger Methodenaufruf" },
         { QS_Z "R || (x | *?F | A) { s | S = {}. s/Zeige(). }\nQ || (x | *S) { R(x). }", "Mehrdeutiger Methodenaufruf" },
         { QS_Z "R || (x | *?F | A) { B/Zeige(x). }", "nicht gefunden" },
+        // Dieselben Namen über Oberverträge (sss-xp45)
+        { QS_Z QS_C "R || (x | *?F | C) { x/Zeige(). }", "Mehrdeutiger Methodenaufruf" },
+        { QS_Z QS_C "D || vertrag | C { }\nR || (x | *?F | D) { x/Zeige(). }", "Mehrdeutiger Methodenaufruf" },
+        { QS_Z QS_C "R || (x | *?F | C) { f |= F/Zeige. }", "Mehrere Schranken haben eine Methode" },
+        { QS_Z QS_C "R || (x | *?F | C) { A/Zeige(x). B/Zeige(x). }", NULL },
+        { QS_Z "D || vertrag | A ∧ B { Los || (*ego) { ego/Zeige(). } }\nimpl D für S { }", "Mehrdeutiger Methodenaufruf" },
+        { QS_Z "D || vertrag | A ∧ B { Los || (*ego) { ego/Zeige(). } }\nimpl D für S { }\nimpl S { Zeige || (*ego) { } }",
+            "Mehrdeutiger Methodenaufruf" },
+        { QS_Z "D || vertrag | A ∧ B { Los || (*ego) { f |= Ego/Zeige. } }\nimpl D für S { }",
+            "Mehrere Verträge haben eine Methode" },
+        { QS_Z "D || vertrag | A ∧ B { Los || (*ego) { A/Zeige(ego). } }\nimpl D für S { }", NULL },
+        // Ein Kreis aus Oberverträgen ist nur ein Fehler, keine endlose Suche
+        { "A || vertrag | B { }\nB || vertrag | A { }\nR || (x | *?F | B) { x/Zeige(). }", "Zirkuläre Abhängigkeit" },
+        { "A || vertrag | B { }\nB || vertrag | A { }\nR || (x | *dyn B) { x/Zeige(). }", "Zirkuläre Abhängigkeit" },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
@@ -270,6 +285,7 @@ polymorphie_prüfer_methoden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
 #undef QS_S
 #undef QS_K
 #undef QS_Z
+#undef QS_C
     return prüfung_ergebnis_erfolg();
 }
 
