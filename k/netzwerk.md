@@ -1,7 +1,7 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4 still has to be grilled.  
-**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 15), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4: WebSocket is designed (section 17) but not implemented, HTTP/2 still has to be grilled.  
+**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 15), `sss-knhy.9` (WebSocket, section 17), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
 ---
@@ -506,3 +506,103 @@ Decided and implemented on 2026-12-30 (`sss-knhy.7`).
 Rejected: the functions of the system (`IdnToAscii`, `libidn2`), because their versions of Unicode differ and Linux may not have one; converting only in `std/http`; checking for names that look alike (needs a policy, which belongs to the program that shows the name).
 
 **Tests:** all samples of RFC 3492 and a selection of 328 of the 6389 official lines for UTS #46, with every kind of error in them. All lines are checked by hand with `node s/idna_tafeln.mjs <folder> --alle`.
+
+---
+
+## 17. WebSocket (`std/websocket`)
+
+Decided on 2026-12-30 (`sss-knhy.9`), not implemented yet. RFC 6455, both sides, `ws` and `wss`.
+
+### 17.1 Interface
+
+```sss
+## Auftraggeber
+v |= WebsocketVerbindung/Verbinden("wss://example.org/chat"; frist) oder_ergo.
+final v/Freigeben().
+v/Sende("Hallo") oder_ergo.
+
+## Auftragnehmer: a Steuerung that echoes
+Echo || (auftrag | *HttpAuftrag) -> Fehler
+{
+    v |= WebsocketVerbindung/Annehmen(auftrag) oder_ergo.
+    solange wahr
+    {
+        nachricht |= v/Lies() oder_ergo.
+        weiche nachricht
+        {
+            /Text(t)      => { v/Sende(t) oder_ergo. }
+            /Daten(bytes) => { v/Sende(bytes) oder_ergo. }
+            /Ende(*; *)   => { ergo /KeinFehler. }
+        }
+    }
+    unerreichbar.
+}
+```
+
+- `WebsocketVerbindung` is a handle like `TcpVerbindung`: copies mean the same connection and may go to other threads, closing twice is harmless, later uses report `Geschlossen`.
+- One thread reads, any number may send. A message goes out in one piece, never mixed with another.
+- `WebsocketEinstellungen` is the last parameter of `Verbinden` and the second of `Annehmen`: `größte_nachricht` (1 MiB), `lebenszeichen` (30 s), `unterprotokolle` (none).
+
+### 17.2 Reading
+
+- `Lies()` waits for a whole message and returns `WebsocketNachricht`: `/Text(t)`, `/Daten(bytes)` or `/Ende(code; grund)`. A `weiche` has to handle the end, so nobody forgets it.
+- If the other side breaks off without a goodbye, that is the error `VerbindungGetrennt`, not an end.
+- The message belongs to the connection and is valid until the next `Lies`. Whoever needs it longer, or gives it to another thread, copies it.
+- A message above `größte_nachricht` ends the connection with 1009, and `Lies` reports `PufferVoll`. Broken frames end it with 1002, text that is not UTF-8 with 1007; both are `UngültigesFormat`.
+
+Rejected: the end as `EndeDerDatei` (a normal end would look like an error and travel upwards as one); memory of its own for each message (one allocation each, and a forgotten `Freigeben` is a leak); a stream per message (can be added later without breaking anything); the limit as a parameter of `Lies`.
+
+### 17.3 Signs of life
+
+`Lies` answers pings. After 30 s of silence it sends one itself; after another 30 s it reports `Zeitüberschreitung` and the connection is closed. There is no helper thread, so this only works while somebody reads. Without it a forgotten connection would occupy a place in the `HttpAuftragnehmer` for ever.
+
+### 17.4 Closing
+
+- `Schließen(code; grund)`, 1000 and empty by default, sends the goodbye and waits at most 2 s for that of the other side, as long as the `HttpAuftragnehmer` waits after its last answer. If another thread is in `Lies`, that one receives it.
+- `Freigeben` without `Schließen` sends the goodbye but does not wait.
+- A code that must not be sent (1005, 1006, 1015, outside the ranges of the RFC) or a reason above 123 bytes is `UngültigesArgument`. If the other side names no code, `/Ende` carries 1005, as the RFC says.
+
+Rejected: not waiting at all (the last messages may get lost); a deadline as a required parameter.
+
+### 17.5 Accepting
+
+- The connection lives in the Steuerung. When that returns, the library closes the connection, and copies elsewhere report `Geschlossen`. So the thread, the limit for connections and `Beenden` stay what they are. A WebSocket never counts as idle, it is not closed to make room.
+- Whoever wants to check a login answers with 401 before calling `Annehmen`.
+- If `Annehmen` fails, it has answered already, and `oder_ergo` is all the Steuerung needs: 400 and `UngültigesFormat` for something that is not a WebSocket request, 426 and `NichtUnterstützt` for another version, 403 and `ZugriffVerweigert` for a foreign origin.
+- **Origin.** Every page a visitor opens may connect to any server, with the cookies of the visitor. So `Origin` must name the same host and port as `Host`. Further origins go into the third parameter, a `[]Text` such as `https://app.example.org`. Without `Origin` it is not a browser, and the connection is accepted.
+- **Temporary memory.** `umgebung/temp_speicherwirt` is emptied when the Steuerung returns, which may take days here. So every `Lies` puts it back to where it was in `Annehmen`: what is older stays valid, what came since is gone. This applies only while the arena of the `HttpAuftragnehmer` is the current one, so another thread or a `mit` block keeps its own.
+- **`Beenden(frist)`** says goodbye with 1001 at once. A waiting `Lies` returns `/Ende(1001; …)`, a later one does so immediately, and the Steuerung comes to its end by itself. What still runs at the deadline is cut. `Schließen()` of the `HttpAuftragnehmer` cuts at once, as before.
+
+Rejected: a connection that outlives the Steuerung (`Beenden`, limits and freeing would be up to the program); a contract with callbacks; only reporting the origin (whoever forgets the check has a hole that nobody notices); a required list of origins; emptying the arena completely (also takes what the Steuerung created before its loop); letting connections run until the deadline (one of them is enough for `Beenden` to always take the full time).
+
+### 17.6 Connecting
+
+- The short form takes `ws://` and `wss://`. The other one, `Verbinden(&auftraggeber; &anfrage; frist)`, takes an `HttpAuftraggeber` and an `HttpAnfrage` (`GET`, `http` or `https`). Headers, own roots, umlauts in the name and `Abbrechen` come with them.
+- The deadline covers everything up to the answer. Afterwards the connection has none.
+- An answer other than 101 is `VerbindungAbgelehnt`. Redirects are not followed, like in browsers. A 101 with a wrong key, or with a subprotocol nobody asked for, is `UngültigesFormat`.
+- The library sets `Upgrade`, `Connection` and `Sec-WebSocket-*`; in the `HttpAnfrage` they are `UngültigesArgument`.
+- The connection never comes from the store of the `HttpAuftraggeber` and never goes back there.
+
+Rejected: settings with headers and roots of their own (repeats `HttpAnfrage` and cannot be aborted).
+
+### 17.7 Subprotocols
+
+Both sides name a list. The accepting side takes the first of its own that the other side offers; if there is none, the connection is made without. `Unterprotokoll()` tells which one applies, or is empty.
+
+### 17.8 Not in the first version
+
+- Compression (`permessage-deflate`). It is optional, costs memory for every connection, and needs a packer in `std/zlib` that works in pieces and protection against tiny messages that unpack to huge ones.
+- A stream per message, a deadline for a single `Lies`, WebSocket over HTTP/2.
+- The browser: `NichtUnterstützt`, like `std/netz` and `std/http`. Its own WebSocket has neither headers nor pings nor roots, so it would behave differently. It belongs together with HTTP over `fetch`.
+
+### 17.9 Inside
+
+- `std/http` gets an internal way to hand over a connection after 101, on both sides, together with the bytes that were read ahead. After that neither `Abschließen` nor the store touches it. A 101 that nobody asked for stays an error.
+- `Beenden` must not send under the lock of the Auftragnehmer. It marks the connection and lets the reading deadline expire, which also wakes a call that waits already; `Lies` then says goodbye. `Lies` sets its own deadlines for the signs of life, so mark and deadline need one common lock.
+- `Flexarenawirt` gets `Marke` and `ZurückAuf` like `Arenawirt`.
+- The Auftraggeber masks each frame with bytes nobody can predict, as the RFC demands. `std/zufall` is not suitable. `netz_system.sss` gets the source of the system (`BCryptGenRandom`, `getrandom`), internal for now.
+- SHA-1 and writing Base64 are needed for the handshake only and stay internal. SHA-1 protects nothing here, the RFC merely prescribes it.
+
+### 17.10 Tests
+
+Loopback and port 0 only, on Windows and Linux, natively and in the VM. Each side is tested against prepared bytes, also broken ones, then both against each other, with and without TLS: fragments with a ping in between, lengths at the borders 125, 126, 65535 and 65536, UTF-8 cut across fragments, several senders at once, silence, `Beenden` with waiting and busy Steuerungen, memory that stays constant over many messages. By hand also the Autobahn test suite against both sides.
