@@ -48,9 +48,10 @@ for every one of them.
 | `std/ea.sss` | `#import` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/datei.sss` | `#import` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |
 | `std/pfad.sss` | `#import` | `Pfad`: join, split and normalize paths | [Files, time and system](../system/) |
-| `std/zeit.sss` | `#import` | `Zeitspanne`, `Uhr`, `Zeitpunkt` | [Files, time and system](../system/) |
+| `std/zeit.sss` | `#import` | `Zeitspanne`, `Uhr`, `Zeitpunkt`, `Frist` | [Files, time and system](../system/) |
 | `std/datum.sss` | `#import` | `Datum`, `Uhrzeit`, `Kalenderspanne`: compare, add and subtract days, months and years | [Files, time and system](../system/#dates) |
 | `std/zeitplan.sss` | `#import` | `Zeitplan`: read cron expressions, find the next run, describe the schedule | [Files, time and system](../system/#schedules) |
+| `std/netz.sss` | `#import` | `TcpVerbindung`, `TcpLauscher`, `UdpSockel`, `Auflösen`, `IpAdresse`, `Netzadresse` | [Files, time and system](../system/#networking) |
 | `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Files, time and system](../system/) |
 | `std/bündel.sss` | `#import` | `Bündel[T; N]` and `Maske[T; N]`: several numbers per instruction, `D32x4`, `N8x16`, … | [Bundles (SIMD)](../bundles/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |

@@ -28,6 +28,7 @@ const ohneWasm = {
     fremd_schablone_wert: fremd,
     fremd_variadisch: fremd,
     fremd_vm: fremd,
+    netz: fäden,
     fremd_zeiger: fremd,
     kanal: fäden,
     losloesen: fäden,
@@ -107,6 +108,9 @@ await gleichzeitig(beispiele, async (datei) => {
 // Das Dateisystem im Speicher gibt es nur hier; auf dem Rechner darf dabei nichts entstehen
 const d = await wasm(['t/stdlib/web_dateien.sss']);
 prüfe('Dateisystem im Speicher', d.code === 0 && d.aus.includes('\n1618\n'), `Code ${d.code}\n${d.aus}${d.fehler}`);
+
+const netz = await wasm(['t/stdlib/web_netz.sss']);
+prüfe('std/netz ohne Sockel', netz.code === 0 && netz.aus.includes('\n1618\n'), `Code ${netz.code}\n${netz.aus}${netz.fehler}`);
 
 // Bündel rechnen im Browser dieselben Bits: Das Programm vergleicht jede Rechnung mit einzelnen Zahlen
 for (const modus of ['debug', 'schnell']) {

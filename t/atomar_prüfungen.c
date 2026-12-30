@@ -389,7 +389,7 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     };
     static const char* const beispiele[] = {
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
-        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "t/stdlib/auswahl.sss",
+        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "t/stdlib/auswahl.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -459,7 +459,7 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     // Dieselben Beispiele wie nativ
     static const char* const beispiele[] = {
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
-        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "t/stdlib/auswahl.sss",
+        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "t/stdlib/auswahl.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -645,6 +645,8 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
         { "d/beispiel_losloesen.sss", 0 },
         { "d/beispiel_auswahl.sss", 0 },
         { "t/stdlib/auswahl.sss", 0 },
+        { "d/beispiel_netz.sss", 0 },
+        { "t/stdlib/netz_warten.sss", 0 },
     };
     for (size_t i = 0; i < sizeof(beispiele) / sizeof(beispiele[0]); ++i)
     {

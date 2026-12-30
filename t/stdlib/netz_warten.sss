@@ -1,0 +1,372 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/netz (sss-knhy.1), Warten mit Fristen und mehreren Fäden. Nur Loopback, Port 0.
+
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+#import "std/zeit.sss".
+
+GEDULD      || 20.     ##* Sekunden, die ein Schritt höchstens dauern darf
+KURZ        || 60.     ##* Millisekunden: so lange wird gewartet, bevor etwas abläuft oder ein anderer Faden eingreift
+LANG        || 200.    ##* Millisekunden: sicher länger als `KURZ`
+BLOCK       || 50000.  ##* Bytes je Schreibaufruf; mehr, als auf einmal durch die Leitung passt, wird es über die Menge
+BLÖCKE      || 12.
+FÄDEN       || 4.
+## Wer in »Gleichzeitig« schreibt; jeder füllt seine Blöcke mit seiner Nummer
+SCHREIBER   || 3.
+ERSTER      || 1.
+ZWEITER     || 2.
+GEGENÜBER   || 3.
+GROSS       || 1048576.
+KLEIN       || 16.     ##* ein kleiner Lesepuffer
+STÜCK       || 3.
+ANDERES     || 5.
+HÖCHSTENS   || 256.    ##* so oft `GROSS`, dann müsste jeder Puffer des Systems voll sein
+
+gross | [GROSS]N8.
+
+Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
+Gleich_vorbei || () -> Frist { ergo Frist/In(Zeitspanne/AusMillisekunden(KURZ)). }
+
+## Verbunden über Loopback, ohne Frist
+Zwei || schablone { hier, dort | TcpVerbindung. }
+
+Verbunden || () -> Zwei
+{
+    lauscher; fehler |= TcpLauscher/Lauschen(0).
+    final lauscher/Freigeben().
+    PrüfeWahr(fehler/IstIo(); »Lauschen«).
+    hier; fehler2 |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+    dort; fehler3 |= lauscher/Annehmen().
+    PrüfeWahr(fehler2/IstIo() ∧ fehler3/IstIo(); »Verbinden«).
+    ergo { /hier = hier; /dort = dort }.
+}
+
+## Ein Faden, der in einem Aufruf wartet, bis der andere etwas tut
+Wartender || schablone
+{
+    verbindung | TcpVerbindung.
+    lauscher   | TcpLauscher.
+    udp        | UdpSockel.
+    fehler     | Fehler.
+    anzahl     | N64.
+}
+
+LeseWartend || (w | *Wartender)
+{
+    puffer | [KLEIN]N8 = {}.
+    n; fehler |= w/verbindung/LeseRoh(puffer).
+    w/anzahl = n.
+    w/fehler = fehler.
+}
+
+NimmWartendAn || (w | *Wartender)
+{
+    v; fehler |= w/lauscher/Annehmen().
+    w/verbindung = v.
+    w/fehler = fehler.
+}
+
+EmpfangeWartend || (w | *Wartender)
+{
+    puffer | [KLEIN]N8 = {}.
+    n; *; fehler |= w/udp/Empfange(puffer).
+    w/anzahl = n.
+    w/fehler = fehler.
+}
+
+SchreibeWartend || (w | *Wartender)
+{
+    solange w/fehler/IstIo()
+    {
+        n; fehler |= w/verbindung/SchreibeRoh(gross).
+        w/anzahl += n.
+        w/fehler = fehler.
+    }
+}
+
+Beginne || (routine | (*Wartender); w | *Wartender) -> Faden
+{
+    faden; fehler |= Starten(routine; w).
+    PrüfeWahr(fehler/IstIo(); »Starten«).
+    Schlafen(KURZ).
+    ergo faden.
+}
+
+Fristen || ()
+{
+    zwei | Zwei = Verbunden().
+    puffer | [KLEIN]N8 = {}.
+    zwei/hier/SetzeFrist(Gleich_vorbei()).
+    n; fehler |= zwei/hier/LeseRoh(puffer).
+    PrüfeWahr(n == 0 ∧ fehler == Fehler/Zeitüberschreitung; »Lesefrist«).
+    ## Sie bleibt abgelaufen, für beide Richtungen
+    zwei/dort/SchreibeRoh(puffer[..STÜCK]).
+    n2; fehler2 |= zwei/hier/LeseRoh(puffer).
+    PrüfeWahr(n2 == 0 ∧ fehler2 == Fehler/Zeitüberschreitung; »Frist bleibt abgelaufen«).
+    n3; fehler3 |= zwei/hier/SchreibeRoh(puffer).
+    PrüfeWahr(n3 == 0 ∧ fehler3 == Fehler/Zeitüberschreitung; »Schreibfrist«).
+    ## Mit einer neuen geht es weiter, und nichts ist verloren
+    zwei/hier/SetzeLesefrist(Bald()).
+    n4; fehler4 |= zwei/hier/LeseRoh(puffer).
+    PrüfeWahr(n4 == STÜCK ∧ fehler4/IstIo(); »neue Frist«).
+    n5; fehler5 |= zwei/hier/SchreibeRoh(puffer).
+    PrüfeWahr(n5 == 0 ∧ fehler5 == Fehler/Zeitüberschreitung; »Schreibfrist noch alt«).
+    zwei/hier/SetzeFrist(/Nie).
+    n6; fehler6 |= zwei/hier/SchreibeRoh(puffer).
+    PrüfeWahr(n6 == puffer/länge ∧ fehler6/IstIo(); »ohne Frist«).
+
+    ## Aus einem anderen Faden, während der Aufruf wartet
+    w | Wartender = { /verbindung = zwei/hier }.
+    faden | Faden = Beginne(LeseWartend; &w).
+    zwei/hier/SetzeLesefrist(Frist/In(Zeitspanne/NULL)).
+    Warten(&faden).
+    PrüfeWahr(w/fehler == Fehler/Zeitüberschreitung; »Frist trifft Wartenden«).
+
+    ## Verlängern lässt ihn weiterwarten
+    zwei/hier/SetzeLesefrist(Gleich_vorbei()).
+    w = { /verbindung = zwei/hier }.
+    faden2; * |= Starten(LeseWartend; &w).
+    zwei/hier/SetzeLesefrist(Bald()).
+    Schlafen(LANG).
+    zwei/dort/SchreibeRoh(puffer[..ANDERES]).
+    Warten(&faden2).
+    PrüfeWahr(w/fehler/IstIo() ∧ w/anzahl == ANDERES; »Frist verlängert«).
+    zwei/hier/Freigeben().
+    zwei/dort/Freigeben().
+
+    lauscher; * |= TcpLauscher/Lauschen(0).
+    lauscher/SetzeFrist(Gleich_vorbei()).
+    *; spät |= lauscher/Annehmen().
+    PrüfeWahr(spät == Fehler/Zeitüberschreitung; »Annehmen mit Frist«).
+    ## Danach nimmt der Lauscher weiter an
+    lauscher/SetzeFrist(Bald()).
+    v; * |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+    a; gut |= lauscher/Annehmen().
+    PrüfeWahr(gut/IstIo(); »Annehmen nach neuer Frist«).
+    v/Freigeben().
+    a/Freigeben().
+    lauscher/Freigeben().
+
+    udp; * |= UdpSockel/Öffnen(0).
+    udp/SetzeFrist(Gleich_vorbei()).
+    *; *; keins |= udp/Empfange(puffer).
+    PrüfeWahr(keins == Fehler/Zeitüberschreitung; »Empfange mit Frist«).
+    udp/Freigeben().
+}
+
+## `Schließen` weckt, wer wartet, und lässt ihn nicht hängen
+Schließen_weckt || ()
+{
+    zwei | Zwei = Verbunden().
+    w | Wartender = { /verbindung = zwei/hier }.
+    lesend | Faden = Beginne(LeseWartend; &w).
+    zwei/hier/Schließen().
+    Warten(&lesend).
+    PrüfeWahr(w/fehler == Fehler/Geschlossen ∧ w/anzahl == 0; »LeseRoh geweckt«).
+    zwei/dort/Freigeben().
+
+    lauscher; * |= TcpLauscher/Lauschen(0).
+    wo | Netzadresse = lauscher/Adresse().
+    b | [FÄDEN]Wartender = {}.
+    annehmend | [FÄDEN]Faden = {}.
+    für i | 0..FÄDEN
+    {
+        b[i]/lauscher = lauscher.
+        annehmend[i] = Beginne(NimmWartendAn; &b[i]).
+    }
+    lauscher/Schließen().
+    für i | 0..FÄDEN
+    {
+        Warten(&annehmend[i]).
+        PrüfeWahr(b[i]/fehler == Fehler/Geschlossen; »Annehmen geweckt«).
+    }
+    ## Nach `Schließen` ist der Port sofort wieder frei
+    nochmal; frei |= TcpLauscher/Lauschen(wo).
+    PrüfeWahr(frei/IstIo(); »Port wieder frei«).
+    nochmal/Freigeben().
+
+    udp; * |= UdpSockel/Öffnen(0).
+    u | Wartender = { /udp = udp }.
+    empfangend | Faden = Beginne(EmpfangeWartend; &u).
+    udp/Freigeben().
+    Warten(&empfangend).
+    PrüfeWahr(u/fehler == Fehler/Geschlossen; »Empfange geweckt«).
+
+    ## Ein Schreiber, dem niemand etwas abnimmt
+    voll | Zwei = Verbunden().
+    s | Wartender = { /verbindung = voll/hier }.
+    schreibend | Faden = Beginne(SchreibeWartend; &s).
+    voll/hier/Schließen().
+    Warten(&schreibend).
+    PrüfeWahr(s/fehler == Fehler/Geschlossen; »SchreibeRoh geweckt«).
+    voll/dort/Freigeben().
+}
+
+LiesBisEnde || (w | *Wartender)
+{
+    puffer | [BLOCK]N8 = {}.
+    solange wahr
+    {
+        n; fehler |= w/verbindung/LeseRoh(puffer).
+        w/anzahl += n.
+        w/fehler = fehler.
+        wenn n == 0 { raus. }
+    }
+}
+
+## Läuft beim Schreiben die Frist ab, stimmt die genannte Anzahl genau mit dem überein, was ankommt
+Halb_geschrieben || ()
+{
+    zwei | Zwei = Verbunden().
+    zwei/hier/SetzeSchreibfrist(Frist/In(Zeitspanne/AusMillisekunden(LANG))).
+    geschrieben | N64 = 0.
+    grund | Fehler = /KeinFehler.
+    für i | 0..HÖCHSTENS
+    {
+        n; fehler |= zwei/hier/SchreibeRoh(gross).
+        geschrieben += n.
+        grund = fehler.
+        wenn fehler/IstNio() { raus. }
+    }
+    PrüfeWahr(grund == Fehler/Zeitüberschreitung; »Schreiben läuft voll«).
+    w | Wartender = { /verbindung = zwei/dort }.
+    faden; * |= Starten(LiesBisEnde; &w).
+    ## Auch danach ist die Verbindung heil
+    zwei/hier/SetzeFrist(Bald()).
+    n; fehler |= zwei/hier/SchreibeRoh(gross[..BLOCK]).
+    PrüfeWahr(n == BLOCK ∧ fehler/IstIo(); »nach voller Leitung«).
+    zwei/hier/SchreibenBeenden().
+    Warten(&faden).
+    PrüfeGleich(w/anzahl; geschrieben + BLOCK).
+    PrüfeWahr(w/fehler/IstIo(); »Ende nach voller Leitung«).
+    zwei/hier/Freigeben().
+    zwei/dort/Freigeben().
+}
+
+## Ein Schreiber wartet auf Platz, und die Gegenseite bricht ab; mit `vorher_ende` hat sie ihre Richtung schon beendet
+Abbruch_weckt || (vorher_ende | Bool)
+{
+    zwei | Zwei = Verbunden().
+    zwei/hier/SetzeSchreibfrist(Bald()).
+    s | Wartender = { /verbindung = zwei/hier }.
+    schreibend | Faden = Beginne(SchreibeWartend; &s).
+    wenn vorher_ende
+    {
+        zwei/dort/SchreibenBeenden().
+        Schlafen(KURZ).
+    }
+    zwei/dort/Schließen().
+    Warten(&schreibend).
+    PrüfeWahr(s/fehler == Fehler/VerbindungGetrennt; »Abbruch weckt den Schreiber«).
+    zwei/hier/Freigeben().
+}
+
+Schreiber_mit_Nummer || schablone
+{
+    verbindung | TcpVerbindung.
+    nummer     | N8.
+    fehler     | Fehler.
+}
+
+SchreibeBlöcke || (s | *Schreiber_mit_Nummer)
+{
+    block | [BLOCK]N8 = {}.
+    für i | 0..BLOCK { block[i] = s/nummer. }
+    für i | 0..BLÖCKE
+    {
+        *; fehler |= s/verbindung/SchreibeRoh(block).
+        wenn fehler/IstNio() { s/fehler = fehler. }
+    }
+}
+
+LiesGenau || (v | *TcpVerbindung; ziel | []N8)
+{
+    da | N64 = 0.
+    solange da < ziel/länge
+    {
+        n; fehler |= v/LeseRoh(ziel[da..]).
+        PrüfeWahr(n > 0 ∧ fehler/IstIo(); »LiesGenau«).
+        da += n.
+    }
+}
+
+## Zwei Fäden schreiben in dieselbe Verbindung, die Gegenseite schreibt gleichzeitig zurück. Kein Aufruf verschränkt sich
+Gleichzeitig || ()
+{
+    zwei | Zwei = Verbunden().
+    zwei/hier/SetzeFrist(Bald()).
+    zwei/dort/SetzeFrist(Bald()).
+    schreiber | [SCHREIBER]Schreiber_mit_Nummer = {
+        { /verbindung = zwei/hier; /nummer = ERSTER }; { /verbindung = zwei/hier; /nummer = ZWEITER }; { /verbindung = zwei/dort; /nummer = GEGENÜBER }
+    }.
+    fäden | [SCHREIBER]Faden = {}.
+    für i | 0..SCHREIBER
+    {
+        faden; fehler |= Starten(SchreibeBlöcke; &schreiber[i]).
+        PrüfeWahr(fehler/IstIo(); »Starten«).
+        fäden[i] = faden.
+    }
+    blöcke | [SCHREIBER + 1]N64 = {}.
+    block | [BLOCK]N8 = {}.
+    für i | 0..BLÖCKE * 2
+    {
+        LiesGenau(&zwei/dort; block).
+        nummer | N8 = block[0].
+        ## Gleicht er sich selbst, um eins verschoben, sind alle Bytes gleich
+        rest | []N8 = block[1..].
+        PrüfeWahr(SpeicherVergleichen(block/daten; rest/daten; BLOCK - 1) == 0; »Schreiber verschränkt«).
+        blöcke[N64(nummer)] += 1.
+        wenn i < BLÖCKE
+        {
+            LiesGenau(&zwei/hier; block).
+            PrüfeWahr(block[0] == GEGENÜBER ∧ block[BLOCK - 1] == GEGENÜBER; »Gegenrichtung«).
+        }
+    }
+    für i | 0..SCHREIBER
+    {
+        Warten(&fäden[i]).
+        PrüfeWahr(schreiber[i]/fehler/IstIo(); »Schreiber«).
+    }
+    PrüfeWahr(blöcke[ERSTER] == BLÖCKE ∧ blöcke[ZWEITER] == BLÖCKE; »alle Blöcke da«).
+    zwei/hier/Freigeben().
+    zwei/dort/Freigeben().
+}
+
+Fragender || schablone { gut | Bool. }
+
+Frage || (f | *Fragender)
+{
+    gefunden; fehler |= Auflösen(»localhost«; Bald()).
+    f/gut = fehler/IstIo() ∧ gefunden/länge > 0.
+    gefunden/Freigeben().
+}
+
+Mehrere_fragen || ()
+{
+    fragende | [FÄDEN]Fragender = {}.
+    fäden | [FÄDEN]Faden = {}.
+    für i | 0..FÄDEN
+    {
+        faden; * |= Starten(Frage; &fragende[i]).
+        fäden[i] = faden.
+    }
+    für i | 0..FÄDEN
+    {
+        Warten(&fäden[i]).
+        PrüfeWahr(fragende[i]/gut; »Auflösen in mehreren Fäden«).
+    }
+}
+
+Ausführen || ()
+{
+    Fristen().
+    Schließen_weckt().
+    Halb_geschrieben().
+    Abbruch_weckt(unwahr).
+    Abbruch_weckt(wahr).
+    Gleichzeitig().
+    Mehrere_fragen().
+    #ausgabe 1618.
+}

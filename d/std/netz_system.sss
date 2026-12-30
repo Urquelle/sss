@@ -1,0 +1,1188 @@
+## Standardmodul: Netzwerkaufrufe des Betriebssystems (Unterbau von »std/netz.sss«, k/netzwerk.md)
+##
+## Ein wartender Aufruf ist ein `NetzVorgang`: `NetzBsStarten` versucht ihn, `NetzBsWarten` schläft, bis er weiterkommen
+## könnte oder jemand seine Weckstelle weckt, `NetzBsNachsehen` holt das Ergebnis, `NetzBsAbbrechen` gibt ihn auf. Unter
+## Windows sind das überlappte Aufrufe mit CancelIoEx, unter Linux nicht blockierende Sockel mit poll und eventfd.
+## Eine Ausnahme ist unter Windows das Senden über TCP: Ein abgebrochenes überlapptes WSASend meldet 0 Bytes, obwohl die
+## Daten noch ankommen. Deshalb geht es dort wie unter Linux, und die genannte Anzahl stimmt.
+##
+## Ein Sockel ist hier immer N64: unter Windows der SOCKET, unter Linux der Dateideskriptor.
+
+#import "std/system_gemeinsam.sss".
+#import "std/kern.sss".
+#import "std/speicher.sss".
+#import "std/zeit.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+## Größen von struct in_addr und struct in6_addr
+NETZ_IN_ADDR  || 4.
+NETZ_IN6_ADDR || 16.
+
+##* Eine Adresse, wie das Betriebssystem sie liest: sockaddr_in (nur bis `vier` benutzt) oder sockaddr_in6
+NetzBsAdresse || schablone
+{
+    familie | N16.
+    port    | [2]N8.                ##* höchstes Byte zuerst
+    vier    | [NETZ_IN_ADDR]N8.     ##* IPv4-Adresse; bei IPv6 die Flusskennung
+    sechs   | [NETZ_IN6_ADDR]N8.
+    zone    | N32.
+}
+
+NetzStand || variante(N8)
+{
+    Fertig.
+    Wartet.
+    Gescheitert. ##* der Grund steht im Vorgang
+}
+
+NetzAuftrag || variante(N8)
+{
+    Empfangen.
+    Senden.
+    Annehmen.
+    EmpfangenVon.
+    SendenAn.
+}
+
+NETZ_KEIN_SOCKEL       || 18446744073709551615. ##* INVALID_SOCKET, unter Linux ebenso gebraucht
+NETZ_ADRESSE_IPV4      || 16.                   ##* Größe von sockaddr_in
+NETZ_ADRESSE_IPV6      || 28.                   ##* Größe von sockaddr_in6
+NETZ_NANOS_JE_MS       || 1000000.
+NETZ_LEBENSZEICHEN     || 15.                   ##* Sekunden zwischen zwei Lebenszeichen einer stillen Verbindung
+
+##* Rest der Frist in ganzen Millisekunden, aufgerundet, sonst dreht sich eine Schleife im letzten Bruchteil. `ohne` steht
+##* für »keine Frist«; mehr als `höchstens` wird es nie, der Aufrufer sieht danach selbst wieder auf die Uhr.
+NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
+{
+    weiche frist/Rest()
+    {
+        /Nichts      => { ergo ohne. }
+        /Etwas(rest) => { ergo Min(höchstens; (rest/nanos + NETZ_NANOS_JE_MS - 1) : NETZ_NANOS_JE_MS). }
+    }
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ##* Werte aus winsock2.h, ws2tcpip.h, mstcpip.h und winbase.h unter ihren Namen
+    NetzWert || schablone { }
+    impl NetzWert
+    {
+        AF_UNSPEC                  | G32 = 0.
+        AF_INET                    | G32 = 2.
+        AF_INET6                   | G32 = 23.
+        SOCK_STREAM                | G32 = 1.
+        SOCK_DGRAM                 | G32 = 2.
+        IPPROTO_TCP                | G32 = 6.
+        IPPROTO_IPV6               | G32 = 41.
+        SOL_SOCKET                 | G32 = 65535.
+        SO_KEEPALIVE               | G32 = 8.
+        SO_UPDATE_ACCEPT_CONTEXT   | G32 = 28683.
+        IPV6_V6ONLY                | G32 = 27.
+        TCP_NODELAY                | G32 = 1.
+        TCP_KEEPIDLE               | G32 = 3.
+        TCP_KEEPINTVL              | G32 = 17.
+        SOMAXCONN                  | G32 = 2147483647.
+        SD_SEND                    | G32 = 1.
+        WSA_FLAG_OVERLAPPED        | N32 = 1.
+        WSA_FLAG_NO_HANDLE_INHERIT | N32 = 128.
+        WINSOCK_2_2                | N16 = 514.
+        FD_WRITE                   | G32 = 2.
+        FD_CONNECT                 | G32 = 16.
+        FD_CLOSE                   | G32 = 32.
+        FD_CONNECT_BIT             | N64 = 4.
+        FIONBIO                    | G32 = -2147195266.
+        SIO_UDP_CONNRESET          | N32 = 2550136844.
+        INFINITE                   | G64 = 4294967295.
+
+        WSA_NOT_ENOUGH_MEMORY      | G32 = 8.
+        ERROR_NETNAME_DELETED      | G32 = 64.
+        ERROR_MORE_DATA            | G32 = 234.
+        WSA_IO_INCOMPLETE          | G32 = 996.
+        WSA_IO_PENDING             | G32 = 997.
+        WSAEACCES                  | G32 = 10013.
+        WSAEWOULDBLOCK             | G32 = 10035.
+        WSAEMSGSIZE                | G32 = 10040.
+        WSAEADDRINUSE              | G32 = 10048.
+        WSAENETDOWN                | G32 = 10050.
+        WSAENETUNREACH             | G32 = 10051.
+        WSAENETRESET               | G32 = 10052.
+        WSAECONNABORTED            | G32 = 10053.
+        WSAECONNRESET              | G32 = 10054.
+        WSAETIMEDOUT               | G32 = 10060.
+        WSAECONNREFUSED            | G32 = 10061.
+        WSAEHOSTUNREACH            | G32 = 10065.
+        WSAHOST_NOT_FOUND          | G32 = 11001.
+        WSATRY_AGAIN               | G32 = 11002.
+        WSANO_DATA                 | G32 = 11004.
+    }
+
+    ## Feldlängen aus winsock2.h, die ersten beiden mit dem Nullbyte am Ende
+    NETZ_WSADESCRIPTION_LEN || 257.
+    NETZ_WSASYS_STATUS_LEN  || 129.
+    NETZ_FD_MAX_EVENTS      || 10.
+
+    ## WSADATA
+    NetzBsStartdaten || schablone
+    {
+        fassung, höchste    | N16.
+        sockel, datagramme  | N16.
+        hersteller          | Option[*N8].
+        beschreibung        | [NETZ_WSADESCRIPTION_LEN]N8.
+        stand               | [NETZ_WSASYS_STATUS_LEN]N8.
+    }
+
+    ## OVERLAPPED
+    NetzBsÜberlappt || schablone
+    {
+        intern   | [2]N64.
+        versatz  | N64.
+        ereignis | N64.
+    }
+
+    ## WSABUF
+    NetzBsPuffer || schablone
+    {
+        länge | N32.
+        daten | Option[[*]N8].
+    }
+
+    ## WSANETWORKEVENTS
+    NetzBsEreignisse || schablone
+    {
+        welche | G32.
+        fehler | [NETZ_FD_MAX_EVENTS]G32.
+    }
+
+    ## ADDRINFOW
+    NetzBsNamensantwort || schablone
+    {
+        merkmale, familie, art, protokoll | G32.
+        länge    | N64.
+        name     | Option[*N16].
+        adresse  | Option[*NetzBsAdresse].
+        nächste  | Option[*NetzBsNamensantwort].
+    }
+
+    ## Je Adresse verlangt AcceptEx 16 Bytes mehr, als sie groß ist
+    NETZ_ANNAHME_ADRESSE || 44.
+    NETZ_ANNAHME_PUFFER  || 88.
+
+    NetzBs || fremd »ws2_32«
+    {
+        WSAStartup             || (fassung | N16; daten | *NetzBsStartdaten) -> G32.
+        WSAGetLastError        || () -> G32.
+        WSASocketW             || (familie | G32; art | G32; protokoll | G32; angaben | Option[*N8]; gruppe | N32; merkmale | N32) -> N64.
+        closesocket            || (sockel | N64) -> G32.
+        bind                   || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> G32.
+        listen                 || (sockel | N64; schlange | G32) -> G32.
+        connect                || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> G32.
+        shutdown               || (sockel | N64; richtung | G32) -> G32.
+        getsockname            || (sockel | N64; adresse | *NetzBsAdresse; länge | *G32) -> G32.
+        getpeername            || (sockel | N64; adresse | *NetzBsAdresse; länge | *G32) -> G32.
+        setsockopt             || (sockel | N64; ebene | G32; name | G32; ziel | *G32; länge | G32) -> G32.
+        AnnahmeAbschließen     || (sockel | N64; ebene | G32; name | G32; lauscher | *N64; länge | G32) -> G32 = »setsockopt«.
+        ioctlsocket            || (sockel | N64; befehl | G32; ziel | *N32) -> G32.
+        WSAIoctl               || (sockel | N64; befehl | N32; ein | *N32; ein_länge | N32; aus | Option[*N8]; aus_länge | N32;
+                                   geliefert | *N32; überlappt | Option[*N8]; routine | Option[*N8]) -> G32.
+        WSARecv                || (sockel | N64; puffer | *NetzBsPuffer; anzahl | N32; gelesen | Option[*N32]; merkmale | *N32;
+                                   überlappt | *NetzBsÜberlappt; routine | Option[*N8]) -> G32.
+        WSASendSofort          || (sockel | N64; puffer | *NetzBsPuffer; anzahl | N32; gesendet | *N32; merkmale | N32;
+                                   überlappt | Option[*NetzBsÜberlappt]; routine | Option[*N8]) -> G32 = »WSASend«.
+        WSARecvFrom            || (sockel | N64; puffer | *NetzBsPuffer; anzahl | N32; gelesen | Option[*N32]; merkmale | *N32;
+                                   von | *NetzBsAdresse; länge | *G32; überlappt | *NetzBsÜberlappt; routine | Option[*N8]) -> G32.
+        WSASendTo              || (sockel | N64; puffer | *NetzBsPuffer; anzahl | N32; gesendet | Option[*N32]; merkmale | N32;
+                                   an | *NetzBsAdresse; länge | G32; überlappt | *NetzBsÜberlappt; routine | Option[*N8]) -> G32.
+        WSAGetOverlappedResult || (sockel | N64; überlappt | *NetzBsÜberlappt; anzahl | *N32; warten | G32; merkmale | *N32) -> G32.
+        WSAEventSelect         || (sockel | N64; ereignis | N64; welche | G32) -> G32.
+        WSAEnumNetworkEvents   || (sockel | N64; ereignis | N64; ziel | *NetzBsEreignisse) -> G32.
+        GetAddrInfoW           || (name | [*]N16; dienst | Option[*N16]; wunsch | *NetzBsNamensantwort;
+                                   ziel | *Option[*NetzBsNamensantwort]) -> G32.
+        FreeAddrInfoW          || (liste | *NetzBsNamensantwort).
+    }
+
+    NetzBsAnnahme || fremd »mswsock«
+    {
+        AcceptEx || (lauscher | N64; sockel | N64; puffer | [*]N8; daten | N32; lokal | N32; fern | N32; gelesen | *N32;
+                     überlappt | *NetzBsÜberlappt) -> G32.
+    }
+
+    NetzBsKern || fremd »kernel32«
+    {
+        CreateEventW           || (schutz | Option[*N8]; von_hand | G32; gesetzt | G32; name | Option[*N16]) -> N64.
+        SetEvent               || (ereignis | N64) -> G32.
+        ResetEvent             || (ereignis | N64) -> G32.
+        CloseHandle            || (kennung | N64) -> G32.
+        CancelIoEx             || (sockel | N64; überlappt | *NetzBsÜberlappt) -> G32.
+        WaitForMultipleObjects || (anzahl | N32; kennungen | [*]N64; alle | G32; millisekunden | N32) -> N32.
+        Sleep                  || (millisekunden | N32).
+    }
+
+    NetzBsFehlerAus || (code | G32) -> Fehler
+    {
+        weiche code
+        {
+            NetzWert/WSAECONNREFUSED => { ergo /VerbindungAbgelehnt. }
+            NetzWert/WSAECONNRESET ∨ NetzWert/WSAECONNABORTED ∨ NetzWert/WSAENETRESET ∨ NetzWert/ERROR_NETNAME_DELETED =>
+            {
+                ergo /VerbindungGetrennt.
+            }
+            NetzWert/WSAENETUNREACH ∨ NetzWert/WSAEHOSTUNREACH ∨ NetzWert/WSAENETDOWN ∨ NetzWert/WSATRY_AGAIN =>
+            {
+                ergo /NichtErreichbar.
+            }
+            NetzWert/WSAEADDRINUSE => { ergo /AdresseBelegt. }
+            NetzWert/WSAETIMEDOUT => { ergo /Zeitüberschreitung. }
+            NetzWert/WSAEACCES => { ergo /ZugriffVerweigert. }
+            NetzWert/WSAHOST_NOT_FOUND ∨ NetzWert/WSANO_DATA => { ergo /NichtGefunden. }
+            NetzWert/WSA_NOT_ENOUGH_MEMORY => { ergo /KeinSpeicher. }
+            sonst => { ergo /System(G64(code)). }
+        }
+    }
+
+    NetzBsFehler || () -> Fehler { ergo NetzBsFehlerAus(NetzBs/WSAGetLastError()). }
+
+    ## Weckstelle {{{
+
+    NetzBsStelle || schablone
+    {
+        ende | N64. ##* Ereignis: der Vorgang ist fertig
+        weck | N64. ##* Ereignis: jemand hat geweckt
+    }
+
+    NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
+    {
+        stelle/ende = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
+        wenn stelle/ende == 0 { ergo OsFehler(). }
+        stelle/weck = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
+        wenn stelle/weck == 0
+        {
+            grund | Fehler = OsFehler().
+            NetzBsKern/CloseHandle(stelle/ende).
+            ergo grund.
+        }
+        ergo /KeinFehler.
+    }
+
+    NetzBsStelleSchließen || (stelle | *NetzBsStelle)
+    {
+        NetzBsKern/CloseHandle(stelle/ende).
+        NetzBsKern/CloseHandle(stelle/weck).
+    }
+
+    NetzBsWecken       || (stelle | *NetzBsStelle) { NetzBsKern/SetEvent(stelle/weck). }
+    NetzBsWeckenLöschen || (stelle | *NetzBsStelle) { NetzBsKern/ResetEvent(stelle/weck). }
+    ## }}}
+
+    ## Vorgang {{{
+
+    NetzVorgang || schablone
+    {
+        auftrag   | NetzAuftrag.
+        sockel    | N64.
+        familie   | G32.
+        puffer    | []N8.
+        anzahl    | N64.           ##* so viele Bytes sind angekommen oder verschickt
+        gekürzt   | Bool.          ##* das Paket war größer als der Puffer
+        adresse   | NetzBsAdresse. ##* von oder an wen
+        länge     | G32.
+        neuer     | N64.           ##* der angenommene Sockel
+        fehler    | Fehler.
+
+        überlappt   | NetzBsÜberlappt.
+        gemeldet    | Bool.         ##* der Sockel meldet an `ende`, wenn wieder Platz zum Senden ist
+        stück       | NetzBsPuffer.
+        merkmale    | N32.
+        adressraum  | [NETZ_ANNAHME_PUFFER]N8.
+    }
+
+    ## Wertet eine Fehlerkennung aus, die kein »läuft noch« ist
+    NetzBsGescheitert || (v | *NetzVorgang; stelle | *NetzBsStelle; code | G32) -> NetzStand
+    {
+        wenn v/auftrag == /EmpfangenVon ∧ (code == NetzWert/WSAEMSGSIZE ∨ code == NetzWert/ERROR_MORE_DATA)
+        {
+            v/anzahl = v/puffer/länge.
+            v/gekürzt = wahr.
+            ergo /Fertig.
+        }
+        wenn v/auftrag == /Annehmen
+        {
+            NetzBsSchließen(v/neuer).
+            v/neuer = NETZ_KEIN_SOCKEL.
+            ## Wer schon vor dem Annehmen wieder weg ist, geht den Lauscher nichts an
+            wenn code == NetzWert/WSAECONNRESET ∨ code == NetzWert/ERROR_NETNAME_DELETED { ergo NetzBsStarten(v; stelle). }
+        }
+        v/fehler = NetzBsFehlerAus(code).
+        ergo /Gescheitert.
+    }
+
+    ## Der Sockel blockiert hier nicht (NetzBsVerbunden), überlappte Aufrufe stört das nicht. An der Stelle darf nachher kein
+    ## Ereignis mehr eintreffen: Sie dient gleich dem nächsten Aufruf.
+    NetzBsSenden || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    {
+        solange wahr
+        {
+            NetzBsKern/ResetEvent(stelle/ende).
+            anzahl | N32 = 0.
+            erg |= NetzBs/WSASendSofort(v/sockel; &v/stück; 1; &anzahl; 0; /Nichts; /Nichts).
+            code | G32 = 0.
+            wenn erg != 0 { code = NetzBs/WSAGetLastError(). }
+            wenn code == NetzWert/WSAEWOULDBLOCK
+            {
+                wenn v/gemeldet { ergo /Wartet. }
+                ## Danach noch ein Versuch: Zwischen den beiden Aufrufen kann Platz geworden sein
+                v/gemeldet = NetzBs/WSAEventSelect(v/sockel; stelle/ende; NetzWert/FD_WRITE + NetzWert/FD_CLOSE) == 0.
+                wenn v/gemeldet { weiter. }
+                code = NetzBs/WSAGetLastError().
+            }
+            NetzBsSendenAufhören(v).
+            wenn code != 0 { ergo NetzBsGescheitert(v; stelle; code). }
+            v/anzahl = N64(anzahl).
+            ergo /Fertig.
+        }
+        unerreichbar.
+    }
+
+    NetzBsSendenAufhören || (v | *NetzVorgang)
+    {
+        wenn ¬v/gemeldet { ergo. }
+        NetzBs/WSAEventSelect(v/sockel; 0; 0).
+        v/gemeldet = unwahr.
+    }
+
+    NetzBsStarten || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    {
+        NetzBsKern/ResetEvent(stelle/ende).
+        v/überlappt = { /ereignis = stelle/ende }.
+        v/stück = { /länge = N32(v/puffer/länge); /daten = /Etwas(v/puffer/daten) }.
+        v/merkmale = 0.
+        erg | G32 = 0.
+        weiche v/auftrag
+        {
+            /Empfangen    => { erg = NetzBs/WSARecv(v/sockel; &v/stück; 1; /Nichts; &v/merkmale; &v/überlappt; /Nichts). }
+            /Senden       => { ergo NetzBsSenden(v; stelle). }
+            /EmpfangenVon =>
+            {
+                v/länge = NETZ_ADRESSE_IPV6.
+                erg = NetzBs/WSARecvFrom(v/sockel; &v/stück; 1; /Nichts; &v/merkmale; &v/adresse; &v/länge; &v/überlappt; /Nichts).
+            }
+            /SendenAn     =>
+            {
+                erg = NetzBs/WSASendTo(v/sockel; &v/stück; 1; /Nichts; 0; &v/adresse; v/länge; &v/überlappt; /Nichts).
+            }
+            /Annehmen     =>
+            {
+                neuer; status |= NetzBsSockel(v/familie; NetzWert/SOCK_STREAM).
+                wenn status/IstNio()
+                {
+                    v/fehler = status.
+                    ergo /Gescheitert.
+                }
+                v/neuer = neuer.
+                gelesen | N32 = 0.
+                gut |= NetzBsAnnahme/AcceptEx(v/sockel; neuer; v/adressraum/daten; 0; NETZ_ANNAHME_ADRESSE; NETZ_ANNAHME_ADRESSE;
+                    &gelesen; &v/überlappt).
+                wenn gut == 0 { erg = -1. }
+            }
+        }
+        wenn erg != 0
+        {
+            code |= NetzBs/WSAGetLastError().
+            wenn code == NetzWert/WSA_IO_PENDING { ergo /Wartet. }
+            ergo NetzBsGescheitert(v; stelle; code).
+        }
+        ergo NetzBsNachsehen(v; stelle).
+    }
+
+    NetzBsErgebnis || (v | *NetzVorgang; stelle | *NetzBsStelle; warten | G32) -> NetzStand
+    {
+        anzahl | N32 = 0.
+        gut |= NetzBs/WSAGetOverlappedResult(v/sockel; &v/überlappt; &anzahl; warten; &v/merkmale).
+        code | G32 = 0.
+        wenn gut == 0 { code = NetzBs/WSAGetLastError(). }
+        wenn code == NetzWert/WSA_IO_INCOMPLETE { ergo /Wartet. }
+        v/anzahl = N64(anzahl).
+        wenn gut == 0 { ergo NetzBsGescheitert(v; stelle; code). }
+        wenn v/auftrag == /Annehmen
+        {
+            lauscher | N64 = v/sockel.
+            NetzBs/AnnahmeAbschließen(v/neuer; NetzWert/SOL_SOCKET; NetzWert/SO_UPDATE_ACCEPT_CONTEXT; &lauscher; G32(TypGröße(N64))).
+        }
+        ergo /Fertig.
+    }
+
+    NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    {
+        wenn v/auftrag == /Senden { ergo NetzBsSenden(v; stelle). }
+        ergo NetzBsErgebnis(v; stelle; 0).
+    }
+
+    NetzBsWarten || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
+    {
+        kennungen | [2]N64 = { stelle/ende; stelle/weck }.
+        ms | G64 = NetzBsMillisekunden(frist; NetzWert/INFINITE; NetzWert/INFINITE - 1).
+        NetzBsKern/WaitForMultipleObjects(2; kennungen/daten; 0; N32(ms)).
+    }
+
+    ##* Danach fasst das Betriebssystem den Vorgang nicht mehr an. `Fertig`: Er war schneller als der Abbruch
+    NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    {
+        wenn v/auftrag == /Senden
+        {
+            NetzBsSendenAufhören(v).
+            ergo /Gescheitert.
+        }
+        NetzBsKern/CancelIoEx(v/sockel; &v/überlappt).
+        anzahl | N32 = 0.
+        gut |= NetzBs/WSAGetOverlappedResult(v/sockel; &v/überlappt; &anzahl; 1; &v/merkmale).
+        code | G32 = 0.
+        wenn gut == 0 { code = NetzBs/WSAGetLastError(). }
+        v/anzahl = N64(anzahl).
+        wenn gut != 0 { ergo NetzBsErgebnis(v; stelle; 1). }
+        ## Ein zu großes Paket ist trotzdem angekommen
+        wenn code == NetzWert/WSAEMSGSIZE { ergo NetzBsGescheitert(v; stelle; code). }
+        wenn v/auftrag == /Annehmen
+        {
+            NetzBsSchließen(v/neuer).
+            v/neuer = NETZ_KEIN_SOCKEL.
+        }
+        ergo /Gescheitert.
+    }
+    ## }}}
+
+    ## Verbinden {{{
+
+    ##* Ein Verbindungsversuch, von dem noch niemand außer dem Aufrufer weiß
+    NetzBsVersuch || schablone
+    {
+        läuft    | Bool.
+        sockel   | N64.
+        ereignis | N64.
+        fehler   | Fehler.
+    }
+
+    NetzBsVersuchAufgeben || (v | *NetzBsVersuch)
+    {
+        wenn ¬v/läuft { ergo. }
+        v/läuft = unwahr.
+        NetzBsSchließen(v/sockel).
+        NetzBsKern/CloseHandle(v/ereignis).
+    }
+
+    NetzBsVersuchStarten || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    {
+        sockel; status |= NetzBsSockel(G32(adresse/familie); NetzWert/SOCK_STREAM).
+        wenn status/IstNio()
+        {
+            v/fehler = status.
+            ergo /Gescheitert.
+        }
+        v/ereignis = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
+        wenn v/ereignis == 0
+        {
+            v/fehler = OsFehler().
+            NetzBsSchließen(sockel).
+            ergo /Gescheitert.
+        }
+        v/sockel = sockel.
+        v/läuft = wahr.
+        ## Schaltet den Sockel auf »nicht blockierend«
+        erg | G32 = NetzBs/WSAEventSelect(sockel; v/ereignis; NetzWert/FD_CONNECT).
+        wenn erg == 0 { erg = NetzBs/connect(sockel; adresse; länge). }
+        wenn erg == 0 { ergo NetzBsVersuchFertig(v). }
+        code |= NetzBs/WSAGetLastError().
+        wenn code == NetzWert/WSAEWOULDBLOCK { ergo /Wartet. }
+        v/fehler = NetzBsFehlerAus(code).
+        NetzBsVersuchAufgeben(v).
+        ergo /Gescheitert.
+    }
+
+    NetzBsVersuchFertig || (v | *NetzBsVersuch) -> NetzStand
+    {
+        NetzBs/WSAEventSelect(v/sockel; 0; 0).
+        NetzBsKern/CloseHandle(v/ereignis).
+        v/läuft = unwahr.
+        ergo /Fertig.
+    }
+
+    NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand
+    {
+        was | NetzBsEreignisse = {}.
+        wenn NetzBs/WSAEnumNetworkEvents(v/sockel; v/ereignis; &was) != 0
+        {
+            v/fehler = NetzBsFehler().
+            NetzBsVersuchAufgeben(v).
+            ergo /Gescheitert.
+        }
+        wenn was/welche == 0 { ergo /Wartet. }
+        code | G32 = was/fehler[NetzWert/FD_CONNECT_BIT].
+        wenn code == 0 { ergo NetzBsVersuchFertig(v). }
+        v/fehler = NetzBsFehlerAus(code).
+        NetzBsVersuchAufgeben(v).
+        ergo /Gescheitert.
+    }
+
+    ##* Schläft, bis einer der laufenden Versuche entschieden oder die Frist um ist
+    NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
+    {
+        kennungen | [2]N64 = {}.
+        anzahl | N64 = 0.
+        wenn a/läuft
+        {
+            kennungen[anzahl] = a/ereignis.
+            anzahl += 1.
+        }
+        wenn b/läuft
+        {
+            kennungen[anzahl] = b/ereignis.
+            anzahl += 1.
+        }
+        ms | N32 = N32(NetzBsMillisekunden(frist; NetzWert/INFINITE; NetzWert/INFINITE - 1)).
+        ## Ohne Kennung lehnt WaitForMultipleObjects ab
+        wenn anzahl == 0 { NetzBsKern/Sleep(ms). }
+        sonst { NetzBsKern/WaitForMultipleObjects(N32(anzahl); kennungen/daten; 0; ms). }
+    }
+    ## }}}
+
+    ## Sockel {{{
+
+    ## Nur unter der Sperre von »std/netz.sss«
+    netz_bs_gestartet | Bool.
+
+    NetzBsBereitmachen || () -> Fehler
+    {
+        wenn netz_bs_gestartet { ergo /KeinFehler. }
+        daten | NetzBsStartdaten = {}.
+        code |= NetzBs/WSAStartup(NetzWert/WINSOCK_2_2; &daten).
+        wenn code != 0 { ergo NetzBsFehlerAus(code). }
+        netz_bs_gestartet = wahr.
+        ergo /KeinFehler.
+    }
+
+    NetzBsSockel || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler)
+    {
+        sockel |= NetzBs/WSASocketW(familie; art; 0; /Nichts; 0;
+            NetzWert/WSA_FLAG_OVERLAPPED + NetzWert/WSA_FLAG_NO_HANDLE_INHERIT).
+        wenn sockel == NETZ_KEIN_SOCKEL { ergo sockel; NetzBsFehler(). }
+        ergo sockel; /KeinFehler.
+    }
+
+    NetzBsSchließen         || (sockel | N64) { NetzBs/closesocket(sockel). }
+    NetzBsSchreibenBeenden  || (sockel | N64) -> Fehler
+    {
+        wenn NetzBs/shutdown(sockel; NetzWert/SD_SEND) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    NetzBsEinstellen || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler
+    {
+        w | G32 = neu.
+        wenn NetzBs/setsockopt(sockel; ebene; name; &w; G32(TypGröße(G32))) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    ## SO_REUSEADDR fehlt mit Absicht: Unter Windows könnte damit ein anderes Programm den Port übernehmen
+    NetzBsLauscherEinstellen || (sockel | N64) -> Fehler { ergo /KeinFehler. }
+
+    ## Sonst scheitert nach einer Antwort »Port nicht erreichbar« der nächste Empfang mit WSAECONNRESET
+    NetzBsUdpEinstellen || (sockel | N64) -> Fehler
+    {
+        aus | N32 = 0.
+        geliefert | N32 = 0.
+        wenn NetzBs/WSAIoctl(sockel; NetzWert/SIO_UDP_CONNRESET; &aus; N32(TypGröße(N32)); /Nichts; 0; &geliefert; /Nichts; /Nichts) != 0
+        {
+            ergo NetzBsFehler().
+        }
+        ergo /KeinFehler.
+    }
+
+    NetzBsBinden || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler
+    {
+        wenn NetzBs/bind(sockel; adresse; länge) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    ##* Macht einen Sockel aus `Verbinden` oder `Annehmen` bereit für `NetzBsSenden`
+    NetzBsVerbunden || (sockel | N64) -> Fehler
+    {
+        ein | N32 = 1.
+        wenn NetzBs/ioctlsocket(sockel; NetzWert/FIONBIO; &ein) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    NetzBsLauschen || (sockel | N64) -> Fehler
+    {
+        wenn NetzBs/listen(sockel; NetzWert/SOMAXCONN) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    NetzBsLokal || (sockel | N64) -> NetzBsAdresse
+    {
+        erg | NetzBsAdresse = {}.
+        länge | G32 = NETZ_ADRESSE_IPV6.
+        NetzBs/getsockname(sockel; &erg; &länge).
+        ergo erg.
+    }
+
+    NetzBsFern || (sockel | N64) -> NetzBsAdresse
+    {
+        erg | NetzBsAdresse = {}.
+        länge | G32 = NETZ_ADRESSE_IPV6.
+        NetzBs/getpeername(sockel; &erg; &länge).
+        ergo erg.
+    }
+    ## }}}
+
+    ##* Fragt den Namensdienst; kann beliebig lange dauern und lässt sich nicht unterbrechen
+    NetzBsAuflösen || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    {
+        weit | Liste[N16] = {}.
+        final weit/Freigeben().
+        OsWeit(name; &weit) oder_ergo.
+        roh | []N16 = weit/Sicht().
+        wunsch | NetzBsNamensantwort = { /familie = NetzWert/AF_UNSPEC; /art = NetzWert/SOCK_STREAM }.
+        antwort | Option[*NetzBsNamensantwort] = /Nichts.
+        code |= NetzBs/GetAddrInfoW(roh/daten; /Nichts; &wunsch; &antwort).
+        wenn code != 0 { ergo NetzBsFehlerAus(code). }
+        weiche antwort
+        {
+            /Nichts       => { ergo /NichtGefunden. }
+            /Etwas(liste) =>
+            {
+                final NetzBs/FreeAddrInfoW(liste).
+                ergo NetzBsAntwortLesen(liste; ziel).
+            }
+        }
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    #import "std/c.sss".
+
+    ##* Werte aus sys/socket.h, netinet/in.h, netinet/tcp.h, poll.h, errno.h und netdb.h (x86-64) unter ihren Namen
+    NetzWert || schablone { }
+    impl NetzWert
+    {
+        AF_UNSPEC     | G32 = 0.
+        AF_INET       | G32 = 2.
+        AF_INET6      | G32 = 10.
+        SOCK_STREAM   | G32 = 1.
+        SOCK_DGRAM    | G32 = 2.
+        SOCK_NONBLOCK | G32 = 2048.
+        SOCK_CLOEXEC  | G32 = 524288.
+        IPPROTO_TCP   | G32 = 6.
+        IPPROTO_IPV6  | G32 = 41.
+        SOL_SOCKET    | G32 = 1.
+        SO_REUSEADDR  | G32 = 2.
+        SO_ERROR      | G32 = 4.
+        SO_KEEPALIVE  | G32 = 9.
+        IPV6_V6ONLY   | G32 = 26.
+        TCP_NODELAY   | G32 = 1.
+        TCP_KEEPIDLE  | G32 = 4.
+        TCP_KEEPINTVL | G32 = 5.
+        SOMAXCONN     | G32 = 4096.
+        SHUT_WR       | G32 = 1.
+        MSG_TRUNC     | G32 = 32.
+        MSG_NOSIGNAL  | G32 = 16384.
+        EFD_NONBLOCK  | G32 = 2048.
+        EFD_CLOEXEC   | G32 = 524288.
+        POLLIN        | G16 = 1.
+        POLLOUT       | G16 = 4.
+        POLL_OHNE_ENDE | G64 = -1.
+        POLL_HÖCHSTENS | G64 = 2147483647.
+
+        EINTR         | G32 = 4.
+        EAGAIN        | G32 = 11.
+        ENOMEM        | G32 = 12.
+        EPIPE         | G32 = 32.
+        EADDRINUSE    | G32 = 98.
+        ENETDOWN      | G32 = 100.
+        ENETUNREACH   | G32 = 101.
+        ECONNABORTED  | G32 = 103.
+        ECONNRESET    | G32 = 104.
+        ETIMEDOUT     | G32 = 110.
+        ECONNREFUSED  | G32 = 111.
+        EHOSTUNREACH  | G32 = 113.
+        EINPROGRESS   | G32 = 115.
+
+        EAI_NONAME    | G32 = -2.
+        EAI_AGAIN     | G32 = -3.
+        EAI_NODATA    | G32 = -5.
+        EAI_MEMORY    | G32 = -10.
+        EAI_SYSTEM    | G32 = -11.
+    }
+
+    ## struct pollfd
+    NetzBsAbfrage || schablone
+    {
+        datei    | G32.
+        wunsch   | G16.
+        ergebnis | G16.
+    }
+
+    ## struct addrinfo
+    NetzBsNamensantwort || schablone
+    {
+        merkmale, familie, art, protokoll | G32.
+        länge    | N32.
+        adresse  | Option[*NetzBsAdresse].
+        name     | Option[*N8].
+        nächste  | Option[*NetzBsNamensantwort].
+    }
+
+    NetzBs || fremd »c«
+    {
+        socket       || (familie | G32; art | G32; protokoll | G32) -> G32.
+        close        || (sockel | G32) -> G32.
+        bind         || (sockel | G32; adresse | *NetzBsAdresse; länge | N32) -> G32.
+        listen       || (sockel | G32; schlange | G32) -> G32.
+        connect      || (sockel | G32; adresse | *NetzBsAdresse; länge | N32) -> G32.
+        accept4      || (sockel | G32; adresse | *NetzBsAdresse; länge | *G32; merkmale | G32) -> G32.
+        shutdown     || (sockel | G32; richtung | G32) -> G32.
+        getsockname  || (sockel | G32; adresse | *NetzBsAdresse; länge | *G32) -> G32.
+        getpeername  || (sockel | G32; adresse | *NetzBsAdresse; länge | *G32) -> G32.
+        setsockopt   || (sockel | G32; ebene | G32; name | G32; ziel | *G32; länge | N32) -> G32.
+        getsockopt   || (sockel | G32; ebene | G32; name | G32; ziel | *G32; länge | *G32) -> G32.
+        recv         || (sockel | G32; ziel | [*]N8; anzahl | N64; merkmale | G32) -> G64.
+        send         || (sockel | G32; daten | [*]N8; anzahl | N64; merkmale | G32) -> G64.
+        recvfrom     || (sockel | G32; ziel | [*]N8; anzahl | N64; merkmale | G32; von | *NetzBsAdresse; länge | *G32) -> G64.
+        sendto       || (sockel | G32; daten | [*]N8; anzahl | N64; merkmale | G32; an | *NetzBsAdresse; länge | N32) -> G64.
+        poll         || (abfragen | [*]NetzBsAbfrage; anzahl | N64; millisekunden | G32) -> G32.
+        eventfd      || (stand | N32; merkmale | G32) -> G32.
+        read         || (datei | G32; ziel | *N64; anzahl | N64) -> G64.
+        write        || (datei | G32; daten | *N64; anzahl | N64) -> G64.
+        getaddrinfo  || (name | [*]N8; dienst | Option[*N8]; wunsch | *NetzBsNamensantwort;
+                         ziel | *Option[*NetzBsNamensantwort]) -> G32.
+        freeaddrinfo || (liste | *NetzBsNamensantwort).
+    }
+
+    NetzBsFehlerAus || (code | G32) -> Fehler
+    {
+        weiche code
+        {
+            NetzWert/ECONNREFUSED => { ergo /VerbindungAbgelehnt. }
+            NetzWert/ECONNRESET ∨ NetzWert/ECONNABORTED ∨ NetzWert/EPIPE => { ergo /VerbindungGetrennt. }
+            NetzWert/ENETUNREACH ∨ NetzWert/EHOSTUNREACH ∨ NetzWert/ENETDOWN => { ergo /NichtErreichbar. }
+            NetzWert/EADDRINUSE => { ergo /AdresseBelegt. }
+            NetzWert/ETIMEDOUT => { ergo /Zeitüberschreitung. }
+            NetzWert/ENOMEM => { ergo /KeinSpeicher. }
+            sonst => { ergo OsFehlerAus(code). }
+        }
+    }
+
+    NetzBsFehler || () -> Fehler { ergo NetzBsFehlerAus(CFehlerkennung()). }
+
+    ## Weckstelle {{{
+
+    NetzBsStelle || schablone
+    {
+        weck | G32. ##* eventfd: lesbar, sobald jemand geweckt hat
+    }
+
+    NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
+    {
+        stelle/weck = NetzBs/eventfd(0; NetzWert/EFD_NONBLOCK + NetzWert/EFD_CLOEXEC).
+        wenn stelle/weck < 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    NetzBsStelleSchließen || (stelle | *NetzBsStelle) { NetzBs/close(stelle/weck). }
+
+    NetzBsWecken || (stelle | *NetzBsStelle)
+    {
+        eins | N64 = 1.
+        NetzBs/write(stelle/weck; &eins; TypGröße(N64)).
+    }
+
+    NetzBsWeckenLöschen || (stelle | *NetzBsStelle)
+    {
+        stand | N64 = 0.
+        NetzBs/read(stelle/weck; &stand; TypGröße(N64)).
+    }
+    ## }}}
+
+    ## Vorgang {{{
+
+    NetzVorgang || schablone
+    {
+        auftrag   | NetzAuftrag.
+        sockel    | N64.
+        familie   | G32.
+        puffer    | []N8.
+        anzahl    | N64.           ##* so viele Bytes sind angekommen oder verschickt
+        gekürzt   | Bool.          ##* das Paket war größer als der Puffer
+        adresse   | NetzBsAdresse. ##* von oder an wen
+        länge     | G32.
+        neuer     | N64.           ##* der angenommene Sockel
+        fehler    | Fehler.
+    }
+
+    NetzBsStarten || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    {
+        sockel | G32 = G32(v/sockel).
+        solange wahr
+        {
+            erg | G64 = 0.
+            weiche v/auftrag
+            {
+                /Empfangen    => { erg = NetzBs/recv(sockel; v/puffer/daten; v/puffer/länge; 0). }
+                /Senden       => { erg = NetzBs/send(sockel; v/puffer/daten; v/puffer/länge; NetzWert/MSG_NOSIGNAL). }
+                /EmpfangenVon =>
+                {
+                    v/länge = NETZ_ADRESSE_IPV6.
+                    erg = NetzBs/recvfrom(sockel; v/puffer/daten; v/puffer/länge; NetzWert/MSG_TRUNC; &v/adresse; &v/länge).
+                }
+                /SendenAn     =>
+                {
+                    erg = NetzBs/sendto(sockel; v/puffer/daten; v/puffer/länge; NetzWert/MSG_NOSIGNAL; &v/adresse; N32(v/länge)).
+                }
+                /Annehmen     =>
+                {
+                    v/länge = NETZ_ADRESSE_IPV6.
+                    erg = G64(NetzBs/accept4(sockel; &v/adresse; &v/länge; NetzWert/SOCK_NONBLOCK + NetzWert/SOCK_CLOEXEC)).
+                }
+            }
+            wenn erg >= 0
+            {
+                wenn v/auftrag == /Annehmen
+                {
+                    v/neuer = N64(erg).
+                    ergo /Fertig.
+                }
+                ## Mit MSG_TRUNC nennt das Betriebssystem die ganze Länge des Pakets
+                v/gekürzt = N64(erg) > v/puffer/länge.
+                v/anzahl = Min(N64(erg); v/puffer/länge).
+                ergo /Fertig.
+            }
+            code |= CFehlerkennung().
+            wenn code == NetzWert/EAGAIN { ergo /Wartet. }
+            ## Wer schon vor dem Annehmen wieder weg ist, geht den Lauscher nichts an
+            nochmal | Bool = code == NetzWert/EINTR ∨ (v/auftrag == /Annehmen ∧ code == NetzWert/ECONNABORTED).
+            wenn ¬nochmal
+            {
+                v/fehler = NetzBsFehlerAus(code).
+                ergo /Gescheitert.
+            }
+        }
+        unerreichbar.
+    }
+
+    NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo NetzBsStarten(v; stelle). }
+
+    NetzBsWarten || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
+    {
+        wunsch | G16 = NetzWert/POLLIN.
+        wenn v/auftrag == /Senden ∨ v/auftrag == /SendenAn { wunsch = NetzWert/POLLOUT. }
+        abfragen | [2]NetzBsAbfrage = {
+            { /datei = G32(v/sockel); /wunsch = wunsch }; { /datei = stelle/weck; /wunsch = NetzWert/POLLIN }
+        }.
+        NetzBs/poll(abfragen/daten; 2; G32(NetzBsMillisekunden(frist; NetzWert/POLL_OHNE_ENDE; NetzWert/POLL_HÖCHSTENS))).
+    }
+
+    ## Zwischen zwei Versuchen läuft im Betriebssystem nichts
+    NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo /Gescheitert. }
+    ## }}}
+
+    ## Verbinden {{{
+
+    ##* Ein Verbindungsversuch, von dem noch niemand außer dem Aufrufer weiß
+    NetzBsVersuch || schablone
+    {
+        läuft  | Bool.
+        sockel | N64.
+        fehler | Fehler.
+    }
+
+    NetzBsVersuchAufgeben || (v | *NetzBsVersuch)
+    {
+        wenn ¬v/läuft { ergo. }
+        v/läuft = unwahr.
+        NetzBsSchließen(v/sockel).
+    }
+
+    NetzBsVersuchStarten || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    {
+        sockel; status |= NetzBsSockel(G32(adresse/familie); NetzWert/SOCK_STREAM).
+        wenn status/IstNio()
+        {
+            v/fehler = status.
+            ergo /Gescheitert.
+        }
+        v/sockel = sockel.
+        v/läuft = wahr.
+        wenn NetzBs/connect(G32(sockel); adresse; N32(länge)) == 0
+        {
+            v/läuft = unwahr.
+            ergo /Fertig.
+        }
+        code |= CFehlerkennung().
+        ## Auch nach EINTR läuft der Versuch im Hintergrund weiter
+        wenn code == NetzWert/EINPROGRESS ∨ code == NetzWert/EINTR { ergo /Wartet. }
+        v/fehler = NetzBsFehlerAus(code).
+        NetzBsVersuchAufgeben(v).
+        ergo /Gescheitert.
+    }
+
+    NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand
+    {
+        abfrage | [1]NetzBsAbfrage = { { /datei = G32(v/sockel); /wunsch = NetzWert/POLLOUT } }.
+        wenn NetzBs/poll(abfrage/daten; 1; 0) <= 0 { ergo /Wartet. }
+        code | G32 = 0.
+        länge | G32 = G32(TypGröße(G32)).
+        wenn NetzBs/getsockopt(G32(v/sockel); NetzWert/SOL_SOCKET; NetzWert/SO_ERROR; &code; &länge) != 0 { code = CFehlerkennung(). }
+        wenn code == 0
+        {
+            v/läuft = unwahr.
+            ergo /Fertig.
+        }
+        v/fehler = NetzBsFehlerAus(code).
+        NetzBsVersuchAufgeben(v).
+        ergo /Gescheitert.
+    }
+
+    ##* Schläft, bis einer der laufenden Versuche entschieden oder die Frist um ist
+    NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
+    {
+        abfragen | [2]NetzBsAbfrage = {}.
+        anzahl | N64 = 0.
+        wenn a/läuft
+        {
+            abfragen[anzahl] = { /datei = G32(a/sockel); /wunsch = NetzWert/POLLOUT }.
+            anzahl += 1.
+        }
+        wenn b/läuft
+        {
+            abfragen[anzahl] = { /datei = G32(b/sockel); /wunsch = NetzWert/POLLOUT }.
+            anzahl += 1.
+        }
+        NetzBs/poll(abfragen/daten; anzahl; G32(NetzBsMillisekunden(frist; NetzWert/POLL_OHNE_ENDE; NetzWert/POLL_HÖCHSTENS))).
+    }
+    ## }}}
+
+    ## Sockel {{{
+
+    NetzBsBereitmachen || () -> Fehler { ergo /KeinFehler. }
+
+    NetzBsSockel || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler)
+    {
+        sockel |= NetzBs/socket(familie; art + NetzWert/SOCK_NONBLOCK + NetzWert/SOCK_CLOEXEC; 0).
+        wenn sockel < 0 { ergo NETZ_KEIN_SOCKEL; NetzBsFehler(). }
+        ergo N64(sockel); /KeinFehler.
+    }
+
+    NetzBsSchließen         || (sockel | N64) { NetzBs/close(G32(sockel)). }
+    NetzBsSchreibenBeenden  || (sockel | N64) -> Fehler
+    {
+        wenn NetzBs/shutdown(G32(sockel); NetzWert/SHUT_WR) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    NetzBsEinstellen || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler
+    {
+        w | G32 = neu.
+        wenn NetzBs/setsockopt(G32(sockel); ebene; name; &w; N32(TypGröße(G32))) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    ## Ein neu gestarteter Server bekommt seinen Port sofort wieder
+    NetzBsLauscherEinstellen || (sockel | N64) -> Fehler
+    {
+        ergo NetzBsEinstellen(sockel; NetzWert/SOL_SOCKET; NetzWert/SO_REUSEADDR; 1).
+    }
+
+    NetzBsUdpEinstellen || (sockel | N64) -> Fehler { ergo /KeinFehler. }
+
+    NetzBsBinden || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler
+    {
+        wenn NetzBs/bind(G32(sockel); adresse; N32(länge)) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    ## Nicht blockierend sind hier alle Sockel von Anfang an
+    NetzBsVerbunden || (sockel | N64) -> Fehler { ergo /KeinFehler. }
+
+    NetzBsLauschen || (sockel | N64) -> Fehler
+    {
+        wenn NetzBs/listen(G32(sockel); NetzWert/SOMAXCONN) != 0 { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
+
+    NetzBsLokal || (sockel | N64) -> NetzBsAdresse
+    {
+        erg | NetzBsAdresse = {}.
+        länge | G32 = NETZ_ADRESSE_IPV6.
+        NetzBs/getsockname(G32(sockel); &erg; &länge).
+        ergo erg.
+    }
+
+    NetzBsFern || (sockel | N64) -> NetzBsAdresse
+    {
+        erg | NetzBsAdresse = {}.
+        länge | G32 = NETZ_ADRESSE_IPV6.
+        NetzBs/getpeername(G32(sockel); &erg; &länge).
+        ergo erg.
+    }
+    ## }}}
+
+    ##* Fragt den Namensdienst; kann beliebig lange dauern und lässt sich nicht unterbrechen
+    NetzBsAuflösen || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    {
+        c | Liste[N8] = {}.
+        final c/Freigeben().
+        OsText(name; &c) oder_ergo.
+        roh | []N8 = c/Sicht().
+        wunsch | NetzBsNamensantwort = { /familie = NetzWert/AF_UNSPEC; /art = NetzWert/SOCK_STREAM }.
+        antwort | Option[*NetzBsNamensantwort] = /Nichts.
+        code |= NetzBs/getaddrinfo(roh/daten; /Nichts; &wunsch; &antwort).
+        weiche code
+        {
+            0 => {}
+            NetzWert/EAI_NONAME ∨ NetzWert/EAI_NODATA => { ergo /NichtGefunden. }
+            NetzWert/EAI_AGAIN  => { ergo /NichtErreichbar. }
+            NetzWert/EAI_MEMORY => { ergo /KeinSpeicher. }
+            NetzWert/EAI_SYSTEM => { ergo NetzBsFehler(). }
+            sonst               => { ergo /System(G64(code)). }
+        }
+        weiche antwort
+        {
+            /Nichts       => { ergo /NichtGefunden. }
+            /Etwas(liste) =>
+            {
+                final NetzBs/freeaddrinfo(liste).
+                ergo NetzBsAntwortLesen(liste; ziel).
+            }
+        }
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Web
+{
+    ## Der Browser kennt keine Sockel. `NetzBsBereitmachen` lehnt ab, bevor eine der übrigen Routinen gerufen wird.
+
+    NetzWert || schablone { }
+    impl NetzWert
+    {
+        AF_INET       | G32 = 2.
+        AF_INET6      | G32 = 10.
+        SOCK_STREAM   | G32 = 1.
+        SOCK_DGRAM    | G32 = 2.
+        IPPROTO_TCP   | G32 = 6.
+        IPPROTO_IPV6  | G32 = 41.
+        SOL_SOCKET    | G32 = 1.
+        SO_KEEPALIVE  | G32 = 9.
+        IPV6_V6ONLY   | G32 = 26.
+        TCP_NODELAY   | G32 = 1.
+        TCP_KEEPIDLE  | G32 = 4.
+        TCP_KEEPINTVL | G32 = 5.
+    }
+
+    NetzBsStelle || schablone { }
+    NetzBsStelleÖffnen    || (stelle | *NetzBsStelle) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsStelleSchließen || (stelle | *NetzBsStelle) { }
+    NetzBsWecken          || (stelle | *NetzBsStelle) { }
+    NetzBsWeckenLöschen   || (stelle | *NetzBsStelle) { }
+
+    NetzVorgang || schablone
+    {
+        auftrag   | NetzAuftrag.
+        sockel    | N64.
+        familie   | G32.
+        puffer    | []N8.
+        anzahl    | N64.
+        gekürzt   | Bool.
+        adresse   | NetzBsAdresse.
+        länge     | G32.
+        neuer     | N64.
+        fehler    | Fehler.
+    }
+
+    NetzBsVersuch || schablone
+    {
+        läuft  | Bool.
+        sockel | N64.
+        fehler | Fehler.
+    }
+
+    NetzBsStarten   || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { v/fehler = /NichtUnterstützt. ergo /Gescheitert. }
+    NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo NetzBsStarten(v; stelle). }
+    NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo /Gescheitert. }
+    NetzBsWarten    || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist) { }
+
+    NetzBsVersuchAufgeben  || (v | *NetzBsVersuch) { }
+    NetzBsVersuchStarten   || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    {
+        v/fehler = /NichtUnterstützt.
+        ergo /Gescheitert.
+    }
+    NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand { ergo /Gescheitert. }
+    NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist) { }
+
+    NetzBsBereitmachen       || () -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsSockel             || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler) { ergo NETZ_KEIN_SOCKEL; /NichtUnterstützt. }
+    NetzBsSchließen          || (sockel | N64) { }
+    NetzBsSchreibenBeenden   || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsEinstellen         || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsLauscherEinstellen || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsUdpEinstellen      || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsBinden             || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsVerbunden          || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsLauschen           || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsLokal              || (sockel | N64) -> NetzBsAdresse { ergo {}. }
+    NetzBsFern               || (sockel | N64) -> NetzBsAdresse { ergo {}. }
+    NetzBsAuflösen           || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler { ergo /NichtUnterstützt. }
+}
+sonst
+{
+    #fehler »std/netz.sss: Plattform nicht unterstützt«
+}
+
+#wenn BETRIEBSSYSTEM != /Web
+{
+    ## Die Adressen aus der Antwort von getaddrinfo, in der Reihenfolge des Systems
+    NetzBsAntwortLesen || (liste | *NetzBsNamensantwort; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    {
+        rest | Option[*NetzBsNamensantwort] = /Etwas(liste).
+        solange wahr
+        {
+            weiche rest
+            {
+                /Nichts   => { raus. }
+                /Etwas(a) =>
+                {
+                    weiche a/adresse
+                    {
+                        /Nichts    => {}
+                        /Etwas(da) =>
+                        {
+                            eine | NetzBsAdresse = {}.
+                            ## Eine IPv4-Adresse ist kürzer als die Schablone, dahinter gehört uns nichts
+                            wenn a/familie == NetzWert/AF_INET
+                            {
+                                eine/familie = da/familie.
+                                eine/vier = da/vier.
+                            }
+                            wenn a/familie == NetzWert/AF_INET6 { eine = *da. }
+                            wenn eine/familie != 0 { ziel/VersucheAnhängen(eine) oder_ergo. }
+                        }
+                    }
+                    rest = a/nächste.
+                }
+            }
+        }
+        wenn ziel/IstLeer() { ergo /NichtGefunden. }
+        ergo /KeinFehler.
+    }
+
+    ##* Kleine Pakete sofort schicken, und merken, wenn die Gegenseite still verschwunden ist. Scheitert das, läuft die
+    ##* Verbindung trotzdem.
+    NetzBsTcpEinstellen || (sockel | N64)
+    {
+        NetzBsEinstellen(sockel; NetzWert/IPPROTO_TCP; NetzWert/TCP_NODELAY; 1).
+        NetzBsEinstellen(sockel; NetzWert/SOL_SOCKET; NetzWert/SO_KEEPALIVE; 1).
+        NetzBsEinstellen(sockel; NetzWert/IPPROTO_TCP; NetzWert/TCP_KEEPIDLE; NETZ_LEBENSZEICHEN).
+        NetzBsEinstellen(sockel; NetzWert/IPPROTO_TCP; NetzWert/TCP_KEEPINTVL; NETZ_LEBENSZEICHEN).
+    }
+}
+sonst
+{
+    NetzBsTcpEinstellen || (sockel | N64) { }
+}

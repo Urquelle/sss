@@ -603,6 +603,21 @@ alter |= heute/VergangenSeit(geburt).             ## zerlegt: { /jahre; /monate;
 
 Beispiel: [`d/beispiel_datum.sss`](d/beispiel_datum.sss). Wiederkehrende Zeiten liest `std/zeitplan.sss` als Cron-Ausdruck: `Zeitplan/Lies(»30 9 * * 1-5«)`, dann `Nächster` und `BeschreibeIn`.
 
+#### Netzwerk (`std/netz.sss`)
+
+TCP, UDP und Namensauflösung für IPv4 und IPv6. Aufrufe warten einfach, ein Server nimmt je Verbindung einen Faden. Eine `Frist` begrenzt das Warten, und `Schließen` weckt, wer in einem anderen Faden noch wartet:
+
+```sss
+frist |= Frist/In(Zeitspanne/AusSekunden(10)).
+v |= TcpVerbindung/Verbinden(»localhost«; 7000; frist) oder_ergo.
+final v/Freigeben().
+v/SetzeFrist(frist).
+v/SchreibeZeile(»Hallo«) oder_ergo.
+anzahl |= v/LeseRoh(puffer) oder_ergo.            ## 0: Die Gegenseite ist fertig
+```
+
+Beispiel mit Server und Client: [`d/beispiel_netz.sss`](d/beispiel_netz.sss). Im Browser melden alle Aufrufe `NichtUnterstützt`; TLS und HTTP gibt es noch nicht.
+
 ### 9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)
 
 Ausdrücke nach `#!` werden bereits während der Erstellung auf der Bytecode-VM (mit Fuel-Limit) ausgewertet und als Konstanten gefaltet:
@@ -1235,6 +1250,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_anpassen.sss`](d/beispiel_anpassen.sss) | `#anpassen`: die `?`-Parameter einer Routine beim Erstellen prüfen oder ändern | `e/sss d/beispiel_anpassen.sss` |
 | [`d/beispiel_parameter_namen.sss`](d/beispiel_parameter_namen.sss) | Mehrere Namen je Parameter: `(a, b \| G32 = 10)`, auch bei `?T` & in Routinentypen | `e/sss d/beispiel_parameter_namen.sss` |
 | [`d/beispiel_closures.sss`](d/beispiel_closures.sss) | Closures: Lambdas mit `mit (n; &m; name = …)` für Verträge, dynamisch, statisch & als Wert | `e/sss d/beispiel_closures.sss` |
+| [`d/beispiel_netz.sss`](d/beispiel_netz.sss) | `std/netz.sss`: Echo-Server und -Client, ein Faden je Verbindung, Fristen | `e/sss d/beispiel_netz.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |
 | [`d/beispiel_ueberladung_module.sss`](d/beispiel_ueberladung_module.sss) | Generische Überladungen, Methoden aus mehreren `impl`, gleiche Namen aus mehreren Modulen | `e/sss d/beispiel_ueberladung_module.sss` |
@@ -1320,7 +1336,7 @@ Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller be
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (436 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–10, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `netz.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

@@ -51,6 +51,52 @@ impl Uhr
     }
 }
 
+##* Bis wann etwas fertig sein muss, etwa ein Aufruf aus »std/netz.sss«. Eine Frist ist ein fester Augenblick der monotonen
+##* Uhr: Dieselbe gilt für mehrere Schritte nacheinander, und Verstellen der Systemzeit verschiebt sie nicht.
+##*
+##*     frist |= Frist/In(Zeitspanne/AusSekunden(10)).
+Frist || variante
+{
+    Nie.                ##* keine Frist
+    Bis | G64.          ##* Stand der monotonen Uhr in Nanosekunden; entsteht mit `Frist/In`
+}
+
+impl Frist
+{
+    ##* Die Frist, die von jetzt an in `spanne` abläuft; ist sie nicht positiv, ist die Frist sofort abgelaufen
+    In || (spanne | Zeitspanne) -> Frist
+    {
+        jetzt | G64 = ZeitOsMonoton().
+        wenn spanne/nanos > G64/MAX - jetzt { ergo /Nie. }
+        wenn spanne/nanos <= 0 { ergo /Bis(jetzt). }
+        ergo /Bis(jetzt + spanne/nanos).
+    }
+
+    ##* Wie lange noch, nie negativ; `/Nichts` bei `/Nie`
+    Rest || (*ego) -> Option[Zeitspanne]
+    {
+        weiche *ego
+        {
+            /Nie       => { ergo /Nichts. }
+            /Bis(ende) =>
+            {
+                rest | G64 = ende - ZeitOsMonoton().
+                wenn rest < 0 { rest = 0. }
+                ergo /Etwas({ /nanos = rest }).
+            }
+        }
+    }
+
+    IstAbgelaufen || (*ego) -> Bool
+    {
+        weiche *ego
+        {
+            /Nie       => { ergo unwahr. }
+            /Bis(ende) => { ergo ZeitOsMonoton() >= ende. }
+        }
+    }
+}
+
 ##* Ein Zeitpunkt in UTC, als Nanosekunden seit 1970-01-01
 Zeitpunkt || schablone
 {

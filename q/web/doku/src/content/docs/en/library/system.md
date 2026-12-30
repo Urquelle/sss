@@ -1,13 +1,13 @@
 ---
 title: Files, time and system
-description: Datei, Verzeichnis, Pfad, Zeitspanne, Uhr, Zeitpunkt, program arguments and processes.
+description: Datei, Verzeichnis, Pfad, Zeitspanne, Uhr, Zeitpunkt, networking, program arguments and processes.
 sidebar:
   order: 7
 ---
 
 These modules talk to the operating system on Windows x64 and Linux x64, in the VM and in native
-programs. In the [playground](../../start/playground/) only the time works; there are no files and no
-processes. Errors are
+programs. In the [playground](../../start/playground/) only the time works; there are no files, no
+network and no processes. Errors are
 `Fehler` values: `NichtGefunden`, `ZugriffVerweigert`, `BereitsVorhanden`, and `System(code)` with
 the code of the operating system for everything else. Paths and names are UTF-8.
 
@@ -120,7 +120,7 @@ Ausführen || () -> G32
 
 `Zeitspanne` has the constants `NULL`, `MIN`, `MAX` and methods `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`, `AusSekunden` and
 `AlsNanosekunden`, `AlsMillisekunden`, `AlsSekunden` (`D64`). `Zeitpunkt` has `AusUnixSekunden`,
-`UnixSekunden`, `UnixNanosekunden` and `Seit(früher)`.
+`UnixSekunden`, `UnixNanosekunden` and `Seit(früher)`. `Frist` says by when something must be finished: `Frist/In(zeitspanne)` or `/Nie`.
 
 ## Dates
 
@@ -194,6 +194,78 @@ Ausführen || () -> G32
 | `plan/BeschreibeIn(&writer)` | the schedule as a German sentence, »Mo–Fr um 09:30«; for other languages pass your own `Zeitplanworte` |
 
 If both day and weekday are given, one of them is enough, as in `cron`.
+
+## Networking
+
+`#import "std/netz.sss".`. TCP, UDP and name resolution for IPv4 and IPv6. Calls simply wait, as with files; a server uses one
+[thread](../../language/concurrency/) per connection.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/zeit.sss".
+
+Frage || (name | Text; port | N16) -> Fehler
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(10)).
+    v |= TcpVerbindung/Verbinden(name; port; frist) oder_ergo.
+    final v/Freigeben().
+    v/SetzeFrist(frist).
+    v/SchreibeZeile(»Hallo«) oder_ergo.
+    v/SchreibenBeenden() oder_ergo.
+
+    puffer | [4096]N8 = {}.
+    solange wahr
+    {
+        anzahl |= v/LeseRoh(puffer) oder_ergo.
+        wenn anzahl == 0 { raus. }            ## the other side is done
+        AusgabeZeile(»{} bytes from {}«; anzahl; v/Gegenstelle()).
+    }
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    weiche Frage(»localhost«; 7000)
+    {
+        /KeinFehler          => {}
+        /VerbindungAbgelehnt => { AusgabeZeile(»Nobody is listening there.«). }
+        /Zeitüberschreitung  => { AusgabeZeile(»No answer.«). }
+        sonst                => { ergo 1. }
+    }
+    ergo 0.
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `TcpVerbindung/Verbinden(name; port; frist)` | connects to a host name or IP address; if the name has several addresses, all are tried |
+| `TcpVerbindung/Verbinden(adresse; frist)` | connects to exactly this `Netzadresse` |
+| `v/LeseRoh(puffer)` | returns as soon as something has arrived; 0 bytes without an error means the other side ended properly |
+| `v/SchreibeRoh(daten)` | writes everything; on an error the count says how much the system had already accepted |
+| `v/SchreibenBeenden()` | ends only your own direction, the answer can still be read |
+| `v/Adresse()`, `v/Gegenstelle()` | the two ends |
+| `TcpLauscher/Lauschen(port)` | listens for this computer only; `(port; /Überall)` for others too. Port 0 takes a free one |
+| `l/Annehmen()` | waits for the next connection; several threads may do so |
+| `UdpSockel/Öffnen(port)` | for single packets; `/Überall` unless you say `(port; /NurHier)` |
+| `u/Sende(daten; ziel)`, `u/Empfange(puffer)` | one packet; `Empfange` returns count and sender, `PufferVoll` if the buffer is too small |
+| `Auflösen(name; frist)` | all addresses of a name |
+| `IpAdresse/Lese(text)`, `Netzadresse/Lese(text)` | `192.0.2.1`, `2001:db8::1`, `[2001:db8::1]:80` |
+
+**Deadlines.** Without one a call waits as long as it takes. `Frist/In(zeitspanne)` from `std/zeit.sss` is a fixed moment, `/Nie` removes
+it. `SetzeFrist`, `SetzeLesefrist` and `SetzeSchreibfrist` also affect calls that are already waiting. Afterwards these report
+`Zeitüberschreitung`; with a new deadline the connection can be used again.
+
+**Closing.** A connection may be copied and handed to other threads, all copies mean the same one. `Schließen` (or `Freigeben`) wakes
+calls waiting in other threads; they and every later use report `Geschlossen`. One thread may read while another writes, and two
+writers do not interleave.
+
+**Errors.** `VerbindungAbgelehnt` (refused), `VerbindungGetrennt` (reset), `NichtErreichbar` (unreachable), `AdresseBelegt` (address in use),
+`Geschlossen` (closed), plus `Zeitüberschreitung` and `NichtGefunden` for an unknown name. In the browser every call reports
+`NichtUnterstützt`. There is no encryption (TLS) and no HTTP yet.
+
+Example with server and client: `d/beispiel_netz.sss`.
 
 ## Program and processes
 

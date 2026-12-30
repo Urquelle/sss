@@ -1,12 +1,12 @@
 ---
 title: Dateien, Zeit und System
-description: Datei, Verzeichnis, Pfad, Zeitspanne, Uhr, Zeitpunkt, Programmargumente und Prozesse.
+description: Datei, Verzeichnis, Pfad, Zeitspanne, Uhr, Zeitpunkt, Netzwerk, Programmargumente und Prozesse.
 sidebar:
   order: 7
 ---
 
 Diese Module sprechen unter Windows x64 und Linux x64 mit dem Betriebssystem, in der VM und in nativen Programmen. Im
-[Playground](../../start/playground/) geht nur die Zeit; dort gibt es weder Dateien noch Prozesse. Fehler sind Werte vom Typ
+[Playground](../../start/playground/) geht nur die Zeit; dort gibt es weder Dateien noch Netzwerk noch Prozesse. Fehler sind Werte vom Typ
 `Fehler`: `NichtGefunden`, `ZugriffVerweigert`, `BereitsVorhanden` und für alles andere `System(code)` mit dem Code des
 Betriebssystems. Pfade und Namen sind UTF-8.
 
@@ -118,7 +118,7 @@ Ausführen || () -> G32
 
 `Zeitspanne` hat die Konstanten `NULL`, `MIN`, `MAX` und die Methoden `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`,
 `AusSekunden` und `AlsNanosekunden`, `AlsMillisekunden`, `AlsSekunden` (`D64`). `Zeitpunkt` hat `AusUnixSekunden`, `UnixSekunden`,
-`UnixNanosekunden` und `Seit(früher)`.
+`UnixNanosekunden` und `Seit(früher)`. `Frist` sagt, bis wann etwas fertig sein muss: `Frist/In(zeitspanne)` oder `/Nie`.
 
 ## Datum
 
@@ -192,6 +192,78 @@ Ausführen || () -> G32
 | `plan/BeschreibeIn(&schreiber)` | der Plan als deutscher Satz, »Mo–Fr um 09:30«; für andere Sprachen übergibt man eigene `Zeitplanworte` |
 
 Sind Tag und Wochentag angegeben, genügt wie bei `cron` eines von beiden.
+
+## Netzwerk
+
+`#import "std/netz.sss".`. TCP, UDP und Namensauflösung für IPv4 und IPv6. Aufrufe warten einfach, wie bei Dateien; ein Server
+nimmt je Verbindung einen [Faden](../../language/concurrency/).
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/zeit.sss".
+
+Frage || (name | Text; port | N16) -> Fehler
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(10)).
+    v |= TcpVerbindung/Verbinden(name; port; frist) oder_ergo.
+    final v/Freigeben().
+    v/SetzeFrist(frist).
+    v/SchreibeZeile(»Hallo«) oder_ergo.
+    v/SchreibenBeenden() oder_ergo.
+
+    puffer | [4096]N8 = {}.
+    solange wahr
+    {
+        anzahl |= v/LeseRoh(puffer) oder_ergo.
+        wenn anzahl == 0 { raus. }            ## Die Gegenseite ist fertig
+        AusgabeZeile(»{} Bytes von {}«; anzahl; v/Gegenstelle()).
+    }
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    weiche Frage(»localhost«; 7000)
+    {
+        /KeinFehler          => {}
+        /VerbindungAbgelehnt => { AusgabeZeile(»Dort lauscht niemand.«). }
+        /Zeitüberschreitung  => { AusgabeZeile(»Keine Antwort.«). }
+        sonst                => { ergo 1. }
+    }
+    ergo 0.
+}
+```
+
+| Aufruf | Bedeutung |
+|---|---|
+| `TcpVerbindung/Verbinden(name; port; frist)` | verbindet mit einem Rechnernamen oder einer IP-Adresse; hat der Name mehrere Adressen, versucht es alle |
+| `TcpVerbindung/Verbinden(adresse; frist)` | verbindet mit genau dieser `Netzadresse` |
+| `v/LeseRoh(puffer)` | kehrt zurück, sobald etwas da ist; 0 Bytes ohne Fehler heißt: Die Gegenseite hat ordentlich beendet |
+| `v/SchreibeRoh(daten)` | schreibt alles; bei einem Fehler nennt die Anzahl, wie viel das System schon angenommen hat |
+| `v/SchreibenBeenden()` | beendet nur die eigene Richtung, die Antwort lässt sich weiter lesen |
+| `v/Adresse()`, `v/Gegenstelle()` | die beiden Enden |
+| `TcpLauscher/Lauschen(port)` | lauscht nur für diesen Rechner; `(port; /Überall)` auch für andere. Port 0 nimmt einen freien |
+| `l/Annehmen()` | wartet auf die nächste Verbindung; auch aus mehreren Fäden |
+| `UdpSockel/Öffnen(port)` | für einzelne Pakete; ohne weitere Angabe `/Überall`, sonst `(port; /NurHier)` |
+| `u/Sende(daten; ziel)`, `u/Empfange(puffer)` | ein Paket; `Empfange` liefert Anzahl und Absender, `PufferVoll` bei einem zu kleinen Puffer |
+| `Auflösen(name; frist)` | alle Adressen zu einem Namen |
+| `IpAdresse/Lese(text)`, `Netzadresse/Lese(text)` | `192.0.2.1`, `2001:db8::1`, `[2001:db8::1]:80` |
+
+**Fristen.** Ohne Frist wartet ein Aufruf beliebig lange. `Frist/In(zeitspanne)` aus `std/zeit.sss` ist ein fester Augenblick, `/Nie`
+hebt sie auf. `SetzeFrist`, `SetzeLesefrist` und `SetzeSchreibfrist` gelten auch für Aufrufe, die schon warten. Danach melden sie
+`Zeitüberschreitung`; mit einer neuen Frist ist die Verbindung wieder brauchbar.
+
+**Schließen.** Eine Verbindung darf kopiert und an andere Fäden gegeben werden, alle Kopien meinen dieselbe. `Schließen` (oder
+`Freigeben`) weckt Aufrufe, die in anderen Fäden warten; sie und jede spätere Benutzung melden `Geschlossen`. Ein Faden darf lesen,
+während ein anderer schreibt, und zwei Schreiber verschränken sich nicht.
+
+**Fehler.** `VerbindungAbgelehnt`, `VerbindungGetrennt`, `NichtErreichbar`, `AdresseBelegt`, `Geschlossen`, dazu `Zeitüberschreitung` und
+`NichtGefunden` für einen unbekannten Namen. Im Browser melden alle Aufrufe `NichtUnterstützt`. Verschlüsselung (TLS) und HTTP
+gibt es noch nicht.
+
+Beispiel mit Server und Client: `d/beispiel_netz.sss`.
 
 ## Programm und Prozesse
 

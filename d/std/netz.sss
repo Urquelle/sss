@@ -1,0 +1,1533 @@
+## Standardmodul: Netzwerk mit TCP, UDP und Namensauflösung (k/netzwerk.md)
+##
+## Einbinden mit:  Netz || #import "std/netz.sss".
+##
+## Aufrufe warten einfach, wie bei Dateien; ein Server nimmt je Verbindung einen Faden. Wie lange gewartet wird, begrenzt
+## eine `Frist` (std/zeit.sss):
+##
+##     frist |= Frist/In(Zeitspanne/AusSekunden(10)).
+##     v; fehler |= Netz/TcpVerbindung/Verbinden(»example.org«; 443; frist).
+##     final v/Freigeben().
+##     v/SetzeFrist(frist).                       ## gilt auch für Aufrufe, die schon warten
+##     v/SchreibeZeile(»Hallo {}«; name) oder_ergo.
+##
+## `TcpVerbindung`, `TcpLauscher` und `UdpSockel` sind Griffe: Kopien meinen dieselbe Verbindung und dürfen in andere Fäden
+## wandern. `Schließen` weckt Aufrufe, die in anderen Fäden darauf warten; sie melden `Geschlossen`, wie jede spätere
+## Benutzung über eine Kopie.
+##
+## Fehler sind `Kern/Fehler`: `VerbindungAbgelehnt`, `VerbindungGetrennt`, `NichtErreichbar`, `AdresseBelegt`, `Geschlossen`,
+## dazu `Zeitüberschreitung` (Frist abgelaufen) und `NichtGefunden` (unbekannter Name), sonst `System(code)`.
+## Im Browser melden alle Aufrufe `NichtUnterstützt`.
+
+#lade "netz_system.sss"
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+#wenn BETRIEBSSYSTEM == /Web
+{
+    ## Dort gibt es weder Fäden noch Sockel: nichts zu sperren, und gewartet wird nie
+    NetzSperre || schablone { }
+    impl NetzSperre
+    {
+        Sperren    || (*ego) { }
+        Entsperren || (*ego) { }
+    }
+
+    NetzBedingung || schablone { }
+    impl NetzBedingung
+    {
+        Warten     || (*ego; sperre | *NetzSperre) { }
+        WartenBis  || (*ego; sperre | *NetzSperre; wartezeit | Zeitspanne) -> Bool { ergo unwahr. }
+        Wecken     || (*ego) { }
+        AlleWecken || (*ego) { }
+    }
+}
+sonst
+{
+    NetzFaden || #import "std/parallel.sss".
+    NetzSperre    || typ = NetzFaden/Sperre.
+    NetzBedingung || typ = NetzFaden/Bedingung.
+}
+
+## ---------------------------------------------------------------------------
+## Adressen
+## ---------------------------------------------------------------------------
+
+NETZ_BYTES_V4   || 4.
+NETZ_BYTES_V6   || 16.
+NETZ_GRUPPEN_V6 || 8.
+NETZ_DEZIMAL    || 10.
+NETZ_HEX        || 16.
+## So viele Ziffern hat eine Zahl höchstens
+NETZ_ZIFFERN_BYTE   || 3.
+NETZ_ZIFFERN_GRUPPE || 4.
+NETZ_ZIFFERN_PORT   || 5.
+NETZ_ZIFFERN_ZONE   || 10.
+NETZ_BYTE       || 256.
+## IPv4 im IPv6-Kleid, `::ffff:192.0.2.1`: zehn Nullen, zweimal 255, dann die vier Bytes
+NETZ_KLEID      || 255.
+NETZ_KLEID_AB   || 10.
+NETZ_KLEID_V4   || 12.
+
+NetzZeichen || schablone { }
+impl NetzZeichen
+{
+    PROZENT     | N8 = 37.
+    PUNKT       | N8 = 46.
+    NULL        | N8 = 48.
+    DOPPELPUNKT | N8 = 58.
+    KLAMMER_AUF | N8 = 91.
+    KLAMMER_ZU  | N8 = 93.
+}
+
+##* Eine IPv4- oder IPv6-Adresse. Vergleichbar mit `==`, ausgebbar (`192.0.2.1`, `2001:db8::1`, `fe80::1%3`) und Schlüssel
+##* einer `Tabelle`. Genullt ist sie `0.0.0.0`.
+IpAdresse || schablone
+{
+    bytes  | [NETZ_BYTES_V6]N8. ##* höchstes zuerst; IPv4 belegt die ersten vier, der Rest ist 0
+    ist_v6 | Bool.
+    zone   | N32.    ##* Nummer der Netzwerkkarte für `fe80::…`, sonst 0
+}
+
+##* Eine IP-Adresse mit Port. Vergleichbar mit `==`, ausgebbar (`192.0.2.1:80`, `[2001:db8::1]:80`) und Schlüssel einer
+##* `Tabelle`.
+Netzadresse || schablone
+{
+    ip   | IpAdresse.
+    port | N16.
+}
+
+## Liest eine Zahl ab `stelle`; ohne Ziffer, mit mehr als `ziffern` davon oder über `höchstens` ist `gut` unwahr
+NetzZahlLesen || (bytes | []N8; stelle | N64; basis | N64; ziffern | N64; höchstens | N64)
+    -> (zahl | N64; weiter_bei | N64; gut | Bool)
+{
+    zahl | N64 = 0.
+    i | N64 = stelle.
+    solange i < bytes/länge
+    {
+        ziffer | N64 = weiche HexWert(bytes[i]) { /Etwas(z) => N64(z). /Nichts => basis. }.
+        wenn ziffer >= basis { raus. }
+        wenn i - stelle >= ziffern { ergo 0; i; unwahr. }
+        zahl = zahl * basis + ziffer.
+        i += 1.
+    }
+    ergo zahl; i; i > stelle ∧ zahl <= höchstens.
+}
+
+## `a.b.c.d` ab `stelle` bis zum Ende nach `ziel`; führende Nullen sind verboten, andere Programme lesen sie oktal
+NetzV4Lesen || (bytes | []N8; stelle | N64; ziel | []N8) -> Bool
+{
+    i | N64 = stelle.
+    für n | 0..NETZ_BYTES_V4
+    {
+        wenn n > 0
+        {
+            wenn i >= bytes/länge ∨ bytes[i] != NetzZeichen/PUNKT { ergo unwahr. }
+            i += 1.
+        }
+        zahl; danach; gut |= NetzZahlLesen(bytes; i; NETZ_DEZIMAL; NETZ_ZIFFERN_BYTE; NETZ_BYTE - 1).
+        wenn ¬gut ∨ (bytes[i] == NetzZeichen/NULL ∧ danach > i + 1) { ergo unwahr. }
+        ziel[N64(n)] = N8(zahl).
+        i = danach.
+    }
+    ergo i == bytes/länge.
+}
+
+## Eine IPv6-Adresse ohne Zone. `::` steht für beliebig viele Gruppen aus Nullen, hinten darf eine IPv4-Adresse stehen
+NetzV6Lesen || (bytes | []N8; ziel | []N8) -> Bool
+{
+    i | N64 = 0.
+    n | N64 = 0.                    ## belegte Bytes
+    lücke | N64 = NETZ_BYTES_V6 + 1. ## ab hier fehlen Nullen; so groß heißt: keine
+    wenn bytes/länge < 2 { ergo unwahr. }
+    wenn bytes[0] == NetzZeichen/DOPPELPUNKT
+    {
+        wenn bytes[1] != NetzZeichen/DOPPELPUNKT { ergo unwahr. }
+        lücke = 0.
+        i = 2.
+    }
+    solange i < bytes/länge
+    {
+        wenn n >= NETZ_BYTES_V6 { ergo unwahr. }
+        zahl; danach; gut |= NetzZahlLesen(bytes; i; NETZ_HEX; NETZ_ZIFFERN_GRUPPE; NETZ_BYTE * NETZ_BYTE - 1).
+        wenn danach < bytes/länge ∧ bytes[danach] == NetzZeichen/PUNKT
+        {
+            wenn n + NETZ_BYTES_V4 > NETZ_BYTES_V6 { ergo unwahr. }
+            wenn ¬NetzV4Lesen(bytes; i; ziel[n..n + NETZ_BYTES_V4]) { ergo unwahr. }
+            n += NETZ_BYTES_V4.
+            i = bytes/länge.
+            raus.
+        }
+        wenn ¬gut { ergo unwahr. }
+        ziel[n] = N8(zahl : NETZ_BYTE).
+        ziel[n + 1] = N8(zahl % NETZ_BYTE).
+        n += 2.
+        i = danach.
+        wenn i == bytes/länge { raus. }
+        wenn bytes[i] != NetzZeichen/DOPPELPUNKT ∨ i + 1 == bytes/länge { ergo unwahr. }
+        i += 1.
+        wenn bytes[i] == NetzZeichen/DOPPELPUNKT
+        {
+            wenn lücke <= NETZ_BYTES_V6 { ergo unwahr. }
+            lücke = n.
+            i += 1.
+        }
+    }
+    wenn lücke > NETZ_BYTES_V6 { ergo n == NETZ_BYTES_V6. }
+    ## `::` muss für mindestens eine Gruppe stehen
+    wenn n >= NETZ_BYTES_V6 { ergo unwahr. }
+    hinten | N64 = n - lücke.
+    für k | 0..hinten { ziel[NETZ_BYTES_V6 - 1 - k] = ziel[n - 1 - k]. }
+    für k | lücke..NETZ_BYTES_V6 - hinten { ziel[k] = 0. }
+    ergo wahr.
+}
+
+NetzGleicheBytes || (a | *IpAdresse; b | *IpAdresse) -> Bool
+{
+    ergo SpeicherVergleichen(a/bytes/daten; b/bytes/daten; NETZ_BYTES_V6) == 0.
+}
+
+impl IpAdresse
+{
+    ##* `127.0.0.1`, der eigene Rechner
+    LOKAL    | IpAdresse = { /bytes = { 127; 0; 0; 1; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0 } }.
+    ##* `::1`, der eigene Rechner
+    LOKAL_V6 | IpAdresse = { /bytes = { 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 1 }; /ist_v6 = wahr }.
+    ##* `0.0.0.0`: beim Lauschen alle IPv4-Adressen des Rechners
+    ALLE     | IpAdresse = {}.
+    ##* `::`: beim Lauschen alle IPv6-Adressen des Rechners
+    ALLE_V6  | IpAdresse = { /ist_v6 = wahr }.
+
+    ##* `IpAdresse/V4(192; 0; 2; 1)`
+    V4 || (a | N8; b | N8; c | N8; d | N8) -> IpAdresse
+    {
+        ergo { /bytes = { a; b; c; d; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0 } }.
+    }
+
+    ##* Aus 16 Bytes, das höchste zuerst. Eine IPv4-Adresse im IPv6-Kleid (`::ffff:192.0.2.1`) wird zu IPv4.
+    V6 || (bytes | [NETZ_BYTES_V6]N8; zone | N32 = 0) -> IpAdresse
+    {
+        verkleidet | Bool = bytes[NETZ_KLEID_AB] == NETZ_KLEID ∧ bytes[NETZ_KLEID_AB + 1] == NETZ_KLEID.
+        für i | 0..NETZ_KLEID_AB { wenn bytes[N64(i)] != 0 { verkleidet = unwahr. } }
+        wenn verkleidet
+        {
+            v4 | []N8 = bytes[NETZ_KLEID_V4..].
+            ergo IpAdresse/V4(v4[0]; v4[1]; v4[2]; v4[3]).
+        }
+        ergo { /bytes = bytes; /ist_v6 = wahr; /zone = zone }.
+    }
+
+    ##* Liest `192.0.2.1`, `2001:db8::1` oder `fe80::1%3`, ohne das System zu fragen; sonst `UngültigesFormat`. Die Zone
+    ##* muss eine Nummer sein. Namen löst `Auflösen` auf.
+    Lese || (t | Text) -> (ip | IpAdresse = {}; fehler | Fehler = /KeinFehler)
+    {
+        bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+        ziel | [NETZ_BYTES_V6]N8 = {}.
+        wenn NetzV4Lesen(bytes; 0; ziel[..NETZ_BYTES_V4]) { ergo { /bytes = ziel }. }
+        ziel = {}.
+        ende | N64 = 0.
+        solange ende < bytes/länge ∧ bytes[ende] != NetzZeichen/PROZENT { ende += 1. }
+        zone | N64 = 0.
+        wenn ende < bytes/länge
+        {
+            zahl; danach; gut |= NetzZahlLesen(bytes; ende + 1; NETZ_DEZIMAL; NETZ_ZIFFERN_ZONE; N64(N32/MAX)).
+            wenn ¬gut ∨ danach < bytes/länge { ergo fehler = /UngültigesFormat. }
+            zone = zahl.
+        }
+        wenn ¬NetzV6Lesen(bytes[..ende]; ziel) { ergo fehler = /UngültigesFormat. }
+        ergo IpAdresse/V6(ziel; N32(zone)).
+    }
+
+    ##* Gehört die Adresse zum eigenen Rechner (`127.0.0.0/8`, `::1`)?
+    IstLokal || (*ego) -> Bool
+    {
+        wenn ego/ist_v6
+        {
+            lokal | IpAdresse = IpAdresse/LOKAL_V6.
+            ergo NetzGleicheBytes(ego; &lokal).
+        }
+        ergo ego/bytes[0] == IpAdresse/LOKAL/bytes[0].
+    }
+}
+
+impl Gleich für IpAdresse
+{
+    IstGleich || (*ego; andere | *IpAdresse) -> Bool
+    {
+        ergo ego/ist_v6 == andere/ist_v6 ∧ ego/zone == andere/zone ∧ NetzGleicheBytes(ego; andere).
+    }
+}
+
+impl MitStreuung für IpAdresse
+{
+    Streue || (*ego; streuer | *Streuer)
+    {
+        streuer/SchreibeBytes(ego/bytes).
+        streuer/SchreibeN64(N64(ego/zone)).
+        wenn ego/ist_v6 { streuer/SchreibeByte(1). }
+    }
+}
+
+##* IPv6 in der Kurzform nach RFC 5952: klein geschrieben, `::` für die längste Folge von mindestens zwei Nullgruppen
+impl Formatierbar für IpAdresse
+{
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
+    {
+        b | []N8 = ego/bytes.
+        wenn ¬ego/ist_v6 { ergo SchreibeFormatiert(ziel; »{}.{}.{}.{}«; b[0]; b[1]; b[2]; b[3]). }
+        gruppen | [NETZ_GRUPPEN_V6]N32 = {}.
+        für i | 0..NETZ_GRUPPEN_V6 { gruppen[i] = N32(b[i * 2]) * NETZ_BYTE + N32(b[i * 2 + 1]). }
+        lücke | N64 = NETZ_GRUPPEN_V6.
+        breite | N64 = 1.
+        für i | N64(0)..NETZ_GRUPPEN_V6
+        {
+            n | N64 = 0.
+            solange i + n < NETZ_GRUPPEN_V6 ∧ gruppen[i + n] == 0 { n += 1. }
+            wenn n > breite
+            {
+                lücke = i.
+                breite = n.
+            }
+        }
+        i | N64 = 0.
+        solange i < NETZ_GRUPPEN_V6
+        {
+            wenn i == lücke
+            {
+                SchreibeFormatiert(ziel; »::«) oder_ergo.
+                i += breite.
+                weiter.
+            }
+            wenn i > 0 ∧ i != lücke + breite { SchreibeFormatiert(ziel; »:«) oder_ergo. }
+            SchreibeFormatiert(ziel; »{:x}«; gruppen[i]) oder_ergo.
+            i += 1.
+        }
+        wenn ego/zone != 0 { ergo SchreibeFormatiert(ziel; »%{}«; ego/zone). }
+        ergo /KeinFehler.
+    }
+}
+
+impl Netzadresse
+{
+    ##* Liest `192.0.2.1:80` oder `[2001:db8::1]:80`; sonst `UngültigesFormat`
+    Lese || (t | Text) -> (adresse | Netzadresse = {}; fehler | Fehler = /KeinFehler)
+    {
+        bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+        trenner | N64 = bytes/länge.
+        für i | 0..bytes/länge { wenn bytes[i] == NetzZeichen/DOPPELPUNKT { trenner = i. } }
+        wenn trenner == bytes/länge { ergo fehler = /UngültigesFormat. }
+        zahl; danach; gut |= NetzZahlLesen(bytes; trenner + 1; NETZ_DEZIMAL; NETZ_ZIFFERN_PORT; N64(N16/MAX)).
+        wenn ¬gut ∨ danach < bytes/länge { ergo fehler = /UngültigesFormat. }
+        geklammert | Bool = trenner >= 2 ∧ bytes[0] == NetzZeichen/KLAMMER_AUF ∧ bytes[trenner - 1] == NetzZeichen/KLAMMER_ZU.
+        von | N64 = 0.
+        bis | N64 = trenner.
+        wenn geklammert
+        {
+            von = 1.
+            bis = trenner - 1.
+        }
+        ip |= IpAdresse/Lese(t/Teiltext(von; bis)) oder_ergo.
+        ## Ohne Klammern wäre nicht klar, wo eine IPv6-Adresse aufhört
+        mit_doppelpunkt | Bool = unwahr.
+        für i | von..bis { wenn bytes[i] == NetzZeichen/DOPPELPUNKT { mit_doppelpunkt = wahr. } }
+        wenn mit_doppelpunkt != geklammert { ergo fehler = /UngültigesFormat. }
+        ergo { /ip = ip; /port = N16(zahl) }.
+    }
+}
+
+impl Gleich für Netzadresse
+{
+    IstGleich || (*ego; andere | *Netzadresse) -> Bool { ergo ego/port == andere/port ∧ ego/ip == andere/ip. }
+}
+
+impl MitStreuung für Netzadresse
+{
+    Streue || (*ego; streuer | *Streuer)
+    {
+        ego/ip/Streue(streuer).
+        streuer/SchreibeN64(N64(ego/port)).
+    }
+}
+
+impl Formatierbar für Netzadresse
+{
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
+    {
+        wenn ego/ip/ist_v6 { ergo SchreibeFormatiert(ziel; »[{}]:{}«; ego/ip; ego/port). }
+        ergo SchreibeFormatiert(ziel; »{}:{}«; ego/ip; ego/port).
+    }
+}
+
+## `familie` ist die des Sockels: An einem IPv6-Sockel, der auch IPv4 kann, trägt eine IPv4-Adresse das IPv6-Kleid
+NetzNachBs || (a | Netzadresse; familie | G32) -> (adresse | NetzBsAdresse; länge | G32)
+{
+    erg | NetzBsAdresse = { /familie = N16(familie) }.
+    erg/port[0] = N8(a/port : NETZ_BYTE).
+    erg/port[1] = N8(a/port % NETZ_BYTE).
+    wenn familie == NetzWert/AF_INET
+    {
+        für i | 0..NETZ_BYTES_V4 { erg/vier[i] = a/ip/bytes[i]. }
+        ergo erg; NETZ_ADRESSE_IPV4.
+    }
+    wenn a/ip/ist_v6
+    {
+        erg/sechs = a/ip/bytes.
+        erg/zone = a/ip/zone.
+    }
+    sonst
+    {
+        erg/sechs[NETZ_KLEID_AB] = NETZ_KLEID.
+        erg/sechs[NETZ_KLEID_AB + 1] = NETZ_KLEID.
+        für i | 0..NETZ_BYTES_V4 { erg/sechs[NETZ_KLEID_V4 + i] = a/ip/bytes[i]. }
+    }
+    ergo erg; NETZ_ADRESSE_IPV6.
+}
+
+NetzVonBs || (a | *NetzBsAdresse) -> Netzadresse
+{
+    port | N16 = N16(a/port[0]) * NETZ_BYTE + N16(a/port[1]).
+    wenn G32(a/familie) == NetzWert/AF_INET6 { ergo { /ip = IpAdresse/V6(a/sechs; a/zone); /port = port }. }
+    ergo { /ip = IpAdresse/V4(a/vier[0]; a/vier[1]; a/vier[2]; a/vier[3]); /port = port }.
+}
+
+NetzFamilie || (ip | *IpAdresse) -> G32
+{
+    wenn ip/ist_v6 { ergo NetzWert/AF_INET6. }
+    ergo NetzWert/AF_INET.
+}
+
+## ---------------------------------------------------------------------------
+## Tabelle der offenen Sockel
+## ---------------------------------------------------------------------------
+##
+## Ein Griff ist Platznummer und Generation. Schließen lässt die Generation veralten, deshalb erkennt jeder Aufruf eine
+## alte Kopie. Den Sockel selbst schließt erst, wer sicher ist, dass kein Aufruf mehr darin steckt: Sonst könnte das
+## Betriebssystem seine Nummer neu vergeben, während jemand noch damit liest.
+##
+## Plätze werden nie freigegeben, nur wiederbenutzt; ein Zeiger darauf gilt bis zum Programmende. Gesperrt wird erst die
+## Tabelle, dann ein Platz, nie umgekehrt.
+
+NetzRichtung || variante(N8)
+{
+    Lesen.     ##* auch Annehmen und Empfangen
+    Schreiben.
+}
+
+NetzGriff || schablone
+{
+    nummer     | N32.
+    generation | N32. ##* 0: war nie offen
+}
+
+##* Darauf schläft ein einzelner Aufruf
+NetzStelle || schablone
+{
+    bs       | NetzBsStelle.
+    richtung | NetzRichtung.
+    nächste  | Option[*NetzStelle].
+}
+
+NetzPlatz || schablone
+{
+    sperre       | NetzSperre.
+    leer         | NetzBedingung. ##* kein Aufruf steckt mehr im Platz
+    schreiber    | NetzBedingung. ##* niemand schreibt mehr, oder ein Wartender soll neu nachsehen
+    nummer       | N32.
+    generation   | N32.
+    offen        | Bool.
+    schreibt     | Bool.      ##* ein Aufruf schreibt gerade, damit sich zwei nicht verschränken
+    ausgeschrieben | Bool.    ##* SchreibenBeenden
+    laufend      | N64.       ##* Aufrufe, die den Sockel benutzen
+    sockel       | N64.
+    familie      | G32.
+    lesefrist    | Frist.
+    schreibfrist | Frist.
+    lokal, fern  | Netzadresse.
+    wartende     | Option[*NetzStelle].
+    vorrat       | Option[*NetzStelle].
+}
+
+## Eigene Halde: Die Tabelle lebt bis zum Programmende und darf weder am Speicherwirt des Aufrufers hängen noch als Leck
+## gelten
+netz_wirt   | Haldenwirt.
+netz_sperre | NetzSperre.
+netz_plätze | Liste[*NetzPlatz].
+netz_freie  | Liste[N32].
+
+## Nimmt `sockel` in die Tabelle auf; scheitert das, ist er geschlossen
+NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (griff | NetzGriff = {}; fehler | Fehler = /KeinFehler)
+{
+    netz_sperre/Sperren().
+    final netz_sperre/Entsperren().
+    platz; status |= NetzPlatzBesorgen().
+    weiche platz
+    {
+        /Nichts   =>
+        {
+            NetzBsSchließen(sockel).
+            ergo fehler = status.
+        }
+        /Etwas(p) =>
+        {
+            p/sperre/Sperren().
+            final p/sperre/Entsperren().
+            p/generation = p/generation +% 1.
+            wenn p/generation == 0 { p/generation = 1. }
+            p/offen = wahr.
+            p/schreibt = unwahr.
+            p/ausgeschrieben = unwahr.
+            p/sockel = sockel.
+            p/familie = familie.
+            p/lesefrist = /Nie.
+            p/schreibfrist = /Nie.
+            lokal | NetzBsAdresse = NetzBsLokal(sockel).
+            p/lokal = NetzVonBs(&lokal).
+            p/fern = fern.
+            ergo { /nummer = p/nummer; /generation = p/generation }.
+        }
+    }
+}
+
+## Dasselbe für eine TCP-Verbindung, die gerade zustande gekommen ist
+NetzAufnehmenTcp || (sockel | N64; familie | G32; fern | Netzadresse) -> (griff | NetzGriff = {}; fehler | Fehler = /KeinFehler)
+{
+    status | Fehler = NetzBsVerbunden(sockel).
+    wenn status/IstNio()
+    {
+        NetzBsSchließen(sockel).
+        ergo fehler = status.
+    }
+    NetzBsTcpEinstellen(sockel).
+    griff; voll |= NetzAufnehmen(sockel; familie; fern).
+    ergo griff; voll.
+}
+
+## Nur unter der Sperre der Tabelle
+NetzPlatzBesorgen || () -> (platz | Option[*NetzPlatz] = /Nichts; fehler | Fehler = /KeinFehler)
+{
+    weiche netz_freie/Pop()
+    {
+        /Etwas(nummer) => { ergo /Etwas(netz_plätze[N64(nummer)]). }
+        /Nichts        => {}
+    }
+    netz_plätze/wirt = /Etwas(&netz_wirt).
+    netz_freie/wirt = /Etwas(&netz_wirt).
+    ## So viel, dass das Zurückgeben beim Schließen nie an Speicher scheitert
+    netz_freie/VersucheReserviere(netz_plätze/länge + 1) oder_ergo.
+    neu |= Anfordern(NetzPlatz; &netz_wirt) oder_ergo.
+    weiche neu
+    {
+        /Nichts   => { ergo fehler = /KeinSpeicher. }
+        /Etwas(p) =>
+        {
+            *p = { /nummer = N32(netz_plätze/länge) }.
+            status | Fehler = netz_plätze/VersucheAnhängen(p).
+            wenn status/IstNio()
+            {
+                Freigeben(p; &netz_wirt).
+                ergo fehler = status.
+            }
+            ergo /Etwas(p).
+        }
+    }
+}
+
+NetzPlatzZu || (griff | NetzGriff) -> Option[*NetzPlatz]
+{
+    netz_sperre/Sperren().
+    final netz_sperre/Entsperren().
+    wenn griff/generation == 0 ∨ N64(griff/nummer) >= netz_plätze/länge { ergo /Nichts. }
+    ergo /Etwas(netz_plätze[N64(griff/nummer)]).
+}
+
+## Beginnt einen Aufruf, zu dem genau ein `NetzVerlassen` gehört; `/Nichts`: geschlossen
+NetzBetreten || (griff | NetzGriff) -> Option[*NetzPlatz]
+{
+    weiche NetzPlatzZu(griff)
+    {
+        /Nichts   => { ergo /Nichts. }
+        /Etwas(p) =>
+        {
+            p/sperre/Sperren().
+            final p/sperre/Entsperren().
+            wenn ¬p/offen ∨ p/generation != griff/generation { ergo /Nichts. }
+            p/laufend += 1.
+            ergo /Etwas(p).
+        }
+    }
+}
+
+NetzVerlassen || (p | *NetzPlatz)
+{
+    p/sperre/Sperren().
+    p/laufend -= 1.
+    wenn p/laufend == 0 { p/leer/AlleWecken(). }
+    p/sperre/Entsperren().
+}
+
+## Nur unter der Sperre des Platzes: Alle Wartenden der Richtung sehen neu nach
+NetzWecken || (p | *NetzPlatz; richtung | NetzRichtung)
+{
+    rest | Option[*NetzStelle] = p/wartende.
+    solange wahr
+    {
+        weiche rest
+        {
+            /Nichts   => { raus. }
+            /Etwas(s) =>
+            {
+                wenn s/richtung == richtung { NetzBsWecken(&s/bs). }
+                rest = s/nächste.
+            }
+        }
+    }
+    wenn richtung == /Schreiben { p/schreiber/AlleWecken(). }
+}
+
+## Weckt die Wartenden, wartet, bis der letzte gegangen ist, und schließt dann. Danach ist auch der Port wieder frei.
+NetzSchließen || (griff | NetzGriff)
+{
+    weiche NetzPlatzZu(griff)
+    {
+        /Nichts   => {}
+        /Etwas(p) =>
+        {
+            p/sperre/Sperren().
+            wenn ¬p/offen ∨ p/generation != griff/generation
+            {
+                p/sperre/Entsperren().
+                ergo.
+            }
+            p/offen = unwahr.
+            NetzWecken(p; /Lesen).
+            NetzWecken(p; /Schreiben).
+            solange p/laufend > 0 { p/leer/Warten(&p/sperre). }
+            NetzBsSchließen(p/sockel).
+            p/sockel = NETZ_KEIN_SOCKEL.
+            vorrat | Option[*NetzStelle] = p/vorrat.
+            p/vorrat = /Nichts.
+            p/sperre/Entsperren().
+
+            NetzVorratFreigeben(vorrat).
+            netz_sperre/Sperren().
+            netz_freie/Anhängen(p/nummer).
+            netz_sperre/Entsperren().
+        }
+    }
+}
+
+NetzVorratFreigeben || (vorrat | Option[*NetzStelle])
+{
+    rest | Option[*NetzStelle] = vorrat.
+    solange wahr
+    {
+        weiche rest
+        {
+            /Nichts   => { ergo. }
+            /Etwas(s) =>
+            {
+                rest = s/nächste.
+                NetzBsStelleSchließen(&s/bs).
+                Freigeben(s; &netz_wirt).
+            }
+        }
+    }
+}
+
+NetzSetzeFrist || (griff | NetzGriff; richtung | NetzRichtung; frist | Frist) -> Fehler
+{
+    weiche NetzPlatzZu(griff)
+    {
+        /Nichts   => { ergo /Geschlossen. }
+        /Etwas(p) =>
+        {
+            p/sperre/Sperren().
+            final p/sperre/Entsperren().
+            wenn ¬p/offen ∨ p/generation != griff/generation { ergo /Geschlossen. }
+            wenn richtung == /Lesen { p/lesefrist = frist. }
+            sonst { p/schreibfrist = frist. }
+            NetzWecken(p; richtung).
+            ergo /KeinFehler.
+        }
+    }
+}
+
+NetzSetzeBeideFristen || (griff | NetzGriff; frist | Frist) -> Fehler
+{
+    NetzSetzeFrist(griff; /Lesen; frist) oder_ergo.
+    ergo NetzSetzeFrist(griff; /Schreiben; frist).
+}
+
+NetzLokal || (griff | NetzGriff) -> Netzadresse
+{
+    weiche NetzBetreten(griff)
+    {
+        /Nichts   => { ergo {}. }
+        /Etwas(p) =>
+        {
+            final NetzVerlassen(p).
+            ergo p/lokal.
+        }
+    }
+}
+
+NetzFern || (griff | NetzGriff) -> Netzadresse
+{
+    weiche NetzBetreten(griff)
+    {
+        /Nichts   => { ergo {}. }
+        /Etwas(p) =>
+        {
+            final NetzVerlassen(p).
+            ergo p/fern.
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Warten
+## ---------------------------------------------------------------------------
+
+NetzFristVon || (p | *NetzPlatz; richtung | NetzRichtung) -> Frist
+{
+    wenn richtung == /Lesen { ergo p/lesefrist. }
+    ergo p/schreibfrist.
+}
+
+## Nur unter der Sperre des Platzes: Was spricht gerade dagegen, weiterzumachen?
+NetzHindernis || (p | *NetzPlatz; richtung | NetzRichtung) -> Fehler
+{
+    wenn ¬p/offen { ergo /Geschlossen. }
+    frist | Frist = NetzFristVon(p; richtung).
+    wenn frist/IstAbgelaufen() { ergo /Zeitüberschreitung. }
+    ergo /KeinFehler.
+}
+
+NetzStelleNehmen || (p | *NetzPlatz; richtung | NetzRichtung)
+    -> (stelle | Option[*NetzStelle] = /Nichts; fehler | Fehler = /KeinFehler)
+{
+    p/sperre/Sperren().
+    final p/sperre/Entsperren().
+    stelle | Option[*NetzStelle] = p/vorrat.
+    fehlt | Bool = weiche stelle { /Etwas(*) => unwahr. /Nichts => wahr. }.
+    wenn fehlt
+    {
+        stelle |= Anfordern(NetzStelle; &netz_wirt) oder_ergo.
+        ergo NetzStelleAnlegen(p; stelle; richtung).
+    }
+    weiche stelle
+    {
+        /Nichts   => { unerreichbar. }
+        /Etwas(s) =>
+        {
+            p/vorrat = s/nächste.
+            s/richtung = richtung.
+            s/nächste = p/wartende.
+            p/wartende = /Etwas(s).
+        }
+    }
+    ergo stelle.
+}
+
+NetzStelleAnlegen || (p | *NetzPlatz; neu | Option[*NetzStelle]; richtung | NetzRichtung)
+    -> (stelle | Option[*NetzStelle] = /Nichts; fehler | Fehler = /KeinFehler)
+{
+    weiche neu
+    {
+        /Nichts   => { ergo fehler = /KeinSpeicher. }
+        /Etwas(s) =>
+        {
+            *s = { /richtung = richtung; /nächste = p/wartende }.
+            status | Fehler = NetzBsStelleÖffnen(&s/bs).
+            wenn status/IstNio()
+            {
+                Freigeben(s; &netz_wirt).
+                ergo fehler = status.
+            }
+            p/wartende = /Etwas(s).
+            ergo neu.
+        }
+    }
+}
+
+NetzStelleZurückgeben || (p | *NetzPlatz; stelle | *NetzStelle)
+{
+    p/sperre/Sperren().
+    final p/sperre/Entsperren().
+    wo | *Option[*NetzStelle] = &p/wartende.
+    solange wahr
+    {
+        weiche *wo
+        {
+            /Nichts   => { unerreichbar. }
+            /Etwas(s) =>
+            {
+                wenn s == stelle
+                {
+                    *wo = s/nächste.
+                    raus.
+                }
+                wo = &s/nächste.
+            }
+        }
+    }
+    stelle/nächste = p/vorrat.
+    p/vorrat = /Etwas(stelle).
+}
+
+## Führt den Vorgang aus und schläft, solange er nicht weiterkommt. Frist und Schließen wirken auch dann noch.
+NetzErledige || (p | *NetzPlatz; v | *NetzVorgang; richtung | NetzRichtung) -> Fehler
+{
+    genommen |= NetzStelleNehmen(p; richtung) oder_ergo.
+    weiche genommen
+    {
+        /Nichts        => { ergo /KeinSpeicher. }
+        /Etwas(stelle) =>
+        {
+            final NetzStelleZurückgeben(p; stelle).
+            begonnen | Bool = unwahr.
+            solange wahr
+            {
+                ## Erst das Wecken vergessen, dann nachsehen: So geht keins verloren
+                p/sperre/Sperren().
+                NetzBsWeckenLöschen(&stelle/bs).
+                hindernis | Fehler = NetzHindernis(p; richtung).
+                frist | Frist = NetzFristVon(p; richtung).
+                p/sperre/Entsperren().
+
+                wenn hindernis/IstNio()
+                {
+                    wenn ¬begonnen ∨ NetzBsAbbrechen(v; &stelle/bs) != /Fertig { ergo hindernis. }
+                    ## Im letzten Augenblick doch fertig: Was angekommen ist, darf nicht verloren gehen
+                    wenn hindernis != /Geschlossen { ergo /KeinFehler. }
+                    wenn v/auftrag == /Annehmen { NetzBsSchließen(v/neuer). }
+                    ergo hindernis.
+                }
+
+                stand | NetzStand = /Wartet.
+                wenn begonnen { stand = NetzBsNachsehen(v; &stelle/bs). }
+                sonst { stand = NetzBsStarten(v; &stelle/bs). }
+                begonnen = wahr.
+                weiche stand
+                {
+                    /Fertig      => { ergo /KeinFehler. }
+                    /Gescheitert => { ergo v/fehler. }
+                    /Wartet      => { NetzBsWarten(v; &stelle/bs; frist). }
+                }
+            }
+        }
+    }
+    unerreichbar.
+}
+
+## ---------------------------------------------------------------------------
+## Lesen und Schreiben
+## ---------------------------------------------------------------------------
+
+##* Mehr übergibt ein Aufruf dem Betriebssystem nicht auf einmal
+NETZ_STÜCK || 1048576.
+
+NetzLese || (griff | NetzGriff; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+{
+    weiche NetzBetreten(griff)
+    {
+        /Nichts   => { ergo 0; /Geschlossen. }
+        /Etwas(p) =>
+        {
+            final NetzVerlassen(p).
+            wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
+            v | NetzVorgang = { /auftrag = /Empfangen; /sockel = p/sockel; /puffer = ziel[..Min(ziel/länge; NETZ_STÜCK)] }.
+            status | Fehler = NetzErledige(p; &v; /Lesen).
+            wenn status/IstNio() { ergo 0; status. }
+            ergo v/anzahl; /KeinFehler.
+        }
+    }
+}
+
+## Wartet, bis kein anderer Aufruf mehr schreibt
+NetzSchreibenBeginnen || (p | *NetzPlatz) -> Fehler
+{
+    p/sperre/Sperren().
+    final p/sperre/Entsperren().
+    solange wahr
+    {
+        hindernis | Fehler = NetzHindernis(p; /Schreiben).
+        wenn hindernis/IstNio() { ergo hindernis. }
+        wenn p/ausgeschrieben { ergo /Geschlossen. }
+        wenn ¬p/schreibt { raus. }
+        weiche p/schreibfrist/Rest()
+        {
+            /Nichts      => { p/schreiber/Warten(&p/sperre). }
+            /Etwas(rest) => { p/schreiber/WartenBis(&p/sperre; rest). }
+        }
+    }
+    p/schreibt = wahr.
+    ergo /KeinFehler.
+}
+
+NetzSchreibenAufhören || (p | *NetzPlatz)
+{
+    p/sperre/Sperren().
+    p/schreibt = unwahr.
+    p/schreiber/AlleWecken().
+    p/sperre/Entsperren().
+}
+
+NetzSchreibe || (griff | NetzGriff; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+{
+    weiche NetzBetreten(griff)
+    {
+        /Nichts   => { ergo 0; /Geschlossen. }
+        /Etwas(p) =>
+        {
+            final NetzVerlassen(p).
+            darf | Fehler = NetzSchreibenBeginnen(p).
+            wenn darf/IstNio() { ergo 0; darf. }
+            final NetzSchreibenAufhören(p).
+            fertig | N64 = 0.
+            solange fertig < daten/länge
+            {
+                bis | N64 = Min(daten/länge; fertig + NETZ_STÜCK).
+                v | NetzVorgang = { /auftrag = /Senden; /sockel = p/sockel; /puffer = daten[fertig..bis] }.
+                status | Fehler = NetzErledige(p; &v; /Schreiben).
+                fertig += v/anzahl.
+                wenn status/IstNio() { ergo fertig; status. }
+            }
+            ergo fertig; /KeinFehler.
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Namen auflösen
+## ---------------------------------------------------------------------------
+
+##* So viele Anfragen mit Frist laufen höchstens zugleich; jede hält einen Faden, bis das System antwortet. Weitere warten.
+NETZ_ANFRAGEN || 64.
+
+## Gehört dem fragenden und dem antwortenden Faden gemeinsam; frei gibt sie, wer als Letzter geht
+NetzAnfrage || schablone
+{
+    name        | Textwirt.
+    adressen    | Liste[NetzBsAdresse].
+    fehler      | Fehler.
+    fertig      | Bool.
+    aufgegeben  | Bool. ##* der Fragende wartet nicht mehr
+    beantwortet | NetzBedingung.
+}
+
+netz_anfragen_sperre  | NetzSperre.
+netz_anfragen_platz   | NetzBedingung.
+netz_anfragen_laufend | N64.
+
+NetzAnfrageFreigeben || (a | *NetzAnfrage)
+{
+    a/name/Freigeben().
+    a/adressen/Freigeben().
+    Freigeben(a; &netz_wirt).
+}
+
+NetzBereitmachen || () -> Fehler
+{
+    netz_sperre/Sperren().
+    final netz_sperre/Entsperren().
+    ergo NetzBsBereitmachen().
+}
+
+NetzAnfrageBeantworten || (a | *NetzAnfrage)
+{
+    ## Der Speicherwirt des Aufrufers kann in einer Routine liegen, die längst zurückgekehrt ist
+    mit umgebung/speicherwirt = &netz_wirt
+    {
+        fehler | Fehler = NetzBsAuflösen(a/name/AlsText(); &a/adressen).
+        netz_anfragen_sperre/Sperren().
+        a/fehler = fehler.
+        a/fertig = wahr.
+        verwaist | Bool = a/aufgegeben.
+        netz_anfragen_laufend -= 1.
+        netz_anfragen_platz/Wecken().
+        a/beantwortet/Wecken().
+        netz_anfragen_sperre/Entsperren().
+        wenn verwaist { NetzAnfrageFreigeben(a). }
+    }
+}
+
+## Belegt einen der Plätze für laufende Anfragen; `unwahr`: Die Frist ist um
+NetzAnfragePlatzNehmen || (frist | Frist) -> Bool
+{
+    netz_anfragen_sperre/Sperren().
+    final netz_anfragen_sperre/Entsperren().
+    solange netz_anfragen_laufend >= NETZ_ANFRAGEN
+    {
+        weiche frist/Rest()
+        {
+            /Nichts      => { netz_anfragen_platz/Warten(&netz_anfragen_sperre). }
+            /Etwas(rest) =>
+            {
+                wenn rest/nanos == 0 { ergo unwahr. }
+                netz_anfragen_platz/WartenBis(&netz_anfragen_sperre; rest).
+            }
+        }
+    }
+    netz_anfragen_laufend += 1.
+    ergo wahr.
+}
+
+NetzAnfragePlatzAbgeben || ()
+{
+    netz_anfragen_sperre/Sperren().
+    netz_anfragen_laufend -= 1.
+    netz_anfragen_platz/Wecken().
+    netz_anfragen_sperre/Entsperren().
+}
+
+#wenn BETRIEBSSYSTEM == /Web
+{
+    NetzAuflösenBis || (name | Text; frist | Frist; ziel | *Liste[NetzBsAdresse]) -> Fehler { ergo /NichtUnterstützt. }
+}
+sonst
+{
+    ## Fragt in einem losgelösten Faden, weil sich die Systemfunktion nicht unterbrechen lässt
+    NetzAuflösenBis || (name | Text; frist | Frist; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    {
+        neu |= Anfordern(NetzAnfrage; &netz_wirt) oder_ergo.
+        weiche neu
+        {
+            /Nichts   => { ergo /KeinSpeicher. }
+            /Etwas(a) =>
+            {
+                *a = { /name = { /wirt = /Etwas(&netz_wirt) }; /adressen = { /wirt = /Etwas(&netz_wirt) } }.
+                status | Fehler = a/name/VersucheAnhängenText(name).
+                wenn status/IstIo() ∧ ¬NetzAnfragePlatzNehmen(frist) { status = /Zeitüberschreitung. }
+                wenn status/IstNio()
+                {
+                    NetzAnfrageFreigeben(a).
+                    ergo status.
+                }
+                faden; startfehler |= NetzFaden/Starten(NetzAnfrageBeantworten; a).
+                wenn startfehler/IstNio()
+                {
+                    NetzAnfragePlatzAbgeben().
+                    NetzAnfrageFreigeben(a).
+                    ergo startfehler.
+                }
+                NetzFaden/Loslösen(&faden).
+
+                netz_anfragen_sperre/Sperren().
+                solange ¬a/fertig ∧ ¬frist/IstAbgelaufen()
+                {
+                    weiche frist/Rest()
+                    {
+                        /Nichts      => { a/beantwortet/Warten(&netz_anfragen_sperre). }
+                        /Etwas(rest) => { a/beantwortet/WartenBis(&netz_anfragen_sperre; rest). }
+                    }
+                }
+                fertig | Bool = a/fertig.
+                a/aufgegeben = ¬fertig.
+                netz_anfragen_sperre/Entsperren().
+                wenn ¬fertig { ergo /Zeitüberschreitung. }
+                final NetzAnfrageFreigeben(a).
+                wenn a/fehler/IstNio() { ergo a/fehler. }
+                ergo ziel/VersucheAnhängenAlle(a/adressen/Sicht()).
+            }
+        }
+    }
+}
+
+##* Alle Adressen zu einem Rechnernamen, in der Reihenfolge, die das System empfiehlt; die Liste gehört dem Aufrufer. Es
+##* fragt das System, hosts-Datei und VPN gelten also wie in jedem anderen Programm. Eine IP-Adresse als Text wird nur
+##* gelesen. Ein unbekannter Name ist `NichtGefunden`, ein stummer Namensdienst `NichtErreichbar`.
+Auflösen || (name | Text; frist | Frist = /Nie) -> (adressen | Liste[IpAdresse] = {}; fehler | Fehler = /KeinFehler)
+{
+    erg | Liste[IpAdresse] = {}.
+    ip; keine_adresse |= IpAdresse/Lese(name).
+    wenn keine_adresse/IstIo()
+    {
+        voll | Fehler = erg/VersucheAnhängen(ip).
+        ergo erg; voll.
+    }
+    ## Ein leerer Name hieße beim System: dieser Rechner
+    wenn name/länge == 0 { ergo erg; /UngültigesArgument. }
+    wenn frist/IstAbgelaufen() { ergo erg; /Zeitüberschreitung. }
+    NetzBereitmachen() oder_ergo.
+
+    gefunden | Liste[NetzBsAdresse] = {}.
+    final gefunden/Freigeben().
+    ohne_frist | Bool = weiche frist { /Nie => wahr. sonst => unwahr. }.
+    status | Fehler = /KeinFehler.
+    wenn ohne_frist { status = NetzBsAuflösen(name; &gefunden). }
+    sonst { status = NetzAuflösenBis(name; frist; &gefunden). }
+    wenn status/IstNio() { ergo erg; status. }
+    für i | 0..gefunden/länge
+    {
+        adresse | Netzadresse = NetzVonBs(&gefunden[i]).
+        voll | Fehler = erg/VersucheAnhängen(adresse/ip).
+        wenn voll/IstNio()
+        {
+            erg/Freigeben().
+            ergo {}; voll.
+        }
+    }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Verbinden
+## ---------------------------------------------------------------------------
+
+##* Nach dieser Zeit versucht es `Verbinden` nebenher mit der anderen Familie (IPv4 oder IPv6), Millisekunden
+NETZ_VORSPRUNG || 300.
+##* So viel Zeit bekommt eine von mehreren Adressen mindestens, solange die Frist es hergibt, Millisekunden
+NETZ_MINDESTZEIT || 2000.
+
+## Die Adressen einer Familie, eine nach der anderen
+NetzSpur || schablone
+{
+    familie | G32.
+    nächste | N64.  ##* Stelle in der Liste, ab der weitergesucht wird
+    zuletzt | N64.  ##* Stelle der Adresse, die gerade versucht wird
+    erledigt | Bool. ##* alle versucht
+    versuch | NetzBsVersuch.
+    bis     | Frist.
+}
+
+NetzFrüher || (a | Frist; b | Frist) -> Frist
+{
+    weiche a
+    {
+        /Nie     => { ergo b. }
+        /Bis(x)  =>
+        {
+            weiche b
+            {
+                /Nie    => { ergo a. }
+                /Bis(y) => { ergo /Bis(Min(x; y)). }
+            }
+        }
+    }
+}
+
+## Der Anteil einer Adresse an der Frist, wenn nach ihr noch `rest` andere kommen
+NetzAnteil || (frist | Frist; rest | N64) -> Frist
+{
+    weiche frist/Rest()
+    {
+        /Nichts      => { ergo /Nie. }
+        /Etwas(zeit) =>
+        {
+            anteil | G64 = Max(zeit/nanos : G64(rest + 1); Zeitspanne/AusMillisekunden(NETZ_MINDESTZEIT)/nanos).
+            ergo NetzFrüher(frist; Frist/In({ /nanos = anteil })).
+        }
+    }
+}
+
+## Bringt die Spur weiter: startet die nächste Adresse, wenn keine läuft. `Fertig`: verbunden, `Gescheitert`: keine übrig
+NetzSpurWeiter || (spur | *NetzSpur; ziele | []Netzadresse; frist | Frist; erster_fehler | *Fehler) -> NetzStand
+{
+    solange wahr
+    {
+        stand | NetzStand = /Wartet.
+        wenn spur/versuch/läuft
+        {
+            stand = NetzBsVersuchNachsehen(&spur/versuch).
+            wenn stand == /Wartet ∧ spur/bis/IstAbgelaufen()
+            {
+                NetzBsVersuchAufgeben(&spur/versuch).
+                spur/versuch/fehler = /Zeitüberschreitung.
+                stand = /Gescheitert.
+            }
+        }
+        sonst
+        {
+            rest | N64 = 0.
+            gefunden | Bool = unwahr.
+            für i | spur/nächste..ziele/länge
+            {
+                wenn NetzFamilie(&ziele[i]/ip) != spur/familie { weiter. }
+                wenn gefunden { rest += 1. }
+                sonst
+                {
+                    spur/zuletzt = i.
+                    gefunden = wahr.
+                }
+            }
+            wenn ¬gefunden
+            {
+                spur/erledigt = wahr.
+                ergo /Gescheitert.
+            }
+            spur/nächste = spur/zuletzt + 1.
+            spur/bis = NetzAnteil(frist; rest).
+            adresse; länge |= NetzNachBs(ziele[spur/zuletzt]; spur/familie).
+            stand = NetzBsVersuchStarten(&spur/versuch; &adresse; länge).
+        }
+        wenn stand != /Gescheitert { ergo stand. }
+        wenn spur/zuletzt == 0 { *erster_fehler = spur/versuch/fehler. }
+    }
+    unerreichbar.
+}
+
+## Versucht die Ziele versetzt wie Go (»Happy Eyeballs«): zuerst die Familie der ersten Adresse, nach kurzer Zeit oder wenn
+## die gescheitert ist, daneben die andere. Es gilt die erste Verbindung, die steht.
+NetzVerbindeEines || (ziele | []Netzadresse; frist | Frist) -> (griff | NetzGriff = {}; fehler | Fehler = /KeinFehler)
+{
+    wenn ziele/länge == 0 { ergo fehler = /NichtGefunden. }
+    wenn frist/IstAbgelaufen() { ergo fehler = /Zeitüberschreitung. }
+    NetzBereitmachen() oder_ergo.
+    andere | G32 = NetzWert/AF_INET.
+    wenn ¬ziele[0]/ip/ist_v6 { andere = NetzWert/AF_INET6. }
+    spuren | [2]NetzSpur = { { /familie = NetzFamilie(&ziele[0]/ip) }; { /familie = andere } }.
+    final NetzBsVersuchAufgeben(&spuren[0]/versuch).
+    final NetzBsVersuchAufgeben(&spuren[1]/versuch).
+    zweite_ab | Frist = Frist/In(Zeitspanne/AusMillisekunden(NETZ_VORSPRUNG)).
+    zweite_läuft | Bool = unwahr.
+    erster_fehler | Fehler = /KeinFehler.
+    solange ¬frist/IstAbgelaufen()
+    {
+        für s | 0..2
+        {
+            wenn s == 1 ∧ ¬zweite_läuft { zweite_läuft = spuren[0]/erledigt ∨ zweite_ab/IstAbgelaufen(). }
+            wenn spuren[s]/erledigt ∨ (s == 1 ∧ ¬zweite_läuft) { weiter. }
+            wenn NetzSpurWeiter(&spuren[s]; ziele; frist; &erster_fehler) == /Fertig
+            {
+                sockel | N64 = spuren[s]/versuch/sockel.
+                griff; status |= NetzAufnehmenTcp(sockel; spuren[s]/familie; ziele[spuren[s]/zuletzt]).
+                ergo griff; status.
+            }
+        }
+        wenn spuren[0]/erledigt ∧ spuren[1]/erledigt { ergo fehler = erster_fehler. }
+        bis | Frist = frist.
+        für s | 0..2 { wenn spuren[s]/versuch/läuft { bis = NetzFrüher(bis; spuren[s]/bis). } }
+        wenn ¬zweite_läuft { bis = NetzFrüher(bis; zweite_ab). }
+        NetzBsVersucheAbwarten(&spuren[0]/versuch; &spuren[1]/versuch; bis).
+    }
+    ergo fehler = /Zeitüberschreitung.
+}
+
+## ---------------------------------------------------------------------------
+## Verbindungen
+## ---------------------------------------------------------------------------
+
+##* Eine Verbindung, über die Bytes in beide Richtungen laufen, gleich wie sie zustande kam. Als `*dyn Verbindung` nur
+##* geliehen; sie geht überall hin, wo eine `LeserQuelle` oder `SchreiberQuelle` verlangt ist.
+##*
+##* `LeseRoh` kehrt zurück, sobald etwas da ist, und liefert 0 Bytes ohne Fehler, wenn die Gegenseite ordentlich beendet hat.
+##* `SchreibeRoh` schreibt alles oder nennt mit dem Fehler, wie viel hinausging. Ein Faden darf lesen, während ein anderer
+##* schreibt; schreiben zwei zugleich, bleibt jeder Aufruf für sich zusammen.
+Verbindung || vertrag | LeserQuelle ∧ SchreiberQuelle
+{
+    ##* Bis wann Lesen und Schreiben fertig sein müssen, auch Aufrufe, die schon warten. Danach melden sie
+    ##* `Zeitüberschreitung`; mit einer neuen Frist geht es weiter, `/Nie` hebt sie auf.
+    SetzeFrist          || (*ego; frist | Frist) -> Fehler.
+    SetzeLesefrist      || (*ego; frist | Frist) -> Fehler.
+    SetzeSchreibfrist   || (*ego; frist | Frist) -> Fehler.
+    ##* Beendet nur die eigene Richtung: Die Gegenseite liest das Ende, ihre Antwort lässt sich weiter lesen
+    SchreibenBeenden    || (*ego) -> Fehler.
+    ##* Weckt wartende Aufrufe und schließt; mehrfach ist harmlos
+    Schließen           || (*ego).
+    ##* Die eigene Adresse; genullt, wenn die Verbindung geschlossen ist
+    Adresse             || (*ego) -> Netzadresse.
+    ##* Die Adresse der Gegenseite; genullt, wenn die Verbindung geschlossen ist
+    Gegenstelle         || (*ego) -> Netzadresse.
+}
+
+##* Eine TCP-Verbindung aus `Verbinden` oder `TcpLauscher/Annehmen`. Kopien meinen dieselbe Verbindung.
+TcpVerbindung || schablone
+{
+    griff | NetzGriff.
+}
+
+impl TcpVerbindung
+{
+    ##* Verbindet mit `name` (Rechnername oder IP-Adresse) und `port`. Hat der Name mehrere Adressen, versucht es sie
+    ##* versetzt; scheitern alle, gilt der Fehler der ersten. Die Frist deckt auch das Auflösen ab.
+    Verbinden || (name | Text; port | N16; frist | Frist = /Nie) -> (verbindung | TcpVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        gefunden; status |= Auflösen(name; frist).
+        final gefunden/Freigeben().
+        wenn status/IstNio() { ergo fehler = status. }
+        ziele | Liste[Netzadresse] = {}.
+        final ziele/Freigeben().
+        für ip | gefunden { ziele/VersucheAnhängen({ /ip = ip; /port = port }) oder_ergo. }
+        griff |= NetzVerbindeEines(ziele/Sicht(); frist) oder_ergo.
+        ergo { /griff = griff }.
+    }
+
+    ##* Verbindet mit genau dieser Adresse
+    Verbinden || (ziel | Netzadresse; frist | Frist = /Nie) -> (verbindung | TcpVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        ziele | [1]Netzadresse = { ziel }.
+        griff |= NetzVerbindeEines(ziele; frist) oder_ergo.
+        ergo { /griff = griff }.
+    }
+}
+
+impl LeserQuelle für TcpVerbindung
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        n; status |= NetzLese(ego/griff; ziel).
+        ergo n; status.
+    }
+}
+
+impl SchreiberQuelle für TcpVerbindung
+{
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        n; status |= NetzSchreibe(ego/griff; daten).
+        ergo n; status.
+    }
+}
+
+impl Verbindung für TcpVerbindung
+{
+    SetzeFrist        || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeBeideFristen(ego/griff; frist). }
+    SetzeLesefrist    || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/griff; /Lesen; frist). }
+    SetzeSchreibfrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/griff; /Schreiben; frist). }
+
+    ## Wartet, bis ein Aufruf in einem anderen Faden zu Ende geschrieben hat
+    SchreibenBeenden || (*ego) -> Fehler
+    {
+        weiche NetzBetreten(ego/griff)
+        {
+            /Nichts   => { ergo /Geschlossen. }
+            /Etwas(p) =>
+            {
+                final NetzVerlassen(p).
+                NetzSchreibenBeginnen(p) oder_ergo.
+                final NetzSchreibenAufhören(p).
+                p/sperre/Sperren().
+                p/ausgeschrieben = wahr.
+                p/sperre/Entsperren().
+                ergo NetzBsSchreibenBeenden(p/sockel).
+            }
+        }
+    }
+
+    Schließen   || (*ego) { NetzSchließen(ego/griff). }
+    Adresse     || (*ego) -> Netzadresse { ergo NetzLokal(ego/griff). }
+    Gegenstelle || (*ego) -> Netzadresse { ergo NetzFern(ego/griff). }
+}
+
+impl MitFreigabe für TcpVerbindung
+{
+    Freigeben || (*ego) { NetzSchließen(ego/griff). }
+}
+
+## ---------------------------------------------------------------------------
+## Lauschen
+## ---------------------------------------------------------------------------
+
+##* Wer einen lauschenden Port erreicht
+Reichweite || variante(N8)
+{
+    NurHier. ##* nur Programme auf diesem Rechner, über `127.0.0.1`
+    Überall. ##* alle Netze, IPv4 und IPv6; nötig etwa in einem Container
+}
+
+## Was ein IPv6-Sockel annimmt
+NetzMischung || variante(N8)
+{
+    NurEigene.
+    AuchIpv4.
+}
+
+NetzBinden || (adresse | Netzadresse; art | G32; mischung | NetzMischung)
+    -> (sockel | N64 = NETZ_KEIN_SOCKEL; familie | G32 = 0; fehler | Fehler = /KeinFehler)
+{
+    NetzBereitmachen() oder_ergo.
+    familie | G32 = NetzFamilie(&adresse/ip).
+    sockel; status |= NetzBsSockel(familie; art).
+    wenn status/IstNio() { ergo fehler = status. }
+    nur_v6 | G32 = 1.
+    wenn mischung == /AuchIpv4 { nur_v6 = 0. }
+    wenn familie == NetzWert/AF_INET6 { status = NetzBsEinstellen(sockel; NetzWert/IPPROTO_IPV6; NetzWert/IPV6_V6ONLY; nur_v6). }
+    wenn status/IstIo()
+    {
+        wenn art == NetzWert/SOCK_STREAM { status = NetzBsLauscherEinstellen(sockel). }
+        sonst { status = NetzBsUdpEinstellen(sockel). }
+    }
+    wenn status/IstIo()
+    {
+        bs; länge |= NetzNachBs(adresse; familie).
+        status = NetzBsBinden(sockel; &bs; länge).
+    }
+    wenn status/IstNio()
+    {
+        NetzBsSchließen(sockel).
+        ergo fehler = status.
+    }
+    ergo sockel; familie.
+}
+
+## Bei `/Überall` für beide Familien, solange der Rechner IPv6 kennt
+NetzBindenPort || (port | N16; reichweite | Reichweite; art | G32)
+    -> (sockel | N64 = NETZ_KEIN_SOCKEL; familie | G32 = 0; fehler | Fehler = /KeinFehler)
+{
+    wenn reichweite == /NurHier
+    {
+        sockel; familie; status |= NetzBinden({ /ip = IpAdresse/LOKAL; /port = port }; art; /NurEigene).
+        ergo sockel; familie; status.
+    }
+    sockel; familie; status |= NetzBinden({ /ip = IpAdresse/ALLE_V6; /port = port }; art; /AuchIpv4).
+    wenn status/IstIo() ∨ status == /AdresseBelegt ∨ status == /ZugriffVerweigert { ergo sockel; familie; status. }
+    sockel4; familie4; status4 |= NetzBinden({ /ip = IpAdresse/ALLE; /port = port }; art; /NurEigene).
+    ergo sockel4; familie4; status4.
+}
+
+##* Nimmt TCP-Verbindungen an einem Port an. Kopien meinen denselben Lauscher.
+TcpLauscher || schablone
+{
+    griff | NetzGriff.
+}
+
+NetzLauschen || (sockel | N64; familie | G32) -> (lauscher | TcpLauscher = {}; fehler | Fehler = /KeinFehler)
+{
+    status | Fehler = NetzBsLauschen(sockel).
+    wenn status/IstNio()
+    {
+        NetzBsSchließen(sockel).
+        ergo fehler = status.
+    }
+    griff |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
+    ergo { /griff = griff }.
+}
+
+impl TcpLauscher
+{
+    ##* Lauscht an `port`; 0 nimmt einen freien, `Adresse` nennt ihn. Ohne weitere Angabe erreicht ihn nur dieser Rechner.
+    Lauschen || (port | N16; reichweite | Reichweite = /NurHier) -> (lauscher | TcpLauscher = {}; fehler | Fehler = /KeinFehler)
+    {
+        sockel; familie |= NetzBindenPort(port; reichweite; NetzWert/SOCK_STREAM) oder_ergo.
+        lauscher; status |= NetzLauschen(sockel; familie).
+        ergo lauscher; status.
+    }
+
+    ##* Lauscht an genau dieser Adresse; eine IPv6-Adresse nimmt nur IPv6 an
+    Lauschen || (adresse | Netzadresse) -> (lauscher | TcpLauscher = {}; fehler | Fehler = /KeinFehler)
+    {
+        sockel; familie |= NetzBinden(adresse; NetzWert/SOCK_STREAM; /NurEigene) oder_ergo.
+        lauscher; status |= NetzLauschen(sockel; familie).
+        ergo lauscher; status.
+    }
+
+    ##* Wartet auf die nächste Verbindung. Das dürfen auch mehrere Fäden zugleich.
+    Annehmen || (*ego) -> (verbindung | TcpVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        weiche NetzBetreten(ego/griff)
+        {
+            /Nichts   => { ergo fehler = /Geschlossen. }
+            /Etwas(p) =>
+            {
+                final NetzVerlassen(p).
+                v | NetzVorgang = { /auftrag = /Annehmen; /sockel = p/sockel; /familie = p/familie }.
+                NetzErledige(p; &v; /Lesen) oder_ergo.
+                fern | NetzBsAdresse = NetzBsFern(v/neuer).
+                griff |= NetzAufnehmenTcp(v/neuer; p/familie; NetzVonBs(&fern)) oder_ergo.
+                ergo { /griff = griff }.
+            }
+        }
+    }
+
+    ##* Bis wann `Annehmen` fertig sein muss, auch ein Aufruf, der schon wartet
+    SetzeFrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/griff; /Lesen; frist). }
+
+    ##* Woran er lauscht, mit dem wirklichen Port; genullt, wenn er geschlossen ist
+    Adresse || (*ego) -> Netzadresse { ergo NetzLokal(ego/griff). }
+
+    ##* Weckt wartende Aufrufe von `Annehmen` und gibt den Port frei; angenommene Verbindungen bleiben. Mehrfach ist harmlos.
+    Schließen || (*ego) { NetzSchließen(ego/griff). }
+}
+
+impl MitFreigabe für TcpLauscher
+{
+    Freigeben || (*ego) { NetzSchließen(ego/griff). }
+}
+
+## ---------------------------------------------------------------------------
+## UDP
+## ---------------------------------------------------------------------------
+
+##* Verschickt und empfängt einzelne Pakete. Sie können verloren gehen, sich überholen oder doppelt ankommen. Kopien
+##* meinen denselben Sockel.
+UdpSockel || schablone
+{
+    griff | NetzGriff.
+}
+
+impl UdpSockel
+{
+    ##* Öffnet `port`; 0 nimmt einen freien, `Adresse` nennt ihn. Anders als beim Lauschen gilt ohne weitere Angabe
+    ##* `/Überall`: An `127.0.0.1` gebunden käme kein Paket aus dem Rechner hinaus und keine Antwort herein.
+    Öffnen || (port | N16; reichweite | Reichweite = /Überall) -> (sockel | UdpSockel = {}; fehler | Fehler = /KeinFehler)
+    {
+        sockel; familie |= NetzBindenPort(port; reichweite; NetzWert/SOCK_DGRAM) oder_ergo.
+        griff |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
+        ergo { /griff = griff }.
+    }
+
+    ##* Öffnet genau diese Adresse; eine IPv6-Adresse kann nur IPv6
+    Öffnen || (adresse | Netzadresse) -> (sockel | UdpSockel = {}; fehler | Fehler = /KeinFehler)
+    {
+        sockel; familie |= NetzBinden(adresse; NetzWert/SOCK_DGRAM; /NurEigene) oder_ergo.
+        griff |= NetzAufnehmen(sockel; familie; {}) oder_ergo.
+        ergo { /griff = griff }.
+    }
+
+    ##* Schickt `daten` als ein Paket. Ob es ankommt, erfährt man nicht.
+    Sende || (*ego; daten | []N8; ziel | Netzadresse) -> Fehler
+    {
+        weiche NetzBetreten(ego/griff)
+        {
+            /Nichts   => { ergo /Geschlossen. }
+            /Etwas(p) =>
+            {
+                final NetzVerlassen(p).
+                wenn ziel/ip/ist_v6 ∧ p/familie == NetzWert/AF_INET { ergo /NichtErreichbar. }
+                adresse; länge |= NetzNachBs(ziel; p/familie).
+                v | NetzVorgang = {
+                    /auftrag = /SendenAn; /sockel = p/sockel; /puffer = daten; /adresse = adresse; /länge = länge
+                }.
+                ergo NetzErledige(p; &v; /Schreiben).
+            }
+        }
+    }
+
+    ##* Wartet auf das nächste Paket. Ist es größer als `ziel`, steht darin sein Anfang, und der Fehler ist `PufferVoll`.
+    ##* Ein leeres Paket hat 0 Bytes und keinen Fehler.
+    Empfange || (*ego; ziel | []N8) -> (anzahl | N64 = 0; von | Netzadresse = {}; fehler | Fehler = /KeinFehler)
+    {
+        weiche NetzBetreten(ego/griff)
+        {
+            /Nichts   => { ergo fehler = /Geschlossen. }
+            /Etwas(p) =>
+            {
+                final NetzVerlassen(p).
+                v | NetzVorgang = { /auftrag = /EmpfangenVon; /sockel = p/sockel; /puffer = ziel }.
+                NetzErledige(p; &v; /Lesen) oder_ergo.
+                status | Fehler = /KeinFehler.
+                wenn v/gekürzt { status = /PufferVoll. }
+                ergo v/anzahl; NetzVonBs(&v/adresse); status.
+            }
+        }
+    }
+
+    ##* Bis wann `Empfange` und `Sende` fertig sein müssen, auch Aufrufe, die schon warten
+    SetzeFrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeBeideFristen(ego/griff; frist). }
+
+    ##* Die eigene Adresse mit dem wirklichen Port; genullt, wenn er geschlossen ist
+    Adresse || (*ego) -> Netzadresse { ergo NetzLokal(ego/griff). }
+
+    ##* Weckt wartende Aufrufe und schließt; mehrfach ist harmlos
+    Schließen || (*ego) { NetzSchließen(ego/griff). }
+}
+
+impl MitFreigabe für UdpSockel
+{
+    Freigeben || (*ego) { NetzSchließen(ego/griff). }
+}

@@ -1,0 +1,31 @@
+## Prüfprogramm (s/wasm_prüfen.mjs): Im Browser gibt es keine Sockel. std/netz übersetzt trotzdem, jeder Aufruf meldet
+## `NichtUnterstützt`, und was ohne Sockel geht, geht auch dort.
+
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/prüf.sss".
+#import "std/zeit.sss".
+
+GEDULD || 5.  ##* Sekunden
+PORT   || 80.
+
+Ausführen || ()
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(GEDULD)).
+    v; fehler |= TcpVerbindung/Verbinden(»localhost«; PORT; frist).
+    PrüfeWahr(fehler == Fehler/NichtUnterstützt; »Verbinden«).
+    v/Freigeben().
+    *; fehler2 |= TcpVerbindung/Verbinden({ /ip = IpAdresse/LOKAL; /port = PORT }).
+    PrüfeWahr(fehler2 == Fehler/NichtUnterstützt; »Verbinden mit Adresse«).
+    *; fehler3 |= TcpLauscher/Lauschen(0).
+    PrüfeWahr(fehler3 == Fehler/NichtUnterstützt; »Lauschen«).
+    *; fehler4 |= UdpSockel/Öffnen(0).
+    PrüfeWahr(fehler4 == Fehler/NichtUnterstützt; »Öffnen«).
+    keine; fehler5 |= Auflösen(»localhost«; frist).
+    PrüfeWahr(fehler5 == Fehler/NichtUnterstützt ∧ keine/länge == 0; »Auflösen«).
+
+    eine; gut |= Auflösen(»127.0.0.1«; frist).
+    PrüfeWahr(gut/IstIo() ∧ eine/länge == 1 ∧ eine[0] == IpAdresse/LOKAL; »IP als Name«).
+    eine/Freigeben().
+    #ausgabe 1618.
+}

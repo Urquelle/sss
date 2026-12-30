@@ -1,6 +1,6 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 designed (grilled 2026-12-30), not implemented. Stages 2 to 4 still have to be grilled.  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stages 2 to 4 still have to be grilled.  
 **Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
@@ -58,7 +58,7 @@ Rejected: methods `AlsLeser()` and `AlsSchreiber()` (works today, but every type
 
 - Copying is allowed; all copies mean the same connection. `Annehmen` and passing a connection through a `Kanal` depend on this.
 - Closing increases the generation. Every later use through any copy reports `Geschlossen`; a second `Freigeben` is harmless.
-- `Schließen` from another thread wakes the calls that wait on the connection. They report `Geschlossen`. The socket itself is closed only after the last call has left it, so its number cannot be reused under a running call.
+- `Schließen` from another thread wakes the calls that wait on the connection. They report `Geschlossen`. The socket itself is closed only after the last call has left it, so its number cannot be reused under a running call. `Schließen` waits for that; afterwards the port is free again.
 - The table takes its memory from a heap of its own, like `std/system`, not from `umgebung/speicherwirt`.
 
 Rejected: storing the socket in the value like `Datei` (a stale copy reads from a stranger's connection, shown for `Datei` in `sss-t6k3`); a pointer to shared state (dangles without garbage collection); forbidding copies.
@@ -71,6 +71,16 @@ Rejected: storing the socket in the value like `Datei` (a stale copy reads from 
 - Writing to a broken connection never ends the program (`SIGPIPE`).
 - `SchreibenBeenden()` closes only the own direction.
 - `TCP_NODELAY` is on. Keepalive is on, every 15 seconds.
+
+---
+
+### 2.4 Waiting and waking
+
+Every waiting call has a place of its own to sleep on, which `Schließen` and `SetzeFrist` wake.
+
+- **Linux:** the sockets do not block. A call that cannot go on waits with `poll` for its socket and for an `eventfd`.
+- **Windows:** overlapped calls with two events, one for the end of the call and one for waking. A woken call is cancelled with `CancelIoEx`; if it finished in the same moment, its result counts, so no data and no connection is lost.
+- **Exception: sending over TCP on Windows.** A cancelled overlapped `WSASend` reports 0 bytes although its data still arrives, which would make the count from section 2.3 wrong. There the call does not block and waits for `FD_WRITE` or `FD_CLOSE`.
 
 ---
 
@@ -101,7 +111,7 @@ The system function `getaddrinfo`, so that the hosts file, VPN and company DNS b
 - An IP address as text is read without a system call.
 - With `/Nie` the calling thread calls it directly. This also works in `#!`, where threads are forbidden.
 - With a deadline a detached thread calls it. When the deadline passes, the caller gets `Zeitüberschreitung`; the thread ends by itself later and releases its memory, which comes from the module's own heap.
-- The number of resolutions running at once is limited.
+- At most 64 resolutions with a deadline run at once, further ones wait for a place until their own deadline.
 
 Rejected: a DNS client of our own (much work and deviations from the system; possible later without changing the API); `GetAddrInfoExW` and `getaddrinfo_a` (two mechanisms, the latter only in glibc).
 
@@ -128,6 +138,8 @@ u/Sende(daten; ziel) oder_ergo.
 anzahl; von; fehler |= u/Empfange(puffer).
 ```
 
+Different from listening, `Öffnen(port)` means `/Überall`: a socket bound to `127.0.0.1` can neither send a packet to another computer nor receive its answer. `/NurHier` restricts it.
+
 A packet larger than the buffer yields its beginning and `PufferVoll`, on every platform. Go hides this on Linux.
 
 ---
@@ -153,8 +165,3 @@ An unknown name is `NichtGefunden`, an expired deadline `Zeitüberschreitung`, e
 - Tests use the loopback interface only (`127.0.0.1`, `::1`) and port 0, and pass on Windows and Linux, natively and in the VM.
 - Covered: every case of section 7 that loopback can produce, expired and renewed deadlines, closing while another thread waits in `LeseRoh` and in `Annehmen`, use through a stale copy after the slot has been reused, orderly end and `SchreibenBeenden`, reading and writing at once from two threads.
 - An example in `d/` with a small echo server and its client.
-
-## 9. Open questions
-
-- How to wake a waiting call on Windows for `Schließen` and `SetzeFrist`, listeners included. On Linux `poll` with an additional descriptor is enough. To be settled with a prototype at the start of stage 1.
-- The limit for resolutions running at once.

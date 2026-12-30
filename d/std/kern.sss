@@ -159,6 +159,11 @@ Fehler || variante
     UngültigesFormat.
     FadenFehler.
     GrafikFehler.
+    VerbindungAbgelehnt. ##* niemand lauscht an dem Port
+    VerbindungGetrennt.  ##* die Gegenseite ist beim Lesen oder Schreiben weggebrochen
+    NichtErreichbar.     ##* kein Weg zum Rechner oder zum Namensdienst
+    AdresseBelegt.       ##* der Port ist beim Lauschen schon vergeben
+    Geschlossen.         ##* vom Programm selbst geschlossen, auch von einem anderen Faden
     System    | G64.
     Nachricht | Text.
 }
@@ -203,6 +208,11 @@ impl Fehler
             /GrafikFehler       => { ergo 17. }
             /System(*)          => { ergo 18. }
             /Nachricht(*)       => { ergo 19. }
+            /VerbindungAbgelehnt => { ergo 20. }
+            /VerbindungGetrennt => { ergo 21. }
+            /NichtErreichbar    => { ergo 22. }
+            /AdresseBelegt      => { ergo 23. }
+            /Geschlossen        => { ergo 24. }
         }
     }
 }

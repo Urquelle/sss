@@ -47,9 +47,10 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/ea.sss` | `#import` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, Formatierung | [Eingabe und Ausgabe](../io/), [Formatierung](../formatting/) |
 | `std/datei.sss` | `#import` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Dateien, Zeit und System](../system/) |
 | `std/pfad.sss` | `#import` | `Pfad`: Pfade verbinden, zerlegen und vereinfachen | [Dateien, Zeit und System](../system/) |
-| `std/zeit.sss` | `#import` | `Zeitspanne`, `Uhr`, `Zeitpunkt` | [Dateien, Zeit und System](../system/) |
+| `std/zeit.sss` | `#import` | `Zeitspanne`, `Uhr`, `Zeitpunkt`, `Frist` | [Dateien, Zeit und System](../system/) |
 | `std/datum.sss` | `#import` | `Datum`, `Uhrzeit`, `Kalenderspanne`: vergleichen, Tage, Monate und Jahre addieren und abziehen | [Dateien, Zeit und System](../system/#datum) |
 | `std/zeitplan.sss` | `#import` | `Zeitplan`: Cron-Ausdrücke lesen, den nächsten Termin finden, den Plan beschreiben | [Dateien, Zeit und System](../system/#zeitpläne) |
+| `std/netz.sss` | `#import` | `TcpVerbindung`, `TcpLauscher`, `UdpSockel`, `Auflösen`, `IpAdresse`, `Netzadresse` | [Dateien, Zeit und System](../system/#netzwerk) |
 | `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Dateien, Zeit und System](../system/) |
 | `std/bündel.sss` | `#import` | `Bündel[T; N]` und `Maske[T; N]`: mehrere Zahlen je Befehl, `D32x4`, `N8x16`, … | [Bündel (SIMD)](../bundles/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomares `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Fäden und Atomares](../../language/concurrency/) |

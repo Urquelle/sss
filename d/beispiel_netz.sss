@@ -1,0 +1,155 @@
+## Beispielprogramm: Echo-Server und -Client mit std/netz
+## Beides in einem Programm:  e/sss d/beispiel_netz.sss
+## Als Server:                e/sss d/beispiel_netz.sss -- server 7000
+## Als Client:                e/sss d/beispiel_netz.sss -- client localhost 7000 "Guten Tag"
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/speicher.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+GEDULD || 10.   ## Sekunden ohne ein Lebenszeichen, dann ist Schluss
+PUFFER || 4096.
+
+## Gehört dem Faden, der die Verbindung bedient; er gibt sie am Ende selbst frei
+Gast || schablone
+{
+    verbindung | TcpVerbindung.
+}
+
+## Schickt zurück, was kommt, bis die Gegenseite ihre Richtung beendet
+Echo || (v | *dyn Verbindung) -> Fehler
+{
+    puffer | [PUFFER]N8 = {}.
+    solange wahr
+    {
+        v/SetzeFrist(Frist/In(Zeitspanne/AusSekunden(GEDULD))) oder_ergo.
+        anzahl |= v/LeseRoh(puffer) oder_ergo.
+        wenn anzahl == 0 { raus. }
+        v/SchreibeRoh(puffer[..anzahl]) oder_ergo.
+    }
+    ergo v/SchreibenBeenden().
+}
+
+Bediene || (gast | *Gast)
+{
+    Echo(&gast/verbindung).
+    gast/verbindung/Freigeben().
+    Freigeben(gast; &gäste_wirt).
+}
+
+## Der Faden lebt länger als die Runde, die ihn startet: Sein Speicher kommt aus einer eigenen Halde
+gäste_wirt | Haldenwirt.
+
+## Ein Faden je Verbindung, bis der Lauscher geschlossen wird
+Bediene_alle || (lauscher | *TcpLauscher)
+{
+    solange wahr
+    {
+        verbindung; fehler |= lauscher/Annehmen().
+        wenn fehler/IstNio() { ergo. }
+        neu; voll |= Anfordern(Gast; &gäste_wirt).
+        weiche neu
+        {
+            /Nichts      => { verbindung/Freigeben(). }
+            /Etwas(gast) =>
+            {
+                *gast = { /verbindung = verbindung }.
+                faden; status |= Starten(Bediene; gast).
+                wenn status/IstIo() { Loslösen(&faden). }
+                sonst { Bediene(gast). }
+            }
+        }
+    }
+}
+
+## Schickt `gruß` und gibt aus, was zurückkommt
+Frage || (name | Text; port | N16; gruß | Text) -> Fehler
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(GEDULD)).
+    v |= TcpVerbindung/Verbinden(name; port; frist) oder_ergo.
+    final v/Freigeben().
+    v/SetzeFrist(frist).
+    v/Schreibe(»{}«; gruß) oder_ergo.
+    v/SchreibenBeenden() oder_ergo.
+
+    antwort | Textwirt = {}.
+    final antwort/Freigeben().
+    puffer | [PUFFER]N8 = {}.
+    solange wahr
+    {
+        anzahl |= v/LeseRoh(puffer) oder_ergo.
+        wenn anzahl == 0 { raus. }
+        SchreibeBytes(&antwort; puffer[..anzahl]) oder_ergo.
+    }
+    AusgabeZeile(»Echo: {}«; antwort/AlsText()).
+    ergo /KeinFehler.
+}
+
+Melde || (fehler | Fehler)
+{
+    weiche fehler
+    {
+        /KeinFehler          => {}
+        /VerbindungAbgelehnt => { AusgabeZeile(»Dort lauscht niemand.«). }
+        /NichtGefunden       => { AusgabeZeile(»Diesen Rechner gibt es nicht.«). }
+        /AdresseBelegt       => { AusgabeZeile(»Der Port ist schon vergeben.«). }
+        /Zeitüberschreitung  => { AusgabeZeile(»Keine Antwort.«). }
+        sonst                => { AusgabeZeile(»Fehler {}«; fehler/Kennung()). }
+    }
+}
+
+## 0, wenn dort kein Port steht
+Lies_Port || (t | Text) -> N16
+{
+    zahl; fehler |= LeseN64(t).
+    wenn fehler/IstNio() ∨ zahl > N64(N16/MAX) { ergo 0. }
+    ergo N16(zahl).
+}
+
+Vorführen || () -> Fehler
+{
+    ## Port 0 nimmt einen freien
+    lauscher |= TcpLauscher/Lauschen(0) oder_ergo.
+    server |= Starten(Bediene_alle; &lauscher) oder_ergo.
+    port | N16 = lauscher/Adresse()/port.
+    fehler | Fehler = Frage(»localhost«; port; »Grüße aus dem eigenen Rechner«).
+    wenn fehler/IstIo() { fehler = Frage(»127.0.0.1«; port; »Noch einmal«). }
+    ## Weckt den Faden, der in `Annehmen` wartet
+    lauscher/Schließen().
+    Warten(&server).
+    ergo fehler.
+}
+
+Ausführen || ()
+{
+    ## An Stelle 0 steht der Programmname
+    argumente | []Text = Argumente()[1..].
+    wenn argumente/länge == 0
+    {
+        Melde(Vorführen()).
+        ergo.
+    }
+    wenn argumente[0] == »server« ∧ argumente/länge == 2
+    {
+        lauscher; fehler |= TcpLauscher/Lauschen(Lies_Port(argumente[1])).
+        wenn fehler/IstNio()
+        {
+            Melde(fehler).
+            ergo.
+        }
+        AusgabeZeile(»Lausche an {}, Ende mit Strg+C«; lauscher/Adresse()).
+        Bediene_alle(&lauscher).
+        ergo.
+    }
+    wenn argumente[0] == »client« ∧ argumente/länge == 4
+    {
+        Melde(Frage(argumente[1]; Lies_Port(argumente[2]); argumente[3])).
+        ergo.
+    }
+    AusgabeZeile(»Aufruf: [server <port> | client <name> <port> <text>]«).
+}
