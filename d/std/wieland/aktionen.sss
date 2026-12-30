@@ -810,7 +810,6 @@ impl Wieland
         i | Interaktion = ego/Bediene(id).
         fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt ∨ z/offen)).
         ego/MeldeZugang(id; /Menüknopf; b/anzeige).
-        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 10,0; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
             /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /ring = i/Ring() }
@@ -832,6 +831,7 @@ impl Wieland
             wenn i/geklickt { ego/MenüÖffnen(z; ego/Öffnung()). neu = wahr. }
             sonst wenn i/fokussiert ∧ ego/NimmTaste(/Runter) { ego/MenüÖffnen(z; /Tastatur). neu = wahr. }
         }
+        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
         wenn ¬z/offen
         {
             wenn ¬ego/Erreichbar(id) { ergo /Nichts. }

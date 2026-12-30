@@ -2,17 +2,20 @@
 ##
 ## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
-## Reicht den `Zugangsbaum` an UI Automation weiter, die Schnittstelle von Windows für Bildschirmleser und andere
-## Hilfsmittel. `WielandAnwendung` richtet das ein; Programme haben damit nichts zu tun. Bis das erste Hilfsmittel fragt,
-## kostet es nichts: Erst dann gilt `zugang_an`. Auf anderen Systemen tut dieses Modul nichts.
+## Reicht den `Zugangsbaum` an Bildschirmleser und andere Hilfsmittel weiter: unter Windows über UI Automation, im Browser
+## als unsichtbares HTML. `WielandAnwendung` richtet das ein; Programme haben damit nichts zu tun. Unter Linux tut dieses
+## Modul nichts.
 ##
-## Wie es arbeitet: Windows schickt dem Fenster WM_GETOBJECT und bekommt ein COM-Objekt für das Fenster. Von dort hangelt
+## Browser: Eine Seite erfährt nicht, ob jemand vorlesen lässt. Darum gilt `zugang_an` dort immer, und nach jedem Einzelbild
+## geht der Baum als Text an die Seite, wenn er sich geändert hat (`q/web/playground/zugang_seite.js`).
+##
+## Windows: Bis das erste Hilfsmittel fragt, kostet es nichts, erst dann gilt `zugang_an`. Windows schickt dem Fenster WM_GETOBJECT und bekommt ein COM-Objekt für das Fenster. Von dort hangelt
 ## sich das Hilfsmittel durch den Baum und fragt nach Eigenschaften (Name, Rolle, Rahmen) und nach Mustern (Auslösen,
 ## Umschalten, Wert, …). Ein `UiaElement` ist ein solches Objekt; es merkt sich nur die Kennung und schlägt bei jeder Frage
 ## im Baum des letzten Einzelbilds nach. Was ein Hilfsmittel auslöst, wird zu einem Wunsch (`LöseAus`, `WünscheKlappe`, `WünscheZahl`,
 ## `WünscheText`) und wirkt im nächsten Einzelbild.
 ##
-## Fäden: SSS darf nur im Hauptfaden zurückgerufen werden. Darum meldet sich der Hauptfaden bei COM als eigenes Abteil an
+## Fäden unter Windows: SSS darf nur im Hauptfaden zurückgerufen werden. Darum meldet sich der Hauptfaden bei COM als eigenes Abteil an
 ## (`CoInitializeEx`), und jedes Element verlangt mit `UseComThreading`, nur dort gefragt zu werden: Die Fragen kommen als
 ## Nachrichten in der Ereignisschleife an, also nie mitten im Aufbau eines Einzelbilds. AddRef und Release rufen gar kein
 ## SSS: Elemente leben so lange wie die Brücke.
@@ -27,6 +30,7 @@
 #import "std/kern.sss".
 #lade "kern.sss"
 #lade "zugang.sss"
+#lade "textvorrat.sss"
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
@@ -1068,6 +1072,244 @@
                 /Nichts => {}
             }
             ergo 1,0.
+        }
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Web
+{
+    ## Tabulator und Wagenrücklauf trennen Felder und Sätze; in Texten werden sie zu Leerzeichen
+    WEB_FELD || 9.
+    WEB_SATZ || 13.
+
+    ## Die Rolle in HTML (ARIA). Die Seite verfeinert, was erst die Nachbarn verraten: Aus einer Gruppe mit Baumeinträgen
+    ## wird ein Baum.
+    WebRolle || (k | *Zugangsknoten) -> Text
+    {
+        weiche k/rolle
+        {
+            /Knopf ∨ /Umschaltknopf => { ergo »button«. }
+            /Menüknopf => { ergo »menubutton«. }
+            /Schalter => { ergo »switch«. }
+            /Kontrollkästchen => { ergo »checkbox«. }
+            /Auswahlpunkt ∨ /Option => { ergo »radio«. }
+            /Auswahlfeld => { ergo »combobox«. }
+            /Textfeld => { ergo »textbox«. }
+            /Verweis => { ergo »link«. }
+            /Liste => { ergo »listbox«. }
+            /Listeneintrag => { ergo »option«. }
+            /Menü => { ergo »menu«. }
+            /Menüeintrag => { ergo »menuitem«. }
+            /Fortschritt => { ergo »progressbar«. }
+            /Schieberegler => { ergo »slider«. }
+            /Reiter => { ergo »tab«. }
+            /Text => { ergo »text«. }
+            /Überschrift => { ergo »heading«. }
+            /Baumeintrag => { ergo »treeitem«. }
+            /Zeile => { ergo »row«. }
+            /Spaltenkopf => { ergo »columnheader«. }
+            /Trenner => { ergo »separator«. }
+            /Dialog => { ergo »dialog«. }
+            /Bereich ∨ /Gruppe ∨ /Unbekannt ∨ /Fenster => { ergo »group«. }
+        }
+        unerreichbar.
+    }
+
+    WebStellung || (s | Zugangsstellung) -> G32
+    {
+        weiche s
+        {
+            /Ohne => { ergo 0. }
+            /Aus => { ergo 1. }
+            /An => { ergo 2. }
+            /Gemischt => { ergo 3. }
+        }
+        unerreichbar.
+    }
+
+    ## Alles Ja oder Nein eines Elements, wie `Beschreibe` es nennt
+    WebSchalter || (k | *Zugangsknoten) -> N64
+    {
+        erg | N64 = N64(WebStellung(k/stellung)) + N64(WebStellung(k/klappe)) * 4.
+        wenn k/fokussierbar { erg += 16. }
+        wenn k/gesperrt { erg += 32. }
+        wenn k/fehlerhaft { erg += 64. }
+        wenn k/pflicht { erg += 128. }
+        wenn k/schreibgeschützt { erg += 256. }
+        wenn k/geheim { erg += 512. }
+        ergo erg.
+    }
+
+    ## Nimmt alles auf, was `Beschreibe` ausschreibt; das Ausschreiben dauert ein Vielfaches davon
+    WebStreuwert || (ui | *Wieland) -> N64
+    {
+        baum | []Zugangsknoten = ui/Zugangsbaum().
+        h | N64 = MischeWort(ui/fokus; ui/Zugangsfokus()).
+        s | D32 = ui/skalierung.
+        für i | 0..baum/länge
+        {
+            k | *Zugangsknoten = &baum[N64(i)].
+            h = MischeWort(h; k/kennung).
+            h = MischeWort(h; k/eltern * 4294967296 + N64(k/stufe) * 65536 + WebSchalter(k)).
+            h = MischeWort(h; N64(k/rolle)).
+            r | *Rechteck = &k/rahmen.
+            h = MischeWort(h; N64(G64(r/x * s) * 4294967296 + G64(r/y * s))).
+            h = MischeWort(h; N64(G64(r/breite * s) * 4294967296 + G64(r/höhe * s))).
+            h = TextStreuwert(k/name; h).
+            wenn k/wert/länge > 0 { h = MischeWort(TextStreuwert(k/wert; h); 1). }
+            wenn k/beschreibung/länge > 0 { h = MischeWort(TextStreuwert(k/beschreibung; h); 2). }
+            weiche k/zahl
+            {
+                /Etwas(z) =>
+                {
+                    zahlen | Zugangszahl = z.
+                    bytes | []N8 = ObjektAlsBytes(&zahlen).
+                    h = TextStreuwert({ /daten = bytes/daten; /länge = bytes/länge }; h).
+                }
+                /Nichts => {}
+            }
+        }
+        ergo h.
+    }
+
+    ##* Verbindet ein Fenster mit der Seite; sie muss fest im Speicher liegen
+    Zugangsbrücke || schablone
+    {
+        ui      | Option[*Wieland].
+        fenster | Option[*Fenster].
+        baum    | Textwirt.
+        ## Streuwert des Baums, den die Seite zuletzt bekam
+        gezeigt | N64.
+    }
+
+    impl Zugangsbrücke
+    {
+        Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+        {
+            erg | Ego = {}.
+            erg/baum = Textwirt/Neu(wirt).
+            ergo erg.
+        }
+
+        ##* Danach dürfen sich `ego`, `ui` und `fenster` nicht mehr bewegen
+        Verbinde || (*ego; ui | *Wieland; fenster | *Fenster)
+        {
+            ego/ui = /Etwas(ui).
+            ego/fenster = /Etwas(fenster).
+            ui/zugang_an = wahr.
+            fenster/SetzeZugang(/Etwas(ego)).
+        }
+
+        ##* Vor dem Schließen des Fensters
+        Freigeben || (*ego)
+        {
+            weiche ego/fenster { /Etwas(f) => { f/SetzeZugang(/Nichts). } /Nichts => {} }
+            ego/ui = /Nichts.
+            ego/fenster = /Nichts.
+            ego/baum/Freigeben().
+        }
+
+        ##* Nach jedem Einzelbild: schickt der Seite, was sich geändert hat
+        NachEinzelbild || (*ego)
+        {
+            weiche ego/ui { /Etwas(ui) => { ego/Zeige(ui). } /Nichts => {} }
+        }
+
+        Zeige || (*ego; ui | *Wieland)
+        {
+            nummer | N64 = 0.
+            weiche ego/fenster
+            {
+                /Etwas(f) => { weiche f/zustand { /Etwas(z) => { nummer = BrowserNummer(z). } /Nichts => {} } }
+                /Nichts => {}
+            }
+            wenn nummer == 0 { ergo. }
+            für i | 0..ui/ansagen/länge
+            {
+                a | *Ansage = &ui/ansagen[N64(i)].
+                dringend | G32 = 0.
+                wenn a/art == /Dringend { dringend = 1. }
+                BrowserOs/fenster_ansage(nummer; a/text/daten; a/text/länge; dringend).
+            }
+            stand | N64 = WebStreuwert(ui).
+            wenn stand == ego/gezeigt { ergo. }
+            ego/gezeigt = stand.
+            ego/Beschreibe(ui).
+            text | Text = ego/baum/AlsText().
+            BrowserOs/fenster_zugang(nummer; text/daten; text/länge).
+        }
+
+        ## Der erste Satz nennt das Element mit dem Fokus und den Eintrag, der in einer offenen Liste hervorgehoben ist (sonst
+        ## dasselbe Element), jeder weitere ein Element, Eltern vor Kindern. Maße sind Pixel der Fensterfläche.
+        Beschreibe || (*ego; ui | *Wieland)
+        {
+            b | *Textwirt = &ego/baum.
+            b/Leeren().
+            baum | []Zugangsknoten = ui/Zugangsbaum().
+            wenn baum/länge == 0 { ergo. }
+            b/FormatiereIn(»{}\t{}«; ui/fokus; baum[ui/Zugangsfokus()]/kennung).
+            s | D32 = ui/skalierung.
+            für j | 1..baum/länge
+            {
+                k | *Zugangsknoten = &baum[N64(j)].
+                b/AnhängenZeichen(WEB_SATZ).
+                b/FormatiereIn(»{}\t{}\t«; k/kennung; k/eltern).
+                b/AnhängenText(WebRolle(k)).
+                b/AnhängenZeichen(WEB_FELD).
+                wenn k/fokussierbar { b/AnhängenText(»f«). }
+                wenn k/gesperrt { b/AnhängenText(»g«). }
+                wenn k/fehlerhaft { b/AnhängenText(»u«). }
+                wenn k/pflicht { b/AnhängenText(»p«). }
+                wenn k/schreibgeschützt { b/AnhängenText(»s«). }
+                r | *Rechteck = &k/rahmen.
+                b/FormatiereIn(»\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t«; WebStellung(k/stellung); WebStellung(k/klappe); k/stufe;
+                    G32(r/x * s); G32(r/y * s); G32(r/breite * s); G32(r/höhe * s)).
+                ego/Text(k/name).
+                b/AnhängenZeichen(WEB_FELD).
+                wenn ¬k/geheim { ego/Text(k/wert). }
+                b/AnhängenZeichen(WEB_FELD).
+                ego/Text(k/beschreibung).
+                weiche k/zahl
+                {
+                    /Etwas(z) => { b/FormatiereIn(»\t{}\t{}\t{}\t{}«; z/ist; z/klein; z/groß; z/schritt). }
+                    /Nichts => {}
+                }
+            }
+        }
+
+        Text || (*ego; t | Text)
+        {
+            ab | N64 = 0.
+            für i | 0..t/länge
+            {
+                n | N64 = N64(i).
+                wenn t/daten[n] != WEB_FELD ∧ t/daten[n] != WEB_SATZ { weiter. }
+                ego/baum/AnhängenText(t/Teiltext(ab; n)).
+                ego/baum/AnhängenText(» «).
+                ab = n + 1.
+            }
+            ego/baum/AnhängenText(t/Teiltext(ab; t/länge)).
+        }
+    }
+
+    impl Zugangsanbieter für Zugangsbrücke
+    {
+        ErfülleZugang || (*ego; kennung | N64; wunsch | Zugangswunsch)
+        {
+            weiche ego/ui
+            {
+                /Etwas(ui) =>
+                {
+                    weiche wunsch
+                    {
+                        /Auslösen => { ui/LöseAus(kennung). }
+                        /Fokussieren => { ui/FordereFokus(kennung). }
+                        /Zuklappen => { ui/WünscheKlappe(kennung; /Aus). }
+                        /Stellen(zahl) => { ui/WünscheZahl(kennung; zahl). }
+                    }
+                }
+                /Nichts => {}
+            }
+            weiche ego/fenster { /Etwas(f) => { f/Wecke(). } /Nichts => {} }
         }
     }
 }

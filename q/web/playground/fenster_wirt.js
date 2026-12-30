@@ -7,6 +7,7 @@
 //             { was: 'bild', fenster, breite, höhe, pixel }   · { was: 'zeiger', fenster, form }
 //             { was: 'titel', fenster, titel } · { was: 'symbol', fenster, breite, höhe, pixel }
 //             { was: 'eingabe', fenster, an, x, y, höhe }
+//             { was: 'zugang', fenster, text } · { was: 'ansage', fenster, text, dringend }  (zugang_seite.js)
 //             { was: 'vollbild', fenster, an } · { was: 'adresse', adresse }
 //             { was: 'ablage_schreiben', text } · { was: 'ablage_lesen' }
 // Von dort:   { was: 'offen', fenster, breite, höhe, skalierung } · { was: 'gezeigt', fenster }
@@ -31,6 +32,7 @@ export const EREIGNIS = {
     ABLAGE_ÜBER: 12, // x, y
     ABLAGE_VERLASSEN: 13,
     VOLLBILD: 14, // an; das Programm bekommt dafür kein Ereignis
+    ZUGANG: 15, // Wunsch eines Bildschirmlesers (WUNSCH in zugang_seite.js), Kennung geteilt durch 2³², Rest, Millionstel; ebenso
 };
 
 const FUNKTIONEN = new Set([
@@ -38,7 +40,7 @@ const FUNKTIONEN = new Set([
     'fenster_zeigen', 'fenster_zeiger', 'abholen', 'warten', 'schlafen', 'ereignis', 'zwischenablage_lesen',
     'zwischenablage_holen', 'zwischenablage_schreiben', 'farbschema', 'reduzierte_bewegung', 'ortsversatz',
     'ablage_name', 'ablage_groesse', 'ablage_holen', 'textfaktor', 'hoher_kontrast', 'fenster_titel', 'fenster_symbol',
-    'fenster_vollbild', 'fenster_eingabe', 'adresse_oeffnen',
+    'fenster_vollbild', 'fenster_eingabe', 'fenster_zugang', 'fenster_ansage', 'adresse_oeffnen',
 ]);
 
 const ABGABE_ABSTAND = 4; // ms: so lange darf ein Programm Ereignisse abfragen, ohne dass die Seite drankommt
@@ -161,6 +163,12 @@ export class FensterWirt {
                 return 0;
             case 'fenster_eingabe':
                 this.#anSeite(zahl(0), { was: 'eingabe', an: zahl(1) !== 0, x: zahl(2), y: zahl(3), höhe: zahl(4) });
+                return 0;
+            case 'fenster_zugang':
+                this.#anSeite(zahl(0), { was: 'zugang', text: new TextDecoder().decode(bytes(1, 2).slice()) });
+                return 0;
+            case 'fenster_ansage':
+                this.#anSeite(zahl(0), { was: 'ansage', text: new TextDecoder().decode(bytes(1, 2).slice()), dringend: zahl(3) !== 0 });
                 return 0;
             case 'adresse_oeffnen':
                 this.#sende?.({ was: 'adresse', adresse: new TextDecoder().decode(bytes(0, 1).slice()) });

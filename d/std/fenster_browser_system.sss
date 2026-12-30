@@ -50,6 +50,10 @@ BrowserOs || fremd »browser«
     fenster_vollbild         || (fenster | N64; an | G32).
     ##* Ob Text gefragt ist, und der Cursor in Pixeln der Fläche: Dort zeigt der Browser, was eine Eingabemethode entstehen lässt
     fenster_eingabe          || (fenster | N64; an | G32; x | G64; y | G64; höhe | G64).
+    ##* Der Zugangsbaum für Bildschirmleser als Text (`std/wieland/bildschirmleser.sss`)
+    fenster_zugang           || (fenster | N64; baum | [*]N8; länge | N64).
+    ##* Lässt einen Bildschirmleser `text` vorlesen
+    fenster_ansage           || (fenster | N64; text | [*]N8; länge | N64; dringend | G32).
 }
 
 BrowserNummer || (z | *FensterZustand) -> N64
@@ -147,6 +151,24 @@ BrowserAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
     ergo z/ablage/VersucheAnhängenAlle(bytes).
 }
 
+## Ein Bildschirmleser bedient ein Element: Wunsch, die Kennung in zwei Hälften, für Regler die Zahl in Millionsteln
+BrowserZugang || (z | *FensterZustand; w | *[8]G64)
+{
+    wunsch | Zugangswunsch = /Auslösen.
+    weiche (*w)[2]
+    {
+        1 => { wunsch = /Fokussieren. }
+        2 => { wunsch = /Zuklappen. }
+        3 => { wunsch = /Stellen(D64((*w)[5]) : 1000000,0). }
+        sonst => {}
+    }
+    weiche z/zugang
+    {
+        /Etwas(a) => { a/ErfülleZugang(N64((*w)[3]) * 4294967296 + N64((*w)[4]); wunsch). }
+        /Nichts => {}
+    }
+}
+
 ## Meldet ein Ereignis der Seite: Fenster, Art und bis zu sechs Zahlen (die Arten stehen in `fenster_wirt.js`)
 BrowserMelde || (z | *FensterZustand; w | *[8]G64)
 {
@@ -193,6 +215,7 @@ BrowserMelde || (z | *FensterZustand; w | *[8]G64)
         12 => { FensterMelde(z; /AblageÜber { /x = G32((*w)[2]); /y = G32((*w)[3]) }). }
         13 => { FensterMelde(z; /AblageVerlassen). }
         14 => { z/vollbild = (*w)[2] != 0. }
+        15 => { BrowserZugang(z; w). }
         sonst => {}
     }
 }

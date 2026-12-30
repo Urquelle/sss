@@ -1,0 +1,54 @@
+## Prüfprogramm (s/web_zugang_prüfen.mjs): Ein echter Browser liest und bedient es so, wie es ein Bildschirmleser tut.
+
+#import "std/wieland.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Zugang«; /breite = 600; /höhe = 560 }).
+    wenn f/IstNio() { AusgabeZeile(»kein Fenster«). ergo 1. }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    name | Textwirt = Textwirt/Neu().
+    final name/Freigeben().
+    zustimmen | Bool = unwahr.
+    farbe | G32 = 0.
+    farben | [3]Text = { »Rot«; »Grün«; »Blau« }.
+    laut | D32 = 0,5.
+    frage | Bool = unwahr.
+    weg | Bool = unwahr.
+
+    solange app/NächstesEinzelbild()
+    {
+        mit ui/Spalte({ /innenabstand = 20,0; /abstand = 12,0; /breite = /Füllen; /höhe = /Füllen })
+        {
+            ui/Überschrift(»Angaben«; 2).
+            mit ui/Formularfeld(»Name«; { /hilfe = »Wie im Ausweis«; /pflicht = wahr })
+            {
+                e | TextfeldErgebnis = ui/Textfeld(»##name«; &name).
+                wenn e/geändert { AusgabeZeile(»name [{}]«; name/AlsText()). }
+            }
+            wenn ui/Kontrollkästchen(»Zustimmen«; &zustimmen) { AusgabeZeile(»zustimmen {}«; zustimmen). }
+            wenn ui/Auswahlfeld(»Farbe##farbe«; farben[..]; &farbe) { AusgabeZeile(»farbe {}«; farben[N64(farbe)]). }
+            mit m |= ui/Menüknopf(»Mehr«)
+            {
+                wenn m/Eintrag(»Drucken«) { AusgabeZeile(»drucken«). }
+            }
+            wenn ui/Schieberegler(»Lautstärke##laut«; &laut; 0,0; 1,0) { AusgabeZeile(»laut {}«; laut). }
+            wenn ui/Knopf(»Gesperrt«; { /deaktiviert = wahr }) { AusgabeZeile(»gesperrt«). }
+            wenn ¬weg { wenn ui/Knopf(»Verschwinde«) { weg = wahr. AusgabeZeile(»weg«). } }
+            wenn ui/Knopf(»Löschen«) { frage = wahr. }
+            mit d |= ui/Dialog(»Wirklich löschen?«; &frage)
+            {
+                wenn ui/Knopf(»Ja«)
+                {
+                    frage = unwahr.
+                    ui/SageAn(»Gelöscht«; /Dringend).
+                    AusgabeZeile(»gelöscht«).
+                }
+            }
+        }
+    }
+    ergo 0.
+}

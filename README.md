@@ -127,6 +127,7 @@ node s/web_seite.mjs                    # zeigt e/web auf diesem Rechner: http:/
 node s/web_lauf.mjs e/web/hallo.wasm    # unter Node, ohne Fenster
 node s/web_prüfen.mjs                   # Beispiele übersetzen und mit der VM vergleichen
 node s/web_browser_prüfen.mjs           # ein Programm in einem echten Chrome bedienen
+node s/web_zugang_prüfen.mjs            # dasselbe so, wie es ein Bildschirmleser tut
 node s/galerie_prüfen.mjs               # nach s/doku.mjs: jede Komponente der Galerie-Seiten öffnen und bedienen
 ```
 

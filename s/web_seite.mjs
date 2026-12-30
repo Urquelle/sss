@@ -12,7 +12,7 @@ const programm = join(wurzel, 'q', 'web', 'programm');
 // Name auf der Seite → Datei; Fenster und WASI sind die des Playgrounds
 const dateien = new Map([
     ...readdirSync(programm).map((n) => [n, join(programm, n)]),
-    ...['fenster_seite.js', 'fenster_wirt.js', 'wasi.js'].map((n) => [n, join(wurzel, 'q', 'web', 'playground', n)]),
+    ...['fenster_seite.js', 'fenster_wirt.js', 'zugang_seite.js', 'wasi.js'].map((n) => [n, join(wurzel, 'q', 'web', 'playground', n)]),
 ]);
 const [erstes, ordner] = process.argv.slice(2);
 

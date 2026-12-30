@@ -2,6 +2,7 @@
 // vom Wirt im Worker (fenster_wirt.js, dort stehen auch die Nachrichten), Eingaben gehen dorthin zurück.
 // Alle Maße der Nachrichten sind echte Pixel, die der Seite CSS-Pixel.
 import { EREIGNIS, tastennummer } from './fenster_wirt.js';
+import { Zugangsseite } from './zugang_seite.js';
 
 const ZEIGER = [
     'default', 'pointer', 'text', 'ew-resize', 'ns-resize', 'nwse-resize', 'nesw-resize', 'crosshair', 'not-allowed',
@@ -11,6 +12,7 @@ const KNOPFBITS = [1, 4, 2, 8, 16];
 const RAND = 1; // CSS-Pixel um die Fläche (`margin` von .fensterflaeche)
 const RASTE = [100, 3, 1]; // so viel `delta` ist eine Raste, je `deltaMode`
 const EINFÜGEN_WARTET = 100; // ms: so lange wartet Strg+V auf den Text des Browsers
+const FOKUS_WARTET = 100; // ms: so lange darf der Zugangsbaum dem Wechsel in ein Textfeld nachkommen
 const ABLAGE_WARTET = 5000; // ms: so lange darf der Browser um Erlaubnis fragen
 
 // In eine andere Seite eingebettet (<iframe>): Tastatur und Mausrad gehören ihr, bis jemand das Fenster anklickt
@@ -25,6 +27,11 @@ class Seitenfenster {
     #fläche = document.createElement('div');
     #leinwand = document.createElement('canvas');
     #eingabe = document.createElement('textarea');
+    #zugang;
+    #titel = '';
+    #schreibt = true; // das Programm nimmt Text an
+    #beschrieben = null; // Kennung des Felds, das `#eingabe` gerade beschreibt
+    #baut = false;
     #breite = 0;
     #höhe = 0;
     #skalierung = 1;
@@ -54,7 +61,11 @@ class Seitenfenster {
         this.#eingabe.className = 'fenstereingabe';
         this.titel(titel);
         Object.assign(this.#eingabe, { autocomplete: 'off', autocapitalize: 'off', spellcheck: false });
-        this.#fläche.append(this.#leinwand, this.#eingabe);
+        this.#zugang = new Zugangsseite(nummer, {
+            wünsche: (wunsch, kennung, zahl = 0) => this.#melde(EREIGNIS.ZUGANG, wunsch, BigInt(kennung) >> 32n, BigInt(kennung) & 0xffffffffn, Math.round(zahl * 1e6)),
+            umbau: (tu) => this.#umbauen(tu),
+        });
+        this.#fläche.append(this.#leinwand, this.#zugang.element, this.#eingabe);
         this.#rahmen.append(kopf, this.#fläche);
         this.#mausAnschließen();
         this.#tastaturAnschließen();
@@ -97,10 +108,59 @@ class Seitenfenster {
         this.#fläche.style.cursor = ZEIGER[form] ?? 'default';
     }
 
+    // Der Fokus der Seite folgt dem des Programms, damit ein Bildschirmleser das richtige Element vorliest: Wo man schreibt, hat
+    // ihn das Textfeld und heißt so wie das Feld im Programm, sonst das Gegenstück im Zugangsbaum. Tasten kommen von überall an.
+    #fokusFolgen() {
+        const { fokus, markiert } = this.#zugang;
+        const ziel = this.#schreibt || !markiert ? this.#eingabe : markiert.el;
+        // Den hervorgehobenen Eintrag einer offenen Liste erreicht im Programm nur die Tastatur
+        if (ziel !== this.#eingabe && !ziel.hasAttribute('tabindex')) ziel.tabIndex = -1;
+        if (ziel === this.#eingabe) this.#eingabeBeschreiben(this.#schreibt ? fokus : null, markiert);
+        if (document.activeElement !== ziel) ziel.focus({ preventScroll: true });
+    }
+
+    #eingabeBeschreiben(feld, markiert) {
+        const setze = (name, wert) => (wert ? this.#eingabe.setAttribute(name, wert) : this.#eingabe.removeAttribute(name));
+        const eintrag = feld && markiert !== feld ? markiert.el : null;
+        setze('aria-activedescendant', eintrag?.id);
+        setze('aria-controls', eintrag?.parentElement.id);
+        // Nur beim Wechsel: Sonst läse mancher Bildschirmleser nach jedem Zeichen den ganzen Inhalt vor
+        const kennung = feld?.k.kennung ?? null;
+        if (kennung === this.#beschrieben) return;
+        this.#beschrieben = kennung;
+        const { name, wert, beschreibung, pflicht, fehlerhaft, schreibgeschützt } = feld?.k ?? {};
+        setze('aria-label', name || `${this.#titel}: keyboard input`);
+        setze('aria-description', [wert, beschreibung].filter(Boolean).join(', '));
+        setze('aria-required', pflicht && 'true');
+        setze('aria-invalid', fehlerhaft && 'true');
+        setze('aria-readonly', schreibgeschützt && 'true');
+    }
+
+    // Verschwindet dabei das Element mit dem Fokus, hat ihn das Fenster trotzdem nicht verloren
+    #umbauen(tu) {
+        const drin = this.#fläche.contains(document.activeElement);
+        this.#baut = true;
+        try {
+            tu();
+            if (drin) this.#fokusFolgen();
+        } finally {
+            this.#baut = false;
+        }
+    }
+
+    zugang({ text }) {
+        this.#zugang.zeige(text);
+    }
+
+    ansage({ text, dringend }) {
+        this.#zugang.sage(text, dringend);
+    }
+
     titel(titel) {
+        this.#titel = titel;
         this.#name.textContent = titel;
         this.#rahmen.setAttribute('aria-label', titel);
-        this.#eingabe.setAttribute('aria-label', `${titel}: keyboard input`);
+        if (this.#beschrieben === null) this.#eingabe.setAttribute('aria-label', `${titel}: keyboard input`);
     }
 
     symbol({ breite, höhe, pixel }) {
@@ -118,6 +178,11 @@ class Seitenfenster {
     // Telefon. Ist kein Text gefragt, bleibt die Bildschirmtastatur zu.
     eingabe({ an, x, y, höhe }) {
         this.#eingabe.inputMode = an ? 'text' : 'none';
+        if (an !== this.#schreibt) {
+            this.#schreibt = an;
+            // Gewöhnlich kommt gleich der Baum mit dem Namen des Felds
+            setTimeout(() => this.#umbauen(() => {}), FOKUS_WARTET);
+        }
         if (!an) return;
         const punkte = (pixel) => `${pixel / this.#skalierung}px`;
         Object.assign(this.#eingabe.style, { left: punkte(x), top: punkte(y), height: punkte(höhe), lineHeight: punkte(höhe) });
@@ -139,6 +204,7 @@ class Seitenfenster {
     schließen() {
         this.#ende.abort();
         this.#beobachter?.disconnect();
+        this.#zugang.schließen();
         clearTimeout(this.#einfügen?.zeit);
         if (document.fullscreenElement === this.#fläche) document.exitFullscreen().catch(() => {});
         this.#rahmen.remove();
@@ -207,7 +273,9 @@ class Seitenfenster {
             this.#knöpfe = jetzt;
         };
         const l = this.#leinwand;
+        let berührt = false;
         l.addEventListener('pointerdown', (e) => {
+            berührt = e.pointerType === 'touch';
             // Außerhalb der Fläche weiter melden, solange ein Knopf gehalten wird
             l.setPointerCapture(e.pointerId);
             zeiger(e);
@@ -218,7 +286,8 @@ class Seitenfenster {
         // Sonst nähme die Leinwand dem Textfeld den Fokus, und die Knöpfe 3 und 4 blätterten die Seite
         l.addEventListener('mousedown', (e) => {
             e.preventDefault();
-            this.fokussieren();
+            // Hat das Fenster den Fokus schon, bleibt er, wo er ist. Ein Telefon zeigt seine Tastatur nur nach einer Berührung
+            if (berührt || !this.#fläche.contains(document.activeElement)) this.fokussieren();
         });
         l.addEventListener('mouseup', (e) => e.preventDefault());
         l.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -291,7 +360,9 @@ class Seitenfenster {
             t.style.width = '';
             schreiben();
         });
-        t.addEventListener('keydown', (e) => {
+        // Der Fokus liegt auf dem Textfeld oder auf einem Element des Zugangsbaums; Tasten nimmt die Fläche von beiden
+        const f = this.#fläche;
+        f.addEventListener('keydown', (e) => {
             // Strg+Enter startet sonst das Programm neu
             e.stopPropagation();
             if (e.isComposing || e.key === 'Process') return;
@@ -312,20 +383,26 @@ class Seitenfenster {
             // Was Text schreibt, übernimmt `input`; Neuladen, Tabs und Werkzeuge bleiben beim Browser
             const schreibt = (e.key.length === 1 && !befehl) || e.key === 'Dead';
             const browser = /^F(5|11|12)$/.test(e.key) || (befehl && /^[rtwnl]$/.test(buchstabe));
-            if (!schreibt && !browser) e.preventDefault();
+            if (e.target !== t && schreibt && [...e.key].length === 1) this.#melde(EREIGNIS.TEXT, e.key.codePointAt(0));
+            if ((!schreibt || e.target !== t) && !browser) e.preventDefault();
         });
-        t.addEventListener('keyup', (e) => {
+        f.addEventListener('keyup', (e) => {
             e.stopPropagation();
             this.#einfügenAbschließen();
             this.#taste(e, false);
         });
-        t.addEventListener('paste', (e) => {
+        f.addEventListener('paste', (e) => {
             e.preventDefault();
             this.#sende({ was: 'eingefügt', text: e.clipboardData.getData('text/plain') });
             this.#einfügenAbschließen();
         });
-        t.addEventListener('focus', () => this.#melde(EREIGNIS.FOKUS, 1));
-        t.addEventListener('blur', () => this.#melde(EREIGNIS.FOKUS, 0));
+        const fokus = (an) => (e) => {
+            // Sonst käme man mit Tab aus dem Fenster erst noch an das Textfeld
+            t.tabIndex = an && e.target !== t ? -1 : 0;
+            if (!this.#baut && !f.contains(e.relatedTarget)) this.#melde(EREIGNIS.FOKUS, an);
+        };
+        f.addEventListener('focusin', fokus(1));
+        f.addEventListener('focusout', fokus(0));
     }
 
     #einfügenAbschließen() {
@@ -409,6 +486,12 @@ export class Fensterseite {
                 break;
             case 'eingabe':
                 f?.eingabe(n);
+                break;
+            case 'zugang':
+                f?.zugang(n);
+                break;
+            case 'ansage':
+                f?.ansage(n);
                 break;
             case 'vollbild':
                 f?.vollbild(n.an);

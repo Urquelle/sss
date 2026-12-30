@@ -214,11 +214,24 @@ Eingabemethode || variante(N8)
 ##* Der Platz des Cursors in Pixeln der Fensterfläche; daneben legt das System seine Vorschläge
 Eingabelage || schablone { x, y, breite, höhe | G32. }
 
-##* Wer für ein Fenster Fragen von Bildschirmlesern beantwortet (`Fenster/SetzeZugang`)
+##* Was ein Hilfsmittel mit einem Element der Oberfläche tun will (`Zugangsanbieter/ErfülleZugang`)
+Zugangswunsch || variante
+{
+    ##* Wie ein Klick darauf
+    Auslösen.
+    Fokussieren.
+    Zuklappen.
+    ##* Einen Regler auf diese Zahl
+    Stellen | D64.
+}
+
+##* Wer für ein Fenster Bildschirmlesern antwortet (`Fenster/SetzeZugang`)
 Zugangsanbieter || vertrag
 {
     ##* Windows: die Antwort auf WM_GETOBJECT; `/Nichts` überlässt sie dem System
-    BeantworteZugang || (*ego; hwnd | [*]N8; wparam | N64; lparam | G64) -> Option[G64].
+    BeantworteZugang || (*ego; hwnd | [*]N8; wparam | N64; lparam | G64) -> Option[G64] { ergo /Nichts. }
+    ##* Browser: Ein Hilfsmittel hat das Element `kennung` bedient
+    ErfülleZugang || (*ego; kennung | N64; wunsch | Zugangswunsch) {}
 }
 
 ##* Was eine selbst gezeichnete Titelleiste an einer Stelle hat (`Titelleistenanbieter`)
@@ -567,7 +580,7 @@ impl Fenster
         ergo 1,0.
     }
 
-    ##* Wer Fragen von Bildschirmlesern beantwortet; der Anbieter muss leben, bis hier `/Nichts` steht. Nur Windows fragt.
+    ##* Wer Bildschirmlesern antwortet; der Anbieter muss leben, bis hier `/Nichts` steht. Es fragen nur Windows und der Browser.
     SetzeZugang || (*ego; anbieter | Option[*dyn Zugangsanbieter])
     {
         weiche ego/zustand

@@ -141,7 +141,12 @@ values and `SageAn` are announced on their own.
   must not move in memory in between.
 - The main thread must be free for COM as a single-threaded apartment. If it is already set up differently, the program
   runs without the connection.
-- There is no connection on Linux (AT-SPI) and in the browser yet.
+- There is no connection on Linux (AT-SPI) yet.
+
+In the browser, the same interface is there a second time as invisible HTML with ARIA roles above the canvas. A page
+cannot tell whether a screen reader is running, so it is always built there. The focus of the page follows the focus of
+the program. A screen reader reads the content of a text field as a whole; it does not know the position of the cursor,
+neither there nor on Windows.
 
 `d/beispiel_wieland_bildschirmleser.sss` is a small window to try with Narrator (Windows + Ctrl + Enter).
 

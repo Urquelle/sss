@@ -137,7 +137,11 @@ lesen und bedienen. Einzurichten ist nichts, und es kostet nichts, bis ein Werkz
 - Mit eigener Schleife statt `WielandAnwendung` erzeugt man eine `Zugangsbrücke`, ruft einmal `Verbinde(&ui; &fenster)`, nach jedem Einzelbild
   `NachEinzelbild()` und `Freigeben()`, bevor man das Fenster schließt. Brücke, Kern und Fenster dürfen dazwischen nicht im Speicher umziehen.
 - Der Hauptfaden muss für COM als Apartment mit einem Faden frei sein. Ist er schon anders eingerichtet, läuft das Programm ohne die Verbindung.
-- Unter Linux (AT-SPI) und im Browser gibt es noch keine Verbindung.
+- Unter Linux (AT-SPI) gibt es noch keine Verbindung.
+
+Im Browser steht dieselbe Oberfläche noch einmal als unsichtbares HTML mit ARIA-Rollen über der Zeichenfläche. Eine Seite erfährt nicht, ob
+jemand vorlesen lässt, darum entsteht es dort immer. Der Fokus der Seite folgt dem des Programms. Den Inhalt eines Textfelds liest der
+Bildschirmleser als Ganzes; die Stelle des Cursors kennt er weder dort noch unter Windows.
 
 `d/beispiel_wieland_bildschirmleser.sss` ist ein kleines Fenster zum Ausprobieren mit der Sprachausgabe (Windows + Strg + Eingabe).
 

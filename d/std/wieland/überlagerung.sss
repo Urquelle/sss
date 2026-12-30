@@ -353,7 +353,6 @@ impl Wieland
         wenn z/tippwort/mit_leerzeichen { ego/NimmTaste(/Leertaste). }
         i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         ego/MeldeZugang(id; /Auswahlfeld; Beschriftung/Von(beschriftung)/anzeige).
-        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
         vorher | G32 = z/markiert.
         geöffnet | Bool = ¬z/offen.
         wenn aktiv ∧ z/offen
@@ -421,6 +420,8 @@ impl Wieland
                 }
             }
         }
+        ## erst jetzt: Geht die Liste hier zu, folgt vielleicht kein Einzelbild mehr, das es berichtigte
+        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
 
         ## das Feld
         h | D32 = ego/Schweben(id; i/schwebt).
@@ -519,6 +520,8 @@ impl Wieland
                                 {
                                     wenn *stand != nr { *stand = nr. erg = wahr. }
                                     z/offen = unwahr.
+                                    ## die Liste ist in diesem Einzelbild noch zu sehen
+                                    ego/Animiert().
                                     ego/FordereFokus(id).
                                 }
                             }

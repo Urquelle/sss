@@ -173,6 +173,15 @@ jobs:
           node s/playground.mjs
           node s/playground_prüfen.mjs
 
+      - name: Beispiele nach WebAssembly übersetzen und mit der VM vergleichen
+        run: node s/web_prüfen.mjs
+
+      - name: Ein übersetztes Programm in Chrome bedienen
+        run: node s/web_browser_prüfen.mjs
+
+      - name: Zwei übersetzte Programme wie ein Bildschirmleser lesen und bedienen
+        run: node s/web_zugang_prüfen.mjs
+
   fuzz:
     name: LibFuzzer
     runs-on: ubuntu-latest

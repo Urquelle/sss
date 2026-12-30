@@ -435,6 +435,8 @@ impl Wieland
         wenn ego/NimmEscape(menü)
         {
             z/offen = unwahr.
+            ## erst das nächste Einzelbild gibt den Fokus zurück (`MenüFokusZurück`) und nennt den Knopf zugeklappt
+            ego/Animiert().
             ergo /Nichts.
         }
         ## ein Untermenü, dessen Eintrag nicht mehr gebaut wird, ist zu
@@ -462,6 +464,7 @@ impl Wieland
             wenn ¬innen
             {
                 z/offen = unwahr.
+                ego/Animiert().
                 ergo /Nichts.
             }
         }
@@ -514,6 +517,7 @@ impl MenüRahmen
         wenn erg
         {
             z/offen = unwahr.
+            ego/ui/Animiert().
             z/wahl = -1.
         }
         ergo erg.
@@ -731,7 +735,6 @@ impl Wieland
                              /abzeichen = stil/abzeichen }.
         i | Interaktion = ego/KnopfKern(id; anzeige; ks; { /an = z/offen; /nur_symbol = stil/nur_symbol }).
         ego/MeldeZugang(id; /Menüknopf; b/anzeige).
-        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
         wenn stil/nur_symbol ∧ ¬z/offen ∧ b/anzeige/länge > 0 { ego/MeldeKurzinfo(id; b/anzeige; i). }
         neu | Bool = unwahr.
         wenn stil/deaktiviert { z/offen = unwahr. }
@@ -749,6 +752,7 @@ impl Wieland
                 neu = wahr.
             }
         }
+        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
         wenn ¬z/offen
         {
             wenn stil/deaktiviert ∨ ¬ego/Erreichbar(id) { ergo /Nichts. }
