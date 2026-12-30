@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Stückweise entpacken, auch gzip (`std/zlib.sss`, `sss-knhy.5`):** `Entpackleser` liest aus einer beliebigen `LeserQuelle` und ist selbst eine, mit den Rahmen `/Gzip`, `/Zlib` und `/Deflate`. Er braucht rund 42 KiB, egal wie lang der Strom ist, vergleicht Prüfsumme und Länge und liest nach einem Fehler der Quelle weiter, etwa nach `Zeitüberschreitung`. `Adler32` setzt wie `Crc32` eine Prüfsumme fort. Beispiel `d/beispiel_entpacken.sss`.
 - **Netzwerk (`std/netz.sss`, `sss-knhy.1`):** `TcpVerbindung`, `TcpLauscher`, `UdpSockel` und `Auflösen` für IPv4 und IPv6, unter Windows und Linux, in VM und nativ. Aufrufe warten einfach, ein Server nimmt je Verbindung einen Faden. `SetzeFrist` wirkt auch auf Aufrufe, die schon warten, und `Schließen` weckt sie; eine alte Kopie meldet danach `Geschlossen` statt einen fremden Sockel zu treffen. `Lauschen(port)` ist nur vom eigenen Rechner aus erreichbar, für andere mit `/Überall`. Im Browser melden alle Aufrufe `NichtUnterstützt`. Beispiel `d/beispiel_netz.sss`.
   - `IpAdresse` und `Netzadresse` lassen sich lesen, ausgeben, vergleichen und als Schlüssel einer `Tabelle` verwenden.
   - `std/zeit.sss`: `Frist`, ein fester Augenblick, bis zu dem etwas fertig sein muss.

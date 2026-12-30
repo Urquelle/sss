@@ -1251,6 +1251,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_parameter_namen.sss`](d/beispiel_parameter_namen.sss) | Mehrere Namen je Parameter: `(a, b \| G32 = 10)`, auch bei `?T` & in Routinentypen | `e/sss d/beispiel_parameter_namen.sss` |
 | [`d/beispiel_closures.sss`](d/beispiel_closures.sss) | Closures: Lambdas mit `mit (n; &m; name = …)` für Verträge, dynamisch, statisch & als Wert | `e/sss d/beispiel_closures.sss` |
 | [`d/beispiel_netz.sss`](d/beispiel_netz.sss) | `std/netz.sss`: Echo-Server und -Client, ein Faden je Verbindung, Fristen | `e/sss d/beispiel_netz.sss` |
+| [`d/beispiel_entpacken.sss`](d/beispiel_entpacken.sss) | `std/zlib.sss`: gzip stückweise entpacken, Zeile für Zeile oder von Datei zu Datei | `e/sss d/beispiel_entpacken.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |
 | [`d/beispiel_ueberladung_module.sss`](d/beispiel_ueberladung_module.sss) | Generische Überladungen, Methoden aus mehreren `impl`, gleiche Namen aus mehreren Modulen | `e/sss d/beispiel_ueberladung_module.sss` |

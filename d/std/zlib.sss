@@ -4,7 +4,9 @@
 ##
 ## Das Verfahren hinter PNG, ZIP und gzip (RFC 1950 und 1951). `ZlibEntpacken` schreibt in einen Block fester Größe: Wer
 ## fremde Daten entpackt, legt damit vorher fest, wie viel es höchstens wird. Kaputte Daten ergeben einen Fehler.
+## `Entpackleser` entpackt dagegen stückweise aus einer `LeserQuelle`, auch gzip (RFC 1952).
 
+#import "std/ea.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 #import "std/kern.sss".
@@ -62,11 +64,12 @@ Crc32 || (daten | []N8; bisher | N32 = 0) -> N32
     ergo N32(BitXoder(c; 4294967295)).
 }
 
-##* Adler-32, die Prüfsumme am Ende eines zlib-Stroms
-Adler32 || (daten | []N8) -> N32
+##* Adler-32, die Prüfsumme am Ende eines zlib-Stroms. Für Daten in mehreren Stücken das vorige Ergebnis als `bisher`
+##* mitgeben.
+Adler32 || (daten | []N8; bisher | N32 = 1) -> N32
 {
-    a | N64 = 1.
-    b | N64 = 0.
+    a | N64 = N64(bisher) % 65536.
+    b | N64 = N64(bisher) : 65536.
     stelle | N64 = 0.
     solange stelle < daten/länge
     {
@@ -88,6 +91,9 @@ Adler32 || (daten | []N8) -> N32
 ## ---------------------------------------------------------------------------
 ## Entpacken
 ## ---------------------------------------------------------------------------
+
+## Weiter zurück reicht keine Wiederholung
+ZLIB_FENSTER || 32768.
 
 ## Liest Bits, das niederwertigste zuerst. Reichen die Daten nicht, kommen Nullen, und `fehlt` gilt.
 ZlibLeser || schablone
@@ -123,6 +129,27 @@ impl ZlibLeser
         ego/vorrat = ego/vorrat |> anzahl.
         ego/bits -= anzahl.
         ergo erg.
+    }
+
+    ## Gibt ganze Bytes aus dem Vorrat zurück; höchstens die Bits eines angefangenen bleiben darin
+    GibZurück || (*ego)
+    {
+        ego/stelle -= ego/bits : 8.
+        ego/bits = ego/bits % 8.
+        ego/vorrat = ego/vorrat % (N64(1) <| ego/bits).
+    }
+
+    ## Der Kopf eines ungepackten Blocks: bis zur Bytegrenze überspringen, dann Länge und deren Komplement. Danach steht
+    ## `stelle` am ersten Byte. Bei `fehlt` gilt das Ergebnis nicht.
+    UngepackteLänge || (*ego) -> (anzahl | N64 = 0; fehler | Fehler = /KeinFehler)
+    {
+        ego/Nimm(ego/bits % 8).
+        anzahl | N64 = ego/Nimm(16).
+        gegen | N64 = ego/Nimm(16).
+        wenn ego/fehlt { ergo 0. }
+        wenn anzahl + gegen != 65535 { ergo 0; /UngültigesFormat. }
+        ego/GibZurück().
+        ergo anzahl.
     }
 }
 
@@ -304,6 +331,26 @@ ZlibBäume || (q | *ZlibLeser; zeichen | *ZlibBaum; abstände | *ZlibBaum) -> Fe
     ergo /KeinFehler.
 }
 
+## Dieses Zeichen beendet einen Block; davor stehen die Bytes, dahinter die Längen der Wiederholungen
+ZLIB_BLOCKENDE || 256.
+
+## Die Bäume des Blocktyps 1
+ZlibFesteBäume || (zeichen | *ZlibBaum; abstände | *ZlibBaum)
+{
+    längen | [288]N8 = {}.
+    alle | []N8 = längen.
+    ZlibFesteLängen(alle).
+    zeichen/Baue(alle).
+    für i | 0..32 { längen[i] = 5. }
+    abstände/Baue(alle[0..32]).
+}
+
+## Gelten die ersten zwei Bytes eines zlib-Stroms? Verfahren 8, Fenster bis 32 KiB, kein vorgegebenes Wörterbuch
+ZlibKopfGilt || (erstes | N64; zweites | N64) -> Bool
+{
+    ergo erstes % 16 == 8 ∧ erstes : 16 <= 7 ∧ (erstes * 256 + zweites) % 31 == 0 ∧ (zweites |> 5) % 2 == 0.
+}
+
 ##* Entpackt einen Deflate-Strom ohne Kopf (RFC 1951, so steht er in ZIP und gzip) nach `ziel`. `gelesen` sagt, wo er in
 ##* `daten` endet. Fehler: `UnerwartetesEnde`, `UngültigesFormat`, `PufferVoll` (es kommt mehr, als `ziel` fasst; `länge`
 ##* Bytes stehen darin)
@@ -321,16 +368,9 @@ DeflateEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; gelesen | 
         wenn blockart == 3 { ergo aus; q/stelle; /UngültigesFormat. }
         wenn blockart == 0
         {
-            ## ungepackt: bis zur Bytegrenze überspringen, dann Länge und deren Komplement
-            q/Nimm(q/bits % 8).
-            anzahl | N64 = q/Nimm(16).
-            gegen | N64 = q/Nimm(16).
+            anzahl; ungültig |= q/UngepackteLänge().
             wenn q/fehlt { ergo aus; q/stelle; /UnerwartetesEnde. }
-            wenn anzahl + gegen != 65535 { ergo aus; q/stelle; /UngültigesFormat. }
-            ## ganze Bytes aus dem Vorrat zurückgeben
-            q/stelle -= q/bits : 8.
-            q/vorrat = 0.
-            q/bits = 0.
+            wenn ungültig/IstNio() { ergo aus; q/stelle; ungültig. }
             wenn anzahl > daten/länge - q/stelle { ergo aus; q/stelle; /UnerwartetesEnde. }
             passt | N64 = anzahl.
             wenn passt > ziel/länge - aus { passt = ziel/länge - aus. }
@@ -340,17 +380,7 @@ DeflateEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; gelesen | 
             wenn passt < anzahl { ergo aus; q/stelle; /PufferVoll. }
             weiter.
         }
-        wenn blockart == 1
-        {
-            längen | [288]N8 = {}.
-            alle | []N8 = längen.
-            ZlibFesteLängen(alle).
-            zeichen/Baue(alle).
-            für i | 0..30 { längen[i] = 5. }
-            längen[30] = 5.
-            längen[31] = 5.
-            abstände/Baue(alle[0..32]).
-        }
+        wenn blockart == 1 { ZlibFesteBäume(&zeichen; &abstände). }
         sonst
         {
             status | Fehler = ZlibBäume(&q; &zeichen; &abstände).
@@ -359,14 +389,14 @@ DeflateEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; gelesen | 
         solange wahr
         {
             z | N64 = zeichen/Lies(&q).
-            wenn z < 256
+            wenn z < ZLIB_BLOCKENDE
             {
                 wenn aus >= ziel/länge { ergo aus; q/stelle; /PufferVoll. }
                 ziel[aus] = N8(z).
                 aus += 1.
                 weiter.
             }
-            wenn z == 256 { raus. }
+            wenn z == ZLIB_BLOCKENDE { raus. }
             wenn q/fehlt { ergo aus; q/stelle; /UnerwartetesEnde. }
             wenn z > 285 { ergo aus; q/stelle; /UngültigesFormat. }
             länge | N64 = N64(ZLIB_LÄNGE[z - 257]) + q/Nimm(N64(ZLIB_LÄNGE_BITS[z - 257])).
@@ -396,9 +426,7 @@ DeflateEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; gelesen | 
 ZlibEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; fehler | Fehler = /KeinFehler)
 {
     wenn daten/länge < 2 { ergo 0; /UnerwartetesEnde. }
-    kopf | N64 = N64(daten[0]) * 256 + N64(daten[1]).
-    ## Verfahren 8, Fenster bis 32 KiB, kein vorgegebenes Wörterbuch
-    wenn daten[0] % 16 != 8 ∨ daten[0] : 16 > 7 ∨ kopf % 31 != 0 ∨ (daten[1] |> 5) % 2 == 1 { ergo 0; /UngültigesFormat. }
+    wenn ¬ZlibKopfGilt(N64(daten[0]); N64(daten[1])) { ergo 0; /UngültigesFormat. }
     länge; gelesen; fehler |= DeflateEntpacken(daten[2..daten/länge]; ziel).
     wenn fehler/IstNio() { ergo länge; fehler. }
     ab | N64 = 2 + gelesen.
@@ -410,10 +438,535 @@ ZlibEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; fehler | Fehl
 }
 
 ## ---------------------------------------------------------------------------
+## Stückweise entpacken
+## ---------------------------------------------------------------------------
+
+## So viel liest der Entpackleser auf einmal voraus. Die Bäume eines Blocks (höchstens rund 560 Bytes) müssen hineinpassen.
+ENTPACK_EINGABE || 4096.
+
+##* Was um den Deflate-Strom herum steht
+Entpackrahmen || variante(N8)
+{
+    Deflate. ##* nichts (RFC 1951), so steht er in ZIP
+    Zlib.    ##* zwei Bytes Kopf, am Ende Adler-32 (RFC 1950)
+    Gzip.    ##* Kopf, am Ende CRC-32 und Länge (RFC 1952); mehrere Teile hintereinander gelten als ein Inhalt
+}
+
+## Was als Nächstes im Strom steht
+EntpackAbschnitt || variante(N8)
+{
+    Kopf.
+    Zusatzlänge. ##* ab hier bis Kopfsumme nur gzip
+    Zusatz.
+    Dateiname.
+    Kommentar.
+    Kopfsumme.
+    Block.
+    Ungepackt.
+    Zeichen.
+    Schluss.
+    Danach.      ##* hinter einem Teil von gzip: das Ende oder der nächste
+    Fertig.
+}
+
+GzipWert || schablone { }
+
+##* Werte aus RFC 1952
+impl GzipWert
+{
+    KENNBYTE_1 | N64 = 31.
+    KENNBYTE_2 | N64 = 139.
+    DEFLATE    | N64 = 8.
+    ## Bits im vierten Byte des Kopfs
+    KOPFSUMME  | N64 = 2.
+    ZUSATZ     | N64 = 4.
+    DATEINAME  | N64 = 8.
+    KOMMENTAR  | N64 = 16.
+    ## die übrigen drei Bits sind verboten
+    UNBEKANNT  | N64 = 32.
+    ## nach den Kennbytes, dem Verfahren und den Bits: Zeit (4 Bytes), Packstufe, Betriebssystem
+    UNWICHTIG  | N64 = 6.
+}
+
+## Der Zustand eines Entpacklesers. Er bleibt, wo er angefordert wurde: `q` zeigt in `eingabe`.
+EntpackStand || schablone
+{
+    quelle       | *dyn LeserQuelle.
+    rahmen       | Entpackrahmen.
+    abschnitt    | EntpackAbschnitt.
+    q            | ZlibLeser.
+    sicherung    | ZlibLeser. ##* `q` vor dem Stück, das gerade gelesen wird
+    geladen      | N64.       ##* so viele Bytes gelten in `eingabe`
+    aufgeschoben | Fehler.    ##* kam zusammen mit Daten, gilt erst danach
+    fehler       | Fehler.    ##* der Strom ist kaputt oder zu kurz, dabei bleibt es
+    bits         | N64.       ##* die Bits aus dem Kopf von gzip
+    kopf_summe   | N32.
+    letzter      | Bool.      ##* es läuft der letzte Block
+    rest         | N64.       ##* so viele Bytes fehlen noch: Zusatzfeld, ungepackter Block oder Wiederholung
+    abstand      | N64.       ##* der Wiederholung
+    summe        | N32.
+    länge        | N64.       ##* entpackte Bytes dieses Teils
+    voll         | Bool.      ##* das Fenster war schon einmal voll: Hinter `schreib` steht Älteres
+    schreib      | N64.
+    lies         | N64.       ##* bis hierhin ist das Fenster abgeholt
+    zeichen      | ZlibBaum.
+    abstände     | ZlibBaum.
+    eingabe      | [ENTPACK_EINGABE]N8.
+    fenster      | [ZLIB_FENSTER]N8.
+}
+
+impl EntpackStand
+{
+    ## Holt mehr von der Quelle. Am Ende der Quelle ist der Strom zu kurz, außer hinter einem Teil von gzip.
+    Nachladen || (*ego) -> Fehler
+    {
+        wenn ego/aufgeschoben/IstNio()
+        {
+            status | Fehler = ego/aufgeschoben.
+            ego/aufgeschoben = /KeinFehler.
+            ergo status.
+        }
+        ## Der Vorrat enthält danach nur Bytes, die auch in `eingabe` stehen: Ein ungepackter Block gibt sie dorthin zurück
+        ego/q/GibZurück().
+        alle | []N8 = ego/eingabe.
+        übrig | N64 = ego/geladen - ego/q/stelle.
+        wenn übrig > 0 { SpeicherVerschieben(alle/daten; alle/daten + ego/q/stelle; übrig). }
+        ego/q/stelle = 0.
+        ego/geladen = übrig.
+        ego/q/daten = alle[0..übrig].
+
+        n; status |= ego/quelle/LeseRoh(alle[übrig..alle/länge]).
+        ego/geladen = übrig + n.
+        ego/q/daten = alle[0..ego/geladen].
+        wenn n > 0
+        {
+            ego/aufgeschoben = status.
+            ergo /KeinFehler.
+        }
+        weiche status
+        {
+            /KeinFehler   => {}
+            /EndeDerDatei => {}
+            sonst         => { ergo status. }
+        }
+        wenn ego/abschnitt == /Danach
+        {
+            ego/abschnitt = /Fertig.
+            ergo /KeinFehler.
+        }
+        ego/fehler = /UnerwartetesEnde.
+        ergo ego/fehler.
+    }
+
+    ## Ein Byte aus dem Kopf von gzip; es zählt für dessen Prüfsumme
+    Kopfbyte || (*ego) -> N64
+    {
+        b | [1]N8 = { N8(ego/q/Nimm(8)) }.
+        wenn ¬ego/q/fehlt { ego/kopf_summe = Crc32(b; ego/kopf_summe). }
+        ergo N64(b[0]).
+    }
+
+    LiesKopf || (*ego) -> Fehler
+    {
+        weiche ego/rahmen
+        {
+            /Deflate => { ego/abschnitt = /Block. }
+            /Zlib    =>
+            {
+                erstes | N64 = ego/q/Nimm(8).
+                zweites | N64 = ego/q/Nimm(8).
+                wenn ego/q/fehlt { ergo /KeinFehler. }
+                wenn ¬ZlibKopfGilt(erstes; zweites) { ergo /UngültigesFormat. }
+                ego/abschnitt = /Block.
+            }
+            /Gzip    =>
+            {
+                ego/kopf_summe = 0.
+                kennbyte_1 | N64 = ego/Kopfbyte().
+                kennbyte_2 | N64 = ego/Kopfbyte().
+                verfahren | N64 = ego/Kopfbyte().
+                bits | N64 = ego/Kopfbyte().
+                für 0..GzipWert/UNWICHTIG { ego/Kopfbyte(). }
+                wenn ego/q/fehlt { ergo /KeinFehler. }
+                wenn kennbyte_1 != GzipWert/KENNBYTE_1 ∨ kennbyte_2 != GzipWert/KENNBYTE_2 { ergo /UngültigesFormat. }
+                wenn verfahren != GzipWert/DEFLATE ∨ bits >= GzipWert/UNBEKANNT { ergo /UngültigesFormat. }
+                ego/bits = bits.
+                ego/abschnitt = /Zusatzlänge.
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    HatBit || (*ego; bit | N64) -> Bool { ergo (ego/bits : bit) % 2 == 1. }
+
+    ## Überspringt einen Text bis zu seinem Nullbyte
+    ÜberspringeText || (*ego; bit | N64; danach | EntpackAbschnitt)
+    {
+        wenn ego/HatBit(bit)
+        {
+            solange wahr
+            {
+                ego/sicherung = ego/q.
+                b | N64 = ego/Kopfbyte().
+                wenn ego/q/fehlt { ergo. }
+                wenn b == 0 { raus. }
+            }
+        }
+        ego/abschnitt = danach.
+    }
+
+    LiesBlockkopf || (*ego) -> Fehler
+    {
+        q | *ZlibLeser = &ego/q.
+        letzter | Bool = q/Nimm(1) == 1.
+        blockart | N64 = q/Nimm(2).
+        wenn q/fehlt { ergo /KeinFehler. }
+        weiche blockart
+        {
+            0 =>
+            {
+                anzahl | N64 = q/UngepackteLänge() oder_ergo.
+                wenn q/fehlt { ergo /KeinFehler. }
+                ego/rest = anzahl.
+                ego/abschnitt = /Ungepackt.
+            }
+            1 =>
+            {
+                ZlibFesteBäume(&ego/zeichen; &ego/abstände).
+                ego/abschnitt = /Zeichen.
+            }
+            2 =>
+            {
+                status | Fehler = ZlibBäume(q; &ego/zeichen; &ego/abstände).
+                ## Ohne alle Bits ist jedes Urteil verfrüht
+                wenn q/fehlt { ergo /KeinFehler. }
+                wenn status/IstNio() { ergo status. }
+                ego/abschnitt = /Zeichen.
+            }
+            sonst => { ergo /UngültigesFormat. }
+        }
+        ego/letzter = letzter.
+        ergo /KeinFehler.
+    }
+
+    NachBlock || (*ego)
+    {
+        wenn ego/letzter { ego/abschnitt = /Schluss. }
+        sonst { ego/abschnitt = /Block. }
+    }
+
+    ## Kopiert einen ungepackten Block weiter, bis er zu Ende, das Fenster voll oder die Eingabe leer ist
+    KopiereUngepackt || (*ego)
+    {
+        wenn ego/rest == 0
+        {
+            ego/NachBlock().
+            ergo.
+        }
+        anzahl | N64 = Min(ego/rest; Min(ZLIB_FENSTER - ego/schreib; ego/geladen - ego/q/stelle)).
+        wenn anzahl == 0
+        {
+            ego/q/fehlt = wahr.
+            ergo.
+        }
+        ziel | []N8 = ego/fenster.
+        von | []N8 = ego/eingabe.
+        SpeicherKopieren(ziel/daten + ego/schreib; von/daten + ego/q/stelle; anzahl).
+        ego/schreib += anzahl.
+        ego/q/stelle += anzahl.
+        ego/rest -= anzahl.
+    }
+
+    ## Schreibt die angefangene Wiederholung weiter, bis sie zu Ende oder das Fenster voll ist
+    Wiederhole || (*ego)
+    {
+        fenster | []N8 = ego/fenster.
+        ziel | N64 = ego/schreib.
+        ## Liegt der Anfang vor dem Fenster, steht er hinten darin
+        von | N64 = weiche ego/abstand <= ziel { wahr => ziel - ego/abstand. sonst => ziel + ZLIB_FENSTER - ego/abstand. }.
+        anzahl | N64 = Min(ego/rest; ZLIB_FENSTER - ziel).
+        wenn ego/abstand >= anzahl ∧ von + anzahl <= ZLIB_FENSTER
+        {
+            wenn anzahl > 0 { SpeicherKopieren(fenster/daten + ziel; fenster/daten + von; anzahl). }
+            ego/schreib += anzahl.
+            ego/rest -= anzahl.
+            ergo.
+        }
+        für 0..anzahl
+        {
+            fenster[ziel] = fenster[von].
+            ziel += 1.
+            von += 1.
+            wenn von == ZLIB_FENSTER { von = 0. }
+        }
+        ego/schreib = ziel.
+        ego/rest -= anzahl.
+    }
+
+    ## Entpackt Zeichen, bis der Block zu Ende, das Fenster voll oder die Eingabe leer ist
+    LiesZeichen || (*ego) -> Fehler
+    {
+        q | *ZlibLeser = &ego/q.
+        fenster | []N8 = ego/fenster.
+        wenn ego/rest > 0 { ego/Wiederhole(). }
+        solange ego/schreib < ZLIB_FENSTER
+        {
+            ego/sicherung = *q.
+            z | N64 = ego/zeichen/Lies(q).
+            wenn q/fehlt { ergo /KeinFehler. }
+            wenn z < ZLIB_BLOCKENDE
+            {
+                fenster[ego/schreib] = N8(z).
+                ego/schreib += 1.
+                weiter.
+            }
+            wenn z == ZLIB_BLOCKENDE
+            {
+                ego/NachBlock().
+                ergo /KeinFehler.
+            }
+            ## Steht so auch in `DeflateEntpacken`: Als eigene Routine wird beides deutlich langsamer
+            wenn z > 285 { ergo /UngültigesFormat. }
+            länge | N64 = N64(ZLIB_LÄNGE[z - 257]) + q/Nimm(N64(ZLIB_LÄNGE_BITS[z - 257])).
+            a | N64 = ego/abstände/Lies(q).
+            wenn q/fehlt { ergo /KeinFehler. }
+            wenn a > 29 { ergo /UngültigesFormat. }
+            abstand | N64 = N64(ZLIB_ABSTAND[a]) + q/Nimm(N64(ZLIB_ABSTAND_BITS[a])).
+            wenn q/fehlt { ergo /KeinFehler. }
+            wenn ¬ego/voll ∧ abstand > ego/schreib { ergo /UngültigesFormat. }
+            ego/rest = länge.
+            ego/abstand = abstand.
+            ego/Wiederhole().
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Vergleicht, was hinter dem letzten Block steht. Dann ist alles davor schon abgeholt und in `summe` enthalten.
+    LiesSchluss || (*ego) -> Fehler
+    {
+        q | *ZlibLeser = &ego/q.
+        q/Nimm(q/bits % 8).
+        weiche ego/rahmen
+        {
+            /Deflate => { ego/abschnitt = /Fertig. }
+            /Zlib    =>
+            {
+                summe | N64 = 0.
+                für 0..4 { summe = summe * 256 + q/Nimm(8). }
+                wenn q/fehlt { ergo /KeinFehler. }
+                wenn summe != N64(ego/summe) { ergo /UngültigesFormat. }
+                ego/abschnitt = /Fertig.
+            }
+            /Gzip    =>
+            {
+                summe | N64 = q/Nimm(32).
+                länge | N64 = q/Nimm(32).
+                wenn q/fehlt { ergo /KeinFehler. }
+                wenn summe != N64(ego/summe) ∨ länge != ego/länge % (N64(1) <| 32) { ergo /UngültigesFormat. }
+                ego/abschnitt = /Danach.
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Vor jedem Teil: Er kennt nichts von dem, was davor entpackt wurde
+    Beginne || (*ego)
+    {
+        ego/abschnitt = /Kopf.
+        ego/länge = 0.
+        ego/summe = weiche ego/rahmen { /Zlib => Adler32({}). sonst => 0. }.
+        ego/voll = unwahr.
+        ego/schreib = 0.
+        ego/lies = 0.
+    }
+
+    ## Ein Stück weiter. Fehlen Eingaben, gilt danach `q/fehlt`, und `sicherung` steht vor dem unvollständigen Stück.
+    Schritt || (*ego) -> Fehler
+    {
+        ego/sicherung = ego/q.
+        weiche ego/abschnitt
+        {
+            /Kopf        => { ergo ego/LiesKopf(). }
+            /Zusatzlänge =>
+            {
+                ego/rest = 0.
+                wenn ego/HatBit(GzipWert/ZUSATZ)
+                {
+                    vorher | N32 = ego/kopf_summe.
+                    unten | N64 = ego/Kopfbyte().
+                    oben | N64 = ego/Kopfbyte().
+                    wenn ego/q/fehlt
+                    {
+                        ## Beim nächsten Mal zählt das erste Byte wieder
+                        ego/kopf_summe = vorher.
+                        ergo /KeinFehler.
+                    }
+                    ego/rest = unten + oben * 256.
+                }
+                ego/abschnitt = /Zusatz.
+            }
+            /Zusatz      =>
+            {
+                solange ego/rest > 0
+                {
+                    ego/sicherung = ego/q.
+                    ego/Kopfbyte().
+                    wenn ego/q/fehlt { ergo /KeinFehler. }
+                    ego/rest -= 1.
+                }
+                ego/abschnitt = /Dateiname.
+            }
+            /Dateiname   => { ego/ÜberspringeText(GzipWert/DATEINAME; /Kommentar). }
+            /Kommentar   => { ego/ÜberspringeText(GzipWert/KOMMENTAR; /Kopfsumme). }
+            /Kopfsumme   =>
+            {
+                wenn ego/HatBit(GzipWert/KOPFSUMME)
+                {
+                    summe | N64 = ego/q/Nimm(16).
+                    wenn ego/q/fehlt { ergo /KeinFehler. }
+                    wenn summe != N64(ego/kopf_summe) % (N64(1) <| 16) { ergo /UngültigesFormat. }
+                }
+                ego/abschnitt = /Block.
+            }
+            /Block       => { ergo ego/LiesBlockkopf(). }
+            /Ungepackt   => { ego/KopiereUngepackt(). }
+            /Zeichen     => { ergo ego/LiesZeichen(). }
+            /Schluss     => { ergo ego/LiesSchluss(). }
+            /Danach      =>
+            {
+                ego/q/Fülle().
+                wenn ego/q/bits == 0 { ego/q/fehlt = wahr. }
+                sonst { ego/Beginne(). }
+            }
+            /Fertig      => {}
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Entpackt weiter, bis etwas im Fenster steht oder der Strom zu Ende ist. Auf die Quelle wartet es nur, solange nichts
+    ## Entpacktes da ist.
+    Weiter || (*ego) -> Fehler
+    {
+        wenn ego/fehler/IstNio() { ergo ego/fehler. }
+        solange ego/lies == ego/schreib ∧ ego/abschnitt != /Fertig
+        {
+            status | Fehler = ego/Schritt().
+            wenn ego/q/fehlt
+            {
+                ego/q = ego/sicherung.
+                wenn ego/lies == ego/schreib { ego/Nachladen() oder_ergo. }
+                weiter.
+            }
+            ## Was davor schon entpackt ist, kommt zuerst
+            wenn status/IstNio()
+            {
+                ego/fehler = status.
+                wenn ego/lies == ego/schreib { ergo status. }
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Holt aus dem Fenster, was bereitsteht
+    Hole || (*ego; ziel | []N8) -> N64
+    {
+        anzahl | N64 = Min(ziel/länge; ego/schreib - ego/lies).
+        wenn anzahl == 0 { ergo 0. }
+        fenster | []N8 = ego/fenster.
+        stück | []N8 = fenster[ego/lies..ego/lies + anzahl].
+        SpeicherKopieren(ziel/daten; stück/daten; anzahl).
+        weiche ego/rahmen
+        {
+            /Deflate => {}
+            /Zlib    => { ego/summe = Adler32(stück; ego/summe). }
+            /Gzip    => { ego/summe = Crc32(stück; ego/summe). }
+        }
+        ego/länge += anzahl.
+        ego/lies += anzahl.
+        ## Alles abgeholt und kein Platz mehr: vorn weiter
+        wenn ego/lies == ZLIB_FENSTER
+        {
+            ego/lies = 0.
+            ego/schreib = 0.
+            ego/voll = wahr.
+        }
+        ergo anzahl.
+    }
+}
+
+##* Entpackt stückweise, was eine andere `LeserQuelle` liefert, und ist selbst eine. Er braucht rund 42 KiB, egal wie lang der
+##* Strom ist. `Freigeben` gibt sie zurück; die Quelle gehört weiter dem Aufrufer und muss so lange leben. Wie viel
+##* höchstens entpackt wird, bestimmt, wer liest.
+##*
+##* `LeseRoh` liefert, was sich schon entpacken lässt, und wartet nur dann auf die Quelle, wenn das nichts ist. 0 Bytes ohne
+##* Fehler heißen: zu Ende, Prüfsumme und Länge stimmen. Vorher ist der Inhalt noch nicht geprüft. Kaputte Daten sind
+##* `UngültigesFormat`, zu wenige `UnerwartetesEnde`, dabei bleibt es. Einen Fehler der Quelle reicht er durch, danach geht es
+##* weiter, etwa nach `Zeitüberschreitung` mit einer neuen Frist.
+##*
+##* Er liest bis zu 4 KiB voraus: Was in der Quelle hinter dem Strom steht, kann schon verbraucht sein.
+Entpackleser || schablone
+{
+    stand | Option[*EntpackStand].
+    wirt  | Option[*dyn Speicherwirt].
+}
+
+impl Entpackleser
+{
+    Neu || (quelle | *dyn LeserQuelle; rahmen | Entpackrahmen; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (leser | Entpackleser = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu |= Anfordern(EntpackStand; wirt) oder_ergo.
+        weiche neu
+        {
+            /Nichts       => { ergo fehler = /KeinSpeicher. }
+            /Etwas(stand) =>
+            {
+                stand/quelle = quelle.
+                stand/rahmen = rahmen.
+                stand/Beginne().
+                ergo { /stand = neu; /wirt = /Etwas(wirt) }.
+            }
+        }
+    }
+}
+
+impl LeserQuelle für Entpackleser
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        weiche ego/stand
+        {
+            /Nichts       => { ergo 0; /Geschlossen. }
+            /Etwas(stand) =>
+            {
+                wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
+                wenn stand/lies == stand/schreib
+                {
+                    status | Fehler = stand/Weiter().
+                    wenn status/IstNio() { ergo 0; status. }
+                }
+                ergo stand/Hole(ziel); /KeinFehler.
+            }
+        }
+    }
+}
+
+impl MitFreigabe für Entpackleser
+{
+    Freigeben || (*ego)
+    {
+        weiche ego/stand
+        {
+            /Nichts       => {}
+            /Etwas(stand) => { weiche ego/wirt { /Etwas(wirt) => { Freigeben(stand; wirt). } /Nichts => {} } }
+        }
+        ego/stand = /Nichts.
+    }
+}
+
+## ---------------------------------------------------------------------------
 ## Packen
 ## ---------------------------------------------------------------------------
 
-ZLIB_FENSTER || 32768.
 ZLIB_STREU || 32768.
 ## So viele frühere Stellen mit gleichem Anfang werden höchstens verglichen
 ZLIB_SUCHE_MAX || 48.

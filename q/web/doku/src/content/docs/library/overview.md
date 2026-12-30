@@ -34,7 +34,7 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/mathe/rechteck.sss` | `#import` | `Rechteck` | [Mathematik und Zufallszahlen](../math/#rechtecke) |
 | `std/zufall.sss` | `Z \|\| #import` | `Zufall` (xoshiro256++), Bereiche, `Mischen` | [Mathematik und Zufallszahlen](../math/) |
 | `std/json.sss` | `Json \|\| #import` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
-| `std/zlib.sss` | `#import` | `ZlibPacken`, `ZlibEntpacken`, `DeflateEntpacken`, `Crc32`, `Adler32` | [Bilder](../graphics/#zlib) |
+| `std/zlib.sss` | `#import` | `ZlibPacken`, `ZlibEntpacken`, `DeflateEntpacken`, `Entpackleser`, `Crc32`, `Adler32` | [Bilder](../graphics/#zlib) |
 | `std/grafik/bild.sss` | `#import` | `Bild`, `Farbe`, BMP und PPM lesen und schreiben | [Bilder](../graphics/) |
 | `std/grafik/bilddatei.sss` | `#import` | `Bild/Laden`, `Bild/LeseBytes`, `Bild/SpeicherePng`: jedes bekannte Format, erkannt am Inhalt | [Bilder](../graphics/#png-und-jpeg) |
 | `std/grafik/png.sss`, `std/grafik/jpeg.sss` | `#import` | je ein Format: PNG und JPEG lesen, PNG schreiben | [Bilder](../graphics/#png-und-jpeg) |

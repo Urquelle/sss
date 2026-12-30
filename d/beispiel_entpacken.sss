@@ -1,0 +1,95 @@
+## Beispielprogramm: stückweise entpacken mit std/zlib
+## Eingebautes Protokoll:  e/sss d/beispiel_entpacken.sss
+## Eine .gz-Datei:         e/sss d/beispiel_entpacken.sss -- protokoll.gz protokoll.txt
+
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "std/zlib.sss".
+
+PUFFER || 65536.
+
+## Sechs Zeilen Protokoll, mit gzip gepackt
+PROTOKOLL | [129]N8 = {
+    31; 139; 8; 0; 0; 0; 0; 0; 2; 10; 51; 50; 48; 50; 211; 53; 52; 210; 53; 54; 80; 48; 176; 180; 50; 52; 81; 112;
+    44; 77; 43; 41; 74; 76; 87; 48; 49; 55; 52; 84; 72; 204; 75; 79; 205; 203; 207; 205; 77; 205; 227; 50; 66; 85;
+    104; 138; 170; 48; 181; 40; 39; 53; 37; 51; 189; 4; 77; 153; 145; 1; 178; 50; 35; 220; 230; 25; 27; 162; 42;
+    76; 79; 45; 78; 206; 72; 205; 44; 73; 45; 42; 177; 82; 112; 47; 58; 188; 237; 240; 252; 84; 133; 180; 212; 140;
+    28; 116; 27; 76; 80; 108; 48; 198; 109; 131; 137; 33; 170; 66; 184; 139; 1; 164; 45; 138; 240; 2; 1; 0; 0
+}.
+
+## Liest Zeile für Zeile. Ob die Bytes gepackt ankommen, merkt `Leser` nicht.
+Zähle || (quelle | *dyn LeserQuelle) -> Fehler
+{
+    entpackt |= Entpackleser/Neu(quelle; /Gzip) oder_ergo.
+    final entpackt/Freigeben().
+    puffer | [64]N8 = {}.
+    leser | Leser = Leser/Neu(&entpackt; puffer).
+    zeile | Textwirt = {}.
+    final zeile/Freigeben().
+    angenommen, erledigt | N64 = 0.
+    solange wahr
+    {
+        zeile/Leeren().
+        gefunden |= LeseZeile(&leser; &zeile) oder_ergo.
+        wenn ¬gefunden { raus. }
+        t | Text = zeile/AlsText().
+        wenn t/EndetMit(»angenommen«) { angenommen += 1. }
+        sonst wenn t/EndetMit(»erledigt«) { erledigt += 1. }
+        sonst { AusgabeZeile(»{}«; t). }
+    }
+    AusgabeZeile(»{} von {} Aufträgen erledigt«; erledigt; angenommen).
+    ergo /KeinFehler.
+}
+
+## Entpackt eine Datei in eine andere; der Speicherbedarf hängt nicht von ihrer Größe ab
+Entpacke || (von | Text; nach | Text) -> Fehler
+{
+    quelle |= Datei/Öffnen(von) oder_ergo.
+    final quelle/Freigeben().
+    ziel |= Datei/Erstellen(nach) oder_ergo.
+    final ziel/Freigeben().
+    entpackt |= Entpackleser/Neu(&quelle; /Gzip) oder_ergo.
+    final entpackt/Freigeben().
+    puffer | [PUFFER]N8 = {}.
+    summe | N64 = 0.
+    solange wahr
+    {
+        anzahl |= entpackt/LeseRoh(puffer) oder_ergo.
+        wenn anzahl == 0 { raus. }
+        SchreibeBytes(&ziel; puffer[..anzahl]) oder_ergo.
+        summe += anzahl.
+    }
+    AusgabeZeile(»{} Bytes, Prüfsumme stimmt«; summe).
+    ergo /KeinFehler.
+}
+
+Melde || (fehler | Fehler)
+{
+    weiche fehler
+    {
+        /KeinFehler        => {}
+        /NichtGefunden     => { AusgabeZeile(»Diese Datei gibt es nicht.«). }
+        /UngültigesFormat  => { AusgabeZeile(»Das ist kein gzip, oder es ist beschädigt.«). }
+        /UnerwartetesEnde  => { AusgabeZeile(»Es fehlt etwas am Ende.«). }
+        sonst              => { AusgabeZeile(»Fehler {}«; fehler/Kennung()). }
+    }
+}
+
+Ausführen || ()
+{
+    ## An Stelle 0 steht der Programmname
+    argumente | []Text = Argumente()[1..].
+    wenn argumente/länge == 2
+    {
+        Melde(Entpacke(argumente[0]; argumente[1])).
+        ergo.
+    }
+    quelle | PufferLeser = PufferLeser/Neu(PROTOKOLL).
+    Melde(Zähle(&quelle)).
+    ## Ohne die letzten Bytes fehlt die Prüfsumme
+    gekürzt | PufferLeser = PufferLeser/Neu(PROTOKOLL[..120]).
+    Melde(Zähle(&gekürzt)).
+}

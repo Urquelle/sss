@@ -163,4 +163,39 @@ PNG packs its pixels with zlib, and `std/zlib.sss` is available on its own.
 `ZlibPacken(daten; &liste)` appends to a `Liste[N8]`. `ZlibEntpacken(daten; ziel)` writes into a
 buffer of fixed size and returns `(länge; fehler)`; `PufferVoll` means that the content is larger.
 `DeflateEntpacken` reads the raw stream without the zlib header. `Crc32(daten)` and
-`Adler32(daten)` are the usual checksums; `Crc32(mehr; bisher)` continues one.
+`Adler32(daten)` are the usual checksums; `Crc32(mehr; bisher)` and `Adler32(mehr; bisher)` continue
+one.
+
+`Entpackleser` unpacks piece by piece what another `LeserQuelle` delivers, such as a `Datei` or a
+connection, and is one itself. It needs about 42 KiB, however long the stream is. The frame is
+`/Gzip`, `/Zlib` or `/Deflate`.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zlib.sss".
+
+Lies || (quelle | *dyn LeserQuelle) -> Fehler
+{
+    entpackt |= Entpackleser/Neu(quelle; /Gzip) oder_ergo.
+    final entpackt/Freigeben().
+    puffer | [4096]N8 = {}.
+    solange wahr
+    {
+        anzahl |= entpackt/LeseRoh(puffer) oder_ergo.
+        wenn anzahl == 0 { raus. }
+        ## use puffer[..anzahl]
+    }
+    ergo /KeinFehler.
+}
+```
+
+- `LeseRoh` returns what can already be unpacked and waits for the source only if that is nothing.
+- 0 bytes without an error mean: finished, checksum and length are right. Only then is the content
+  verified.
+- Broken data is `UngültigesFormat`, truncated data `UnerwartetesEnde`. An error of the source is
+  passed on; reading can continue afterwards, for example after `Zeitüberschreitung` with a new
+  deadline.
+- It reads up to 4 KiB ahead, so what follows the stream in the source may already be consumed.
+
+Example: `d/beispiel_entpacken.sss` also unpacks `.gz` files.

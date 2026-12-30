@@ -1,6 +1,6 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13), not implemented yet. Stages 3 and 4 still have to be grilled.  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13), of which only `Entpackleser` is implemented. Stages 3 and 4 still have to be grilled.  
 **Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
@@ -268,7 +268,7 @@ If scheme, host or port change, `Authorization`, `Cookie`, `Proxy-Authorization`
 - `Accept-Encoding: gzip` is sent automatically and the body is unpacked silently, as in Go. `Content-Encoding` and `Content-Length` are then removed from the headers. A program that sets `Accept-Encoding` itself gets the body as it was sent.
 - `deflate` is not requested: it is sent both with and without the zlib frame.
 - The limit of `LeseAlles` counts unpacked bytes.
-- Needs a public `Entpackleser` in `std/zlib`: a `LeserQuelle` on top of another one, with the frames `/Deflate`, `/Zlib` and `/Gzip` and a window of 32 KiB. A wrong checksum or length is `UngültigesFormat`, a cut-off stream `UnerwartetesEnde`. `DeflateEntpacken` and `ZlibEntpacken` stay for data that is in memory as a whole.
+- Uses `Entpackleser` from `std/zlib` (implemented): a `LeserQuelle` on top of another one, with the frames `/Deflate`, `/Zlib` and `/Gzip` and a window of 32 KiB. A wrong checksum or length is `UngültigesFormat`, a cut-off stream `UnerwartetesEnde`. `DeflateEntpacken` and `ZlibEntpacken` stay for data that is in memory as a whole.
 
 ### 10.7 Addresses
 
@@ -378,7 +378,7 @@ Chunk extensions and headers after the body are read and dropped, within the lim
 
 | Issue | Content | Waits for |
 |---|---|---|
-| `sss-knhy.5` | `Entpackleser` in `std/zlib` | |
+| `sss-knhy.5` | `Entpackleser` in `std/zlib` (implemented) | |
 | `sss-knhy.2` | `Webadresse`, headers, strict reading, `HttpAuftraggeber`, abort in `std/netz` | `sss-knhy.5` |
 | `sss-knhy.6` | `HttpAuftragnehmer` | `sss-knhy.2` |
 | `sss-knhy.7` | umlauts in host names (IDNA, Punycode) | `sss-knhy.2` |

@@ -1,0 +1,313 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/zlib — Entpackleser: stückweise entpacken, gzip, Fehler der Quelle (sss-knhy.5).
+## Die festen Bytes stammen aus zlib 1.3 (Python).
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zlib.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
+
+## Zusatzfeld, Dateiname, Kommentar und Kopfprüfsumme, eigene Bäume
+MIT_KOPF | [216]N8 = {
+    31; 139; 8; 30; 1; 2; 3; 4; 2; 255; 7; 0; 65; 66; 3; 0; 120; 121; 122; 103; 114; 246; 223; 101; 46; 116; 120;
+    116; 0; 101; 105; 110; 32; 75; 111; 109; 109; 101; 110; 116; 97; 114; 0; 2; 205; 77; 142; 59; 14; 194; 48; 16;
+    68; 175; 178; 7; 176; 34; 254; 31; 81; 33; 129; 104; 40; 232; 168; 29; 103; 109; 71; 137; 29; 100; 111; 240; 113;
+    104; 56; 3; 21; 157; 47; 198; 38; 77; 168; 118; 102; 246; 73; 51; 39; 12; 112; 236; 53; 5; 105; 12; 150; 108; 52;
+    43; 18; 80; 77; 185; 71; 235; 216; 73; 79; 169; 11; 132; 84; 192; 125; 226; 146; 28; 162; 3; 164; 127; 66; 64;
+    64; 101; 253; 32; 30; 82; 53; 4; 189; 175; 32; 42; 91; 179; 46; 224; 18; 242; 39; 191; 80; 192; 53; 191; 189;
+    193; 241; 121; 11; 249; 171; 99; 239; 28; 66; 36; 180; 232; 65; 58; 56; 251; 138; 169; 217; 124; 177; 92; 173;
+    55; 219; 221; 94; 140; 232; 208; 20; 107; 132; 39; 6; 211; 98; 173; 44; 183; 240; 190; 134; 79; 87; 2; 82; 146;
+    17; 52; 218; 150; 155; 126; 26; 84; 20; 82; 221; 0; 0; 0
+}.
+
+## Drei Teile hintereinander, der mittlere ist leer
+TEILE | [85]N8 = {
+    31; 139; 8; 0; 1; 2; 3; 4; 2; 255; 75; 45; 42; 46; 73; 45; 82; 8; 73; 205; 204; 209; 81; 0; 0; 89; 57; 246; 184;
+    13; 0; 0; 0; 31; 139; 8; 0; 1; 2; 3; 4; 2; 255; 3; 0; 0; 0; 0; 0; 0; 0; 0; 0; 31; 139; 8; 0; 1; 2; 3; 4; 2; 255;
+    171; 42; 79; 205; 44; 73; 45; 82; 8; 73; 205; 204; 1; 0; 4; 3; 72; 41; 12; 0; 0; 0
+}.
+
+## Zwei Zeilen; nach 28 Bytes lässt sich die erste schon entpacken (Z_SYNC_FLUSH)
+ZEILEN | [43]N8 = {
+    31; 139; 8; 0; 0; 0; 0; 0; 2; 10; 74; 45; 42; 46; 73; 85; 136; 74; 205; 204; 73; 229; 2; 0; 0; 0; 255; 255; 171;
+    42; 79; 205; 132; 115; 0; 169; 79; 51; 219; 25; 0; 0; 0
+}.
+TEXT || »Der Auftraggeber fragt, der Auftragnehmer antwortet. Wer fragt, wartet; wer antwortet, rechnet, packt und schickt. Größe, Länge und Prüfsumme stehen am Ende, 0123456789, und wer sie vergleicht, merkt, ob etwas fehlt. «.
+
+ERSTE_ZEILE   || 28.   ## So viele Bytes von `ZEILEN` reichen für die erste
+LANG          || 70000. ## mehr als zwei Fenster
+PUFFER        || 4000.
+GZIP_KOPF     || 10.
+GZIP_SCHLUSS  || 8.
+ZLIB_KOPF     || 2.
+ZLIB_SCHLUSS  || 4.
+
+## Liefert höchstens `je` Bytes auf einmal; mit `stockt` kommt vor jedem Stück erst `Zeitüberschreitung`
+Tropfquelle || schablone
+{
+    daten    | []N8.
+    je       | N64.
+    stockt   | Bool.
+    gestockt | Bool.
+    stelle   | N64.
+    rufe     | N64.
+}
+
+impl LeserQuelle für Tropfquelle
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        ego/rufe += 1.
+        wenn ego/stockt
+        {
+            ego/gestockt = ¬ego/gestockt.
+            wenn ego/gestockt { ergo 0; /Zeitüberschreitung. }
+        }
+        anzahl | N64 = Min(ego/je; Min(ziel/länge; ego/daten/länge - ego/stelle)).
+        für i | 0..anzahl { ziel[i] = ego/daten[ego/stelle + i]. }
+        ego/stelle += anzahl.
+        ergo anzahl; /KeinFehler.
+    }
+}
+
+## Liefert alles auf einmal und dazu einen Fehler, den sie nur dieses eine Mal meldet
+Hastquelle || schablone
+{
+    daten | []N8.
+    leer  | Bool.
+}
+
+impl LeserQuelle für Hastquelle
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn ego/leer { ergo 0; /KeinFehler. }
+        ego/leer = wahr.
+        für i | 0..ego/daten/länge { ziel[i] = ego/daten[i]. }
+        ergo ego/daten/länge; /VerbindungGetrennt.
+    }
+}
+
+## Liest bis zum Ende, höchstens `stück` Bytes auf einmal; ein stockender Leser wird weiter gefragt
+Hole_alles || (quelle | *dyn LeserQuelle; rahmen | Entpackrahmen; stück | N64; ziel | *Liste[N8]) -> Fehler
+{
+    e |= Entpackleser/Neu(quelle; rahmen) oder_ergo.
+    final e/Freigeben().
+    puffer | [PUFFER]N8 = {}.
+    alle | []N8 = puffer.
+    solange wahr
+    {
+        n; f |= e/LeseRoh(alle[0..stück]).
+        wenn f == /Zeitüberschreitung { weiter. }
+        wenn f/IstNio()
+        {
+            ## Der Strom bleibt kaputt
+            m; noch |= e/LeseRoh(alle[0..stück]).
+            wenn f != /VerbindungGetrennt { PrüfeFehler(noch; f; »bleibt dabei«). }
+            ergo f.
+        }
+        wenn n == 0 { raus. }
+        ziel/VersucheAnhängenAlle(alle[0..n]) oder_ergo.
+    }
+    ## Am Ende bleibt es beim Ende
+    n; f |= e/LeseRoh(alle[0..stück]).
+    PrüfeGleich(n; N64(0); »nach dem Ende«).
+    ergo f.
+}
+
+PrüfeInhalt || (gepackt | []N8; rahmen | Entpackrahmen; je | N64; stück | N64; soll | []N8; name | Text)
+{
+    q | Tropfquelle = { /daten = gepackt; /je = je }.
+    z | Liste[N8] = {}.
+    final z/Freigeben().
+    PrüfeFehler(Hole_alles(&q; rahmen; stück; &z); /KeinFehler; name).
+    PrüfeGleich(z/länge; soll/länge; name).
+    PrüfeGleich(Crc32(z/Sicht()); Crc32(soll); name).
+}
+
+PrüfeFehlschlag || (gepackt | []N8; rahmen | Entpackrahmen; je | N64; soll | Fehler; name | Text)
+{
+    q | Tropfquelle = { /daten = gepackt; /je = je }.
+    z | Liste[N8] = {}.
+    final z/Freigeben().
+    PrüfeFehler(Hole_alles(&q; rahmen; PUFFER; &z); soll; name).
+}
+
+## Vier Bytes, das niederwertigste zuerst
+Hänge_an || (ziel | *Liste[N8]; zahl | N64)
+{
+    für i | 0..4 { ziel/Anhängen(N8((zahl |> N64(i * 8)) % 256)). }
+}
+
+## Alle drei Rahmen um denselben Inhalt, der mehr als doppelt so lang ist wie das Fenster
+Langes || ()
+{
+    d | Liste[N8] = {}.
+    final d/Freigeben().
+    x | N32 = 1.
+    für i | 0..LANG
+    {
+        ## Zufall, langer Gleichlauf und Wiederholungen von weit her wechseln sich ab
+        x = x *% 1103515245 +% 12345.
+        weiche (i : 5000) % 4
+        {
+            0     => { d/Anhängen(N8((x |> 16) % 256)). }
+            1     => { d/Anhängen(7). }
+            2     => { d/Anhängen(d[N64(i) - 9999]). }
+            sonst => { d/Anhängen(N8(65 + (x |> 16) % 4)). }
+        }
+    }
+    p | Liste[N8] = {}.
+    final p/Freigeben().
+    PrüfeFehler(ZlibPacken(d/Sicht(); &p); /KeinFehler; »packen«).
+    alle | []N8 = p/Sicht().
+    PrüfeInhalt(alle; /Zlib; 1000; PUFFER; d/Sicht(); »lang, zlib«).
+    roh | []N8 = alle[ZLIB_KOPF..alle/länge - ZLIB_SCHLUSS].
+    PrüfeInhalt(roh; /Deflate; alle/länge; 777; d/Sicht(); »lang, roh«).
+
+    g | Liste[N8] = {}.
+    final g/Freigeben().
+    kopf | [GZIP_KOPF]N8 = { 31; 139; 8; 0; 0; 0; 0; 0; 0; 255 }.
+    g/AnhängenAlle(kopf).
+    g/AnhängenAlle(roh).
+    Hänge_an(&g; N64(Crc32(d/Sicht()))).
+    Hänge_an(&g; N64(LANG)).
+    PrüfeInhalt(g/Sicht(); /Gzip; 4096; PUFFER; d/Sicht(); »lang, gzip«).
+    ## Die Länge stimmt nicht
+    g[g/länge - 1] = 1.
+    PrüfeFehlschlag(g/Sicht(); /Gzip; 4096; /UngültigesFormat; »falsche Länge«).
+}
+
+Fehlschläge || ()
+{
+    alle | []N8 = MIT_KOPF.
+    für i | 0..alle/länge { PrüfeFehlschlag(alle[0..i]; /Gzip; 50; /UnerwartetesEnde; »abgeschnitten«). }
+    ## Hinter einem ganzen Teil darf Schluss sein, mitten im nächsten nicht
+    teile | []N8 = TEILE.
+    PrüfeFehlschlag(teile[0..teile/länge - 1]; /Gzip; 50; /UnerwartetesEnde; »zweiter Teil abgeschnitten«).
+
+    kaputt | [216]N8 = MIT_KOPF.
+    für i | 0..alle/länge
+    {
+        kaputt[i] = kaputt[i] +% 85.
+        q | Tropfquelle = { /daten = kaputt; /je = 100 }.
+        z | Liste[N8] = {}.
+        f | Fehler = Hole_alles(&q; /Gzip; PUFFER; &z).
+        z/Freigeben().
+        PrüfeWahr(f == /UngültigesFormat ∨ f == /UnerwartetesEnde; »verfälscht«).
+        kaputt[i] = alle[i].
+    }
+    kaputt[alle/länge - GZIP_SCHLUSS] = alle[alle/länge - GZIP_SCHLUSS] +% 1.
+    PrüfeFehlschlag(kaputt; /Gzip; 100; /UngültigesFormat; »falsche Prüfsumme«).
+
+    ## Müll hinter gzip ist kein weiterer Teil
+    müll | Liste[N8] = {}.
+    final müll/Freigeben().
+    müll/AnhängenAlle(alle).
+    für 0..GZIP_KOPF { müll/Anhängen(0). }
+    PrüfeFehlschlag(müll/Sicht(); /Gzip; 100; /UngültigesFormat; »Müll dahinter«).
+
+    ## Feste Bäume: das Byte »a«, dann eine Wiederholung aus Abstand 2, den es noch nicht gibt
+    zu_weit | [4]N8 = { 75; 4; 66; 0 }.
+    PrüfeFehlschlag(zu_weit; /Deflate; 1; /UngültigesFormat; »zu weit zurück«).
+}
+
+Quellen || ()
+{
+    ## Jedes Stück kommt erst beim zweiten Mal
+    q | Tropfquelle = { /daten = MIT_KOPF; /je = 1; /stockt = wahr }.
+    z | Liste[N8] = {}.
+    final z/Freigeben().
+    PrüfeFehler(Hole_alles(&q; /Gzip; 5; &z); /KeinFehler; »stockt«).
+    PrüfeGleich(BytesAlsText(z/Sicht()); TEXT; »stockt«).
+
+    ## Fehler und letzte Daten zugleich: erst der Inhalt, dann der Fehler
+    h | Hastquelle = { /daten = ZEILEN }.
+    z/Leeren().
+    PrüfeFehler(Hole_alles(&h; /Gzip; PUFFER; &z); /VerbindungGetrennt; »Fehler mit Daten«).
+    PrüfeGleich(z/länge; N64(25); »Fehler mit Daten«).
+
+    ## Was sich entpacken lässt, kommt, ohne noch einmal auf die Quelle zu warten
+    w | Tropfquelle = { /daten = ZEILEN; /je = ERSTE_ZEILE }.
+    e; f |= Entpackleser/Neu(&w; /Gzip).
+    PrüfeFehler(f; /KeinFehler).
+    puffer | [100]N8 = {}.
+    alle | []N8 = puffer.
+    n; f1 |= e/LeseRoh(alle).
+    PrüfeGleich(BytesAlsText(alle[0..n]); »erste Zeile\n«; »erste Zeile«).
+    PrüfeGleich(w/rufe; N64(1); »nicht noch einmal gefragt«).
+    n2; f2 |= e/LeseRoh(alle[0..0]).
+    PrüfeGleich(n2; N64(0); »kein Platz«).
+    PrüfeGleich(w/rufe; N64(1); »kein Platz, keine Frage«).
+    n3; f3 |= e/LeseRoh(alle).
+    PrüfeGleich(BytesAlsText(alle[0..n3]); »zweite Zeile\n«; »zweite Zeile«).
+
+    ## Nach dem Freigeben, auch doppelt
+    e/Freigeben().
+    e/Freigeben().
+    n4; f4 |= e/LeseRoh(alle).
+    PrüfeFehler(f4; /Geschlossen; »freigegeben«).
+
+    ## Aufeinander: ein `Leser` liest Zeilen aus dem Entpackleser
+    p | PufferLeser = PufferLeser/Neu(ZEILEN).
+    e2; f5 |= Entpackleser/Neu(&p; /Gzip).
+    final e2/Freigeben().
+    leser | Leser = Leser/Neu(&e2; alle).
+    zeile | Textwirt = {}.
+    final zeile/Freigeben().
+    LeseZeile(&leser; &zeile).
+    zeile/Leeren().
+    LeseZeile(&leser; &zeile).
+    PrüfeGleich(zeile/AlsText(); »zweite Zeile«; »LeseZeile«).
+}
+
+Speicher || ()
+{
+    klein | [1000]N8 = {}.
+    knapp | Pufferwirt = Pufferwirt/Neu(klein).
+    q | Tropfquelle = { /daten = MIT_KOPF; /je = 100 }.
+    e; f |= Entpackleser/Neu(&q; /Gzip; &knapp).
+    PrüfeFehler(f; /KeinSpeicher; »zu wenig Speicher«).
+    e/Freigeben().
+
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    e2; f2 |= Entpackleser/Neu(&q; /Gzip; &prüfwirt).
+    PrüfeFehler(f2; /KeinFehler).
+    PrüfeWahr(prüfwirt/HatLeck(); »belegt«).
+    e2/Freigeben().
+    PrüfeWahr(¬prüfwirt/HatLeck(); »alles zurück«).
+}
+
+Ausführen || () -> G32
+{
+    soll | []N8 = Textbytes(TEXT).
+    PrüfeGleich(Adler32(soll[50..]; Adler32(soll[0..50])); Adler32(soll); »Adler in Stücken«).
+
+    ## Stück für Stück hinein und hinaus
+    je | [4]N64 = { 1; 2; 7; 5000 }.
+    stück | [3]N64 = { 1; 13; PUFFER }.
+    für j | je
+    {
+        für s | stück
+        {
+            PrüfeInhalt(MIT_KOPF; /Gzip; j; s; soll; »mit Kopf«).
+            PrüfeInhalt(TEILE; /Gzip; j; s; Textbytes(»erster Teil, zweiter Teil«); »Teile«).
+        }
+    }
+    ## ungepackt und mit festen Bäumen, siehe t/stdlib/zlib.sss
+    ohne | [20]N8 = { 120; 1; 1; 9; 0; 246; 255; 117; 110; 103; 101; 112; 97; 99; 107; 116; 18; 236; 3; 195 }.
+    fest | [15]N8 = { 120; 1; 75; 76; 132; 131; 164; 100; 56; 2; 0; 96; 57; 8; 99 }.
+    für j | je
+    {
+        PrüfeInhalt(ohne; /Zlib; j; 4; Textbytes(»ungepackt«); »ohne Packen«).
+        PrüfeInhalt(fest; /Zlib; j; 4; Textbytes(»aaaaaaaaaaabcabcabcabc«); »feste Bäume«).
+    }
+    Langes().
+    Fehlschläge().
+    Quellen().
+    Speicher().
+    #ausgabe 1618.
+    ergo 0.
+}

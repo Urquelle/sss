@@ -158,4 +158,35 @@ bleibt, wie es war.
 PNG packt seine Pixel mit zlib, und `std/zlib.sss` lässt sich auch allein benutzen. `ZlibPacken(daten; &liste)` hängt an eine `Liste[N8]`
 an. `ZlibEntpacken(daten; ziel)` schreibt in einen Puffer fester Größe und gibt `(länge; fehler)` zurück; `PufferVoll` heißt, dass der
 Inhalt größer ist. `DeflateEntpacken` liest den rohen Strom ohne den Kopf von zlib. `Crc32(daten)` und `Adler32(daten)` sind die üblichen
-Prüfsummen; `Crc32(mehr; bisher)` setzt eine fort.
+Prüfsummen; `Crc32(mehr; bisher)` und `Adler32(mehr; bisher)` setzen eine fort.
+
+`Entpackleser` entpackt stückweise, was eine andere `LeserQuelle` liefert, etwa eine `Datei` oder eine Verbindung, und ist selbst eine. Er
+braucht rund 42 KiB, egal wie lang der Strom ist. Der Rahmen ist `/Gzip`, `/Zlib` oder `/Deflate`.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zlib.sss".
+
+Lies || (quelle | *dyn LeserQuelle) -> Fehler
+{
+    entpackt |= Entpackleser/Neu(quelle; /Gzip) oder_ergo.
+    final entpackt/Freigeben().
+    puffer | [4096]N8 = {}.
+    solange wahr
+    {
+        anzahl |= entpackt/LeseRoh(puffer) oder_ergo.
+        wenn anzahl == 0 { raus. }
+        ## puffer[..anzahl] verarbeiten
+    }
+    ergo /KeinFehler.
+}
+```
+
+- `LeseRoh` liefert, was sich schon entpacken lässt, und wartet nur auf die Quelle, wenn das nichts ist.
+- 0 Bytes ohne Fehler heißen: zu Ende, Prüfsumme und Länge stimmen. Erst dann ist der Inhalt geprüft.
+- Kaputte Daten sind `UngültigesFormat`, abgeschnittene `UnerwartetesEnde`. Einen Fehler der Quelle reicht er durch; danach lässt sich
+  weiterlesen, etwa nach `Zeitüberschreitung` mit einer neuen Frist.
+- Er liest bis zu 4 KiB voraus. Was in der Quelle hinter dem Strom steht, kann also schon verbraucht sein.
+
+Beispiel: `d/beispiel_entpacken.sss` entpackt auch `.gz`-Dateien.
