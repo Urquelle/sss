@@ -1,14 +1,14 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stages 2 to 4 still have to be grilled.  
-**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13), not implemented yet. Stages 3 and 4 still have to be grilled.  
+**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
 ---
 
 ## 1. Overview
 
-The model is Go: calls simply wait, and there is no `async` and no callback. A server uses one thread per connection.
+The model is Go: calls simply wait, and there is no `async` and no callback. An Auftragnehmer (the side that listens and answers; the side that asks is the Auftraggeber) uses one thread per connection.
 
 ```sss
 Netz || #import "std/netz.sss".
@@ -26,7 +26,7 @@ Go additionally runs its goroutines on few threads and parks them while they wai
 | Stage | Content |
 |---|---|
 | 1 | `std/netz.sss`: addresses, name resolution, TCP, UDP |
-| 2 | `std/http.sss`: HTTP/1.1, first the client, then a simple server |
+| 2 | `std/http.sss`: HTTP/1.1, first the Auftraggeber, then a simple Auftragnehmer |
 | 3 | TLS through the system libraries (SChannel, OpenSSL), `https` |
 | 4 | WebSocket, HTTP/2, as needed |
 
@@ -50,7 +50,7 @@ Unix domain sockets, multicast, raw sockets and ICMP, listing the network interf
 
 This needs `sss-k537`: today a `*dyn V` neither knows the methods of the super-contracts of `V` nor converts to `*dyn` of one of them.
 
-Rejected: methods `AlsLeser()` and `AlsSchreiber()` (works today, but every type repeats them and they would have to go again later); a generic parameter instead of `*dyn` (a client that mixes and reuses http and https connections needs one type at run time).
+Rejected: methods `AlsLeser()` and `AlsSchreiber()` (works today, but every type repeats them and they would have to go again later); a generic parameter instead of `*dyn` (an Auftraggeber that mixes and reuses http and https connections needs one type at run time).
 
 ### 2.2 Handles
 
@@ -126,9 +126,9 @@ l; fehler |= TcpLauscher/Lauschen(adresse).         ## one Netzadresse
 v; fehler |= l/Annehmen().
 ```
 
-- Deliberately different from Go: without further information only the own computer can connect. A server in a container needs `/Überall`.
+- Deliberately different from Go: without further information only the own computer can connect. An Auftragnehmer in a container needs `/Überall`.
 - Port 0 picks a free port; `l/Adresse()` tells which.
-- `SO_REUSEADDR` is set on Linux, so a restarted server gets its port back at once. It is not set on Windows, where it would let other programs take over the port.
+- `SO_REUSEADDR` is set on Linux, so a restarted Auftragnehmer gets its port back at once. It is not set on Windows, where it would let other programs take over the port.
 
 ## 6. UDP
 
@@ -164,4 +164,223 @@ An unknown name is `NichtGefunden`, an expired deadline `Zeitüberschreitung`, e
 
 - Tests use the loopback interface only (`127.0.0.1`, `::1`) and port 0, and pass on Windows and Linux, natively and in the VM.
 - Covered: every case of section 7 that loopback can produce, expired and renewed deadlines, closing while another thread waits in `LeseRoh` and in `Annehmen`, use through a stale copy after the slot has been reused, orderly end and `SchreibenBeenden`, reading and writing at once from two threads.
-- An example in `d/` with a small echo server and its client.
+- An example in `d/` with a small echo Auftragnehmer and its Auftraggeber.
+
+---
+
+## 9. HTTP: overview (`std/http`)
+
+HTTP/1.1 on top of `*dyn Verbindung`, decided on 2026-12-30. The two sides are called **Auftraggeber** (sends requests) and **Auftragnehmer** (answers them), in names, comments and documentation.
+
+```sss
+Http || #import "std/http.sss".
+
+auftraggeber |= Http/HttpAuftraggeber/Neu() oder_ergo.
+final auftraggeber/Freigeben().
+antwort |= auftraggeber/Hole("http://example.org/daten.json"; Frist/In(Zeitspanne/AusSekunden(30))) oder_ergo.
+final antwort/Freigeben().
+wenn antwort/IstErfolg() { … antwort/LeseAlles(1048576) … }
+```
+
+| Type | Meaning |
+|---|---|
+| `HttpAuftraggeber` | owns the free connections and the settings |
+| `HttpAnfrage` | an outgoing request |
+| `HttpAntwort` | the answer to it; a `LeserQuelle` |
+| `HttpAuftragnehmer` | listens and serves |
+| `HttpSteuerung` | contract: handles one request |
+| `HttpAuftrag` | an incoming request together with its answer; a `LeserQuelle` |
+| `Webadresse` | a parsed address |
+
+`HttpAuftraggeber`, `HttpAntwort` and `HttpAuftragnehmer` are handles like `TcpVerbindung` (section 2.2): copies mean the same object, a second `Freigeben` is harmless, later use reports `Geschlossen`. Their state lives in the module's own heap.
+
+In the browser `std/http` reports `NichtUnterstützt`, like `std/netz`.
+
+### 9.1 Out of scope for stage 2
+
+Proxies (also `HTTP_PROXY`), a cookie store, a cache, helpers for `multipart/form-data` and authentication, a router, serving files, sending compressed data, `fetch` in the browser.
+
+---
+
+## 10. Auftraggeber
+
+### 10.1 Connections
+
+- Free connections belong to an explicit `HttpAuftraggeber`, kept per scheme, host and port: at most 2 per target and 100 in total, each for up to 90 seconds. Connections in use are not limited.
+- Several threads may use one `HttpAuftraggeber` at once.
+- There is no helper thread. The next call closes expired connections, so it also works in `#!`.
+- Freed before an answer, the answer can still be read to its end; its connection is then closed instead of kept.
+- A kept connection is checked before it is used again. If it still breaks before the first byte of the answer, the request is tried once more on a new connection, within the same deadline. This holds only for `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE` with a repeatable body. `POST` and `PATCH` report `VerbindungGetrennt`, because the other side may already have acted. Nothing else is ever repeated.
+
+Rejected: free connections in the module with free routines (nobody visibly cleans up, settings would go to every call); an additional default object as in Go (global state; can be added later without breaking anything).
+
+### 10.2 Requests
+
+```sss
+anfrage |= HttpAnfrage/Neu(/POST; "http://example.org/api").
+final anfrage/Freigeben().
+anfrage/ErgänzeAbfrage("ort"; "Köln & Umgebung").
+anfrage/SetzeKopf("Content-Type"; "application/json").
+anfrage/SetzeRumpf(daten).
+antwort |= auftraggeber/Sende(&anfrage; frist) oder_ergo.
+```
+
+- Methods: `/GET`, `/HEAD`, `/POST`, `/PUT`, `/PATCH`, `/DELETE`, `/OPTIONS`, `/Andere(text)`. `Hole(adresse; frist)` is short for a `GET` request.
+- **Errors while building stay**, as in `JsonSchreiber`: the first one counts, later calls have no effect, `Sende` reports it and sends nothing. `Ergebnis()` asks for it earlier. Rejected: every call reports at once; a forgotten `oder_ergo` would send the request without the header.
+- Address and headers are copied, with the allocator as the last parameter of `Neu`. The body is only borrowed until `Sende` returns.
+- `SetzeRumpf(daten)` takes `[]N8` or `Text`, `SetzeRumpf(quelle; länge)` a `LeserQuelle` of known length; both send `Content-Length`. `SetzeRumpf(quelle)` sends chunked.
+- `SetzeKopf` replaces, `ErgänzeKopf` adds another line of the same name, `EntferneKopf` deletes. Names ignore case, the order is kept. `Content-Length`, `Transfer-Encoding` and `Connection` belong to the library (`UngültigesArgument`), `Host` may be overridden. Control characters in names and values are an error.
+- A request may be sent several times, with a stream as its body only once.
+
+Rejected: a plain value with named fields that borrows everything; writing the body between `Beginne` and `Abschließen`.
+
+### 10.3 Deadline and abort
+
+- The deadline is a **required** parameter of `Hole` and `Sende`; whoever wants none writes `/Nie`. One deadline covers resolving, connecting, sending, redirects, headers and reading the body. `antwort/SetzeFrist` sets a new one. Rejected: `/Nie` by default (the known trap in Go); a default at the `HttpAuftraggeber` (long downloads break without the call showing why).
+- `anfrage/Abbrechen()` from another thread works in every phase, from resolving to reading the body, until the answer is freed. Waiting calls report `Geschlossen`. An aborted request stays aborted, also when the abort came before `Sende`. `Hole` cannot be aborted.
+- Resolving and connecting in `std/netz` need an internal way to notice the abort. Both already wait in loops and may look about every 100 ms.
+
+Rejected: closing the answer only (waiting for the headers could not be aborted); a general token like Go's `Context` (concerns the whole library, belongs to `sss-sfsk`).
+
+### 10.4 Answers
+
+- `Hole` and `Sende` return once status and headers are there. The body is a stream: `LeseRoh`, or `LeseAlles(grenze)`, whose limit is required and which reports `PufferVoll` beyond it, at once if `Content-Length` already announces more.
+- `Freigeben` is required. If the body was read to its end the connection is kept, otherwise it is closed.
+- Header texts are valid until `Freigeben`.
+- A status such as 404 or 500 is not an error. `IstErfolg()` means 200 to 299. 1xx answers are skipped.
+- `antwort/Adresse()` tells where the answer really came from.
+
+### 10.5 Redirects
+
+At most 10 are followed, the eleventh is an error. `anfrage/SetzeWeiterleitungen(0)` returns the 3xx answer itself.
+
+| Status | Effect |
+|---|---|
+| 301, 302 | `POST` becomes `GET` without a body, other methods stay |
+| 303 | becomes `GET` without a body, `HEAD` stays |
+| 307, 308 | method and body stay; with a stream as the body the 3xx answer is returned |
+| 300, 304, others | not followed |
+
+If scheme, host or port change, `Authorization`, `Cookie`, `Proxy-Authorization` and an overridden `Host` are not sent along. A redirect from `https` to `http` is an error (from stage 3 on).
+
+### 10.6 Compression
+
+- `Accept-Encoding: gzip` is sent automatically and the body is unpacked silently, as in Go. `Content-Encoding` and `Content-Length` are then removed from the headers. A program that sets `Accept-Encoding` itself gets the body as it was sent.
+- `deflate` is not requested: it is sent both with and without the zlib frame.
+- The limit of `LeseAlles` counts unpacked bytes.
+- Needs a public `Entpackleser` in `std/zlib`: a `LeserQuelle` on top of another one, with the frames `/Deflate`, `/Zlib` and `/Gzip` and a window of 32 KiB. A wrong checksum or length is `UngültigesFormat`, a cut-off stream `UnerwartetesEnde`. `DeflateEntpacken` and `ZlibEntpacken` stay for data that is in memory as a whole.
+
+### 10.7 Addresses
+
+`Webadresse/Lese(text)` yields scheme, host, port, path, query and fragment and borrows the text.
+
+| Input | Result |
+|---|---|
+| non-ASCII in path and query | percent-encoded as UTF-8 |
+| `%20` | stays, no double encoding |
+| space, control character, `\`, `name:password@` | `UngültigesFormat` |
+| `#fragment` | read, never sent |
+| non-ASCII in the host name | `NichtUnterstützt` until IDNA exists |
+| `https` | `NichtUnterstützt` until stage 3, other schemes always |
+
+`ErgänzeAbfrage(name; wert)` encodes both completely. Rejected: forgiving like a browser (programs that read the same address differently are a security problem); strict without umlauts.
+
+---
+
+## 11. Auftragnehmer
+
+```sss
+auftragnehmer |= HttpAuftragnehmer/Lauschen(8080; /Überall; { /verbindungen = 64 }) oder_ergo.
+final auftragnehmer/Freigeben().
+fehler |= auftragnehmer/Bediene((auftrag | *HttpAuftrag) mit (&bestand)
+{
+    wenn auftrag/Pfad() != "/bestand" { ergo auftrag/Antworte(404; "text/plain"; "Gibt es nicht"). }
+    ergo auftrag/Antworte(200; "application/json"; bestand/AlsJson()).
+}).
+```
+
+### 11.1 Serving
+
+- `HttpSteuerung` has one open method, `Bearbeite || (*ego; auftrag | *HttpAuftrag) -> Fehler`, so a closure fits.
+- One thread per connection. The Steuerung runs in several threads at once; the program protects shared data itself.
+- As with `TcpLauscher` only the own computer can connect unless `/Überall` is given.
+- If the Steuerung reports an error before its answer has begun, the library sends 500 without the reason and disconnects.
+- A panic in the Steuerung ends the whole program ([memory-safety-and-context.md](memory-safety-and-context.md) 2.5).
+- During the Steuerung `umgebung/temp_speicherwirt` is an arena that is emptied after every request. `umgebung/speicherwirt` stays as it is.
+
+Rejected: fetching requests in a loop of one's own (keep-alive would need the network poller from `sss-sfsk`); a public routine that serves one accepted connection.
+
+### 11.2 Answering
+
+- `Antworte(status)`, or `Antworte(status; inhaltstyp; daten)` with `[]N8` or `Text`, sends everything with `Content-Length`.
+- `Beginne(status; inhaltstyp)` returns a `*dyn SchreiberQuelle`; the answer goes out chunked and buffered, `Spüle()` sends at once. The library ends it when the Steuerung returns. If the Steuerung fails in the middle, the connection is cut without the final chunk, so the other side notices. A returned `*dyn` cannot have a default value, so with an error `Beginne` returns a writer that only reports it.
+- `SetzeAntwortkopf` comes before both. A second answer reports `BereitsVorhanden`.
+- Returning without an answer is a 500, unlike the empty 200 in Go, which hides forgotten branches. An empty answer is `Antworte(204)`.
+- For `HEAD` the library leaves out the body.
+- The body of the request is read like that of an answer: `LeseRoh`, `LeseAlles(grenze)`. If it is not read to its end, up to 256 KiB are skipped, otherwise the connection is closed. `Expect: 100-continue` is answered when the Steuerung starts reading.
+- `Date` and the lengths are set automatically; no header names the software.
+- `Methode()`, `Pfad()` (decoded) and `Abfrage(name)` replace a router for now.
+
+Rejected: a second parameter like Go's `ResponseWriter` (the first byte silently fixes status and headers); the answer as a return value (streams and the lifetime of the body).
+
+### 11.3 Limits
+
+Safe defaults, each adjustable by a named field in the last parameter of `Lauschen`:
+
+| Limit | Default | Beyond it |
+|---|---|---|
+| connections at once | 256 | idle ones are closed, otherwise new ones wait |
+| request line | 8 KiB | 414 |
+| headers | 64 KiB and 100 lines | 431 |
+| time for request line and headers | 10 s | 408, closed |
+| reading the body, writing the answer | 30 s without progress | `Zeitüberschreitung` in the Steuerung, closed |
+| idle connection | 60 s | closed |
+
+The header limits also apply to the answers an `HttpAuftraggeber` reads. The size of a body is limited by `LeseAlles`.
+
+### 11.4 Ending
+
+- `Schließen()` accepts nothing more and disconnects everything at once; running calls report `Geschlossen`. The Steuerung itself may call it, so it does not wait.
+- `Beenden(frist)` accepts nothing more, closes idle connections and lets running requests finish until the deadline; then it acts like `Schließen()`.
+- `Bediene` returns only when no Steuerung is running any more. Afterwards shared data may be freed.
+
+---
+
+## 12. Errors and strict reading
+
+No new cases in `Kern/Fehler`:
+
+| Event | Error |
+|---|---|
+| resolving, connecting, deadline, abort | as in `std/netz` |
+| connection breaks before the headers are complete | `VerbindungGetrennt` |
+| body ends too early | `UnerwartetesEnde` |
+| protocol violated | `UngültigesFormat` |
+| headers too large, body beyond the limit of `LeseAlles` | `PufferVoll` |
+| eleventh redirect, redirect from `https` to `http` | `Nachricht(…)` |
+
+Rejected: a case `ZuVieleWeiterleitungen` (the only one just for HTTP); a separate `HttpFehler` (does not fit `oder_ergo` in routines that return `Fehler`).
+
+If two programs read the same message differently, a second request can be smuggled in. Therefore nothing is guessed. The Auftragnehmer answers 400 and disconnects, the Auftraggeber reports `UngültigesFormat` and disconnects, on:
+
+- `Content-Length` together with `Transfer-Encoding`
+- several different `Content-Length`, anything but digits, overflow
+- a `Transfer-Encoding` other than exactly `chunked` (the Auftragnehmer answers 501)
+- line ends without `\r`, white space before the colon, folded headers
+- a missing or repeated `Host` in HTTP/1.1
+- broken chunk sizes
+
+Chunk extensions and headers after the body are read and dropped, within the limits. HTTP/1.0 is understood without keep-alive and chunked. The Auftragnehmer answers other versions with 505.
+
+---
+
+## 13. Issues and acceptance for stage 2
+
+| Issue | Content | Waits for |
+|---|---|---|
+| `sss-knhy.5` | `Entpackleser` in `std/zlib` | |
+| `sss-knhy.2` | `Webadresse`, headers, strict reading, `HttpAuftraggeber`, abort in `std/netz` | `sss-knhy.5` |
+| `sss-knhy.6` | `HttpAuftragnehmer` | `sss-knhy.2` |
+| `sss-knhy.7` | umlauts in host names (IDNA, Punycode) | `sss-knhy.2` |
+
+Tests use the loopback interface and port 0 only, and pass on Windows and Linux, natively and in the VM. The `HttpAuftraggeber` is tested against prepared answers from a `TcpLauscher`, also broken ones, which our own `HttpAuftragnehmer` never sends; likewise the `HttpAuftragnehmer` against prepared requests over a `TcpVerbindung`. Afterwards both are tested against each other.
