@@ -627,6 +627,7 @@ impl PinnwandRahmen
         weiche ui/Vorbild(ego/kennung) { /Etwas(v) => { fläche = v. } /Nichts => { ergo /Nichts. } }
         kid | Kennung = KennungNr(ego/kennung; N64(id)).
         i | Interaktion = ui/Interagiere(kid).
+        ui/MeldeZiehbar(kid).
         ## außer Sicht: nur die Linien treffen sie noch (die mit dem Fokus bleibt, sonst verlöre sie ihn)
         wenn ¬i/fokussiert ∧ (x > fläche/breite ∨ y > fläche/höhe ∨ x + r/breite * f < 0,0 ∨ y + r/höhe * f < 0,0) { ergo /Nichts. }
         rand | Farbe = ui/Farbe(/Rahmen).
@@ -827,6 +828,7 @@ impl Wieland
         inhalt | Rechteck = KartenGrenzen(&z/karten_vorher).
         wenn ansicht/reinblende <= 0,0 { ansicht/PasseEin(inhalt; r/breite; r/höhe). }
         i | Interaktion = ego/Interagiere(id).
+        ego/MeldeZiehbar(id).
         ## das Rad gilt auch über den Karten, das Ziehen der Fläche nur neben ihnen
         auf | Interaktion = i.
         auf/schwebt = ego/schwebt != 0 ∧ r/Enthält(ego/MausX(); ego/MausY()).

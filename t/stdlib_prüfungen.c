@@ -1320,6 +1320,14 @@ stdlib_prüfer_wieland_bedienung_ring_prüfen(SPF_schöpfer_t* schöpfer, Stdlib
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_berührung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_berührung.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_bedienung_blättern_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2116,6 +2124,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Reihenfolge der Eingaben, AltGr, Rückgängig, doppelte Kennungen"), stdlib_prüfer_wieland_bedienung_tasten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kontraste aller Paletten nach WCAG 2.2"), stdlib_prüfer_wieland_bedienung_kontrast_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Fokusring, Klickziele und Zeichenfehler"), stdlib_prüfer_wieland_bedienung_ring_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Finger und Stift tippen, blättern, halten und ziehen"), stdlib_prüfer_wieland_berührung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Blättern mit Tastatur, Rad und Bahn, der Fokus bleibt in der Sicht"), stdlib_prüfer_wieland_bedienung_blättern_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Fokusgruppen, Register, Auswahlliste, Kurzinfo, Griffe, Namen"), stdlib_prüfer_wieland_bedienung_tastatur_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Die Eingabetaste löst den Hauptknopf der Schicht aus"), stdlib_prüfer_wieland_bedienung_hauptknopf_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

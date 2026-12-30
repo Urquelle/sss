@@ -788,6 +788,11 @@ impl Wieland
             wenn ego/MausX() < br/x + randspalte { ego/SetzeZeiger(/Standard). }
             sonst { ego/SetzeZeiger(/Text). }
         }
+        wenn max_sy > 0,0
+        {
+            *; fy |= ego/NimmFingerweg(lid).
+            z/sy = Begrenze(z/sy - fy; 0,0; max_sy).
+        }
         ## das Rad bleibt der Umgebung, wenn es in seiner Richtung nichts zu blättern gibt
         quer | Bool = ego/eingabe/umschalt ∨ ego/eingabe/rad_x != 0,0.
         wenn i/schwebt ∧ (max_sy > 0,0 ∨ (quer ∧ max_sx > 0,0))

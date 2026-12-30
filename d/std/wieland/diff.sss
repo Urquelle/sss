@@ -561,6 +561,11 @@ impl Wieland
                 z/sy = Begrenze(z/sy - rad * ego/RadWeg(sicht_h; lh); 0,0; max_sy).
             }
         }
+        wenn max_sy > 0,0
+        {
+            *; fy |= ego/NimmFingerweg(vid).
+            z/sy = Begrenze(z/sy - fy; 0,0; max_sy).
+        }
         wenn i/geklickt ∧ schweb_z >= 0
         {
             rz | DiffAnsichtZeile = zeilen[N64(schweb_z)].

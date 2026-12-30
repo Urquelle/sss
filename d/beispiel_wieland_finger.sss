@@ -1,0 +1,102 @@
+## Beispielprogramm: std/wieland — Finger und Stift, ohne Fenster nachgespielt
+## Aufruf: e/sss d/beispiel_wieland_finger.sss
+##
+## Ein Finger ist keine Maus: Er wischt, um zu blättern, hält still für das Kontextmenü und schwebt nicht, wenn er weg ist.
+## `WielandAnwendung` bekommt Finger und Stift unter Windows von selbst (`Fenster/SetzeBerührung`), und die Komponenten
+## müssen nichts tun. Hier spielt das Programm den Finger mit `ui/Berührung` und schreibt auf, was die Oberfläche daraus
+## macht. Eine eigene Komponente, die sich ziehen lässt, meldet das mit `ui/MeldeZiehbar`.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/speicher.sss".
+#import "std/fenster.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+Einzelbild || (ui | *Wieland; laut | *D32; delta | D32 = 0,016)
+{
+    ui/BeginneEinzelbild(200,0; 120,0; 1,0; delta).
+    mit ui/Blätterbereich(ui/Kennung(»liste«); { /breite = /Füllen; /höhe = /Füllen })
+    {
+        ui/Schieberegler(»Lautstärke«; laut; 0,0; 100,0; 10,0).
+        für n | 1..9
+        {
+            id | Kennung = KennungNr(ui/Kennung(»zeile«); N64(n)).
+            i | Interaktion = ui/Interagiere(id).
+            wenn i/geklickt { AusgabeZeile(»  Zeile {}: angetippt«; n). }
+            wenn i/rechts_geklickt { AusgabeZeile(»  Zeile {}: lange gedrückt, hier öffnete sich ein Kontextmenü«; n). }
+            ui/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(40,0) }).
+        }
+    }
+    ui/BeendeEinzelbild().
+}
+
+Finger || (ui | *Wieland; laut | *D32; phase | Berührungsphase; x | G32; y | G32)
+{
+    ui/Berührung({ /gerät = /Finger; /phase = phase; /x = x; /y = y }).
+    Einzelbild(ui; laut).
+}
+
+Lage || (ui | *Wieland; schritt | Text)
+{
+    s | *Blätterzustand = Zustand(ui; Blätterzustand; ui/Kennung(»liste«)).
+    hervor | Text = »nichts«.
+    wenn ui/schwebt != 0 { hervor = »ein Element«. }
+    AusgabeZeile(»{}: geblättert {:.0}, hervorgehoben {}«; schritt; s/y; hervor).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        laut | D32 = 0,0.
+        für 0..2 { Einzelbild(&ui; &laut). }
+
+        ## Tippen
+        Finger(&ui; &laut; /Beginnt; 50; 60).
+        Einzelbild(&ui; &laut).
+        Lage(&ui; »Aufgelegt«).
+        Finger(&ui; &laut; /Endet; 51; 61).
+        für 0..3 { Einzelbild(&ui; &laut). }
+        Lage(&ui; »Losgelassen«).
+
+        ## Still halten; das dritte Einzelbild kommt eine halbe Sekunde später
+        Finger(&ui; &laut; /Beginnt; 50; 100).
+        Einzelbild(&ui; &laut; 0,5).
+        Finger(&ui; &laut; /Endet; 50; 100).
+        für 0..3 { Einzelbild(&ui; &laut). }
+
+        ## Wischen: Der Inhalt folgt dem Finger und läuft danach aus
+        Finger(&ui; &laut; /Beginnt; 50; 110).
+        für n | 1..5 { Finger(&ui; &laut; /Bewegt; 50; 110 - G32(n) * 15). }
+        Lage(&ui; »Gewischt«).
+        Finger(&ui; &laut; /Endet; 50; 50).
+        für 0..45 { Einzelbild(&ui; &laut). }
+        Lage(&ui; »Ausgelaufen«).
+
+        ## Über dem Regler entscheidet die Richtung
+        ui/BlätterZu(ui/Kennung(»liste«); 0,0).
+        für 0..2 { Einzelbild(&ui; &laut). }
+        Finger(&ui; &laut; /Beginnt; 20; 12).
+        Finger(&ui; &laut; /Bewegt; 100; 14).
+        für 0..2 { Einzelbild(&ui; &laut). }
+        Finger(&ui; &laut; /Endet; 100; 14).
+        für 0..3 { Einzelbild(&ui; &laut). }
+        AusgabeZeile(»Quer über den Regler: Lautstärke {:.0}«; laut).
+    }
+    ergo 0.
+}

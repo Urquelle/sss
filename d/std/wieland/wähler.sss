@@ -1325,6 +1325,8 @@ impl Wieland
                             bid | Kennung = ego/Kennung(»band«).
                             fi | Interaktion = ego/Interagiere(fid).
                             bi | Interaktion = ego/Interagiere(bid).
+                            ego/MeldeZiehbar(fid).
+                            ego/MeldeZiehbar(bid; /Waagerecht).
                             wenn fi/schwebt ∨ fi/gedrückt ∨ bi/schwebt ∨ bi/gedrückt { ego/SetzeZeiger(/Kreuz). }
                             geändert | Bool = unwahr.
                             wenn fi/gedrückt

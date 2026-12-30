@@ -59,6 +59,68 @@ PrüfeUriListe || ()
         SetWindowLongPtrW || (hwnd | [*]N8; stelle | G32; stil | N64) -> N64.
     }
 
+    BerührungsStelle || (p | FensterPunkt; x | G32; y | G32) -> G64
+    {
+        hälfte | G32 = G32(FensterWert/HÄLFTE).
+        ergo G64((p/y + y) % hälfte) * G64(hälfte) + G64((p/x + x) % hälfte).
+    }
+    ErwarteBerührung || (f | *Fenster; phase | Berührungsphase; x | G32; y | G32)
+    {
+        weiche Nächstes(f)
+        {
+            /Berührung(b) =>
+            {
+                PrüfeWahr(b/gerät == /Finger ∧ b/phase == phase; »Phase der Berührung«).
+                PrüfeGleich(b/x; x).
+                PrüfeGleich(b/y; y).
+            }
+            sonst => { Panik(»Berührung erwartet«). }
+        }
+    }
+    KeinEreignis || (f | *Fenster) -> Bool { e | Ereignis = {}. ergo ¬f/NächstesEreignis(&e). }
+
+    ## Finger und Stift. Zu diesen Nummern gibt es keinen Zeiger im System, dann gilt ein Finger; die Stelle ist die auf dem
+    ## Bildschirm.
+    PrüfeBerührung || (hwnd | [*]N8; f | *Fenster)
+    {
+        ecke | FensterPunkt = {}.
+        Prüfer/ClientToScreen(hwnd; &ecke).
+        ## wparam: unten die Nummer des Zeigers, oben seine Merkmale
+        finger | N64 = 77.
+        zweiter | N64 = finger + 1.
+        im_kontakt | N64 = FensterWert/POINTER_FLAG_INCONTACT * FensterWert/HÄLFTE.
+        abgebrochen | N64 = FensterWert/POINTER_FLAG_CANCELED * FensterWert/HÄLFTE.
+        f/SetzeBerührung(/Eigen).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERDOWN; im_kontakt + finger; BerührungsStelle(ecke; 10; 20)).
+        ErwarteBerührung(f; /Beginnt; 10; 20).
+        ## ohne Bewegung kein Ereignis, ein zweiter Finger zählt nicht
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERUPDATE; im_kontakt + finger; BerührungsStelle(ecke; 10; 20)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERDOWN; im_kontakt + zweiter; BerührungsStelle(ecke; 50; 50)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERUPDATE; im_kontakt + zweiter; BerührungsStelle(ecke; 60; 50)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERUP; zweiter; BerührungsStelle(ecke; 60; 50)).
+        PrüfeWahr(KeinEreignis(f); »nur der erste Finger«).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERUPDATE; im_kontakt + finger; BerührungsStelle(ecke; 12; 25)).
+        ErwarteBerührung(f; /Bewegt; 12; 25).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERUP; finger; BerührungsStelle(ecke; 13; 26)).
+        ErwarteBerührung(f; /Endet; 13; 26).
+        ## danach gehört die Berührung niemandem mehr
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERCAPTURECHANGED; finger; 0).
+        PrüfeWahr(KeinEreignis(f); »nach dem Ende kommt nichts«).
+        ## das System nimmt sie weg, einmal mit der Nachricht, einmal mit POINTER_FLAG_CANCELED
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERDOWN; im_kontakt + finger; BerührungsStelle(ecke; 10; 20)).
+        ErwarteBerührung(f; /Beginnt; 10; 20).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERCAPTURECHANGED; finger; 0).
+        ErwarteBerührung(f; /Abgebrochen; 10; 20).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERDOWN; im_kontakt + finger; BerührungsStelle(ecke; 10; 20)).
+        ErwarteBerührung(f; /Beginnt; 10; 20).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERUP; abgebrochen + finger; BerührungsStelle(ecke; 10; 20)).
+        ErwarteBerührung(f; /Abgebrochen; 10; 20).
+        f/SetzeBerührung(/AlsMaus).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERDOWN; im_kontakt + finger; BerührungsStelle(ecke; 10; 20)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_POINTERUP; finger; BerührungsStelle(ecke; 10; 20)).
+        PrüfeWahr(KeinEreignis(f); »als Maus gehört sie dem System«).
+    }
+
     ## Das Ablageziel, wie OLE es am Fenster hinterlegt, und die Daten eines ziehenden Programms: So prüft das Programm
     ## IDropTarget über dieselben Tabellen wie Windows, ohne dass jemand eine Maus bewegt.
     Ablageziel || schablone { tabelle | *Ablagezieltafel. }
@@ -1046,6 +1108,7 @@ PrüfeUriListe || ()
                 PrüfeFensterwerte(hwnd; &f).
                 PrüfeLage(hwnd; &f).
                 PrüfeSatzzeichen(hwnd; &f).
+                PrüfeBerührung(hwnd; &f).
                 PrüfeAblage(hwnd; &f).
                 PrüfeSchweben(hwnd; &f).
                 PrüfeAnzeige(hwnd; &f).

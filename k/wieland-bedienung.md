@@ -80,7 +80,7 @@ Spalte **CUI**: »besser« heißt, die Vorlage löst es bereits; »gleich« hei�
 | E7 | **Register laufen aus dem Bild.** Es gibt weder Blättern noch Überlaufmenü | Galerie bei 640 Punkten: 6 von 14 Tabs fehlen, auch der gewählte | `überlagerung.sss:427` | – |
 | E8 | **Symbolknöpfe ohne sichtbaren Namen.** Laut Kommentar dient die Beschriftung als Kurzinfo, gezeigt wird sie nicht | 1,6 s Zeiger darauf: keine Kurzinfo | `basis.sss:616` | – |
 | E9 | **Kurzinfos nur für die Maus** | 1,6 s Tastaturfokus: keine Kurzinfo | `überlagerung.sss:308` | gleich |
-| E10 | **Eingabemethoden (Chinesisch, Japanisch, Koreanisch) nicht angebunden** (unter Windows behoben mit `sss-h38z.11.3`), ebenso Stift und Berührung (offen: `sss-7qyr`) | *(Code)* | `fenster_system.sss` | teilweise besser |
+| E10 | **Eingabemethoden (Chinesisch, Japanisch, Koreanisch) nicht angebunden** (unter Windows behoben mit `sss-h38z.11.3`), ebenso Stift und Berührung (unter Windows behoben mit `sss-7qyr`) | *(Code)* | `fenster_system.sss` | teilweise besser |
 
 ### 4.3 Lesbarkeit und Erkennbarkeit
 
@@ -356,6 +356,15 @@ Unter Windows meldet ein Anbieter für UI Automation den Baum aus 6.6, unter Lin
 - **Wo Text entsteht:** `/ImFeld` in `Textfeld` und `Textbereich`, `/System` (Schreibfenster von Windows am Cursor) im Code-Editor und in eigenen Komponenten mit `SchreibtText`, sonst `/Ohne`. Das gilt auch für Passwörter und den Einmalcode.
 - **Fokuswechsel:** Das alte Feld behält den entstehenden Text, und die Eingabemethode verwirft ihn. Bestätigte sie ihn stattdessen, kämen die Zeichen erst nach dem Wechsel an, also im neuen Feld.
 - **Geprüft** ist alles ab dem Text, den Windows liefert. Der Abruf selbst (`ImmGetCompositionStringW`) braucht ein echtes Eingabeschema und ist nur übersetzt.
+
+**Finger und Stift:** *Umgesetzt mit `sss-7qyr`* für Windows (WM_POINTER). Das Fenster meldet sie nur auf Wunsch als `Berührung` (`SetzeBerührung(/Eigen)`), `WielandAnwendung` wünscht es.
+
+- **Erst deuten, dann drücken:** Ein Finger, der liegt, drückt noch nichts. Tippen wird beim Loslassen zum Klick, nach 0,5 s Stillhalten zum Rechtsklick, nach 8 Punkten Weg zum Blättern oder Ziehen. So muss kein Druck zurückgenommen werden. Weil alles als Mausknopf im Kern ankommt, brauchen die Komponenten dafür keinen eigenen Weg.
+- **Blättern oder ziehen:** Blättern geht vor. Ausgenommen sind Komponenten, die `MeldeZiehbar` rufen, ganz (`/Beide`: Leinwand, Unterschrift, Teiler) oder nur in ihrer Richtung (`/Waagerecht`: Schieberegler). Gibt es in der Richtung nichts zu blättern, zieht der Finger wie eine Maus. Karten einer Kanban-Tafel oder Knoten eines Baums lassen sich darum mit dem Finger nur quer zum Blättern ziehen.
+- **Wer sich meldet:** Der Kern wartet ein Einzelbild ab, in dem die Komponente unter dem Finger `MeldeZiehbar` oder `NimmFingerweg` ruft. Ein Finger schwebt nicht vorher über ihr, sie könnte sich also nicht früher melden; eine Liste aller ziehbaren Elemente ist so unnötig.
+- **Stift:** wie der Finger, aber er blättert nie und schwebt vor und nach dem Tippen.
+- **Ein Finger:** Weitere Finger zählen nicht, es gibt also kein Reinblenden mit zwei Fingern.
+- **Geprüft** mit nachgestellten Nachrichten und Berührungen, nicht an einem echten Bildschirm (Abnahme: `sss-97om`). Browser und X11 ahmen weiter eine Maus nach (`sss-6bf8`).
 
 ---
 

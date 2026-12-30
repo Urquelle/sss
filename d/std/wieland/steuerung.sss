@@ -329,6 +329,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
+        ego/MeldeZiehbar(id; /Waagerecht).
         alt | D32 = Begrenze(*stand; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.

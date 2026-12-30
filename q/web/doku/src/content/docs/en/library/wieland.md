@@ -172,6 +172,30 @@ With your own loop, pass `Wünsche/eingabemethode` and `eingabelage` to `Fenster
 hand `Fenster/EntstehenderText` to `ui/TextEntsteht` when the event `/TextEntsteht` arrives.
 `d/beispiel_wieland_eingabemethode.sss` plays an input method without a window.
 
+### Touch and pen
+
+On Windows, `WielandAnwendung` understands fingers and pens by itself:
+
+- **A tap** clicks. Nothing stays highlighted afterwards, because a finger does not hover.
+- **A swipe** scrolls the area under the finger, which then glides to a stop, except with reduced motion. A tap stops it.
+- **A long press** (0.5 s) is a right click and opens a `Kontextmenü`.
+- **Dragging** works on sliders, handles and drawing areas, and wherever there is nothing to scroll in that direction.
+- A **pen** hovers and drags like a mouse, so it does not scroll. Its button is a right click.
+
+In the browser and on Linux, both arrive as a mouse. Wieland does not evaluate several fingers at once.
+
+Your own component that evaluates dragging says so in each frame with `ui/MeldeZiehbar(id)`; otherwise a finger on it
+scrolls. With `/Waagerecht` (horizontal) or `/Senkrecht` (vertical) as the second argument, this holds only in that
+direction. A component that scrolls its own content gets the way of the finger in points, including the glide:
+
+```sss fragment
+*; weg |= ui/NimmFingerweg(id).
+versatz = Begrenze(versatz - weg; 0,0; größter).
+```
+
+With your own loop, call `Fenster/SetzeBerührung(/Eigen)` once; `ui/Ereignis` then takes the event `/Berührung`.
+`d/beispiel_wieland_finger.sss` plays a finger without a window.
+
 ## Layout
 
 The `Anordnung` is a small, predictable subset of flexbox and grid on a tree of boxes: `Spalte`, `Zeile` (with

@@ -47,7 +47,8 @@ Knopfart || variante(N8)
 Steuerstil || schablone
 {
     deaktiviert | Bool.
-    ##* Die Komponente wertet auch das Ziehen aus: Ein Klick löst dann immer erst beim Loslassen aus (`Auslösung`)
+    ##* Die Komponente wertet auch das Ziehen aus: Ein Klick löst dann immer erst beim Loslassen aus (`Auslösung`), und
+    ##* ein Finger zieht, statt zu blättern (`MeldeZiehbar` nennt eine Richtung)
     ziehbar | Bool.
 }
 
@@ -278,6 +279,7 @@ impl Wieland
         erg | Interaktion = {}.
         wenn stil/deaktiviert { ergo erg. }
         erg = ego/Interagiere(kennung).
+        wenn stil/ziehbar { ego/MeldeZiehbar(kennung). }
         wenn ego/auslösung == /BeimDrücken ∧ ¬stil/ziehbar ∧ erg/gedrückt ∧ ego/eingabe/drücke_links > 0
         {
             erg/geklickt = wahr.

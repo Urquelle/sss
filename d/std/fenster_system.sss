@@ -322,8 +322,31 @@ FensterTaste || (code | N64) -> Taste
         IsIconic                 || (hwnd | [*]N8) -> G32.
         GetSystemMetricsForDpi   || (nummer | G32; dpi | N32) -> G32.
         TrackMouseEvent          || (angaben | *FensterVerfolgung) -> G32.
+        GetPointerType           || (nummer | N32; art | *N32) -> G32.
         WindowFromPoint          || (punkt | FensterPunkt) -> Option[[*]N8].
         PostMessageW             || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G32.
+    }
+
+    ## Werte aus winuser.h unter ihren Namen von dort
+    FensterWert || schablone { }
+    impl FensterWert
+    {
+        ## Finger und Stift
+        WM_POINTERUPDATE         | N32 = 581.
+        WM_POINTERDOWN           | N32 = 582.
+        WM_POINTERUP             | N32 = 583.
+        WM_POINTERENTER          | N32 = 585.
+        WM_POINTERLEAVE          | N32 = 586.
+        WM_POINTERCAPTURECHANGED | N32 = 588.
+        ## die Art des Zeigers aus GetPointerType
+        PT_TOUCH | N32 = 2.
+        PT_PEN   | N32 = 3.
+        ## Merkmale in der oberen Hälfte von wparam, je ein Bit
+        POINTER_FLAG_INCONTACT    | N64 = 4.
+        POINTER_FLAG_SECONDBUTTON | N64 = 32.
+        POINTER_FLAG_CANCELED     | N64 = 32768.
+        ## So viele Werte hat eine Hälfte: teilt wparam und lparam in LOWORD und HIWORD
+        HÄLFTE | N64 = 65536.
     }
 
     FensterRegister || fremd »advapi32«
@@ -1679,6 +1702,81 @@ FensterTaste || (code | N64) -> Taste
         FensterMelde(z; /TextEntsteht).
     }
 
+    FensterBerührung || (z | *FensterZustand; gerät | Berührungsgerät; phase | Berührungsphase; zweitknopf | Bool)
+    {
+        FensterMelde(z; /Berührung({ /gerät = gerät; /phase = phase; /zweitknopf = zweitknopf; /x = z/berührung_x; /y = z/berührung_y })).
+    }
+
+    ## Die Nachrichten WM_POINTER…: `wahr`, wenn sie erledigt sind. Was die Standardprozedur bekommt, wird zur Maus;
+    ## von einem Zeiger darf sie darum nie nur einen Teil der Nachrichten sehen.
+    FensterZeigernachricht || (z | *FensterZustand; hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> Bool
+    {
+        wenn z/berührungsweise == /AlsMaus { ergo unwahr. }
+        nummer | N32 = N32(wparam % FensterWert/HÄLFTE).
+        merkmale | N64 = (wparam : FensterWert/HÄLFTE) % FensterWert/HÄLFTE.
+        ## Maus und Tastfeld bleiben beim System
+        art | N32 = 0.
+        wenn FensterRahmen/GetPointerType(nummer; &art) == 0 { art = FensterWert/PT_TOUCH. }
+        wenn art != FensterWert/PT_TOUCH ∧ art != FensterWert/PT_PEN { ergo unwahr. }
+        gerät | Berührungsgerät = /Finger.
+        wenn art == FensterWert/PT_PEN { gerät = /Stift. }
+        zweitknopf | Bool = (merkmale : FensterWert/POINTER_FLAG_SECONDBUTTON) % 2 == 1.
+        eigene | Bool = z/berührung == nummer + 1.
+        ## Diese Nachricht bringt ein Fenster statt einer Stelle
+        wenn nachricht == FensterWert/WM_POINTERCAPTURECHANGED
+        {
+            wenn eigene
+            {
+                z/berührung = 0.
+                FensterBerührung(z; gerät; /Abgebrochen; unwahr).
+            }
+            ergo wahr.
+        }
+        p | FensterPunkt = FensterStelle(hwnd; lparam).
+        weiche nachricht
+        {
+            FensterWert/WM_POINTERDOWN =>   ## ein zweiter Finger zählt nicht
+            {
+                wenn z/berührung == 0
+                {
+                    z/berührung = nummer + 1.
+                    z/berührung_x = p/x.
+                    z/berührung_y = p/y.
+                    FensterBerührung(z; gerät; /Beginnt; zweitknopf).
+                }
+            }
+            FensterWert/WM_POINTERUPDATE =>   ## auch ohne Bewegung, etwa bei anderem Druck
+            {
+                wenn eigene
+                {
+                    wenn p/x != z/berührung_x ∨ p/y != z/berührung_y
+                    {
+                        z/berührung_x = p/x.
+                        z/berührung_y = p/y.
+                        FensterBerührung(z; gerät; /Bewegt; zweitknopf).
+                    }
+                }
+                sonst wenn gerät == /Stift ∧ z/berührung == 0 { FensterMelde(z; /MausBewegt { /x = p/x; /y = p/y }). }
+            }
+            FensterWert/WM_POINTERUP =>
+            {
+                wenn eigene
+                {
+                    z/berührung = 0.
+                    z/berührung_x = p/x.
+                    z/berührung_y = p/y.
+                    phase | Berührungsphase = /Endet.
+                    wenn (merkmale : FensterWert/POINTER_FLAG_CANCELED) % 2 == 1 { phase = /Abgebrochen. }
+                    FensterBerührung(z; gerät; phase; zweitknopf).
+                }
+            }
+            ## Der Stift ist zu weit weg oder neben dem Fenster
+            FensterWert/WM_POINTERLEAVE => { wenn gerät == /Stift ∧ z/berührung == 0 { FensterMelde(z; /MausVerlassen). } }
+            sonst => {}
+        }
+        ergo wahr.
+    }
+
     ## Liefert `unwahr`, wenn die Standardprozedur die Nachricht bearbeiten soll
     FensterBearbeite || (z | *FensterZustand; hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> (fertig | Bool; ergebnis | G64)
     {
@@ -1833,6 +1931,11 @@ FensterTaste || (code | N64) -> Taste
                 ergo wahr; 1.
             }
             533 => { z/knöpfe = 0. }   ## WM_CAPTURECHANGED
+            FensterWert/WM_POINTERUPDATE ∨ FensterWert/WM_POINTERDOWN ∨ FensterWert/WM_POINTERUP ∨ FensterWert/WM_POINTERENTER
+                ∨ FensterWert/WM_POINTERLEAVE ∨ FensterWert/WM_POINTERCAPTURECHANGED =>
+            {
+                wenn FensterZeigernachricht(z; hwnd; nachricht; wparam; lparam) { ergo wahr; 0. }
+            }
             675 => { FensterZeigerWeg(z; hwnd). ergo wahr; 0. }   ## WM_MOUSELEAVE
             522 => { rasten; x; y |= FensterRad(hwnd; wparam; lparam). FensterMelde(z; /MausRad({ /dy = rasten; /x = x; /y = y })). ergo wahr; 0. }
             526 => { rasten; x; y |= FensterRad(hwnd; wparam; lparam). FensterMelde(z; /MausRad({ /dx = rasten; /x = x; /y = y })). ergo wahr; 0. }

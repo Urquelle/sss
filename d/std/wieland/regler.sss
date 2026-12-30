@@ -311,6 +311,7 @@ impl Wieland
         aktiv | Bool = ¬stil/deaktiviert.
         i | Interaktion = {}.
         wenn aktiv { i = ego/Interagiere(id). }
+        wenn aktiv { ego/MeldeZiehbar(id). }
         wenn aktiv ∧ (i/schwebt ∨ i/gedrückt) { ego/SetzeZeiger(/Hand). }
         g | D32 = stil/größe.
         wenn g <= 0,0 { g = 64,0. }
@@ -425,6 +426,9 @@ impl Wieland
         aktiv | Bool = ¬stil/deaktiviert.
         i | Interaktion = {}.
         wenn aktiv { i = ego/Interagiere(id). }
+        lauf | Laufrichtung = /Senkrecht.
+        wenn stil/waagerecht { lauf = /Waagerecht. }
+        wenn aktiv { ego/MeldeZiehbar(id; lauf). }
         wenn aktiv ∧ (i/schwebt ∨ i/gedrückt) { ego/SetzeZeiger(/Hand). }
         h | D32 = stil/höhe.
         wenn h <= 0,0 { h = 160,0. }

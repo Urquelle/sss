@@ -145,6 +145,8 @@ impl Wieland
         ids | [2]Kennung = { KennungNr(id; 0); KennungNr(id; 1) }.
         i | Interaktion = ego/Interagiere(id).
         griffe | [2]Interaktion = { ego/Bediene(ids[0]; { /deaktiviert = stil/deaktiviert }); ego/Bediene(ids[1]; { /deaktiviert = stil/deaktiviert }) }.
+        ego/MeldeZiehbar(id; /Waagerecht).
+        für g | ids { ego/MeldeZiehbar(g; /Waagerecht). }
         breite | D32 = 0,0.
         links | D32 = 0,0.
         weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. links = r/x. } /Nichts => {} }
@@ -298,6 +300,7 @@ impl Wieland
         ziel | D32 = Begrenze((*stand - klein) : schritt; 0,0; letzter).
         wenn ¬z/bereit { z/lage = Feder/Sanft(ziel). z/bereit = wahr. }
         i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert; /ziehbar = wahr }).
+        ego/MeldeZiehbar(id; /Waagerecht).
         richtung | D32 = -1,0.
         wenn ego/IstRnl() { richtung = 1,0. }
         neu | D32 = ziel.
@@ -616,6 +619,7 @@ impl Wieland
         stunde | G32 = Begrenze(zeit/stunde; 0; 23).
         minute | G32 = Begrenze(zeit/minute; 0; 59).
         i | Interaktion = ego/Interagiere(blatt).
+        ego/MeldeZiehbar(blatt).
         wenn ¬stil/deaktiviert ∧ (i/gedrückt ∨ i/geklickt)
         {
             weiche ego/Vorbild(blatt)
@@ -900,6 +904,7 @@ impl Wieland
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert ∨ z/offen; /ziehbar = wahr }).
+        ego/MeldeZiehbar(id; /Waagerecht).
         neu | D64 = *stand.
         gerade | Bool = unwahr.
         wenn i/ziehen
@@ -1107,6 +1112,7 @@ impl Wieland
         wenn höhe <= 0,0 { höhe = 160,0. }
         erg | Bool = unwahr.
         i | Interaktion = ego/Interagiere(id).
+        ego/MeldeZiehbar(id).
         wenn i/schwebt ∧ ¬stil/deaktiviert { ego/SetzeZeiger(/Kreuz). }
         hält | Bool = i/gedrückt ∧ ¬stil/deaktiviert.
         wenn hält
@@ -1432,6 +1438,8 @@ impl Wieland
         {
             id | Kennung = KennungNr(basis; N64(ordnung[p])).
             i | Interaktion = ego/Interagiere(id).
+            ## ohne Griff ist die ganze Zeile gemeint, dort blättert ein Finger
+            wenn ¬stil/ohne_griff { ego/MeldeZiehbar(id). }
             ## losgelassen: der letzte Stand gilt
             wenn war ∧ z/eintrag == ordnung[p] ∧ ¬i/ziehen
             {

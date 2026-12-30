@@ -261,6 +261,7 @@ impl Wieland
         schritt | D32 = breite + abstand.
         rahmen | KarussellRahmen = { /ui = ego; /kennung = id; /beschriftung = ego/KopiereText(beschriftung); /blatt = blatt; /anzahl = anzahl; /umlauf = stil/umlauf }.
         i | Interaktion = ego/Interagiere(id).
+        ego/MeldeZiehbar(id; /Waagerecht).
         ## von rechts nach links liegt die nächste Folie links
         richtung | D32 = 1,0.
         wenn ego/IstRnl() { richtung = -1,0. }
@@ -373,6 +374,7 @@ impl Wieland
         breite | D32 = 240,0.
         weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. } /Nichts => {} }
         i | Interaktion = ego/Interagiere(id).
+        ego/MeldeZiehbar(id; /Waagerecht).
         wenn anzahl > 0 ∧ ¬z/fliegt
         {
             wenn i/ziehen ∧ (z/zieht ∨ Abs(i/zieh_dx) > Abs(i/zieh_dy))

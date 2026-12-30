@@ -255,6 +255,8 @@ impl AnwendungsZustand
         ego/fenster = f.
         ego/hat_fenster = wahr.
         wenn stil/feste_größe { ego/fenster/SetzeFesteGröße(wahr). }
+        ## Finger blättern und Stifte schweben, das kann eine nachgeahmte Maus nicht
+        ego/fenster/SetzeBerührung(/Eigen).
         ## Gleich nach dem Öffnen, damit die des Systems nicht erst zu sehen ist
         wenn stil/eigene_titelleiste
         {

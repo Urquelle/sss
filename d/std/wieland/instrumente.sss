@@ -752,6 +752,7 @@ impl Wieland
         erg | EreignisErgebnis = {}.
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Interagiere(id).
+        ego/MeldeZiehbar(id; /Waagerecht).
         z | *EreignisZustand = Zustand(ego; EreignisZustand; ego/KennungAus(id; »ereignisse«)).
         wenn ¬z/begonnen { z/begonnen = wahr. z/gewählt = -1. z/zieh = -1. }
         bis | D64 = bis_ein.

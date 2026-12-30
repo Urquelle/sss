@@ -167,6 +167,30 @@ Mit eigener Schleife gibt man nach jedem Einzelbild `Wünsche/eingabemethode` un
 `Fenster/EntstehenderText` an `ui/TextEntsteht`, wenn das Ereignis `/TextEntsteht` ankommt. `d/beispiel_wieland_eingabemethode.sss` spielt eine
 Eingabemethode ohne Fenster nach.
 
+### Finger und Stift
+
+Unter Windows versteht `WielandAnwendung` Finger und Stift von selbst:
+
+- **Tippen** klickt. Danach ist nichts mehr hervorgehoben, denn ein Finger schwebt nicht.
+- **Wischen** blättert den Bereich unter dem Finger, der danach ausläuft, außer bei reduzierter Bewegung. Ein Tippen hält ihn an.
+- **Lange drücken** (0,5 s) ist ein Rechtsklick und öffnet ein `Kontextmenü`.
+- **Ziehen** geht auf Reglern, Griffen und Zeichenflächen und überall, wo es in dieser Richtung nichts zu blättern gibt.
+- Ein **Stift** schwebt und zieht wie eine Maus, blättert also nicht. Sein Knopf klickt rechts.
+
+Im Browser und unter Linux kommen beide als Maus an. Mehrere Finger zugleich wertet Wieland nicht aus.
+
+Eine eigene Komponente, die das Ziehen auswertet, sagt das in jedem Einzelbild mit `ui/MeldeZiehbar(id)`, sonst blättert der Finger auf ihr. Mit
+`/Waagerecht` oder `/Senkrecht` als zweitem Argument gilt es nur in dieser Richtung. Eine Komponente, die ihren Inhalt selbst blättert, bekommt
+den Weg des Fingers samt Schwung in Punkten:
+
+```sss fragment
+*; weg |= ui/NimmFingerweg(id).
+versatz = Begrenze(versatz - weg; 0,0; größter).
+```
+
+Mit eigener Schleife ruft man einmal `Fenster/SetzeBerührung(/Eigen)`; `ui/Ereignis` nimmt das Ereignis `/Berührung` dann entgegen.
+`d/beispiel_wieland_finger.sss` spielt einen Finger ohne Fenster nach.
+
 ## Anordnung
 
 Die `Anordnung` ist eine kleine, vorhersagbare Teilmenge von Flexbox und Grid auf einem Baum aus Kästen: `Spalte`, `Zeile` (mit `umbruch`),

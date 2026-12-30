@@ -211,6 +211,56 @@ Eingabe || schablone
     entsteht_für | Kennung.
 }
 
+##* Was aus einer Berührung geworden ist
+Fingerphase || variante(N8)
+{
+    Keine.
+    ##* Liegt still: Daraus kann noch ein Tippen, Blättern, Ziehen oder langes Drücken werden
+    Liegt.
+    ##* Hält einen Mausknopf
+    Zieht.
+    Blättert.
+    ##* Losgelassen, der Inhalt läuft noch aus
+    Rollt.
+    ##* Hat schon gewirkt und wartet auf das Loslassen
+    Verbraucht.
+}
+
+##* Der Finger oder Stift auf der Fläche (`Wieland/Berührung`), Stellen in Punkten
+Fingerstand || schablone
+{
+    phase | Fingerphase.
+    gerät | Berührungsgerät.
+    ##* Was das Element darunter mit dem Ziehen anfängt (`MeldeZiehbar`)
+    ziehbar | Laufrichtung.
+    ##* Die Komponente darunter, die selbst blättert, und wohin (`NimmFingerweg`)
+    fänger_richtung | Laufrichtung.
+    fänger | Kennung.
+    ##* Ein Tippen drückt diesen Knopf
+    knopf | Mausknopf.
+    start_x, start_y, x, y | D32.
+    ##* Die Stelle, bis zu der schon geblättert ist
+    alt_x, alt_y | D32.
+    ##* Wann er aufgelegt wurde; gilt mit `gesehen`: Die Komponenten hatten ein Einzelbild, um sich zu melden
+    seit | D64.
+    gesehen | Bool.
+    los | Bool.
+    ##* Er hat einen Schwung angehalten; das Tippen löst dann nichts aus
+    stoppt | Bool.
+    ##* Wer blättert, und ob es der `fänger` ist
+    ziel | Kennung.
+    eigen | Bool.
+    achse | Kastenachse.
+    ##* Punkte je Sekunde entlang der Achse
+    tempo | D32.
+    ##* Was der Schwung noch vor sich hat
+    rest, rest_zeit | D32.
+    ##* So weit blättert dieses Einzelbild
+    weg_x, weg_y | D32.
+    ##* Nach dem Loslassen ist kein Zeiger mehr da
+    geht | Bool.
+}
+
 ##* Eine Tastenkombination (`NimmKürzel`, `Kürzelrekorder`): `{ /taste = /K; /strg = wahr }`
 Tastenkürzel || schablone
 {
@@ -334,6 +384,18 @@ Auslösung || variante(N8)
     BeimLoslassen.
     ##* Schon beim Drücken: für Spiele, Messgeräte und Berührschirme. Was sich ziehen lässt, wartet weiter.
     BeimDrücken.
+}
+
+##* Ob `achse` zu `richtung` gehört
+LäuftEntlang || (richtung | Laufrichtung; achse | Kastenachse) -> Bool
+{
+    ergo weiche richtung
+    {
+        /Keine => unwahr.
+        /Beide => wahr.
+        /Waagerecht => achse == /Waagerecht.
+        /Senkrecht => achse == /Senkrecht.
+    }.
 }
 
 ##* Beschreibung eines Sperrbereichs
@@ -715,6 +777,19 @@ KURZINFO_VERZÖGERUNG || 0,5.
 GRIFF_SCHRITT || 16,0.
 ## Pixel, ab denen ein gedrückter Zeiger zieht
 ZIEH_SCHWELLE || 3,0.
+## So weit wandern Finger und Stift noch, ohne dass es eine Bewegung ist, in Punkten
+FINGER_SCHWELLE || 8,0.
+STIFT_SCHWELLE || 4,0.
+## So lange liegt ein Finger still, bis er als Rechtsklick gilt, in Sekunden
+HALTEZEIT || 0,5.
+## So lange läuft das Blättern nach dem Loslassen aus, und ab welchem Tempo überhaupt (Punkte je Sekunde)
+SCHWUNGZEIT || 0,6.
+SCHWUNG_AB || 60,0.
+SCHWUNG_MAX || 6000,0.
+## Das Tempo fällt gleichmäßig auf 0, der Weg ist darum halb so lang wie bei gleichem Tempo
+SCHWUNG_WEGANTEIL || 0,5.
+## So viel zählt das neueste Einzelbild beim Glätten des Tempos, der Rest ist das bisherige
+TEMPO_GEWICHT || 0,6.
 
 ## Der Abstand der Kurzinfo zu ihrem Ziel in Punkten und ihre Kennung
 KURZINFO_LÜCKE || 6,0.
@@ -996,6 +1071,7 @@ Wieland || schablone
     oberste_schicht, oberste_schicht_vorher | Kennung.
     oberste_art | Schichtart.
     halte_links | Bool.
+    finger | Fingerstand.
     ##* Der schnelle Tipp dieses Einzelbilds hat seinen Klick schon ausgelöst (das verzögerte Loslassen feuert nicht erneut)
     klick_verzögert | Bool.
     ## Druckpunkt und Zeit des letzten Klicks für Ziehen und Doppelklick
@@ -1264,7 +1340,63 @@ impl Wieland
     ##* Der Zeiger hat das Fenster verlassen
     MausWeg || (*ego)
     {
+        ## ein Stift, der gleich nach dem Tippen weg ist: Erst wirkt das Tippen
+        phase | Fingerphase = ego/finger/phase.
+        wenn phase == /Liegt ∨ phase == /Zieht { ego/finger/geht = wahr. ergo. }
         ego/eingabe/zeiger_da = unwahr.
+    }
+
+    ##* Ein Finger oder Stift (physische Pixel). Was er bedeutet, entscheidet sich erst in den nächsten Einzelbildern:
+    ##* Tippen ist ein Klick, langes Drücken ein Rechtsklick. Ein Finger, der wandert, blättert den Bereich darunter; ein
+    ##* Stift zieht wie eine Maus, ebenso ein Finger auf allem, was sich ziehen lässt (`MeldeZiehbar`), oder wo es in
+    ##* seiner Richtung nichts zu blättern gibt.
+    Berührung || (*ego; b | Berührungsereignis)
+    {
+        f | *Fingerstand = &ego/finger.
+        ein | *Eingabe = &ego/eingabe.
+        x | D32 = D32(b/x) : ego/skalierung.
+        y | D32 = D32(b/y) : ego/skalierung.
+        weiche b/phase
+        {
+            /Beginnt =>
+            {
+                stoppt | Bool = f/phase == /Rollt ∧ ego/LiegtAuf(f/ziel; x; y).
+                ## was von der vorigen Berührung noch kein Einzelbild gesehen hat
+                wenn f/phase == /Zieht { ego/LöseFinger(). }
+                sonst wenn f/phase == /Liegt ∧ f/los ∧ ¬ego/FingerWeit() { ego/TippeFinger(f/knopf). }
+                *f = {
+                    /phase = /Liegt; /gerät = b/gerät; /knopf = /Links; /start_x = x; /start_y = y; /x = x; /y = y;
+                    /alt_x = x; /alt_y = y; /stoppt = stoppt
+                }.
+                wenn b/zweitknopf { f/knopf = /Rechts. }
+                ein/x = x.
+                ein/y = y.
+                ein/zeiger_da = wahr.
+            }
+            /Bewegt =>
+            {
+                f/x = x.
+                f/y = y.
+            }
+            /Endet =>
+            {
+                f/x = x.
+                f/y = y.
+                wenn f/phase == /Verbraucht { f/phase = /Keine. }
+                sonst { f/los = wahr. }
+            }
+            /Abgebrochen =>
+            {
+                ## ohne Loslassen gibt es keinen Klick
+                wenn f/phase == /Zieht
+                {
+                    ein/halte_links = unwahr.
+                    ein/halte_rechts = unwahr.
+                }
+                f/phase = /Keine.
+                f/geht = wahr.
+            }
+        }
     }
 
     MausTaste || (*ego; knopf | Mausknopf; stellung | Tastenstellung; x | D32; y | D32)
@@ -1367,6 +1499,7 @@ impl Wieland
 
     MausRad || (*ego; dx | D32; dy | D32)
     {
+        wenn ego/finger/phase == /Rollt { ego/finger/phase = /Keine. }
         ego/eingabe/rad_x += dx.
         ego/eingabe/rad_y += dy.
     }
@@ -1481,6 +1614,7 @@ impl Wieland
             }
             /MausRad(r) => { ego/MausRad(r/dx; r/dy). }
             /MausVerlassen => { ego/MausWeg(). }
+            /Berührung(b) => { ego/Berührung(b). }
             /TasteGedrückt(t) => { ego/TasteGedrückt(t). }
             /TasteLosgelassen(t) => { ego/TasteLosgelassen(t). }
             /TextEingabe(z) => { ego/TextEingabe(z). }
@@ -1650,6 +1784,14 @@ impl Wieland
         ein/zeichen/länge = 0.
         ein/zeichen_nach/länge = 0.
         ego/HoleSpätere().
+        ## ein Finger schwebt nicht: Ist alles verarbeitet, was er tat, hebt sich nichts mehr hervor
+        wenn ego/finger/geht ∧ ego/finger/phase != /Liegt ∧ ego/finger/phase != /Zieht
+             ∧ ¬ein/halte_links ∧ ¬ein/halte_rechts ∧ ein/lösen_links == 0 ∧ ein/lösen_rechts == 0
+        {
+            ego/finger/geht = unwahr.
+            ein/zeiger_da = unwahr.
+            ego/Animiert().
+        }
         ## wer den Wunsch bis hier nicht geholt hat, kennt ihn nicht
         ego/wunsch_klappe_für = 0.
         ego/wunsch_zahl_für = 0.
@@ -1739,6 +1881,29 @@ impl Wieland
         ego/eingabe/rad_x = 0,0.
         ego/eingabe/rad_y = 0,0.
         ergo x; y.
+    }
+
+    ##* Meldet, dass die Komponente `kennung` das Ziehen auswertet: Ein Finger auf ihr zieht dann, statt zu blättern. Mit
+    ##* `/Waagerecht` oder `/Senkrecht` nur in dieser Richtung, quer dazu blättert er. In jedem Einzelbild rufen; mit
+    ##* einem Stift und mit der Maus ändert sich nichts.
+    MeldeZiehbar || (*ego; kennung | Kennung; richtung | Laufrichtung = /Beide)
+    {
+        wenn ego/finger/phase == /Liegt ∧ ego/schwebt == kennung { ego/finger/ziehbar = richtung. }
+    }
+
+    ##* Um wie viele Punkte ein Finger den Inhalt der Komponente `kennung` in diesem Einzelbild schiebt, samt Schwung nach
+    ##* dem Loslassen: `y` > 0 schiebt ihn nach unten, zeigt also mehr vom Anfang. Für Komponenten, die selbst blättern
+    ##* (wie `NimmRad`), und in jedem Einzelbild zu rufen, in dem es in `richtung` etwas zu blättern gibt.
+    NimmFingerweg || (*ego; kennung | Kennung; richtung | Laufrichtung = /Senkrecht) -> (x | D32 = 0,0; y | D32 = 0,0)
+    {
+        f | *Fingerstand = &ego/finger.
+        wenn f/phase == /Liegt ∧ ego/schwebt == kennung
+        {
+            f/fänger = kennung.
+            f/fänger_richtung = richtung.
+        }
+        wenn ¬f/eigen ∨ f/ziel != kennung { ergo 0,0; 0,0. }
+        ergo f/weg_x; f/weg_y.
     }
 
     ##* Spätestens in `sekunden` ist ein Einzelbild nötig (Textmarke blinkt, Meldung läuft ab)
@@ -1918,9 +2083,252 @@ impl Wieland
         ein/zeichen_nach_später/länge = 0.
     }
 
+    ## -----------------------------------------------------------------------
+    ## Finger und Stift
+    ## -----------------------------------------------------------------------
+
+    ##* Ob (`x`; `y`) auf dem Element `kennung` des vorigen Einzelbilds liegt
+    LiegtAuf || (*ego; kennung | Kennung; x | D32; y | D32) -> Bool
+    {
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/kennung == kennung ∧ t/sichtbar/Enthält(x; y) { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ##* Der Finger ist weiter gewandert, als er beim Tippen zittert
+    FingerWeit || (*ego) -> Bool
+    {
+        f | *Fingerstand = &ego/finger.
+        schwelle | D32 = FINGER_SCHWELLE.
+        wenn f/gerät == /Stift { schwelle = STIFT_SCHWELLE. }
+        ergo Abs(f/x - f/start_x) >= schwelle ∨ Abs(f/y - f/start_y) >= schwelle.
+    }
+
+    ##* Drückt den Knopf des Fingers dort, wo er aufgelegt wurde
+    DrückeFinger || (*ego)
+    {
+        f | *Fingerstand = &ego/finger.
+        ego/MausTaste(f/knopf; /Gedrückt; f/start_x * ego/skalierung; f/start_y * ego/skalierung).
+        f/phase = /Zieht.
+        ## der weitere Weg zählt erst im nächsten Einzelbild, damit der Druck am Anfang ankommt
+        ego/Animiert().
+    }
+
+    LöseFinger || (*ego)
+    {
+        f | *Fingerstand = &ego/finger.
+        ego/MausTaste(f/knopf; /Losgelassen; f/x * ego/skalierung; f/y * ego/skalierung).
+        ego/BeendeFinger().
+    }
+
+    ##* Ein Klick an der Stelle, an der er aufgelegt wurde
+    TippeFinger || (*ego; knopf | Mausknopf)
+    {
+        f | *Fingerstand = &ego/finger.
+        ego/MausTaste(knopf; /Gedrückt; f/start_x * ego/skalierung; f/start_y * ego/skalierung).
+        ego/MausTaste(knopf; /Losgelassen; f/start_x * ego/skalierung; f/start_y * ego/skalierung).
+        ego/BeendeFinger().
+    }
+
+    ##* Ein Stift schwebt nach dem Loslassen weiter, ein Finger nicht
+    BeendeFinger || (*ego)
+    {
+        ego/finger/phase = /Keine.
+        wenn ego/finger/gerät == /Finger { ego/finger/geht = wahr. }
+    }
+
+    ##* Sucht, was der Finger entlang `achse` blättert: das Innerste unter der Stelle, an der er aufgelegt wurde
+    FingerZiel || (*ego; achse | Kastenachse) -> Bool
+    {
+        f | *Fingerstand = &ego/finger.
+        wenn f/gerät == /Stift { ergo unwahr. }
+        i | N64 = ego/treffer_vorher/länge.
+        solange i > 0
+        {
+            i -= 1.
+            t | *Treffer = &ego/treffer_vorher[i].
+            wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { ergo unwahr. }
+            wenn ¬t/sichtbar/Enthält(f/start_x; f/start_y) { weiter. }
+            eigen | Bool = t/kennung == f/fänger ∧ LäuftEntlang(f/fänger_richtung; achse).
+            platz | Bool = unwahr.
+            wenn ¬eigen ∧ t/blätterbereich == /An
+            {
+                s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
+                wenn achse == /Senkrecht { platz = s/max > 0,0. } sonst { platz = s/max_x > 0,0. }
+            }
+            wenn eigen ∨ platz
+            {
+                f/ziel = t/kennung.
+                f/eigen = eigen.
+                f/achse = achse.
+                ergo wahr.
+            }
+        }
+        ergo unwahr.
+    }
+
+    ##* Führt Finger und Stift ein Einzelbild weiter, bevor Klicks und Hover ausgewertet werden
+    VerarbeiteFinger || (*ego)
+    {
+        f | *Fingerstand = &ego/finger.
+        f/weg_x = 0,0.
+        f/weg_y = 0,0.
+        weiche f/phase
+        {
+            /Keine ∨ /Verbraucht => {}
+            /Liegt => { ego/DeuteFinger(). }
+            /Zieht =>
+            {
+                ego/eingabe/x = f/x.
+                ego/eingabe/y = f/y.
+                wenn f/los { ego/LöseFinger(). }
+            }
+            /Blättert => { ego/BlättereMitFinger(ego/delta). }
+            /Rollt => { ego/RolleAus(). }
+        }
+    }
+
+    ##* Entscheidet, was der liegende Finger bedeutet, sobald es feststeht
+    DeuteFinger || (*ego)
+    {
+        f | *Fingerstand = &ego/finger.
+        ein | *Eingabe = &ego/eingabe.
+        ## bis dahin gilt die Stelle, an der er aufgelegt wurde
+        ein/x = f/start_x.
+        ein/y = f/start_y.
+        ein/zeiger_da = wahr.
+        weit | Bool = ego/FingerWeit().
+        achse | Kastenachse = /Senkrecht.
+        wenn Abs(f/x - f/start_x) > Abs(f/y - f/start_y) { achse = /Waagerecht. }
+        wenn f/los
+        {
+            wenn ¬weit
+            {
+                wenn f/stoppt { ego/BeendeFinger(). } sonst { ego/TippeFinger(f/knopf). }
+            }
+            sonst wenn ego/FingerZiel(achse) { ego/BlättereMitFinger(ego/delta). }
+            sonst { ego/BeendeFinger(). }
+            ergo.
+        }
+        wenn ¬f/gesehen
+        {
+            f/gesehen = wahr.
+            f/seit = ego/zeit.
+            ego/Animiert().
+            ergo.
+        }
+        ## die Leiste eines Bereichs zieht man wie mit der Maus; `schwebt` stammt noch aus dem vorigen Einzelbild
+        unten | N32 = 0.
+        wenn ego/modale_schicht != KEIN { unten = ego/modale_schicht. }
+        wenn f/ziehbar == /Beide ∨ (ego/schwebt == 0 ∧ ego/ZeigerAufLeiste(unten))
+        {
+            ego/DrückeFinger().
+            ergo.
+        }
+        gelegen | D32 = D32(ego/zeit - f/seit).
+        wenn weit
+        {
+            wenn ¬LäuftEntlang(f/ziehbar; achse) ∧ ego/FingerZiel(achse)
+            {
+                f/phase = /Blättert.
+                ein/zeiger_da = unwahr.
+                ego/BlättereMitFinger(Max(gelegen; ego/delta)).
+                ergo.
+            }
+            ego/DrückeFinger().
+            ergo.
+        }
+        wenn gelegen >= HALTEZEIT
+        {
+            wenn f/ziehbar != /Keine { ego/DrückeFinger(). ergo. }
+            ego/TippeFinger(/Rechts).
+            f/phase = /Verbraucht.
+            f/geht = wahr.
+            ergo.
+        }
+        ego/WeckeNach(HALTEZEIT - gelegen).
+    }
+
+    ##* Blättert um das, was der Finger seit dem letzten Mal gewandert ist; `dauer` sind die Sekunden dafür
+    BlättereMitFinger || (*ego; dauer | D32)
+    {
+        f | *Fingerstand = &ego/finger.
+        weg | D32 = f/y - f/alt_y.
+        wenn f/achse == /Waagerecht { weg = f/x - f/alt_x. }
+        f/alt_x = f/x.
+        f/alt_y = f/y.
+        ## geglättet, denn der Bildschirm meldet nicht im Takt der Einzelbilder; ruht der Finger, geht es schnell gegen 0
+        wenn dauer > 0,0 { f/tempo = f/tempo * (1,0 - TEMPO_GEWICHT) + weg : dauer * TEMPO_GEWICHT. }
+        ego/SchiebeInhalt(weg).
+        ## auch ohne Bewegung weiter, sonst bliebe das Tempo stehen
+        wenn ¬f/los { ego/Animiert(). ergo. }
+        ego/BeendeFinger().
+        wenn Abs(f/tempo) >= SCHWUNG_AB ∧ ¬ego/palette/reduzierte_bewegung
+        {
+            f/phase = /Rollt.
+            f/rest = Begrenze(f/tempo; -SCHWUNG_MAX; SCHWUNG_MAX) * SCHWUNGZEIT * SCHWUNG_WEGANTEIL.
+            f/rest_zeit = SCHWUNGZEIT.
+            ego/Animiert().
+        }
+    }
+
+    ##* Führt den Schwung ein Einzelbild weiter: beginnt mit dem Tempo des Fingers und läuft aus
+    RolleAus || (*ego)
+    {
+        f | *Fingerstand = &ego/finger.
+        schritt | D32 = Min(ego/delta; BLÄTTERN_SCHRITT_MAX).
+        teil | D32 = 1,0.
+        wenn schritt < f/rest_zeit
+        {
+            offen | D32 = 1,0 - schritt : f/rest_zeit.
+            teil = 1,0 - offen * offen.
+        }
+        weg | D32 = f/rest * teil.
+        f/rest -= weg.
+        f/rest_zeit -= schritt.
+        wenn ¬ego/SchiebeInhalt(weg) ∨ teil >= 1,0 { f/phase = /Keine. }
+        sonst { ego/Animiert(). }
+    }
+
+    ##* Schiebt den Inhalt des Ziels um `weg` Punkte; `unwahr`, wenn er am Ende ist
+    SchiebeInhalt || (*ego; weg | D32) -> Bool
+    {
+        f | *Fingerstand = &ego/finger.
+        wenn f/eigen
+        {
+            wenn f/achse == /Senkrecht { f/weg_y = weg. } sonst { f/weg_x = weg. }
+            ergo wahr.
+        }
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; f/ziel).
+        s/rest_x = 0,0.
+        s/rest_y = 0,0.
+        wenn f/achse == /Senkrecht
+        {
+            alt | D32 = s/y.
+            s/y = Begrenze(alt - weg; 0,0; s/max).
+            ergo s/y != alt.
+        }
+        seitlich | D32 = weg.
+        wenn s/rnl { seitlich = -weg. }
+        alt | D32 = s/x.
+        s/x = Begrenze(alt - seitlich; 0,0; s/max_x).
+        ergo s/x != alt.
+    }
+
     ##* Wertet die Eingaben mit der Trefferliste des vorigen Einzelbilds aus: Hover, Klicks, Fokus, Mausrad
     VerarbeiteEingabe || (*ego)
     {
+        ## zuerst die höchste modale Schicht, denn unter ihr blättert auch kein Finger
+        ego/modale_schicht = KEIN.
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/modal == /An { ego/modale_schicht = t/schicht. }
+        }
+        ego/VerarbeiteFinger().
         ein | *Eingabe = &ego/eingabe.
         ego/klick = 0.
         ego/doppelklick = 0.
@@ -1930,13 +2338,7 @@ impl Wieland
         ego/rad_ziel = 0.
         wenn ein/drücke_links > 0 ∨ (ein/lösen_links == 0 ∧ ¬ein/halte_links) { ego/sofort_von = 0. }
 
-        ## die höchste modale Schicht und die oberste Fläche unter dem Zeiger
-        ego/modale_schicht = KEIN.
-        für i | 0..ego/treffer_vorher/länge
-        {
-            t | *Treffer = &ego/treffer_vorher[N64(i)].
-            wenn t/modal == /An { ego/modale_schicht = t/schicht. }
-        }
+        ## die oberste Fläche unter dem Zeiger
         ego/schwebt = 0.
         wenn ein/zeiger_da
         {
@@ -4234,6 +4636,7 @@ impl Wieland
         wenn ¬z/gesetzt { z/anteil = ts/anteil. z/gesetzt = wahr. }
         ## Ziehen am Griff: absolute Zeigerstellung gegen das Rechteck des vorigen Einzelbilds
         i | Interaktion = ego/Interagiere(ego/KennungAus(kennung; »griff«)).
+        ego/MeldeZiehbar(ego/KennungAus(kennung; »griff«)).
         wenn i/schwebt ∨ i/gedrückt
         {
             wenn ts/senkrecht { ego/SetzeZeiger(/Senkrecht). } sonst { ego/SetzeZeiger(/Waagerecht). }

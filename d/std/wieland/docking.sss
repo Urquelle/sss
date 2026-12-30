@@ -1344,6 +1344,7 @@ DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
             wenn ¬k/aktiv ∨ k/teilung == /Keine { weiter. }
             gid | Kennung = KennungNr(ui/KennungAus(basis; »trenner«); N64(i)).
             gi | Interaktion = ui/Interagiere(gid).
+            ui/MeldeZiehbar(gid).
             wenn gi/schwebt ∨ gi/gedrückt
             {
                 wenn k/teilung == /Waagerecht { ui/SetzeZeiger(/Waagerecht). }

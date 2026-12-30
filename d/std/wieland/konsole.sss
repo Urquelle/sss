@@ -710,8 +710,17 @@ impl Wieland
                 wenn rad != 0,0
                 {
                     z/oben -= rad * ego/RadWeg(seite; 1,0).
-                    z/folgen = z/oben >= max_oben - 0,5.
+                    z/folgen = z/oben >= max_oben - TERMINAL_ENDE_NAH.
                 }
+            }
+        }
+        wenn max_oben > 0,0
+        {
+            *; fy |= ego/NimmFingerweg(vid).
+            wenn fy != 0,0
+            {
+                z/oben -= fy : lh.
+                z/folgen = z/oben >= max_oben - TERMINAL_ENDE_NAH.
             }
         }
         wenn z/folgen { z/oben = max_oben. }
@@ -908,6 +917,9 @@ ProtokollStufe || variante(N8)
     Fehler.
 }
 
+## So nah am Ende (in Zeilen beim Terminal, in Punkten beim Protokoll) folgt die Sicht wieder der Ausgabe
+TERMINAL_ENDE_NAH || 0,5.
+PROTOKOLL_ENDE_NAH || 1,0.
 PROTOKOLL_STUFEN || N64(ProtokollStufe/Fehler) + 1.
 
 ProtokollStufeTag || (tafel | *Sprachtafel; s | ProtokollStufe) -> Text
@@ -1360,7 +1372,16 @@ impl Wieland
                 *; rad |= ego/NimmRad(lid).
                 z/sy = Begrenze(z/sy - rad * ego/RadWeg(sicht_h; lh); 0,0; max_sy).
                 wenn rad > 0,0 { z/folgen = unwahr. }
-                sonst wenn rad < 0,0 ∧ z/sy >= max_sy - 1,0 { z/folgen = wahr. }
+                sonst wenn rad < 0,0 ∧ z/sy >= max_sy - PROTOKOLL_ENDE_NAH { z/folgen = wahr. }
+            }
+            wenn max_sy > 0,0
+            {
+                *; fy |= ego/NimmFingerweg(lid).
+                wenn fy != 0,0
+                {
+                    z/sy = Begrenze(z/sy - fy; 0,0; max_sy).
+                    z/folgen = fy < 0,0 ∧ z/sy >= max_sy - PROTOKOLL_ENDE_NAH.
+                }
             }
 
             ## Tastatur bei Fokus
@@ -1988,6 +2009,11 @@ impl Wieland
         {
             *; rad |= ego/NimmRad(lid).
             z/pos = Begrenze(z/pos - D64(rad * ego/RadWeg(D32(zeilen); 1,0)); 0,0; max_oben).
+        }
+        wenn max_oben > 0,0
+        {
+            *; fy |= ego/NimmFingerweg(lid).
+            z/pos = Begrenze(z/pos - D64(fy : lh); 0,0; max_oben).
         }
 
         ## Programmatisches GeheZu

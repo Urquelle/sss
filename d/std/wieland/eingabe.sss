@@ -579,6 +579,11 @@ impl Wieland
             *; rad |= ego/NimmRad(id).
             z/blätter_stelle = Begrenze(z/blätter_stelle - rad * ego/RadWeg(D32(zeilen) * lh; lh); 0,0; z/blätter_max).
         }
+        wenn aktiv ∧ z/blätter_max > 0,0
+        {
+            *; fy |= ego/NimmFingerweg(id).
+            wenn fy != 0,0 { z/blätter_stelle = Begrenze(z/blätter_stelle - fy; 0,0; z/blätter_max). }
+        }
         druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ i/schwebt.
         wenn druck ∨ (aktiv ∧ i/gedrückt)
         {

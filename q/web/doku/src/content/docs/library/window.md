@@ -90,6 +90,7 @@ Ein Programm mit Bewegung benutzt stattdessen `solange f/NächstesEreignis(&e)`:
 | `Größe()` | `(breite; höhe)` der Innenfläche in Pixeln |
 | `Skalierung()` | Skalierung der Anzeige als `D32`: `1,0` bei 96 dpi, `1,5`, `2,0`, … |
 | `SetzeZeiger(form)` | Form des Mauszeigers über dem Fenster |
+| `SetzeBerührung(weise)` | `/Eigen`: Finger und Stift kommen als `/Berührung` an; `/AlsMaus` (Vorgabe): das System ahmt eine Maus nach (wirkt nur unter Windows) |
 | `ZwischenablageLesen(&text)` | den Text der Zwischenablage (UTF-8) in einen `Textwirt` lesen; gibt `Fehler` zurück |
 | `ZwischenablageSchreiben(text)` | UTF-8-Text in die Zwischenablage legen; gibt `Fehler` zurück |
 | `Fenster/SystemFarbschema()` | `/Hell`, `/Dunkel` oder `/Unbekannt`, ohne Fenster möglich |
@@ -132,6 +133,7 @@ darf man freigeben.
 | `/MausTaste(m)` | `knopf` (`Links`, `Mitte`, `Rechts`, `Zurück`, `Vor`), `gedrückt`, `x`, `y` |
 | `/MausRad(r)` | `dx`, `dy` in Rasten (`dy` > 0 vom Benutzer weg), `x`, `y` |
 | `/MausVerlassen` | der Zeiger hat das Fenster verlassen oder steht über einem Teil der eigenen Titelleiste, der es bewegt (Windows) |
+| `/Berührung(b)` | ein Finger oder Stift, nur nach `SetzeBerührung(/Eigen)` (Windows): `gerät` (`/Finger`, `/Stift`), `phase` (`/Beginnt`, `/Bewegt`, `/Endet`, `/Abgebrochen`), `zweitknopf`, `x`, `y`. Es zählt immer nur eine Berührung; ein schwebender Stift meldet `/MausBewegt` |
 | `/Fokus(wahr)` | das Fenster hat die Tastatur bekommen oder verloren |
 | `/SkalierungGeändert(faktor)` | neuer Wert von `Skalierung()`, etwa nach dem Wechsel auf einen anderen Bildschirm |
 | `/AblageÜber { x; y }` | Dateien werden über das Fenster gezogen |

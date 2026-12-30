@@ -957,6 +957,7 @@ impl Wieland
         i | Interaktion = ego/Interagiere(id).
         breite | D32 = 0,0.
         weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. } /Nichts => {} }
+        ego/MeldeZiehbar(id; /Waagerecht).
         vorn | D32 = WISCH_BREITE * D32(anfang/länge).
         hinten | D32 = WISCH_BREITE * D32(ende/länge).
         ## von rechts nach links liegen die Aktionen am Anfang rechts

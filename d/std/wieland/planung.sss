@@ -1847,6 +1847,13 @@ impl Wieland
             wenn kante == 2 ∨ kante == 3 { ego/SetzeZeiger(/Waagerecht). }
             sonst wenn schwebt_a >= 0 { ego/SetzeZeiger(/Hand). }
         }
+        ## ein Finger zieht einen Balken und blättert daneben die Tage
+        wenn schwebt_a >= 0 { ego/MeldeZiehbar(id; /Waagerecht). }
+        sonst wenn max_vx > 0,0
+        {
+            fx; * |= ego/NimmFingerweg(id; /Waagerecht).
+            z/versatz_x = Begrenze(z/versatz_x - fx; 0,0; max_vx).
+        }
 
         aktiviert | G32 = -1.
         wenn inter/gedrückt ∧ ego/eingabe/drücke_links > 0

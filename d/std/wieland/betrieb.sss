@@ -934,6 +934,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         erg | HistogrammErgebnis = {}.
         d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        ego/MeldeZiehbar(id; /Waagerecht).
         z | *HistogrammZustand = Zustand(ego; HistogrammZustand; ego/KennungAus(id; »ziehen«)).
         n | N64 = 0.
         für r | reihen { n = Max(n; r/anzahlen/länge). }

@@ -1,0 +1,306 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Finger und Stift (sss-7qyr): Tippen, Blättern samt Schwung, langes
+## Drücken, Ziehen und keine Hervorhebung nach dem Loslassen. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+#import "std/kern.sss".
+
+Stand || schablone
+{
+    klicks, rechts, gewählt | G32.
+    regler | D32.
+    ##* Der Griff wurde gezogen, so weit
+    gezogen | D32.
+    ##* Weg, den die Komponente mit eigenem Blättern bekam
+    eigen | D32.
+    ##* Der Bereich hat nichts zu blättern
+    kurz | Bool.
+}
+
+Bild || (ui | *Wieland; s | *Stand; delta | D32 = 0,016)
+{
+    mit ui/Einzelbild(200,0; 100,0; 1,0; delta)
+    {
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit ui/Blätterbereich(ui/Kennung(»bereich«); { /breite = /Punkt(100,0); /höhe = /Füllen })
+            {
+                für n | 0..3
+                {
+                    id | Kennung = KennungNr(ui/Kennung(»zeile«); N64(n)).
+                    i | Interaktion = ui/Interagiere(id).
+                    wenn i/geklickt { s/klicks += 1. s/gewählt = G32(n). }
+                    wenn i/rechts_geklickt { s/rechts += 1. s/gewählt = G32(n). }
+                    ui/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Punkt(100,0); /höhe = /Punkt(30,0) }).
+                }
+                wenn ¬s/kurz
+                {
+                    ui/Schieberegler(»Regler«; &s/regler; 0,0; 100,0).
+                    ui/Blatt({ /breite = /Punkt(10,0); /höhe = /Punkt(400,0) }).
+                }
+            }
+            griff | Kennung = ui/Kennung(»griff«).
+            g | Interaktion = ui/Interagiere(griff).
+            ui/MeldeZiehbar(griff).
+            wenn g/ziehen { s/gezogen = g/zieh_dy. }
+            ui/Blatt({ /kennung = griff; /interaktiv = wahr; /breite = /Punkt(50,0); /höhe = /Füllen }).
+            selbst | Kennung = ui/Kennung(»selbst«).
+            ui/Interagiere(selbst).
+            *; fy |= ui/NimmFingerweg(selbst).
+            s/eigen += fy.
+            ui/Blatt({ /kennung = selbst; /interaktiv = wahr; /breite = /Punkt(50,0); /höhe = /Füllen }).
+        }
+    }
+}
+
+Lege || (ui | *Wieland; phase | Berührungsphase; x | G32; y | G32; gerät | Berührungsgerät = /Finger)
+{
+    ui/Ereignis(/Berührung({ /gerät = gerät; /phase = phase; /x = x; /y = y })).
+}
+
+Bereich || (ui | *Wieland) -> *Blätterzustand
+{
+    ergo Zustand(ui; Blätterzustand; ui/Kennung(»bereich«)).
+}
+
+Ruhe || (ui | *Wieland; s | *Stand)
+{
+    für 0..45 { Bild(ui; s). }
+    *s = { /kurz = s/kurz }.
+    ui/BlätterZu(ui/Kennung(»bereich«); 0,0).
+    Bild(ui; s).
+    Bild(ui; s).
+    PrüfeWahr(ui/schwebt == 0 ∧ ui/aktiv == 0 ∧ ¬ui/eingabe/zeiger_da; »nach dem Loslassen hebt sich nichts hervor«).
+}
+
+Tippen || (ui | *Wieland; s | *Stand)
+{
+    ## aufgelegt und losgelassen, bevor ein Einzelbild kam
+    Lege(ui; /Beginnt; 20; 40).
+    Lege(ui; /Endet; 21; 41).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(s/klicks == 1 ∧ s/gewählt == 1; »schnelles Tippen klickt einmal«).
+    Ruhe(ui; s).
+    ## über einige Einzelbilder, mit etwas Zittern
+    Lege(ui; /Beginnt; 20; 40).
+    Bild(ui; s).
+    Bild(ui; s).
+    PrüfeWahr(ui/schwebt == KennungNr(ui/Kennung(»zeile«); 1); »unter dem Finger hebt es sich hervor«).
+    Lege(ui; /Bewegt; 23; 44).
+    Bild(ui; s).
+    Lege(ui; /Endet; 23; 44).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(s/klicks == 1 ∧ s/rechts == 0; »Tippen klickt einmal«).
+    PrüfeWahr(Bereich(ui)/y == 0,0; »Zittern blättert nicht«).
+    Ruhe(ui; s).
+    ## vom System abgebrochen
+    Lege(ui; /Beginnt; 20; 40).
+    Bild(ui; s).
+    Lege(ui; /Abgebrochen; 20; 40).
+    für 0..4 { Bild(ui; s). }
+    PrüfeGleich(s/klicks; 0).
+    Ruhe(ui; s).
+}
+
+Blättern || (ui | *Wieland; s | *Stand)
+{
+    b | *Blätterzustand = Bereich(ui).
+    PrüfeWahr(b/max > 300,0; »der Bereich blättert«).
+    Lege(ui; /Beginnt; 20; 80).
+    Bild(ui; s).
+    Lege(ui; /Bewegt; 20; 60).
+    Bild(ui; s).
+    PrüfeWahr(b/y == 20,0; »der Inhalt folgt dem Finger«).
+    PrüfeWahr(ui/schwebt == 0; »beim Blättern hebt sich nichts hervor«).
+    Lege(ui; /Bewegt; 24; 30).
+    Bild(ui; s).
+    PrüfeWahr(b/y == 50,0; »weiter, auch wenn er zur Seite driftet«).
+    ## der Finger ruht: kein Schwung
+    für 0..12 { Bild(ui; s). }
+    Lege(ui; /Endet; 24; 30).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(b/y == 50,0; »nach einer Pause bleibt der Inhalt stehen«).
+    PrüfeWahr(s/klicks == 0; »Blättern klickt nicht«).
+    Ruhe(ui; s).
+
+    ## Schwung
+    Lege(ui; /Beginnt; 20; 80).
+    Bild(ui; s).
+    für n | 1..5 { Lege(ui; /Bewegt; 20; 80 - G32(n) * 10). Bild(ui; s). }
+    Lege(ui; /Endet; 20; 40).
+    Bild(ui; s).
+    vorher | D32 = b/y.
+    Bild(ui; s).
+    PrüfeWahr(b/y > vorher; »der Schwung trägt weiter«).
+    ## ein Tippen hält ihn an und klickt nicht
+    Lege(ui; /Beginnt; 20; 40).
+    Bild(ui; s).
+    vorher = b/y.
+    Bild(ui; s).
+    Lege(ui; /Endet; 20; 40).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(b/y == vorher ∧ s/klicks == 0; »Tippen hält den Schwung nur an«).
+    Ruhe(ui; s).
+
+    ## ein Wisch, von dem erst das Ende ein Einzelbild sieht
+    Lege(ui; /Beginnt; 20; 80).
+    Lege(ui; /Bewegt; 20; 50).
+    Lege(ui; /Endet; 20; 50).
+    Bild(ui; s).
+    PrüfeWahr(b/y == 30,0 ∧ s/klicks == 0; »ein schneller Wisch geht nicht verloren«).
+    Ruhe(ui; s).
+
+    ## ohne Bewegung in der Oberfläche auch kein Schwung
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    Lege(ui; /Beginnt; 20; 80).
+    Bild(ui; s).
+    für n | 1..5 { Lege(ui; /Bewegt; 20; 80 - G32(n) * 10). Bild(ui; s). }
+    Lege(ui; /Endet; 20; 40).
+    für 0..5 { Bild(ui; s). }
+    PrüfeWahr(b/y == 40,0; »reduzierte Bewegung: kein Schwung«).
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    Ruhe(ui; s).
+}
+
+Halten || (ui | *Wieland; s | *Stand)
+{
+    Lege(ui; /Beginnt; 20; 70).
+    Bild(ui; s).
+    Bild(ui; s).
+    PrüfeWahr(s/rechts == 0; »noch nicht«).
+    weck | D32 = ui/wünsche/weck_in.
+    PrüfeWahr(weck > 0,3 ∧ weck <= 0,5; »weckt sich zum langen Drücken«).
+    Bild(ui; s; 0,5).
+    PrüfeWahr(s/rechts == 1 ∧ s/gewählt == 2; »langes Drücken ist ein Rechtsklick«).
+    ## was danach kommt, zählt nicht mehr
+    Lege(ui; /Bewegt; 20; 20).
+    Bild(ui; s).
+    Lege(ui; /Endet; 20; 20).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(s/rechts == 1 ∧ s/klicks == 0 ∧ Bereich(ui)/y == 0,0; »danach weder Klick noch Blättern«).
+    Ruhe(ui; s).
+}
+
+Ziehen || (ui | *Wieland; s | *Stand)
+{
+    ## der Griff zieht, obwohl sich nichts blättern ließe
+    Lege(ui; /Beginnt; 120; 20).
+    für 0..3 { Bild(ui; s). }
+    PrüfeWahr(ui/aktiv == ui/Kennung(»griff«); »der Griff ist gleich gefasst«).
+    Lege(ui; /Bewegt; 120; 50).
+    Bild(ui; s).
+    PrüfeWahr(s/gezogen == 30,0; »vom Anfang aus gezogen«).
+    Lege(ui; /Endet; 120; 50).
+    für 0..4 { Bild(ui; s). }
+    Ruhe(ui; s).
+
+    ## ein Regler im Bereich: waagerecht zieht, senkrecht blättert
+    y | G32 = 0.
+    weiche ui/Vorbild(ui/Kennung(»Regler«)) { /Etwas(r) => { y = G32(r/y + r/höhe * 0,5). } /Nichts => { Panik(»Regler fehlt«). } }
+    PrüfeWahr(y > 90; »der Regler liegt unter den Zeilen«).
+    ui/BlätterZu(ui/Kennung(»bereich«); 60,0).
+    Bild(ui; s).
+    Bild(ui; s).
+    y -= 60.
+    Lege(ui; /Beginnt; 20; y).
+    Bild(ui; s).
+    Lege(ui; /Bewegt; 50; y + 3).
+    für 0..3 { Bild(ui; s). }
+    PrüfeWahr(s/regler > 30,0 ∧ s/regler < 70,0 ∧ Bereich(ui)/y == 60,0; »quer zum Blättern folgt der Regler«).
+    Lege(ui; /Endet; 50; y + 3).
+    für 0..4 { Bild(ui; s). }
+    s/regler = 0,0.
+    Lege(ui; /Beginnt; 50; y).
+    Bild(ui; s).
+    Lege(ui; /Bewegt; 50; y - 20).
+    Bild(ui; s).
+    PrüfeWahr(s/regler == 0,0 ∧ Bereich(ui)/y == 80,0; »senkrecht blättert es über ihm«).
+    Lege(ui; /Endet; 50; y - 20).
+    Ruhe(ui; s).
+
+    ## eine Komponente, die selbst blättert
+    Lege(ui; /Beginnt; 170; 80).
+    Bild(ui; s).
+    Lege(ui; /Bewegt; 170; 55).
+    Bild(ui; s).
+    PrüfeWahr(s/eigen == -25,0; »der Weg geht an die Komponente«).
+    Lege(ui; /Endet; 170; 55).
+    Ruhe(ui; s).
+}
+
+Stift || (ui | *Wieland; s | *Stand)
+{
+    zeile | Kennung = KennungNr(ui/Kennung(»zeile«); 1).
+    ui/Ereignis(/MausBewegt { /x = 20; /y = 40 }).
+    Bild(ui; s).
+    PrüfeWahr(ui/schwebt == zeile; »ein Stift schwebt«).
+    Lege(ui; /Beginnt; 20; 40; /Stift).
+    Lege(ui; /Endet; 20; 40; /Stift).
+    ## gleich weggenommen: Das Tippen wirkt trotzdem
+    ui/Ereignis(/MausVerlassen).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(s/klicks == 1 ∧ ui/schwebt == 0; »Stift tippt und ist weg«).
+    ## er zieht, statt zu blättern
+    Lege(ui; /Beginnt; 20; 80; /Stift).
+    Bild(ui; s).
+    Lege(ui; /Bewegt; 20; 40; /Stift).
+    für 0..3 { Bild(ui; s). }
+    PrüfeWahr(Bereich(ui)/y == 0,0 ∧ ui/zieht; »ein Stift zieht wie eine Maus«).
+    Lege(ui; /Endet; 20; 40; /Stift).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(ui/schwebt == zeile; »danach schwebt er weiter«).
+    ui/Ereignis(/MausVerlassen).
+    Ruhe(ui; s).
+    ## der Knopf am Stift
+    ui/Ereignis(/Berührung({ /gerät = /Stift; /phase = /Beginnt; /zweitknopf = wahr; /x = 20; /y = 40 })).
+    Lege(ui; /Endet; 20; 40; /Stift).
+    ui/Ereignis(/MausVerlassen).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(s/rechts == 1 ∧ s/klicks == 0; »sein Knopf klickt rechts«).
+    Ruhe(ui; s).
+}
+
+Ohne || (ui | *Wieland; s | *Stand)
+{
+    ## nichts zu blättern: Der Finger zieht wie eine Maus
+    s/kurz = wahr.
+    für 0..3 { Bild(ui; s). }
+    PrüfeWahr(Bereich(ui)/max <= 0,0; »nichts zu blättern«).
+    Lege(ui; /Beginnt; 20; 80).
+    Bild(ui; s).
+    Lege(ui; /Bewegt; 20; 20).
+    Bild(ui; s).
+    Bild(ui; s).
+    PrüfeWahr(ui/aktiv != 0 ∧ ui/zieht; »ohne Platz zieht der Finger«).
+    Lege(ui; /Endet; 20; 20).
+    für 0..4 { Bild(ui; s). }
+    PrüfeWahr(ui/aktiv == 0 ∧ ¬ui/eingabe/zeiger_da; »und lässt los«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    schriften; f1 |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f1 == /KeinFehler; »Schriften«).
+    final schriften/Freigeben().
+    ui; f2 |= Wieland/Neu().
+    PrüfeWahr(f2 == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&schriften).
+    s | Stand = {}.
+    Bild(&ui; &s).
+    Bild(&ui; &s).
+    Tippen(&ui; &s).
+    Blättern(&ui; &s).
+    Halten(&ui; &s).
+    Ziehen(&ui; &s).
+    Stift(&ui; &s).
+    Ohne(&ui; &s).
+    #ausgabe 1618
+    ergo 0.
+}

@@ -778,6 +778,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Interagiere(id).
+        ego/MeldeZiehbar(id).
         z | *SpurenZustand = Zustand(ego; SpurenZustand; ego/KennungAus(id; »spuren«)).
         erg | SpurenErgebnis = {}.
         n | N64 = spannen/länge.

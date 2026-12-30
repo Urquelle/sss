@@ -95,6 +95,7 @@ when nothing is pending.
 | `Größe()` | `(breite; höhe)` of the client area in pixels |
 | `Skalierung()` | display scale factor as `D32`: `1,0` at 96 dpi, `1,5`, `2,0`, … |
 | `SetzeZeiger(form)` | mouse pointer shape over the window |
+| `SetzeBerührung(weise)` | `/Eigen`: fingers and pens arrive as `/Berührung`; `/AlsMaus` (default): the system imitates a mouse (takes effect only on Windows) |
 | `ZwischenablageLesen(&text)` | read the clipboard text (UTF-8) into a `Textwirt`; returns `Fehler` |
 | `ZwischenablageSchreiben(text)` | put UTF-8 text on the clipboard; returns `Fehler` |
 | `Fenster/SystemFarbschema()` | `/Hell`, `/Dunkel` or `/Unbekannt`, no window needed |
@@ -138,6 +139,7 @@ means the same window, and only one of them may be freed.
 | `/MausTaste(m)` | `knopf` (`Links`, `Mitte`, `Rechts`, `Zurück`, `Vor`), `gedrückt`, `x`, `y` |
 | `/MausRad(r)` | `dx`, `dy` in notches (`dy` > 0 away from the user), `x`, `y` |
 | `/MausVerlassen` | the pointer left the window, or is over a part of your own title bar that moves it (Windows) |
+| `/Berührung(b)` | a finger or pen, only after `SetzeBerührung(/Eigen)` (Windows): `gerät` (`/Finger`, `/Stift`), `phase` (`/Beginnt`, `/Bewegt`, `/Endet`, `/Abgebrochen`), `zweitknopf` (pen button), `x`, `y`. Only one touch counts at a time; a hovering pen reports `/MausBewegt` |
 | `/Fokus(wahr)` | the window gained or lost the keyboard |
 | `/SkalierungGeändert(faktor)` | new value of `Skalierung()`, for example after moving the window to another monitor |
 | `/AblageÜber { x; y }` | files are being dragged over the window |

@@ -2076,6 +2076,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(beschriftung).
         d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        ego/MeldeZiehbar(id; /Waagerecht).
         z | *KerzenZustand = Zustand(ego; KerzenZustand; ego/KennungAus(id; »kerzen«)).
         n | N64 = kerzen/länge.
         höhe | D32 = stil/höhe.

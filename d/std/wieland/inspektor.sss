@@ -157,6 +157,7 @@ impl InspektorRahmen
             ## der Strich zwischen den Spalten: in jeder Zeile zu fassen
             sid | Kennung = ui/KennungAus(ui/Kennung(name); »spalte«).
             si | Interaktion = ui/Interagiere(sid).
+            ui/MeldeZiehbar(sid).
             wenn si/ziehen
             {
                 wenn ¬z/zieht { z/zieht = wahr. z/start = z/spalte. }
@@ -187,6 +188,7 @@ impl InspektorRahmen
         {
             zug = ui/KennungAus(ui/Kennung(name); »name«).
             i = ui/Interagiere(zug).
+            ui/MeldeZiehbar(zug; /Waagerecht).
             z | *Namenszug = Zustand(ui; Namenszug; ui/KennungAus(zug; »zug«)).
             wenn i/ziehen
             {
@@ -426,6 +428,7 @@ impl Wieland
         entferne | G32 = -1.
         ## ein Druck auf die Bahn fügt eine Stelle hinzu und zieht sie gleich weiter
         i | Interaktion = ego/Interagiere(id).
+        ego/MeldeZiehbar(id; /Waagerecht).
         wenn i/schwebt { ego/SetzeZeiger(/Hand). }
         wenn (i/gedrückt ∨ i/geklickt) ∧ ego/eingabe/drücke_links > 0 ∧ bahn/breite > 0,0
         {
@@ -444,6 +447,7 @@ impl Wieland
         {
             kid | Kennung = KennungNr(id; k).
             ki | Interaktion = ego/Interagiere(kid).
+            ego/MeldeZiehbar(kid).
             wenn (ki/gedrückt ∨ ki/geklickt) ∧ ego/eingabe/drücke_links > 0
             {
                 *gewählt = G32(k).

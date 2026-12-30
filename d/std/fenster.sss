@@ -136,6 +136,43 @@ Mausereignis || schablone
     x, y     | G32.
 }
 
+##* Womit der Benutzer die Fläche berührt
+Berührungsgerät || variante(N8)
+{
+    Finger.
+    ##* Er schwebt auch: Ohne Kontakt kommen `MausBewegt` und am Ende `MausVerlassen`
+    Stift.
+}
+
+##* Wo eine Berührung gerade steht
+Berührungsphase || variante(N8)
+{
+    Beginnt.
+    Bewegt.
+    Endet.
+    ##* Das System hat sie an sich genommen, etwa für eine Geste; sie gilt nicht
+    Abgebrochen.
+}
+
+##* Ein Finger oder Stift auf der Fläche. Es zählt immer nur eine Berührung, weitere Finger kommen nicht an.
+Berührungsereignis || schablone
+{
+    gerät | Berührungsgerät.
+    phase | Berührungsphase.
+    ##* Der Knopf am Stift ist gedrückt
+    zweitknopf | Bool.
+    x, y | G32.
+}
+
+##* Als was Finger und Stift ankommen (`Fenster/SetzeBerührung`)
+Berührungsweise || variante(N8)
+{
+    ##* Als nachgeahmte Maus; so beginnt jedes Fenster
+    AlsMaus.
+    ##* Als `Berührung`; eine Maus ahmt das System dann nicht nach
+    Eigen.
+}
+
 ##* Gedrehtes Mausrad in Rasten: `dy` > 0 ist vom Benutzer weg, `dx` > 0 nach rechts
 Radereignis || schablone
 {
@@ -169,6 +206,8 @@ Ereignis || variante
     MausBewegt      | { x | G32. y | G32. }.
     MausTaste       | Mausereignis.
     MausRad         | Radereignis.
+    ##* Ein Finger oder Stift, nur mit `SetzeBerührung(/Eigen)` und nur unter Windows; sonst kommen sie als Maus
+    Berührung       | Berührungsereignis.
     ##* Der Zeiger hat die Fläche verlassen oder steht auf einer eigenen Titelleiste, an der man das Fenster zieht. Nur
     ##* unter Windows; solange ein Knopf gehalten wird, kommt es erst nach dem Loslassen.
     MausVerlassen.
@@ -386,6 +425,9 @@ FensterZustand || schablone
     titelleiste | Option[*dyn Titelleistenanbieter].  ## `/Nichts`: das System zeichnet sie
     verfolgt    | Bool.           ## Windows meldet, wenn der Zeiger die Fläche verlässt
     auf_maximieren | Bool.        ## Der Zeiger steht auf `Titelstelle/Maximieren`
+    berührungsweise | Berührungsweise.
+    berührung   | N32.            ## Windows: Nummer des Fingers oder Stifts auf der Fläche plus 1; 0: keiner
+    berührung_x, berührung_y | G32.
     eingabemethode | Eingabemethode.
     eingabelage | Eingabelage.
     entsteht    | Textwirt.       ## Text der Eingabemethode, noch nicht eingegeben
@@ -587,6 +629,16 @@ impl Fenster
         {
             /Nichts   => {}
             /Etwas(z) => { z/zugang = anbieter. }
+        }
+    }
+
+    ##* Ob Finger und Stift als `Berührung` ankommen oder als nachgeahmte Maus. Wirkt nur unter Windows.
+    SetzeBerührung || (*ego; weise | Berührungsweise)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { z/berührungsweise = weise. }
         }
     }
 

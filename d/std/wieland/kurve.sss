@@ -777,6 +777,7 @@ impl Wieland
         }
         p | Rechteck = KurvePlotRechteck(vor).
         inter | Interaktion = ego/Interagiere(plot_id).
+        ego/MeldeZiehbar(plot_id).
         mx | D32 = ego/MausX().
         my | D32 = ego/MausY().
 
@@ -1115,6 +1116,7 @@ impl Wieland
         }
 
         inter | Interaktion = ego/Interagiere(id).
+        ego/MeldeZiehbar(id).
         mx | D32 = ego/MausX().
         my | D32 = ego/MausY().
 
