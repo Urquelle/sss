@@ -81,6 +81,53 @@ Aufräumen || ()
     f = Verzeichnis/Löschen(»e/qs_dateien«).
 }
 
+##* Das Betriebssystem vergibt die Kennung einer geschlossenen Datei meist sofort neu. Eine Kopie darf dann nicht in der
+##* fremden Datei landen (sss-t6k3)
+KopienPrüfen || ()
+{
+    pfad | Text = »e/qs_dateien/kopie.txt«.
+    a | [4]N8 = { 65; 65; 65; 65 }.
+    b | [4]N8 = { 66; 66; 66; 66 }.
+    alt; f1 |= Datei/Erstellen(pfad).
+    Prüfe(f1 == /KeinFehler ∧ SchreibeBytes(&alt; a) == /KeinFehler; »erste Datei«).
+    kopie | Datei = alt.
+    Prüfe(kopie/IstOffen() ∧ kopie/Position() == 4; »Kopie meint dieselbe Datei«).
+    Prüfe(alt/Schließen() == /KeinFehler ∧ ¬alt/IstOffen() ∧ ¬kopie/IstOffen(); »auch die Kopie ist zu«).
+    für runde | 0..3
+    {
+        neu; f2 |= Datei/Erstellen(pfad).
+        Prüfe(f2 == /KeinFehler ∧ SchreibeBytes(&neu; b) == /KeinFehler; »neue Datei«).
+        block | [4]N8 = {}.
+        n; f3 |= kopie/LeseRoh(block).
+        Prüfe(n == 0 ∧ f3 == /Geschlossen ∧ block[0] == 0; »Lesen über die alte Kopie«).
+        m; f4 |= kopie/SchreibeRoh(a).
+        Prüfe(m == 0 ∧ f4 == /Geschlossen; »Schreiben über die alte Kopie«).
+        s; f5 |= kopie/Springe(0; /Anfang).
+        Prüfe(f5 == /Geschlossen ∧ kopie/Position() == 0; »Springen über die alte Kopie«).
+        Prüfe(kopie/Schließen() == /KeinFehler ∧ neu/IstOffen() ∧ neu/Position() == 4; »alte Kopie schließt nichts Fremdes«).
+        Prüfe(neu/Schließen() == /KeinFehler; »neue Datei schließen«).
+    }
+    inhalt; f6 |= Datei/LeseAlles(pfad).
+    Prüfe(f6 == /KeinFehler ∧ inhalt/länge == 4 ∧ inhalt[0] == 66; »Inhalt unberührt«).
+    inhalt/Freigeben().
+    Prüfe(Datei/Löschen(pfad) == /KeinFehler; »Kopie löschen«).
+    ## Mehrere zugleich offen, in anderer Reihenfolge geschlossen
+    offene | [5]Datei = {}.
+    für i | 0..5
+    {
+        d; f7 |= Datei/Öffnen(»e/qs_dateien/neu.txt«).
+        Prüfe(f7 == /KeinFehler; »mehrere offen«).
+        offene[i] = d.
+    }
+    offene[1]/Freigeben().
+    offene[3]/Freigeben().
+    für i | 0..5 { Prüfe(offene[i]/IstOffen() == (i % 2 == 0); »nur die eigene geschlossen«). }
+    für i | 0..5 { offene[i]/Freigeben(). }
+    genullt | Datei = {}.
+    k; f8 |= genullt/LeseRoh(b).
+    Prüfe(k == 0 ∧ f8 == /Geschlossen ∧ genullt/Schließen() == /KeinFehler; »nie geöffnet«).
+}
+
 DateienPrüfen || ()
 {
     Aufräumen().
@@ -163,9 +210,11 @@ DateienPrüfen || ()
     für e | einträge { Prüfe(unwahr; »zweiter Durchlauf«). }
     einträge/Freigeben().
 
+    KopienPrüfen().
+
     ## Fehler
     keine; kf |= Datei/Öffnen(»e/qs_dateien/fehlt«).
-    Prüfe(kf == /NichtGefunden ∧ ¬keine/offen; »Öffnen ohne Datei«).
+    Prüfe(kf == /NichtGefunden ∧ ¬keine/IstOffen(); »Öffnen ohne Datei«).
     Prüfe(Datei/Löschen(»e/qs_dateien/fehlt«) == /NichtGefunden; »Löschen ohne Datei«).
     keins; nf |= Verzeichnis/Einträge(»e/qs_dateien/fehlt«).
     Prüfe(nf == /NichtGefunden; »Einträge ohne Verzeichnis«).

@@ -3,14 +3,32 @@
 ## Einbinden mit:  #import "std/datei.sss".
 ##
 ## Pfade sind UTF-8; `/` geht auf beiden Plattformen. Fehler sind `Kern/Fehler`: `NichtGefunden`,
-## `ZugriffVerweigert`, `BereitsVorhanden`, sonst `System(code)` mit dem Code des Betriebssystems.
+## `ZugriffVerweigert`, `BereitsVorhanden`, sonst `System(code)` mit dem Code des Betriebssystems. Eine geschlossene oder
+## nie geöffnete Datei meldet `Geschlossen`, auch über eine Kopie.
 
 #lade "datei_system.sss"
 #import "std/zeit.sss".
 #import "std/kern.sss".
 #import "std/ea.sss".
 #import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
 #import "std/text.sss".
+
+#wenn BETRIEBSSYSTEM == /Web
+{
+    ## Dort gibt es keine Fäden, also nichts zu sperren
+    DateiSperre || schablone { }
+    impl DateiSperre
+    {
+        Sperren    || (*ego) { }
+        Entsperren || (*ego) { }
+    }
+}
+sonst
+{
+    DateiFaden || #import "std/parallel.sss".
+    DateiSperre || typ = DateiFaden/Sperre.
+}
 
 ##* Wie eine Datei geöffnet wird
 Zugriffsart || variante(N8)
@@ -36,11 +54,136 @@ Dateiinfo || schablone
     geändert | Zeitpunkt. ##* letzte Änderung des Inhalts
 }
 
-##* Eine offene Datei. `datei/Schließen()` oder `final datei/Freigeben().` gibt die Kennung zurück.
+## ---------------------------------------------------------------------------
+## Tabelle der offenen Dateien
+## ---------------------------------------------------------------------------
+##
+## Eine Kennung ist Platznummer und Generation. Schließen lässt die Generation veralten, deshalb erkennt jeder Aufruf eine
+## alte Kopie, auch wenn das Betriebssystem seine Nummer längst neu vergeben hat. Steckt beim Schließen noch ein Aufruf aus
+## einem anderen Faden in der Datei, gibt erst der sie dem Betriebssystem zurück.
+
+DateiKennung || schablone
+{
+    nummer     | N32.
+    generation | N32. ##* 0: war nie offen
+}
+
+DateiPlatz || schablone
+{
+    bs         | N64.  ##* Kennung des Betriebssystems
+    laufend    | N64.  ##* Aufrufe, die sie gerade benutzen
+    generation | N32.
+    offen      | Bool.
+}
+
+## Eigene Halde: Die Tabelle lebt bis zum Programmende und darf weder am Speicherwirt des Aufrufers hängen noch als Leck
+## gelten
+datei_wirt   | Haldenwirt.
+datei_sperre | DateiSperre.
+datei_plätze | Liste[DateiPlatz].
+datei_freie  | Liste[N32].
+
+## Nur unter der Sperre: die Nummer eines freien Platzes
+DateiPlatzBesorgen || () -> (nummer | N32 = 0; fehler | Fehler = /KeinFehler)
+{
+    weiche datei_freie/Pop()
+    {
+        /Etwas(frei) => { ergo frei. }
+        /Nichts      => {}
+    }
+    datei_plätze/wirt = /Etwas(&datei_wirt).
+    datei_freie/wirt = /Etwas(&datei_wirt).
+    ## So viel, dass das Zurückgeben beim Schließen nie an Speicher scheitert
+    datei_freie/VersucheReserviere(datei_plätze/länge + 1) oder_ergo.
+    datei_plätze/VersucheAnhängen({}) oder_ergo.
+    ergo N32(datei_plätze/länge - 1).
+}
+
+## Nimmt die Kennung `bs` in die Tabelle auf; scheitert das, ist sie geschlossen
+DateiAufnehmen || (bs | N64) -> (kennung | DateiKennung = {}; fehler | Fehler = /KeinFehler)
+{
+    datei_sperre/Sperren().
+    final datei_sperre/Entsperren().
+    nummer; status |= DateiPlatzBesorgen().
+    wenn status/IstNio()
+    {
+        zu | Fehler = DateiOsSchließen(bs).
+        ergo fehler = status.
+    }
+    p | *DateiPlatz = &datei_plätze[N64(nummer)].
+    p/generation = p/generation +% 1.
+    wenn p/generation == 0 { p/generation = 1. }
+    p/bs = bs.
+    p/offen = wahr.
+    ergo { /nummer = nummer; /generation = p/generation }.
+}
+
+## Nur unter der Sperre: der Platz einer offenen Datei
+DateiPlatzZu || (kennung | DateiKennung) -> Option[*DateiPlatz]
+{
+    wenn kennung/generation == 0 ∨ N64(kennung/nummer) >= datei_plätze/länge { ergo /Nichts. }
+    p | *DateiPlatz = &datei_plätze[N64(kennung/nummer)].
+    wenn ¬p/offen ∨ p/generation != kennung/generation { ergo /Nichts. }
+    ergo /Etwas(p).
+}
+
+## Beginnt einen Aufruf, zu dem genau ein `DateiVerlassen` gehört; `/Nichts`: geschlossen
+DateiBetreten || (kennung | DateiKennung) -> Option[N64]
+{
+    datei_sperre/Sperren().
+    final datei_sperre/Entsperren().
+    weiche DateiPlatzZu(kennung)
+    {
+        /Nichts   => { ergo /Nichts. }
+        /Etwas(p) =>
+        {
+            p/laufend += 1.
+            ergo /Etwas(p/bs).
+        }
+    }
+}
+
+DateiVerlassen || (kennung | DateiKennung)
+{
+    datei_sperre/Sperren().
+    p | *DateiPlatz = &datei_plätze[N64(kennung/nummer)].
+    p/laufend -= 1.
+    letzter | Bool = p/laufend == 0 ∧ ¬p/offen.
+    bs | N64 = p/bs.
+    wenn letzter { datei_freie/Anhängen(kennung/nummer). }
+    datei_sperre/Entsperren().
+    wenn letzter { fehler | Fehler = DateiOsSchließen(bs). }
+}
+
+DateiSchließen || (kennung | DateiKennung) -> Fehler
+{
+    datei_sperre/Sperren().
+    weiche DateiPlatzZu(kennung)
+    {
+        /Nichts   =>
+        {
+            datei_sperre/Entsperren().
+            ergo /KeinFehler.
+        }
+        /Etwas(p) =>
+        {
+            p/offen = unwahr.
+            still | Bool = p/laufend == 0.
+            bs | N64 = p/bs.
+            wenn still { datei_freie/Anhängen(kennung/nummer). }
+            datei_sperre/Entsperren().
+            ## Das Betriebssystem kann beim Schließen warten lassen: nicht unter der Sperre
+            wenn still { ergo DateiOsSchließen(bs). }
+            ergo /KeinFehler.
+        }
+    }
+}
+
+##* Eine offene Datei. `datei/Schließen()` oder `final datei/Freigeben().` gibt sie zurück. Kopien meinen dieselbe Datei:
+##* Ist sie geschlossen, melden alle `Geschlossen`.
 Datei || schablone
 {
-    kennung | N64.
-    offen | Bool.
+    kennung | DateiKennung.
 }
 
 impl Datei
@@ -56,31 +199,33 @@ impl Datei
             /Anhängen       => { nummer = 2. }
             /LesenSchreiben => { nummer = 3. }
         }
-        kennung; status |= DateiOsÖffnen(pfad; nummer).
-        neu | Ego = {}.
-        wenn status/IstNio() { ergo neu; status. }
-        neu/kennung = kennung.
-        neu/offen = wahr.
-        ergo neu.
+        bs; status |= DateiOsÖffnen(pfad; nummer).
+        wenn status/IstNio() { ergo fehler = status. }
+        kennung |= DateiAufnehmen(bs) oder_ergo.
+        ergo { /kennung = kennung }.
     }
 
     ##* Legt die Datei neu an (oder leert sie), zum Lesen und Schreiben
     Erstellen || (pfad | Text) -> (datei | Ego = {}; fehler | Fehler = /KeinFehler)
     {
-        kennung; status |= DateiOsÖffnen(pfad; 4).
-        neu | Ego = {}.
-        wenn status/IstNio() { ergo neu; status. }
-        neu/kennung = kennung.
-        neu/offen = wahr.
-        ergo neu.
+        bs; status |= DateiOsÖffnen(pfad; 4).
+        wenn status/IstNio() { ergo fehler = status. }
+        kennung |= DateiAufnehmen(bs) oder_ergo.
+        ergo { /kennung = kennung }.
     }
 
-    ##* Schließt die Datei; mehrfaches Schließen ist harmlos
+    ##* Schließt die Datei; mehrfaches Schließen ist harmlos, auch über eine Kopie
     Schließen || (*ego) -> Fehler
     {
-        wenn ¬ego/offen { ergo /KeinFehler. }
-        ego/offen = unwahr.
-        ergo DateiOsSchließen(ego/kennung).
+        ergo DateiSchließen(ego/kennung).
+    }
+
+    ##* Ist die Datei offen? Unwahr nach dem Schließen, auch über eine Kopie, und nach gescheitertem Öffnen
+    IstOffen || (*ego) -> Bool
+    {
+        datei_sperre/Sperren().
+        final datei_sperre/Entsperren().
+        ergo weiche DateiPlatzZu(ego/kennung) { /Etwas(*) => wahr. /Nichts => unwahr. }.
     }
 
     ##* Der ganze Inhalt einer Datei; die Liste gehört dem Aufrufer
@@ -94,7 +239,7 @@ impl Datei
         solange wahr
         {
             sicht | []N8 = block.
-            n; lesefehler |= DateiOsLies(d/kennung; sicht).
+            n; lesefehler |= d/LeseRoh(sicht).
             wenn lesefehler/IstNio()
             {
                 erg/Freigeben().
@@ -122,7 +267,7 @@ impl Datei
         solange versatz < daten/länge
         {
             teil | []N8 = daten[versatz..].
-            n; schreibfehler |= DateiOsSchreibe(d/kennung; teil).
+            n; schreibfehler |= d/SchreibeRoh(teil).
             wenn schreibfehler/IstNio() { ergo schreibfehler. }
             wenn n == 0 { ergo /SchreibFehler. }
             versatz += n.
@@ -168,10 +313,17 @@ impl LeserQuelle für Datei
 {
     LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        wenn ¬ego/offen { ergo 0; /LeseFehler. }
-        wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
-        n; status |= DateiOsLies(ego/kennung; ziel).
-        ergo n; status.
+        weiche DateiBetreten(ego/kennung)
+        {
+            /Nichts    => { ergo 0; /Geschlossen. }
+            /Etwas(bs) =>
+            {
+                final DateiVerlassen(ego/kennung).
+                wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
+                n; status |= DateiOsLies(bs; ziel).
+                ergo n; status.
+            }
+        }
     }
 }
 
@@ -179,10 +331,17 @@ impl SchreiberQuelle für Datei
 {
     SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        wenn ¬ego/offen { ergo 0; /SchreibFehler. }
-        wenn daten/länge == 0 { ergo 0; /KeinFehler. }
-        n; status |= DateiOsSchreibe(ego/kennung; daten).
-        ergo n; status.
+        weiche DateiBetreten(ego/kennung)
+        {
+            /Nichts    => { ergo 0; /Geschlossen. }
+            /Etwas(bs) =>
+            {
+                final DateiVerlassen(ego/kennung).
+                wenn daten/länge == 0 { ergo 0; /KeinFehler. }
+                n; status |= DateiOsSchreibe(bs; daten).
+                ergo n; status.
+            }
+        }
     }
 }
 
@@ -190,7 +349,6 @@ impl Suchbar für Datei
 {
     Springe || (*ego; versatz | G64; basis | SuchBasis) -> (position | N64; fehler | Fehler)
     {
-        wenn ¬ego/offen { ergo 0; /UngültigePosition. }
         ab | N32 = 0.
         weiche basis
         {
@@ -198,14 +356,21 @@ impl Suchbar für Datei
             /Aktuell => { ab = 1. }
             /Ende    => { ab = 2. }
         }
-        n; status |= DateiOsSpringe(ego/kennung; versatz; ab).
-        ergo n; status.
+        weiche DateiBetreten(ego/kennung)
+        {
+            /Nichts    => { ergo 0; /Geschlossen. }
+            /Etwas(bs) =>
+            {
+                final DateiVerlassen(ego/kennung).
+                n; status |= DateiOsSpringe(bs; versatz; ab).
+                ergo n; status.
+            }
+        }
     }
 
     Position || (*ego) -> N64
     {
-        wenn ¬ego/offen { ergo 0. }
-        n; status |= DateiOsSpringe(ego/kennung; 0; 1).
+        n; status |= ego/Springe(0; /Aktuell).
         ergo n.
     }
 }

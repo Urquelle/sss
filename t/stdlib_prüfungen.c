@@ -646,6 +646,14 @@ stdlib_prüfer_netz_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_ausgabe_fäden_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/ausgabe_faeden.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_netz_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2069,6 +2077,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bidi: Gemischte Schreibrichtungen und arabische Buchstabenformen"), stdlib_prüfer_bidi_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/akzente: Zerlegte Akzente zusammensetzen, auch in Wieland"), stdlib_prüfer_akzente_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/diff & std/syntax: Eigenständige Module (Myers-Diff, Syntax-Tokenizer)"), stdlib_prüfer_diff_syntax_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/ea, std/datei: mehrere Fäden, Schließen beim Lesen"), stdlib_prüfer_ausgabe_fäden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/datei, pfad, zeit, system und Standardfehler"), stdlib_prüfer_system_modul_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Programmargumente in der VM"), stdlib_prüfer_argumente_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);

@@ -40,12 +40,17 @@ Ausführen || () -> G32
 | `Datei/Öffnen(pfad; art)` | öffnen; `art` ist eine `Zugriffsart`: `Lesen` (Vorgabe), `Schreiben` (anlegen oder leeren), `Anhängen`, `LesenSchreiben` |
 | `Datei/Erstellen(pfad)` | anlegen oder leeren, zum Lesen und Schreiben |
 | `datei/Schließen()`, `datei/Freigeben()` | schließen; zweimal schließen schadet nicht |
+| `datei/IstOffen()` | `Bool` |
 | `Datei/LeseAlles(pfad)` | der ganze Inhalt als `Liste[N8]`, die dem Rufer gehört |
 | `Datei/SchreibeAlles(pfad; daten)` | den Inhalt durch ein `[]N8` ersetzen |
 | `Verzeichnis/Laufwerke()` | eine `Laufwerksliste`, die man freigibt: `Anzahl()` und `Laufwerk(nr)` mit `pfad`, `name`, `art` (`Fest`, `Wechsel`, `Netz`, `Optisch`). Windows: Laufwerksbuchstaben; Linux: `/` und Einhängepunkte unter `/media`, `/run/media`, `/mnt` |
 | `Datei/Info(pfad)` | `Dateiinfo`: `größe`, `art` (`Datei`, `Verzeichnis`, `Sonstiges`), `geändert` (`Zeitpunkt`) |
 | `Datei/Existiert(pfad)` | `Bool` |
 | `Datei/Löschen(pfad)`, `Datei/Umbenennen(von; nach)` | Umbenennen ersetzt eine vorhandene Datei |
+
+Kopien einer `Datei` meinen dieselbe Datei. Ist sie geschlossen, melden `LeseRoh`, `SchreibeRoh` und `Springe` über jede Kopie
+`Geschlossen`, ebenso bei einer nie geöffneten `Datei`. Liest oder schreibt beim Schließen noch ein anderer Faden, bringt er diesen Aufruf
+zu Ende; erst danach geht die Datei an das Betriebssystem zurück.
 
 ## Verzeichnisse
 

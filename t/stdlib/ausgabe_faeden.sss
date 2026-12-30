@@ -1,0 +1,164 @@
+## Prüfprogramm (t/stdlib_prüfungen.c, t/atomar_prüfungen.c): Mehrere Fäden geben zugleich aus (sss-sqxd) und schließen Dateien,
+## in denen andere gerade lesen (sss-t6k3). In e/ legt es eine eigene Datei an und räumt sie weg.
+
+Atomar || #import "std/atomar.sss".
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+FÄDEN  || 4.
+ZEILEN || 20.
+LESER  || 3.
+RUNDEN || 10.
+STÜCK  || 64.
+
+## ---------------------------------------------------------------------------
+## Ganze Zeilen
+## ---------------------------------------------------------------------------
+
+##* Zählt wie `Konsole`, prüft aber, dass jedes Stück eine ganze Zeile ist
+Zeilenprüfer || schablone
+{
+    zeilen | N64.
+    kaputt | N64.
+}
+
+impl SchreiberQuelle für Zeilenprüfer
+{
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        Atomar/Addieren(&ego/zeilen; 1).
+        wenn daten[0] != 70 ∨ daten[daten/länge - 1] != 10 { Atomar/Addieren(&ego/kaputt; 1). }
+        ergo daten/länge; /KeinFehler.
+    }
+}
+
+zeilenprüfer | Zeilenprüfer.
+
+GibAus || (nr | *G32)
+{
+    für i | 0..ZEILEN
+    {
+        mit umgebung/ausgabe = &zeilenprüfer { AusgabeZeile(»Faden {} Zeile {:>3}: {}«; *nr; i; »ä«). }
+        ## Die Konsole selbst zählt mit, was geschrieben wurde; nichts zu schreiben, stört die Ausgabe nicht
+        leer | [1]N8 = {}.
+        standard_konsole/SchreibeRoh(leer[..0]).
+    }
+}
+
+ZeilenPrüfen || ()
+{
+    fäden | [FÄDEN]Faden.
+    nummern | [FÄDEN]G32.
+    für i | 0..FÄDEN
+    {
+        nummern[i] = i.
+        f; fehler |= Starten(GibAus; &nummern[i]).
+        PrüfeWahr(fehler/IstIo(); »Faden«).
+        fäden[i] = f.
+    }
+    für i | 0..FÄDEN { Warten(&fäden[i]). }
+    PrüfeWahr(zeilenprüfer/zeilen == N64(FÄDEN * ZEILEN) ∧ zeilenprüfer/kaputt == 0; »ganze Zeilen«).
+}
+
+##* Längere Ausgaben kommen vollständig an, nur nicht in einem Stück
+LangPrüfen || ()
+{
+    platz | [5000]N8.
+    puffer | PufferSchreiber = PufferSchreiber/Neu(platz).
+    lang | [3000]N8.
+    für i | 0..3000 { lang[i] = N8(97 + i % 26). }
+    text | Text = BytesAlsText(lang).
+    mit umgebung/ausgabe = &puffer
+    {
+        AusgabeZeile(»{}{}{}{}«; »vorn«; text; BytesAlsText(lang[..1023]); BytesAlsText(lang[..900])).
+        AusgabeZeile(»{}«; »ende«).
+    }
+    da | []N8 = puffer/Inhalt().
+    PrüfeWahr(da/länge == 4 + 3000 + 1023 + 900 + 1 + 5; »Länge«).
+    PrüfeWahr(da[4] == 97 ∧ da[3003] == lang[2999] ∧ da[3004] == 97 ∧ da[4026] == lang[1022] ∧ da[4027] == 97; »Reihenfolge«).
+    PrüfeWahr(da[4927] == 10 ∧ da[4928] == 101 ∧ da[4932] == 10; »Zeilenende«).
+}
+
+## ---------------------------------------------------------------------------
+## Dateien
+## ---------------------------------------------------------------------------
+
+Lesen || schablone
+{
+    datei   | Datei.
+    gelesen | N64.
+    fremdes | N64.
+    fehler  | Fehler.
+}
+
+##* Liest über seine Kopie, bis sie geschlossen ist
+LiesBisZu || (l | *Lesen)
+{
+    solange wahr
+    {
+        block | [STÜCK]N8 = {}.
+        n; fehler |= l/datei/LeseRoh(block).
+        wenn fehler/IstNio()
+        {
+            l/fehler = fehler.
+            ergo.
+        }
+        für i | 0..n { wenn block[i] != 65 { l/fremdes += 1. } }
+        l/gelesen += n.
+        wenn n == 0 { s; f |= l/datei/Springe(0; /Anfang). }
+    }
+}
+
+DateienPrüfen || ()
+{
+    ## Eigener Name je Lauf: qs prüft das Programm in mehreren Prozessen zugleich
+    name | Textwirt = FormatiereText(»e/qs_ausgabe_faeden_{}.txt«; Zeitpunkt/Jetzt()/nanos).
+    final name/Freigeben().
+    pfad | Text = name/AlsText().
+    für runde | 0..RUNDEN
+    {
+        a; f1 |= Datei/Erstellen(pfad).
+        PrüfeWahr(f1/IstIo(); »Datei anlegen«).
+        eigenes | [STÜCK]N8.
+        für i | 0..STÜCK { eigenes[i] = 65. }
+        PrüfeWahr(SchreibeBytes(&a; eigenes)/IstIo(); »schreiben«).
+        leser | [LESER]Lesen = {}.
+        fäden | [LESER]Faden.
+        für i | 0..LESER
+        {
+            leser[i]/datei = a.
+            f; f2 |= Starten(LiesBisZu; &leser[i]).
+            PrüfeWahr(f2/IstIo(); »Faden«).
+            fäden[i] = f.
+        }
+        PrüfeWahr(a/Schließen()/IstIo(); »Schließen während andere lesen«).
+        ## bekommt vom Betriebssystem oft dieselbe Kennung
+        b; f3 |= Datei/Erstellen(pfad).
+        PrüfeWahr(f3/IstIo(); »zweite Datei«).
+        fremdes | [STÜCK]N8.
+        für i | 0..STÜCK { fremdes[i] = 66. }
+        PrüfeWahr(SchreibeBytes(&b; fremdes)/IstIo(); »zweite schreiben«).
+        für i | 0..LESER
+        {
+            Warten(&fäden[i]).
+            PrüfeWahr(leser[i]/fehler == Fehler/Geschlossen; »alle Leser hören auf«).
+        }
+        PrüfeWahr(b/Position() == N64(STÜCK); »niemand hat in der zweiten Datei gelesen«).
+        b/Freigeben().
+    }
+    PrüfeWahr(Datei/Löschen(pfad)/IstIo(); »aufräumen«).
+}
+
+Ausführen || () -> G32
+{
+    ZeilenPrüfen().
+    LangPrüfen().
+    DateienPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

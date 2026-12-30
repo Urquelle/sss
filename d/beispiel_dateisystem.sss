@@ -49,6 +49,12 @@ Ausführen || () -> G32
         AusgabeZeile(»gelesen: {}«; zeile/AlsText()).
     }
 
+    ## Kopien meinen dieselbe Datei: Ist sie geschlossen, wissen es alle
+    kopie | Datei = datei.
+    wenn datei/Schließen()/IstNio() { ergo 1. }
+    danach; geschlossen |= kopie/Springe(0; /Anfang).
+    AusgabeZeile(»Kopie offen: {}, Geschlossen: {}«; kopie/IstOffen(); geschlossen == /Geschlossen).
+
     info; abfrage |= Datei/Info(ort).
     wenn abfrage/IstNio() { ergo 1. }
     AusgabeZeile(»Größe: {} Bytes«; info/größe).

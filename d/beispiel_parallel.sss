@@ -7,6 +7,7 @@
 
 Parallel || #import "std/parallel.sss".
 Atomar   || #import "std/atomar.sss".
+#import "std/ea.sss".
 #import "std/kern.sss".
 
 #umgebung stufe | G32 = 1.
@@ -74,6 +75,12 @@ Verbrauche || (fach | *Fach)
     }
 }
 
+## Alle Fäden dürfen ausgeben, ihre Zeilen bleiben ganz. Nur die Reihenfolge steht nicht fest
+Melde || (nummer | *G32)
+{
+    für i | 0..3 { AusgabeZeile(»Faden {}, Zeile {}«; *nummer; i). }
+}
+
 Ausführen || () -> G32
 {
     annahme(umgebung/thread_index == 0).
@@ -130,6 +137,14 @@ Ausführen || () -> G32
     }
     Parallel/Warten(&verbraucher).
     annahme(fach/summe == 5050).
+
+    ## 3. Zugleich ausgeben
+    nummern | [2]G32 = { 1; 2 }.
+    eins; fehler3 |= Parallel/Starten(Melde; &nummern[0]).
+    zwei; fehler4 |= Parallel/Starten(Melde; &nummern[1]).
+    annahme(fehler3 == Fehler/KeinFehler ∧ fehler4 == Fehler/KeinFehler).
+    Parallel/Warten(&eins).
+    Parallel/Warten(&zwei).
 
     Parallel/Schlafen(1).
     #ausgabe »Parallel: ok«

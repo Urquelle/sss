@@ -88,13 +88,15 @@ Ausführen || () -> G32
 | `Zählschreiber` | zählt, was geschrieben würde, ohne es zu schreiben |
 | `Formatangabe` | gelesener Platzhalter: Ausrichtung, Füllzeichen, Breite, Genauigkeit, Vorzeichen, führende Nullen, Basis, Großbuchstaben |
 | `Lokalisierung` | `dezimalzeichen` und `tausendertrennzeichen` (Vorgabe: Komma, keines) |
-| `Fehler` | der Fehlertyp aller Standardmodule (`std/kern.sss`); Ein- und Ausgabe benutzen `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler` |
+| `Fehler` | der Fehlertyp aller Standardmodule (`std/kern.sss`); Ein- und Ausgabe benutzen `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler`, `Geschlossen` |
 
 `Formatierbar` gibt es für `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text` und `Bool`.
 
 ## Routinen
 
 - `Ausgabe(format; werte…)` und `AusgabeZeile(format; werte…)` schreiben nach `umgebung/ausgabe` und verwerfen Fehler.
+  Bis 1024 Bytes kommen dort in einem Stück an, darum mischen sich die Zeilen mehrerer Fäden auf der Konsole nicht. Längere Ausgaben und
+  `SchreibeZeile` direkt auf ein Ziel bestehen aus mehreren Stücken; dafür nimmt man eine eigene `Sperre`.
 - `SchreibeFormatiert(ziel; format; werte…)`, `SchreibeBytes(ziel; daten)` und `SchreibeZeilenende(ziel)` schreiben in jede
   `SchreiberQuelle`.
 - `Zeichenanzahl(daten)` zählt die Zeichen in UTF-8 (Folgebytes zählen nicht).

@@ -654,6 +654,7 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
         { "t/stdlib/netz_warten.sss", 0 },
         { "d/beispiel_http.sss", 0 },
         { "t/stdlib/http_warten.sss", 0 },
+        { "t/stdlib/ausgabe_faeden.sss", 0 },
     };
     for (size_t i = 0; i < sizeof(beispiele) / sizeof(beispiele[0]); ++i)
     {

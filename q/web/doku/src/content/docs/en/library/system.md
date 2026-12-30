@@ -42,12 +42,18 @@ Ausführen || () -> G32
 | `Datei/Öffnen(pfad; art)` | open; `art` is a `Zugriffsart`: `Lesen` (default), `Schreiben` (create or truncate), `Anhängen`, `LesenSchreiben` |
 | `Datei/Erstellen(pfad)` | create or truncate, for reading and writing |
 | `datei/Schließen()`, `datei/Freigeben()` | close; closing twice is harmless |
+| `datei/IstOffen()` | `Bool` |
 | `Datei/LeseAlles(pfad)` | the whole content as `Liste[N8]`, owned by the caller |
 | `Datei/SchreibeAlles(pfad; daten)` | replace the content with a `[]N8` |
 | `Verzeichnis/Laufwerke()` | `Laufwerksliste` to release: `Anzahl()` and `Laufwerk(nr)` with `pfad`, `name`, `art` (`Fest`, `Wechsel`, `Netz`, `Optisch`). Windows: drive letters; Linux: `/` and mounts below `/media`, `/run/media`, `/mnt` |
 | `Datei/Info(pfad)` | `Dateiinfo`: `größe`, `art` (`Datei`, `Verzeichnis`, `Sonstiges`), `geändert` (`Zeitpunkt`) |
 | `Datei/Existiert(pfad)` | `Bool` |
 | `Datei/Löschen(pfad)`, `Datei/Umbenennen(von; nach)` | renaming replaces an existing file |
+
+Copies of a `Datei` mean the same file. Once it is closed, `LeseRoh`, `SchreibeRoh` and `Springe`
+report `Geschlossen` through every copy, as they do for a `Datei` that was never opened. If another
+thread is still reading or writing when the file is closed, it finishes that call; only then does
+the file go back to the operating system.
 
 ## Directories
 

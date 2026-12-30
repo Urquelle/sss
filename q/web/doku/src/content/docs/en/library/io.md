@@ -90,14 +90,16 @@ Ausführen || () -> G32
 | `Zählschreiber` | counts what would be written without writing it |
 | `Formatangabe` | parsed placeholder: alignment, fill, width, precision, sign, zero padding, base, upper case |
 | `Lokalisierung` | `dezimalzeichen` and `tausendertrennzeichen` (default: comma, none) |
-| `Fehler` | the error type of all standard modules (`std/kern.sss`); I/O uses `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler` |
+| `Fehler` | the error type of all standard modules (`std/kern.sss`); I/O uses `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler`, `Geschlossen` |
 
 `Formatierbar` is implemented for `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text` and `Bool`.
 
 ## Routines
 
 - `Ausgabe(format; werte…)` and `AusgabeZeile(format; werte…)` write to `umgebung/ausgabe` and
-  discard errors.
+  discard errors. Up to 1024 bytes arrive there in one piece, so lines from several threads do not
+  mix on the console. Longer output and `SchreibeZeile` straight to a target consist of several
+  pieces; use a `Sperre` of your own for those.
 - `SchreibeFormatiert(ziel; format; werte…)`, `SchreibeBytes(ziel; daten)` and
   `SchreibeZeilenende(ziel)` write to any `SchreiberQuelle`.
 - `Zeichenanzahl(daten)` counts UTF-8 characters (continuation bytes do not count).

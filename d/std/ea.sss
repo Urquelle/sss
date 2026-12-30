@@ -2,6 +2,7 @@
 ##
 ## Einbinden mit:  #import "std/ea.sss".
 
+EaAtomar || #import "std/atomar.sss".
 #import "std/kern.sss".
 #lade "ea_system.sss"
 
@@ -368,7 +369,7 @@ Lokalisierung || schablone
     tausendertrennzeichen | Text.
 }
 
-##* Standardausgabe
+##* Standardausgabe. Mehrere Fäden dürfen zugleich schreiben; was ein `SchreibeRoh` bekommt, bleibt beisammen.
 Konsole || schablone
 {
     geschrieben | N64.
@@ -379,7 +380,7 @@ impl SchreiberQuelle für Konsole
     SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         #roh_ausgabe daten.
-        ego/geschrieben += daten/länge.
+        EaAtomar/Addieren(&ego/geschrieben; daten/länge).
         ergo daten/länge; /KeinFehler.
     }
 }
@@ -389,16 +390,71 @@ standard_konsole | Konsole.
 #umgebung ausgabe | *dyn SchreiberQuelle = &standard_konsole.
 #umgebung lokalisierung | Lokalisierung = { /dezimalzeichen = »,«; /tausendertrennzeichen = »« }.
 
-##* Formatierte Ausgabe nach umgebung/ausgabe; Fehler werden verworfen
-Ausgabe || (format | Text; werte | ..*dyn Formatierbar)
+## So viele Bytes einer Ausgabe kommen in einem Stück an
+AUSGABE_STÜCK || 1024.
+
+## Dasselbe wie in std/speicher.sss, das nicht jedes Programm mit Ausgabe braucht
+#lokal SpeicherKopieren || (ziel | [*]N8; quelle | [*]N8; anzahl | N64) #eingebaut.
+
+## Sammelt die Teile einer Ausgabe, damit sich die von mehreren Fäden nicht mitten in der Zeile mischen
+Ausgabesammler || schablone
 {
-    fehler | Fehler = SchreibeFormatiert(umgebung/ausgabe; format; ..werte).
+    ziel  | *dyn SchreiberQuelle.
+    ende  | N64.
+    bytes | [AUSGABE_STÜCK]N8.
 }
 
+impl Ausgabesammler
+{
+    Spüle || (*ego) -> Fehler
+    {
+        voll | []N8 = ego/bytes[..ego/ende].
+        ego/ende = 0.
+        ergo SchreibeBytes(ego/ziel; voll).
+    }
+}
+
+impl SchreiberQuelle für Ausgabesammler
+{
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        wenn daten/länge > AUSGABE_STÜCK - ego/ende
+        {
+            status | Fehler = ego/Spüle().
+            wenn status/IstNio() { ergo 0; status. }
+            wenn daten/länge > AUSGABE_STÜCK
+            {
+                n; fehler |= ego/ziel/SchreibeRoh(daten).
+                ergo n; fehler.
+            }
+        }
+        platz | []N8 = ego/bytes[ego/ende..].
+        SpeicherKopieren(platz/daten; daten/daten; daten/länge).
+        ego/ende += daten/länge.
+        ergo daten/länge; /KeinFehler.
+    }
+}
+
+##* Formatierte Ausgabe nach umgebung/ausgabe; Fehler werden verworfen. Bis 1024 Bytes kommen dort in einem Stück an und
+##* mischen sich auf der Konsole nicht mit den Ausgaben anderer Fäden.
+Ausgabe || (format | Text; werte | ..*dyn Formatierbar)
+{
+    sammler | Ausgabesammler = undefiniert.
+    sammler/ziel = umgebung/ausgabe.
+    sammler/ende = 0.
+    fehler | Fehler = SchreibeFormatiert(&sammler; format; ..werte).
+    fehler = sammler/Spüle().
+}
+
+##* Wie `Ausgabe`, mit einem Zeilenende dahinter
 AusgabeZeile || (format | Text; werte | ..*dyn Formatierbar)
 {
-    fehler | Fehler = SchreibeFormatiert(umgebung/ausgabe; format; ..werte).
-    fehler = SchreibeZeilenende(umgebung/ausgabe).
+    sammler | Ausgabesammler = undefiniert.
+    sammler/ziel = umgebung/ausgabe.
+    sammler/ende = 0.
+    fehler | Fehler = SchreibeFormatiert(&sammler; format; ..werte).
+    fehler = SchreibeZeilenende(&sammler).
+    fehler = sammler/Spüle().
 }
 
 ##* Die Bytes eines Textes, ohne Kopie
