@@ -37,6 +37,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Werkbank: Deklarationen melden (`sss-ert`):** Hört ein Bauskript auf Deklarationen, berechnet der Ersteller den Schlüssel des Zieltyps je `impl` nur noch einmal je Durchgang statt für jeden Typ neu. Bei `t/stdlib/wieland_raster.sss` spart das 1,8 von 34 Sekunden; der größte Rest liegt an anderer Stelle (`sss-iuoe`).
 
 ### Behoben
+- **Verlorene Ergebnisse vor einer Schleife (VM):** Folgte auf `x |= F() oder_ergo.` am Anfang einer Routine eine Schleife mit eigenen Variablen, konnten in der VM Schablonen und Varianten aus dem Ergebnis genullt ankommen, auch der Fehler selbst: Aus einem Fehler wurde dann `KeinFehler`. Native Programme waren nicht betroffen.
 - **Wieland: zugeklappt, aber als offen gemeldet:** Nach Escape in einem `Auswahlfeld` hielten Bildschirmleser die Liste weiter für offen, auch unter Windows. Bei `Menüknopf` und `Benutzermenü` kam der Fokus nach dem Schließen erst mit der nächsten Eingabe zurück.
 - **Methoden aus benannten Modulen in Konstanten und `#wenn` (`sss-mxw7`):** `M || #import "mod.sss".` und `F || #! »abcd«/Lang().` meldeten E0023, wenn `impl Text` in `mod.sss` steht, obwohl derselbe Ruf zur Laufzeit ging. Fehlt eine Methode, versucht der Ersteller es jetzt noch einmal mit allen Modulen, die einen Namen haben.
 - **Routinentypen in `#wenn` vergleichen (`sss-4tld`):** Zwei Aliase desselben Routinentyps galten bei `==` als verschieden, auch als Typargumente. Jetzt zählen Parameter und Ergebnisse.

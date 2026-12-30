@@ -1,0 +1,50 @@
+## Ergebnisse eines Aufrufs, hinter dem eine Schleife mit eigenen Variablen folgt: Deren Plätze wandern in den Einstieg der
+## Routine und dürfen dort nichts überschreiben, was noch abzuholen ist (Schablonen, Varianten und der Fehler von oder_ergo).
+
+#import "std/kern.sss".
+
+PLÄTZE      || 64.
+ANFANG      || 40.
+RUNDEN      || 3.
+FEHLERZAHL  || 77.
+
+Ablage || schablone { a, b | N64. rest | [PLÄTZE]N64. }
+
+Paar || schablone { links, rechts | N64. }
+
+Teile || (von | N64) -> (paar | Paar = {}; vielleicht | Option[Paar] = /Nichts; fehler | Fehler = /KeinFehler)
+{
+    wenn von == 0 { ergo fehler = /System(FEHLERZAHL). }
+    paar | Paar = { /links = von; /rechts = von + 1 }.
+    ergo paar; /Etwas({ /links = von + 2; /rechts = von + 3 }).
+}
+
+Summe || (von | N64) -> (summe | N64 = 0; fehler | Fehler = /KeinFehler)
+{
+    paar; vielleicht |= Teile(von) oder_ergo.
+    summe | N64 = 0.
+    für i | 0..RUNDEN
+    {
+        ablage | Ablage = { /a = summe; /b = N64(i) }.
+        ablage/rest[N64(i)] = paar/links + paar/rechts.
+        weiche vielleicht
+        {
+            /Nichts   => { ergo 0. }
+            /Etwas(p) => { summe = ablage/a + ablage/b + ablage/rest[N64(i)] + p/links + p/rechts. }
+        }
+    }
+    ergo summe.
+}
+
+Ausführen || ()
+{
+    ## 3 · (40 + 41 + 42 + 43) + 0 + 1 + 2
+    summe; gut |= Summe(ANFANG).
+    #ausgabe summe.
+    #ausgabe gut/IstIo().
+
+    leer; schlecht |= Summe(0).
+    #ausgabe leer.
+    #ausgabe schlecht == Fehler/System(FEHLERZAHL).
+    #ausgabe 1618.
+}

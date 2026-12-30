@@ -9478,6 +9478,8 @@ senker_block_in_schleife(SPF_ir_routine_t* r, g32 start, n8* gesehen, g32* offen
 
 // `alloka` gibt erst am Routinenende frei. In Schleifen wandert die Anforderung deshalb in den
 // Einstiegsblock; an ihrer Stelle bleibt nur das Nullen. Jeder Durchlauf benutzt denselben Platz.
+// Sie kommt ganz nach vorn: Ruft der Einstieg eine Routine auf, liegen deren Ergebnisse noch in ihrem verlassenen Rahmen,
+// und eine Anforderung zwischen dem Aufruf und dem Abholen der Ergebnisse gäbe diesen Speicher neu aus.
 static void
 senker_schleifen_allokas_hochziehen(SPF_senker_t* s, SPF_ir_routine_t* r)
 {
@@ -9494,9 +9496,7 @@ senker_schleifen_allokas_hochziehen(SPF_senker_t* s, SPF_ir_routine_t* r)
 
     n8* gesehen = s->speicher->Anfordern(s->speicher, (g64)block_anz);
     g32* offen = s->speicher->Anfordern(s->speicher, (g64)block_anz * (g64)sizeof(g32));
-    // Der Sprung am Ende des Einstiegs bleibt hinter den hochgezogenen Anforderungen
-    SPF_ir_anweisung_t sprung = *(SPF_ir_anweisung_t*)bis_sf_letztes(&einstieg->anweisungen);
-    bis_sf_entfernen_ende(&einstieg->anweisungen);
+    BIS_SegmentFeld(SPF_ir_anweisung_t) vorn = {0};
 
     for (n64 bi = 1; bi < block_anz; ++bi)
     {
@@ -9525,11 +9525,19 @@ senker_schleifen_allokas_hochziehen(SPF_senker_t* s, SPF_ir_routine_t* r)
             a->typ = SPF_IR_TYP_EINHEIT;
             a->op1 = anforderung.ziel;
             a->ziel = SPF_IR_WERT_UNGÜLTIG;
-            bis_sf_hinzufügen(s->speicher, &einstieg->anweisungen, anforderung);
+            bis_sf_hinzufügen(s->speicher, &vorn, anforderung);
         }
     }
 
-    bis_sf_hinzufügen(s->speicher, &einstieg->anweisungen, sprung);
+    if (bis_sf_anzahl(&vorn) == 0)
+    {
+        return;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&einstieg->anweisungen); ++i)
+    {
+        bis_sf_hinzufügen(s->speicher, &vorn, bis_sf_wert(&einstieg->anweisungen, i));
+    }
+    einstieg->anweisungen.basis = vorn.basis;
 }
 
 // Anfangswerte von speicherwirt und temp_speicherwirt in der laufenden und der Standard-umgebung
