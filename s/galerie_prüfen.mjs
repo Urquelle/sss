@@ -70,7 +70,7 @@ async function öffne(modul, name, ordner) {
         },
     });
     const code = await führeAus(modul, {
-        argumente: ['programm', name], dateien: new Map(), übersetzt: true, browser: wirt,
+        argumente: ['programm', name], dateien: new Map(), übersetzt: true, erkunder: wirt,
         schreibe: (kanal, b) => texte.push(Buffer.from(b).toString('utf8')),
     });
     if (!gezeigt) return `kein Bild, Code ${code}\n${texte.join('')}`;

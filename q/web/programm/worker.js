@@ -20,14 +20,14 @@ onmessage = async ({ data }) => {
     const dekodierer = { 1: new TextDecoder(), 2: new TextDecoder() };
     try {
         if (!('Suspending' in WebAssembly)) {
-            throw new Error('Dieser Browser ist zu alt, ihm fehlt JSPI. Es geht ab Chrome und Edge 137, Firefox 153 und Safari 27.');
+            throw new Error('Dieser Erkunder ist zu alt, ihm fehlt JSPI. Es geht ab Chrome und Edge 137, Firefox 153 und Safari 27.');
         }
         const modul = await lade(data.adresse);
         wirt = new FensterWirt({ sende: (n, übergeben = []) => postMessage(n, übergeben), ...data.umgebung });
         const code = await führeAus(modul, {
             argumente: ['programm', ...data.argumente],
             dateien: new Map(),
-            browser: wirt,
+            erkunder: wirt,
             schreibe: (kanal, bytes) => postMessage({ was: 'ausgabe', text: dekodierer[kanal].decode(bytes, { stream: true }) }),
             übersetzt: true,
         });

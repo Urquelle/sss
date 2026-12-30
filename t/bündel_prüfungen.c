@@ -1,4 +1,4 @@
-// Prüfungen für `Bündel[T; N]` und `Maske[T; N]` (k/bündel.md). Dass VM, nativ und Browser dieselben Bits liefern,
+// Prüfungen für `Bündel[T; N]` und `Maske[T; N]` (k/bündel.md). Dass VM, nativ und Erkunder dieselben Bits liefern,
 // prüft t/stdlib/bündel.sss. Nutzt die Hilfen aus x64_ und fremd_prüfungen.c.
 #include "bündel_prüfungen.h"
 

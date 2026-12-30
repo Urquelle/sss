@@ -46,7 +46,7 @@ qs_bedingt_meldet_für(BIS_betriebssystem_t bs, QS_ziel_e ziel, const char* quel
     static const char* const namen[] = {"windows", "linux", "web"};
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
-    sch.ziel_sysv = ziel != QS_ZIEL_WINDOWS; // im Browser gelten die C-Typen von Linux
+    sch.ziel_sysv = ziel != QS_ZIEL_WINDOWS; // im Erkunder gelten die C-Typen von Linux
     sch.ziel_web = ziel == QS_ZIEL_WEB;
     SPF_diagnostik_t* diag = spf_diagnostik(&sp);
     BIS_text_t datei = bis_text("e/qs_bedingt.sss");
@@ -117,7 +117,7 @@ bedingt_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* pr�
         "#wenn BETRIEBSSYSTEM == /Web { #fehler »ist web« }\n", "ist web"), "Web-Zweig");
     TEST_ANNAHME(qs_bedingt_meldet_für(bs, QS_ZIEL_WEB,
         "#import \"std/fenster.sss\".\n#import \"std/zeit.sss\".\n#import \"std/datei.sss\".\n#import \"std/parallel.sss\".\n", NULL),
-        "Standardbibliothek für den Browser");
+        "Standardbibliothek für den Erkunder");
 
     // Operatoren und Literale
     static const char* const wahre[] = {

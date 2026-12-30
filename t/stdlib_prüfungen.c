@@ -1200,11 +1200,11 @@ stdlib_prüfer_wieland_dateien_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfe
 }
 
 Prüfung_Ergebnis
-stdlib_prüfer_wieland_dateibrowser_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+stdlib_prüfer_wieland_dateierkunder_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
     (void)prüfer;
-    return qs_stdlib_programm_prüfen("t/stdlib/wieland_dateibrowser.sss");
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_dateierkunder.sss");
 }
 
 Prüfung_Ergebnis
@@ -2172,7 +2172,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Seitliches Blättern in Kern, Tabelle und Datenraster"), stdlib_prüfer_wieland_quer_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Baumtabelle mit Ziehen, Kontextmenü und Tippsuche"), stdlib_prüfer_wieland_baum_ziehen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Pfadleiste, Dateidialog und Namenshilfen"), stdlib_prüfer_wieland_dateien_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
-    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Dateibrowser"), stdlib_prüfer_wieland_dateibrowser_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Dateierkunder"), stdlib_prüfer_wieland_dateierkunder_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Datenkomponenten"), stdlib_prüfer_wieland_lecks_daten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Docking-Arbeitsbereich und Layout-Serialisierung"), stdlib_prüfer_wieland_docking_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kanban-Tafel, Wochen- und Monatskalender, Gantt-Diagramm"), stdlib_prüfer_wieland_planung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

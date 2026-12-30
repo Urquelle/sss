@@ -1,5 +1,5 @@
 // Kleiner WASI-Wirt (preview1) für den Ersteller: nur lesbare Dateien im Speicher,
-// Standardeingabe aus `eingabe` (leer, wenn nicht angegeben). Läuft im Browser und unter Node.
+// Standardeingabe aus `eingabe` (leer, wenn nicht angegeben). Läuft im Erkunder und unter Node.
 import { FensterWirt } from './fenster_wirt.js';
 
 const OK = 0;
@@ -43,12 +43,12 @@ function normalisiere(pfad) {
 }
 
 // `dateien`: Map von absolutem Pfad auf Uint8Array; `schreibe(kanal, bytes)` mit Kanal 1 oder 2;
-// `eingabe`: Bytes der Standardeingabe; `browser`: der Wirt der Bibliothek »browser« (FensterWirt aus
+// `eingabe`: Bytes der Standardeingabe; `erkunder`: der Wirt der Bibliothek »erkunder« (FensterWirt aus
 // fenster_wirt.js). Seine Routinen dürfen ein Promise liefern: dann hält das Programm an, bis es erfüllt ist.
 // `übersetzt`: Das Modul ist nicht der Ersteller, sondern ein fertiges Programm (s/web_bauen.mjs). Es kann seinen Stand nicht
-// selbst sichern, darum hält der Browser es an (JSPI).
+// selbst sichern, darum hält der Erkunder es an (JSPI).
 // Liefert den Rückgabewert des Programms.
-export async function führeAus(modul, { argumente, dateien, schreibe, eingabe = new Uint8Array(0), browser = new FensterWirt(), übersetzt = false }) {
+export async function führeAus(modul, { argumente, dateien, schreibe, eingabe = new Uint8Array(0), erkunder = new FensterWirt(), übersetzt = false }) {
     const kodierer = new TextEncoder();
     const dekodierer = new TextDecoder();
     const argumentBytes = argumente.map((a) => kodierer.encode(`${a}\0`));
@@ -214,11 +214,11 @@ export async function führeAus(modul, { argumente, dateien, schreibe, eingabe =
     // Das Ergebnis, auf das das angehaltene Programm wartet
     let ausstehend = null;
     const wirt = {
-        kennt: (ab, länge) => (browser.kennt(dekodierer.decode(bytes(ab, länge).slice())) ? 1 : 0),
+        kennt: (ab, länge) => (erkunder.kennt(dekodierer.decode(bytes(ab, länge).slice())) ? 1 : 0),
         rufe(ab, länge, argumenteAb, anzahl, ergebnisAb) {
             const name = dekodierer.decode(bytes(ab, länge).slice());
             const werte = Array.from({ length: anzahl }, (_, i) => sicht().getBigInt64(argumenteAb + 8 * i, true));
-            const ergebnis = browser.rufe(name, werte, speicher);
+            const ergebnis = erkunder.rufe(name, werte, speicher);
             if (ergebnis instanceof Promise) {
                 if (übersetzt) {
                     return ergebnis.then((wert) => {
@@ -241,7 +241,7 @@ export async function führeAus(modul, { argumente, dateien, schreibe, eingabe =
     if (übersetzt) einfuhr.rufe = new WebAssembly.Suspending(einfuhr.rufe);
     const instanz = await WebAssembly.instantiate(modul, {
         wasi_snapshot_preview1: vorzeichenlos(wasi),
-        sss_browser: einfuhr,
+        sss_erkunder: einfuhr,
     });
     speicher = instanz.exports.memory;
     try {
@@ -251,7 +251,7 @@ export async function führeAus(modul, { argumente, dateien, schreibe, eingabe =
         } catch (fehler) {
             if (!(fehler instanceof Angehalten)) throw fehler;
         }
-        // Zwischen zwei Abschnitten des Programms verarbeitet der Browser Ereignisse
+        // Zwischen zwei Abschnitten des Programms verarbeitet der Erkunder Ereignisse
         for (;;) {
             const wert = BigInt((await ausstehend) ?? 0);
             instanz.exports.sss_fortsetzen(wert);

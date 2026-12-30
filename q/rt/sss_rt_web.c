@@ -1,5 +1,5 @@
 // Laufzeit für Programme, die nach WebAssembly übersetzt sind (s/web_bauen.mjs): die gewöhnliche samt den Bibliotheken »c«
-// und »browser«. Beide sind dieselben wie in der VM des Playgrounds (q/spf/vm_fremd_web.c).
+// und »erkunder«. Beide sind dieselben wie in der VM des Playgrounds (q/spf/vm_fremd_web.c).
 #include "sss_rt.c"
 
 #include <wasi/api.h>
@@ -40,7 +40,7 @@ _Noreturn static void
 web_ruf_fehlt(const char* bibliothek, const char* name)
 {
     fflush(stdout);
-    fprintf(stderr, "Laufzeitfehler: Die fremde Routine »%s« aus »%s« gibt es im Browser nicht\n", name, bibliothek);
+    fprintf(stderr, "Laufzeitfehler: Die fremde Routine »%s« aus »%s« gibt es im Erkunder nicht\n", name, bibliothek);
     exit(1);
 }
 
@@ -51,7 +51,7 @@ sss_rt_web_rufen(const char* bibliothek, const char* name, const uint64_t* argum
 {
     uint64_t erg = 0;
     BIS_text_t text = bis_text((char*)name);
-    if (strcmp(bibliothek, "browser") == 0)
+    if (strcmp(bibliothek, "erkunder") == 0)
     {
         if (web_wirt_rufe(name, (g32)text.größe, argumente, (g32)anzahl, &erg) != 0)
         {

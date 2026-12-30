@@ -4,7 +4,7 @@ export const TEXTE = {
     de: {
         seite: {
             sprache: 'de',
-            beschreibung: 'SSS-Programme im Browser schreiben und ausführen. Der Ersteller läuft als WebAssembly auf dem eigenen Rechner.',
+            beschreibung: 'SSS-Programme im Erkunder schreiben und ausführen. Der Ersteller läuft als WebAssembly auf dem eigenen Rechner.',
             dokumentation: 'Dokumentation',
             andereSprache: 'en',
             andererName: 'English',
@@ -24,7 +24,7 @@ export const TEXTE = {
             fenster: 'Fenster',
             syntaxbaum: 'Syntaxbaum',
             probleme: 'Meldungen',
-            hinweise: `Der Ersteller läuft im Browser; nichts wird hochgeladen, und ein geteilter Link trägt das Programm in
+            hinweise: `Der Ersteller läuft im Erkunder; nichts wird hochgeladen, und ein geteilter Link trägt das Programm in
         seiner Adresse. Fäden und fremde Routinen (C) gibt es hier nicht. Programme, die ein Fenster öffnen, zeigen es
         unter »Fenster«. Alt+A ∧, Alt+O ∨, Alt+N ¬, Alt+. » und Alt+, « fügen die Sonderzeichen ein. Strg+Leertaste
         schlägt Namen vor, und wer mit der Maus auf einen Namen zeigt, sieht seinen Typ. Escape und danach Tab

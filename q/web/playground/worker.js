@@ -36,7 +36,7 @@ onmessage = async ({ data }) => {
         const code = await führeAus(geladen.modul, {
             argumente: ['sss', ...optionen, 'main.sss'],
             dateien: new Map([...geladen.dateien, ['/main.sss', new TextEncoder().encode(quelle)]]),
-            browser: wirt,
+            erkunder: wirt,
             schreibe(kanal, bytes) {
                 menge += bytes.length;
                 if (menge > GRENZE) throw new ZuVielAusgabe();

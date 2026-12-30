@@ -2,11 +2,11 @@
 ##
 ## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
-## Reicht den `Zugangsbaum` an Bildschirmleser und andere Hilfsmittel weiter: unter Windows über UI Automation, im Browser
+## Reicht den `Zugangsbaum` an Bildschirmleser und andere Hilfsmittel weiter: unter Windows über UI Automation, im Erkunder
 ## als unsichtbares HTML. `WielandAnwendung` richtet das ein; Programme haben damit nichts zu tun. Unter Linux tut dieses
 ## Modul nichts.
 ##
-## Browser: Eine Seite erfährt nicht, ob jemand vorlesen lässt. Darum gilt `zugang_an` dort immer, und nach jedem Einzelbild
+## Erkunder: Eine Seite erfährt nicht, ob jemand vorlesen lässt. Darum gilt `zugang_an` dort immer, und nach jedem Einzelbild
 ## geht der Baum als Text an die Seite, wenn er sich geändert hat (`q/web/playground/zugang_seite.js`).
 ##
 ## Windows: Bis das erste Hilfsmittel fragt, kostet es nichts, erst dann gilt `zugang_an`. Windows schickt dem Fenster WM_GETOBJECT und bekommt ein COM-Objekt für das Fenster. Von dort hangelt
@@ -1219,7 +1219,7 @@ sonst #wenn BETRIEBSSYSTEM == /Web
             nummer | N64 = 0.
             weiche ego/fenster
             {
-                /Etwas(f) => { weiche f/zustand { /Etwas(z) => { nummer = BrowserNummer(z). } /Nichts => {} } }
+                /Etwas(f) => { weiche f/zustand { /Etwas(z) => { nummer = ErkunderNummer(z). } /Nichts => {} } }
                 /Nichts => {}
             }
             wenn nummer == 0 { ergo. }
@@ -1228,14 +1228,14 @@ sonst #wenn BETRIEBSSYSTEM == /Web
                 a | *Ansage = &ui/ansagen[N64(i)].
                 dringend | G32 = 0.
                 wenn a/art == /Dringend { dringend = 1. }
-                BrowserBs/fenster_ansage(nummer; a/text/daten; a/text/länge; dringend).
+                ErkunderBs/fenster_ansage(nummer; a/text/daten; a/text/länge; dringend).
             }
             stand | N64 = WebStreuwert(ui).
             wenn stand == ego/gezeigt { ergo. }
             ego/gezeigt = stand.
             ego/Beschreibe(ui).
             text | Text = ego/baum/AlsText().
-            BrowserBs/fenster_zugang(nummer; text/daten; text/länge).
+            ErkunderBs/fenster_zugang(nummer; text/daten; text/länge).
         }
 
         ## Der erste Satz nennt das Element mit dem Fokus und den Eintrag, der in einer offenen Liste hervorgehoben ist (sonst

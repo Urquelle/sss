@@ -319,7 +319,7 @@ erw_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t name,
     else if (schöpfer->ziel_web && e == NULL)
     {
         meldung = spf_diagnostik_formatieren(
-            sp, "Diese Datei braucht die Erweiterung »%s«; im Browser gibt es keine.", name.daten);
+            sp, "Diese Datei braucht die Erweiterung »%s«; im Erkunder gibt es keine.", name.daten);
     }
     else if (e == NULL || e->abgeschaltet)
     {

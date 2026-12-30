@@ -342,12 +342,12 @@ Unter Windows meldet ein Anbieter für UI Automation den Baum aus 6.6, unter Lin
 - **Zuklappen:** Eine offene Liste liegt als modale Schicht über ihrem Feld. `Collapse` schickt deshalb Escape und keinen Klick.
 - **Geprüft** mit einem Client in einem anderen Prozess an einem unsichtbaren Fenster: Baum, Muster, Wert-, Umschalt- und Baumeldungen. Fokusmeldungen gibt Windows für ein unsichtbares Fenster nicht weiter; ob die Sprachausgabe »Aufgaben« flüssig vorliest, muss ein Mensch hören.
 
-**Browser:** *Umgesetzt mit `sss-r3v.6`.* Dieselbe `Zugangsbrücke` schickt den Baum als Text an die Seite; `q/web/playground/zugang_seite.js` legt für jedes Element ein unsichtbares `<div>` mit ARIA-Rolle über die Zeichenfläche.
+**Erkunder:** *Umgesetzt mit `sss-r3v.6`.* Dieselbe `Zugangsbrücke` schickt den Baum als Text an die Seite; `q/web/playground/zugang_seite.js` legt für jedes Element ein unsichtbares `<div>` mit ARIA-Rolle über die Zeichenfläche.
 
 - **Immer an:** Eine Seite erfährt nicht, ob jemand vorlesen lässt. Der Baum geht nur hinaus, wenn er sich geändert hat, und die Seite baut höchstens alle 50 ms um.
 - **Fokus:** Der Fokus der Seite liegt auf dem Gegenstück des Elements, das ihn im Programm hat. Wo man schreibt, hat ihn das Textfeld für die Eingabemethoden; es übernimmt Namen und Beschreibung, und `aria-activedescendant` nennt den hervorgehobenen Eintrag. Tasten nimmt die ganze Fläche.
 - **Maus:** Sie geht durch das HTML hindurch. Ein `click` darauf kommt also immer von einem Hilfsmittel.
-- **Regler** sind `<input type=range>`: Nur dort meldet der Browser, dass ein Hilfsmittel sie verstellt.
+- **Regler** sind `<input type=range>`: Nur dort meldet der Erkunder, dass ein Hilfsmittel sie verstellt.
 - **Grenze:** Der Inhalt eines Textfelds steht im Baum, die Stelle des Cursors nicht, wie unter Windows (`sss-riko`).
 - **Geprüft** über den Zugänglichkeitsbaum von Chrome (`s/web_zugang_prüfen.mjs`), nicht mit einem Bildschirmleser.
 
@@ -364,7 +364,7 @@ Unter Windows meldet ein Anbieter für UI Automation den Baum aus 6.6, unter Lin
 - **Wer sich meldet:** Der Kern wartet ein Einzelbild ab, in dem die Komponente unter dem Finger `MeldeZiehbar` oder `NimmFingerweg` ruft. Ein Finger schwebt nicht vorher über ihr, sie könnte sich also nicht früher melden; eine Liste aller ziehbaren Elemente ist so unnötig.
 - **Stift:** wie der Finger, aber er blättert nie und schwebt vor und nach dem Tippen.
 - **Ein Finger:** Weitere Finger zählen nicht, es gibt also kein Reinblenden mit zwei Fingern.
-- **Geprüft** mit nachgestellten Nachrichten und Berührungen, nicht an einem echten Bildschirm (Abnahme: `sss-97om`). Browser und X11 ahmen weiter eine Maus nach (`sss-6bf8`).
+- **Geprüft** mit nachgestellten Nachrichten und Berührungen, nicht an einem echten Bildschirm (Abnahme: `sss-97om`). Erkunder und X11 ahmen weiter eine Maus nach (`sss-6bf8`).
 
 ---
 

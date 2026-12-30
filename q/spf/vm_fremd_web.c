@@ -1,6 +1,6 @@
 // Fremde Aufrufe der VM im WebAssembly-Modul (k/ffi.md 5.8): Bibliotheken lassen sich dort nicht laden und
 // Maschinencode nicht ausführen. Es gibt genau zwei Bibliotheken: von »c« die Routinen der Tabelle unten, und
-// »browser«, deren Routinen der Wirt des Moduls stellt (q/web/playground/fenster_wirt.js).
+// »erkunder«, deren Routinen der Wirt des Moduls stellt (q/web/playground/fenster_wirt.js).
 #include "spf/vm_fremd.h"
 
 #include "bis/bs.h"
@@ -13,11 +13,11 @@
 #include <time.h>
 #include <unistd.h>
 
-// Kennt der Wirt die Routine `name` der Bibliothek »browser«?
-__attribute__((import_module("sss_browser"), import_name("kennt"))) extern g32
+// Kennt der Wirt die Routine `name` der Bibliothek »erkunder«?
+__attribute__((import_module("sss_erkunder"), import_name("kennt"))) extern g32
 web_wirt_kennt(const char* name, g32 größe);
 // Ruft sie; 0: `ergebnis` steht fest, 1: das Programm anhalten, der Wirt setzt es mit dem Ergebnis fort
-__attribute__((import_module("sss_browser"), import_name("rufe"))) extern g32
+__attribute__((import_module("sss_erkunder"), import_name("rufe"))) extern g32
 web_wirt_rufe(const char* name, g32 größe, const n64* argumente, g32 anzahl, n64* ergebnis);
 
 // Fehlerkennungen von Linux, denn die Standardbibliothek liest hier die von glibc
@@ -249,7 +249,7 @@ web_getcwd(const n64* a, n64* erg)
     return false;
 }
 
-// --- Was es im Browser nicht gibt: Umgebungsvariablen, Prozesse ---
+// --- Was es im Erkunder nicht gibt: Umgebungsvariablen, Prozesse ---
 
 static w32
 web_fehlt(const n64* a, n64* erg)
@@ -335,7 +335,7 @@ spf_fremd_vorhanden(const SPF_ir_bibliothek_t* bibliothek, BIS_text_t symbol)
     {
         return web_c_suchen(symbol) != NULL;
     }
-    return bis_text_ist_gleich(bibliothek->name, bis_text("browser")) &&
+    return bis_text_ist_gleich(bibliothek->name, bis_text("erkunder")) &&
         web_wirt_kennt(symbol.daten, (g32)symbol.größe) != 0;
 }
 
@@ -385,7 +385,7 @@ spf_fremd_symbol(
             return s;
         }
     }
-    else if (bis_text_ist_gleich(bibliothek->name, bis_text("browser")))
+    else if (bis_text_ist_gleich(bibliothek->name, bis_text("erkunder")))
     {
         for (n64 i = 0; i < bis_sf_anzahl(&fremd->vom_wirt); ++i)
         {

@@ -85,7 +85,7 @@ brauchen in der VM dieselbe Erlaubnis; `--ohne-fremd` verbietet beides.
 
 Auf x86-64 (Windows und Linux) übersetzt die VM Routinen, die oft laufen, während des Laufs in Maschinencode. Das gilt auch für
 `#!`, die REPL und Fäden. Ergebnisse, Fehlermeldungen und Schrittgrenzen sind mit und ohne JIT gleich; nur das Tempo
-unterscheidet sich. Fremde Aufrufe, Ausgaben und Aufrufe der Werkbank gehen immer durch den Interpreter. Im Browser interpretiert
+unterscheidet sich. Fremde Aufrufe, Ausgaben und Aufrufe der Werkbank gehen immer durch den Interpreter. Im Erkunder interpretiert
 die VM alles. [Bündel](../../library/bundles/) bleiben in Prozessorregistern, wenn der Prozessor SSE4.2 hat; sonst ist jede ihrer
 Operationen ein langsamerer Aufruf in die VM. Die Blöcke einer innersten Schleife liegen beieinander und an Cache-Zeilen
 ausgerichtet, das Tempo einer engen Schleife hängt also kaum davon ab, wo ihr Code im Speicher landet.

@@ -20,13 +20,13 @@ for (const name of readdirSync(join(wurzel, 'd'), { recursive: true })) {
     if (name.endsWith('.sss') && !name.startsWith('.sss')) dateien.set(`/d/${name.replaceAll('\\', '/')}`, readFileSync(join(wurzel, 'd', name)));
 }
 
-// `browser`: ein FensterWirt; ohne ihn hat das Programm keine Fenster
-export async function imPlayground(argumente, { zusätzlich = [], browser } = {}) {
+// `erkunder`: ein FensterWirt; ohne ihn hat das Programm keine Fenster
+export async function imPlayground(argumente, { zusätzlich = [], erkunder } = {}) {
     const teile = { 1: [], 2: [] };
     const code = await führeAus(modul, {
         argumente: ['sss', ...argumente],
         dateien: new Map([...dateien, ...zusätzlich]),
-        browser,
+        erkunder,
         schreibe: (kanal, bytes) => teile[kanal].push(bytes),
     });
     return { code, aus: Buffer.concat(teile[1]).toString(), fehler: Buffer.concat(teile[2]).toString() };

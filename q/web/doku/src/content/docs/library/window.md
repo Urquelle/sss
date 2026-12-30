@@ -6,7 +6,7 @@ sidebar:
 ---
 
 `#import "std/fenster.sss".`. Ein `Fenster` hat seine eigene Schlange von Ereignissen und kann ein [`Bild`](../graphics/) zeigen. Es geht
-unter **Windows** (Win32) und **Linux** (X11), in der VM und in nativen Programmen, und im **Browser** im
+unter **Windows** (Win32) und **Linux** (X11), in der VM und in nativen Programmen, und im **Erkunder** im
 [Playground](../../start/playground/). Ohne Fenstersystem, etwa ohne X-Server, gibt `Fenster/Öffnen` den Fehler `NichtUnterstützt` zurück.
 
 ## Linux
@@ -15,19 +15,19 @@ unter **Windows** (Win32) und **Linux** (X11), in der VM und in nativen Programm
 startet auch auf einem Rechner ohne X11. Es gilt der Server aus `DISPLAY`; unter Wayland läuft das Fenster über XWayland. Text wird über
 die Eingabemethode von X eingegeben, Tottasten und Compose-Folgen kommen also als fertiges Zeichen an.
 
-## Browser
+## Erkunder
 
 Im [Playground](../../start/playground/) ist jedes Fenster eine Zeichenfläche im Reiter **Fenster**. Dasselbe Programm läuft unverändert:
-Wartet es auf ein Ereignis, gibt die VM die Kontrolle an den Browser zurück und macht später weiter. Was anders ist:
+Wartet es auf ein Ereignis, gibt die VM die Kontrolle an den Erkunder zurück und macht später weiter. Was anders ist:
 
 - Die Seite kann zu schmal für die gewünschte Größe sein. Das Fenster wird dann kleiner, mit demselben Seitenverhältnis; also nach dem
   Öffnen `Größe()` lesen. `Skalierung()` ist das Pixelverhältnis des Geräts.
 - `Zeige` wartet, bis das vorige Bild auf dem Bildschirm steht, und begrenzt eine Schleife damit auf die Bildwiederholrate.
-- `Strg` ist auf einem Mac auch die Befehlstaste. Einige Tasten behält der Browser für sich, etwa `F5` und `Strg+T`. `Escape` und dann
+- `Strg` ist auf einem Mac auch die Befehlstaste. Einige Tasten behält der Erkunder für sich, etwa `F5` und `Strg+T`. `Escape` und dann
   `Tab` verlässt das Fenster.
-- Nach `Strg+V` ist der eingefügte Text da. Sonst fragt der Browser den Benutzer, ob die Seite die Zwischenablage lesen darf; wenn nicht,
+- Nach `Strg+V` ist der eingefügte Text da. Sonst fragt der Erkunder den Benutzer, ob die Seite die Zwischenablage lesen darf; wenn nicht,
   bekommt das Programm den Text, den es zuletzt geschrieben oder eingefügt hat.
-- Pfade verrät der Browser nicht. Eine abgelegte Datei wird nach `/ablage/<Nummer>/<Name>` in das Dateisystem im Speicher kopiert, wo
+- Pfade verrät der Erkunder nicht. Eine abgelegte Datei wird nach `/ablage/<Nummer>/<Name>` in das Dateisystem im Speicher kopiert, wo
   `Datei` sie wie jede andere liest; dort bleibt sie, bis das Programm endet.
 - In `#!` und im Anfangswert einer globalen Variablen lässt sich kein Fenster öffnen, und nichts kann warten: Dort endet das Programm mit
   einer Meldung.
@@ -161,7 +161,7 @@ f; fehler |= Fenster/Öffnen(»Titel«; 800; 600; /Sichtbar; Fensterlage/AusZeil
 ```
 
 Auf einem Bildschirm mit anderer Skalierung wird die Größe umgerechnet. Liegt die Stelle auf keinem Bildschirm mehr, wählt das System eine.
-Bei X11 hat die Fensterverwaltung das letzte Wort; im Browser lässt sich nur die Größe lesen.
+Bei X11 hat die Fensterverwaltung das letzte Wort; im Erkunder lässt sich nur die Größe lesen.
 
 ## Dateidialoge und Adressen
 
@@ -176,10 +176,10 @@ für i | 0..auswahl/Anzahl() { AusgabeZeile(auswahl/Pfad(i)). }     ## 0: der Be
 ```
 
 `art` ist `/Öffnen`, `/Mehrere`, `/Speichern` oder `/Ordner`; `titel`, `name` (vorgeschlagener Dateiname) und `ordner` dürfen fehlen. Der
-Aufruf kehrt zurück, wenn der Benutzer fertig ist. Linux benutzt `zenity` oder `kdialog`; ohne sie und im Browser ist das Ergebnis
+Aufruf kehrt zurück, wenn der Benutzer fertig ist. Linux benutzt `zenity` oder `kdialog`; ohne sie und im Erkunder ist das Ergebnis
 `NichtUnterstützt`.
 
-`ÖffneAdresse(»https://example.org«)` öffnet den Browser oder das Mailprogramm. Es nimmt nur `https:`, `http:` und `mailto:` und gibt für
+`ÖffneAdresse(»https://example.org«)` öffnet den Erkunder oder das Mailprogramm. Es nimmt nur `https:`, `http:` und `mailto:` und gibt für
 alles andere `UngültigesArgument` zurück, weil ein Dateipfad oder ein anderes Schema ein Programm starten könnte. `IstUnbedenklich(adresse)`
 sagt es vorher.
 
@@ -236,7 +236,7 @@ Bewegung wacht so nur auf, wenn es nötig ist, und kostet im Leerlauf keine Rech
 
 **Systemeinstellungen.** `Fenster/SystemFarbschema()` liest die Wahl hell oder dunkel (unter Windows aus der Registrierung; unter X11 nur aus den
 Einstellungen von GTK, `GTK_THEME` oder `settings.ini`, sonst `/Unbekannt`). `Fenster/ReduzierteBewegung()` ist `wahr`, wenn Animationen in
-Windows aus sind; unter X11 ist es immer `unwahr`. Im Browser folgen beide den Medienabfragen `prefers-color-scheme` und
+Windows aus sind; unter X11 ist es immer `unwahr`. Im Erkunder folgen beide den Medienabfragen `prefers-color-scheme` und
 `prefers-reduced-motion`.
 
 `Fenster/Systemwerte()` gibt den Rest in einer Schablone zurück. Sagt das System nichts, behält ein Feld die Vorgabe von Windows:
@@ -245,8 +245,8 @@ Windows aus sind; unter X11 ist es immer `unwahr`. Im Browser folgen beide den M
 |---|---|---|
 | `doppelklick` | Sekunden zwischen den Klicks eines Doppelklicks (`0,5`) | Windows; unter X11 die Einstellung von GTK |
 | `radzeilen` | Zeilen je Raste des Mausrads (`3,0`); negativ heißt eine ganze Seite | Windows |
-| `textfaktor` | Vergrößerung von Text (`1,0` bis `2,25`), unabhängig von der Skalierung des Bildschirms | Windows, Browser |
-| `hoher_kontrast` | der Benutzer braucht starke Kontraste | Windows, Browser (`prefers-contrast`), Name des GTK-Themas |
+| `textfaktor` | Vergrößerung von Text (`1,0` bis `2,25`), unabhängig von der Skalierung des Bildschirms | Windows, Erkunder |
+| `hoher_kontrast` | der Benutzer braucht starke Kontraste | Windows, Erkunder (`prefers-contrast`), Name des GTK-Themas |
 
 Der Benutzer kann das ändern, während das Programm läuft, also neu fragen, wenn das Fenster den Fokus zurückbekommt.
 
@@ -275,7 +275,7 @@ zurück, und das System behält die Titelleiste. Wieland tut das alles mit [`ui/
 
 **Materialien.** `SetzeMaterial(/Mica)` legt ein Material von Windows 11 hinter das Fenster. Zu sehen ist es, wo das Bild durchsichtig ist. Das
 braucht eine `D3D12Grafikeinheit`, deren Oberfläche nach dem Aufruf entsteht; Farben sind mit Alpha vormultipliziert. Älteres Windows, X11 und
-der Browser geben `NichtUnterstützt` zurück.
+der Erkunder geben `NichtUnterstützt` zurück.
 
-**Vollbild.** Im Browser wirkt `SetzeVollbild(wahr)` nur kurz nach einer Eingabe des Benutzers, und Escape verlässt es; `IstVollbild()` folgt.
+**Vollbild.** Im Erkunder wirkt `SetzeVollbild(wahr)` nur kurz nach einer Eingabe des Benutzers, und Escape verlässt es; `IstVollbild()` folgt.
 Wie groß das Fenster dort ist, entscheidet die Seite, `SetzeMindestgröße` bewirkt also nichts. `d/beispiel_fenster_werte.sss` zeigt das alles.

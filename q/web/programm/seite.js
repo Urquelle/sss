@@ -2,7 +2,7 @@
 // Jedes `argument=…` in der Adresse bekommt das Programm als Argument. `grafik=webgl2` oder `grafik=rechner` stellt fest ein,
 // wer die Oberfläche zeichnet.
 // Es läuft in einem Worker (worker.js); die Fenster sind dieselben wie im Playground. Seine Ausgaben gehen an die Konsole des
-// Browsers. Auf der Seite stehen sie, wenn es kein Fenster öffnet oder mit einem Fehler endet.
+// Erkunders. Auf der Seite stehen sie, wenn es kein Fenster öffnet oder mit einem Fehler endet.
 import { Fensterseite, umgebung } from './fenster_seite.js';
 
 const ZEILEN = 200; // so viele hebt die Seite auf

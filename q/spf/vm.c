@@ -469,7 +469,7 @@ typedef struct SPF_vm_bereiche_t
     w32 hat_zerstörte;
 } SPF_vm_bereiche_t;
 
-// Alles, was ein Lauf braucht, um nach einem wartenden fremden Aufruf weiterzumachen: im Browser gibt die VM
+// Alles, was ein Lauf braucht, um nach einem wartenden fremden Aufruf weiterzumachen: im Erkunder gibt die VM
 // die Kontrolle ab, statt zu blockieren (k/ffi.md 5.8)
 struct SPF_vm_halt_t
 {

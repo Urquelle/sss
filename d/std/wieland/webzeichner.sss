@@ -1,11 +1,11 @@
-## Standardmodul: Wieland — der Zeichner im Browser (k/wieland.md 5.1)
+## Standardmodul: Wieland — der Zeichner im Erkunder (k/wieland.md 5.1)
 ##
 ## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
-## Im Browser rechnet die Grafikkarte nicht für das Programm, sondern für die Seite. `WielandWebzeichner` schickt ihr darum die
+## Im Erkunder rechnet die Grafikkarte nicht für das Programm, sondern für die Seite. `WielandWebzeichner` schickt ihr darum die
 ## `Zeichenliste` und die Texturen, die sie benutzt; `q/web/playground/grafik_seite.js` zeichnet sie mit WebGL2 und demselben
 ## Shader wie `WielandShader`. Die Texturen gehören weiter der `Softwaregrafikeinheit`, die Seite bekommt nur Ausschnitte, die
-## sich geändert haben. Deshalb kann eine Anwendung jederzeit auf den `WielandKachelzeichner` umsteigen, wenn der Browser die
+## sich geändert haben. Deshalb kann eine Anwendung jederzeit auf den `WielandKachelzeichner` umsteigen, wenn der Erkunder die
 ## Grafikkarte wegnimmt.
 
 #import "std/grafik/software.sss".
@@ -22,7 +22,7 @@
     {
         weiche fenster/zustand
         {
-            /Etwas(z) => { ergo BrowserBs/fenster_grafik(BrowserNummer(z)). }
+            /Etwas(z) => { ergo ErkunderBs/fenster_grafik(ErkunderNummer(z)). }
             /Nichts => {}
         }
         ergo 0.
@@ -36,7 +36,7 @@
         stand      | N64.
     }
 
-    ##* Zeichnet eine `Zeichenliste` mit WebGL2 auf ein Fenster im Browser
+    ##* Zeichnet eine `Zeichenliste` mit WebGL2 auf ein Fenster im Erkunder
     WielandWebzeichner || schablone
     {
         einheit  | *Softwaregrafikeinheit.
@@ -64,7 +64,7 @@
             ego/befehle/Freigeben().
         }
 
-        ##* `unwahr`, wenn der Browser kein WebGL2 (mehr) hergibt; dann malt der `WielandKachelzeichner`
+        ##* `unwahr`, wenn der Erkunder kein WebGL2 (mehr) hergibt; dann malt der `WielandKachelzeichner`
         Geht || (*ego) -> Bool
         {
             ergo WebGrafik(ego/fenster) != 0.
@@ -87,7 +87,7 @@
             {
                 t | *WebTextur = &ego/texturen[N64(i)].
                 wenn t/generation == 0 ∨ ego/einheit/texturen/Gilt(N32(i); t/generation) { weiter. }
-                BrowserBs/fenster_textur_weg(ego/Nummer(); N64(i)).
+                ErkunderBs/fenster_textur_weg(ego/Nummer(); N64(i)).
                 t/generation = 0.
             }
             für i | 0..liste/befehle/länge
@@ -130,7 +130,7 @@
                 }
             }
             maße | [6]N64 = { t/breite; t/höhe; x0; y0; x1 - x0; y1 - y0 }.
-            BrowserBs/fenster_textur(ego/Nummer(); N64(textur/kennung); t/bild/Pixel()/daten; maße[..]/daten).
+            ErkunderBs/fenster_textur(ego/Nummer(); N64(textur/kennung); t/bild/Pixel()/daten; maße[..]/daten).
             da/generation = textur/generation.
             da/stand = t/stand.
             ergo wahr.
@@ -159,14 +159,14 @@
             befehle | []N8 = AlsBytes(ego/befehle/Sicht()).
             grund | N64 = N64(hintergrund/r) * 65536 + N64(hintergrund/g) * 256 + N64(hintergrund/b).
             maße | [6]N64 = { breite; höhe; grund; ecken/länge; indizes/länge; befehle/länge }.
-            BrowserBs/fenster_zeichnen(ego/Nummer(); maße[..]/daten; ecken/daten; indizes/daten; befehle/daten).
+            ErkunderBs/fenster_zeichnen(ego/Nummer(); maße[..]/daten; ecken/daten; indizes/daten; befehle/daten).
         }
 
         Nummer || (*ego) -> N64
         {
             weiche ego/fenster/zustand
             {
-                /Etwas(z) => { ergo BrowserNummer(z). }
+                /Etwas(z) => { ergo ErkunderNummer(z). }
                 /Nichts => {}
             }
             ergo 0.
@@ -177,7 +177,7 @@ sonst
 {
     WebGrafik || (fenster | *Fenster) -> N64 { ergo 0. }
 
-    ##* Nur im Browser
+    ##* Nur im Erkunder
     WielandWebzeichner || schablone { leer | N8. }
 
     impl WielandWebzeichner

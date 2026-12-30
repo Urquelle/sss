@@ -215,18 +215,18 @@ Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und
 
 X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten ohne X11 gehen; ohne Bibliothek oder X-Server gilt das Programm als ohne Backend. Der fremde Code liegt hinter einem Vertrag, dessen VTable erst `Öffnen` anlegt: Skaliert wird im Programm (X11 streckt nicht), Text kommt über die Eingabemethode (XIM). Die Verbindung zum Server bleibt bis zum Programmende offen.
 
-**Browser (`sss-nlc.17`, `fenster_browser_system.sss`):** Im Playground ist ein Fenster eine Zeichenfläche der Seite. Die Routinen stellt der Wirt `fenster_wirt.js` im Worker (`fremd »browser«`, `k/ffi.md` 5.8), die Gegenseite ist `fenster_seite.js`. Wo das Programm wartet, hält die VM an, deshalb bleibt jedes Programm unverändert. Festlegungen:
+**Erkunder (`sss-nlc.17`, `fenster_erkunder_system.sss`):** Im Playground ist ein Fenster eine Zeichenfläche der Seite. Die Routinen stellt der Wirt `fenster_wirt.js` im Worker (`fremd »erkunder«`, `k/ffi.md` 5.8), die Gegenseite ist `fenster_seite.js`. Wo das Programm wartet, hält die VM an, deshalb bleibt jedes Programm unverändert. Festlegungen:
 - Die Seite bestimmt die Größe: gewünschte Größe in echten Pixeln, bei wenig Platz kleiner im selben Seitenverhältnis. `Skalierung()` ist `devicePixelRatio`.
 - `Zeige` wartet, bis das vorige Bild auf dem Schirm ist (höchstens ein Bild unterwegs).
 - Tasten kommen mit den Nummern von Windows, `FensterTaste` übersetzt sie gemeinsam. Text kommt über ein unsichtbares Textfeld (Tottasten, Eingabemethoden, Bildschirmtastatur).
-- Eingabemethoden (`sss-r3v.3`): `fenster_eingabe` stellt das Textfeld an den Cursor aus `SetzeEingabemethode`. Entstehenden Text zeigt es dort selbst, `/TextEntsteht` gibt es im Browser nicht. Bei `/Ohne` wird es `inputmode="none"`, das hält nur die Bildschirmtastatur fern; eine Eingabemethode lässt sich im Browser nicht abschalten.
-- Bei Strg+V folgt die Taste dem Text, damit `ZwischenablageLesen` ihn schon hat. Sonst fragt der Browser um Erlaubnis; ohne sie gilt der zuletzt geschriebene oder eingefügte Text.
-- Dateien ablegen (`sss-nlc.42`): Der Browser nennt keine Pfade, die Seite schickt Name und Inhalt. `BrowserAblegen` schreibt jede Datei nach `/ablage/<nummer>/<name>` in das Dateisystem des Moduls (`k/ffi.md` 5.8); dort bleibt sie bis zum Programmende. `/AblageÜber` und `/AblageVerlassen` gibt es auch hier, Ordner fallen weg.
+- Eingabemethoden (`sss-r3v.3`): `fenster_eingabe` stellt das Textfeld an den Cursor aus `SetzeEingabemethode`. Entstehenden Text zeigt es dort selbst, `/TextEntsteht` gibt es im Erkunder nicht. Bei `/Ohne` wird es `inputmode="none"`, das hält nur die Bildschirmtastatur fern; eine Eingabemethode lässt sich im Erkunder nicht abschalten.
+- Bei Strg+V folgt die Taste dem Text, damit `ZwischenablageLesen` ihn schon hat. Sonst fragt der Erkunder um Erlaubnis; ohne sie gilt der zuletzt geschriebene oder eingefügte Text.
+- Dateien ablegen (`sss-nlc.42`): Der Erkunder nennt keine Pfade, die Seite schickt Name und Inhalt. `ErkunderAblegen` schreibt jede Datei nach `/ablage/<nummer>/<name>` in das Dateisystem des Moduls (`k/ffi.md` 5.8); dort bleibt sie bis zum Programmende. `/AblageÜber` und `/AblageVerlassen` gibt es auch hier, Ordner fallen weg.
 - Bildschirmleser (`sss-r3v.6`): `fenster_zugang` schickt den Zugangsbaum von Wieland als Text, `zugang_seite.js` macht daraus unsichtbares HTML (`k/wieland-bedienung.md` 6.9). Zurück kommt ein Wunsch an `Zugangsanbieter/ErfülleZugang`.
 - WebGL2 (`sss-r3v.4`): `fenster_grafik`, `fenster_textur` und `fenster_zeichnen` gehören dem `WielandWebzeichner` (`k/wieland.md` 5.5); `Zeige` malt weiter auf die gewöhnliche Leinwand.
-- Prüfung: `s/playground_prüfen.mjs` mit einer nachgestellten Seite, `s/web_browser_prüfen.mjs`, `s/web_zugang_prüfen.mjs` und `s/web_grafik_prüfen.mjs` mit übersetzten Programmen in einem echten Chrome.
+- Prüfung: `s/playground_prüfen.mjs` mit einer nachgestellten Seite, `s/web_erkunder_prüfen.mjs`, `s/web_zugang_prüfen.mjs` und `s/web_grafik_prüfen.mjs` mit übersetzten Programmen in einem echten Chrome.
 
-- **Teile zeigen (`sss-nlc.40`):** `ZeigeTeil(&bild; bereich)` ist die Zusage, dass sich außerhalb von `bereich` seit dem vorigen Zeigen nichts geändert hat. Kopiert und ausgegeben wird nur dieser Teil. Das ganze Bild geht hinaus, wenn es andere Maße hat als das vorige oder wenn es gestreckt auf dem Schirm steht (`FensterZustand/gestreckt`): ein gestreckter Teil träfe die Nachbarpixel nicht genau. Im Browser geht immer das ganze Bild an die Seite.
+- **Teile zeigen (`sss-nlc.40`):** `ZeigeTeil(&bild; bereich)` ist die Zusage, dass sich außerhalb von `bereich` seit dem vorigen Zeigen nichts geändert hat. Kopiert und ausgegeben wird nur dieser Teil. Das ganze Bild geht hinaus, wenn es andere Maße hat als das vorige oder wenn es gestreckt auf dem Schirm steht (`FensterZustand/gestreckt`): ein gestreckter Teil träfe die Nachbarpixel nicht genau. Im Erkunder geht immer das ganze Bild an die Seite.
 - Mehrere Fenster, jedes mit eigenen Ereignissen, alle nur im Hauptfaden.
 - `fenster/NächstesEreignis(&e)` blockiert nicht und liefert `unwahr`, wenn nichts ansteht; `fenster/WarteAufEreignis(&e)` blockiert. Die Einzelbildschleife läuft `solange fenster/IstOffen()`.
 - Ereignisse: `Schließen`, `GrößeGeändert`, `TasteGedrückt`, `TasteLosgelassen`, `TextEingabe`, `MausBewegt`, `MausTaste`, `MausRad`, `MausVerlassen` (nur Win32: `TrackMouseEvent`), `Berührung` (nur Win32: `WM_POINTER…`, nur mit `SetzeBerührung(/Eigen)`, sonst ahmt das System eine Maus nach; `sss-7qyr`), `Fokus`.
@@ -251,7 +251,7 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
     - Ein Material braucht eine Schwappkette mit Deckkraft. Die legt `D3D12Grafikeinheit/ErstelleOberfläche` über DirectComposition an, wenn das Fenster schon ein Material hat; geht das nicht, nimmt sie es zurück.
     - Tasten heißen nach dem Zeichen ohne Umschalt. Eine deutsche Tastatur hat `/Ü` und keine `/KlammerAuf`; ein Kürzel wie Strg+[ braucht deshalb eine zweite Taste oder eine Umbelegung.
 
-    | | Windows | X11 | Browser |
+    | | Windows | X11 | Erkunder |
     |---|---|---|---|
     | Lage lesen und setzen | ja | ja, der Fensterverwalter entscheidet | nur Größe lesen |
     | feste Größe | ja | ja | die Seite bestimmt die Größe |

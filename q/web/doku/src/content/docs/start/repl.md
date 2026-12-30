@@ -94,5 +94,5 @@ Jede Eingabe läuft genau einmal. Variablen, Halde, offene Dateien und importier
 - **Speicher:** Globale Variablen und Texte teilen sich 64 MiB. Die Halde ist davon nicht betroffen.
 
 Die REPL nutzt die Bytecode-VM, deshalb gehen `#!`, fremde Aufrufe und Fäden wie bei
-`e/sss programm.sss`. Der [Playground](/sss/playground/) ist die Fassung desselben Erstellers für den Browser,
+`e/sss programm.sss`. Der [Playground](/sss/playground/) ist die Fassung desselben Erstellers für den Erkunder,
 für ganze Programme.

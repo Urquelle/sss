@@ -1,14 +1,14 @@
-## Standardmodul: Wieland — Pfadleiste, Dateibrowser und Dateidialog (k/wieland.md 10, Ausbaustufe 4)
+## Standardmodul: Wieland — Pfadleiste, Dateierkunder und Dateidialog (k/wieland.md 10, Ausbaustufe 4)
 ##
 ## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Pfadleiste` zeigt einen Pfad als anklickbare Stufen (und wird bei einem Klick ins Leere zum Textfeld),
-## `Dateibrowser` zeigt einen Ordner mit Sortierung, Filter, Verlauf und Orten, `Dateidialog` setzt ihn in einen Dialog
+## `Dateierkunder` zeigt einen Ordner mit Sortierung, Filter, Verlauf und Orten, `Dateidialog` setzt ihn in einen Dialog
 ## zum Öffnen, Speichern oder Wählen eines Ordners. Gelesen wird über eine `Dateiquelle`; ohne Angabe ist das das lokale
-## Dateisystem (`LokaleDateien`), sodass derselbe Browser auch ein Archiv oder einen Speicher im Netz zeigen kann.
+## Dateisystem (`LokaleDateien`), sodass derselbe Erkunder auch ein Archiv oder einen Speicher im Netz zeigen kann.
 ##
-##     ordner | Textwirt = …   ## der Ordner, den der Browser zeigt und beim Wandern ändert
-##     e | DateibrowserErgebnis = ui/Dateibrowser(»dateien«; &ordner; { /filter = »*.sss;*.md« }).
+##     ordner | Textwirt = …   ## der Ordner, den der Erkunder zeigt und beim Wandern ändert
+##     e | DateierkunderErgebnis = ui/Dateierkunder(»dateien«; &ordner; { /filter = »*.sss;*.md« }).
 ##     wenn e/geöffnet/länge > 0 { Öffne(e/geöffnet). }
 ##
 ##     wenn ui/Dateidialog(»Speichern unter«; &speichern_offen; &ordner; &ziel; { /art = /Speichern; /name = »bericht.md« })
@@ -449,10 +449,10 @@ impl Ordnerinhalt
     }
 }
 
-##* Woher der Dateibrowser liest: das lokale Dateisystem (`LokaleDateien`), ein Archiv, ein Speicher im Netz
+##* Woher der Dateierkunder liest: das lokale Dateisystem (`LokaleDateien`), ein Archiv, ein Speicher im Netz
 Dateiquelle || vertrag
 {
-    ##* Liest den Ordner `pfad` nach `ziel` (das schon leer ist); ein Fehler zeigt sich im Browser
+    ##* Liest den Ordner `pfad` nach `ziel` (das schon leer ist); ein Fehler zeigt sich im Erkunder
     Auflisten || (*ego; pfad | Text; ziel | *Ordnerinhalt) -> Fehler.
 }
 
@@ -492,10 +492,10 @@ impl Dateiquelle für LokaleDateien
 }
 
 ## ---------------------------------------------------------------------------
-## Dateibrowser
+## Dateierkunder
 ## ---------------------------------------------------------------------------
 
-##* Ein Ort in der Seitenleiste des Browsers
+##* Ein Ort in der Seitenleiste des Erkunders
 Ort || schablone
 {
     name | Text.
@@ -503,8 +503,8 @@ Ort || schablone
     symbol | Option[SymbolArt].
 }
 
-##* Beschreibung eines Dateibrowsers
-DateibrowserStil || schablone
+##* Beschreibung eines Dateierkunders
+DateierkunderStil || schablone
 {
     ##* Woher gelesen wird (Standard: das lokale Dateisystem)
     quelle | Option[*dyn Dateiquelle].
@@ -522,8 +522,8 @@ DateibrowserStil || schablone
     höhe | Maß.
 }
 
-##* Was im Einzelbild im Dateibrowser geschah. Die Pfade gelten bis zum Ende des Einzelbilds.
-DateibrowserErgebnis || schablone
+##* Was im Einzelbild im Dateierkunder geschah. Die Pfade gelten bis zum Ende des Einzelbilds.
+DateierkunderErgebnis || schablone
 {
     ##* Voller Pfad des gewählten Eintrags (leer: keiner)
     gewählt | Text.
@@ -534,7 +534,7 @@ DateibrowserErgebnis || schablone
     gewechselt | Bool.
 }
 
-DateibrowserZustand || schablone
+DateierkunderZustand || schablone
 {
     inhalt | Ordnerinhalt.
     ##* Der gelesene Ordner und ob er neu zu lesen ist
@@ -560,7 +560,7 @@ DateibrowserZustand || schablone
     orte_gelesen | Bool.
 }
 
-DateibrowserFreigeben || (z | *DateibrowserZustand)
+DateierkunderFreigeben || (z | *DateierkunderZustand)
 {
     z/inhalt/Freigeben().
     z/geladen/Freigeben().
@@ -580,7 +580,7 @@ DateibrowserFreigeben || (z | *DateibrowserZustand)
 VERLAUF_MAX || 50.
 
 ##* Vergleicht zwei Einträge nach der Sortierung (Ordner immer zuerst); negativ heißt `a` zuerst
-EinträgeVergleichen || (z | *DateibrowserZustand; a | N64; b | N64) -> G32
+EinträgeVergleichen || (z | *DateierkunderZustand; a | N64; b | N64) -> G32
 {
     ea | *Dateieintrag = &z/inhalt/einträge[a].
     eb | *Dateieintrag = &z/inhalt/einträge[b].
@@ -636,7 +636,7 @@ ZeitText || (ui | *Wieland; sekunden | G64; versatz | G64 = 0) -> Text
 impl Wieland
 {
     ##* Liest den Ordner, wenn er sich geändert hat oder neu gelesen werden soll, und ordnet den Inhalt
-    DateibrowserLesen || (*ego; z | *DateibrowserZustand; pfad | Text; quelle | *dyn Dateiquelle)
+    DateierkunderLesen || (*ego; z | *DateierkunderZustand; pfad | Text; quelle | *dyn Dateiquelle)
     {
         wenn z/gelesen ∧ ¬z/neu_lesen ∧ z/geladen/AlsText() == pfad { ergo. }
         z/inhalt/Leeren().
@@ -651,7 +651,7 @@ impl Wieland
     }
 
     ##* Filtert und sortiert den Inhalt nach `ordnung` (stabiles Mischsortieren)
-    DateibrowserOrdnen || (*ego; z | *DateibrowserZustand; stil | *DateibrowserStil)
+    DateierkunderOrdnen || (*ego; z | *DateierkunderZustand; stil | *DateierkunderStil)
     {
         z/ordnung/länge = 0.
         suche | Text = z/suche/AlsText().
@@ -704,7 +704,7 @@ impl Wieland
 
     ##* Bestimmt die Standardorte (einmal und beim Neulesen): Persönlicher Ordner, Schreibtisch, Dokumente, Downloads
     ##* und die Laufwerke
-    DateibrowserOrte || (*ego; z | *DateibrowserZustand)
+    DateierkunderOrte || (*ego; z | *DateierkunderZustand)
     {
         wenn z/orte_gelesen { ergo. }
         z/orte_gelesen = wahr.
@@ -782,7 +782,7 @@ impl Wieland
     }
 
     ##* Merkt `alt` im Verlauf und leert den Weg nach vorn
-    DateibrowserMerke || (*ego; z | *DateibrowserZustand; alt_text | Text)
+    DateierkunderMerke || (*ego; z | *DateierkunderZustand; alt_text | Text)
     {
         alt | Textwirt = Textwirt/Neu(ego/Wirt()).
         alt/AnhängenText(alt_text).
@@ -797,10 +797,10 @@ impl Wieland
     }
 
     ##* Geht in den Ordner `ziel` (merkt den alten im Verlauf, leert den Weg nach vorn)
-    DateibrowserGehe || (*ego; z | *DateibrowserZustand; pfad | *Textwirt; ziel | Text)
+    DateierkunderGehe || (*ego; z | *DateierkunderZustand; pfad | *Textwirt; ziel | Text)
     {
         wenn ziel == pfad/AlsText() { ergo. }
-        ego/DateibrowserMerke(z; pfad/AlsText()).
+        ego/DateierkunderMerke(z; pfad/AlsText()).
         z/nach_lesen/Leeren().
         kopie | Text = ego/KopiereText(ziel).
         pfad/Leeren().
@@ -809,7 +809,7 @@ impl Wieland
     }
 
     ##* Einen Schritt im Verlauf: von `quelle` nach `ziel` (zurück oder vor)
-    DateibrowserVerlauf || (*ego; pfad | *Textwirt; von | *Liste[Textwirt]; nach | *Liste[Textwirt]) -> Bool
+    DateierkunderVerlauf || (*ego; pfad | *Textwirt; von | *Liste[Textwirt]; nach | *Liste[Textwirt]) -> Bool
     {
         wenn von/länge == 0 { ergo unwahr. }
         letzter | Textwirt = von/Entfernen(von/länge - 1).
@@ -826,14 +826,14 @@ impl Wieland
     ##* »datei10«); ein Klick auf einen Spaltenkopf sortiert. Darüber Zurück, Vor, Hoch, eine Pfadleiste, ein Filterfeld
     ##* und Neu lesen, links die Orte. Doppelklick oder Eingabetaste öffnen einen Ordner oder melden eine Datei
     ##* (`geöffnet`); Rücktaste geht hinauf, Alt+Links und Alt+Rechts im Verlauf, F5 liest neu, Buchstaben springen zum
-    ##* nächsten Namen. `pfad` gehört dem Programm; der Browser schreibt hinein, wenn man wandert. Gelesen wird nur beim
+    ##* nächsten Namen. `pfad` gehört dem Programm; der Erkunder schreibt hinein, wenn man wandert. Gelesen wird nur beim
     ##* Betreten und beim Neu lesen, und nur die sichtbaren Zeilen entstehen.
-    Dateibrowser || (*ego; beschriftung | Text; pfad | *Textwirt; stil | DateibrowserStil = {}) -> DateibrowserErgebnis
+    Dateierkunder || (*ego; beschriftung | Text; pfad | *Textwirt; stil | DateierkunderStil = {}) -> DateierkunderErgebnis
     {
         t | *Farbtafel = ego/Maße().
-        erg | DateibrowserErgebnis = {}.
+        erg | DateierkunderErgebnis = {}.
         id | Kennung = ego/Kennung(beschriftung).
-        z; neu |= ZustandNeu(ego; DateibrowserZustand; id; /Etwas(DateibrowserFreigeben)).
+        z; neu |= ZustandNeu(ego; DateierkunderZustand; id; /Etwas(DateierkunderFreigeben)).
         wenn neu
         {
             w | *dyn Speicherwirt = ego/Wirt().
@@ -862,7 +862,7 @@ impl Wieland
         rz; rneu |= ZustandNeu(ego; DatenrasterZustand; raster_id; /Etwas(DatenrasterFreigeben)).
         wenn rneu { rz/puffer = Textwirt/Neu(ego/Wirt()). }
         alter_pfad | Text = ego/KopiereText(pfad/AlsText()).
-        ## Tasten des Browsers, solange die Liste den Fokus hat
+        ## Tasten des Erkunders, solange die Liste den Fokus hat
         listen_fokus | Bool = ego/HatFokus(körper).
         wenn listen_fokus
         {
@@ -875,13 +875,13 @@ impl Wieland
                     z/nach_lesen/Leeren().
                     z/nach_lesen/AnhängenText(Pfad/Dateiname(pfad/AlsText())).
                     name | Text = ego/KopiereText(z/nach_lesen/AlsText()).
-                    ego/DateibrowserGehe(z; pfad; eltern).
+                    ego/DateierkunderGehe(z; pfad; eltern).
                     z/nach_lesen/AnhängenText(name).
                 }
             }
         }
-        wenn ego/NimmKürzel({ /taste = /Links; /alt = wahr }) { ego/DateibrowserVerlauf(pfad; &z/zurück; &z/vor). }
-        wenn ego/NimmKürzel({ /taste = /Rechts; /alt = wahr }) { ego/DateibrowserVerlauf(pfad; &z/vor; &z/zurück). }
+        wenn ego/NimmKürzel({ /taste = /Links; /alt = wahr }) { ego/DateierkunderVerlauf(pfad; &z/zurück; &z/vor). }
+        wenn ego/NimmKürzel({ /taste = /Rechts; /alt = wahr }) { ego/DateierkunderVerlauf(pfad; &z/vor; &z/zurück). }
 
         hoch | Bool = unwahr.
         cursor_gesetzt | Bool = unwahr.
@@ -895,11 +895,11 @@ impl Wieland
                     wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/zurück; »zurück«); /PfeilLinks; { /art = /Geist; /größe = /Klein;
                                          /deaktiviert = z/zurück/länge == 0 })
                     {
-                        ego/DateibrowserVerlauf(pfad; &z/zurück; &z/vor).
+                        ego/DateierkunderVerlauf(pfad; &z/zurück; &z/vor).
                     }
                     wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/vor; »vor«); /PfeilRechts; { /art = /Geist; /größe = /Klein; /deaktiviert = z/vor/länge == 0 })
                     {
-                        ego/DateibrowserVerlauf(pfad; &z/vor; &z/zurück).
+                        ego/DateierkunderVerlauf(pfad; &z/vor; &z/zurück).
                     }
                     eltern | Text = Pfad/Elternverzeichnis(pfad/AlsText()).
                     oben | Bool = eltern/länge == 0 ∨ eltern == pfad/AlsText().
@@ -907,7 +907,7 @@ impl Wieland
                     {
                         hoch = wahr.
                     }
-                    wenn ego/Pfadleiste(»pfad«; pfad) { ego/DateibrowserMerke(z; alter_pfad). }
+                    wenn ego/Pfadleiste(»pfad«; pfad) { ego/DateierkunderMerke(z; alter_pfad). }
                     fe | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/filtern; »#filter«); &z/suche; { /eigene_eingabe = wahr;
                         /breite = /Punkt(150,0); /größe = /Klein; /platzhalter = ego/Sprache()/filtern; /symbol = /Etwas(/Filter)
                     }).
@@ -918,12 +918,12 @@ impl Wieland
                 {
                     eltern | Text = ego/KopiereText(Pfad/Elternverzeichnis(pfad/AlsText())).
                     name | Text = ego/KopiereText(Pfad/Dateiname(pfad/AlsText())).
-                    ego/DateibrowserGehe(z; pfad; eltern).
+                    ego/DateierkunderGehe(z; pfad; eltern).
                     z/nach_lesen/AnhängenText(name).
                 }
                 ## lesen und ordnen
-                ego/DateibrowserLesen(z; pfad/AlsText(); quelle).
-                wenn ¬z/ordnung_gültig { ego/DateibrowserOrdnen(z; &stil). }
+                ego/DateierkunderLesen(z; pfad/AlsText(); quelle).
+                wenn ¬z/ordnung_gültig { ego/DateierkunderOrdnen(z; &stil). }
                 anzahl | N64 = z/ordnung/länge.
                 ## nach dem Hinaufgehen steht der Cursor auf dem Ordner, aus dem man kam
                 wenn z/nach_lesen/länge > 0
@@ -956,11 +956,11 @@ impl Wieland
                         orte | []Ort = stil/orte.
                         wenn orte/länge == 0
                         {
-                            ego/DateibrowserOrte(z).
+                            ego/DateierkunderOrte(z).
                             orte = z/orte/Sicht().
                         }
-                        ziel | Text = ego/DateibrowserOrtsleiste(orte; pfad/AlsText()).
-                        wenn ziel/länge > 0 { ego/DateibrowserGehe(z; pfad; ziel). }
+                        ziel | Text = ego/DateierkunderOrtsleiste(orte; pfad/AlsText()).
+                        wenn ziel/länge > 0 { ego/DateierkunderGehe(z; pfad; ziel). }
                     }
                     spalten | [3]Rasterspalte = {
                         { /titel = ego/Sprache()/name; /breite = 260,0; /sortierbar = wahr };
@@ -1023,7 +1023,7 @@ impl Wieland
                                                      z/inhalt/Name(stelle)).
                             wenn z/inhalt/einträge[stelle]/art == /Verzeichnis
                             {
-                                ego/DateibrowserGehe(z; pfad; voll).
+                                ego/DateierkunderGehe(z; pfad; voll).
                                 rz/cursor = 0.
                             }
                             sonst { erg/geöffnet = voll. }
@@ -1052,7 +1052,7 @@ impl Wieland
     }
 
     ##* Die Orte links; liefert den Pfad eines angeklickten Orts (oder leer)
-    DateibrowserOrtsleiste || (*ego; orte | []Ort; pfad | Text) -> Text
+    DateierkunderOrtsleiste || (*ego; orte | []Ort; pfad | Text) -> Text
     {
         t | *Farbtafel = ego/Maße().
         erg | Text = »«.
@@ -1182,7 +1182,7 @@ DateidialogFreigeben || (z | *DateidialogZustand)
 
 impl Wieland
 {
-    ##* Ein Dialog mit einem Dateibrowser zum Öffnen, Speichern (Name unten) oder Wählen eines Ordners, solange `offen`
+    ##* Ein Dialog mit einem Dateierkunder zum Öffnen, Speichern (Name unten) oder Wählen eines Ordners, solange `offen`
     ##* wahr ist. `ordner` ist der gezeigte Ordner (er bleibt beim Programm und damit beim nächsten Öffnen). Liefert `wahr`
     ##* einmal mit dem gewählten vollen Pfad in `ziel`; dann und bei Abbrechen, Escape oder einem Klick daneben wird `offen`
     ##* unwahr.
@@ -1206,7 +1206,7 @@ impl Wieland
         wenn höhe <= 0,0 { höhe = 380,0. }
         mit d |= ego/Dialog(beschriftung; offen; { /breite = breite })
         {
-            e | DateibrowserErgebnis = ego/Dateibrowser(»browser«; ordner; {
+            e | DateierkunderErgebnis = ego/Dateierkunder(»erkunder«; ordner; {
                 /quelle = stil/quelle; /filter = stil/filter; /nur_ordner = stil/art == /Ordner; /versteckte = stil/versteckte;
                 /orte = stil/orte; /höhe = /Punkt(höhe)
             }).

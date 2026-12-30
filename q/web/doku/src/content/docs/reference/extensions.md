@@ -43,7 +43,7 @@ REPL und im Editor. In diese Ordner gehören nur Bibliotheken, denen man vertrau
 :::
 
 Fehlt eine Erweiterung oder passt sie nicht zum Ersteller, bekommt die Datei genau einen Fehler. Meldungen einer Erweiterung enden
-mit ihrem Namen. Ein Fehler hält den Bau an, eine Warnung nicht. Im Browser gibt es keine Erweiterungen.
+mit ihrem Namen. Ein Fehler hält den Bau an, eine Warnung nicht. Im Erkunder gibt es keine Erweiterungen.
 
 In der REPL ist `#erweiterung "name".` eine eigene Eingabe und jederzeit möglich. Sie gilt für alle folgenden Eingaben bis
 `:leeren`.

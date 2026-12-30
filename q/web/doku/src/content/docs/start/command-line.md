@@ -77,7 +77,7 @@ e/sss --syntax json -o syntax.json          # die Syntax als strukturiertes JSON
 | `-c`, `--nur-objekt` | mit `--backend x64`: nur die verschiebbare Objektdatei (`.obj` oder `.o`); gebunden wird sie mit `q/rt/sss_rt.c` (unter Linux mit `-pthread -lm`) |
 | `--bib` | mit `--backend x64`: C-Bibliothek (`.dll` + `.lib` unter Windows, `.so` unter Linux) aus den `#export`-Routinen |
 | `--dekl <Pfad.h>` | eine C-Kopfdatei mit Prototypen aus `<stdint.h>` und `struct`-Definitionen für alle `#export`-Routinen schreiben |
-| `--ziel <Ziel>` | `windows` (win64), `linux` (System V) oder `web` (Browser; nur `--check` und die VM); Vorgabe ist der eigene Rechner |
+| `--ziel <Ziel>` | `windows` (win64), `linux` (System V) oder `web` (Erkunder; nur `--check` und die VM); Vorgabe ist der eigene Rechner |
 | `--modus <Modus>` | `debug` (Vorgabe), `sicher`, `schnell`, `klein` |
 | `--opt <Stufe>` | Optimierung der IR `0`, `1`, `2` oder `s`; die Vorgabe folgt `--modus` |
 | `--programmparameter <Datei:NAME=Wert>` | einen [Programmparameter](../../language/compile-time/#programmparameter) setzen, etwa `protokoll.sss:AB=/Fehler`; mehrfach erlaubt |

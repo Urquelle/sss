@@ -12,9 +12,9 @@ const ZEIGER = [
 const KNOPFBITS = [1, 4, 2, 8, 16];
 const RAND = 1; // CSS-Pixel um die Fläche (`margin` von .fensterflaeche)
 const RASTE = [100, 3, 1]; // so viel `delta` ist eine Raste, je `deltaMode`
-const EINFÜGEN_WARTET = 100; // ms: so lange wartet Strg+V auf den Text des Browsers
+const EINFÜGEN_WARTET = 100; // ms: so lange wartet Strg+V auf den Text des Erkunders
 const FOKUS_WARTET = 100; // ms: so lange darf der Zugangsbaum dem Wechsel in ein Textfeld nachkommen
-const ABLAGE_WARTET = 5000; // ms: so lange darf der Browser um Erlaubnis fragen
+const ABLAGE_WARTET = 5000; // ms: so lange darf der Erkunder um Erlaubnis fragen
 
 // In eine andere Seite eingebettet (<iframe>): Tastatur und Mausrad gehören ihr, bis jemand das Fenster anklickt
 const EINGEBETTET = parent !== window;
@@ -188,7 +188,7 @@ class Seitenfenster {
         Object.assign(this.#eingabe.style, { left: punkte(x), top: punkte(y), height: punkte(höhe), lineHeight: punkte(höhe) });
     }
 
-    // Ohne eine frische Eingabe lehnt der Browser ab; dann erfährt das Programm, dass es beim Fenster bleibt
+    // Ohne eine frische Eingabe lehnt der Erkunder ab; dann erfährt das Programm, dass es beim Fenster bleibt
     vollbild(an) {
         if (an) {
             const abgelehnt = () => this.#melde(EREIGNIS.VOLLBILD, 0);
@@ -331,7 +331,7 @@ class Seitenfenster {
         this.#ablageAnschließen();
     }
 
-    // Dateien, die jemand auf die Fläche zieht. Der Browser nennt keine Pfade, deshalb gehen die Inhalte zum Wirt.
+    // Dateien, die jemand auf die Fläche zieht. Der Erkunder nennt keine Pfade, deshalb gehen die Inhalte zum Wirt.
     #ablageAnschließen() {
         const l = this.#leinwand;
         const mitDateien = (e) => e.dataTransfer?.types.includes('Files');
@@ -359,7 +359,7 @@ class Seitenfenster {
     }
 
     #taste(e, gedrückt) {
-        // Was eine Taste ohne Umschalt schreibt, sagen manche Browser; sonst merkt es sich die Seite beim Tippen
+        // Was eine Taste ohne Umschalt schreibt, sagen manche Erkunder; sonst merkt es sich die Seite beim Tippen
         if ([...e.key].length === 1 && !e.shiftKey && !e.altKey) this.#belegung.set(e.code, e.key);
         const nummer = tastennummer(e, this.#belegung);
         this.#melde(gedrückt ? EREIGNIS.TASTE_GEDRÜCKT : EREIGNIS.TASTE_LOSGELASSEN, nummer, e.shiftKey ? 1 : 0,
@@ -411,11 +411,11 @@ class Seitenfenster {
                 return;
             }
             this.#taste(e, true);
-            // Was Text schreibt, übernimmt `input`; Neuladen, Tabs und Werkzeuge bleiben beim Browser
+            // Was Text schreibt, übernimmt `input`; Neuladen, Tabs und Werkzeuge bleiben beim Erkunder
             const schreibt = (e.key.length === 1 && !befehl) || e.key === 'Dead';
-            const browser = /^F(5|11|12)$/.test(e.key) || (befehl && /^[rtwnl]$/.test(buchstabe));
+            const erkunder = /^F(5|11|12)$/.test(e.key) || (befehl && /^[rtwnl]$/.test(buchstabe));
             if (e.target !== t && schreibt && [...e.key].length === 1) this.#melde(EREIGNIS.TEXT, e.key.codePointAt(0));
-            if ((!schreibt || e.target !== t) && !browser) e.preventDefault();
+            if ((!schreibt || e.target !== t) && !erkunder) e.preventDefault();
         });
         f.addEventListener('keyup', (e) => {
             e.stopPropagation();
@@ -449,9 +449,9 @@ const DUNKEL = matchMedia('(prefers-color-scheme: dark)');
 const WENIG_BEWEGUNG = matchMedia('(prefers-reduced-motion: reduce)');
 const HOHER_KONTRAST = matchMedia('(prefers-contrast: more)');
 let webgl2 = null; // erst bei der ersten Frage bekannt
-const SCHRIFT = 16; // CSS-Pixel: die übliche Schriftgröße des Browsers, an der sich `textfaktor` misst
+const SCHRIFT = 16; // CSS-Pixel: die übliche Schriftgröße des Erkunders, an der sich `textfaktor` misst
 
-// Die Schriftgröße aus den Einstellungen des Browsers; `medium` ist sie auch dann, wenn die Seite ihre eigene setzt
+// Die Schriftgröße aus den Einstellungen des Erkunders; `medium` ist sie auch dann, wenn die Seite ihre eigene setzt
 function textfaktor() {
     const probe = document.createElement('span');
     probe.style.cssText = 'position: absolute; font-size: medium';
@@ -461,7 +461,7 @@ function textfaktor() {
     return größe > 0 ? größe / SCHRIFT : 1;
 }
 
-// `grafik` stellt fest ein, wer zeichnet: 'webgl2' oder 'rechner'; sonst entscheidet, was der Browser kann
+// `grafik` stellt fest ein, wer zeichnet: 'webgl2' oder 'rechner'; sonst entscheidet, was der Erkunder kann
 export function umgebung(grafik = null) {
     webgl2 ??= grafik !== 'rechner' && kannWebGL2(grafik === 'webgl2');
     return {
@@ -538,7 +538,7 @@ export class Fensterseite {
                 break;
             }
             case 'ablage_schreiben':
-                // Verbietet es der Browser, bleibt der Text wenigstens im Programm
+                // Verbietet es der Erkunder, bleibt der Text wenigstens im Programm
                 navigator.clipboard?.writeText(n.text).catch(() => {});
                 break;
             case 'ablage_lesen':

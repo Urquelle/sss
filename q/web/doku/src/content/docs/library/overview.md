@@ -42,7 +42,7 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/grafik/zeichner2d.sss` | `#import` | `Zeichner2D`: Formen, Bilder, Text | [Zeichnen in 2D](../drawing-2d/) |
 | `std/wieland.sss` | `#import` | Wieland, die Oberfläche in Sofortdarstellung: Einzelbild, Kennungen und Zustand mit Typ, Eingabe und Fokus, Anordnung, Palette und Bewegung (der Kern ohne Fenster) | [Wieland](../wieland/) |
 | `std/schreibtisch.sss` | `#import` | `Dateidialog`, `ÖffneAdresse`: die Dateidialoge des Systems, und Webadressen öffnen | [Fenster](../window/#dateidialoge-und-adressen) |
-| `std/fenster.sss` | `#import` | `Fenster`, `Ereignis`, `Taste`, ein `Bild` in einem Fenster zeigen (Windows, Linux mit X11, Browser) | [Fenster](../window/) |
+| `std/fenster.sss` | `#import` | `Fenster`, `Ereignis`, `Taste`, ein `Bild` in einem Fenster zeigen (Windows, Linux mit X11, Erkunder) | [Fenster](../window/) |
 | `std/prüf.sss` | `#import` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` für Prüfprogramme | |
 | `std/ea.sss` | `#import` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, Formatierung | [Eingabe und Ausgabe](../io/), [Formatierung](../formatting/) |
 | `std/datei.sss` | `#import` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Dateien, Zeit und System](../system/) |

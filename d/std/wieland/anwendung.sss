@@ -5,7 +5,7 @@
 ## `WielandAnwendung` verbindet den plattformfreien `Wieland`-Kern mit einem `Fenster` und einer `Grafikeinheit`:
 ## Sie öffnet das Fenster, wählt die Grafik (unter Windows bei einem sichtbaren Fenster `D3D12Grafikeinheit` und, wenn D3D12
 ## fehlt oder die Oberfläche nicht anlegen kann, die `Softwaregrafikeinheit`; sonst gleich die Software), lädt die Schriften und
-## legt Kern und Zeichner an: auf der Grafikkarte den `WielandGrafikzeichner`, im Browser mit WebGL2 den `WielandWebzeichner`, auf dem Rechner den `WielandKachelzeichner`, der
+## legt Kern und Zeichner an: auf der Grafikkarte den `WielandGrafikzeichner`, im Erkunder mit WebGL2 den `WielandWebzeichner`, auf dem Rechner den `WielandKachelzeichner`, der
 ## nur geänderte Kacheln neu malt. `NächstesEinzelbild` ist dann die ganze Schleife:
 ##
 ##     app; f |= WielandAnwendung/Neu({ /titel = »Hallo«; /breite = 420; /höhe = 300 }).
@@ -46,7 +46,7 @@ Grafikart || variante
     Keine.
     ##* Die Grafikkarte über D3D12
     D3D12.
-    ##* Die Grafikkarte über WebGL2, im Browser
+    ##* Die Grafikkarte über WebGL2, im Erkunder
     WebGL2.
     ##* Der Rechner (überall verfügbar, aber langsamer)
     Software.
@@ -102,7 +102,7 @@ AnwendungsZustand || schablone
     software    | Softwaregrafikeinheit.
     oberfläche  | Oberfläche.
     schriften   | Schriftsatz.
-    ## Einer von ihnen: der Grafikzeichner auf der Grafikkarte, der Webzeichner im Browser, der Kachelzeichner auf dem Rechner
+    ## Einer von ihnen: der Grafikzeichner auf der Grafikkarte, der Webzeichner im Erkunder, der Kachelzeichner auf dem Rechner
     zeichner    | WielandGrafikzeichner.
     kacheln     | WielandKachelzeichner.
     web         | WielandWebzeichner.
@@ -265,7 +265,7 @@ impl AnwendungsZustand
             ego/fenster/SetzeTitelleiste(/Etwas(anbieter)).
         }
 
-        ## Unter Windows und im Browser zuerst die Grafikkarte, mit dem Rechner als Rückfall; ein unsichtbares Fenster bleibt beim Rechner
+        ## Unter Windows und im Erkunder zuerst die Grafikkarte, mit dem Rechner als Rückfall; ein unsichtbares Fenster bleibt beim Rechner
         gebaut | Fehler = /NichtUnterstützt.
         wenn ¬stil/software ∧ stil/sichtbar
         {
@@ -362,7 +362,7 @@ impl AnwendungsZustand
     }
 
     ## Der Benutzer hat vielleicht etwas im System umgestellt (beim Zurückkehren zum Fenster und bei neuer Skalierung; der
-    ## Browser meldet damit auch, dass sich Farbschema oder Textgröße der Seite geändert haben)
+    ## Erkunder meldet damit auch, dass sich Farbschema oder Textgröße der Seite geändert haben)
     SystemPrüfen || (*ego)
     {
         schema | Farbschema = Fenster/SystemFarbschema().
@@ -595,7 +595,7 @@ impl AnwendungsZustand
         wenn ego/hat_web ∧ ¬ego/web/Geht() { ego/VonWebZuKacheln(). }
         wenn ego/hat_web
         {
-            ego/ZeichneImBrowser().
+            ego/ZeichneImErkunder().
             ergo.
         }
         wenn ego/hat_kacheln
@@ -617,7 +617,7 @@ impl AnwendungsZustand
     }
 
     ## Dasselbe mit WebGL2
-    ZeichneImBrowser || (*ego)
+    ZeichneImErkunder || (*ego)
     {
         geändert | Bool = ego/web/Übertrage(ego/ui/Zeichenliste(); &ego/schriften).
         wenn ¬geändert ∧ ego/Unverändert() { ergo. }
@@ -625,7 +625,7 @@ impl AnwendungsZustand
         ego/Merke().
     }
 
-    ## Der Browser hat WebGL2 weggenommen. Die Texturen liegen ohnehin auf dem Rechner, also geht es dort weiter
+    ## Der Erkunder hat WebGL2 weggenommen. Die Texturen liegen ohnehin auf dem Rechner, also geht es dort weiter
     VonWebZuKacheln || (*ego)
     {
         k; f |= WielandKachelzeichner/Neu(&ego/software; ego/wirt).
@@ -775,7 +775,7 @@ impl WielandAnwendung
         unerreichbar.
     }
 
-    ##* Womit gezeichnet wird: `/D3D12` oder im Browser `/WebGL2` auf der Grafikkarte, `/Software` auf dem Rechner, `/Keine` nach `Freigeben`
+    ##* Womit gezeichnet wird: `/D3D12` oder im Erkunder `/WebGL2` auf der Grafikkarte, `/Software` auf dem Rechner, `/Keine` nach `Freigeben`
     Grafikart || (*ego) -> Grafikart
     {
         weiche ego/zustand

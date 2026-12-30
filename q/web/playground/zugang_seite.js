@@ -10,7 +10,7 @@ const SATZ = '\r';
 const ABSTAND = 50; // ms: öfter baut die Seite nicht um, auch wenn sich beim Blättern jedes Einzelbild ändert
 const ANSAGE_BLEIBT = 5000; // ms
 
-// Wünsche und ihre Zahlen, wie `BrowserZugang` (d/std/fenster_browser_system.sss) sie liest
+// Wünsche und ihre Zahlen, wie `ErkunderZugang` (d/std/fenster_erkunder_system.sss) sie liest
 export const WUNSCH = { AUSLÖSEN: 0, FOKUSSIEREN: 1, ZUKLAPPEN: 2, STELLEN: 3 };
 
 const STELLUNG = [null, 'false', 'true', 'mixed']; // `WebStellung`
@@ -82,7 +82,7 @@ export function attribute(k) {
     return erg;
 }
 
-// Nur an einem echten Regler des Browsers kommt an, dass ein Bildschirmleser ihn verstellt
+// Nur an einem echten Regler des Erkunders kommt an, dass ein Bildschirmleser ihn verstellt
 const alsRegler = (k) => k.rolle === 'slider' && k.zahl !== null && k.fokussierbar && !k.gesperrt;
 
 export class Zugangsseite {

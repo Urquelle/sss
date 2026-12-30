@@ -93,7 +93,7 @@ sss_hilfe_ausgeben(void)
         "      --bib             Bei --backend x64 eine gemeinsame C-Bibliothek (.dll + .lib / .so) erzeugen\n"
         "      --dekl <Pfad.h>   C-Header mit Prototypen und Strukturen für alle #export-Routinen schreiben\n"
         "      --ziel <Ziel>     Zielplattform: windows (win64) oder linux (sysv) (Standard: Host);\n"
-        "                        web (Browser) nur für die VM im Playground und mit --check\n"
+        "                        web (Erkunder) nur für die VM im Playground und mit --check\n"
         "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
         "      --opt <Stufe>     IR-Optimierung: 0, 1, 2, s (Standard: abgeleitet aus --modus)\n"
         "      --ir              Typisierte SSA-IR ausgeben\n"
@@ -204,10 +204,10 @@ sss_lauf_melden(SPF_schöpfer_t* schöpfer, SPF_backend_ergebnis_t lauf)
 }
 
 #if defined(__wasm__)
-// Im Browser darf ein Programm nicht blockieren. Wartet es, verlässt `web_unterbrechen` das Modul mitten in
+// Im Erkunder darf ein Programm nicht blockieren. Wartet es, verlässt `web_unterbrechen` das Modul mitten in
 // `main` (der Wirt wirft eine Ausnahme), und der Wirt ruft später `sss_fortsetzen`. Der C-Stapel von `main`
 // bleibt dabei stehen, darum gelten die Zeiger hier weiter.
-__attribute__((import_module("sss_browser"), import_name("unterbrechen"), noreturn)) extern void
+__attribute__((import_module("sss_erkunder"), import_name("unterbrechen"), noreturn)) extern void
 web_unterbrechen(void);
 
 static struct
@@ -476,7 +476,7 @@ main(int argc, char* argv[])
     }
 
     int rückgabe_code = 0;
-    // Im Browser bleibt es NULL: dort lässt sich keine Bibliothek laden
+    // Im Erkunder bleibt es NULL: dort lässt sich keine Bibliothek laden
     SPF_erweiterungen_t* erweiterungen = NULL;
 #if !defined(__wasm__)
     erweiterungen = spf_erweiterungen_erstellen(&pspeicher);

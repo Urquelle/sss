@@ -56,7 +56,7 @@ Prüfung_Ergebnis stdlib_prüfer_wieland_baum_prüfen(SPF_schöpfer_t* schöpfer
 Prüfung_Ergebnis stdlib_prüfer_wieland_quer_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_baum_ziehen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_dateien_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
-Prüfung_Ergebnis stdlib_prüfer_wieland_dateibrowser_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_dateierkunder_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_lecks_daten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_code_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_diff_md_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);

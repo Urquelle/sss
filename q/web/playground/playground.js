@@ -300,7 +300,7 @@ for (const [name, a] of Object.entries(ANSICHTEN)) {
 
 function einfügen(zeichen) {
     editor.focus();
-    // execCommand erhält den Rückgängig-Verlauf des Browsers
+    // execCommand erhält den Rückgängig-Verlauf des Erkunders
     if (!document.execCommand('insertText', false, zeichen)) {
         editor.setRangeText(zeichen, editor.selectionStart, editor.selectionEnd, 'end');
         textGeändert();

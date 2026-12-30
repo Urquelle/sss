@@ -1,10 +1,10 @@
-// Liest und bedient übersetzte Programme so, wie es ein Bildschirmleser im Browser tut: über den Zugänglichkeitsbaum von
+// Liest und bedient übersetzte Programme so, wie es ein Bildschirmleser im Erkunder tut: über den Zugänglichkeitsbaum von
 // Chrome, nie über die Zeichenfläche. Ob es sich gut anhört, prüft das nicht.
 // Nutzung: node s/web_zugang_prüfen.mjs        (vorher s/c; braucht Chrome oder Edge, anderer Pfad über CHROME=…)
 import { baueSeite, bis, Chrome, laufe, liefereAus } from './chrome.mjs';
 import { Prüfstand } from './gleichzeitig.mjs';
 
-const FRIST = 60_000; // ms für alles im Browser
+const FRIST = 60_000; // ms für alles im Erkunder
 const stand = new Prüfstand();
 const [hallo, zugang] = await Promise.all([baueSeite('d/beispiel_wieland_hallo.sss', 'zugang_hallo'), baueSeite('t/web/zugang.sss', 'zugang')]);
 const server = await liefereAus({ hallo, zugang });

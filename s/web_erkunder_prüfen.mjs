@@ -1,10 +1,10 @@
-// Bedient ein übersetztes Programm (t/web/bedienung.sss) in einem echten Browser: Maus, Tastatur, Eingabemethode,
+// Bedient ein übersetztes Programm (t/web/bedienung.sss) in einem echten Erkunder: Maus, Tastatur, Eingabemethode,
 // Zwischenablage, Rad, Größe und Pixeldichte. Die Seite ist der fertige Ordner aus s/web_seite.mjs.
-// Nutzung: node s/web_browser_prüfen.mjs        (vorher s/c; braucht Chrome oder Edge, anderer Pfad über CHROME=…)
+// Nutzung: node s/web_erkunder_prüfen.mjs        (vorher s/c; braucht Chrome oder Edge, anderer Pfad über CHROME=…)
 import { baueSeite, bis, Chrome, laufe, liefereAus } from './chrome.mjs';
 import { Prüfstand } from './gleichzeitig.mjs';
 
-const FRIST = 60_000; // ms für alles im Browser
+const FRIST = 60_000; // ms für alles im Erkunder
 const stand = new Prüfstand();
 const server = await liefereAus({ pfad: await baueSeite('t/web/bedienung.sss', 'bedienung') });
 const { ursprung } = server;
@@ -61,7 +61,7 @@ async function prüfungen() {
     await erwarte('Umlaut und Emoji', 'text [aß🙂]', () => rufe('Input.insertText', { text: 'ß🙂' }));
     await erwarte('Rücktaste', 'text [aß]', () => taste('Backspace', 'Backspace', 8));
 
-    // Eine Eingabemethode: Was entsteht, zeigt der Browser am Cursor; erst das Fertige kommt an
+    // Eine Eingabemethode: Was entsteht, zeigt der Erkunder am Cursor; erst das Fertige kommt an
     const ab = zeilen.length;
     await rufe('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
     await bis(async () => (await feld()).deckt === '1');

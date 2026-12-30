@@ -1,6 +1,6 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 4 (sss-nlc.11)
 ## Pfadleiste und Dateidialog ohne Fenster, mit einer Dateiquelle im Speicher; dazu die Hilfen für Namen (natürliche
-## Reihenfolge, Muster), Größen und Zeiten. Den Dateibrowser selbst prüft wieland_dateibrowser.sss.
+## Reihenfolge, Muster), Größen und Zeiten. Den Dateierkunder selbst prüft wieland_dateierkunder.sss.
 
 #import "std/wieland.sss".
 #import "std/grafik/software.sss".
@@ -214,15 +214,15 @@ PfadleistePrüfen || (ui | *Wieland)
 }
 
 ## ---------------------------------------------------------------------------
-## Dateibrowser und Dateidialog
+## Dateierkunder und Dateidialog
 ## ---------------------------------------------------------------------------
 
-Browserwerte || schablone
+Erkunderwerte || schablone
 {
     quelle | Speicherquelle.
     pfad | Textwirt.
     ziel | Textwirt.
-    erg | DateibrowserErgebnis.
+    erg | DateierkunderErgebnis.
     gewählt | Textwirt.
     geöffnet | Textwirt.
     dialog | Bool.
@@ -230,14 +230,14 @@ Browserwerte || schablone
     filter | Text.
 }
 
-BrowserBild || (ui | *Wieland; w | *Browserwerte)
+ErkunderBild || (ui | *Wieland; w | *Erkunderwerte)
 {
     ## schmal, damit die Spalte »Geändert« verschwindet (Text kostet in der VM viel)
     mit ui/Einzelbild(380,0; 240,0; 1,0; 0,016)
     {
         mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 8,0 })
         {
-            w/erg = ui/Dateibrowser(»dateien«; &w/pfad; { /quelle = /Etwas(&w/quelle); /filter = w/filter; /ohne_orte = wahr }).
+            w/erg = ui/Dateierkunder(»dateien«; &w/pfad; { /quelle = /Etwas(&w/quelle); /filter = w/filter; /ohne_orte = wahr }).
             w/gewählt/Leeren().
             w/gewählt/AnhängenText(w/erg/gewählt).
             w/geöffnet/Leeren().
@@ -246,7 +246,7 @@ BrowserBild || (ui | *Wieland; w | *Browserwerte)
     }
 }
 
-DialogBild || (ui | *Wieland; w | *Browserwerte)
+DialogBild || (ui | *Wieland; w | *Erkunderwerte)
 {
     mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016)
     {
@@ -262,7 +262,7 @@ DialogBild || (ui | *Wieland; w | *Browserwerte)
 
 DialogPrüfen || (ui | *Wieland)
 {
-    w | Browserwerte = {}.
+    w | Erkunderwerte = {}.
     w/pfad = Textwirt/Neu().
     final w/pfad/Freigeben().
     w/ziel = Textwirt/Neu().
@@ -280,7 +280,7 @@ DialogPrüfen || (ui | *Wieland)
     DialogBild(ui; &w).
     dz | *DateidialogZustand = Zustand(ui; DateidialogZustand; ui/KennungAus(ui/Kennung(»Speichern unter«); »dateidialog«)).
     Soll(dz/name/AlsText() == »bericht.md«).
-    dk | Kennung = KennungIn(ui; »browser«; »liste«).
+    dk | Kennung = KennungIn(ui; »erkunder«; »liste«).
     dkörper | Kennung = ui/KennungAus(dk; »körper«).
     KlickAuf(ui; Fläche(ui; KennungNr(dkörper; 3))).
     DialogBild(ui; &w).

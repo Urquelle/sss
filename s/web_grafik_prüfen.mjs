@@ -1,4 +1,4 @@
-// Vergleicht die beiden Zeichner von Wieland in einem echten Browser: t/web/zeichner.sss zeigt alle Formen, einmal mit WebGL2
+// Vergleicht die beiden Zeichner von Wieland in einem echten Erkunder: t/web/zeichner.sss zeigt alle Formen, einmal mit WebGL2
 // (grafik_seite.js) und einmal vom Kachelzeichner gemalt. Dazu: geänderte Texturen, Größe, verlorener Kontext, Rückfall.
 // Nutzung: node s/web_grafik_prüfen.mjs [--bilder ordner]     (vorher s/c; braucht Chrome oder Edge, anderer Pfad über CHROME=…)
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { baueSeite, bis, Chrome, laufe, liefereAus, warte } from './chrome.mjs';
 import { Prüfstand } from './gleichzeitig.mjs';
 
-const FRIST = 60_000; // ms für alles im Browser
+const FRIST = 60_000; // ms für alles im Erkunder
 const RUNDUNG = 3; // so weit darf ein Farbwert abweichen (0 bis 255)
 const AUSREISSER = 0.0005; // Anteil der Pixel, die mehr abweichen dürfen: Kanten, bei denen beide verschieden runden
 const ordner = process.argv[2] === '--bilder' ? process.argv[3] : null;

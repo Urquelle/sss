@@ -938,7 +938,7 @@ RtZahlHex || (t | Text) -> (zahl | N32; gültig | Bool)
     ergo z; wahr.
 }
 
-## Der Name eines Farbtons in `data-tone` und die Farbe, die ein Browser dafür zeigt; leer bei `/Standard`
+## Der Name eines Farbtons in `data-tone` und die Farbe, die ein Erkunder dafür zeigt; leer bei `/Standard`
 RtTonname || (ton | Farbton) -> (name | Text; farbe | Text)
 {
     weiche ton
@@ -1082,7 +1082,7 @@ impl RtLeser
         ergo {}.
     }
 
-    ## Schließt den offenen Absatz ab: ohne Leerraum und ohne den einen Umbruch am Ende, den auch ein Browser nicht zeigt
+    ## Schließt den offenen Absatz ab: ohne Leerraum und ohne den einen Umbruch am Ende, den auch ein Erkunder nicht zeigt
     Schließe || (*ego)
     {
         wenn ¬ego/offen { ergo. }
@@ -1329,7 +1329,7 @@ impl RtLeser
             /Punktliste ∨ /Zahlenliste => { ego/Schließe(). wenn ego/listen_zahl > 0 { ego/listen_zahl -= 1. } }
             /Zitat => { ego/Schließe(). wenn ego/zitate > 0 { ego/zitate -= 1. } }
             /Quelltext => { ego/Schließe(). wenn ego/quelltexte > 0 { ego/quelltexte -= 1. } }
-            ## `</br>` liest auch ein Browser als Umbruch
+            ## `</br>` liest auch ein Erkunder als Umbruch
             /Umbruch => { ego/Umbruch(). }
             sonst =>
             {
@@ -1647,7 +1647,7 @@ impl RtSchreiber
         }
         leer | Auszeichnung = {}.
         ego/Wechsle(&m; &leer).
-        ## den letzten Umbruch zeigt ein Browser nicht: ein leerer Absatz und eine leere letzte Zeile brauchen noch einen
+        ## den letzten Umbruch zeigt ein Erkunder nicht: ein leerer Absatz und eine leere letzte Zeile brauchen noch einen
         zusatz | Bool = bis > von ∨ ¬quelltext.
         wenn bis > von { zusatz = t/daten[bis - 1] == 13. }
         wenn zusatz { wenn quelltext { ego/Ein(»\n«). } sonst { ego/Ein(»<br>«). } }

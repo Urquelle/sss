@@ -54,7 +54,7 @@ const wörter = [...kopf.matchAll(/^\s*X\([\p{L}\w]+,\s*"([^"]+)",\s*(\w+),/gmu)
 if (wörter.length < 20) throw new Error('Schlüsselwörter nicht gefunden in schlüsselwörter.h');
 writeFileSync(join(ziel, 'keywords.json'), JSON.stringify({ wörter }));
 
-// Beispielauswahl: nur Beispiele, die im Browser laufen (keine Fäden, kein C außer dem Wenigen aus k/ffi.md 5.8); s/playground_prüfen.mjs führt sie aus
+// Beispielauswahl: nur Beispiele, die im Erkunder laufen (keine Fäden, kein C außer dem Wenigen aus k/ffi.md 5.8); s/playground_prüfen.mjs führt sie aus
 const BEISPIELE = [
     ['beispiel_playground.sss', 'Hallo, Welt', 'Hello, world'],
     ['beispiel_zahlliterale.sss', 'Zahlliterale', 'Number literals'],

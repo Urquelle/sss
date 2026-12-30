@@ -4,8 +4,8 @@
 ##
 ## Alle Maße sind echte Pixel (das Programm ist DPI-bewusst), der Ursprung liegt oben links, y nach
 ## unten. Mehrere Fenster sind möglich, jedes mit eigenen Ereignissen; alle gehören dem Hauptfaden.
-## Unter Windows (Win32), Linux (X11, siehe `fenster_x11_system.sss`) und im Browser (Playground, siehe
-## `fenster_browser_system.sss`). Ohne Fenstersystem, etwa ohne
+## Unter Windows (Win32), Linux (X11, siehe `fenster_x11_system.sss`) und im Erkunder (Playground, siehe
+## `fenster_erkunder_system.sss`). Ohne Fenstersystem, etwa ohne
 ## X-Server, liefert `Fenster/Öffnen` den Fehler `NichtUnterstützt`.
 ##
 ##     f; fehler |= Fenster/Öffnen(»Titel«; 640; 480).
@@ -235,7 +235,7 @@ Oberflächenkennung || variante
     Ohne.
     Win32 | { hwnd | [*]N8. hinstance | [*]N8. }.
     X11   | { anzeige | [*]N8. fenster | N64. }.
-    ##* Nummer des Fensters beim Wirt des Browsers
+    ##* Nummer des Fensters beim Wirt des Erkunders
     Web   | { fenster | N64. }.
 }
 
@@ -269,7 +269,7 @@ Zugangsanbieter || vertrag
 {
     ##* Windows: die Antwort auf WM_GETOBJECT; `/Nichts` überlässt sie dem System
     BeantworteZugang || (*ego; hwnd | [*]N8; wparam | N64; lparam | G64) -> Option[G64] { ergo /Nichts. }
-    ##* Browser: Ein Hilfsmittel hat das Element `kennung` bedient
+    ##* Erkunder: Ein Hilfsmittel hat das Element `kennung` bedient
     ErfülleZugang || (*ego; kennung | N64; wunsch | Zugangswunsch) {}
 }
 
@@ -622,7 +622,7 @@ impl Fenster
         ergo 1,0.
     }
 
-    ##* Wer Bildschirmlesern antwortet; der Anbieter muss leben, bis hier `/Nichts` steht. Es fragen nur Windows und der Browser.
+    ##* Wer Bildschirmlesern antwortet; der Anbieter muss leben, bis hier `/Nichts` steht. Es fragen nur Windows und der Erkunder.
     SetzeZugang || (*ego; anbieter | Option[*dyn Zugangsanbieter])
     {
         weiche ego/zustand
@@ -759,7 +759,7 @@ impl Fenster
 
     ##* Doppelklickzeit, Radzeilen, Textfaktor und hoher Kontrast, wie der Benutzer sie eingestellt hat. Sie können sich
     ##* ändern, während das Programm läuft: am besten neu fragen, wenn das Fenster den Fokus bekommt.
-    ##* X11 kennt die Doppelklickzeit und den Kontrast aus den Einstellungen von GTK, der Browser Textfaktor und Kontrast.
+    ##* X11 kennt die Doppelklickzeit und den Kontrast aus den Einstellungen von GTK, der Erkunder Textfaktor und Kontrast.
     Systemwerte || () -> Systemwerte
     {
         ergo FensterBsSystemwerte().
@@ -793,7 +793,7 @@ impl Fenster
     }
 
     ##* Kleiner als `breite` mal `höhe` Pixel (die Fläche, ohne Rahmen) lässt sich das Fenster nicht ziehen; 0 hebt die
-    ##* Grenze auf. Ein schon kleineres Fenster behält seine Größe. Im Browser bestimmt die Seite, wie groß es ist.
+    ##* Grenze auf. Ein schon kleineres Fenster behält seine Größe. Im Erkunder bestimmt die Seite, wie groß es ist.
     SetzeMindestgröße || (*ego; breite | N64; höhe | N64)
     {
         weiche ego/zustand
@@ -818,7 +818,7 @@ impl Fenster
     ##* Legt ein Material von Windows 11 hinter das Fenster. Zu sehen ist es, wo das Gezeigte durchsichtig ist, und das geht
     ##* nur mit einer `D3D12Grafikeinheit`, deren Oberfläche erst nach diesem Aufruf entsteht: Farben sind dort mit ihrer
     ##* Deckkraft malgenommen. Hell oder dunkel folgt `SetzeFarbschema`. Ohne Fokus oder mit ausgeschalteten
-    ##* Transparenzeffekten nimmt Windows eine deckende Farbe. Fehler: `NichtUnterstützt` (älteres Windows, X11, Browser);
+    ##* Transparenzeffekten nimmt Windows eine deckende Farbe. Fehler: `NichtUnterstützt` (älteres Windows, X11, Erkunder);
     ##* dann bleibt alles, wie es war
     SetzeMaterial || (*ego; material | Fenstermaterial) -> Fehler
     {
@@ -848,7 +848,7 @@ impl Fenster
     }
 
     ##* `wahr`: Der Benutzer kann die Größe nicht ändern und das Fenster nicht maximieren; das Programm kann es weiter mit
-    ##* `SetzeGröße`. Ist es maximiert, bekommt es zuerst seine vorige Größe. Im Browser bestimmt die Seite, wie groß es ist.
+    ##* `SetzeGröße`. Ist es maximiert, bekommt es zuerst seine vorige Größe. Im Erkunder bestimmt die Seite, wie groß es ist.
     SetzeFesteGröße || (*ego; an | Bool)
     {
         weiche ego/zustand
@@ -877,7 +877,7 @@ impl Fenster
 
     ##* Wo das Fenster steht und wie groß es ist, auch solange es maximiert oder minimiert ist oder den Bildschirm füllt:
     ##* dann die Lage, in die es zurückkehrt. Das merkt sich ein Programm beim Schließen und gibt es beim nächsten Mal
-    ##* `Öffnen` oder `SetzeLage`. Im Browser gibt es keine Stelle (`mit_ort`). Ohne Fenster ist alles 0.
+    ##* `Öffnen` oder `SetzeLage`. Im Erkunder gibt es keine Stelle (`mit_ort`). Ohne Fenster ist alles 0.
     Lage || (*ego) -> Fensterlage
     {
         weiche ego/zustand
@@ -890,7 +890,7 @@ impl Fenster
 
     ##* Stellt das Fenster, wie `lage` es sagt; `GrößeGeändert` folgt gegebenenfalls. Liegt die Stelle auf keinem
     ##* Bildschirm, bleibt das Fenster, wo es ist, und nur die Größe gilt. Wirkt nicht im Vollbild. Unter X11 entscheidet der
-    ##* Fensterverwalter, und es dauert einen Moment; im Browser geschieht nichts.
+    ##* Fensterverwalter, und es dauert einen Moment; im Erkunder geschieht nichts.
     SetzeLage || (*ego; lage | Fensterlage)
     {
         weiche ego/zustand
@@ -930,7 +930,7 @@ impl Fenster
     }
 
     ##* Lässt das Fenster den ganzen Bildschirm füllen, ohne Titelleiste, oder stellt die alte Größe wieder her.
-    ##* `GrößeGeändert` folgt. Im Browser geht es nur kurz nach einer Eingabe, und Escape beendet es.
+    ##* `GrößeGeändert` folgt. Im Erkunder geht es nur kurz nach einer Eingabe, und Escape beendet es.
     SetzeVollbild || (*ego; an | Bool)
     {
         weiche ego/zustand
@@ -983,7 +983,7 @@ impl Fenster
     }
 
     ##* Legt das Fenster in die Taskleiste. `Minimieren`, `Maximieren` und `Wiederherstellen` wirken nur auf sichtbare
-    ##* Fenster; `GrößeGeändert` folgt. Unter X11 bitten sie den Fensterverwalter, im Browser geschieht nichts.
+    ##* Fenster; `GrößeGeändert` folgt. Unter X11 bitten sie den Fensterverwalter, im Erkunder geschieht nichts.
     Minimieren || (*ego)
     {
         weiche ego/zustand
@@ -1013,7 +1013,7 @@ impl Fenster
         }
     }
 
-    ##* Ob das Fenster maximiert ist; im Browser immer `unwahr`
+    ##* Ob das Fenster maximiert ist; im Erkunder immer `unwahr`
     IstMaximiert || (*ego) -> Bool
     {
         weiche ego/zustand

@@ -9,7 +9,7 @@ sidebar:
 (immediate mode) und hängt an keiner Plattform. Der Kern kennt weder Fenster noch Grafikeinheit: Eingaben und Zeit kommen von außen herein,
 heraus kommen die angeordneten Kästen (der Baum aus `Kasten`), die `Zeichenliste` zum Zeichnen und einige Wünsche an den Wirt (Zeigerform,
 Zwischenablage, Weckzeit). Jede Prüfung von Bedienung, Anordnung und Darstellung ist deshalb deterministisch und braucht kein Fenster. Die
-[Galerie](/sss/gallery/) zeigt jede Komponente laufend im Browser. Die einfachen Komponenten und das Anwendungsgerüst `WielandAnwendung`, das
+[Galerie](/sss/gallery/) zeigt jede Komponente laufend im Erkunder. Die einfachen Komponenten und das Anwendungsgerüst `WielandAnwendung`, das
 sie in einem Fenster laufen lässt, stehen weiter unten.
 
 Wieland ist ein Modul. Die Dateien unter `std/wieland/` sind seine Teile und werden nicht einzeln importiert: Ihre Typen würden nicht zu denen
@@ -139,7 +139,7 @@ lesen und bedienen. Einzurichten ist nichts, und es kostet nichts, bis ein Werkz
 - Der Hauptfaden muss für COM als Apartment mit einem Faden frei sein. Ist er schon anders eingerichtet, läuft das Programm ohne die Verbindung.
 - Unter Linux (AT-SPI) gibt es noch keine Verbindung.
 
-Im Browser steht dieselbe Oberfläche noch einmal als unsichtbares HTML mit ARIA-Rollen über der Zeichenfläche. Eine Seite erfährt nicht, ob
+Im Erkunder steht dieselbe Oberfläche noch einmal als unsichtbares HTML mit ARIA-Rollen über der Zeichenfläche. Eine Seite erfährt nicht, ob
 jemand vorlesen lässt, darum entsteht es dort immer. Der Fokus der Seite folgt dem des Programms. Den Inhalt eines Textfelds liest der
 Bildschirmleser als Ganzes; die Stelle des Cursors kennt er weder dort noch unter Windows.
 
@@ -149,7 +149,7 @@ Bildschirmleser als Ganzes; die Stelle des Cursors kennt er weder dort noch unte
 
 Unter Windows zeigen `Textfeld` und `Textbereich` chinesischen, japanischen und koreanischen Text schon, während er entsteht: unterstrichen an der
 Schreibmarke, daneben das Fenster mit den Vorschlägen. Der Text des Felds ändert sich erst, wenn der Benutzer bestätigt. Wandert der Fokus
-weiter, behält das Feld, was bis dahin entstanden ist. Der Codeeditor benutzt das kleine Eingabefenster von Windows. Im Browser zeigt die Seite
+weiter, behält das Feld, was bis dahin entstanden ist. Der Codeeditor benutzt das kleine Eingabefenster von Windows. Im Erkunder zeigt die Seite
 den entstehenden Text an der Schreibmarke.
 
 Außerhalb von Textfeldern und in Passwortfeldern ist die Eingabemethode aus, sie kann also keine Kürzel verschlucken. Eine eigene Komponente, die
@@ -177,7 +177,7 @@ Unter Windows versteht `WielandAnwendung` Finger und Stift von selbst:
 - **Ziehen** geht auf Reglern, Griffen und Zeichenflächen und überall, wo es in dieser Richtung nichts zu blättern gibt.
 - Ein **Stift** schwebt und zieht wie eine Maus, blättert also nicht. Sein Knopf klickt rechts.
 
-Im Browser und unter Linux kommen beide als Maus an. Mehrere Finger zugleich wertet Wieland nicht aus.
+Im Erkunder und unter Linux kommen beide als Maus an. Mehrere Finger zugleich wertet Wieland nicht aus.
 
 Eine eigene Komponente, die das Ziehen auswertet, sagt das in jedem Einzelbild mit `ui/MeldeZiehbar(id)`, sonst blättert der Finger auf ihr. Mit
 `/Waagerecht` oder `/Senkrecht` als zweitem Argument gilt es nur in dieser Richtung. Eine Komponente, die ihren Inhalt selbst blättert, bekommt
@@ -710,7 +710,7 @@ mit b |= ui/Baumtabelle(»aufgaben«; spalten; knoten; wurzel; { /ziehbar = wahr
     wenn b/abgelegt/länge > 0 { wurzel = BaumVerschieben(knoten; wurzel; b/abgelegt; b/ablage_ziel; b/ablage_lage). }
 }
 
-e | DateibrowserErgebnis = ui/Dateibrowser(»dateien«; &ordner; { /filter = »*.sss;*.md« }).
+e | DateierkunderErgebnis = ui/Dateierkunder(»dateien«; &ordner; { /filter = »*.sss;*.md« }).
 wenn ui/Dateidialog(»Speichern unter«; &offen; &ordner; &ziel; { /art = /Speichern; /name = »bericht.md« }) { Speichere(ziel/AlsText()). }
 ```
 
@@ -723,11 +723,11 @@ wenn ui/Dateidialog(»Speichern unter«; &offen; &ordner; &ziel; { /art = /Speic
 | `Baumknoten`, `Baumblatt` | ein kleiner Baum aus Code | Kinder sind eingerückt und liegen im Kennungsbereich ihres Elternknotens, derselbe Name in zwei Ordnern ist also in Ordnung; Klick, Eingabe, Rechts und Links klappen |
 | `Baumtabelle` | ein Baum mit Spalten | eigene Knoten (`Baumeintrag`: `eltern`, `erstes_kind`, `nächstes`, `offen`, `gewählt`, `hat_kinder`, `lädt`); nur der offene Teil wird zu Zeilen, ohne Rekursion und mit Halt bei Kreisen. Rechts öffnet oder geht zum ersten Kind, Links schließt oder geht zum Elternknoten, `*` öffnet alle Geschwister. Kinder dürfen später kommen (`laden`, eine Ladezeile). Mit `ziehbar` lassen sich die gewählten Knoten vor, in oder hinter einen anderen ziehen: `b/abgelegt` meldet es, `BaumVerschieben` führt es aus, eine `Ablageregel` verbietet Ziele. Ruht man auf einem geschlossenen Ordner, öffnet er sich, an den Rändern blättert es, Esc bricht ab. `namen` und `b/Kontextmenü()` gehen wie im Raster, je Knoten; Umschalt+Links/Rechts blättern seitwärts. `BaumSortieren` sortiert jede Geschwisterliste stabil neu |
 | `Pfadleiste` | ein Pfad als klickbare Ebenen | wird es eng, wandern die mittleren Ebenen in ein Menü »…«. Ein Klick auf die leere Stelle oder Strg+L macht ein Textfeld daraus, in dem der ganze Pfad ausgewählt ist; Eingabe übernimmt ihn |
-| `Dateibrowser` | die Ansicht eines Ordners | Ordner zuerst, Namen in natürlicher Reihenfolge (`datei2` vor `datei10`), sortiert nach Name, Datum oder Größe; zurück, vor, hoch, Pfadleiste, Filterfeld, neu laden und Orte. Rücktaste geht hoch, Alt+Links/Rechts durch den Verlauf, F5 lädt neu, Tippen springt zu einem Namen. Gelesen wird über eine `Dateiquelle` (Vorgabe `LokaleDateien`), nur beim Betreten eines Ordners oder beim Neuladen |
-| `Dateidialog` | öffnen, speichern oder einen Ordner wählen | der Browser in einem modalen Dialog mit Fußzeile; gibt einmal `wahr` mit dem ganzen Pfad zurück |
+| `Dateierkunder` | die Ansicht eines Ordners | Ordner zuerst, Namen in natürlicher Reihenfolge (`datei2` vor `datei10`), sortiert nach Name, Datum oder Größe; zurück, vor, hoch, Pfadleiste, Filterfeld, neu laden und Orte. Rücktaste geht hoch, Alt+Links/Rechts durch den Verlauf, F5 lädt neu, Tippen springt zu einem Namen. Gelesen wird über eine `Dateiquelle` (Vorgabe `LokaleDateien`), nur beim Betreten eines Ordners oder beim Neuladen |
+| `Dateidialog` | öffnen, speichern oder einen Ordner wählen | der Erkunder in einem modalen Dialog mit Fußzeile; gibt einmal `wahr` mit dem ganzen Pfad zurück |
 
 Das lauffähige Beispiel `d/beispiel_wieland_daten.sss` zeigt ein Datenraster über 10 000 Leute mit Filterleiste, eine Tabelle mit Gruppenzeilen, eine
-Baumtabelle aus 2 000 Knoten mit einem Ordner, der später lädt, und einen Dateibrowser mit Dialogen zum Öffnen und Speichern; die Galerie zeigt jede
+Baumtabelle aus 2 000 Knoten mit einem Ordner, der später lädt, und einen Dateierkunder mit Dialogen zum Öffnen und Speichern; die Galerie zeigt jede
 Komponente auf ihrer Seite »Daten«. `d/beispiel_wieland_baum_ziehen.sss` ist eine Aufgabenliste als Baum: Aufgaben umherziehen (das Archiv nimmt nur
 erledigte), rechts anklicken oder einen Namen tippen.
 
@@ -1001,7 +1001,7 @@ wenn e/geändert { Speichere(html/AlsText()). }
 | Grenzen | `max_länge` begrenzt das HTML in Bytes; eine Änderung darüber hinaus wird verworfen und in `e/abgelehnt` gemeldet |
 
 Skripte, Ereignisattribute und `javascript:`-Verweise entfallen beim Lesen von HTML. Bilder und Tabellen gehen nicht, und die Zwischenablage trägt nur
-reinen Text; Formatierung übersteht also das Kopieren zwischen Editoren, nicht aber aus einem Browser.
+reinen Text; Formatierung übersteht also das Kopieren zwischen Editoren, nicht aber aus einem Erkunder.
 
 `Richtext` ist das Modell hinter dem Editor und geht auch ohne Oberfläche, etwa um HTML zu säubern:
 
@@ -1029,10 +1029,10 @@ Das lauffähige Beispiel `d/beispiel_wieland_richtext.sss` tippt mit der Tastatu
 
 `WielandAnwendung` verbindet den Kern mit einem `Fenster` und einer `Grafikeinheit` und führt die ganze Schleife. Unter Windows zeichnet es über
 `D3D12Grafikeinheit` auf der Grafikkarte und weicht auf die `Softwaregrafikeinheit` aus, wenn D3D12 fehlt oder keine Oberfläche erzeugen kann. Im
-Browser zeichnet es mit WebGL2, wenn der Browser das auf der Grafikkarte anbietet. Anderswo (oder mit `/software = wahr`) zeichnet es auf dem Prozessor mit `WielandKachelzeichner`, der nur neu malt, was sich geändert hat. Programme laufen auch
+Erkunder zeichnet es mit WebGL2, wenn der Erkunder das auf der Grafikkarte anbietet. Anderswo (oder mit `/software = wahr`) zeichnet es auf dem Prozessor mit `WielandKachelzeichner`, der nur neu malt, was sich geändert hat. Programme laufen auch
 im [Playground](../../start/playground/). Ohne Fenstersystem (kein X-Server) gibt `Neu` den Fehler `NichtUnterstützt` zurück und fragt nichts.
 
-Dieses Programm öffnet ein Fenster. **Im Playground öffnen** lässt es im Browser laufen; das Übersetzen dauert einige Sekunden.
+Dieses Programm öffnet ein Fenster. **Im Playground öffnen** lässt es im Erkunder laufen; das Übersetzen dauert einige Sekunden.
 
 ```sss
 #import "std/wieland.sss".
@@ -1104,7 +1104,7 @@ mit ui/Titelleiste(»titel«; { /symbol = /Etwas(/Notizbuch); /titel = »Notizen
 }
 ```
 
-Das geht unter Windows. Unter X11 und im Browser behält das System seine Titelleiste, und `ui/Titelleiste` ist dieselbe Zeile ohne Fensterknöpfe; eine
+Das geht unter Windows. Unter X11 und im Erkunder behält das System seine Titelleiste, und `ui/Titelleiste` ist dieselbe Zeile ohne Fensterknöpfe; eine
 Anordnung genügt also für beides. Eine Seitenleiste kann bis in die Titelleiste hinaufreichen: Man setzt eine Leiste mit `/ohne_fensterknöpfe = wahr` über
 sie und eine weitere über den Inhalt (`d/beispiel_wieland_titelleiste.sss`).
 

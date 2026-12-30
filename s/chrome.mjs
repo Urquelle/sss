@@ -1,4 +1,4 @@
-// Steuert einen echten Chrome (oder Edge) über sein Protokoll, für die Prüfungen übersetzter Programme im Browser.
+// Steuert einen echten Chrome (oder Edge) über sein Protokoll, für die Prüfungen übersetzter Programme im Erkunder.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -72,15 +72,15 @@ export class Chrome {
     störungen = [];
     beendet;
     #profil = mkdtempSync(join(tmpdir(), 'sss-chrome-'));
-    #browser;
+    #erkunder;
     #ws;
     #nummer = 0;
     #offene = new Map();
 
     constructor(optionen = []) {
-        this.#browser = spawn(finde(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${this.#profil}`, '--no-first-run',
+        this.#erkunder = spawn(finde(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${this.#profil}`, '--no-first-run',
             ...optionen, 'about:blank'], { stdio: 'ignore' });
-        this.beendet = new Promise((fertig) => this.#browser.on('close', fertig));
+        this.beendet = new Promise((fertig) => this.#erkunder.on('close', fertig));
     }
 
     async verbinde() {
@@ -135,7 +135,7 @@ export class Chrome {
 
     async schließen() {
         this.#ws?.close();
-        this.#browser.kill();
+        this.#erkunder.kill();
         await Promise.race([this.beendet, warte(5000)]);
         rmSync(this.#profil, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
@@ -144,7 +144,7 @@ export class Chrome {
 // Führt `prüfungen` mit Frist aus und räumt danach auf; was scheitert, zählt als Prüfung »Ablauf«
 export async function laufe(stand, chrome, server, frist, prüfungen) {
     try {
-        await Promise.race([prüfungen(), chrome.beendet.then(() => Promise.reject(new Error('Der Browser endete vorzeitig.'))),
+        await Promise.race([prüfungen(), chrome.beendet.then(() => Promise.reject(new Error('Der Erkunder endete vorzeitig.'))),
             warte(frist).then(() => Promise.reject(new Error(`Nach ${frist / 1000} s nicht fertig.`)))]);
     } catch (fehler) {
         stand.prüfe('Ablauf', false, `${fehler.stack}\nausgegeben: ${chrome.zeilen.slice(-5).join(' | ')}`);

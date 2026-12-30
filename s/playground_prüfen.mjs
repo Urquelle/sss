@@ -78,7 +78,7 @@ prüfe('Ausgabefilter ohne Kopf', leer.schiebe('Hallo') + leer.ende().rest === '
 const probe = 'Ausführen || () -> G32 { a | Text = »Grüße«. ergo 1 ∧ 0. }\n';
 prüfe('Fragment', ausFragment(inFragment(probe)) === probe && ausFragment('#nichts') === '' && ausFragment('#code=!!') === '', 'Rundlauf');
 
-// Beispielauswahl: jedes Beispiel läuft im Browser
+// Beispielauswahl: jedes Beispiel läuft im Erkunder
 const beispieleListe = JSON.parse(readFileSync(join(seite, 'examples.json'), 'utf8'));
 prüfe('Beispiele vorhanden', beispieleListe.length >= 10 && beispieleListe.every((b) => b.titel && b.code), String(beispieleListe.length));
 for (const b of beispieleListe) {
@@ -94,7 +94,7 @@ prüfe('IR-Ansicht', ir.code === 0 && ir.aus.includes('routine @') && !ir.aus.in
 const asb = await ansicht('--asb');
 prüfe('Syntaxbaum-Ansicht', asb.code === 0 && asb.aus.includes('Anweisung') && !asb.aus.includes('Ergebnis:'), asb.aus + asb.fehler);
 
-// Language-Server im Browser (q/web/playground/lsp.js): jede Anfrage startet »sss --lsp« mit fertiger Eingabe
+// Language-Server im Erkunder (q/web/playground/lsp.js): jede Anfrage startet »sss --lsp« mit fertiger Eingabe
 const lsp = await import(new URL('../e/playground/lsp.js', import.meta.url));
 async function lspFrage(quelle, anfrage) {
     const teile = [];
@@ -246,7 +246,7 @@ async function mitSeite(quelle, fläche, abBild, ablauf, optionen = []) {
         sende(n) {
             if (n.was !== 'bild') nachrichten.push(n);
             if (n.was === 'öffnen') später({ was: 'offen', fenster: n.fenster, ...fläche });
-            if (n.was === 'ablage_lesen') später({ was: 'ablage', text: 'vom Browser' });
+            if (n.was === 'ablage_lesen') später({ was: 'ablage', text: 'vom Erkunder' });
             if (n.was !== 'bild') return;
             bilder.push(n);
             bildDa();
@@ -255,7 +255,7 @@ async function mitSeite(quelle, fläche, abBild, ablauf, optionen = []) {
         },
     });
     const lauf = await imPlayground([...optionen, 'main.sss'],
-        { zusätzlich: [['/main.sss', new TextEncoder().encode(quelle)]], browser: wirt });
+        { zusätzlich: [['/main.sss', new TextEncoder().encode(quelle)]], erkunder: wirt });
     return { ...lauf, nachrichten, bilder };
 }
 
@@ -290,7 +290,7 @@ for (const modus of ['debug', 'schnell']) {
         ereignis(E.SCHLIESSEN);
     }, ['--modus', modus]);
     const erwartet = ['offen 30 20 1,5 wahr', 'system 0,5 3 1,5 wahr', 'titel wahr unwahr', 'symbol wahr', 'adresse wahr unwahr', 'nichts unwahr', 'fokus wahr', 'bewegt 10 -10', 'knopf wahr wahr 10 -10',
-        'text 128578', 'rad 0 -1,5', 'taste wahr wahr unwahr', 'ablage wahr [vom Browser]', 'taste wahr wahr wahr',
+        'text 128578', 'rad 0 -1,5', 'taste wahr wahr unwahr', 'ablage wahr [vom Erkunder]', 'taste wahr wahr wahr',
         'ablage wahr [eins\nzwei]', 'taste unwahr wahr unwahr', 'geschrieben wahr', 'skalierung 2', 'größe 80 90',
         'darüber 3 4', 'abgelegt 5 6 2', '/ablage/1/Größe.txt wahr [Hallo ∧]', '/ablage/2/a_b wahr []', 'verlassen',
         'abgelegt 7 8 1', '/ablage/3/Größe.txt wahr [neu]', 'schließen unwahr'].join('\n');
@@ -325,7 +325,7 @@ const w = await mitSeite(wieland, { breite: 630, höhe: 450, skalierung: 1 }, 1,
 });
 prüfe('Wieland-Anwendung', w.code === 0 && w.aus.endsWith('Ergebnis: 3\n') && w.bilder.length >= 5, w.aus + w.fehler);
 
-// Das Dateisystem im Speicher, und die Ortszeit kommt vom Browser
+// Das Dateisystem im Speicher, und die Ortszeit kommt vom Erkunder
 const dateisystem = readFileSync(join(wurzel, 't', 'stdlib', 'web_dateien.sss'));
 const ds = await imPlayground(['main.sss'], { zusätzlich: [['/main.sss', dateisystem]] });
 prüfe('Dateisystem im Speicher', ds.code === 0 && ds.aus.includes('\n1618\n'), ds.aus + ds.fehler);

@@ -22,7 +22,7 @@ const einfuhr = Object.fromEntries(Object.entries(wasi.getImportObject()).map(([
 const ohneSeite = new FensterWirt();
 let instanz = null;
 const text = (ab, länge) => new TextDecoder().decode(new Uint8Array(instanz.exports.memory.buffer, ab >>> 0, länge));
-einfuhr.sss_browser = {
+einfuhr.sss_erkunder = {
     kennt: (ab, länge) => (ohneSeite.kennt(text(ab, länge)) ? 1 : 0),
     rufe(ab, länge, argumenteAb, anzahl, ergebnisAb) {
         const sicht = new DataView(instanz.exports.memory.buffer);

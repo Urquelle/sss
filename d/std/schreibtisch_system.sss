@@ -557,7 +557,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         final leer/Freigeben().
         zeile/VersucheAnhängenText(»xdg-open «) oder_ergo.
         SchreibtischZitat(adresse; &zeile) oder_ergo.
-        ## Im Hintergrund: Manche Browser kehren erst zurück, wenn man sie schließt
+        ## Im Hintergrund: Manche Erkunder kehren erst zurück, wenn man sie schließt
         zeile/VersucheAnhängenText(» >/dev/null 2>&1 &«) oder_ergo.
         code; fehler |= SchreibtischBefehl(zeile/AlsText(); &leer).
         fehler oder_ergo.
@@ -567,14 +567,14 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 }
 sonst #wenn BETRIEBSSYSTEM == /Web
 {
-    SchreibtischSeite || fremd »browser«
+    SchreibtischSeite || fremd »erkunder«
     {
         vorhanden       || () -> G32.
         ##* Öffnet die Adresse in einem neuen Tab
         adresse_öffnen  || (adresse | [*]N8; länge | N64) = »adresse_oeffnen«.
     }
 
-    ## Der Browser gibt Programmen keine Pfade
+    ## Der Erkunder gibt Programmen keine Pfade
     SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
 
     SchreibtischBsAdresse || (adresse | Text) -> Fehler

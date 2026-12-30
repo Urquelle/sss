@@ -1,9 +1,9 @@
-## Standardmodul: Fenster im Browser (Unterbau von »std/fenster.sss«, geladen aus »fenster_system.sss«)
+## Standardmodul: Fenster im Erkunder (Unterbau von »std/fenster.sss«, geladen aus »fenster_system.sss«)
 ##
 ## Im Playground läuft das Programm in der VM als WebAssembly, abseits der Seite. Ein Fenster ist dort eine
-## Zeichenfläche (Canvas) der Seite; die Routinen der Bibliothek »browser« stellt der Wirt des Moduls
+## Zeichenfläche (Canvas) der Seite; die Routinen der Bibliothek »erkunder« stellt der Wirt des Moduls
 ## (`q/web/playground/fenster_wirt.js`). Wo das Programm wartet, hält die VM an und gibt die Kontrolle ab, bis ein
-## Ereignis kommt: der Browser bleibt bedienbar, und im Programm sieht alles aus wie auf dem Schreibtisch.
+## Ereignis kommt: der Erkunder bleibt bedienbar, und im Programm sieht alles aus wie auf dem Schreibtisch.
 ##
 ## Ohne Seite, etwa unter Node, meldet der Wirt kein Fenstersystem, und `Öffnen` liefert `NichtUnterstützt`.
 
@@ -12,7 +12,7 @@
 #import "std/text.sss".
 #import "std/datei.sss".
 
-BrowserBs || fremd »browser«
+ErkunderBs || fremd »erkunder«
 {
     vorhanden                || () -> G32.
     ##* Liefert die Nummer des Fensters, 0 bei einem Fehler
@@ -57,7 +57,7 @@ BrowserBs || fremd »browser«
     fenster_titel            || (fenster | N64; titel | [*]N8; länge | N64).
     fenster_symbol           || (fenster | N64; pixel | [*]Farbe; breite | N64; höhe | N64).
     fenster_vollbild         || (fenster | N64; an | G32).
-    ##* Ob Text gefragt ist, und der Cursor in Pixeln der Fläche: Dort zeigt der Browser, was eine Eingabemethode entstehen lässt
+    ##* Ob Text gefragt ist, und der Cursor in Pixeln der Fläche: Dort zeigt der Erkunder, was eine Eingabemethode entstehen lässt
     fenster_eingabe          || (fenster | N64; an | G32; x | G64; y | G64; höhe | G64).
     ##* Der Zugangsbaum für Bildschirmleser als Text (`std/wieland/bildschirmleser.sss`)
     fenster_zugang           || (fenster | N64; baum | [*]N8; länge | N64).
@@ -65,7 +65,7 @@ BrowserBs || fremd »browser«
     fenster_ansage           || (fenster | N64; text | [*]N8; länge | N64; dringend | G32).
 }
 
-BrowserNummer || (z | *FensterZustand) -> N64
+ErkunderNummer || (z | *FensterZustand) -> N64
 {
     weiche z/kennung
     {
@@ -75,7 +75,7 @@ BrowserNummer || (z | *FensterZustand) -> N64
     ergo 0.
 }
 
-FensterBsVorhanden || () -> Bool { ergo BrowserBs/vorhanden() != 0. }
+FensterBsVorhanden || () -> Bool { ergo ErkunderBs/vorhanden() != 0. }
 
 ## Ist die Seite schmaler oder feiner aufgelöst, bekommt das Fenster eine andere Größe als gewünscht, wie bei einem
 ## Fensterverwalter, der sie vorgibt: sie steht gleich nach dem Öffnen in `Größe()`
@@ -87,12 +87,12 @@ FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
     BsText(titel; &name) oder_ergo.
     sicht | G32 = 0.
     wenn sichtbarkeit == /Sichtbar { sicht = 1. }
-    nummer |= BrowserBs/fenster_öffnen(titel/daten; titel/länge; breite; höhe; sicht).
+    nummer |= ErkunderBs/fenster_öffnen(titel/daten; titel/länge; breite; höhe; sicht).
     wenn nummer == 0 { ergo /NichtUnterstützt. }
     z/kennung = /Web { /fenster = nummer }.
-    z/breite = BrowserBs/fenster_breite(nummer).
-    z/höhe = BrowserBs/fenster_höhe(nummer).
-    z/skalierung = D32(BrowserBs/fenster_skalierung(nummer)) : 1000,0.
+    z/breite = ErkunderBs/fenster_breite(nummer).
+    z/höhe = ErkunderBs/fenster_höhe(nummer).
+    z/skalierung = D32(ErkunderBs/fenster_skalierung(nummer)) : 1000,0.
     z/nächstes = fenster_erstes.
     fenster_erstes = /Etwas(z).
     ergo /KeinFehler.
@@ -100,11 +100,11 @@ FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
 
 FensterBsSchließen || (z | *FensterZustand)
 {
-    BrowserBs/fenster_schließen(BrowserNummer(z)).
+    ErkunderBs/fenster_schließen(ErkunderNummer(z)).
     FensterAushängen(z).
 }
 
-BrowserTastendruck || (w | *[8]G64) -> Tastenereignis
+ErkunderTastendruck || (w | *[8]G64) -> Tastenereignis
 {
     ## Ab 65536 ist es das Zeichen, das die Taste ohne Umschalt schreibt
     nummer | N64 = N64((*w)[2]).
@@ -119,7 +119,7 @@ BrowserTastendruck || (w | *[8]G64) -> Tastenereignis
     }.
 }
 
-BrowserKnopf || (nummer | G64) -> Mausknopf
+ErkunderKnopf || (nummer | G64) -> Mausknopf
 {
     weiche nummer
     {
@@ -134,15 +134,15 @@ BrowserKnopf || (nummer | G64) -> Mausknopf
 
 ## Holt eine abgelegte Datei in das Dateisystem des Programms, nach `/ablage/<nummer>/<name>`, und hängt den Pfad mit
 ## Nullbyte an `z/ablage`. Dort bleibt sie, bis das Programm endet oder sie löscht.
-BrowserAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
+ErkunderAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
 {
     ## ein Byte mehr, damit auch eine leere Datei einen Block hat
-    block; voll |= FeldAnfordern(N8; BrowserBs/ablage_größe(nummer) + 1).
+    block; voll |= FeldAnfordern(N8; ErkunderBs/ablage_größe(nummer) + 1).
     wenn voll/IstNio() { ergo voll. }
     final FeldFreigeben(block).
     name | [1024]N8 = {}.
-    länge |= BrowserBs/ablage_name(nummer; name/daten; 1024).
-    BrowserBs/ablage_holen(nummer; block/daten; block/länge - 1).
+    länge |= ErkunderBs/ablage_name(nummer; name/daten; 1024).
+    ErkunderBs/ablage_holen(nummer; block/daten; block/länge - 1).
     wenn länge == 0 ∨ länge > 1024 { ergo /UngültigesArgument. }
 
     pfad | Textwirt = {}.
@@ -161,7 +161,7 @@ BrowserAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
 }
 
 ## Ein Bildschirmleser bedient ein Element: Wunsch, die Kennung in zwei Hälften, für Regler die Zahl in Millionsteln
-BrowserZugang || (z | *FensterZustand; w | *[8]G64)
+ErkunderZugang || (z | *FensterZustand; w | *[8]G64)
 {
     wunsch | Zugangswunsch = /Auslösen.
     weiche (*w)[2]
@@ -179,7 +179,7 @@ BrowserZugang || (z | *FensterZustand; w | *[8]G64)
 }
 
 ## Meldet ein Ereignis der Seite: Fenster, Art und bis zu sechs Zahlen (die Arten stehen in `fenster_wirt.js`)
-BrowserMelde || (z | *FensterZustand; w | *[8]G64)
+ErkunderMelde || (z | *FensterZustand; w | *[8]G64)
 {
     weiche (*w)[1]
     {
@@ -190,13 +190,13 @@ BrowserMelde || (z | *FensterZustand; w | *[8]G64)
             z/höhe = N64((*w)[3]).
             FensterMelde(z; /GrößeGeändert { /breite = z/breite; /höhe = z/höhe }).
         }
-        3 => { FensterMelde(z; /TasteGedrückt(BrowserTastendruck(w))). }
-        4 => { FensterMelde(z; /TasteLosgelassen(BrowserTastendruck(w))). }
+        3 => { FensterMelde(z; /TasteGedrückt(ErkunderTastendruck(w))). }
+        4 => { FensterMelde(z; /TasteLosgelassen(ErkunderTastendruck(w))). }
         5 => { FensterMelde(z; /TextEingabe(Zeichen(N32((*w)[2])))). }
         6 => { FensterMelde(z; /MausBewegt { /x = G32((*w)[2]); /y = G32((*w)[3]) }). }
         7 =>
         {
-            FensterMelde(z; /MausTaste({ /knopf = BrowserKnopf((*w)[2]); /gedrückt = (*w)[3] != 0;
+            FensterMelde(z; /MausTaste({ /knopf = ErkunderKnopf((*w)[2]); /gedrückt = (*w)[3] != 0;
                                          /x = G32((*w)[4]); /y = G32((*w)[5]) })).
         }
         8 =>
@@ -216,7 +216,7 @@ BrowserMelde || (z | *FensterZustand; w | *[8]G64)
             anzahl | N64 = 0.
             für i | 0..(*w)[5]
             {
-                wenn BrowserAblegen(z; (*w)[4] + i)/IstIo() { anzahl += 1. }
+                wenn ErkunderAblegen(z; (*w)[4] + i)/IstIo() { anzahl += 1. }
             }
             wenn anzahl == 0 { FensterMelde(z; /AblageVerlassen). ergo. }
             FensterMelde(z; /Abgelegt({ /x = G32((*w)[2]); /y = G32((*w)[3]); /anzahl = anzahl; /versatz = versatz })).
@@ -224,16 +224,16 @@ BrowserMelde || (z | *FensterZustand; w | *[8]G64)
         12 => { FensterMelde(z; /AblageÜber { /x = G32((*w)[2]); /y = G32((*w)[3]) }). }
         13 => { FensterMelde(z; /AblageVerlassen). }
         14 => { z/vollbild = (*w)[2] != 0. }
-        15 => { BrowserZugang(z; w). }
+        15 => { ErkunderZugang(z; w). }
         sonst => {}
     }
 }
 
 FensterBsAbholen || ()
 {
-    BrowserBs/abholen().
+    ErkunderBs/abholen().
     w | [8]G64 = {}.
-    solange BrowserBs/ereignis(w/daten) != 0
+    solange ErkunderBs/ereignis(w/daten) != 0
     {
         lauf | Option[*FensterZustand] = fenster_erstes.
         solange wahr
@@ -243,9 +243,9 @@ FensterBsAbholen || ()
                 /Nichts   => { raus. }
                 /Etwas(z) =>
                 {
-                    wenn BrowserNummer(z) == N64(w[0])
+                    wenn ErkunderNummer(z) == N64(w[0])
                     {
-                        BrowserMelde(z; &w).
+                        ErkunderMelde(z; &w).
                         raus.
                     }
                     lauf = z/nächstes.
@@ -255,11 +255,11 @@ FensterBsAbholen || ()
     }
 }
 
-FensterBsWarten || () { BrowserBs/warten(-1). }
+FensterBsWarten || () { ErkunderBs/warten(-1). }
 
 FensterBsWartenBis || (nanos | G64)
 {
-    wenn nanos > 0 { BrowserBs/warten(nanos). }
+    wenn nanos > 0 { ErkunderBs/warten(nanos). }
 }
 
 ## Die Seite bekommt immer das ganze Bild und streckt es selbst auf die Fläche
@@ -267,7 +267,7 @@ FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
 {
     wenn z/bild_breite == 0 { ergo. }
     pixel | []Farbe = z/bild/Sicht().
-    BrowserBs/fenster_zeigen(BrowserNummer(z); pixel/daten; z/bild_breite; z/bild_höhe).
+    ErkunderBs/fenster_zeigen(ErkunderNummer(z); pixel/daten; z/bild_breite; z/bild_höhe).
 }
 
 FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
@@ -281,7 +281,7 @@ FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 
 FensterBsSkalierung || (z | *FensterZustand) -> D32
 {
-    ergo D32(BrowserBs/fenster_skalierung(BrowserNummer(z))) : 1000,0.
+    ergo D32(ErkunderBs/fenster_skalierung(ErkunderNummer(z))) : 1000,0.
 }
 
 FensterBsSetzeZeiger || (z | *FensterZustand)
@@ -298,19 +298,19 @@ FensterBsSetzeZeiger || (z | *FensterZustand)
         /Kreuz => 7.
         /Verboten => 8.
     }.
-    BrowserBs/fenster_zeiger(BrowserNummer(z); form).
+    ErkunderBs/fenster_zeiger(ErkunderNummer(z); form).
 }
 
 FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
 {
-    länge |= BrowserBs/zwischenablage_lesen().
+    länge |= ErkunderBs/zwischenablage_lesen().
     wenn länge < 0 { ergo /NichtGefunden. }
     wenn länge == 0 { ergo /KeinFehler. }
     bytes | Liste[N8] = {}.
     final bytes/Freigeben().
     für i | 0..N64(länge) { bytes/VersucheAnhängen(0) oder_ergo. }
     block | []N8 = bytes/Sicht().
-    BrowserBs/zwischenablage_holen(block/daten; block/länge).
+    ErkunderBs/zwischenablage_holen(block/daten; block/länge).
     ergo ziel/VersucheAnhängenBytes(block).
 }
 
@@ -320,13 +320,13 @@ FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
     {
         wenn text/daten[i] == 0 { ergo /UngültigesArgument. }
     }
-    BrowserBs/zwischenablage_schreiben(text/daten; text/länge).
+    ErkunderBs/zwischenablage_schreiben(text/daten; text/länge).
     ergo /KeinFehler.
 }
 
 FensterBsFarbschema || () -> Farbschema
 {
-    weiche BrowserBs/farbschema()
+    weiche ErkunderBs/farbschema()
     {
         1 => { ergo /Hell. }
         2 => { ergo /Dunkel. }
@@ -338,23 +338,23 @@ FensterBsFarbschema || () -> Farbschema
 ## Wird sie eingeschaltet, folgt gleich die Lage
 FensterBsEingabemethode || (z | *FensterZustand)
 {
-    wenn z/eingabemethode == /Ohne { BrowserBs/fenster_eingabe(BrowserNummer(z); 0; 0; 0; 0). }
+    wenn z/eingabemethode == /Ohne { ErkunderBs/fenster_eingabe(ErkunderNummer(z); 0; 0; 0; 0). }
 }
 
 FensterBsEingabelage || (z | *FensterZustand)
 {
     l | Eingabelage = z/eingabelage.
-    BrowserBs/fenster_eingabe(BrowserNummer(z); 1; G64(l/x); G64(l/y); G64(l/höhe)).
+    ErkunderBs/fenster_eingabe(ErkunderNummer(z); 1; G64(l/x); G64(l/y); G64(l/höhe)).
 }
 
 FensterBsEingabeVerwerfen || (z | *FensterZustand) {}
-FensterBsReduzierteBewegung || () -> Bool { ergo BrowserBs/reduzierte_bewegung() != 0. }
+FensterBsReduzierteBewegung || () -> Bool { ergo ErkunderBs/reduzierte_bewegung() != 0. }
 
 FensterBsSystemwerte || () -> Systemwerte
 {
     erg | Systemwerte = {}.
-    erg/textfaktor = Begrenze(D32(BrowserBs/textfaktor()) : 1000,0; 1,0; 2,25).
-    erg/hoher_kontrast = BrowserBs/hoher_kontrast() != 0.
+    erg/textfaktor = Begrenze(D32(ErkunderBs/textfaktor()) : 1000,0; 1,0; 2,25).
+    erg/hoher_kontrast = ErkunderBs/hoher_kontrast() != 0.
     ergo erg.
 }
 
@@ -363,14 +363,14 @@ FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
     name | Liste[N8] = {}.
     final name/Freigeben().
     BsText(titel; &name) oder_ergo.
-    BrowserBs/fenster_titel(BrowserNummer(z); titel/daten; titel/länge).
+    ErkunderBs/fenster_titel(ErkunderNummer(z); titel/daten; titel/länge).
     ergo /KeinFehler.
 }
 
 FensterBsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
 {
     pixel | []Farbe = bild/Pixel().
-    BrowserBs/fenster_symbol(BrowserNummer(z); pixel/daten; bild/breite; bild/höhe).
+    ErkunderBs/fenster_symbol(ErkunderNummer(z); pixel/daten; bild/breite; bild/höhe).
     ergo /KeinFehler.
 }
 
@@ -380,7 +380,7 @@ FensterBsVollbild || (z | *FensterZustand)
 {
     an | G32 = 0.
     wenn z/vollbild { an = 1. }
-    BrowserBs/fenster_vollbild(BrowserNummer(z); an).
+    ErkunderBs/fenster_vollbild(ErkunderNummer(z); an).
 }
 
 ## Die Titelleiste gehört hier dem System (`Fenster/SetzeTitelleiste`)

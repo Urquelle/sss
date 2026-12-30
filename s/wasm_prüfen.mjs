@@ -96,7 +96,7 @@ await gleichzeitig(beispiele, async (datei) => {
             prüfe(`${datei} (${modus}) ohne Seite`, w.code === 0 && andersAlsNativ[name].test(w.aus),
                 `Code ${w.code}\n${w.aus}${w.fehler}`);
         } else {
-            // Das Modul übersetzt für den Browser (`#wenn BETRIEBSSYSTEM`), nativ also ebenso; ist dabei fremder Code
+            // Das Modul übersetzt für den Erkunder (`#wenn BETRIEBSSYSTEM`), nativ also ebenso; ist dabei fremder Code
             // erreichbar (Speicher, Uhr), führt der native Ersteller ihn nur für den Host aus
             let n = await starte(nativ, ['--ziel', 'web', ...argumente], wurzel);
             if (n.fehler.includes('weicht vom Host')) n = await starte(nativ, argumente, wurzel);
@@ -116,7 +116,7 @@ prüfe('std/netz ohne Sockel', netz.code === 0 && netz.aus.includes('\n1618\n'),
 const http = await wasm(['t/stdlib/web_http.sss']);
 prüfe('std/http ohne Sockel', http.code === 0 && http.aus.includes('\n1618\n'), `Code ${http.code}\n${http.aus}${http.fehler}`);
 
-// Bündel rechnen im Browser dieselben Bits: Das Programm vergleicht jede Rechnung mit einzelnen Zahlen
+// Bündel rechnen im Erkunder dieselben Bits: Das Programm vergleicht jede Rechnung mit einzelnen Zahlen
 for (const modus of ['debug', 'schnell']) {
     for (const datei of ['bündel', 'bündel_breit']) {
         const b = await wasm(['--modus', modus, `t/stdlib/${datei}.sss`]);

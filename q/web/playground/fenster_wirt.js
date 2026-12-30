@@ -1,4 +1,4 @@
-// Der Wirt der Bibliothek »browser« (d/std/fenster_browser_system.sss): Fenster, Ereignisse, Zwischenablage und
+// Der Wirt der Bibliothek »erkunder« (d/std/fenster_erkunder_system.sss): Fenster, Ereignisse, Zwischenablage und
 // Warten für ein Programm, das in der VM läuft. Er kennt die Seite nur über Nachrichten und läuft deshalb im
 // Worker und, mit einer nachgestellten Seite, unter Node (s/playground_prüfen.mjs). Die Gegenseite ist
 // fenster_seite.js.
@@ -18,7 +18,7 @@
 //             { was: 'umgebung', dunkel, wenigBewegung, textfaktor, hoherKontrast }  (webgl2 nur beim Start)
 //             { was: 'abgelegt', fenster, x, y, dateien: [{ name, inhalt }] } (Uint8Array)
 
-// Arten der Ereignisse und ihre Zahlen, wie `BrowserMelde` sie liest
+// Arten der Ereignisse und ihre Zahlen, wie `ErkunderMelde` sie liest
 export const EREIGNIS = {
     SCHLIESSEN: 1,
     GRÖSSE: 2, // breite, höhe
@@ -203,7 +203,7 @@ export class FensterWirt {
                 this.#sende?.({ was: 'adresse', adresse: new TextDecoder().decode(bytes(0, 1).slice()) });
                 return 0;
             default:
-                throw new Error(`»browser« hat keine Routine »${name}«`);
+                throw new Error(`»erkunder« hat keine Routine »${name}«`);
         }
     }
 
@@ -360,7 +360,7 @@ export class FensterWirt {
         this.#ablageZeit = performance.now();
     }
 
-    // Nach einem Einfügen mit der Tastatur liegt der Text schon da. Sonst fragt die Seite den Browser; verbietet der
+    // Nach einem Einfügen mit der Tastatur liegt der Text schon da. Sonst fragt die Seite den Erkunder; verbietet der
     // es, gilt der Text, den zuletzt das Programm selbst oder ein Einfügen brachte.
     #ablageLesen() {
         const bereitstellen = () => {
@@ -384,7 +384,7 @@ const ZIFFERNBLOCK = {
     NumpadMultiply: 106, NumpadAdd: 107, NumpadSubtract: 109, NumpadDivide: 111,
 };
 
-// Die virtuelle Tastennummer von Windows zu einem Tastenereignis des Browsers, 0 für unbekannte Tasten. Buchstaben
+// Die virtuelle Tastennummer von Windows zu einem Tastenereignis des Erkunders, 0 für unbekannte Tasten. Buchstaben
 // folgen der Beschriftung (`key`), nur bei Schriften ohne lateinische Buchstaben der Lage (`code`). Satzzeichen und
 // Umlaute sind 65536 + das Zeichen, das die Taste ohne Umschalt schreibt; mit Umschalt oder AltGr weiß das nur
 // `belegung` (Lage → Zeichen, etwa aus `navigator.keyboard.getLayoutMap`).

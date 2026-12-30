@@ -1,11 +1,11 @@
 ---
 title: Playground
-description: SSS im Browser ausführen.
+description: SSS im Erkunder ausführen.
 sidebar:
   order: 7
 ---
 
-Im [Playground](/sss/playground/) läuft der Ersteller als WebAssembly im Browser. Nichts wird hochgeladen.
+Im [Playground](/sss/playground/) läuft der Ersteller als WebAssembly im Erkunder. Nichts wird hochgeladen.
 Beispiele dieser Dokumentation mit dem Verweis **Im Playground öffnen** starten dort.
 
 | Funktion | Bedienung |
@@ -23,7 +23,7 @@ Beispiele dieser Dokumentation mit dem Verweis **Im Playground öffnen** starten
 | Sprache | der Verweis oben rechts wechselt zwischen Deutsch und Englisch; das Programm kommt mit |
 
 Fehler beim Tippen, Typen beim Zeigen und Vorschläge kommen vom selben Language-Server wie im
-[eigenen Editor](../editors/). Auch er läuft im Browser: Jede Anfrage startet `sss --lsp` einmal mit dem ganzen
+[eigenen Editor](../editors/). Auch er läuft im Erkunder: Jede Anfrage startet `sss --lsp` einmal mit dem ganzen
 Programm und liest die Antworten. Das dauert wenige Millisekunden, die Seite braucht also weder einen Server
 noch besondere Kopfzeilen.
 

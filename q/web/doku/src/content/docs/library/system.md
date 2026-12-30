@@ -266,7 +266,7 @@ hebt sie auf. `SetzeFrist`, `SetzeLesefrist` und `SetzeSchreibfrist` gelten auch
 während ein anderer schreibt, und zwei Schreiber verschränken sich nicht.
 
 **Fehler.** `VerbindungAbgelehnt`, `VerbindungGetrennt`, `NichtErreichbar`, `AdresseBelegt`, `Geschlossen`, dazu `Zeitüberschreitung` und
-`NichtGefunden` für einen unbekannten Namen. Im Browser melden alle Aufrufe `NichtUnterstützt`. Verschlüsselung
+`NichtGefunden` für einen unbekannten Namen. Im Erkunder melden alle Aufrufe `NichtUnterstützt`. Verschlüsselung
 (TLS) gibt es noch nicht.
 
 Beispiel mit Auftragnehmer (er lauscht und antwortet) und Auftraggeber (er fragt): `d/beispiel_netz.sss`.
@@ -353,7 +353,7 @@ alles, wie es war. Zu einem anderen Rechner oder Port gehen `Authorization`, `Co
 Protokoll), `UnerwartetesEnde` (der Inhalt ist zu kurz) und `PufferVoll`. Fehler beim Aufbau einer Anfrage meldet `Sende`, vorher
 `q/Ergebnis()`.
 
-Noch nicht dabei: `https`, die Seite des Auftragnehmers und Umlaute im Rechnernamen. Im Browser meldet jede Anfrage
+Noch nicht dabei: `https`, die Seite des Auftragnehmers und Umlaute im Rechnernamen. Im Erkunder meldet jede Anfrage
 `NichtUnterstützt`.
 
 Beispiel: `d/beispiel_http.sss`.

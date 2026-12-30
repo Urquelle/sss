@@ -33,12 +33,12 @@ Ausführen || () -> G32
 }
 ```
 
-Die Ergebnisse sind auf das Bit gleich, in der VM, in `#!`, im Browser und in nativen Programmen. Native Programme mit Bündeln brauchen einen
+Die Ergebnisse sind auf das Bit gleich, in der VM, in `#!`, im Erkunder und in nativen Programmen. Native Programme mit Bündeln brauchen einen
 Prozessor mit SSE4.2 (x86-64-v2, verbreitet etwa seit 2009). Sie prüfen das beim Start und enden mit einer Meldung, wenn es fehlt.
 `std/text.sss`, `std/mathe.sss` und die Module für PNG, JPEG und das Zeichnen in Software benutzen selbst Bündel, ein natives Programm, das
 eines davon importiert, braucht also ebenfalls SSE4.2.
 
-Schnell sind Bündel in nativen Programmen und, auf einem Prozessor mit SSE4.2, im [JIT](../../reference/modes-backends/#jit) der VM. Im Browser
+Schnell sind Bündel in nativen Programmen und, auf einem Prozessor mit SSE4.2, im [JIT](../../reference/modes-backends/#jit) der VM. Im Erkunder
 und in Code, der nur wenige Male läuft, rechnet die VM Bahn für Bahn.
 
 ## Typen

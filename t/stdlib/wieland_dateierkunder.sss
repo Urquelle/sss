@@ -1,5 +1,5 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 4 (sss-nlc.11)
-## Dateibrowser ohne Fenster, mit einer Dateiquelle im Speicher: Ordnung, Wahl, Öffnen, Sortieren, Tippen, Verlauf,
+## Dateierkunder ohne Fenster, mit einer Dateiquelle im Speicher: Ordnung, Wahl, Öffnen, Sortieren, Tippen, Verlauf,
 ## Hinauf, Neu lesen und Filter.
 
 #import "std/wieland.sss".
@@ -94,15 +94,15 @@ impl Dateiquelle für Speicherquelle
 }
 
 ## ---------------------------------------------------------------------------
-## Dateibrowser
+## Dateierkunder
 ## ---------------------------------------------------------------------------
 
-Browserwerte || schablone
+Erkunderwerte || schablone
 {
     quelle | Speicherquelle.
     pfad | Textwirt.
     ziel | Textwirt.
-    erg | DateibrowserErgebnis.
+    erg | DateierkunderErgebnis.
     gewählt | Textwirt.
     geöffnet | Textwirt.
     dialog | Bool.
@@ -110,14 +110,14 @@ Browserwerte || schablone
     filter | Text.
 }
 
-BrowserBild || (ui | *Wieland; w | *Browserwerte)
+ErkunderBild || (ui | *Wieland; w | *Erkunderwerte)
 {
     ## schmal, damit die Spalte »Geändert« verschwindet (Text kostet in der VM viel)
     mit ui/Einzelbild(380,0; 240,0; 1,0; 0,016)
     {
         mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 8,0 })
         {
-            w/erg = ui/Dateibrowser(»dateien«; &w/pfad; { /quelle = /Etwas(&w/quelle); /filter = w/filter; /ohne_orte = wahr }).
+            w/erg = ui/Dateierkunder(»dateien«; &w/pfad; { /quelle = /Etwas(&w/quelle); /filter = w/filter; /ohne_orte = wahr }).
             w/gewählt/Leeren().
             w/gewählt/AnhängenText(w/erg/gewählt).
             w/geöffnet/Leeren().
@@ -126,9 +126,9 @@ BrowserBild || (ui | *Wieland; w | *Browserwerte)
     }
 }
 
-BrowserPrüfen || (ui | *Wieland)
+ErkunderPrüfen || (ui | *Wieland)
 {
-    w | Browserwerte = {}.
+    w | Erkunderwerte = {}.
     w/pfad = Textwirt/Neu().
     final w/pfad/Freigeben().
     w/ziel = Textwirt/Neu().
@@ -138,11 +138,11 @@ BrowserPrüfen || (ui | *Wieland)
     w/geöffnet = Textwirt/Neu().
     final w/geöffnet/Freigeben().
     w/pfad/AnhängenText(»/home«).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/quelle/gelesen == 1).
     ## Ordner zuerst, Namen natürlich geordnet, versteckte fehlen
-    z | *DateibrowserZustand = Zustand(ui; DateibrowserZustand; ui/Kennung(»dateien«)).
+    z | *DateierkunderZustand = Zustand(ui; DateierkunderZustand; ui/Kennung(»dateien«)).
     Soll(z/ordnung/länge == 4).
     Soll(z/inhalt/Name(z/ordnung[0]) == »ada« ∧ z/inhalt/Name(z/ordnung[1]) == »bild.png«).
     Soll(z/inhalt/Name(z/ordnung[2]) == »datei2.txt« ∧ z/inhalt/Name(z/ordnung[3]) == »datei10.txt«).
@@ -150,83 +150,83 @@ BrowserPrüfen || (ui | *Wieland)
     körper | Kennung = ui/KennungAus(raster; »körper«).
     ## Klick wählt eine Datei; der volle Pfad steht im Ergebnis
     KlickAuf(ui; Fläche(ui; KennungNr(körper; 2))).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/gewählt/AlsText() == »/home/datei2.txt« ∧ ¬w/erg/gewählt_ordner).
     ## Eingabe auf einer Datei öffnet sie
     Drücke(ui; /Eingabe).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/geöffnet/AlsText() == »/home/datei2.txt«).
     ## Sortieren nach Größe (absteigend zuerst), Ordner bleiben vorn
     KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »kopf2«))).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(z/inhalt/Name(z/ordnung[0]) == »ada« ∧ z/inhalt/Name(z/ordnung[1]) == »bild.png«).
     Soll(z/inhalt/Name(z/ordnung[3]) == »datei2.txt«).
     KlickAuf(ui; Fläche(ui; ui/KennungAus(körper; »kopf0«))).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     ## Tippen springt zum nächsten passenden Namen
     ui/FordereFokus(körper).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Tippe(ui; »DATEI1«).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/gewählt/AlsText() == »/home/datei10.txt«).
     ## Doppelklick (hier Eingabe) auf einen Ordner geht hinein; Rücktaste wieder hinaus, der Cursor steht dann auf ihm
     Drücke(ui; /Pos1).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Drücke(ui; /Eingabe).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/pfad/AlsText() == »/home/ada« ∧ w/quelle/gelesen == 2).
     Soll(z/ordnung/länge == 1).
     ui/FordereFokus(körper).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Drücke(ui; /Rücktaste).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/pfad/AlsText() == »/home«).
     Soll(w/gewählt/AlsText() == »/home/ada« ∧ w/erg/gewählt_ordner).
     ## Zurück und Vor im Verlauf (Alt+Links, Alt+Rechts)
     Drücke(ui; /Links; unwahr; wahr).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/pfad/AlsText() == »/home/ada«).
     Drücke(ui; /Rechts; unwahr; wahr).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/pfad/AlsText() == »/home«).
     ## Hinauf mit dem Knopf
     KlickAuf(ui; Fläche(ui; KennungIn(ui; »dateien«; »Hinauf##hoch«))).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/pfad/AlsText() == »/«).
     KlickAuf(ui; Fläche(ui; KennungIn(ui; »dateien«; »Zurück##zurück«))).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/pfad/AlsText() == »/home«).
     ## F5 liest neu; das Filterfeld und das Muster des Programms filtern Dateien (Ordner bleiben)
     gelesen | N64 = w/quelle/gelesen.
     ui/FordereFokus(körper).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Drücke(ui; /F5).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(w/quelle/gelesen == gelesen + 1).
     w/filter = »*.png«.
     z/ordnung_gültig = unwahr.
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(z/ordnung/länge == 2).
     w/filter = »«.
     z/ordnung_gültig = unwahr.
     ui/FordereFokus(KennungIn(ui; »dateien«; »###filter«)).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Tippe(ui; »TXT«).
-    BrowserBild(ui; &w).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(z/ordnung/länge == 2).
     ## ein Ordner, den es nicht gibt, zeigt den Fehler und nichts
     w/pfad/Leeren().
     w/pfad/AnhängenText(»/nirgends«).
-    BrowserBild(ui; &w).
+    ErkunderBild(ui; &w).
     Soll(z/fehler == /NichtGefunden ∧ z/ordnung/länge == 0).
 
 }
@@ -245,7 +245,7 @@ Ausführen || () -> G32
     ui/SetzeSchriften(&satz).
     ui/palette/SetzeReduzierteBewegung(wahr).
 
-    BrowserPrüfen(&ui).
+    ErkunderPrüfen(&ui).
     #ausgabe 1618
     ergo 0.
 }

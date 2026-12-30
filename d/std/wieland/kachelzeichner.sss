@@ -18,7 +18,7 @@
 ## - In einer Kachel entfällt, was eine deckende Fläche darüber ganz verdeckt.
 ## - Jede Pixelzeile einer Form zerfällt in einen gleichfarbigen Lauf und die Ränder; nur die Ränder rechnen mit dem
 ##   Abstandsfeld.
-## - Viele Kacheln auf einmal malen mehrere Fäden (`fäden`); im Browser bleibt es bei einem.
+## - Viele Kacheln auf einmal malen mehrere Fäden (`fäden`); im Erkunder bleibt es bei einem.
 
 #import "std/grafik/software.sss".
 #lade "zeichnen.sss"
@@ -1005,7 +1005,7 @@ KachelnMalen || (auftrag | *KachelAuftrag)
 {
     KachelMannschaft || schablone { }
 
-    ## Im Browser gibt es nur einen Faden
+    ## Im Erkunder gibt es nur einen Faden
     KachelnGemeinsamMalen || (auftrag | *KachelAuftrag) -> Bool { ergo unwahr. }
 
     KachelMannschaftBeenden || (z | *WielandKachelzeichner) { }

@@ -1,9 +1,9 @@
-// Client für den Language-Server des Erstellers (sss --lsp) im Browser.
+// Client für den Language-Server des Erstellers (sss --lsp) im Erkunder.
 //
 // Der Server arbeitet ohne Zustand zwischen zwei Aufrufen: Jede Anfrage startet ihn neu und sendet
 // in einem Stück Initialisierung, das Programm (didOpen), die Anfrage, shutdown und exit. Der Server
 // liest die Standardeingabe bis zum Ende, danach liegen alle Antworten in der Standardausgabe. So
-// braucht der Browser weder blockierendes Lesen noch SharedArrayBuffer (das GitHub Pages nicht erlaubt).
+// braucht der Erkunder weder blockierendes Lesen noch SharedArrayBuffer (das GitHub Pages nicht erlaubt).
 // Positionen sind wie im Protokoll: Zeile und Zeichen ab 0, Zeichen in UTF-16-Einheiten, also wie in JavaScript.
 
 export const URI = 'file:///main.sss';

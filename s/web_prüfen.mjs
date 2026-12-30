@@ -26,11 +26,11 @@ const beispiele = readdirSync(join(wurzel, 'd')).filter((n) => /^beispiel_.*\.ss
     // Die langsamen zuerst, sonst wartet am Ende alles auf sie
     .sort((a, b) => wieland.has(b) - wieland.has(a));
 
-async function laufe(ziel, browser) {
+async function laufe(ziel, erkunder) {
     const teile = { 1: [], 2: [] };
     const modul = await WebAssembly.compile(readFileSync(ziel));
     const code = await führeAus(modul, {
-        argumente: ['programm'], dateien: new Map(), schreibe: (kanal, b) => teile[kanal].push(b), übersetzt: true, browser,
+        argumente: ['programm'], dateien: new Map(), schreibe: (kanal, b) => teile[kanal].push(b), übersetzt: true, erkunder,
     });
     const text = (t) => Buffer.concat(t).toString('utf8');
     return { code, aus: text(teile[1]), fehler: text(teile[2]) };

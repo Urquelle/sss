@@ -2,7 +2,7 @@
 ##
 ## Einbinden mit:  #import "std/schreibtisch.sss".
 ##
-## Dateien oder einen Ordner auswählen lassen und eine Adresse im Browser oder im Mailprogramm öffnen:
+## Dateien oder einen Ordner auswählen lassen und eine Adresse im Erkunder oder im Mailprogramm öffnen:
 ##
 ##     filter | [2]Dateifilter = {}.
 ##     filter[0] = { /name = »Bilder«; /endungen = »png;jpg« }.
@@ -12,7 +12,7 @@
 ##     fehler |= Dateidialog({ /filter = filter[0..2] }; &auswahl; /Etwas(&fenster)).
 ##     wenn auswahl/Anzahl() > 0 { Laden(auswahl/Pfad(0)). }
 ##
-## Unter Windows sind es die Dialoge des Systems, unter Linux `zenity` oder `kdialog`, je nachdem, was da ist. Im Browser
+## Unter Windows sind es die Dialoge des Systems, unter Linux `zenity` oder `kdialog`, je nachdem, was da ist. Im Erkunder
 ## gibt es keine Pfade: Dort zieht man Dateien aufs Fenster (`Abgelegt` in std/fenster).
 
 #import "std/kern.sss".
@@ -107,7 +107,7 @@ impl Dateiauswahl
 
 ##* Lässt den Benutzer Dateien oder einen Ordner auswählen und kehrt erst danach zurück; `ziel` hat dann die Pfade, nach
 ##* einem Abbruch keinen. Mit `fenster` liegt der Dialog davor und sperrt es so lange. Unter Linux bleibt das Fenster
-##* solange stehen, wie es ist. Fehler: `NichtUnterstützt` (im Browser, oder weder `zenity` noch `kdialog`),
+##* solange stehen, wie es ist. Fehler: `NichtUnterstützt` (im Erkunder, oder weder `zenity` noch `kdialog`),
 ##* `UngültigesArgument` bei einem Nullbyte in den Texten
 Dateidialog || (stil | Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster] = /Nichts) -> Fehler
 {
@@ -135,7 +135,7 @@ IstUnbedenklich || (adresse | Text) -> Bool
     ergo rest != 0 ∧ adresse/länge > rest ∧ adresse/daten[rest] != 47.
 }
 
-##* Öffnet die Adresse im Browser oder im Mailprogramm des Benutzers und wartet nicht darauf. Fehler: `UngültigesArgument`,
+##* Öffnet die Adresse im Erkunder oder im Mailprogramm des Benutzers und wartet nicht darauf. Fehler: `UngültigesArgument`,
 ##* wenn sie nicht unbedenklich ist (`IstUnbedenklich`), `NichtUnterstützt`, wenn es kein Programm dafür gibt
 ÖffneAdresse || (adresse | Text) -> Fehler
 {

@@ -324,7 +324,7 @@ ergebnis_ablegen(bau_t* b, const routine_t* f, int64_t k, int64_t wert)
     }
 }
 
-// Im Browser gibt es nur die Bibliotheken »c« und »browser«, und beide stellt die Laufzeit: Sie sucht die Routine nach ihrem
+// Im Erkunder gibt es nur die Bibliotheken »c« und »erkunder«, und beide stellt die Laufzeit: Sie sucht die Routine nach ihrem
 // Namen und nimmt jedes Argument in 64 Bit
 static void
 web_ruf(bau_t* b, const SSS_routine_t* ziel)

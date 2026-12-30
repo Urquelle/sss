@@ -108,7 +108,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 }
 sonst
 {
-    ZeitBsZone || fremd »browser« { ortsversatz || (sekunden | G64) -> G64. }
+    ZeitBsZone || fremd »erkunder« { ortsversatz || (sekunden | G64) -> G64. }
 
     ZeitBsOrtsversatz || (sekunden | G64) -> G64 { ergo ZeitBsZone/ortsversatz(sekunden). }
 }

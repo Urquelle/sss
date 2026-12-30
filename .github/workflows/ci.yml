@@ -177,12 +177,12 @@ jobs:
         run: node s/web_prüfen.mjs
 
       - name: Ein übersetztes Programm in Chrome bedienen
-        run: node s/web_browser_prüfen.mjs
+        run: node s/web_erkunder_prüfen.mjs
 
       - name: Zwei übersetzte Programme wie ein Bildschirmleser lesen und bedienen
         run: node s/web_zugang_prüfen.mjs
 
-      - name: Beide Zeichner im Browser vergleichen (WebGL2 ohne Grafikkarte)
+      - name: Beide Zeichner im Erkunder vergleichen (WebGL2 ohne Grafikkarte)
         run: node s/web_grafik_prüfen.mjs
 
   fuzz:

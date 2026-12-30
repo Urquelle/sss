@@ -118,7 +118,7 @@ node s/wasm_prüfen.mjs                  # alle Beispiele nativ und als WebAssem
 
 ### Programme nach WebAssembly übersetzen (Prototyp)
 
-Ein Programm läuft im Browser auch ohne den Ersteller und die VM (`sss-r3v`). Das Beispiel-Backend [`clang.c`](d/erweiterungen/clang.c) macht C daraus, `zig cc` übersetzt es mit der Laufzeit [`q/rt/sss_rt_web.c`](q/rt/sss_rt_web.c):
+Ein Programm läuft im Erkunder auch ohne den Ersteller und die VM (`sss-r3v`). Das Beispiel-Backend [`clang.c`](d/erweiterungen/clang.c) macht C daraus, `zig cc` übersetzt es mit der Laufzeit [`q/rt/sss_rt_web.c`](q/rt/sss_rt_web.c):
 
 ```bash
 node s/web_bauen.mjs --modus schnell d/beispiel_wieland_hallo.sss e/web/hallo.wasm
@@ -126,21 +126,21 @@ node s/web_seite.mjs e/web/hallo.wasm e/web/hallo   # fertiger Ordner für jeden
 node s/web_seite.mjs                    # zeigt e/web auf diesem Rechner: http://127.0.0.1:8010/?programm=hallo
 node s/web_lauf.mjs e/web/hallo.wasm    # unter Node, ohne Fenster
 node s/web_prüfen.mjs                   # Beispiele übersetzen und mit der VM vergleichen
-node s/web_browser_prüfen.mjs           # ein Programm in einem echten Chrome bedienen
+node s/web_erkunder_prüfen.mjs           # ein Programm in einem echten Chrome bedienen
 node s/web_zugang_prüfen.mjs            # dasselbe so, wie es ein Bildschirmleser tut
 node s/web_grafik_prüfen.mjs            # WebGL2 und Kachelzeichner müssen dasselbe Bild liefern
 node s/galerie_prüfen.mjs               # nach s/doku.mjs: jede Komponente der Galerie-Seiten öffnen und bedienen
 ```
 
-- Braucht Clang, Zig 0.15 und Node; der Browser muss Programme anhalten können (JSPI: ab Chrome und Edge 137, Firefox 153, Safari 27).
-- Das erste Fenster füllt die Seite und gibt ihr Titel und Symbol. In eine andere Seite kommt es mit einem `<iframe>`. Ausgaben gehen an die Konsole des Browsers.
+- Braucht Clang, Zig 0.15 und Node; der Erkunder muss Programme anhalten können (JSPI: ab Chrome und Edge 137, Firefox 153, Safari 27).
+- Das erste Fenster füllt die Seite und gibt ihr Titel und Symbol. In eine andere Seite kommt es mit einem `<iframe>`. Ausgaben gehen an die Konsole des Erkunders.
 - `index.html?argument=…` gibt dem Programm ein Argument. In einem `<iframe>` nimmt es Tastatur und Mausrad erst nach einem Klick.
 - Unter `/gallery/` zeigt die Dokumentation jede Wieland-Komponente laufend, mit Beschreibung und Quelltext. Die Seiten entstehen aus [`d/beispiel_wieland_galerie.sss`](d/beispiel_wieland_galerie.sss) und den Kommentaren der Standardbibliothek.
 - Fäden und eigener fremder Code gehen nicht, `Stapelverlauf` ist leer.
 
 ### Playground
 
-Eine statische Seite (deutsch, umschaltbar auf Englisch), die den Ersteller im Browser ausführt: Quelltext in [`q/web/playground/`](q/web/playground/).
+Eine statische Seite (deutsch, umschaltbar auf Englisch), die den Ersteller im Erkunder ausführt: Quelltext in [`q/web/playground/`](q/web/playground/).
 
 ```bash
 node s/playground.mjs --server          # nach s/wasm: baut e/playground/ und bietet http://127.0.0.1:8000/ an
@@ -616,7 +616,7 @@ v/SchreibeZeile(»Hallo«) oder_ergo.
 anzahl |= v/LeseRoh(puffer) oder_ergo.            ## 0: Die Gegenseite ist fertig
 ```
 
-Beispiel mit Auftragnehmer und Auftraggeber: [`d/beispiel_netz.sss`](d/beispiel_netz.sss). Im Browser melden alle Aufrufe `NichtUnterstützt`; TLS gibt es noch nicht.
+Beispiel mit Auftragnehmer und Auftraggeber: [`d/beispiel_netz.sss`](d/beispiel_netz.sss). Im Erkunder melden alle Aufrufe `NichtUnterstützt`; TLS gibt es noch nicht.
 
 #### HTTP (`std/http.sss`)
 
@@ -1178,7 +1178,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_wieland_zugang.sss`](d/beispiel_wieland_zugang.sss) | `std/wieland`: Oberfläche als Daten lesen und über Rolle und Namen bedienen (`Zugangsbaum`), ohne Fenster | `e/sss d/beispiel_wieland_zugang.sss` |
 | [`d/beispiel_wieland_hallo.sss`](d/beispiel_wieland_hallo.sss) | `std/wieland`: `WielandAnwendung`, ein Fenster mit Überschrift, Schalter, Knopf und Klickzähler (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_wieland_hallo.sss` |
 | [`d/beispiel_wieland_galerie.sss`](d/beispiel_wieland_galerie.sss) | `std/wieland`: Galerie der Komponenten auf 22 Seiten, mit Suche nach Namen, allen Zuständen nebeneinander, Befehlspalette und Tour in einem Fenster (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_galerie.sss` |
-| [`d/beispiel_wieland_daten.sss`](d/beispiel_wieland_daten.sss) | `std/wieland`: Datenraster mit 10 000 Zeilen und Filterleiste, Tabelle mit Gruppenzeilen, Baumtabelle mit Nachladen, Dateibrowser und Dateidialoge (Ausbaustufe 4; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_daten.sss` |
+| [`d/beispiel_wieland_daten.sss`](d/beispiel_wieland_daten.sss) | `std/wieland`: Datenraster mit 10 000 Zeilen und Filterleiste, Tabelle mit Gruppenzeilen, Baumtabelle mit Nachladen, Dateierkunder und Dateidialoge (Ausbaustufe 4; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_daten.sss` |
 | [`d/beispiel_wieland_baum_ziehen.sss`](d/beispiel_wieland_baum_ziehen.sss) | `std/wieland`: Aufgabenliste als Baumtabelle mit Ziehen und Ablegen, Ablageregel, Kontextmenü, Tippsuche und seitlichem Blättern (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_baum_ziehen.sss` |
 | [`d/beispiel_wieland_planung.sss`](d/beispiel_wieland_planung.sss) | `std/wieland`: Docking-Arbeitsbereich mit `dock1`-Serialisierung, Kanban-Tafel, Wochen- und Monatskalender, Gantt-Diagramm, Zeitleisten- und Kurven-Editor sowie Knoten-Editor (Ausbaustufe 5; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_planung.sss` |
 | [`d/beispiel_wieland_code.sss`](d/beispiel_wieland_code.sss) | `std/wieland`: Code-Editor, Codeblock, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole und Hex-Ansicht (Ausbaustufe 6; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_code.sss` |

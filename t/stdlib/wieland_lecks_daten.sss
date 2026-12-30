@@ -1,6 +1,6 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 4 (sss-nlc.11)
 ## Speicher: alle Komponenten der Ausbaustufe 4 unter dem Prüfwirt, mit bearbeiteter Zelle, offener Filtermarke,
-## Pfadleiste als Textfeld, Verlauf im Dateibrowser und offenem Dateidialog. Nach dem Anlaufen fordert ein stationäres
+## Pfadleiste als Textfeld, Verlauf im Dateierkunder und offenem Dateidialog. Nach dem Anlaufen fordert ein stationäres
 ## Einzelbild nichts mehr an, und nach dem Freigeben ist alles zurück.
 
 #import "std/wieland.sss".
@@ -83,7 +83,7 @@ Alles || (ui | *Wieland; w | *Wahl)
                 }
             }
             ui/Pfadleiste(»leiste«; &w/leiste).
-            ui/Dateibrowser(»dateien«; &w/ordner; { /quelle = /Etwas(&w/quelle); /höhe = /Punkt(140,0) }).
+            ui/Dateierkunder(»dateien«; &w/ordner; { /quelle = /Etwas(&w/quelle); /höhe = /Punkt(140,0) }).
         }
         ui/Dateidialog(»Öffnen«; &w/dialog; &w/pfad; &w/ziel; { /quelle = /Etwas(&w/quelle); /höhe = 120,0; /breite = 600,0 }).
     }
@@ -131,7 +131,7 @@ LeckPrüfen || ()
         w/ordner/AnhängenText(»/a«).
         w/leiste/AnhängenText(»/a/b«).
         für 0..2 Alles(&ui; &w).
-        ## eine Zelle bearbeiten, die Pfadleiste zum Textfeld machen, im Browser in einen Ordner und zurück
+        ## eine Zelle bearbeiten, die Pfadleiste zum Textfeld machen, im Erkunder in einen Ordner und zurück
         raster | Kennung = ui/KennungAus(ui/Kennung(»raster«); »körper«).
         KlickAuf(&ui; KennungNr(raster; 0)).
         Alles(&ui; &w).

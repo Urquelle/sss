@@ -3,7 +3,7 @@
 
 const ECKE = 64; // Bytes einer `ZeichenEcke`
 const BEFEHL = 7; // Zahlen eines Befehls: Schnittbereich (x, y, Breite, Höhe), Textur, erster Index, Anzahl
-const VERLUST_WARTET = 3000; // ms: so lange darf der Browser brauchen, um einen verlorenen Kontext wiederzubringen
+const VERLUST_WARTET = 3000; // ms: so lange darf der Erkunder brauchen, um einen verlorenen Kontext wiederzubringen
 
 // Ort, u v, lx ly, hb hh, Radien, rand modus, farbe, rand_farbe: [Zahlen, Versatz in Bytes, Bytes statt Gleitkomma]
 const ATTRIBUTE = [[2, 0], [2, 8], [2, 16], [2, 24], [4, 32], [2, 48], [4, 56, true], [4, 60, true]];
@@ -137,7 +137,7 @@ void main() {
 
 const EIGENSCHAFTEN = { alpha: false, antialias: false, depth: false, stencil: false };
 
-// Ob der Browser mit WebGL2 zeichnen kann. Rechnet er es selbst statt auf der Grafikkarte, ist der Kachelzeichner des Programms
+// Ob der Erkunder mit WebGL2 zeichnen kann. Rechnet er es selbst statt auf der Grafikkarte, ist der Kachelzeichner des Programms
 // schneller; `erzwingen` nimmt auch das
 export function kannWebGL2(erzwingen = false) {
     const gl = document.createElement('canvas').getContext('webgl2', { ...EIGENSCHAFTEN, failIfMajorPerformanceCaveat: !erzwingen });
@@ -194,7 +194,7 @@ export class Grafikfläche {
     schließen() {
         this.#ende.abort();
         clearTimeout(this.#verloren);
-        // Ein Browser hält nur wenige Kontexte zugleich
+        // Ein Erkunder hält nur wenige Kontexte zugleich
         this.#gl.getExtension('WEBGL_lose_context')?.loseContext();
         this.element.remove();
     }

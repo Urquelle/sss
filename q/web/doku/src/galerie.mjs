@@ -14,9 +14,9 @@ while (!existsSync(new URL(GALERIE, wurzel))) {
 }
 const lies = (pfad) => readFileSync(new URL(pfad, wurzel), 'utf8').replaceAll('\r\n', '\n').split('\n');
 
-// Können im Browser nichts zeigen: Dialog, Lage und Material gehören dem Fenster des Betriebssystems, und die Titelleiste
+// Können im Erkunder nichts zeigen: Dialog, Lage und Material gehören dem Fenster des Betriebssystems, und die Titelleiste
 // ist die oberste Zeile der ganzen Galerie
-export const OHNE_BROWSER = new Set(['Dateidialog des Systems', 'Lage und Größe', 'Material des Fensters (Mica, Acryl)', 'Titelleiste']);
+export const OHNE_ERKUNDER = new Set(['Dateidialog des Systems', 'Lage und Größe', 'Material des Fensters (Mica, Acryl)', 'Titelleiste']);
 // Heißen in der Galerie anders als die Routine, die sie zeigt
 const ROUTINE = {
     'Baum': 'Baumknoten', 'Optionsfeld mit Aktion': 'OptionsfeldMitAktion', 'Eigenes Zeichnen': 'MalerAus', 'Kanalzug': 'Fader', 'Adresse öffnen': 'ÖffneAdresse',
@@ -143,7 +143,7 @@ for (const zeile of zeilen) {
 export const komponenten = [];
 for (const zeile of zeilen) {
     const k = /\{ \/name = »(.*?)«; \/seite = \/([\p{L}]+); \/titel = »(.*?)« \}/u.exec(zeile);
-    if (!k || OHNE_BROWSER.has(k[1])) continue;
+    if (!k || OHNE_ERKUNDER.has(k[1])) continue;
     const [, name, seite, titel] = k;
     // Ohne Überschrift gilt die ganze Seite
     const teil = titel ? abschnitte.get(titel) : oben.get(gruppen.get(seite).bauen);
