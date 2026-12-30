@@ -54,6 +54,7 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/netz.sss` | `#import` | `TcpVerbindung`, `TcpLauscher`, `UdpSockel`, `Auflösen`, `IpAdresse`, `Netzadresse` | [Dateien, Zeit und System](../system/#netzwerk) |
 | `std/tls.sss` | `Tls \|\| #import` | `TlsVerbindung`, `TlsEinstellungen`, `TlsAusweis`: verschlüsselte Verbindungen mit geprüftem Zertifikat aufbauen und annehmen | [Dateien, Zeit und System](../system/#verschlüsselt-tls) |
 | `std/http.sss` | `Http \|\| #import` | `HttpAuftraggeber`, `HttpAnfrage`, `HttpAntwort`, `HttpAuftragnehmer`, `HttpAuftrag`, `Webadresse`, `KodiereProzent`: eine Seite holen, Anfragen senden und beantworten, Adressen zerlegen und kodieren | [Dateien, Zeit und System](../system/#http) |
+| `std/websocket.sss` | `Ws \|\| #import` | `WebsocketVerbindung`, `WebsocketNachricht`, `WebsocketEinstellungen`: Nachrichten in beide Richtungen über eine offene Verbindung, `ws` und `wss` | [Dateien, Zeit und System](../system/#websocket) |
 | `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Dateien, Zeit und System](../system/) |
 | `std/bündel.sss` | `#import` | `Bündel[T; N]` und `Maske[T; N]`: mehrere Zahlen je Befehl, `D32x4`, `N8x16`, … | [Bündel (SIMD)](../bundles/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomares `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Fäden und Atomares](../../language/concurrency/) |

@@ -149,7 +149,7 @@ Jeder Helfer, der scheitern kann, gibt außerdem einen `Fehler` zurück. `Ausric
 | `Haldenwirt` | | die Halde des Betriebssystems, für mehrere Fäden, der Standard |
 | `Pufferwirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | bedient aus einem festen Puffer; gibt nur den letzten Block frei |
 | `Arenawirt` | `Neu(puffer)`, `Zurücksetzen()`, `Marke()`, `ZurückAuf(marke)`, `Belegt()` | vergibt fortlaufend, alles wird auf einmal frei, mit `Zurücksetzen` oder zurück bis zu einer Marke; `Freigeben` nimmt nur den obersten Block zurück |
-| `Flexarenawirt` | `Neu(basis; startgröße)`, `Zurücksetzen()`, `Freigeben()`, `Belegt()` | eine wachsende Arena, die einen neuen Block vom Basiswirt nimmt, wenn der laufende voll ist; `Zurücksetzen` behält nur den größten Block; eine einzelne Anforderung nimmt sie nur zurück, wenn sie die oberste im laufenden Block ist |
+| `Flexarenawirt` | `Neu(basis; startgröße)`, `Marke()`, `ZurückAuf(marke)`, `Zurücksetzen()`, `Freigeben()`, `Belegt()` | eine wachsende Arena, die einen neuen Block vom Basiswirt nimmt, wenn der laufende voll ist; `Zurücksetzen` behält nur den größten Block, `ZurückAuf` alles, was vor der Marke da war; eine einzelne Anforderung nimmt sie nur zurück, wenn sie die oberste im laufenden Block ist |
 | `Prüfwirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | legt sich um einen anderen Speicherwirt und findet Lecks und doppelte Freigaben; die Zähler sind atomar |
 | `Systemspeicherwirt` | | ganze Seiten vom Betriebssystem, für mehrere Fäden |
 

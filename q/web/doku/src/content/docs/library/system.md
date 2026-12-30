@@ -556,6 +556,83 @@ Steuerung sieht sie nie. Im Erkunder meldet `Lauschen` `NichtUnterstützt`.
 
 Beispiele: `d/beispiel_http_auftragnehmer.sss` und `d/beispiel_https_auftragnehmer.sss`.
 
+## WebSocket
+
+`Ws || #import "std/websocket.sss".`. Über eine offene Verbindung schicken beide Seiten einander Nachrichten, wann sie wollen
+(RFC 6455). Der eine verbindet sich, beim anderen macht die Steuerung eines `HttpAuftragnehmer` aus ihrem Auftrag eine Verbindung:
+
+```sss
+Http || #import "std/http.sss".
+Ws   || #import "std/websocket.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zeit.sss".
+
+## Schickt alles zurück; zu benutzen mit auftragnehmer/Bediene(Echo)
+Echo || (auftrag | *Http/HttpAuftrag) -> Fehler
+{
+    v |= Ws/WebsocketVerbindung/Annehmen(auftrag) oder_ergo.
+    solange wahr
+    {
+        nachricht |= v/Lies() oder_ergo.
+        weiche nachricht
+        {
+            /Text(t)      => { v/Sende(t) oder_ergo. }
+            /Daten(bytes) => { v/Sende(bytes) oder_ergo. }
+            /Ende(*; *)   => { ergo /KeinFehler. }
+        }
+    }
+    unerreichbar.
+}
+
+## Die andere Seite
+Grüße || () -> Fehler
+{
+    v |= Ws/WebsocketVerbindung/Verbinden(»wss://example.org/chat«; Frist/In(Zeitspanne/AusSekunden(10))) oder_ergo.
+    final v/Freigeben().
+    v/Sende(»Hallo«) oder_ergo.
+    nachricht |= v/Lies() oder_ergo.
+    weiche nachricht
+    {
+        /Text(t)           => { AusgabeZeile(»{}«; t). }
+        /Daten(bytes)      => { AusgabeZeile(»{} Bytes«; bytes/länge). }
+        /Ende(code; grund) => { AusgabeZeile(»Ende: {} {}«; code; grund). }
+    }
+    ergo v/Schließen().
+}
+```
+
+- **Kennung:** Eine `WebsocketVerbindung` darf man kopieren und an andere Fäden geben, alle Kopien meinen dieselbe Verbindung. Ein
+  Faden liest, senden dürfen beliebig viele. Jede Nachricht geht am Stück hinaus.
+- **`Lies`** wartet auf eine ganze Nachricht. Sie gilt bis zum nächsten `Lies`; wer sie länger braucht, kopiert sie. Verabschiedet
+  sich die Gegenseite, kommt `/Ende` mit Code und Grund. Danach meldet jeder Aufruf `Geschlossen`.
+- **Lebenszeichen:** Nach 30 Sekunden Stille fragt `Lies` bei der Gegenseite nach. Kommt noch einmal so lange nichts, ist das
+  `Zeitüberschreitung`. Das geht nur, solange jemand liest.
+- **`Schließen(code; grund)`** verabschiedet sich und wartet höchstens 2 Sekunden auf die Antwort. `Freigeben` allein verabschiedet
+  sich auch, wartet aber nicht. Eigene Codes liegen zwischen 3000 und 4999.
+- **In der Steuerung** gilt die Verbindung, bis die Steuerung zurückkehrt. `HttpAuftragnehmer/Beenden` verabschiedet sich von allen:
+  Ein wartendes `Lies` liefert dann `/Ende` mit 1001. Eine Anmeldung prüft man vor `Annehmen` und antwortet sonst mit 401.
+- **Zwischenspeicher:** Jedes `Lies` in der Steuerung setzt `umgebung/temp_speicherwirt` auf den Stand bei `Annehmen` zurück. Was
+  danach mit `FormatiereTemp` entstand, ist beim nächsten `Lies` weg.
+- **Fremde Webseiten:** Ein Erkunder verbindet sich für jede Seite, die sein Besucher öffnet, und schickt dessen Cookies mit. Darum
+  nimmt `Annehmen` nur Seiten vom selben Rechner und Port an. Weitere Herkünfte nennt der dritte Parameter.
+
+`WebsocketEinstellungen` nehmen beide Seiten:
+
+| Feld | Vorgabe | |
+|---|---|---|
+| `größte_nachricht` | 1 MiB | mehr ist `PufferVoll`, und die Verbindung wird mit 1009 geschlossen |
+| `lebenszeichen` | 30 s | nach so viel Stille fragt `Lies` nach |
+| `unterprotokolle` | keine | was man anbietet oder kann; vereinbart ist, was `Unterprotokoll()` nennt |
+
+Eigene Kopfzeilen und Wurzeln oder `Abbrechen` gibt es mit `Verbinden(&auftraggeber; &anfrage; frist)`, wo die Anfrage ein `GET` an
+eine `http`- oder `https`-Adresse ist. Eine andere Antwort als 101 ist `VerbindungAbgelehnt`, Weiterleitungen folgt es nicht.
+
+Bricht die Gegenseite ohne Abschied ab, meldet `Lies` `VerbindungGetrennt`; hält sie sich nicht an das Protokoll,
+`UngültigesFormat`. Kompression gibt es noch nicht. Im Erkunder meldet `Verbinden` `NichtUnterstützt`.
+
+Beispiel: `d/beispiel_websocket.sss`, ein kleiner Plauderraum.
+
 ## Programm und Prozesse
 
 `System || #import "std/system.sss".`.

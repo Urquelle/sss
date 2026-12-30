@@ -1490,6 +1490,7 @@ HttpSchritt || schablone
     methode   | HttpMethode.
     mit_rumpf | Bool.
     fremd     | Bool. ##* es ging schon einmal zu einem anderen Ziel, was geheim ist, bleibt weg
+    umstellen | Text. ##* fertige Kopfzeilen, die um ein anderes Protokoll bitten; leer: Es bleibt bei HTTP
 }
 
 HttpAustausch || schablone
@@ -1713,6 +1714,7 @@ impl HttpAustausch
         {
             ziel/VersucheAnhängenText(»Content-Length: 0\r\n«) oder_ergo.
         }
+        ziel/VersucheAnhängenText(schritt/umstellen) oder_ergo.
         ergo ziel/VersucheAnhängenText(»\r\n«).
     }
 
@@ -1777,7 +1779,7 @@ impl HttpAustausch
     }
 
     ## Liest Status und Kopfzeilen und stellt fest, wo der Rumpf endet. 1xx-Antworten gehen der eigentlichen nur voraus.
-    AntwortLesen || (*ego; methode | HttpMethode) -> Fehler
+    AntwortLesen || (*ego; schritt | *HttpSchritt) -> Fehler
     {
         rest | N64 = HTTP_KOPF_BYTES.
         fassung | HttpFassung = /Http11.
@@ -1789,12 +1791,19 @@ impl HttpAustausch
             zeile |= HttpStatuszeileLesen(startzeile) oder_ergo.
             ego/status = zeile/status.
             fassung = zeile/fassung.
-            ## Um ein anderes Protokoll (101) hat niemand gebeten
-            wenn zeile/status == HttpStatus/PROTOKOLLWECHSEL { ergo /UngültigesFormat. }
+            wenn zeile/status == HttpStatus/PROTOKOLLWECHSEL
+            {
+                ## Um ein anderes Protokoll hat niemand gebeten
+                wenn schritt/umstellen/länge == 0 { ergo /UngültigesFormat. }
+                ## Dahinter kommt kein HTTP mehr
+                ego/behalten = unwahr.
+                ego/rumpf/Beginne(&ego/eingang; /Leer).
+                ergo /KeinFehler.
+            }
             wenn zeile/status >= HttpStatus/ERFOLG { raus. }
         }
         art |= HttpRumpfartLesen(&ego/kopf; fassung) oder_ergo.
-        ohne_rumpf | Bool = methode == /HEAD ∨ ego/status == HttpStatus/KEIN_INHALT ∨ ego/status == HttpStatus/UNVERÄNDERT.
+        ohne_rumpf | Bool = schritt/methode == /HEAD ∨ ego/status == HttpStatus/KEIN_INHALT ∨ ego/status == HttpStatus/UNVERÄNDERT.
         wenn ohne_rumpf { art = /Leer. }
         bis_ende | Bool = weiche art { /BisEnde => wahr. sonst => unwahr. }.
         ego/behalten = fassung == /Http11 ∧ ¬bis_ende ∧ ¬ego/kopf/Nennt(»Connection«; »close«).
@@ -1817,7 +1826,7 @@ impl HttpAustausch
         }
         ## Vielleicht hat die Gegenseite schon geantwortet und wollte den Rest nicht mehr hören, etwa mit 413
         wenn gesendet/IstNio() ∧ gesendet != /VerbindungGetrennt { ergo gesendet. }
-        gelesen | Fehler = ego/AntwortLesen(schritt/methode).
+        gelesen | Fehler = ego/AntwortLesen(schritt).
         wenn gesendet/IstNio()
         {
             ego/behalten = unwahr.
@@ -1940,6 +1949,18 @@ impl HttpAustausch
         ergo /KeinFehler.
     }
 
+    ## Bittet über eine neue Verbindung um ein anderes Protokoll. Danach gehören `verbindung` und `eingang` dem, der es
+    ## spricht; jede andere Antwort als 101 ist `VerbindungAbgelehnt`. Weiterleitungen folgt es nicht.
+    Umstellen || (*ego; anfrage | *HttpAnfrage; zeilen | Text) -> Fehler
+    {
+        schritt | HttpSchritt = { /methode = /GET; /umstellen = zeilen }.
+        ego/adresse/VersucheAnhängenText(anfrage/adresse/AlsText()) oder_ergo.
+        ego/VerbindungBesorgen(wahr) oder_ergo.
+        ego/Versuche(anfrage; &schritt) oder_ergo.
+        wenn ego/status != HttpStatus/PROTOKOLLWECHSEL { ergo /VerbindungAbgelehnt. }
+        ergo /KeinFehler.
+    }
+
     Lies || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         ego/lesen/Sperren().
@@ -1983,7 +2004,7 @@ HttpAusQuelle || (quelle | *dyn LeserQuelle; ziel | []N8) -> (anzahl | N64; fehl
 ## Bittet die Bibliothek selbst um gzip? Nicht bei einem Ausschnitt: Der ließe sich allein nicht entpacken
 HttpWillGepackt || (anfrage | *HttpAnfrage; schritt | *HttpSchritt) -> Bool
 {
-    ergo schritt/methode != /HEAD ∧ ¬anfrage/HatKopf(»Accept-Encoding«) ∧ ¬anfrage/HatKopf(»Range«).
+    ergo schritt/methode != /HEAD ∧ schritt/umstellen/länge == 0 ∧ ¬anfrage/HatKopf(»Accept-Encoding«) ∧ ¬anfrage/HatKopf(»Range«).
 }
 
 HttpStatus || schablone { }
@@ -2096,6 +2117,25 @@ impl HttpAuftraggeber
     ##* `HEAD`, `OPTIONS`, `PUT` und `DELETE` und nicht mit einem Strom. Sonst wird nie etwas wiederholt.
     Sende || (*ego; anfrage | *HttpAnfrage; frist | Frist) -> (antwort | HttpAntwort = {}; fehler | Fehler = /KeinFehler)
     {
+        fertig |= ego/Tausche(anfrage; frist; »«) oder_ergo.
+        weiche fertig
+        {
+            /Nichts   => { ergo fehler = /KeinSpeicher. }
+            /Etwas(a) =>
+            {
+                kennung; voll |= http_austausche/Aufnehmen(a).
+                wenn voll/IstIo() { ergo { /kennung = kennung }. }
+                a/behalten = unwahr.
+                a/Freigeben().
+                ergo fehler = voll.
+            }
+        }
+    }
+
+    ## Führt den Austausch aus; er gehört danach dem Aufrufer. Mit `umstellen` (std/websocket) siehe `HttpAustausch/Umstellen`.
+    Tausche || (*ego; anfrage | *HttpAnfrage; frist | Frist; umstellen | Text)
+        -> (austausch | Option[*HttpAustausch] = /Nichts; fehler | Fehler = /KeinFehler)
+    {
         weiche http_vorräte/Betreten(ego/kennung)
         {
             /Nichts   => { ergo fehler = /Geschlossen. }
@@ -2111,13 +2151,12 @@ impl HttpAuftraggeber
             {
                 status | Fehler = NetzWartehindernis(frist; /Nichts).
                 wenn a/IstAbgebrochen() { status = /Geschlossen. }
-                wenn status/IstIo() { status = a/Ausführen(anfrage). }
                 wenn status/IstIo()
                 {
-                    kennung; voll |= http_austausche/Aufnehmen(a).
-                    wenn voll/IstIo() { ergo { /kennung = kennung }. }
-                    status = voll.
+                    wenn umstellen/länge > 0 { status = a/Umstellen(anfrage; umstellen). }
+                    sonst { status = a/Ausführen(anfrage). }
                 }
+                wenn status/IstIo() { ergo neu. }
                 wenn a/IstAbgebrochen() { status = /Geschlossen. }
                 a/behalten = unwahr.
                 a/Freigeben().
@@ -2305,10 +2344,20 @@ HttpGrenzen || schablone
 ##* ohne Grund und trennt die Verbindung. Scheitert sie mitten in einer Antwort aus `Beginne`, trennt die Bibliothek so, dass
 ##* es die Gegenseite merkt. Eine Panik beendet wie überall das ganze Programm.
 ##*
-##* `umgebung/temp_speicherwirt` ist darin eine Arena, die nach jedem Auftrag geleert wird.
+##* `umgebung/temp_speicherwirt` ist darin eine Arena, die nach jedem Auftrag geleert wird; nimmt die Steuerung einen
+##* WebSocket an (std/websocket.sss), bei jeder Nachricht.
 HttpSteuerung || vertrag
 {
     Bearbeite || (*ego; auftrag | *HttpAuftrag) -> Fehler.
+}
+
+## Spricht nach 101 über die Verbindung eines Auftrags weiter (std/websocket). Der Faden bleibt der der Steuerung.
+HttpNachfolger || vertrag
+{
+    ## `HttpAuftragnehmer/Beenden` möchte, dass er von sich aus aufhört. Wartet auf nichts, denn der Betrieb ist gesperrt.
+    Auslaufen   || (*ego).
+    ## Die Steuerung ist mit `fehler` zurückgekehrt; der letzte Aufruf. `wahr`: Was gesendet ist, soll noch ankommen.
+    Abschließen || (*ego; fehler | Fehler) -> Bool.
 }
 
 HttpSchluss || variante(N8)
@@ -2411,7 +2460,11 @@ impl HttpBetrieb
         wenn ego/schluss != /Zu { ego/schluss = schluss. }
         für b | ego/bedienungen
         {
-            wenn schluss != /Zu ∧ b/ruht_seit == 0 { weiter. }
+            wenn schluss != /Zu ∧ b/ruht_seit == 0
+            {
+                weiche b/auftrag/nachfolger { /Etwas(n) => { n/Auslaufen(). } /Nichts => {} }
+                weiter.
+            }
             b/zu = wahr.
             b/auftrag/verbindung/Schließen().
         }
@@ -2607,6 +2660,7 @@ HttpBedienen || (b | *HttpBedienung)
 {
     a | *HttpAuftrag = &b/auftrag.
     arena | Flexarenawirt = Flexarenawirt/Neu(&http_wirt; HTTP_ARENA_START).
+    a/arena = /Etwas(&arena).
     bleibt | Bool = b/Verschlüsseln() ∧ a/Lies().
     solange bleibt
     {
@@ -2633,15 +2687,15 @@ HttpGrund || schablone
 }
 
 ## Der Text hinter dem Status bedeutet nichts. Für andere bleibt er leer.
-HTTP_GRÜNDE | [32]HttpGrund = {
-    { 200; »OK« }; { 201; »Created« }; { 202; »Accepted« }; { 204; »No Content« }; { 206; »Partial Content« };
+HTTP_GRÜNDE | [34]HttpGrund = {
+    { 101; »Switching Protocols« }; { 200; »OK« }; { 201; »Created« }; { 202; »Accepted« }; { 204; »No Content« }; { 206; »Partial Content« };
     { 301; »Moved Permanently« }; { 302; »Found« }; { 303; »See Other« }; { 304; »Not Modified« };
     { 307; »Temporary Redirect« }; { 308; »Permanent Redirect« };
     { 400; »Bad Request« }; { 401; »Unauthorized« }; { 403; »Forbidden« }; { 404; »Not Found« };
     { 405; »Method Not Allowed« }; { 406; »Not Acceptable« }; { 408; »Request Timeout« }; { 409; »Conflict« };
     { 410; »Gone« }; { 412; »Precondition Failed« }; { 413; »Content Too Large« }; { 414; »URI Too Long« };
     { 415; »Unsupported Media Type« }; { 417; »Expectation Failed« }; { 422; »Unprocessable Content« };
-    { 429; »Too Many Requests« }; { 431; »Request Header Fields Too Large« }; { 500; »Internal Server Error« };
+    { 426; »Upgrade Required« }; { 429; »Too Many Requests« }; { 431; »Request Header Fields Too Large« }; { 500; »Internal Server Error« };
     { 501; »Not Implemented« }; { 503; »Service Unavailable« }; { 505; »HTTP Version Not Supported« }
 }.
 
@@ -2668,8 +2722,9 @@ HttpDatum || (sekunden | G64; ziel | *Textwirt) -> Fehler
 HttpAntwortstand || variante(N8)
 {
     Keine.
-    Strom.  ##* aus `Beginne`, sie geht noch weiter
+    Strom.      ##* aus `Beginne`, sie geht noch weiter
     Fertig.
+    Umgestellt. ##* 101, über die Verbindung geht kein HTTP mehr
 }
 
 ## Was beim Lesen einer Anfrage herauskam
@@ -2720,6 +2775,8 @@ HttpAuftrag || schablone
     schreibfehler | Fehler.
     strom         | HttpAntwortstrom.
     absage        | HttpAntwortstrom.
+    nachfolger    | Option[*dyn HttpNachfolger]. ##* nur unter der Sperre des Betriebs
+    arena         | Option[*Flexarenawirt].      ##* der Zwischenspeicher der Steuerung
 
     eingang       | HttpEingang.
 }
@@ -2744,9 +2801,11 @@ HttpIstFassung || (t | Text) -> Bool
 impl HttpStatus
 {
     FALSCHE_ANFRAGE   | G32 = 400.
+    VERBOTEN          | G32 = 403.
     ZU_LANGSAM        | G32 = 408.
     ZIEL_ZU_LANG      | G32 = 414.
     ERWARTUNG         | G32 = 417.
+    ANDERE_FASSUNG    | G32 = 426.
     KOPF_ZU_GROSS     | G32 = 431.
     INTERNER_FEHLER   | G32 = 500.
     NICHT_UMGESETZT   | G32 = 501.
@@ -3228,6 +3287,38 @@ impl HttpAuftrag
         ergo fertig.
     }
 
+    ## Antwortet mit 101 und überlässt die Verbindung `nachfolger`. Was hinter der Anfrage schon in `eingang` steht, muss er
+    ## vorher übernommen haben. `zeilen` sind fertige Kopfzeilen; die aus `SetzeAntwortkopf` gehen mit.
+    Umstellen || (*ego; zeilen | Text; nachfolger | *dyn HttpNachfolger) -> Fehler
+    {
+        wenn ego/stand != /Keine { ergo /BereitsVorhanden. }
+        wenn ego/kopffehler/IstNio() { ergo ego/kopffehler. }
+        status | G32 = HttpStatus/PROTOKOLLWECHSEL.
+        ego/ausgang/Leeren().
+        ego/ausgang/FormatiereIn(»HTTP/1.1 {} {}\r\n{}«; status; HttpGrundZu(status); zeilen) oder_ergo.
+        für z | ego/antwortkopf { ego/ausgang/VersucheAnhängenText(z/text/AlsText()) oder_ergo. }
+        ego/ausgang/VersucheAnhängenText(»\r\n«) oder_ergo.
+        ego/stand = /Umgestellt.
+        ego/behalten = unwahr.
+        ego/AusgangSenden() oder_ergo.
+
+        b | *HttpBetrieb = ego/betrieb.
+        b/sperre/Sperren().
+        ego/nachfolger = /Etwas(nachfolger).
+        wenn b/schluss == /Auslaufend { nachfolger/Auslaufen(). }
+        b/sperre/Entsperren().
+        ergo /KeinFehler.
+    }
+
+    NachfolgerEntlassen || (*ego; fehler | Fehler)
+    {
+        ego/betrieb/sperre/Sperren().
+        nachfolger | Option[*dyn HttpNachfolger] = ego/nachfolger.
+        ego/nachfolger = /Nichts.
+        ego/betrieb/sperre/Entsperren().
+        weiche nachfolger { /Etwas(n) => { ego/klingt_aus = n/Abschließen(fehler). } /Nichts => {} }
+    }
+
     ## Die Bibliothek antwortet selbst und trennt danach. Was die Steuerung schon gesetzt hatte, gilt dafür nicht.
     Ablehnen || (*ego; status | G32)
     {
@@ -3249,6 +3340,11 @@ impl HttpAuftrag
             ego/Ablehnen(status).
             ergo unwahr.
         }
+        wenn ego/stand == /Umgestellt
+        {
+            ego/NachfolgerEntlassen(fehler).
+            ergo unwahr.
+        }
         wenn ego/stand == /Strom
         {
             ego/stand = /Fertig.
@@ -3267,6 +3363,7 @@ impl HttpAuftrag
     ## Nach dem letzten Auftrag: lässt die Antwort ankommen und schließt
     Trennen || (*ego)
     {
+        ego/verbindung/SetzeSchreibfrist(Frist/In(Zeitspanne/AusSekunden(HTTP_AUSKLANG))).
         wenn ego/klingt_aus ∧ ego/verbindung/SchreibenBeenden()/IstIo()
         {
             ego/verbindung/SetzeLesefrist(Frist/In(Zeitspanne/AusSekunden(HTTP_AUSKLANG))).

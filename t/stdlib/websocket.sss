@@ -1,0 +1,807 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/websocket (sss-knhy.9), beide Seiten gegen vorbereitete Bytes, auch kaputte.
+## Zeiten, mehrere Fäden, Beenden und beide Seiten gegeneinander prüft websocket_warten.sss. Nur Loopback, Port 0.
+
+#import "http_dienst.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/websocket.sss".
+#import "std/zeit.sss".
+#import "websocket_rahmen.sss".
+
+GRENZE   || 70000. ##* so groß darf eine Nachricht hier sein
+RFC_KEY  || »dGhlIHNhbXBsZSBub25jZQ==«. ##* das Beispiel aus RFC 6455, 1.3
+RFC_JA   || »s3pPLMBiTxaQ9kYGzzhZRbK+xOo=«.
+BITTE    || »GET /echo HTTP/1.1\r\nHost: a.example\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n«.
+ZUSAGE   || »HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n«.
+LEER     || »\r\n«.
+
+## ---------------------------------------------------------------------------
+## Handwerkszeug
+## ---------------------------------------------------------------------------
+
+Summe || (t | Text; soll | Text)
+{
+    w | Textwirt = {}.
+    s | [SHA1_BYTES]N8 = Sha1(Textbytes(t)).
+    WebsocketBase64(s; &w).
+    PrüfeGleich(w/AlsText(); soll; t).
+    w/Freigeben().
+}
+
+Base64 || (t | Text; soll | Text)
+{
+    w | Textwirt = {}.
+    WebsocketBase64(Textbytes(t); &w).
+    PrüfeGleich(w/AlsText(); soll; t).
+    w/Freigeben().
+}
+
+HexZiffer || (b | N8) -> N8 { ergo weiche HexWert(b) { /Etwas(z) => N8(z). /Nichts => 0. }. }
+
+## `hex`: je zwei Ziffern ein Byte
+Utf8 || (soll | Bool; hex | Text; name | Text)
+{
+    bytes | Liste[N8] = {}.
+    ziffern | []N8 = Textbytes(hex).
+    für i | N64(0)..hex/länge : 2 { bytes/Anhängen(HexZiffer(ziffern[i * 2]) * 16 + HexZiffer(ziffern[i * 2 + 1])). }
+    PrüfeGleich(WebsocketIstUtf8(bytes/Sicht()); soll; name).
+    ## Auch hinter mehr als 16 Bytes ASCII, die in einem Schritt gehen
+    lang | Liste[N8] = {}.
+    für 0..19 { lang/Anhängen(97). }
+    lang/VersucheAnhängenAlle(bytes/Sicht()).
+    PrüfeGleich(WebsocketIstUtf8(lang/Sicht()); soll; name).
+    lang/Freigeben().
+    bytes/Freigeben().
+}
+
+Handwerkszeug || ()
+{
+    Base64(»«; »«).
+    Base64(»f«; »Zg==«).
+    Base64(»fo«; »Zm8=«).
+    Base64(»foo«; »Zm9v«).
+    Base64(»foobar«; »Zm9vYmFy«).
+    ## Die Beispiele aus FIPS 180, in Base64
+    Summe(»«; »2jmj7l5rSw0yVb/vlWAYkK/YBwk=«).
+    Summe(»abc«; »qZk+NkcGgWq6PiVxeFDCbJzQ2J0=«).
+    Summe(»abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq«; »hJg+RBw70m66rkqh+VEp5eVGcPE=«).
+
+    Utf8(wahr; »c3a4c39fe282acf09d849e«; »gültig«).
+    Utf8(wahr; »ed9fbf«; »U+D7FF«).
+    Utf8(unwahr; »eda080«; »Ersatzpaar«).
+    Utf8(unwahr; »c0af«; »überlang, zwei«).
+    Utf8(unwahr; »e09fbf«; »überlang, drei«).
+    Utf8(unwahr; »f08fbfbf«; »überlang, vier«).
+    Utf8(wahr; »f48fbfbf«; »U+10FFFF«).
+    Utf8(unwahr; »f4908080«; »darüber«).
+    Utf8(unwahr; »c3«; »abgeschnitten«).
+    Utf8(unwahr; »e282«; »abgeschnitten, drei«).
+    Utf8(unwahr; »80«; »Folgebyte allein«).
+    Utf8(unwahr; »e28241«; »falsches Folgebyte«).
+
+    gute | [9]N64 = { 1000; 1001; 1002; 1003; 1007; 1011; 1014; 3000; 4999 }.
+    für code | gute { PrüfeWahr(WebsocketCodeGilt(G32(code)); »Code gilt«). }
+    schlechte | [10]N64 = { 0; 999; 1004; 1005; 1006; 1015; 1016; 2999; 5000; 65535 }.
+    für code | schlechte { PrüfeWahr(¬WebsocketCodeGilt(G32(code)); »Code gilt nicht«). }
+}
+
+## ---------------------------------------------------------------------------
+## Der Auftragnehmer
+## ---------------------------------------------------------------------------
+
+Echo || schablone
+{
+    fertig     | Semaphor. ##* ein Platz, wenn die Steuerung zurückkehrt; danach lässt sich der Rest lesen
+    fehler     | Fehler.   ##* von `Annehmen` oder dem letzten `Lies`
+    code       | G32.
+    nachrichten | N64.
+    protokoll  | [64]N8.
+    protokoll_länge | N64.
+}
+
+impl Echo
+{
+    Rede || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        kann | [2]Text = { »chat.v2«; »chat« }.
+        erlaubt | [1]Text = { »https://App.example.org« }.
+        wenn a/Pfad() == »/keks« { a/SetzeAntwortkopf(»Set-Cookie«; »a=1«) oder_ergo. }
+        ## Was aus dem Zwischenspeicher schon da ist, überlebt jedes `Lies`
+        vorher | Text = FormatiereTemp(»{}«; »vor Annehmen«).
+        v |= WebsocketVerbindung/Annehmen(a; { /größte_nachricht = GRENZE; /unterprotokolle = kann }; erlaubt) oder_ergo.
+        protokoll | []N8 = Textbytes(v/Unterprotokoll()).
+        für i | N64(0)..protokoll/länge { ego/protokoll[i] = protokoll[i]. }
+        ego/protokoll_länge = protokoll/länge.
+        PrüfeFehler(a/Antworte(200); /BereitsVorhanden; »Antwort nach 101«).
+        *; zweite |= WebsocketVerbindung/Annehmen(a).
+        PrüfeFehler(zweite; /BereitsVorhanden; »zweimal Annehmen«).
+        solange wahr
+        {
+            nachricht; fehler |= v/Lies().
+            wenn fehler/IstNio()
+            {
+                *; danach |= v/Lies().
+                PrüfeFehler(danach; /Geschlossen; »Lies nach dem Fehler«).
+                PrüfeFehler(v/Sende(»zu spät«); /Geschlossen; »Sende nach dem Fehler«).
+                ergo fehler.
+            }
+            ego/nachrichten += 1.
+            PrüfeGleich(vorher; »vor Annehmen«; »Zwischenspeicher«).
+            FormatiereTemp(»{:200}«; »weg beim nächsten Lies«).
+            weiche nachricht
+            {
+                /Text(t) =>
+                {
+                    wenn t == »geh« { ergo /KeinFehler. }
+                    wenn t == »scheitere« { ergo /ZugriffVerweigert. }
+                    wenn t == »schließ« { ergo v/Schließen(4001; »genug«). }
+                    v/Sende(t) oder_ergo.
+                }
+                /Daten(bytes) => { v/Sende(bytes) oder_ergo. }
+                /Ende(code; *) =>
+                {
+                    ego/code = code.
+                    ego/nachrichten -= 1.
+                    ergo /KeinFehler.
+                }
+            }
+        }
+        unerreichbar.
+    }
+}
+
+impl HttpSteuerung für Echo
+{
+    Bearbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        ego/code = 0.
+        ego/nachrichten = 0.
+        ego/fehler = ego/Rede(a).
+        fehler | Fehler = ego/fehler.
+        ego/fertig/Abgeben().
+        ergo fehler.
+    }
+}
+
+## Schickt die Bitte und liest die Zusage
+Angenommen || (d | *Dienst) -> TcpVerbindung
+{
+    v | TcpVerbindung = d/Verbinde().
+    v/SchreibeRoh(Textbytes(BITTE)).
+    v/SchreibeRoh(Textbytes(LEER)).
+    kopf | Textwirt = LiesKopf(&v).
+    PrüfeWahr(kopf/AlsText()/StartetMit(ZUSAGE); »Zusage«).
+    PrüfeGleich(kopf/länge; ZUSAGE/länge + LEER/länge; »nichts weiter in der Zusage«).
+    kopf/Freigeben().
+    ergo v.
+}
+
+## Schickt die Rahmen nach der Zusage und vergleicht, was zurückkommt, bis die Verbindung endet, und was `Lies` meldete
+Fall || (d | *Dienst; e | *Echo; r | *Rohes; name | Text; soll | Text; fehler | Fehler)
+{
+    v | TcpVerbindung = Angenommen(d).
+    r/Schicke(&v).
+    HöreRahmen(&v; soll; name).
+    v/Freigeben().
+    e/fertig/Nehmen().
+    PrüfeFehler(e/fehler; fehler; name).
+}
+
+Gute_rahmen || (d | *Dienst; e | *Echo)
+{
+    r | Rohes = {}.
+    r/Rahmen(LETZTER + R_TEXT; »Hallo«).
+    r/Rahmen(LETZTER + R_TEXT; »«).
+    r/Rahmen(LETZTER + R_DATEN; »abc«).
+    r/Schluss(1000; Textbytes(»tschüss«)).
+    Fall(d; e; &r; »Text, leer, Bytes, Ende«; »T:Hallo|T:|D:abc|S:1000:«; /KeinFehler).
+    PrüfeGleich(e/code; G32(1000); »Code«).
+    PrüfeGleich(e/nachrichten; N64(3); »drei Nachrichten«).
+
+    r/Rahmen(R_TEXT; »Hal«).
+    r/Rahmen(LETZTER + R_PING; »x«).
+    r/Rahmen(R_FORT; »«).
+    r/Rahmen(LETZTER + R_PONG; »ungebeten«).
+    r/Rahmen(LETZTER + R_FORT; »lo«).
+    r/Rahmen(LETZTER + R_PING; »«).
+    r/Schluss(4000).
+    Fall(d; e; &r; »in Teilen«; »O:x|T:Hallo|O:|S:4000:«; /KeinFehler).
+
+    ## Ein Zeichen, das über drei Rahmen geht
+    euro | []N8 = Textbytes(»€«).
+    r/Rahmen(R_TEXT; euro[..1]).
+    r/Rahmen(R_FORT; euro[1..2]).
+    r/Rahmen(LETZTER + R_FORT; euro[2..]).
+    r/Rahmen(LETZTER + R_SCHLUSS; »«).
+    Fall(d; e; &r; »geteiltes Zeichen«; »T:€|S:«; /KeinFehler).
+    PrüfeGleich(e/code; WebsocketCode/KEIN_CODE; »ohne Code«).
+
+    ## Bytes müssen kein UTF-8 sein
+    falsch | [1]N8 = { 65 }.
+    r/Rahmen(R_DATEN; falsch).
+    r/Rahmen(LETZTER + R_FORT; falsch).
+    r/Rahmen(LETZTER + R_TEXT; »geh«).
+    Fall(d; e; &r; »die Steuerung kehrt zurück«; »D:AA|S:1000:«; /KeinFehler).
+    r/Rahmen(LETZTER + R_TEXT; »scheitere«).
+    Fall(d; e; &r; »die Steuerung scheitert«; »S:1011:«; /ZugriffVerweigert).
+    r/Freigeben().
+}
+
+## An den Grenzen wechselt die Schreibweise der Länge
+Längen || (d | *Dienst; e | *Echo)
+{
+    r | Rohes = {}.
+    längen | [6]N64 = { 125; 126; 127; 65535; 65536; GRENZE }.
+    für länge | längen
+    {
+        inhalt | Liste[N8] = {}.
+        für i | N64(0)..länge { inhalt/Anhängen(N8(i % 251)). }
+        v | TcpVerbindung = Angenommen(d).
+        r/Rahmen(LETZTER + R_DATEN; inhalt/Sicht()).
+        r/Schicke(&v).
+        zurück | Gelesen = LiesRahmen(&v).
+        PrüfeWahr(zurück/erstes == LETZTER + R_DATEN ∧ ¬zurück/maskiert; »ein ganzer Rahmen ohne Maske«).
+        PrüfeGleich(zurück/inhalt/länge; länge; »Länge«).
+        für i | N64(0)..länge { wenn zurück/inhalt[i] != inhalt[i] { PrüfeWahr(unwahr; »Inhalt«). } }
+        zurück/inhalt/Freigeben().
+        inhalt/Freigeben().
+        r/Schluss(1000).
+        r/Schicke(&v).
+        HöreRahmen(&v; »S:1000:«; »Ende«).
+        v/Freigeben().
+        e/fertig/Nehmen().
+    }
+    r/Freigeben().
+}
+
+Kaputte_rahmen || (d | *Dienst; e | *Echo)
+{
+    r | Rohes = {}.
+    falsch || »S:1002:«.
+    r/Offen(LETZTER + R_TEXT; »Hallo«).
+    Fall(d; e; &r; »ohne Maske«; falsch; /UngültigesFormat).
+    merkmale | [3]N64 = { 64; 32; 16 }.
+    für merkmal | merkmale
+    {
+        r/Rahmen(LETZTER + merkmal + R_TEXT; »Hallo«).
+        Fall(d; e; &r; »Bit einer Erweiterung«; falsch; /UngültigesFormat).
+    }
+    arten | [4]N64 = { 3; 7; 11; 15 }.
+    für art | arten
+    {
+        r/Rahmen(LETZTER + art; »«).
+        Fall(d; e; &r; »unbekannte Art«; falsch; /UngültigesFormat).
+    }
+    r/Rahmen(R_PING; »x«).
+    Fall(d; e; &r; »geteilter Ping«; falsch; /UngültigesFormat).
+    lang | [126]N8 = {}.
+    r/Rahmen(LETZTER + R_PING; lang).
+    Fall(d; e; &r; »langer Ping«; falsch; /UngültigesFormat).
+    r/Rahmen(LETZTER + R_FORT; »x«).
+    Fall(d; e; &r; »Fortsetzung ohne Anfang«; falsch; /UngültigesFormat).
+    r/Rahmen(R_TEXT; »x«).
+    r/Rahmen(LETZTER + R_TEXT; »y«).
+    Fall(d; e; &r; »neue Nachricht mittendrin«; falsch; /UngültigesFormat).
+    ## Dieselbe Länge in mehr Bytes als nötig
+    r/Byte(LETZTER + R_TEXT).
+    r/Byte(MASKIERT + 126).
+    r/Zahl(125; 2).
+    Fall(d; e; &r; »Länge zu umständlich«; falsch; /UngültigesFormat).
+    r/Byte(LETZTER + R_TEXT).
+    r/Byte(MASKIERT + 127).
+    r/Zahl(65535; 8).
+    Fall(d; e; &r; »Länge viel zu umständlich«; falsch; /UngültigesFormat).
+    r/Byte(LETZTER + R_TEXT).
+    r/Byte(MASKIERT + 127).
+    r/Zahl(9223372036854775808; 8).
+    Fall(d; e; &r; »oberstes Bit der Länge«; falsch; /UngültigesFormat).
+
+    r/Rahmen(LETZTER + R_TEXT; lang[..0]).
+    halb | [2]N8 = { 195; 40 }.
+    r/Rahmen(LETZTER + R_TEXT; halb).
+    Fall(d; e; &r; »kein UTF-8«; »T:|S:1007:«; /UngültigesFormat).
+
+    ## Abgelehnt wird schon die Ankündigung
+    r/Byte(LETZTER + R_DATEN).
+    r/Byte(MASKIERT + 127).
+    r/Zahl(GRENZE + 1; 8).
+    für 0..4 { r/Byte(0). }
+    Fall(d; e; &r; »zu groß«; »S:1009:«; /PufferVoll).
+    r/Byte(LETZTER + R_DATEN).
+    r/Byte(MASKIERT + 127).
+    r/Zahl(9223372036854775807; 8).
+    für 0..4 { r/Byte(0). }
+    Fall(d; e; &r; »riesig«; »S:1009:«; /PufferVoll).
+    r/Rahmen(R_TEXT; »x«).
+    r/Byte(LETZTER + R_FORT).
+    r/Byte(MASKIERT + 127).
+    r/Zahl(GRENZE; 8).
+    für 0..4 { r/Byte(0). }
+    Fall(d; e; &r; »in Teilen zu groß«; »S:1009:«; /PufferVoll).
+
+    ## Abschiede
+    r/Rahmen(LETZTER + R_SCHLUSS; »x«).
+    Fall(d; e; &r; »halber Code«; falsch; /UngültigesFormat).
+    falsche_codes | [7]N64 = { 0; 999; 1005; 1006; 1015; 2000; 5000 }.
+    für code | falsche_codes
+    {
+        r/Schluss(code).
+        Fall(d; e; &r; »falscher Code«; falsch; /UngültigesFormat).
+    }
+    r/Schluss(1000; halb).
+    Fall(d; e; &r; »Grund ist kein UTF-8«; »S:1007:«; /UngültigesFormat).
+
+    ## Weg ohne Abschied, auch mitten in einem Rahmen
+    teile | [4]N64 = { 0; 1; 5; 8 }.
+    für teil | teile
+    {
+        r/Rahmen(LETZTER + R_TEXT; »Hallo«).
+        r/bytes/länge = teil.
+        v | TcpVerbindung = Angenommen(d).
+        r/Schicke(&v).
+        v/SchreibenBeenden().
+        HöreRahmen(&v; »«; »weg ohne Abschied«).
+        v/Freigeben().
+        e/fertig/Nehmen().
+        PrüfeFehler(e/fehler; /VerbindungGetrennt; »weg ohne Abschied«).
+    }
+    r/Freigeben().
+}
+
+## Der Auftragnehmer verabschiedet sich zuerst
+Selbst_schließen || (d | *Dienst; e | *Echo)
+{
+    r | Rohes = {}.
+    v | TcpVerbindung = Angenommen(d).
+    r/Rahmen(LETZTER + R_TEXT; »schließ«).
+    ## Was danach noch kommt, stört ihn nicht und bekommt keine Antwort mehr
+    r/Rahmen(LETZTER + R_TEXT; »überholt«).
+    r/Rahmen(LETZTER + R_PING; »überholt«).
+    r/Schicke(&v).
+    abschied | Gelesen = LiesRahmen(&v).
+    beschrieben | Textwirt = {}.
+    Beschreibe(&abschied; &beschrieben).
+    PrüfeGleich(beschrieben/AlsText(); »S:4001:genug«; »Abschied mit Grund«).
+    beschrieben/Freigeben().
+    abschied/inhalt/Freigeben().
+    r/Schluss(4001).
+    r/Schicke(&v).
+    HöreRahmen(&v; »«; »danach nichts mehr«).
+    v/Freigeben().
+    e/fertig/Nehmen().
+    PrüfeFehler(e/fehler; /KeinFehler; »Schließen«).
+    r/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Handschlag des Auftragnehmers
+## ---------------------------------------------------------------------------
+
+Bitte || (d | *Dienst; e | *Echo; name | Text; anfrage | Text; soll | Text; fehler | Fehler)
+{
+    ganz | Textwirt = FormatiereText(»{}\r\n«; anfrage).
+    v | TcpVerbindung = d/Verbinde().
+    v/SchreibeRoh(Textbytes(ganz/AlsText())).
+    kopf | Textwirt = LiesKopf(&v).
+    ohne | Textwirt = OhneDatum(kopf/AlsText()).
+    PrüfeGleich(ohne/AlsText(); soll; name).
+    v/Freigeben().
+    e/fertig/Nehmen().
+    PrüfeFehler(e/fehler; fehler; name).
+    ganz/Freigeben().
+    kopf/Freigeben().
+    ohne/Freigeben().
+}
+
+NEIN || »HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n«.
+VERBOT || »HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n«.
+KEY    || »Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n«.
+OBEN   || »GET / HTTP/1.1\r\nHost: a.example\r\n«.
+UM     || »Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n«.
+
+Bitte_mit || (d | *Dienst; e | *Echo; name | Text; zeilen | Text; soll | Text; fehler | Fehler)
+{
+    ganz | Textwirt = FormatiereText(»{}{}«; BITTE; zeilen).
+    Bitte(d; e; name; ganz/AlsText(); soll; fehler).
+    ganz/Freigeben().
+}
+
+Herkunft || (d | *Dienst; e | *Echo; herkunft | Text; gilt | Bool)
+{
+    zeile | Textwirt = FormatiereText(»Origin: {}\r\n«; herkunft).
+    ## Ohne ein Wort danach ist die Gegenseite einfach weg
+    ja | Textwirt = FormatiereText(»{}\r\n«; ZUSAGE).
+    wenn gilt { Bitte_mit(d; e; herkunft; zeile/AlsText(); ja/AlsText(); /VerbindungGetrennt). }
+    sonst { Bitte_mit(d; e; herkunft; zeile/AlsText(); VERBOT; /ZugriffVerweigert). }
+    zeile/Freigeben().
+    ja/Freigeben().
+}
+
+Handschlag || (d | *Dienst; e | *Echo)
+{
+    Bitte(d; e; »gewöhnliche Anfrage«; OBEN; NEIN; /UngültigesFormat).
+    Bitte(d; e; »ohne Schlüssel«; FormatiereTemp(»{}{}«; OBEN; UM); NEIN; /UngültigesFormat).
+    Bitte(d; e; »kurzer Schlüssel«; FormatiereTemp(»{}{}{}«; OBEN; UM; »Sec-WebSocket-Key: Zm9v\r\n«); NEIN; /UngültigesFormat).
+    Bitte(d; e; »Schlüssel ohne Auffüllung«; FormatiereTemp(»{}{}{}«; OBEN; UM; »Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ\r\n«); NEIN; /UngültigesFormat).
+    Bitte(d; e; »zwei Schlüssel«; FormatiereTemp(»{}{}{}{}«; OBEN; UM; KEY; KEY); NEIN; /UngültigesFormat).
+    Bitte(d; e; »ohne Upgrade«; FormatiereTemp(»{}{}{}«; OBEN; »Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n«; KEY); NEIN; /UngültigesFormat).
+    Bitte(d; e; »ohne Connection«; FormatiereTemp(»{}{}{}«; OBEN; »Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n«; KEY); NEIN; /UngültigesFormat).
+    Bitte(d; e; »falsche Methode«; FormatiereTemp(»{}{}{}«; »PUT / HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\n«; UM; KEY); NEIN; /UngültigesFormat).
+    Bitte(d; e; »andere Fassung«; FormatiereTemp(»{}{}{}«; OBEN; »Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 8\r\n«; KEY);
+        »HTTP/1.1 426 Upgrade Required\r\nContent-Length: 0\r\nSec-WebSocket-Version: 13\r\nUpgrade: websocket\r\n\r\n«; /NichtUnterstützt).
+
+    Herkunft(d; e; »http://a.example«; wahr).
+    Herkunft(d; e; »http://A.Example:80«; wahr).
+    ## Davor kann jemand verschlüsseln
+    Herkunft(d; e; »https://a.example«; wahr).
+    Herkunft(d; e; »https://app.example.org«; wahr).
+    Herkunft(d; e; »http://app.example.org«; unwahr).
+    Herkunft(d; e; »http://a.example:8080«; unwahr).
+    Herkunft(d; e; »http://a.example.böse.example«; unwahr).
+    Herkunft(d; e; »http://b.example«; unwahr).
+    Herkunft(d; e; »http://a.example/«; unwahr).
+    Herkunft(d; e; »null«; unwahr).
+    Herkunft(d; e; »«; unwahr).
+    Bitte_mit(d; e; »zwei Herkünfte«; »Origin: http://a.example\r\nOrigin: http://a.example\r\n«; VERBOT; /ZugriffVerweigert).
+
+    ## Das Liebste des Auftragnehmers gewinnt, nicht das zuerst genannte; Groß und Klein zählt
+    Bitte_mit(d; e; »Unterprotokoll«; »Sec-WebSocket-Protocol: soap, chat\r\nSec-WebSocket-Protocol: chat.v2\r\n«;
+        FormatiereTemp(»{}{}«; ZUSAGE; »Sec-WebSocket-Protocol: chat.v2\r\n\r\n«); /VerbindungGetrennt).
+    PrüfeGleich(BytesAlsText(e/protokoll[..e/protokoll_länge]); »chat.v2«; »Unterprotokoll()«).
+    Bitte_mit(d; e; »keins gemeinsam«; »Sec-WebSocket-Protocol: CHAT, x\r\n«; FormatiereTemp(»{}{}«; ZUSAGE; LEER); /VerbindungGetrennt).
+    PrüfeGleich(e/protokoll_länge; N64(0); »Unterprotokoll() leer«).
+    Bitte(d; e; »eigene Kopfzeile«; FormatiereTemp(»{}{}{}«; »GET /keks HTTP/1.1\r\nHost: a\r\n«; UM; KEY); FormatiereTemp(»{}{}«; ZUSAGE; »Set-Cookie: a=1\r\n\r\n«);
+        /VerbindungGetrennt).
+
+    ## Der erste Rahmen kommt im selben Stück wie die Bitte
+    r | Rohes = {}.
+    r/bytes/VersucheAnhängenAlle(Textbytes(BITTE)).
+    r/bytes/VersucheAnhängenAlle(Textbytes(LEER)).
+    r/Rahmen(LETZTER + R_TEXT; »früh«).
+    r/Schluss(1000).
+    v | TcpVerbindung = d/Verbinde().
+    r/Schicke(&v).
+    kopf | Textwirt = LiesKopf(&v).
+    kopf/Freigeben().
+    HöreRahmen(&v; »T:früh|S:1000:«; »früher Rahmen«).
+    v/Freigeben().
+    e/fertig/Nehmen().
+    r/Freigeben().
+}
+
+Falsches || schablone { }
+
+impl HttpSteuerung für Falsches
+{
+    Bearbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        doppelt | [1]Text = { »zwei Worte« }.
+        *; eins |= WebsocketVerbindung/Annehmen(a; { /unterprotokolle = doppelt }).
+        PrüfeFehler(eins; /UngültigesArgument; »falsches Unterprotokoll«).
+        *; zwei |= WebsocketVerbindung/Annehmen(a; { /lebenszeichen = Zeitspanne/NULL }).
+        PrüfeFehler(zwei; /UngültigesArgument; »kein Abstand«).
+        a/SetzeAntwortkopf(»sec-websocket-accept«; »x«) oder_ergo.
+        *; drei |= WebsocketVerbindung/Annehmen(a).
+        PrüfeFehler(drei; /UngültigesArgument; »eigene Zeile des Handschlags«).
+        ergo drei.
+    }
+}
+
+Falsches_programm || ()
+{
+    d | Dienst = {}.
+    s | Falsches = {}.
+    d/Beginne(&s).
+    d/Rede(FormatiereTemp(»{}{}«; BITTE; LEER); »HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n«).
+    d/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Der Auftraggeber
+## ---------------------------------------------------------------------------
+
+## Was die vorbereitete Gegenseite tut
+Gegenseite || schablone
+{
+    lauscher | TcpLauscher.
+    zusage   | Text.  ##* alles vor `Sec-WebSocket-Accept`; leer: ganz ohne
+    dahinter | Text.  ##* nach der Zeile, mit der leeren Zeile
+    schlüssel_falsch | Bool.
+    rahmen   | Rohes. ##* gleich hinterher
+    soll     | Text.  ##* was der Auftraggeber dann schickt; er maskiert
+    anfrage  | Textwirt.
+}
+
+Antworten || (g | *Gegenseite)
+{
+    v; fehler |= g/lauscher/Annehmen().
+    PrüfeFehler(fehler; /KeinFehler; »Annehmen«).
+    v/SetzeFrist(Bald()).
+    g/anfrage/Freigeben().
+    g/anfrage = LiesKopf(&v).
+    antwort | Textwirt = {}.
+    antwort/VersucheAnhängenText(g/zusage).
+    wenn g/zusage/EndetMit(»Accept: «)
+    {
+        t | Text = g/anfrage/AlsText().
+        vorn || »Sec-WebSocket-Key: «.
+        von | N64 = weiche t/Finde(vorn) { /Etwas(i) => i + vorn/länge. /Nichts => 0. }.
+        schlüssel | Textwirt = {}.
+        schlüssel/VersucheAnhängenText(t/Teiltext(von; von + RFC_KEY/länge)).
+        wenn g/schlüssel_falsch { schlüssel/VersucheAnhängenText(»x«). }
+        WebsocketAntwortschlüssel(schlüssel/AlsText(); &antwort).
+        schlüssel/Freigeben().
+        antwort/VersucheAnhängenText(»\r\n«).
+    }
+    antwort/VersucheAnhängenText(g/dahinter).
+    antwort/VersucheAnhängenBytes(g/rahmen/bytes/Sicht()).
+    g/rahmen/bytes/Leeren().
+    v/SchreibeRoh(Textbytes(antwort/AlsText())).
+    antwort/Freigeben().
+
+    alles | Textwirt = {}.
+    solange g/soll/länge > 0
+    {
+        r | Gelesen = LiesRahmen(&v).
+        final r/inhalt/Freigeben().
+        wenn ¬r/da { raus. }
+        PrüfeWahr(r/maskiert; »der Auftraggeber maskiert«).
+        wenn ¬alles/IstLeer() { alles/VersucheAnhängenText(»|«). }
+        Beschreibe(&r; &alles).
+        ## Seinen Abschied beantwortet sie, indem sie geht
+        wenn r/erstes % LETZTER == R_SCHLUSS { raus. }
+    }
+    PrüfeGleich(alles/AlsText(); g/soll; »vom Auftraggeber«).
+    alles/Freigeben().
+    v/Freigeben().
+}
+
+DA || »HTTP/1.1 101 Switching Protocols\r\nupgrade: WebSocket\r\nconnection: upgrade\r\nSec-WebSocket-Accept: «.
+
+## Verbindet sich mit der vorbereiteten Gegenseite und ruft bei Erfolg `danach`
+Verbinde || (g | *Gegenseite; name | Text; fehler | Fehler; danach | (*WebsocketVerbindung))
+{
+    faden; status |= Starten(Antworten; g).
+    PrüfeFehler(status; /KeinFehler; »Starten«).
+    wo | Textwirt = FormatiereText(»ws://{}/chat?a=ä«; g/lauscher/Adresse()).
+    will | [2]Text = { »chat«; »chat.v2« }.
+    v; ist |= WebsocketVerbindung/Verbinden(wo/AlsText(); Bald(); { /größte_nachricht = 100; /unterprotokolle = will }).
+    PrüfeFehler(ist; fehler; name).
+    wenn ist/IstIo() { danach(&v). }
+    v/Freigeben().
+    Warten(&faden).
+    wo/Freigeben().
+}
+
+Nichts_weiter || (v | *WebsocketVerbindung) { }
+
+Lies_text || (v | *WebsocketVerbindung; soll | Text)
+{
+    nachricht; fehler |= v/Lies().
+    PrüfeFehler(fehler; /KeinFehler; soll).
+    weiche nachricht { /Text(t) => { PrüfeGleich(t; soll; »Text«). } sonst => { PrüfeWahr(unwahr; soll). } }
+}
+
+Lies_ende || (v | *WebsocketVerbindung; code | G32; grund | Text)
+{
+    nachricht; fehler |= v/Lies().
+    PrüfeFehler(fehler; /KeinFehler; »Ende«).
+    weiche nachricht
+    {
+        /Ende(c; g) =>
+        {
+            PrüfeGleich(c; code; »Code«).
+            PrüfeGleich(g; grund; »Grund«).
+        }
+        sonst => { PrüfeWahr(unwahr; »Ende«). }
+    }
+    *; danach |= v/Lies().
+    PrüfeFehler(danach; /Geschlossen; »nach dem Ende«).
+    PrüfeFehler(v/Sende(»x«); /Geschlossen; »Sende nach dem Ende«).
+    PrüfeFehler(v/Schließen(); /KeinFehler; »Schließen nach dem Ende«).
+}
+
+Lies_fehler || (v | *WebsocketVerbindung; soll | Fehler)
+{
+    *; fehler |= v/Lies().
+    PrüfeFehler(fehler; soll; »Lies«).
+    *; danach |= v/Lies().
+    PrüfeFehler(danach; /Geschlossen; »nach dem Fehler«).
+}
+
+Gespräch || (v | *WebsocketVerbindung)
+{
+    PrüfeGleich(v/Unterprotokoll(); »chat.v2«; »Unterprotokoll«).
+    Lies_text(v; »früh«).
+    v/Sende(»Grüße«).
+    bytes | [2]N8 = { 65; 66 }.
+    v/Sende(bytes).
+    v/Sende(»«).
+    kaputt | [1]N8 = { 200 }.
+    PrüfeFehler(v/Sende(BytesAlsText(kaputt)); /UngültigesArgument; »Text ohne UTF-8«).
+    PrüfeFehler(v/Schließen(1005); /UngültigesArgument; »Code«).
+    PrüfeFehler(v/Schließen(1000; BytesAlsText(kaputt)); /UngültigesArgument; »Grund ohne UTF-8«).
+    lang | [124]N8 = {}.
+    PrüfeFehler(v/Schließen(1000; BytesAlsText(lang)); /UngültigesArgument; »langer Grund«).
+    ## Die Gegenseite geht ohne Abschied
+    PrüfeFehler(v/Schließen(3000; »fertig«); /VerbindungGetrennt; »Schließen«).
+    PrüfeFehler(v/Schließen(); /KeinFehler; »noch einmal«).
+}
+
+Ende_lesen || (v | *WebsocketVerbindung) { Lies_ende(v; 1001; »Neustart«). }
+Falsch_lesen || (v | *WebsocketVerbindung) { Lies_fehler(v; /UngültigesFormat). }
+Voll_lesen || (v | *WebsocketVerbindung) { Lies_fehler(v; /PufferVoll). }
+Weg_lesen || (v | *WebsocketVerbindung) { Lies_fehler(v; /VerbindungGetrennt). }
+
+Auftraggeber || ()
+{
+    lauscher; fehler |= TcpLauscher/Lauschen(0).
+    PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
+    lauscher/SetzeFrist(Bald()).
+    g | Gegenseite = { /lauscher = lauscher; /zusage = DA }.
+
+    g/dahinter = »Sec-WebSocket-Protocol: chat.v2\r\n\r\n«.
+    g/rahmen/Offen(LETZTER + R_TEXT; »früh«).
+    g/rahmen/Offen(LETZTER + R_PING; »lebst du?«).
+    ## Der Pong geht erst hinaus, wenn jemand liest; das tut hier `Schließen` nicht mehr
+    g/soll = »T:Grüße|D:AB|T:|S:3000:fertig«.
+    Verbinde(&g; »Gespräch«; /KeinFehler; Gespräch).
+    anfrage | Text = g/anfrage/AlsText().
+    PrüfeWahr(anfrage/StartetMit(»GET /chat?a=%C3%A4 HTTP/1.1\r\nHost: 127.0.0.1:«); »Anfragezeile«).
+    nötig | [4]Text = {
+        »\r\nUpgrade: websocket\r\n«;
+        »\r\nConnection: Upgrade\r\n«;
+        »\r\nSec-WebSocket-Version: 13\r\n«;
+        »\r\nSec-WebSocket-Protocol: chat, chat.v2\r\n«
+    }.
+    für zeile | nötig
+    {
+        PrüfeWahr(anfrage/Enthält(zeile); zeile).
+    }
+    PrüfeWahr(¬anfrage/Enthält(»gzip«) ∧ ¬anfrage/Enthält(»Extensions«); »nicht mehr als nötig«).
+
+    g/dahinter = LEER.
+    ende | Rohes = {}.
+    g/rahmen/Byte(LETZTER + R_SCHLUSS).
+    g/rahmen/Byte(2 + »Neustart«/länge).
+    g/rahmen/Zahl(1001; 2).
+    g/rahmen/bytes/VersucheAnhängenAlle(Textbytes(»Neustart«)).
+    g/soll = »S:1001:«.
+    Verbinde(&g; »Ende«; /KeinFehler; Ende_lesen).
+    ende/Freigeben().
+    ## Der Auftragnehmer darf nicht maskieren
+    g/rahmen/Rahmen(LETZTER + R_TEXT; »x«).
+    g/soll = »S:1002:«.
+    Verbinde(&g; »maskiert«; /KeinFehler; Falsch_lesen).
+    g/rahmen/Byte(LETZTER + R_TEXT).
+    g/rahmen/Byte(101).
+    g/soll = »S:1009:«.
+    Verbinde(&g; »zu groß«; /KeinFehler; Voll_lesen).
+    g/soll = »«.
+    Verbinde(&g; »weg«; /KeinFehler; Weg_lesen).
+
+    ## Zusagen, die keine sind
+    g/schlüssel_falsch = wahr.
+    Verbinde(&g; »falscher Schlüssel«; /UngültigesFormat; Nichts_weiter).
+    g/schlüssel_falsch = unwahr.
+    zu_viel | [4]Text = {
+        »Sec-WebSocket-Protocol: soap\r\n\r\n«;
+        »Sec-WebSocket-Protocol: CHAT\r\n\r\n«;
+        »Sec-WebSocket-Extensions: permessage-deflate\r\n\r\n«;
+        »Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n«
+    }.
+    für zeilen | zu_viel
+    {
+        g/dahinter = zeilen.
+        Verbinde(&g; zeilen; /UngültigesFormat; Nichts_weiter).
+    }
+    g/dahinter = »«.
+    halbe_zusagen | [2]Text = {
+        »HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n«;
+        »HTTP/1.1 101 Switching Protocols\r\n\r\n«
+    }.
+    für antwort | halbe_zusagen
+    {
+        g/zusage = antwort.
+        Verbinde(&g; antwort; /UngültigesFormat; Nichts_weiter).
+    }
+    andere_antworten | [3]Text = {
+        »HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n«;
+        »HTTP/1.1 302 Found\r\nLocation: /neu\r\nContent-Length: 0\r\n\r\n«;
+        »HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n«
+    }.
+    für antwort | andere_antworten
+    {
+        g/zusage = antwort.
+        Verbinde(&g; antwort; /VerbindungAbgelehnt; Nichts_weiter).
+    }
+    g/zusage = »nichts\r\n\r\n«.
+    Verbinde(&g; »kein HTTP«; /UngültigesFormat; Nichts_weiter).
+    g/zusage = »«.
+    Verbinde(&g; »keine Antwort«; /VerbindungGetrennt; Nichts_weiter).
+    g/anfrage/Freigeben().
+    g/rahmen/Freigeben().
+    lauscher/Freigeben().
+}
+
+Falsche_adresse || (adresse | Text; soll | Fehler)
+{
+    v; fehler |= WebsocketVerbindung/Verbinden(adresse; Bald()).
+    PrüfeFehler(fehler; soll; adresse).
+    v/Freigeben().
+}
+
+Falsche_anfrage || (a | *HttpAuftraggeber; anfrage | *HttpAnfrage; name | Text; soll | Fehler)
+{
+    *; fehler |= WebsocketVerbindung/Verbinden(a; anfrage; Bald()).
+    PrüfeFehler(fehler; soll; name).
+    anfrage/Freigeben().
+}
+
+Falsche_aufrufe || ()
+{
+    Falsche_adresse(»http://127.0.0.1/«; /NichtUnterstützt).
+    Falsche_adresse(»127.0.0.1«; /UngültigesFormat).
+    Falsche_adresse(»«; /UngültigesFormat).
+    Falsche_adresse(»ws:/127.0.0.1«; /UngültigesFormat).
+    Falsche_adresse(»ws://a b/«; /UngültigesFormat).
+
+    a; * |= HttpAuftraggeber/Neu().
+    wo || »http://127.0.0.1:1/«.
+    eine | HttpAnfrage = HttpAnfrage/Neu(/POST; wo).
+    Falsche_anfrage(&a; &eine; »POST«; /UngültigesArgument).
+    eine = HttpAnfrage/Neu(/GET; wo).
+    eine/SetzeRumpf(»x«).
+    Falsche_anfrage(&a; &eine; »mit Rumpf«; /UngültigesArgument).
+    eine = HttpAnfrage/Neu(/GET; wo).
+    eine/SetzeKopf(»Sec-WebSocket-Key«; »x«).
+    Falsche_anfrage(&a; &eine; »eigener Schlüssel«; /UngültigesArgument).
+    eine = HttpAnfrage/Neu(/GET; wo).
+    eine/SetzeKopf(»upgrade«; »x«).
+    Falsche_anfrage(&a; &eine; »eigenes Upgrade«; /UngültigesArgument).
+    eine = HttpAnfrage/Neu(/GET; wo).
+    eine/Abbrechen().
+    Falsche_anfrage(&a; &eine; »abgebrochen«; /Geschlossen).
+    a/Freigeben().
+    eine = HttpAnfrage/Neu(/GET; wo).
+    Falsche_anfrage(&a; &eine; »freigegebener Auftraggeber«; /Geschlossen).
+
+    ## Genullt ist sie zu
+    v | WebsocketVerbindung = {}.
+    *; fehler |= v/Lies().
+    PrüfeFehler(fehler; /Geschlossen; »genullt, Lies«).
+    PrüfeFehler(v/Sende(»x«); /Geschlossen; »genullt, Sende«).
+    PrüfeFehler(v/Schließen(); /KeinFehler; »genullt, Schließen«).
+    PrüfeGleich(v/Unterprotokoll(); »«; »genullt, Unterprotokoll«).
+    v/Freigeben().
+}
+
+Ausführen || ()
+{
+    Handwerkszeug().
+    e | Echo = { /fertig = Semaphor/Neu(0) }.
+    d | Dienst = {}.
+    d/Beginne(&e).
+    Gute_rahmen(&d; &e).
+    Längen(&d; &e).
+    Kaputte_rahmen(&d; &e).
+    Selbst_schließen(&d; &e).
+    Handschlag(&d; &e).
+    d/Ende().
+    Falsches_programm().
+    Auftraggeber().
+    Falsche_aufrufe().
+
+    PrüfeGleich(websocket_sitzungen/freie/länge; websocket_sitzungen/plätze/länge; »Verbindungen alle zurückgegeben«).
+    websocket_sitzungen/plätze/Freigeben().
+    websocket_sitzungen/freie/Freigeben().
+    Nichts_übrig().
+    #ausgabe 1618.
+}

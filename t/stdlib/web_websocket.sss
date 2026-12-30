@@ -1,0 +1,32 @@
+## Prüfprogramm (s/wasm_prüfen.mjs): Im Erkunder gibt es keine Sockel. std/websocket übersetzt trotzdem, und wer sich
+## verbinden will, bekommt `NichtUnterstützt`.
+
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+#import "std/websocket.sss".
+#import "std/zeit.sss".
+
+GEDULD || 5.  ##* Sekunden
+
+Ausführen || ()
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(GEDULD)).
+    v; fehler |= WebsocketVerbindung/Verbinden(»ws://127.0.0.1/«; frist).
+    PrüfeFehler(fehler; /NichtUnterstützt; »ws«).
+    *; auch_tls |= WebsocketVerbindung/Verbinden(»wss://127.0.0.1/«; frist).
+    PrüfeFehler(auch_tls; /NichtUnterstützt; »wss«).
+    *; danach |= v/Lies().
+    PrüfeFehler(danach; /Geschlossen; »Lies«).
+    PrüfeFehler(v/Sende(»x«); /Geschlossen; »Sende«).
+    v/Freigeben().
+
+    auftraggeber; gut |= HttpAuftraggeber/Neu().
+    PrüfeFehler(gut; /KeinFehler; »Neu«).
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; »http://localhost/«).
+    *; mit_anfrage |= WebsocketVerbindung/Verbinden(&auftraggeber; &anfrage; frist).
+    PrüfeFehler(mit_anfrage; /NichtUnterstützt; »mit Anfrage«).
+    anfrage/Freigeben().
+    auftraggeber/Freigeben().
+    #ausgabe 1618.
+}

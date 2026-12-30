@@ -1,0 +1,534 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/websocket (sss-knhy.9), beide Seiten gegeneinander mit und ohne TLS, mehrere
+## Sender, Stille, Schließen und Beenden aus anderen Fäden, gleichbleibender Speicher. Nur Loopback, Port 0. Gewartet wird
+## auf Ereignisse; kurze Fristen stehen nur dort, wo die Gegenseite sicher schweigt.
+
+#import "http_dienst.sss".
+#import "std/atomar.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/tls.sss".
+#import "std/websocket.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+#import "websocket_rahmen.sss".
+
+KURZ    || 40.     ##* Millisekunden Stille, bis `Lies` nachfragt, wo niemand antworten soll
+LANG    || 1000.   ##* und wo die Antwort rechtzeitig kommen muss, auch auf einem beschäftigten Rechner
+SENDER  || 4.
+JE      || 10.     ##* Nachrichten je Sender
+GROẞ    || 300000. ##* mehr, als die Puffer beider Sockel fassen
+RUNDEN  || 60.
+MUSTER  || 251.   ##* Bytes, bis sich der Inhalt wiederholt; teilt keine Puffergröße
+BITTE   || »GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n«.
+
+## Schickt alles zurück. `warte`: hält die Steuerung nach der ersten Nachricht auf, bis die Prüfung sie freigibt.
+Echo || schablone
+{
+    lebenszeichen | Zeitspanne = #! Zeitspanne/AusSekunden(30).
+    hält          | Bool.
+    da            | Semaphor. ##* ein Platz, sobald die Steuerung hält
+    weiter        | Semaphor.
+    fertig        | Semaphor.
+    sperre        | Sperre.   ##* zwei Verbindungen haben zwei Fäden
+    code          | G32.
+    fehler        | Fehler.
+}
+
+EchoNeu || () -> Echo { ergo { /da = Semaphor/Neu(0); /weiter = Semaphor/Neu(0); /fertig = Semaphor/Neu(0) }. }
+
+impl Echo
+{
+    Rede || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        v |= WebsocketVerbindung/Annehmen(a; { /lebenszeichen = ego/lebenszeichen }) oder_ergo.
+        solange wahr
+        {
+            nachricht |= v/Lies() oder_ergo.
+            wenn ego/hält
+            {
+                ego/da/Abgeben().
+                ego/weiter/Nehmen().
+            }
+            weiche nachricht
+            {
+                /Text(t)      => { v/Sende(t) oder_ergo. }
+                /Daten(bytes) => { v/Sende(bytes) oder_ergo. }
+                /Ende(code; *) =>
+                {
+                    ego/sperre/Sperren().
+                    ego/code = code.
+                    ego/sperre/Entsperren().
+                    ergo /KeinFehler.
+                }
+            }
+        }
+        unerreichbar.
+    }
+}
+
+impl HttpSteuerung für Echo
+{
+    Bearbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        fehler | Fehler = ego/Rede(a).
+        ego/sperre/Sperren().
+        ego/fehler = fehler.
+        ego/sperre/Entsperren().
+        ego/fertig/Abgeben().
+        ergo /KeinFehler.
+    }
+}
+
+## Über einen eigenen Auftraggeber, der die Prüfwurzel kennt; so geht beides, mit TLS und ohne
+Verbinde_dich || (d | *Dienst; einstellungen | WebsocketEinstellungen = {}) -> WebsocketVerbindung
+{
+    a; fehler |= HttpAuftraggeber/Neu({ /wurzeln = Wurzel() }).
+    PrüfeFehler(fehler; /KeinFehler; »Neu«).
+    wo | Textwirt = d/Adresse(»/«).
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; wo/AlsText()).
+    v; status |= WebsocketVerbindung/Verbinden(&a; &anfrage; Bald(); einstellungen).
+    PrüfeFehler(status; /KeinFehler; »Verbinden«).
+    ## Die Verbindung braucht beide nicht mehr
+    anfrage/Freigeben().
+    a/Freigeben().
+    wo/Freigeben().
+    ergo v.
+}
+
+Erwarte_text || (v | *WebsocketVerbindung; soll | Text)
+{
+    nachricht; fehler |= v/Lies().
+    PrüfeFehler(fehler; /KeinFehler; soll).
+    weiche nachricht { /Text(t) => { PrüfeGleich(t; soll; »Text«). } sonst => { PrüfeWahr(unwahr; soll). } }
+}
+
+Erwarte_ende || (v | *WebsocketVerbindung; soll | G32; name | Text)
+{
+    nachricht; fehler |= v/Lies().
+    PrüfeFehler(fehler; /KeinFehler; name).
+    weiche nachricht { /Ende(code; *) => { PrüfeGleich(code; soll; name). } sonst => { PrüfeWahr(unwahr; name). } }
+}
+
+Miteinander || (d | *Dienst; e | *Echo)
+{
+    v | WebsocketVerbindung = Verbinde_dich(d).
+    v/Sende(»Grüße«).
+    Erwarte_text(&v; »Grüße«).
+
+    groß | Liste[N8] = {}.
+    für i | N64(0)..MUSTER { groß/Anhängen(N8(i)). }
+    solange groß/länge < GROẞ
+    {
+        stück | Liste[N8] = {}.
+        stück/VersucheAnhängenAlle(groß/Sicht()).
+        groß/VersucheAnhängenAlle(stück/Sicht()).
+        stück/Freigeben().
+    }
+    PrüfeFehler(v/Sende(groß/Sicht()); /KeinFehler; »groß«).
+    nachricht; fehler |= v/Lies().
+    PrüfeFehler(fehler; /KeinFehler; »groß zurück«).
+    weiche nachricht
+    {
+        /Daten(bytes) =>
+        {
+            PrüfeGleich(bytes/länge; groß/länge; »groß, Länge«).
+            PrüfeWahr(BytesAlsText(bytes) == BytesAlsText(groß/Sicht()); »groß, Inhalt«).
+        }
+        sonst => { PrüfeWahr(unwahr; »groß, Art«). }
+    }
+    groß/Freigeben().
+
+    PrüfeFehler(v/Schließen(4002; »bis bald«); /KeinFehler; »Schließen«).
+    v/Freigeben().
+    v/Freigeben().
+    e/fertig/Nehmen().
+    PrüfeFehler(e/fehler; /KeinFehler; »Auftragnehmer«).
+    PrüfeGleich(e/code; G32(4002); »Code beim Auftragnehmer«).
+
+    ## `Freigeben` ohne `Schließen` verabschiedet sich auch
+    v = Verbinde_dich(d).
+    v/Freigeben().
+    e/fertig/Nehmen().
+    PrüfeFehler(e/fehler; /KeinFehler; »Freigeben«).
+    PrüfeGleich(e/code; WebsocketCode/NORMAL; »Freigeben, Code«).
+    PrüfeFehler(v/Sende(»x«); /Geschlossen; »Sende nach Freigeben«).
+}
+
+## ---------------------------------------------------------------------------
+## Mehrere Fäden an einer Verbindung
+## ---------------------------------------------------------------------------
+
+Sender || schablone
+{
+    v      | WebsocketVerbindung.
+    nummer | N64.
+}
+
+## Jede Nachricht besteht aus einem Buchstaben; mischten sich zwei, stünden darin verschiedene
+Sende_viele || (s | *Sender)
+{
+    inhalt | Liste[N8] = {}.
+    für i | N64(0)..JE
+    {
+        inhalt/Leeren().
+        für 0..1 + i * 997 { inhalt/Anhängen(N8(65 + s/nummer)). }
+        PrüfeFehler(s/v/Sende(BytesAlsText(inhalt/Sicht())); /KeinFehler; »Sende aus mehreren Fäden«).
+    }
+    inhalt/Freigeben().
+}
+
+Mehrere_sender || (d | *Dienst; e | *Echo)
+{
+    v | WebsocketVerbindung = Verbinde_dich(d).
+    sender | [SENDER]Sender = {}.
+    fäden | [SENDER]Faden = {}.
+    für i | N64(0)..SENDER
+    {
+        sender[i] = { /v = v; /nummer = i }.
+        faden; fehler |= Starten(Sende_viele; &sender[i]).
+        PrüfeFehler(fehler; /KeinFehler; »Starten«).
+        fäden[i] = faden.
+    }
+    zahl | [SENDER]N64 = {}.
+    für 0..SENDER * JE
+    {
+        nachricht; fehler |= v/Lies().
+        PrüfeFehler(fehler; /KeinFehler; »Lies neben den Sendern«).
+        weiche nachricht
+        {
+            /Text(t) =>
+            {
+                bytes | []N8 = Textbytes(t).
+                wer | N64 = N64(bytes[0]) - 65.
+                ## Die Nachrichten eines Fadens bleiben in ihrer Reihenfolge
+                PrüfeGleich(bytes/länge; 1 + zahl[wer] * 997; »Reihenfolge«).
+                fremde | N64 = 0.
+                für b | bytes { wenn b != bytes[0] { fremde += 1. } }
+                PrüfeGleich(fremde; N64(0); »jede Nachricht am Stück«).
+                zahl[wer] += 1.
+            }
+            sonst => { PrüfeWahr(unwahr; »Art«). }
+        }
+    }
+    für i | 0..SENDER { Warten(&fäden[i]). }
+    PrüfeFehler(v/Schließen(); /KeinFehler; »Schließen«).
+    v/Freigeben().
+    e/fertig/Nehmen().
+}
+
+## Ein Faden, der in `Lies` steckt
+Lauscher || schablone
+{
+    v         | WebsocketVerbindung.
+    da        | Semaphor. ##* ein Platz nach der ersten Nachricht
+    nachricht | N64.
+    code      | G32.
+    fehler    | Fehler.
+}
+
+Lies_bis_ende || (l | *Lauscher)
+{
+    solange wahr
+    {
+        nachricht; fehler |= l/v/Lies().
+        l/fehler = fehler.
+        wenn fehler/IstNio() { ergo. }
+        weiche nachricht
+        {
+            /Ende(code; *) =>
+            {
+                l/code = code.
+                ergo.
+            }
+            sonst =>
+            {
+                l/nachricht += 1.
+                l/da/Abgeben().
+            }
+        }
+    }
+}
+
+Beginne_lauscher || (l | *Lauscher; v | WebsocketVerbindung) -> Faden
+{
+    *l = { /v = v; /da = Semaphor/Neu(0) }.
+    faden; fehler |= Starten(Lies_bis_ende; l).
+    PrüfeFehler(fehler; /KeinFehler; »Starten«).
+    ## Danach liest er sicher schon
+    v/Sende(»erste«).
+    l/da/Nehmen().
+    ergo faden.
+}
+
+Aus_anderen_fäden || (d | *Dienst; e | *Echo)
+{
+    ## `Schließen` überlässt den Abschied der Gegenseite dem, der gerade liest
+    v | WebsocketVerbindung = Verbinde_dich(d).
+    l | Lauscher = {}.
+    faden | Faden = Beginne_lauscher(&l; v).
+    PrüfeFehler(v/Schließen(3333; »«); /KeinFehler; »Schließen neben Lies«).
+    Warten(&faden).
+    PrüfeFehler(l/fehler; /KeinFehler; »Lies neben Schließen«).
+    PrüfeGleich(l/code; G32(3333); »Lies neben Schließen, Code«).
+    v/Freigeben().
+    e/fertig/Nehmen().
+
+    ## `Freigeben` weckt
+    v = Verbinde_dich(d).
+    faden = Beginne_lauscher(&l; v).
+    v/Freigeben().
+    Warten(&faden).
+    PrüfeWahr(l/fehler == /Geschlossen ∨ l/fehler/IstIo(); »Lies neben Freigeben«).
+    e/fertig/Nehmen().
+
+    ## `Abbrechen` trifft auch die fertige Verbindung
+    a; * |= HttpAuftraggeber/Neu({ /wurzeln = Wurzel() }).
+    wo | Textwirt = d/Adresse(»/«).
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; wo/AlsText()).
+    w; fehler |= WebsocketVerbindung/Verbinden(&a; &anfrage; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »Verbinden«).
+    faden = Beginne_lauscher(&l; w).
+    anfrage/Abbrechen().
+    Warten(&faden).
+    PrüfeFehler(l/fehler; /Geschlossen; »Lies neben Abbrechen«).
+    PrüfeFehler(w/Sende(»x«); /Geschlossen; »Sende nach Abbrechen«).
+    w/Freigeben().
+    anfrage/Freigeben().
+    a/Freigeben().
+    wo/Freigeben().
+    e/fertig/Nehmen().
+}
+
+## Der Speicher hängt nicht daran, wie lange geredet wird
+Gleichbleibend || (d | *Dienst; e | *Echo)
+{
+    v | WebsocketVerbindung = Verbinde_dich(d).
+    vorher | N64 = 0.
+    für i | N64(0)..RUNDEN
+    {
+        v/Sende(FormatiereTemp(»Nachricht {:04}«; i)).
+        Erwarte_text(&v; FormatiereTemp(»Nachricht {:04}«; i)).
+        wenn i == RUNDEN : 2 { vorher = http_wirt/belegt. }
+    }
+    PrüfeGleich(http_wirt/belegt; vorher; »Speicher während des Gesprächs«).
+    v/Freigeben().
+    e/fertig/Nehmen().
+}
+
+## ---------------------------------------------------------------------------
+## Stille
+## ---------------------------------------------------------------------------
+
+Angenommen || (d | *Dienst) -> TcpVerbindung
+{
+    v | TcpVerbindung = d/Verbinde().
+    v/SchreibeRoh(Textbytes(BITTE)).
+    kopf | Textwirt = LiesKopf(&v).
+    kopf/Freigeben().
+    ergo v.
+}
+
+Erwarte_rahmen || (v | *TcpVerbindung; soll | Text)
+{
+    r | Gelesen = LiesRahmen(v).
+    PrüfeWahr(r/da; soll).
+    t | Textwirt = {}.
+    Beschreibe(&r; &t).
+    PrüfeGleich(t/AlsText(); soll; »Rahmen«).
+    t/Freigeben().
+    r/inhalt/Freigeben().
+}
+
+Stille || ()
+{
+    ## Zwei `std/websocket` halten einander am Leben, solange beide lesen
+    e | Echo = EchoNeu().
+    e/lebenszeichen = Zeitspanne/AusMillisekunden(LANG).
+    d | Dienst = {}.
+    d/Beginne(&e).
+    w | WebsocketVerbindung = Verbinde_dich(&d; { /lebenszeichen = Zeitspanne/AusMillisekunden(LANG) }).
+    l | Lauscher = {}.
+    faden | Faden = Beginne_lauscher(&l; w).
+
+    ## Währenddessen von Hand: Auf jede Nachfrage folgt nach einer Antwort die nächste
+    e2 | Echo = EchoNeu().
+    e2/lebenszeichen = Zeitspanne/AusMillisekunden(LANG).
+    d2 | Dienst = {}.
+    d2/Beginne(&e2).
+    v | TcpVerbindung = Angenommen(&d2).
+    r | Rohes = {}.
+    für 0..3
+    {
+        Erwarte_rahmen(&v; »I:«).
+        r/Rahmen(LETZTER + R_PONG; »«).
+        r/Schicke(&v).
+    }
+    r/Schluss(1000).
+    r/Schicke(&v).
+    HöreRahmen(&v; »S:1000:«; »nach drei Nachfragen«).
+    v/Freigeben().
+    d2/Ende().
+    PrüfeFehler(e2/fehler; /KeinFehler; »drei Nachfragen«).
+
+    w/Sende(»noch da«).
+    l/da/Nehmen().
+    PrüfeFehler(w/Schließen(); /KeinFehler; »nach der Stille«).
+    Warten(&faden).
+    w/Freigeben().
+    d/Ende().
+    PrüfeFehler(e/fehler; /KeinFehler; »nach der Stille«).
+
+    ## Ohne Antwort gibt es auf, und die Verbindung endet ohne Abschied
+    e3 | Echo = EchoNeu().
+    e3/lebenszeichen = Zeitspanne/AusMillisekunden(KURZ).
+    d3 | Dienst = {}.
+    d3/Beginne(&e3).
+    v = Angenommen(&d3).
+    HöreRahmen(&v; »I:«; »eine Nachfrage, dann Schluss«).
+    v/Freigeben().
+    d3/Ende().
+    PrüfeFehler(e3/fehler; /Zeitüberschreitung; »Stille«).
+    r/Freigeben().
+}
+
+## Die Gegenseite schweigt zum Abschied: nach zwei Sekunden ist trotzdem Schluss
+Stumm || schablone { fertig | Semaphor. fehler | Fehler. dauer | Zeitspanne. }
+
+impl HttpSteuerung für Stumm
+{
+    Bearbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        v |= WebsocketVerbindung/Annehmen(a) oder_ergo.
+        uhr | Uhr = Uhr/Starten().
+        ego/fehler = v/Schließen().
+        ego/dauer = uhr/Vergangen().
+        PrüfeFehler(v/Sende(»x«); /Geschlossen; »zu ist sie trotzdem«).
+        ego/fertig/Abgeben().
+        ergo /KeinFehler.
+    }
+}
+
+Ohne_antwort || ()
+{
+    s | Stumm = { /fertig = Semaphor/Neu(0) }.
+    d | Dienst = {}.
+    d/Beginne(&s).
+    v | TcpVerbindung = Angenommen(&d).
+    HöreRahmen(&v; »S:1000:«; »Abschied ohne Antwort«).
+    s/fertig/Nehmen().
+    PrüfeFehler(s/fehler; /Zeitüberschreitung; »Abschied ohne Antwort«).
+    PrüfeWahr(s/dauer/nanos >= Zeitspanne/AusSekunden(WEBSOCKET_SCHLUSS)/nanos; »wartet zwei Sekunden«).
+    v/Freigeben().
+    d/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Beenden
+## ---------------------------------------------------------------------------
+
+Beender || schablone { d | *Dienst. fehler | Fehler. }
+
+Beende || (b | *Beender) { b/fehler = b/d/auftragnehmer/Beenden(Bald()). }
+
+Beenden_wartend || (ausweise | []TlsAusweis)
+{
+    ## Beide Steuerungen warten in `Lies`, eine davon noch auf ihre erste Nachricht
+    e | Echo = EchoNeu().
+    d | Dienst = {}.
+    d/Beginne(&e; {}; ausweise).
+    v | WebsocketVerbindung = Verbinde_dich(&d).
+    v/Sende(»da«).
+    Erwarte_text(&v; »da«).
+    w | WebsocketVerbindung = Verbinde_dich(&d).
+    b | Beender = { /d = &d }.
+    faden; fehler |= Starten(Beende; &b).
+    PrüfeFehler(fehler; /KeinFehler; »Starten«).
+    Erwarte_ende(&v; WebsocketCode/GEHT_WEG; »Beenden, wartend«).
+    Erwarte_ende(&w; WebsocketCode/GEHT_WEG; »Beenden, noch still«).
+    v/Freigeben().
+    w/Freigeben().
+    Warten(&faden).
+    PrüfeFehler(b/fehler; /KeinFehler; »Beenden«).
+    PrüfeGleich(e/code; WebsocketCode/GEHT_WEG; »Code in der Steuerung«).
+    d/Ende().
+}
+
+Beenden_beschäftigt || ()
+{
+    e | Echo = EchoNeu().
+    e/hält = wahr.
+    d | Dienst = {}.
+    d/Beginne(&e).
+    v | WebsocketVerbindung = Verbinde_dich(&d).
+    v/Sende(»Arbeit«).
+    e/da/Nehmen().
+    b | Beender = { /d = &d }.
+    faden; fehler |= Starten(Beende; &b).
+    PrüfeFehler(fehler; /KeinFehler; »Starten«).
+    ## Was die Steuerung begonnen hat, bringt sie zu Ende, erst ihr nächstes `Lies` verabschiedet sich
+    e/hält = unwahr.
+    e/weiter/Abgeben().
+    Erwarte_text(&v; »Arbeit«).
+    Erwarte_ende(&v; WebsocketCode/GEHT_WEG; »Beenden, beschäftigt«).
+    v/Freigeben().
+    Warten(&faden).
+    PrüfeFehler(b/fehler; /KeinFehler; »Beenden«).
+    d/Ende().
+}
+
+## `Schließen` am Auftragnehmer bricht ab, ohne Abschied
+Hart || ()
+{
+    e | Echo = EchoNeu().
+    d | Dienst = {}.
+    d/Beginne(&e).
+    v | WebsocketVerbindung = Verbinde_dich(&d).
+    v/Sende(»da«).
+    Erwarte_text(&v; »da«).
+    d/Ende().
+    *; fehler |= v/Lies().
+    PrüfeWahr(fehler/IstNio(); »Schließen am Auftragnehmer«).
+    v/Freigeben().
+}
+
+Ausführen || ()
+{
+    ## Unter Linux ohne OpenSSL bleibt es bei der ersten Runde
+    tls | Bool = TlsVorhanden().
+    ausweise | [1]TlsAusweis = {}.
+    wenn tls { ausweise[0] = LiesAusweis(GUT). }
+    für i | 0..2
+    {
+        wenn i == 1 ∧ ¬tls { raus. }
+        e | Echo = EchoNeu().
+        d | Dienst = {}.
+        wenn i == 0 { d/Beginne(&e). }
+        sonst { d/Beginne(&e; {}; ausweise). }
+        Miteinander(&d; &e).
+        Mehrere_sender(&d; &e).
+        Aus_anderen_fäden(&d; &e).
+        Gleichbleibend(&d; &e).
+        d/Ende().
+    }
+    Stille().
+    Ohne_antwort().
+    Beenden_wartend({}).
+    wenn tls { Beenden_wartend(ausweise). }
+    Beenden_beschäftigt().
+    Hart().
+    wenn tls { ausweise[0]/Freigeben(). }
+    sonst { #ausgabe »ohne OpenSSL, TLS nicht geprüft«. }
+
+    PrüfeGleich(websocket_sitzungen/freie/länge; websocket_sitzungen/plätze/länge; »Verbindungen alle zurückgegeben«).
+    websocket_sitzungen/plätze/Freigeben().
+    websocket_sitzungen/freie/Freigeben().
+    Nichts_übrig().
+    #ausgabe 1618.
+}

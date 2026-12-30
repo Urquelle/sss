@@ -563,6 +563,83 @@ browser `Lauschen` reports `NichtUnterstützt`.
 
 Examples: `d/beispiel_http_auftragnehmer.sss` and `d/beispiel_https_auftragnehmer.sss`.
 
+## WebSocket
+
+`Ws || #import "std/websocket.sss".`. Over an open connection both sides send each other messages whenever they like (RFC 6455). One
+side connects; on the other, the handler of an `HttpAuftragnehmer` turns its request into a connection:
+
+```sss
+Http || #import "std/http.sss".
+Ws   || #import "std/websocket.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zeit.sss".
+
+## Sends everything back; use it with auftragnehmer/Bediene(Echo)
+Echo || (auftrag | *Http/HttpAuftrag) -> Fehler
+{
+    v |= Ws/WebsocketVerbindung/Annehmen(auftrag) oder_ergo.
+    solange wahr
+    {
+        nachricht |= v/Lies() oder_ergo.
+        weiche nachricht
+        {
+            /Text(t)      => { v/Sende(t) oder_ergo. }
+            /Daten(bytes) => { v/Sende(bytes) oder_ergo. }
+            /Ende(*; *)   => { ergo /KeinFehler. }
+        }
+    }
+    unerreichbar.
+}
+
+## The other side
+Grüße || () -> Fehler
+{
+    v |= Ws/WebsocketVerbindung/Verbinden(»wss://example.org/chat«; Frist/In(Zeitspanne/AusSekunden(10))) oder_ergo.
+    final v/Freigeben().
+    v/Sende(»Hallo«) oder_ergo.
+    nachricht |= v/Lies() oder_ergo.
+    weiche nachricht
+    {
+        /Text(t)           => { AusgabeZeile(»{}«; t). }
+        /Daten(bytes)      => { AusgabeZeile(»{} Bytes«; bytes/länge). }
+        /Ende(code; grund) => { AusgabeZeile(»Ende: {} {}«; code; grund). }
+    }
+    ergo v/Schließen().
+}
+```
+
+- **Handle:** a `WebsocketVerbindung` may be copied and given to other threads, all copies mean the same connection. One thread
+  reads, any number may send. Each message goes out in one piece.
+- **`Lies`** waits for a whole message. It is valid until the next `Lies`; whoever needs it longer copies it. When the other side says
+  goodbye, `/Ende` arrives with code and reason. After that every call reports `Geschlossen`.
+- **Signs of life:** after 30 seconds of silence `Lies` asks the other side. If nothing comes for the same time again, that is
+  `Zeitüberschreitung`. This only works while somebody reads.
+- **`Schließen(code; grund)`** says goodbye and waits at most 2 seconds for the answer. `Freigeben` alone says goodbye too, but does
+  not wait. Codes of your own are between 3000 and 4999.
+- **In the handler** the connection lives until the handler returns. `HttpAuftragnehmer/Beenden` says goodbye to everyone: a waiting
+  `Lies` then returns `/Ende` with 1001. Check a login before `Annehmen`, and answer with 401 if it fails.
+- **Temporary memory:** in the handler every `Lies` puts `umgebung/temp_speicherwirt` back to where it was at `Annehmen`. What
+  `FormatiereTemp` created since then is gone at the next `Lies`.
+- **Foreign web pages:** a browser connects for any page its visitor opens and sends the visitor's cookies along. So `Annehmen` only
+  accepts pages from the same host and port. The third parameter names further origins.
+
+Both sides take `WebsocketEinstellungen`:
+
+| Field | Default | |
+|---|---|---|
+| `größte_nachricht` | 1 MiB per message | more is `PufferVoll`, and the connection is closed with 1009 |
+| `lebenszeichen` | 30 s | after so much silence `Lies` asks |
+| `unterprotokolle` | none | subprotocols you offer or support; `Unterprotokoll()` tells which one was agreed on |
+
+Headers and roots of your own, or `Abbrechen`, come with `Verbinden(&auftraggeber; &anfrage; frist)`, where the request is a `GET` to
+an `http` or `https` address. An answer other than 101 is `VerbindungAbgelehnt`, redirects are not followed.
+
+If the other side breaks off without a goodbye, `Lies` reports `VerbindungGetrennt`; if it breaks the protocol, `UngültigesFormat`.
+There is no compression yet. In the browser `Verbinden` reports `NichtUnterstützt`.
+
+Example: `d/beispiel_websocket.sss`, a small chat room.
+
 ## Program and processes
 
 `System || #import "std/system.sss".`.

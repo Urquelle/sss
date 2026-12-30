@@ -470,6 +470,13 @@ ARENABLOCK_AUSRICHTUNG || 16.
 ##* dass `Neu` nicht scheitern kann. `Zurücksetzen` gibt alles frei und behält nur den größten (neuesten) Block;
 ##* ein Programm, das Einzelbild für Einzelbild etwa gleich viel braucht, fordert so nach wenigen Durchläufen
 ##* nichts mehr beim Basiswirt an. `Freigeben` gibt alle Blöcke zurück.
+##* Ein Stand des `Flexarenawirt` aus `Marke`. Er gilt, bis die Arena hinter ihn zurückgesetzt oder freigegeben wird.
+Arenamarke || schablone
+{
+    blöcke  | N64.
+    versatz | N64. ##* im neuesten davon
+}
+
 Flexarenawirt || schablone
 {
     basis | Option[*dyn Speicherwirt].
@@ -539,6 +546,55 @@ impl Flexarenawirt
     {
         wenn ego/blöcke == 0 { ergo 0. }
         ergo ego/gesamt - TypGröße(Arenablock) * ego/blöcke - (ego/aktuell/puffer/länge - ego/aktuell/versatz).
+    }
+
+    ##* Der jetzige Stand, für `ZurückAuf`
+    Marke || (*ego) -> Arenamarke { ergo { /blöcke = ego/blöcke; /versatz = ego/aktuell/versatz }. }
+
+    ##* Alles frei, was seit `marke` angefordert wurde, samt den Blöcken, die dafür dazukamen; Älteres bleibt gültig. Auch was
+    ##* älter ist, aber seither gewachsen und dabei umgezogen, ist frei.
+    ZurückAuf || (*ego; marke | Arenamarke)
+    {
+        annahme(marke/blöcke <= ego/blöcke).
+        neuere | Bool = ego/blöcke > marke/blöcke.
+        solange ego/blöcke > marke/blöcke
+        {
+            weiche ego/neuester
+            {
+                /Nichts   => { unerreichbar. }
+                /Etwas(b) =>
+                {
+                    ego/neuester = b/vorher.
+                    ego/blöcke -= 1.
+                    ego/gesamt -= b/größe.
+                    ego/Basis()/Freigeben({ /daten = ZeigerAlsBytes(b); /länge = b/größe }; ARENABLOCK_AUSRICHTUNG).
+                }
+            }
+        }
+        weiche ego/neuester
+        {
+            /Nichts   => { ego/aktuell = {}. }
+            /Etwas(b) =>
+            {
+                wenn ¬neuere
+                {
+                    ego/aktuell/ZurückAuf(marke/versatz).
+                    ergo.
+                }
+                zgr | [*]N8 = ZeigerAlsBytes(b).
+                ego/aktuell = Arenawirt/Neu(zgr[TypGröße(Arenablock)..b/größe]).
+                ego/aktuell/versatz = marke/versatz.
+            }
+        }
+    }
+
+    ##* Ob `wirt` genau diese Arena meint, etwa `umgebung/temp_speicherwirt`
+    IstHinter || (*ego; wirt | *dyn Speicherwirt) -> Bool
+    {
+        ## Das erste der beiden Worte eines `*dyn` zeigt auf das Ding dahinter
+        eigener | *dyn Speicherwirt = ego.
+        fremder | *dyn Speicherwirt = wirt.
+        ergo *BytesAlsZeiger(N64; ZeigerAlsBytes(&eigener)) == *BytesAlsZeiger(N64; ZeigerAlsBytes(&fremder)).
     }
 
     ##* Alles frei; behalten wird nur der neueste, größte Block

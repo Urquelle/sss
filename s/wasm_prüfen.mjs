@@ -39,6 +39,7 @@ const ohneWasm = {
     pool: fäden,
     sperren: fäden,
     standardwirt: fäden,
+    websocket: fäden,
 };
 // Diese laufen, verhalten sich ohne Seite und Dateisystem aber anders als nativ. Fenster prüft
 // s/playground_prüfen.mjs.
@@ -117,6 +118,9 @@ prüfe('std/netz ohne Sockel', netz.code === 0 && netz.aus.includes('\n1618\n'),
 
 const http = await wasm(['t/stdlib/web_http.sss']);
 prüfe('std/http ohne Sockel', http.code === 0 && http.aus.includes('\n1618\n'), `Code ${http.code}\n${http.aus}${http.fehler}`);
+
+const ws = await wasm(['t/stdlib/web_websocket.sss']);
+prüfe('std/websocket ohne Sockel', ws.code === 0 && ws.aus.includes('\n1618\n'), `Code ${ws.code}\n${ws.aus}${ws.fehler}`);
 
 // Bündel rechnen im Erkunder dieselben Bits: Das Programm vergleicht jede Rechnung mit einzelnen Zahlen
 for (const modus of ['debug', 'schnell']) {

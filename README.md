@@ -678,6 +678,36 @@ Unter Windows liegt der Schlüssel dabei im Schlüsselspeicher des Benutzers, bi
 
 Beispiele: [`d/beispiel_http.sss`](d/beispiel_http.sss), [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss) und [`d/beispiel_https_auftragnehmer.sss`](d/beispiel_https_auftragnehmer.sss).
 
+#### WebSocket (`std/websocket.sss`)
+
+Beide Seiten schicken einander Nachrichten, wann sie wollen. Der Auftraggeber verbindet sich mit `ws://` oder `wss://`:
+
+```sss
+Ws || #import "std/websocket.sss".
+
+v |= Ws/WebsocketVerbindung/Verbinden(»wss://example.org/chat«; Frist/In(Zeitspanne/AusSekunden(10))) oder_ergo.
+final v/Freigeben().
+v/Sende(»Hallo«) oder_ergo.                       ## Text oder Bytes, aus beliebig vielen Fäden
+```
+
+Auf der anderen Seite macht die Steuerung eines `HttpAuftragnehmer` aus ihrem Auftrag eine Verbindung und liest, bis Schluss ist:
+
+```sss
+v |= Ws/WebsocketVerbindung/Annehmen(auftrag) oder_ergo.   ## lehnt fremde Webseiten ab
+solange wahr
+{
+    nachricht |= v/Lies() oder_ergo.
+    weiche nachricht
+    {
+        /Text(t)      => { v/Sende(t) oder_ergo. }
+        /Daten(bytes) => { v/Sende(bytes) oder_ergo. }
+        /Ende(*; *)   => { ergo /KeinFehler. }
+    }
+}
+```
+
+Eine Nachricht gilt bis zum nächsten `Lies` und hat höchstens 1 MiB, einstellbar mit `größte_nachricht`. Ob die Gegenseite noch da ist, prüft `Lies` von selbst. Beispiel, auch für zwei Fenster im Erkunder: [`d/beispiel_websocket.sss`](d/beispiel_websocket.sss).
+
 ### 9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)
 
 Ausdrücke nach `#!` werden bereits während der Erstellung auf der Bytecode-VM (mit Fuel-Limit) ausgewertet und als Konstanten gefaltet:
@@ -1316,6 +1346,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_http.sss`](d/beispiel_http.sss) | `std/http.sss`: Adressen holen, Anfrage mit Rumpf, Weiterleitung, Fehler erklären | `e/sss d/beispiel_http.sss` |
 | [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss) | `std/http.sss`: Anfragen beantworten, Rumpf lesen, Antwort als Strom, gemeinsame Daten mit Sperre, sauber beenden | `e/sss d/beispiel_http_auftragnehmer.sss` |
 | [`d/beispiel_https_auftragnehmer.sss`](d/beispiel_https_auftragnehmer.sss) | `std/http.sss` und `std/tls.sss`: `https` anbieten, Zertifikate im laufenden Betrieb austauschen | `e/sss d/beispiel_https_auftragnehmer.sss -- 8443 kette.pem schlüssel.pem` |
+| [`d/beispiel_websocket.sss`](d/beispiel_websocket.sss) | `std/websocket.sss`: ein Plauderraum, an alle senden, verabschieden, sauber beenden | `e/sss d/beispiel_websocket.sss` |
 | [`d/beispiel_entpacken.sss`](d/beispiel_entpacken.sss) | `std/zlib.sss`: gzip stückweise entpacken, Zeile für Zeile oder von Datei zu Datei | `e/sss d/beispiel_entpacken.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |
@@ -1402,7 +1433,7 @@ Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller be
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (436 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–10, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `idna.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `netz.sss`, `http.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `idna.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `netz.sss`, `tls.sss`, `http.sss`, `websocket.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

@@ -1,0 +1,198 @@
+## Beispielprogramm: ein kleiner Plauderraum über WebSocket mit std/websocket
+## Alles in einem Programm:             e/sss d/beispiel_websocket.sss
+## Offen bleiben, für Erkunder:         e/sss d/beispiel_websocket.sss -- 8080
+##                                      und dann http://127.0.0.1:8080/ in zwei Fenstern öffnen
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+Http || #import "std/http.sss".
+Ws   || #import "std/websocket.sss".
+
+GEDULD  || 10.   ## Sekunden
+WORT    || 4096. ## Bytes; länger darf hier niemand reden
+SEITE   || »<!doctype html><meta charset=utf-8><title>Plauderraum</title><form><input autofocus></form><pre></pre><script>
+const ws = new WebSocket(`ws://${location.host}/raum`), feld = document.querySelector('input');
+ws.onmessage = e => document.querySelector('pre').textContent += e.data + '\\n';
+document.querySelector('form').onsubmit = e => { e.preventDefault(); ws.send(feld.value); feld.value = ''; };
+</script>«.
+
+Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
+
+Gast || schablone
+{
+    nummer | N64.
+    v      | Ws/WebsocketVerbindung.
+}
+
+## Jede Steuerung läuft in ihrem Faden, deshalb gehört zur Liste eine Sperre
+Raum || schablone
+{
+    sperre   | Sperre.
+    gäste    | Liste[Gast].
+    nächster | N64.
+}
+
+impl Raum
+{
+    Betreten || (*ego; v | Ws/WebsocketVerbindung) -> N64
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        nummer | N64 = ego/nächster.
+        ego/nächster += 1.
+        ego/gäste/Anhängen({ /nummer = nummer; /v = v }).
+        ergo nummer.
+    }
+
+    Verlassen || (*ego; nummer | N64)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        für i | N64(0)..ego/gäste/länge
+        {
+            wenn ego/gäste[i]/nummer == nummer
+            {
+                ego/gäste/EntfernenTausch(i).
+                ergo.
+            }
+        }
+    }
+
+    ## Schickt es allen, auch dem, der es gesagt hat. Senden darf jeder Faden an jede Verbindung. Wer nicht liest, hält hier
+    ## alle anderen auf; ein großer Raum gäbe jedem Gast eine eigene Warteschlange.
+    Sage || (*ego; text | Text)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ## Wer gerade weg ist, merkt es in seinem eigenen Faden
+        für gast | ego/gäste { gast/v/Sende(text). }
+    }
+}
+
+Plaudern || (auftrag | *Http/HttpAuftrag; raum | *Raum) -> Fehler
+{
+    ## Lehnt ab, was kein WebSocket ist oder von einer fremden Webseite kommt
+    v |= Ws/WebsocketVerbindung/Annehmen(auftrag; { /größte_nachricht = WORT }) oder_ergo.
+    nummer | N64 = raum/Betreten(v).
+    final raum/Verlassen(nummer).
+    name | Text = weiche auftrag/Abfrage(»name«) { /Etwas(n) => n. /Nichts => »Gast«. }.
+    ## Bis der Gast geht oder jemand den Auftragnehmer beendet
+    solange wahr
+    {
+        nachricht |= v/Lies() oder_ergo.
+        weiche nachricht
+        {
+            /Text(t)    => { raum/Sage(FormatiereTemp(»{}: {}«; name; t)). }
+            /Daten(*)   => { ergo v/Schließen(Ws/WebsocketCode/FALSCHE_ART; »nur Text«). }
+            /Ende(*; *) => { ergo /KeinFehler. }
+        }
+    }
+    unerreichbar.
+}
+
+Laden || schablone
+{
+    auftragnehmer | Http/HttpAuftragnehmer.
+    raum          | Raum.
+}
+
+Öffne || (l | *Laden)
+{
+    fehler | Fehler = l/auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag) mit (l)
+    {
+        wenn auftrag/Pfad() == »/raum« { ergo Plaudern(auftrag; &l/raum). }
+        ergo auftrag/Antworte(200; »text/html; charset=utf-8«; SEITE).
+    }).
+    wenn fehler/IstNio() { AusgabeZeile(»Bediene: Fehler {}«; fehler/Kennung()). }
+}
+
+Zeige || (wer | Text; v | *Ws/WebsocketVerbindung) -> Fehler
+{
+    nachricht |= v/Lies() oder_ergo.
+    weiche nachricht
+    {
+        /Text(t)           => { AusgabeZeile(»{} liest: {}«; wer; t). }
+        /Daten(bytes)      => { AusgabeZeile(»{} bekommt {} Bytes«; wer; bytes/länge). }
+        /Ende(code; grund) => { AusgabeZeile(»{} liest das Ende: {} {}«; wer; code; grund). }
+    }
+    ergo /KeinFehler.
+}
+
+Vorführen || (l | *Laden) -> Fehler
+{
+    faden |= Starten(Öffne; l) oder_ergo.
+    final Warten(&faden).
+    final l/auftragnehmer/Schließen().
+    wo | Textwirt = FormatiereText(»ws://{}/raum?name=«; l/auftragnehmer/Adresse()).
+    final wo/Freigeben().
+
+    jürgen |= Ws/WebsocketVerbindung/Verbinden(FormatiereTemp(»{}Jürgen«; wo); Bald()) oder_ergo.
+    final jürgen/Freigeben().
+    jürgen/Sende(»Ist hier jemand?«) oder_ergo.
+    Zeige(»Jürgen«; &jürgen) oder_ergo.
+
+    änne |= Ws/WebsocketVerbindung/Verbinden(FormatiereTemp(»{}Änne«; wo); Bald()) oder_ergo.
+    final änne/Freigeben().
+    änne/Sende(»Ja, ich!«) oder_ergo.
+    Zeige(»Änne«; &änne) oder_ergo.
+    Zeige(»Jürgen«; &jürgen) oder_ergo.
+
+    ## Bytes mag der Raum nicht, er verabschiedet sich
+    änne/Sende(Textbytes(»…«)) oder_ergo.
+    Zeige(»Änne«; &änne) oder_ergo.
+
+    ## Wer den Auftragnehmer beendet, verabschiedet sich damit von allen, die noch da sind
+    ende; status |= Starten(Beende; l).
+    status oder_ergo.
+    Zeige(»Jürgen«; &jürgen) oder_ergo.
+    Warten(&ende).
+    ergo /KeinFehler.
+}
+
+Beende || (l | *Laden) { l/auftragnehmer/Beenden(Bald()). }
+
+Ausführen || () -> G32
+{
+    argumente | []Text = Argumente()[1..].
+    port | N64 = 0. ## ein freier
+    wenn argumente/länge > 0
+    {
+        zahl; falsch |= LeseN64(argumente[0]).
+        wenn falsch/IstNio() ∨ zahl > N64(N16/MAX)
+        {
+            AusgabeZeile(»Das ist kein Port: {}«; argumente[0]).
+            ergo 1.
+        }
+        port = zahl.
+    }
+    auftragnehmer; fehler |= Http/HttpAuftragnehmer/Lauschen(N16(port); /NurHier; { /verbindungen = 32 }).
+    wenn fehler/IstNio()
+    {
+        AusgabeZeile(»Lauschen: Fehler {}«; fehler/Kennung()).
+        ergo 1.
+    }
+    l | Laden = { /auftragnehmer = auftragnehmer }.
+    final l/raum/gäste/Freigeben().
+    final l/auftragnehmer/Freigeben().
+
+    wenn argumente/länge > 0
+    {
+        AusgabeZeile(»http://{}/«; auftragnehmer/Adresse()).
+        Öffne(&l).
+        ergo 0.
+    }
+    status | Fehler = Vorführen(&l).
+    wenn status/IstNio()
+    {
+        AusgabeZeile(»Fehler {}«; status/Kennung()).
+        ergo 1.
+    }
+    ergo 0.
+}

@@ -94,6 +94,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         FIONBIO                    | G32 = -2147195266.
         SIO_UDP_CONNRESET          | N32 = 2550136844.
         INFINITE                   | G64 = 4294967295.
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG | N32 = 2.
 
         WSA_NOT_ENOUGH_MEMORY      | G32 = 8.
         ERROR_NETNAME_DELETED      | G32 = 64.
@@ -205,6 +206,19 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     {
         AcceptEx || (lauscher | N64; sockel | N64; puffer | [*]N8; daten | N32; lokal | N32; fern | N32; gelesen | *N32;
                      überlappt | *NetzBsÜberlappt) -> G32.
+    }
+
+    NetzBsKrypto || fremd »bcrypt«
+    {
+        BCryptGenRandom || (verfahren | Option[*N8]; ziel | [*]N8; länge | N32; merkmale | N32) -> G32.
+    }
+
+    ## Unvorhersagbare Bytes vom System; std/zufall liefert nur gleichverteilte
+    NetzBsZufall || (ziel | []N8) -> Fehler
+    {
+        stand | G32 = NetzBsKrypto/BCryptGenRandom(/Nichts; ziel/daten; N32(ziel/länge); NetzWert/BCRYPT_USE_SYSTEM_PREFERRED_RNG).
+        wenn stand != 0 { ergo /System(G64(stand)). }
+        ergo /KeinFehler.
     }
 
     NetzBsKern || fremd »kernel32«
@@ -754,6 +768,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         getaddrinfo  || (name | [*]N8; dienst | Option[*N8]; wunsch | *NetzBsNamensantwort;
                          ziel | *Option[*NetzBsNamensantwort]) -> G32.
         freeaddrinfo || (liste | *NetzBsNamensantwort).
+        getrandom    || (ziel | [*]N8; anzahl | N64; merkmale | N32) -> G64.
     }
 
     NetzBsFehlerAus || (code | G32) -> Fehler
@@ -771,6 +786,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     NetzBsFehler || () -> Fehler { ergo NetzBsFehlerAus(CFehlerkennung()). }
+
+    ## Unvorhersagbare Bytes vom System; std/zufall liefert nur gleichverteilte. Bis 256 Bytes kommen immer ganz.
+    NetzBsZufall || (ziel | []N8) -> Fehler
+    {
+        wenn NetzBs/getrandom(ziel/daten; ziel/länge; 0) != G64(ziel/länge) { ergo NetzBsFehler(). }
+        ergo /KeinFehler.
+    }
 
     ## Weckstelle {{{
 
@@ -1129,6 +1151,7 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     NetzBsLokal              || (sockel | N64) -> NetzBsAdresse { ergo {}. }
     NetzBsFern               || (sockel | N64) -> NetzBsAdresse { ergo {}. }
     NetzBsAuflösen           || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler { ergo /NichtUnterstützt. }
+    NetzBsZufall             || (ziel | []N8) -> Fehler { ergo /NichtUnterstützt. }
 }
 sonst
 {

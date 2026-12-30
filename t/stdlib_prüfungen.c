@@ -534,7 +534,7 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
         "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "http", "idna", "json", "kern",
         "mathe", "mathe/rechteck", "netz", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
-        "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "tls", "zeit", "zeitplan", "zlib", "zufall",
+        "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "tls", "websocket", "zeit", "zeitplan", "zlib", "zufall",
         "grafik/bild", "grafik/bilddatei", "grafik/jpeg", "grafik/png", "grafik/d3d12", "grafik/einheit", "grafik/hlsl", "grafik/kennungsliste", "grafik/schrift",
         "grafik/software", "grafik/zeichner2d",
     };
@@ -728,6 +728,22 @@ stdlib_prüfer_http_auftragnehmer_warten_prüfen(SPF_schöpfer_t* schöpfer, Std
     (void)schöpfer;
     (void)prüfer;
     return qs_stdlib_programm_prüfen("t/stdlib/http_auftragnehmer_warten.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_websocket_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/websocket.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_websocket_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/websocket_warten.sss");
 }
 
 Prüfung_Ergebnis
@@ -2159,6 +2175,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/tls: Fristen, Schließen, mehrere Fäden"), stdlib_prüfer_tls_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, strenges Lesen, Antworten, Grenzen"), stdlib_prüfer_http_auftragnehmer_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, Zeiten, Schließen, mehrere Fäden"), stdlib_prüfer_http_auftragnehmer_warten_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/websocket: beide Seiten, Handschlag, kaputte Rahmen"), stdlib_prüfer_websocket_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/websocket: miteinander, Stille, Beenden, mehrere Fäden"), stdlib_prüfer_websocket_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Aufruf über eine Schranke bei gleichen Namen"), stdlib_prüfer_schranken_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Überladung: generische Routinen, mehrere impl, mehrere Module"), stdlib_prüfer_überladung_module_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Werte, Typen, Module, Überladung, Ausdrücke"), stdlib_prüfer_prägen_prüfen, ausgabe);

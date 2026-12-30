@@ -1,0 +1,207 @@
+## Prüfmodul für websocket.sss und websocket_warten.sss: Rahmen von Hand bauen und lesen, auch kaputte (RFC 6455, 5.2)
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+LETZTER   || 128. ##* dieses Bit im ersten Byte: Die Nachricht ist damit vollständig
+MASKIERT  || 128. ##* und dieses im zweiten
+SCHLÜSSEL | [4]N8 = { 18; 52; 86; 120 }.
+
+R_FORT    || 0.
+R_TEXT    || 1.
+R_DATEN   || 2.
+R_SCHLUSS || 8.
+R_PING    || 9.
+R_PONG    || 10.
+
+##* Bytes zum Senden; die Aufrufe hängen an
+Rohes || schablone { bytes | Liste[N8]. }
+
+impl Rohes
+{
+    Byte || (*ego; b | N64) { ego/bytes/Anhängen(N8(b)). }
+
+    ##* Die Zahl in genau `breite` Bytes, das höchste zuerst
+    Zahl || (*ego; zahl | N64; breite | N64)
+    {
+        für i | N64(0)..breite { ego/Byte((zahl |> ((breite - 1 - i) * 8)) % 256). }
+    }
+
+    ##* Inhalt mit dem Schlüssel verknüpft, wie ihn ein Auftraggeber schickt
+    Verhüllt || (*ego; inhalt | []N8)
+    {
+        für i | N64(0)..inhalt/länge
+        {
+            a | N64 = N64(inhalt[i]).
+            b | N64 = N64(SCHLÜSSEL[i % 4]).
+            ## Ohne Xoder nachgerechnet, damit die Prüfung nicht dieselbe Routine benutzt
+            c | N64 = 0.
+            für k | N64(0)..8 { wenn (a |> k) % 2 != (b |> k) % 2 { c += 1 <| k. } }
+            ego/Byte(c).
+        }
+    }
+
+    ##* Ein Rahmen, wie ihn der Auftraggeber schickt; `erstes` enthält Art und Merkmale
+    Rahmen || (*ego; erstes | N64; inhalt | []N8)
+    {
+        ego/Byte(erstes).
+        wenn inhalt/länge < 126 { ego/Byte(MASKIERT + inhalt/länge). }
+        sonst wenn inhalt/länge < 65536
+        {
+            ego/Byte(MASKIERT + 126).
+            ego/Zahl(inhalt/länge; 2).
+        }
+        sonst
+        {
+            ego/Byte(MASKIERT + 127).
+            ego/Zahl(inhalt/länge; 8).
+        }
+        für b | SCHLÜSSEL { ego/Byte(N64(b)). }
+        ego/Verhüllt(inhalt).
+    }
+
+    Rahmen || (*ego; erstes | N64; inhalt | Text) { ego/Rahmen(erstes; Textbytes(inhalt)). }
+
+    ##* Dasselbe ohne Maske, wie es der Auftragnehmer schickt; nur bis 125 Bytes
+    Offen || (*ego; erstes | N64; inhalt | Text)
+    {
+        ego/Byte(erstes).
+        ego/Byte(inhalt/länge).
+        ego/bytes/VersucheAnhängenAlle(Textbytes(inhalt)).
+    }
+
+    ##* Ein Abschied mit Code und Grund
+    Schluss || (*ego; code | N64; grund | []N8 = {})
+    {
+        inhalt | Liste[N8] = {}.
+        inhalt/Anhängen(N8(code : 256)).
+        inhalt/Anhängen(N8(code % 256)).
+        inhalt/VersucheAnhängenAlle(grund).
+        ego/Rahmen(LETZTER + R_SCHLUSS; inhalt/Sicht()).
+        inhalt/Freigeben().
+    }
+
+    ##* Schickt alles auf einmal und fängt neu an
+    Schicke || (*ego; v | *TcpVerbindung)
+    {
+        *; fehler |= v/SchreibeRoh(ego/bytes/Sicht()).
+        PrüfeFehler(fehler; /KeinFehler; »Rohes schicken«).
+        ego/bytes/Leeren().
+    }
+
+    Freigeben || (*ego) { ego/bytes/Freigeben(). }
+}
+
+##* Liest genau so viel; `unwahr`: vorher zu Ende
+Genau || (v | *TcpVerbindung; ziel | []N8) -> Bool
+{
+    fertig | N64 = 0.
+    solange fertig < ziel/länge
+    {
+        n; fehler |= v/LeseRoh(ziel[fertig..]).
+        wenn n == 0 ∨ fehler/IstNio()
+        {
+            PrüfeWahr(fehler != /Zeitüberschreitung; »Es kommt ein Rahmen oder das Ende«).
+            ergo unwahr.
+        }
+        fertig += n.
+    }
+    ergo wahr.
+}
+
+##* Ein angekommener Rahmen
+Gelesen || schablone
+{
+    da       | Bool. ##* sonst ist die Verbindung zu Ende
+    erstes   | N64.
+    maskiert | Bool.
+    inhalt   | Liste[N8]. ##* ohne Maske
+}
+
+LiesRahmen || (v | *TcpVerbindung) -> Gelesen
+{
+    vorn | [2]N8 = {}.
+    wenn ¬Genau(v; vorn) { ergo {}. }
+    erg | Gelesen = { /da = wahr; /erstes = N64(vorn[0]); /maskiert = vorn[1] >= 128 }.
+    länge | N64 = N64(vorn[1] % 128).
+    wenn länge >= 126
+    {
+        acht | [8]N8 = {}.
+        breite | N64 = 2.
+        wenn länge == 127 { breite = 8. }
+        PrüfeWahr(Genau(v; acht[..breite]); »Länge«).
+        länge = 0.
+        für i | N64(0)..breite { länge = länge * 256 + N64(acht[i]). }
+    }
+    schlüssel | [4]N8 = {}.
+    wenn erg/maskiert { PrüfeWahr(Genau(v; schlüssel); »Schlüssel«). }
+    erg/inhalt/Reserviere(länge).
+    für N64(0)..länge { erg/inhalt/Anhängen(0). }
+    PrüfeWahr(Genau(v; erg/inhalt/Sicht()); »Inhalt«).
+    wenn erg/maskiert
+    {
+        für i | N64(0)..länge
+        {
+            a | N64 = N64(erg/inhalt[i]).
+            b | N64 = N64(schlüssel[i % 4]).
+            c | N64 = 0.
+            für k | N64(0)..8 { wenn (a |> k) % 2 != (b |> k) % 2 { c += 1 <| k. } }
+            erg/inhalt[i] = N8(c).
+        }
+    }
+    ergo erg.
+}
+
+##* `T:Hallo`, `D:…`, `I:` für einen Ping, `O:` für einen Pong, `S:1000:Grund`; ein `~` davor: unvollständig
+Beschreibe || (r | *Gelesen; ziel | *Textwirt)
+{
+    inhalt | []N8 = r/inhalt/Sicht().
+    wenn r/erstes < LETZTER { ziel/VersucheAnhängenText(»~«). }
+    art | N64 = r/erstes % LETZTER.
+    wenn art == R_SCHLUSS
+    {
+        ziel/VersucheAnhängenText(»S:«).
+        wenn inhalt/länge >= 2 { ziel/FormatiereIn(»{}:{}«; N64(inhalt[0]) * 256 + N64(inhalt[1]); BytesAlsText(inhalt[2..])). }
+        ergo.
+    }
+    name | Text = »?«.
+    wenn art == R_FORT { name = »F«. }
+    wenn art == R_TEXT { name = »T«. }
+    wenn art == R_DATEN { name = »D«. }
+    wenn art == R_PING { name = »I«. }
+    wenn art == R_PONG { name = »O«. }
+    ziel/FormatiereIn(»{}:{}«; name; BytesAlsText(inhalt)).
+}
+
+##* Alle Rahmen bis zum Ende der Verbindung, mit `|` getrennt
+HöreRahmen || (v | *TcpVerbindung; soll | Text; name | Text)
+{
+    alles | Textwirt = {}.
+    solange wahr
+    {
+        r | Gelesen = LiesRahmen(v).
+        final r/inhalt/Freigeben().
+        wenn ¬r/da { raus. }
+        wenn ¬alles/IstLeer() { alles/VersucheAnhängenText(»|«). }
+        Beschreibe(&r; &alles).
+    }
+    PrüfeGleich(alles/AlsText(); soll; name).
+    alles/Freigeben().
+}
+
+##* Liest die Kopfzeilen bis zur leeren Zeile, kein Byte weiter
+LiesKopf || (v | *TcpVerbindung) -> Textwirt
+{
+    erg | Textwirt = {}.
+    solange ¬erg/AlsText()/EndetMit(»\r\n\r\n«)
+    {
+        eins | [1]N8 = {}.
+        PrüfeWahr(Genau(v; eins); »Kopfzeilen«).
+        erg/VersucheAnhängenBytes(eins).
+    }
+    ergo erg.
+}

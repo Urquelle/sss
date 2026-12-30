@@ -160,6 +160,46 @@ ObersteFreigebenPrüfen || ()
     annahme(prüf/Prüfen() == /InOrdnung).
 }
 
+##* Zurück auf eine Marke: Älteres bleibt, neuere Blöcke gehen zurück an den Basiswirt (sss-knhy.9)
+MarkePrüfen || ()
+{
+    prüf | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    w | Flexarenawirt = Flexarenawirt/Neu(&prüf; 256).
+    ## vor der ersten Anforderung
+    leer | Arenamarke = w/Marke().
+    w/Anfordern(100; 8).
+    w/ZurückAuf(leer).
+    annahme(w/blöcke == 0 ∧ w/gesamt == 0 ∧ prüf/aktive_anforderungen == 0).
+
+    alt | [*]N8 = Zeiger(w/Anfordern(100; 8)).
+    Schreibe(alt; 100; 5).
+    marke | Arenamarke = w/Marke().
+    belegt | N64 = w/Belegt().
+    ## im selben Block
+    erste | [*]N8 = Zeiger(w/Anfordern(50; 8)).
+    w/ZurückAuf(marke).
+    annahme(w/blöcke == 1 ∧ w/Belegt() == belegt).
+    wieder | [*]N8 = Zeiger(w/Anfordern(50; 8)).
+    annahme(wieder == erste).
+    ## über mehrere Blöcke, immer wieder: Der Speicher wächst nicht
+    für 0..5
+    {
+        für 0..3 { Schreibe(Zeiger(w/Anfordern(3000; 8)); 3000; 9). }
+        annahme(w/blöcke > 1).
+        w/ZurückAuf(marke).
+        annahme(w/blöcke == 1 ∧ w/gesamt == 256 ∧ w/Belegt() == belegt ∧ prüf/aktive_anforderungen == 1).
+    }
+    annahme(Stimmt(alt; 100; 5)).
+    w/ZurückAuf(marke).
+    annahme(w/Belegt() == belegt).
+
+    ## Zwei Arenen auseinanderhalten
+    anderer | Flexarenawirt = Flexarenawirt/Neu(&prüf; 256).
+    annahme(w/IstHinter(&w) ∧ ¬w/IstHinter(&anderer) ∧ ¬w/IstHinter(&prüf)).
+    w/Freigeben().
+    annahme(prüf/Prüfen() == /InOrdnung).
+}
+
 Ausführen || () -> G32
 {
     WachsenPrüfen().
@@ -167,6 +207,7 @@ Ausführen || () -> G32
     StationärPrüfen().
     BasisMangelPrüfen().
     SammlungPrüfen().
+    MarkePrüfen().
     #ausgabe 1618
     ergo 0.
 }

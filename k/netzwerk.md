@@ -1,6 +1,6 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4: WebSocket is designed (section 17) but not implemented, HTTP/2 still has to be grilled.  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4: WebSocket implemented (section 17, `d/std/websocket.sss`, `t/stdlib/websocket*.sss`), HTTP/2 still has to be grilled.  
 **Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 15), `sss-knhy.9` (WebSocket, section 17), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
@@ -511,7 +511,7 @@ Rejected: the functions of the system (`IdnToAscii`, `libidn2`), because their v
 
 ## 17. WebSocket (`std/websocket`)
 
-Decided on 2026-12-30 (`sss-knhy.9`), not implemented yet. RFC 6455, both sides, `ws` and `wss`.
+Decided and implemented on 2026-12-30 (`sss-knhy.9`, `d/std/websocket.sss`). RFC 6455, both sides, `ws` and `wss`.
 
 ### 17.1 Interface
 
@@ -558,8 +558,9 @@ Rejected: the end as `EndeDerDatei` (a normal end would look like an error and t
 
 ### 17.4 Closing
 
-- `Schließen(code; grund)`, 1000 and empty by default, sends the goodbye and waits at most 2 s for that of the other side, as long as the `HttpAuftragnehmer` waits after its last answer. If another thread is in `Lies`, that one receives it.
+- `Schließen(code; grund)`, 1000 and empty by default, sends the goodbye and waits at most 2 s for that of the other side, as long as the `HttpAuftragnehmer` waits after its last answer. If another thread is in `Lies`, that one receives it. If the other side does not answer, that is `Zeitüberschreitung`; the connection is closed in any case.
 - `Freigeben` without `Schließen` sends the goodbye but does not wait.
+- When the Steuerung returns, the goodbye carries 1000, or 1011 if it returned an error.
 - A code that must not be sent (1005, 1006, 1015, outside the ranges of the RFC) or a reason above 123 bytes is `UngültigesArgument`. If the other side names no code, `/Ende` carries 1005, as the RFC says.
 
 Rejected: not waiting at all (the last messages may get lost); a deadline as a required parameter.
@@ -570,7 +571,7 @@ Rejected: not waiting at all (the last messages may get lost); a deadline as a r
 - Whoever wants to check a login answers with 401 before calling `Annehmen`.
 - If `Annehmen` fails, it has answered already, and `oder_ergo` is all the Steuerung needs: 400 and `UngültigesFormat` for something that is not a WebSocket request, 426 and `NichtUnterstützt` for another version, 403 and `ZugriffVerweigert` for a foreign origin.
 - **Origin.** Every page a visitor opens may connect to any server, with the cookies of the visitor. So `Origin` must name the same host and port as `Host`. Further origins go into the third parameter, a `[]Text` such as `https://app.example.org`. Without `Origin` it is not a browser, and the connection is accepted.
-- **Temporary memory.** `umgebung/temp_speicherwirt` is emptied when the Steuerung returns, which may take days here. So every `Lies` puts it back to where it was in `Annehmen`: what is older stays valid, what came since is gone. This applies only while the arena of the `HttpAuftragnehmer` is the current one, so another thread or a `mit` block keeps its own.
+- **Temporary memory.** `umgebung/temp_speicherwirt` is emptied when the Steuerung returns, which may take days here. So every `Lies` puts it back to where it was in `Annehmen`: what is older stays valid, what came since is gone. What is older but has grown since is gone too. This applies only while the arena of the `HttpAuftragnehmer` is the current one, so another thread or a `mit` block keeps its own.
 - **`Beenden(frist)`** says goodbye with 1001 at once. A waiting `Lies` returns `/Ende(1001; …)`, a later one does so immediately, and the Steuerung comes to its end by itself. What still runs at the deadline is cut. `Schließen()` of the `HttpAuftragnehmer` cuts at once, as before.
 
 Rejected: a connection that outlives the Steuerung (`Beenden`, limits and freeing would be up to the program); a contract with callbacks; only reporting the origin (whoever forgets the check has a hole that nobody notices); a required list of origins; emptying the arena completely (also takes what the Steuerung created before its loop); letting connections run until the deadline (one of them is enough for `Beenden` to always take the full time).
@@ -606,3 +607,5 @@ Both sides name a list. The accepting side takes the first of its own that the o
 ### 17.10 Tests
 
 Loopback and port 0 only, on Windows and Linux, natively and in the VM. Each side is tested against prepared bytes, also broken ones, then both against each other, with and without TLS: fragments with a ping in between, lengths at the borders 125, 126, 65535 and 65536, UTF-8 cut across fragments, several senders at once, silence, `Beenden` with waiting and busy Steuerungen, memory that stays constant over many messages. By hand also the Autobahn test suite against both sides.
+
+Autobahn on 2026-12-30, native under Linux, without groups 12 and 13 (compression): 301 cases for each side, none failed. 294 are "OK" and 3 only informational. 6.4.1 to 6.4.4 are "NON-STRICT": text that is not UTF-8 is reported at the end of the message, not at the first wrong byte, which the RFC allows.

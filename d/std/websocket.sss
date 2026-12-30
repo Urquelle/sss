@@ -1,0 +1,1417 @@
+## Standardmodul: WebSocket nach RFC 6455, Auftraggeber und Auftragnehmer (k/netzwerk.md 17)
+##
+## Einbinden mit:  Ws || #import "std/websocket.sss".
+##
+##     v |= Ws/WebsocketVerbindung/Verbinden(»wss://example.org/chat«; Frist/In(Zeitspanne/AusSekunden(10))) oder_ergo.
+##     final v/Freigeben().
+##     v/Sende(»Hallo«) oder_ergo.
+##
+## Auf der anderen Seite nimmt ihn die Steuerung eines `HttpAuftragnehmer` an und liest in einer Schleife:
+##
+##     v |= Ws/WebsocketVerbindung/Annehmen(auftrag) oder_ergo.
+##     solange wahr
+##     {
+##         nachricht |= v/Lies() oder_ergo.
+##         weiche nachricht
+##         {
+##             /Text(t)      => { v/Sende(t) oder_ergo. }
+##             /Daten(bytes) => { v/Sende(bytes) oder_ergo. }
+##             /Ende(*; *)   => { ergo /KeinFehler. }
+##         }
+##     }
+##
+## Eine `WebsocketVerbindung` ist eine Kennung wie die `TcpVerbindung`: Kopien meinen dieselbe. Ein Faden liest, senden dürfen
+## beliebig viele; jede Nachricht geht am Stück hinaus. Kehrt die Steuerung zurück, ist die Verbindung zu.
+##
+## Tote Gegenseiten bemerkt, wer liest: Nach 30 Sekunden Stille fragt `Lies` nach, nach weiteren 30 gibt es auf.
+##
+## Fehler sind `Kern/Fehler`: `VerbindungGetrennt` (die Gegenseite ist ohne Abschied weg), `UngültigesFormat` (sie hält sich
+## nicht an das Protokoll), `PufferVoll` (die Nachricht ist zu groß), `Zeitüberschreitung` (sie rührt sich nicht mehr) und
+## `Geschlossen` für alles danach. Im Erkunder meldet jeder Aufruf `NichtUnterstützt`.
+
+#import "std/bündel.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/tls.sss".
+#import "std/zeit.sss".
+
+BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
+
+##* Größte Nachricht und Abstand der Lebenszeichen, wenn `WebsocketEinstellungen` nichts anderes sagt
+WEBSOCKET_NACHRICHT_BYTES || 1048576.
+WEBSOCKET_LEBENSZEICHEN   || 30.
+##* So lange, in Sekunden, wartet `Schließen` auf den Abschied der Gegenseite
+WEBSOCKET_SCHLUSS         || 2.
+## So lange darf beim Senden gar nichts vorangehen, Sekunden; beim Auftragnehmer gilt `HttpGrenzen/stillstand`
+WEBSOCKET_STILLSTAND      || 30.
+## Und so lange, in Millisekunden, darf der Abschied in `Freigeben` dauern
+WEBSOCKET_ABSCHIED        || 100.
+## So viel geht auf einmal hinaus
+WEBSOCKET_PUFFER          || 16384.
+
+## Aufbau eines Rahmens (RFC 6455, 5.2)
+WEBSOCKET_KOPF_BYTES    || 14.  ##* zwei Bytes, bis zu acht für die Länge, vier für den Schlüssel
+WEBSOCKET_SCHLÜSSEL     || 4.
+WEBSOCKET_OBERSTES_BIT  || 128. ##* im ersten Byte: letzter Rahmen; im zweiten: maskiert
+WEBSOCKET_ARTEN         || 16.
+WEBSOCKET_LÄNGE_ZWEI    || 126. ##* die Länge steht in den nächsten zwei Bytes; kleiner steht sie gleich hier
+WEBSOCKET_LÄNGE_ACHT    || 127.
+WEBSOCKET_STEUER_BYTES  || 125.
+WEBSOCKET_CODE_BYTES    || 2.
+WEBSOCKET_GRUND_BYTES   || 123.
+WEBSOCKET_BYTE          || 256.
+
+WebsocketArt || schablone { }
+impl WebsocketArt
+{
+    FORTSETZUNG | N8 = 0.
+    TEXT        | N8 = 1.
+    DATEN       | N8 = 2.
+    SCHLUSS     | N8 = 8.
+    PING        | N8 = 9.
+    PONG        | N8 = 10.
+}
+
+##* Codes für den Abschied (RFC 6455, 7.4). Eigene liegen zwischen 4000 und 4999.
+WebsocketCode || schablone { }
+impl WebsocketCode
+{
+    NORMAL           | G32 = 1000.
+    GEHT_WEG         | G32 = 1001.
+    PROTOKOLLFEHLER  | G32 = 1002.
+    FALSCHE_ART      | G32 = 1003. ##* Text statt Bytes oder umgekehrt
+    KEIN_CODE        | G32 = 1005. ##* die Gegenseite nennt keinen; lässt sich nicht senden
+    UNGÜLTIGER_TEXT  | G32 = 1007.
+    VERSTOSS         | G32 = 1008.
+    ZU_GROSS         | G32 = 1009.
+    INTERNER_FEHLER  | G32 = 1011.
+    VERGEBEN_BIS     | G32 = 1014.
+    ANWENDUNG_VON    | G32 = 3000.
+    ANWENDUNG_BIS    | G32 = 4999.
+}
+
+##* Was `Lies` liefert. Text und Bytes gehören der Verbindung und gelten bis zum nächsten `Lies`.
+WebsocketNachricht || variante
+{
+    Text  | Text.
+    Daten | []N8.
+    Ende  | (G32; Text). ##* Code und Grund; danach kommt nichts mehr. Ohne Code `WebsocketCode/KEIN_CODE`.
+}
+
+##* Jedes Feld hat einen Vorgabewert, `{ /größte_nachricht = 4096 }` ändert nur dieses eine
+WebsocketEinstellungen || schablone
+{
+    größte_nachricht | N64 = WEBSOCKET_NACHRICHT_BYTES. ##* Bytes; darüber wird mit 1009 geschlossen
+    lebenszeichen    | Zeitspanne = #! Zeitspanne/AusSekunden(WEBSOCKET_LEBENSZEICHEN). ##* nach so viel Stille fragt `Lies` nach
+    ##* Beim Auftraggeber: was er anbietet. Beim Auftragnehmer: was er kann, das Liebste zuerst.
+    unterprotokolle  | []Text.
+}
+
+##* Eine Verbindung aus `Verbinden` oder `Annehmen`. Kopien meinen dieselbe und dürfen in andere Fäden wandern.
+WebsocketVerbindung || schablone
+{
+    kennung | HttpKennung.
+}
+
+## ---------------------------------------------------------------------------
+## Handwerkszeug
+## ---------------------------------------------------------------------------
+
+WebsocketUnd || (a | N64; b | N64) -> N64 { ergo (a + b - BitXoder(a; b)) : 2. }
+
+SHA1_BLOCK   || 64.
+SHA1_BYTES   || 20.
+SHA1_LÄNGE   || 8.    ##* so viele Bytes nennen am Ende die Länge
+SHA1_WORTE   || 16.
+SHA1_RUNDEN  || 80.
+SHA1_JE_ART  || 20.
+SHA1_BITS    || 32.
+SHA1_SCHLUSS || 128.
+
+SHA1_ANFANG      | [5]N32 = { 1732584193; 4023233417; 2562383102; 271733878; 3285377520 }.
+SHA1_KONSTANTEN  | [4]N32 = { 1518500249; 1859775393; 2400959708; 3395469782 }.
+
+Sha1Drehe || (x | N32; um | N32) -> N32 { ergo (x <| um) +% (x |> (SHA1_BITS - um)). }
+
+Sha1Block || (stand | []N32; block | []N8)
+{
+    w | [SHA1_RUNDEN]N32 = {}.
+    für i | 0..SHA1_WORTE
+    {
+        für k | 0..4 { w[i] = (w[i] <| 8) +% N32(block[i * 4 + k]). }
+    }
+    für i | SHA1_WORTE..SHA1_RUNDEN
+    {
+        gemischt | N64 = BitXoder(BitXoder(N64(w[i - 3]); N64(w[i - 8])); BitXoder(N64(w[i - 14]); N64(w[i - 16]))).
+        w[i] = Sha1Drehe(N32(gemischt); 1).
+    }
+    a | N32 = stand[0].
+    b | N32 = stand[1].
+    c | N32 = stand[2].
+    d | N32 = stand[3].
+    e | N32 = stand[4].
+    für i | 0..SHA1_RUNDEN
+    {
+        cd | N64 = BitXoder(N64(c); N64(d)).
+        f | N64 = BitXoder(N64(b); cd).
+        wenn i < SHA1_JE_ART { f = BitXoder(N64(d); WebsocketUnd(N64(b); cd)). }
+        ## Die Mehrheit: beide Teile haben kein Bit gemeinsam
+        sonst wenn i >= SHA1_JE_ART * 2 ∧ i < SHA1_JE_ART * 3 { f = WebsocketUnd(N64(c); N64(d)) + WebsocketUnd(N64(b); cd). }
+        neu | N32 = Sha1Drehe(a; 5) +% N32(f) +% e +% SHA1_KONSTANTEN[i : SHA1_JE_ART] +% w[i].
+        e = d.
+        d = c.
+        c = Sha1Drehe(b; 30).
+        b = a.
+        a = neu.
+    }
+    stand[0] = stand[0] +% a.
+    stand[1] = stand[1] +% b.
+    stand[2] = stand[2] +% c.
+    stand[3] = stand[3] +% d.
+    stand[4] = stand[4] +% e.
+}
+
+## SHA-1 schützt hier nichts, der RFC schreibt es für den Handschlag nur vor. Für anderes ist es nicht mehr geeignet.
+Sha1 || (daten | []N8) -> [SHA1_BYTES]N8
+{
+    stand | [5]N32 = SHA1_ANFANG.
+    ganze | N64 = daten/länge : SHA1_BLOCK * SHA1_BLOCK.
+    für i | 0..daten/länge : SHA1_BLOCK { Sha1Block(stand; daten[N64(i) * SHA1_BLOCK..(N64(i) + 1) * SHA1_BLOCK]). }
+    letzte | [SHA1_BLOCK * 2]N8 = {}.
+    rest | N64 = daten/länge - ganze.
+    für i | 0..rest { letzte[i] = daten[ganze + i]. }
+    letzte[rest] = SHA1_SCHLUSS.
+    ende | N64 = SHA1_BLOCK.
+    wenn rest + 1 + SHA1_LÄNGE > SHA1_BLOCK { ende = SHA1_BLOCK * 2. }
+    bits | N64 = daten/länge * 8.
+    für i | 0..SHA1_LÄNGE
+    {
+        letzte[ende - 1 - N64(i)] = N8(bits % WEBSOCKET_BYTE).
+        bits = bits : WEBSOCKET_BYTE.
+    }
+    für i | 0..ende : SHA1_BLOCK { Sha1Block(stand; letzte[N64(i) * SHA1_BLOCK..(N64(i) + 1) * SHA1_BLOCK]). }
+    erg | [SHA1_BYTES]N8 = {}.
+    für i | 0..SHA1_BYTES { erg[i] = N8((stand[i : 4] |> N32(24 - i % 4 * 8)) % WEBSOCKET_BYTE). }
+    ergo erg.
+}
+
+## Base64 (RFC 4648 4) mit Auffüllung
+WebsocketBase64 || (daten | []N8; ziel | *Textwirt) -> Fehler
+{
+    ziffern | []N8 = Textbytes(TLS_ZIFFERN).
+    i | N64 = 0.
+    solange i < daten/länge
+    {
+        da | N64 = Min(daten/länge - i; 3).
+        zahl | N64 = 0.
+        für k | N64(0)..3
+        {
+            zahl *= WEBSOCKET_BYTE.
+            wenn k < da { zahl += N64(daten[i + k]). }
+        }
+        vier | [4]N8 = {}.
+        für k | N64(0)..4
+        {
+            vier[3 - k] = ziffern[zahl % TLS_BASIS].
+            wenn 3 - k > da { vier[3 - k] = Textbytes(TLS_AUFFÜLLUNG)[0]. }
+            zahl = zahl : TLS_BASIS.
+        }
+        ziel/VersucheAnhängenBytes(vier) oder_ergo.
+        i += 3.
+    }
+    ergo /KeinFehler.
+}
+
+## Streng nach Unicode, Tabelle 3-7: keine überlangen Folgen, keine Ersatzpaare, nichts über U+10FFFF
+WebsocketIstUtf8 || (bytes | []N8) -> Bool
+{
+    i | N64 = 0.
+    solange i < bytes/länge
+    {
+        ## Meist ist es ASCII, dann geht es in großen Schritten
+        wenn i + 16 <= bytes/länge ∧ N8x16/Lade(bytes; i)/Größte() < 128
+        {
+            i += 16.
+            weiter.
+        }
+        b | N8 = bytes[i].
+        wenn b < 128
+        {
+            i += 1.
+            weiter.
+        }
+        folgen | N64 = 1.
+        von | N8 = 128.
+        bis | N8 = 191.
+        wenn b < 194 ∨ b > 244 { ergo unwahr. }
+        wenn b >= 224 { folgen = 2. }
+        wenn b >= 240 { folgen = 3. }
+        wenn b == 224 { von = 160. }
+        wenn b == 237 { bis = 159. }
+        wenn b == 240 { von = 144. }
+        wenn b == 244 { bis = 143. }
+        wenn folgen >= bytes/länge - i { ergo unwahr. }
+        wenn bytes[i + 1] < von ∨ bytes[i + 1] > bis { ergo unwahr. }
+        für k | 2..folgen + 1 { wenn ¬IstUtf8Folgebyte(bytes[i + k]) { ergo unwahr. } }
+        i += folgen + 1.
+    }
+    ergo wahr.
+}
+
+## Verknüpft `daten` mit dem Schlüssel; `ab`: So viele Bytes des Rahmens gehen ihnen voraus. Zweimal hebt es sich auf.
+WebsocketMaskieren || (daten | []N8; schlüssel | [WEBSOCKET_SCHLÜSSEL]N8; ab | N64)
+{
+    muster | [16]N8 = {}.
+    für i | N64(0)..16 { muster[i] = schlüssel[(ab + i) % WEBSOCKET_SCHLÜSSEL]. }
+    breit | N8x16 = N8x16/Lade(muster).
+    i | N64 = 0.
+    solange i + 16 <= daten/länge
+    {
+        N8x16/Lade(daten; i)/Xoder(breit)/Speichere(daten; i).
+        i += 16.
+    }
+    solange i < daten/länge
+    {
+        daten[i] = N8(BitXoder(N64(daten[i]); N64(muster[i % 16]))).
+        i += 1.
+    }
+}
+
+## Darf dieser Code über die Leitung gehen?
+WebsocketCodeGilt || (code | G32) -> Bool
+{
+    vergeben | Bool = code >= WebsocketCode/NORMAL ∧ code <= WebsocketCode/VERGEBEN_BIS.
+    ## 1004 ist zurückgelegt, 1005 und 1006 stehen nur für das, was nicht ankam
+    ohne | Bool = code > WebsocketCode/FALSCHE_ART ∧ code < WebsocketCode/UNGÜLTIGER_TEXT.
+    ergo (vergeben ∧ ¬ohne) ∨ (code >= WebsocketCode/ANWENDUNG_VON ∧ code <= WebsocketCode/ANWENDUNG_BIS).
+}
+
+## ---------------------------------------------------------------------------
+## Sitzung: was hinter der Kennung steht
+## ---------------------------------------------------------------------------
+
+WebsocketSeite || variante(N8)
+{
+    Auftraggeber.  ##* maskiert, was er sendet
+    Auftragnehmer.
+}
+
+WebsocketAbschied || variante(N8)
+{
+    Keiner.
+    Beginnt.   ##* neue Nachrichten gehen nicht mehr hinaus
+    Geschickt.
+}
+
+## Was ein gelesener Rahmen bedeutet
+WebsocketSchritt || variante(N8)
+{
+    Weiter.
+    Nachricht. ##* sie ist jetzt vollständig
+    Schluss.
+}
+
+WebsocketUmgang || variante(N8)
+{
+    Sammeln.
+    Verwerfen. ##* nur noch auf den Abschied warten; die letzte Nachricht liest vielleicht noch jemand
+}
+
+WebsocketSitzung || schablone
+{
+    seite          | WebsocketSeite.
+    eigene         | HttpKennung.
+    verbindung     | TcpVerbindung.
+    austausch      | Option[*HttpAustausch]. ##* beim Auftraggeber; ihm gehört `verbindung`, damit `Abbrechen` sie trifft
+    grenze         | N64.
+    lebenszeichen  | Zeitspanne.
+    stillstand     | Zeitspanne.
+    unterprotokoll | Textwirt.
+    arena          | Option[*Flexarenawirt]. ##* beim Auftragnehmer die des Auftrags
+    arenamarke     | Arenamarke.
+
+    sperre         | NetzSperre. ##* nie über etwas, das wartet; die Sperre des Betriebs kommt immer davor
+    geändert       | NetzBedingung.
+    ## Ab hier unter der Sperre
+    verweise       | N64.        ##* die Kennung, beim Auftragnehmer auch der Auftrag
+    liest          | Bool.
+    schreibt       | Bool.
+    abschied       | WebsocketAbschied.
+    schlussfrist   | Frist.      ##* so lange wird nach dem eigenen Abschied noch gelesen
+    geht_weg       | Bool.       ##* `Beenden` möchte, dass `Lies` sich verabschiedet
+    ende           | Bool.       ##* die Gegenseite hat sich verabschiedet
+    gemeldet       | Bool.       ##* `Lies` hat ein Ende oder einen Fehler geliefert
+    zu             | Bool.
+    grund          | Fehler.     ##* woran das Senden gescheitert ist, für ein `Lies` in einem anderen Faden
+    pong_offen     | Bool.
+    pong_länge     | N64.
+    pong           | [WEBSOCKET_STEUER_BYTES]N8.
+
+    ## Dem, der `liest` gesetzt hat
+    eingang        | HttpEingang.
+    nachricht      | Liste[N8].
+    ist_text       | Bool.
+    angefangen     | Bool.       ##* der nächste Rahmen setzt die Nachricht fort
+    absage         | G32.        ##* mit diesem Code zu verabschieden, wenn das Lesen scheitert
+    schluss_code   | G32.
+    schluss_länge  | N64.
+    schluss_grund  | [WEBSOCKET_GRUND_BYTES]N8.
+
+    ## Dem, der `schreibt` gesetzt hat
+    ausgang        | [WEBSOCKET_PUFFER]N8.
+}
+
+websocket_sitzungen | HttpTafel[WebsocketSitzung].
+
+WebsocketSitzungNeu || (seite | WebsocketSeite; einstellungen | *WebsocketEinstellungen)
+    -> (sitzung | Option[*WebsocketSitzung] = /Nichts; fehler | Fehler = /KeinFehler)
+{
+    neu |= Anfordern(WebsocketSitzung; &http_wirt) oder_ergo.
+    weiche neu
+    {
+        /Nichts   => { ergo fehler = /KeinSpeicher. }
+        /Etwas(s) =>
+        {
+            s/seite = seite.
+            s/grenze = einstellungen/größte_nachricht.
+            s/lebenszeichen = einstellungen/lebenszeichen.
+            s/stillstand = Zeitspanne/AusSekunden(WEBSOCKET_STILLSTAND).
+            s/unterprotokoll = Textwirt/Neu(&http_wirt).
+            s/nachricht = Liste[N8]/Neu(&http_wirt).
+            s/verweise = 1.
+        }
+    }
+    ergo neu.
+}
+
+impl WebsocketSitzung
+{
+    ## Übernimmt die Verbindung samt dem, was schon gelesen ist
+    Übernehmen || (*ego; v | TcpVerbindung; eingang | *HttpEingang)
+    {
+        ego/verbindung = v.
+        ego/eingang/Beginne(&ego/verbindung).
+        da | []N8 = eingang/puffer[eingang/von..eingang/bis].
+        SpeicherKopieren(ego/eingang/puffer/daten; da/daten; da/länge).
+        ego/eingang/bis = da/länge.
+        eingang/von = eingang/bis.
+    }
+
+    VerweisAbgeben || (*ego)
+    {
+        ego/sperre/Sperren().
+        ego/verweise -= 1.
+        letzter | Bool = ego/verweise == 0.
+        ego/sperre/Entsperren().
+        wenn ¬letzter { ergo. }
+        ego/unterprotokoll/Freigeben().
+        ego/nachricht/Freigeben().
+        weiche ego/austausch { /Etwas(a) => { a/Freigeben(). } /Nichts => {} }
+        Freigeben(ego; &http_wirt).
+    }
+
+    ## Trennt ohne Abschied, denn mitten in einem Rahmen gibt es keinen mehr
+    Abreißen || (*ego; grund | Fehler)
+    {
+        ego/sperre/Sperren().
+        wenn ¬ego/zu { ego/grund = grund. }
+        ego/zu = wahr.
+        ego/geändert/AlleWecken().
+        ego/sperre/Entsperren().
+        ego/verbindung/Schließen().
+    }
+
+    ## Schreiben {{{
+
+    ## Mit `/Nie` beginnt die Frist neu, solange noch etwas vorangeht
+    SchreibeAlle || (*ego; daten | []N8; frist | Frist) -> Fehler
+    {
+        ohne_frist | Bool = weiche frist/Rest() { /Nichts => wahr. sonst => unwahr. }.
+        rest | []N8 = daten.
+        solange rest/länge > 0
+        {
+            bis | Frist = frist.
+            wenn ohne_frist { bis = Frist/In(ego/stillstand). }
+            ego/sperre/Sperren().
+            zu | Bool = ego/zu.
+            wenn ¬zu { ego/verbindung/SetzeSchreibfrist(bis). }
+            ego/sperre/Entsperren().
+            wenn zu { ergo /Geschlossen. }
+            n; status |= ego/verbindung/SchreibeRoh(rest).
+            rest = rest[n..].
+            wenn status/IstNio() ∧ ¬(ohne_frist ∧ status == /Zeitüberschreitung ∧ n > 0) { ergo status. }
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Nur wer `schreibt` gesetzt hat. Scheitert es, ist die Verbindung danach zu: Die Gegenseite fände den nächsten Rahmen
+    ## nicht mehr.
+    RahmenSchreiben || (*ego; art | N8; daten | []N8; frist | Frist) -> Fehler
+    {
+        ego/ausgang[0] = WEBSOCKET_OBERSTES_BIT + art.
+        gefüllt | N64 = 2.
+        wenn daten/länge < WEBSOCKET_LÄNGE_ZWEI { ego/ausgang[1] = N8(daten/länge). }
+        sonst
+        {
+            ego/ausgang[1] = WEBSOCKET_LÄNGE_ZWEI.
+            bytes | N64 = 2.
+            wenn daten/länge > N64(N16/MAX)
+            {
+                ego/ausgang[1] = WEBSOCKET_LÄNGE_ACHT.
+                bytes = 8.
+            }
+            zahl | N64 = daten/länge.
+            für i | N64(0)..bytes
+            {
+                ego/ausgang[1 + bytes - i] = N8(zahl % WEBSOCKET_BYTE).
+                zahl = zahl : WEBSOCKET_BYTE.
+            }
+            gefüllt += bytes.
+        }
+        schlüssel | [WEBSOCKET_SCHLÜSSEL]N8 = {}.
+        maskiert | Bool = ego/seite == /Auftraggeber.
+        status | Fehler = /KeinFehler.
+        wenn maskiert
+        {
+            ego/ausgang[1] += WEBSOCKET_OBERSTES_BIT.
+            status = NetzBsZufall(schlüssel).
+            für i | N64(0)..WEBSOCKET_SCHLÜSSEL { ego/ausgang[gefüllt + i] = schlüssel[i]. }
+            gefüllt += WEBSOCKET_SCHLÜSSEL.
+        }
+
+        ## Der Kopf geht mit dem Anfang der Daten in einem Stück hinaus
+        fertig | N64 = 0.
+        solange status/IstIo()
+        {
+            n | N64 = Min(WEBSOCKET_PUFFER - gefüllt; daten/länge - fertig).
+            teil | []N8 = ego/ausgang[gefüllt..gefüllt + n].
+            SpeicherKopieren(teil/daten; daten/daten + fertig; n).
+            wenn maskiert { WebsocketMaskieren(teil; schlüssel; fertig). }
+            status = ego/SchreibeAlle(ego/ausgang[..gefüllt + n]; frist).
+            fertig += n.
+            gefüllt = 0.
+            wenn fertig == daten/länge { raus. }
+        }
+        wenn status/IstNio() { ego/Abreißen(status). }
+        ergo status.
+    }
+
+    ## Wartet, bis kein anderer Faden mehr sendet
+    SchreibenBeginnen || (*ego) -> Fehler
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        solange ego/schreibt ∧ ¬ego/zu ∧ ego/abschied == /Keiner { ego/geändert/Warten(&ego/sperre). }
+        wenn ego/zu ∨ ego/abschied != /Keiner { ergo /Geschlossen. }
+        ego/schreibt = wahr.
+        ergo /KeinFehler.
+    }
+
+    ## Schickt vorher noch den Pong, den ein Leser inzwischen schuldig ist
+    SchreibenAufhören || (*ego) -> Fehler
+    {
+        status | Fehler = /KeinFehler.
+        solange wahr
+        {
+            inhalt | [WEBSOCKET_STEUER_BYTES]N8 = {}.
+            länge | N64 = 0.
+            ego/sperre/Sperren().
+            offen | Bool = ego/pong_offen ∧ ego/abschied == /Keiner ∧ ¬ego/zu.
+            wenn offen
+            {
+                inhalt = ego/pong.
+                länge = ego/pong_länge.
+                ego/pong_offen = unwahr.
+            }
+            sonst
+            {
+                ego/schreibt = unwahr.
+                ego/geändert/AlleWecken().
+            }
+            ego/sperre/Entsperren().
+            wenn ¬offen { ergo status. }
+            status = ego/RahmenSchreiben(WebsocketArt/PONG; inhalt[..länge]; /Nie).
+        }
+        unerreichbar.
+    }
+
+    Sende || (*ego; art | N8; daten | []N8) -> Fehler
+    {
+        ego/SchreibenBeginnen() oder_ergo.
+        status | Fehler = ego/RahmenSchreiben(art; daten; /Nie).
+        ego/SchreibenAufhören().
+        ergo status.
+    }
+
+    ## Sendet gerade ein anderer Faden, schickt der den Pong nach seiner Nachricht: Ein Leser, der darauf wartet, läse nicht,
+    ## und dann käme vielleicht auch die Nachricht nicht voran
+    PongSchulden || (*ego; inhalt | []N8) -> Fehler
+    {
+        ego/sperre/Sperren().
+        ego/pong_offen = wahr.
+        ego/pong_länge = inhalt/länge.
+        für i | 0..inhalt/länge { ego/pong[i] = inhalt[i]. }
+        selbst | Bool = ¬ego/schreibt.
+        ego/schreibt = wahr.
+        ego/sperre/Entsperren().
+        wenn ¬selbst { ergo /KeinFehler. }
+        ergo ego/SchreibenAufhören().
+    }
+
+    ## Schickt den Abschied, höchstens bis `frist`, und liest danach auch nur noch so lange. `unwahr`: Er ging nicht hinaus.
+    ## Hat ihn schon ein anderer Faden begonnen, wartet es nur darauf.
+    Verabschieden || (*ego; code | G32; grund | []N8; frist | Frist) -> Bool
+    {
+        ego/sperre/Sperren().
+        erster | Bool = ego/abschied == /Keiner ∧ ¬ego/zu.
+        wenn erster { ego/abschied = /Beginnt. }
+        wenn ¬ego/zu
+        {
+            ego/schlussfrist = frist.
+            ego/verbindung/SetzeLesefrist(frist).
+        }
+        ego/geändert/AlleWecken().
+        solange ¬ego/zu ∧ ¬frist/IstAbgelaufen() ∧ (ego/schreibt ∨ (¬erster ∧ ego/abschied == /Beginnt))
+        {
+            NetzWarteAuf(&ego/geändert; &ego/sperre; frist).
+        }
+        darf | Bool = erster ∧ ¬ego/zu ∧ ¬ego/schreibt.
+        wenn darf { ego/schreibt = wahr. }
+        geschickt | Bool = ego/abschied == /Geschickt.
+        ego/sperre/Entsperren().
+        wenn ¬darf { ergo geschickt. }
+
+        inhalt | [WEBSOCKET_STEUER_BYTES]N8 = {}.
+        länge | N64 = 0.
+        wenn code != WebsocketCode/KEIN_CODE
+        {
+            inhalt[0] = N8(code : WEBSOCKET_BYTE).
+            inhalt[1] = N8(code % WEBSOCKET_BYTE).
+            für i | 0..grund/länge { inhalt[WEBSOCKET_CODE_BYTES + i] = grund[i]. }
+            länge = WEBSOCKET_CODE_BYTES + grund/länge.
+        }
+        gut | Bool = ego/RahmenSchreiben(WebsocketArt/SCHLUSS; inhalt[..länge]; frist)/IstIo().
+        ego/sperre/Sperren().
+        wenn gut { ego/abschied = /Geschickt. }
+        ego/schreibt = unwahr.
+        ego/geändert/AlleWecken().
+        ego/sperre/Entsperren().
+        ergo gut.
+    }
+    ## }}}
+
+    ## Lesen {{{
+
+    Verstoß || (*ego; code | G32; fehler | Fehler) -> Fehler
+    {
+        ego/absage = code.
+        ergo fehler.
+    }
+
+    ## Wartet, bis im Eingang etwas steht. Rührt sich die Gegenseite nicht, fragt es einmal nach. `Geschlossen` heißt auch:
+    ## `Beenden` möchte, dass Schluss ist.
+    Nachfüllen || (*ego) -> Fehler
+    {
+        gefragt | Bool = unwahr.
+        solange ego/eingang/IstLeer()
+        {
+            ego/sperre/Sperren().
+            verabschiedet | Bool = ego/abschied != /Keiner.
+            aufhören | Bool = ego/zu ∨ (ego/geht_weg ∧ ¬verabschiedet).
+            bis | Frist = Frist/In(ego/lebenszeichen).
+            wenn verabschiedet { bis = ego/schlussfrist. }
+            wenn ¬aufhören { ego/verbindung/SetzeLesefrist(bis). }
+            ego/sperre/Entsperren().
+            wenn aufhören { ergo /Geschlossen. }
+
+            status | Fehler = ego/eingang/Füllen().
+            wenn status/IstIo() { ergo /KeinFehler. }
+            wenn status == /EndeDerDatei ∨ status == /UnerwartetesEnde { ergo /VerbindungGetrennt. }
+            wenn status != /Zeitüberschreitung { ergo status. }
+
+            ego/sperre/Sperren().
+            ## Seit eben kann sich geändert haben, worauf gewartet wird
+            anders | Bool = ego/zu ∨ ego/geht_weg ∨ (ego/abschied != /Keiner) != verabschiedet.
+            ## Solange eine lange Nachricht hinausgeht, lebt die Gegenseite, sonst ginge sie nicht voran
+            selbst | Bool = ¬anders ∧ ¬verabschiedet ∧ ¬gefragt ∧ ¬ego/schreibt.
+            sendet | Bool = ego/schreibt.
+            wenn selbst { ego/schreibt = wahr. }
+            ego/sperre/Entsperren().
+            wenn selbst
+            {
+                gefragt = wahr.
+                gesendet | Fehler = ego/RahmenSchreiben(WebsocketArt/PING; {}; /Nie).
+                ego/SchreibenAufhören().
+                wenn gesendet/IstNio() { ergo gesendet. }
+                weiter.
+            }
+            wenn verabschiedet ∧ ego/schlussfrist/IstAbgelaufen() { ergo status. }
+            wenn ¬anders ∧ ¬sendet { ergo status. }
+        }
+        ergo /KeinFehler.
+    }
+
+    LiesGenau || (*ego; ziel | []N8) -> Fehler
+    {
+        fertig | N64 = 0.
+        solange fertig < ziel/länge
+        {
+            ego/Nachfüllen() oder_ergo.
+            n; status |= ego/eingang/LeseRoh(ziel[fertig..]).
+            wenn status/IstNio() { ergo status. }
+            fertig += n.
+        }
+        ergo /KeinFehler.
+    }
+
+    RahmenLesen || (*ego; umgang | WebsocketUmgang) -> (schritt | WebsocketSchritt = /Weiter; fehler | Fehler = /KeinFehler)
+    {
+        vorn | [2]N8 = {}.
+        ego/LiesGenau(vorn) oder_ergo.
+        ist_letzter | Bool = vorn[0] >= WEBSOCKET_OBERSTES_BIT.
+        angaben | N8 = vorn[0] % WEBSOCKET_OBERSTES_BIT.
+        maskiert | Bool = vorn[1] >= WEBSOCKET_OBERSTES_BIT.
+        länge | N64 = N64(vorn[1] % WEBSOCKET_OBERSTES_BIT).
+        ist_daten | Bool = angaben == WebsocketArt/TEXT ∨ angaben == WebsocketArt/DATEN.
+        setzt_fort | Bool = angaben == WebsocketArt/FORTSETZUNG.
+        steuert | Bool = angaben >= WebsocketArt/SCHLUSS ∧ angaben <= WebsocketArt/PONG.
+        ## Die drei Bits über der Art gehören Erweiterungen, und um eine hat niemand gebeten
+        gut | Bool = ist_daten ∨ setzt_fort ∨ steuert.
+        ## Eine Seite maskiert immer, die andere nie
+        wenn maskiert != (ego/seite == /Auftragnehmer) { gut = unwahr. }
+        wenn steuert ∧ (¬ist_letzter ∨ länge > WEBSOCKET_STEUER_BYTES) { gut = unwahr. }
+        wenn (setzt_fort ∧ ¬ego/angefangen) ∨ (ist_daten ∧ ego/angefangen) { gut = unwahr. }
+        wenn ¬gut { ergo fehler = ego/Verstoß(WebsocketCode/PROTOKOLLFEHLER; /UngültigesFormat). }
+
+        wenn länge >= WEBSOCKET_LÄNGE_ZWEI
+        {
+            acht | [8]N8 = {}.
+            bytes | N64 = 2.
+            mindestens | N64 = WEBSOCKET_LÄNGE_ZWEI.
+            wenn länge == WEBSOCKET_LÄNGE_ACHT
+            {
+                bytes = 8.
+                mindestens = N64(N16/MAX) + 1.
+            }
+            ego/LiesGenau(acht[..bytes]) oder_ergo.
+            ## Das oberste Bit muss frei sein, und die kürzeste Schreibweise ist Pflicht
+            zu_groß | Bool = bytes == 8 ∧ acht[0] >= WEBSOCKET_OBERSTES_BIT.
+            länge = 0.
+            für b | acht[..bytes] { länge = (länge <| 8) + N64(b). }
+            wenn zu_groß ∨ länge < mindestens { ergo fehler = ego/Verstoß(WebsocketCode/PROTOKOLLFEHLER; /UngültigesFormat). }
+        }
+        schlüssel | [WEBSOCKET_SCHLÜSSEL]N8 = {}.
+        wenn maskiert { ego/LiesGenau(schlüssel) oder_ergo. }
+
+        wenn steuert
+        {
+            schritt |= ego/SteuerungLesen(angaben; länge; schlüssel) oder_ergo.
+            ergo schritt.
+        }
+        wenn ist_daten
+        {
+            ego/angefangen = wahr.
+            ego/ist_text = angaben == WebsocketArt/TEXT.
+            wenn umgang == /Sammeln { ego/nachricht/Leeren(). }
+        }
+        wenn umgang == /Sammeln ∧ länge > ego/grenze - ego/nachricht/länge
+        {
+            ergo fehler = ego/Verstoß(WebsocketCode/ZU_GROSS; /PufferVoll).
+        }
+        ego/InhaltLesen(umgang; länge; schlüssel) oder_ergo.
+        wenn ¬ist_letzter { ergo /Weiter. }
+        ego/angefangen = unwahr.
+        wenn umgang == /Verwerfen { ergo /Weiter. }
+        wenn ego/ist_text ∧ ¬WebsocketIstUtf8(ego/nachricht/Sicht())
+        {
+            ergo fehler = ego/Verstoß(WebsocketCode/UNGÜLTIGER_TEXT; /UngültigesFormat).
+        }
+        ergo /Nachricht.
+    }
+
+    ## Der Speicher wächst mit dem, was ankommt, nicht mit dem, was angekündigt ist
+    InhaltLesen || (*ego; umgang | WebsocketUmgang; länge | N64; schlüssel | [WEBSOCKET_SCHLÜSSEL]N8) -> Fehler
+    {
+        gelesen | N64 = 0.
+        solange gelesen < länge
+        {
+            ego/Nachfüllen() oder_ergo.
+            n | N64 = Min(länge - gelesen; ego/eingang/bis - ego/eingang/von).
+            teil | []N8 = ego/eingang/puffer[ego/eingang/von..ego/eingang/von + n].
+            wenn umgang == /Sammeln
+            {
+                wenn ego/seite == /Auftragnehmer { WebsocketMaskieren(teil; schlüssel; gelesen). }
+                ego/nachricht/VersucheAnhängenAlle(teil) oder_ergo.
+            }
+            ego/eingang/von += n.
+            gelesen += n.
+        }
+        ergo /KeinFehler.
+    }
+
+    SteuerungLesen || (*ego; art | N8; länge | N64; schlüssel | [WEBSOCKET_SCHLÜSSEL]N8)
+        -> (schritt | WebsocketSchritt = /Weiter; fehler | Fehler = /KeinFehler)
+    {
+        puffer | [WEBSOCKET_STEUER_BYTES]N8 = {}.
+        inhalt | []N8 = puffer[..länge].
+        ego/LiesGenau(inhalt) oder_ergo.
+        wenn ego/seite == /Auftragnehmer { WebsocketMaskieren(inhalt; schlüssel; 0). }
+        wenn art == WebsocketArt/PING { ergo /Weiter; ego/PongSchulden(inhalt). }
+        wenn art == WebsocketArt/PONG { ergo /Weiter. }
+
+        ego/schluss_code = WebsocketCode/KEIN_CODE.
+        ego/schluss_länge = 0.
+        wenn länge == 1 { ergo fehler = ego/Verstoß(WebsocketCode/PROTOKOLLFEHLER; /UngültigesFormat). }
+        wenn länge > 0
+        {
+            ego/schluss_code = G32(inhalt[0]) * WEBSOCKET_BYTE + G32(inhalt[1]).
+            wenn ¬WebsocketCodeGilt(ego/schluss_code) { ergo fehler = ego/Verstoß(WebsocketCode/PROTOKOLLFEHLER; /UngültigesFormat). }
+            grund | []N8 = inhalt[WEBSOCKET_CODE_BYTES..].
+            wenn ¬WebsocketIstUtf8(grund) { ergo fehler = ego/Verstoß(WebsocketCode/UNGÜLTIGER_TEXT; /UngültigesFormat). }
+            für i | 0..grund/länge { ego/schluss_grund[i] = grund[i]. }
+            ego/schluss_länge = grund/länge.
+        }
+        ego/sperre/Sperren().
+        ego/ende = wahr.
+        ego/geändert/AlleWecken().
+        ego/sperre/Entsperren().
+        ergo /Schluss.
+    }
+
+    LesenBeginnen || (*ego) -> Fehler
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        solange ego/liest ∧ ¬ego/zu { ego/geändert/Warten(&ego/sperre). }
+        wenn ego/zu ∨ ego/ende ∨ ego/gemeldet
+        {
+            grund | Fehler = ego/grund.
+            ego/grund = /KeinFehler.
+            wenn grund/IstNio() ∧ ¬ego/gemeldet
+            {
+                ego/gemeldet = wahr.
+                ergo grund.
+            }
+            ergo /Geschlossen.
+        }
+        ego/liest = wahr.
+        ergo /KeinFehler.
+    }
+
+    LesenAufhören || (*ego)
+    {
+        ego/sperre/Sperren().
+        ego/liest = unwahr.
+        ego/geändert/AlleWecken().
+        ego/sperre/Entsperren().
+    }
+
+    Lies || (*ego) -> (nachricht | WebsocketNachricht = /Ende(WebsocketCode/KEIN_CODE; »«); fehler | Fehler = /KeinFehler)
+    {
+        ego/LesenBeginnen() oder_ergo.
+        final ego/LesenAufhören().
+        ego/absage = 0.
+        status | Fehler = /KeinFehler.
+        solange status/IstIo()
+        {
+            ## Wer aufhören soll, liest auch nicht mehr, was schon da ist
+            wenn ego/SollWeggehen() { raus. }
+            schritt; fehler |= ego/RahmenLesen(/Sammeln).
+            status = fehler.
+            wenn schritt == /Nachricht
+            {
+                wenn ego/ist_text { ergo /Text(BytesAlsText(ego/nachricht/Sicht())). }
+                ergo /Daten(ego/nachricht/Sicht()).
+            }
+            wenn schritt == /Schluss { ergo ego/Erwidern(). }
+        }
+        wenn ego/SollWeggehen()
+        {
+            ego/Verabschieden(WebsocketCode/GEHT_WEG; {}; Frist/In(Zeitspanne/AusSekunden(WEBSOCKET_SCHLUSS))).
+            ego/Melden().
+            ergo /Ende(WebsocketCode/GEHT_WEG; »«).
+        }
+        ergo fehler = ego/Scheitern(status).
+    }
+
+    SollWeggehen || (*ego) -> Bool
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ergo ego/geht_weg ∧ ego/abschied == /Keiner ∧ ¬ego/zu.
+    }
+
+    Melden || (*ego)
+    {
+        ego/sperre/Sperren().
+        ego/gemeldet = wahr.
+        ego/sperre/Entsperren().
+    }
+
+    ## Die Gegenseite hat sich verabschiedet: antworten und trennen. Danach ist nichts mehr unterwegs.
+    Erwidern || (*ego) -> WebsocketNachricht
+    {
+        ego/Verabschieden(ego/schluss_code; {}; Frist/In(Zeitspanne/AusSekunden(WEBSOCKET_SCHLUSS))).
+        ego/Melden().
+        ego/Abreißen(/KeinFehler).
+        ergo /Ende(ego/schluss_code; BytesAlsText(ego/schluss_grund[..ego/schluss_länge])).
+    }
+
+    ## `Lies` kann nicht weiter. Hat die Gegenseite etwas falsch gemacht, erfährt sie es noch.
+    Scheitern || (*ego; status | Fehler) -> Fehler
+    {
+        grund | Fehler = status.
+        ego/sperre/Sperren().
+        ## Das Senden ist gescheitert und hat dabei getrennt
+        wenn status == /Geschlossen ∧ ego/grund/IstNio() { grund = ego/grund. }
+        ego/grund = /KeinFehler.
+        ego/gemeldet = wahr.
+        ego/sperre/Entsperren().
+        frist | Frist = Frist/In(Zeitspanne/AusSekunden(WEBSOCKET_SCHLUSS)).
+        gesagt | Bool = ego/absage != 0 ∧ ego/Verabschieden(ego/absage; {}; frist).
+        wenn gesagt
+        {
+            ## Sofort zu schließen würfe den Abschied weg, wenn noch Ungelesenes ankommt. Beim Auftragnehmer übernimmt das
+            ## `HttpAuftrag/Trennen`.
+            wenn ego/seite == /Auftragnehmer
+            {
+                ego/sperre/Sperren().
+                ego/zu = wahr.
+                ego/geändert/AlleWecken().
+                ego/sperre/Entsperren().
+                ergo grund.
+            }
+            solange wahr
+            {
+                n; gelesen |= ego/verbindung/LeseRoh(ego/eingang/puffer).
+                wenn n == 0 ∨ gelesen/IstNio() { raus. }
+            }
+        }
+        ego/Abreißen(/KeinFehler).
+        ergo grund.
+    }
+    ## }}}
+
+    ## Verabschiedet sich und wartet auf die Gegenseite. Liest gerade ein anderer Faden, bekommt der ihren Abschied.
+    Schließen || (*ego; code | G32; grund | Text) -> Fehler
+    {
+        ego/sperre/Sperren().
+        schon | Bool = ego/zu.
+        ego/sperre/Entsperren().
+        wenn schon { ergo /KeinFehler. }
+        frist | Frist = Frist/In(Zeitspanne/AusSekunden(WEBSOCKET_SCHLUSS)).
+        status | Fehler = /Zeitüberschreitung.
+        geschickt |= ego/Verabschieden(code; Textbytes(grund); frist).
+        solange geschickt
+        {
+            ego/sperre/Sperren().
+            solange ego/liest ∧ ¬ego/ende ∧ ¬ego/zu ∧ ¬frist/IstAbgelaufen() { NetzWarteAuf(&ego/geändert; &ego/sperre; frist). }
+            selbst | Bool = ¬ego/liest ∧ ¬ego/ende ∧ ¬ego/zu ∧ ¬frist/IstAbgelaufen().
+            wenn selbst { ego/liest = wahr. }
+            ego/sperre/Entsperren().
+            wenn ¬selbst { raus. }
+
+            status = /KeinFehler.
+            solange status/IstIo()
+            {
+                schritt; fehler |= ego/RahmenLesen(/Verwerfen).
+                status = fehler.
+                wenn schritt == /Schluss { raus. }
+            }
+            ego/LesenAufhören().
+            wenn status/IstNio() { raus. }
+        }
+        ego/sperre/Sperren().
+        ende | Bool = ego/ende.
+        ego/sperre/Entsperren().
+        ego/Abreißen(/KeinFehler).
+        wenn ende { ergo /KeinFehler. }
+        ergo status.
+    }
+
+    ## Für `Freigeben`: verabschiedet sich, ohne zu warten, und weckt alle, die noch in der Sitzung stecken. Beim
+    ## Auftragnehmer bleibt die TCP-Verbindung dem Auftrag.
+    Aufgeben || (*ego; code | G32)
+    {
+        gut |= ego/Verabschieden(code; {}; Frist/In(Zeitspanne/AusMillisekunden(WEBSOCKET_ABSCHIED))).
+        ego/sperre/Sperren().
+        wenn ¬ego/zu
+        {
+            ego/verbindung/SetzeFrist(Frist/In(Zeitspanne/NULL)).
+            ego/zu = wahr.
+        }
+        ego/geändert/AlleWecken().
+        ego/sperre/Entsperren().
+        wenn ¬gut ∨ ego/seite == /Auftraggeber { ego/verbindung/Schließen(). }
+    }
+}
+
+## Macht die Kennung ungültig; der erste Rufer räumt auf
+WebsocketLoslassen || (kennung | HttpKennung; code | G32)
+{
+    sitzung; * |= websocket_sitzungen/Abmelden(kennung).
+    weiche sitzung
+    {
+        /Nichts   => {}
+        /Etwas(s) =>
+        {
+            s/Aufgeben(code).
+            websocket_sitzungen/Abwarten(kennung).
+            s/VerweisAbgeben().
+        }
+    }
+}
+
+## Was der Auftrag von der Sitzung kennt; liegt neben ihr, damit er auch nach `Freigeben` noch etwas zu rufen hat
+impl HttpNachfolger für WebsocketSitzung
+{
+    ## Das `Lies`, das jetzt wartet, oder das nächste verabschiedet sich
+    Auslaufen || (*ego)
+    {
+        ego/sperre/Sperren().
+        ego/geht_weg = wahr.
+        wenn ego/abschied == /Keiner ∧ ¬ego/zu { ego/verbindung/SetzeLesefrist(Frist/In(Zeitspanne/NULL)). }
+        ego/sperre/Entsperren().
+    }
+
+    Abschließen || (*ego; fehler | Fehler) -> Bool
+    {
+        code | G32 = WebsocketCode/NORMAL.
+        wenn fehler/IstNio() { code = WebsocketCode/INTERNER_FEHLER. }
+        ego/sperre/Sperren().
+        wenn ego/geht_weg { code = WebsocketCode/GEHT_WEG. }
+        ego/sperre/Entsperren().
+        WebsocketLoslassen(ego/eigene; code).
+        ego/sperre/Sperren().
+        unterwegs | Bool = ego/abschied == /Geschickt ∧ ¬ego/ende.
+        ego/sperre/Entsperren().
+        ego/VerweisAbgeben().
+        ergo unterwegs.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Handschlag
+## ---------------------------------------------------------------------------
+
+WEBSOCKET_FASSUNG       || »13«.
+WEBSOCKET_KENNWORT      || »258EAFA5-E914-47DA-95CA-C5AB0DC85B11«. ##* RFC 6455, 1.3
+WEBSOCKET_ZUFALL        || 16. ##* Bytes hinter `Sec-WebSocket-Key`
+WEBSOCKET_VORSATZ       || »Sec-WebSocket-«.
+
+## Was in `Sec-WebSocket-Accept` steht: Die Gegenseite hat wirklich diese Anfrage verstanden
+WebsocketAntwortschlüssel || (schlüssel | Text; ziel | *Textwirt) -> Fehler
+{
+    ganz | Textwirt = Textwirt/Neu(&http_wirt).
+    final ganz/Freigeben().
+    ganz/FormatiereIn(»{}{}«; schlüssel; WEBSOCKET_KENNWORT) oder_ergo.
+    summe | [SHA1_BYTES]N8 = Sha1(Textbytes(ganz/AlsText())).
+    ergo WebsocketBase64(summe; ziel).
+}
+
+WebsocketEinstellungenGelten || (e | *WebsocketEinstellungen) -> Bool
+{
+    für u | e/unterprotokolle { wenn ¬HttpIstWort(Textbytes(u)) { ergo unwahr. } }
+    ergo e/lebenszeichen/nanos > 0.
+}
+
+## Steht `wort` genau so in einer der Zeilen `Sec-WebSocket-Protocol`? Hier zählt Groß und Klein.
+WebsocketBietet || (kopf | *HttpKopf; wort | Text) -> Bool
+{
+    für z | kopf/zeilen
+    {
+        wenn ¬HttpGleich(z/name; »Sec-WebSocket-Protocol«) { weiter. }
+        für teil | z/wert/Teile(»,«) { wenn teil/Zuschneiden() == wort { ergo wahr. } }
+    }
+    ergo unwahr.
+}
+
+## Kommt die Seite, die sich hier verbinden will, von diesem Rechner? Verglichen werden Rechner und Port: Ob verschlüsselt
+## wird, weiß der Auftragnehmer nicht, wenn ein Vermittler davor es tut.
+WebsocketHerkunftGilt || (kopf | *HttpKopf; herkünfte | []Text) -> Bool
+{
+    zahl | N64 = kopf/Zahl(»Origin«).
+    ## Kein Erkunder, also auch niemand, der für einen Besucher handelt, ohne dass der es weiß
+    wenn zahl == 0 { ergo wahr. }
+    wenn zahl > 1 { ergo unwahr. }
+    herkunft | Text = weiche kopf/Wert(»Origin«) { /Etwas(t) => t. /Nichts => »«. }.
+    für h | herkünfte { wenn HttpGleich(h; herkunft) { ergo wahr. } }
+
+    von; fehler |= Webadresse/Lese(herkunft).
+    wenn fehler/IstNio() ∨ von/ziel/länge > 0 ∨ von/abschnitt/länge > 0 { ergo unwahr. }
+    eigene | Textwirt = Textwirt/Neu(&http_wirt).
+    final eigene/Freigeben().
+    schema | Text = »http«.
+    wenn von/schema == /Https { schema = »https«. }
+    host | Text = weiche kopf/Wert(»Host«) { /Etwas(t) => t. /Nichts => »«. }.
+    wenn eigene/FormatiereIn(»{}://{}«; schema; host)/IstNio() { ergo unwahr. }
+    hier; fehler2 |= Webadresse/Lese(eigene/AlsText()).
+    ergo fehler2/IstIo() ∧ HttpGleich(hier/rechner; von/rechner) ∧ hier/port == von/port.
+}
+
+## Genau 16 Bytes in Base64
+WebsocketSchlüsselGilt || (schlüssel | Text) -> Bool
+{
+    bytes | Liste[N8] = Liste[N8]/Neu(&http_wirt).
+    final bytes/Freigeben().
+    wenn TlsBase64Lesen(schlüssel; &bytes)/IstNio() ∨ bytes/länge != WEBSOCKET_ZUFALL { ergo unwahr. }
+    wieder | Textwirt = Textwirt/Neu(&http_wirt).
+    final wieder/Freigeben().
+    ergo WebsocketBase64(bytes/Sicht(); &wieder)/IstIo() ∧ wieder/AlsText() == schlüssel.
+}
+
+## Lehnt ab, was kein WebSocket ist oder keiner sein darf; die Antwort ist dann schon geschickt
+WebsocketAnfragePrüfen || (a | *HttpAuftrag; herkünfte | []Text) -> Fehler
+{
+    kopf | *HttpKopf = &a/kopf.
+    gut | Bool = a/methode == /GET ∧ a/fassung == /Http11 ∧ a/rumpf/fertig ∧ kopf/Nennt(»Upgrade«; »websocket«) ∧
+        kopf/Nennt(»Connection«; »Upgrade«) ∧ kopf/Zahl(»Sec-WebSocket-Version«) == 1.
+    wenn gut ∧ (weiche kopf/Wert(»Sec-WebSocket-Version«) { /Etwas(f) => f != WEBSOCKET_FASSUNG. /Nichts => wahr. })
+    {
+        a/SetzeAntwortkopf(»Sec-WebSocket-Version«; WEBSOCKET_FASSUNG) oder_ergo.
+        a/SetzeAntwortkopf(»Upgrade«; »websocket«) oder_ergo.
+        a/Antworte(HttpStatus/ANDERE_FASSUNG) oder_ergo.
+        ergo /NichtUnterstützt.
+    }
+    wenn kopf/Zahl(»Sec-WebSocket-Key«) != 1 { gut = unwahr. }
+    schlüssel_gilt | Bool = weiche kopf/Wert(»Sec-WebSocket-Key«) { /Etwas(k) => WebsocketSchlüsselGilt(k). /Nichts => unwahr. }.
+    wenn ¬gut ∨ ¬schlüssel_gilt
+    {
+        a/Antworte(HttpStatus/FALSCHE_ANFRAGE) oder_ergo.
+        ergo /UngültigesFormat.
+    }
+    wenn ¬WebsocketHerkunftGilt(kopf; herkünfte)
+    {
+        a/Antworte(HttpStatus/VERBOTEN) oder_ergo.
+        ergo /ZugriffVerweigert.
+    }
+    ergo /KeinFehler.
+}
+
+## Ob das Programm selbst eine Zeile gesetzt hat, die nur dem Handschlag gehört
+WebsocketZeileFremd || (zeilen | *Liste[HttpEigeneZeile]) -> Bool
+{
+    für z | *zeilen
+    {
+        name | Text = z/Name().
+        wenn HttpGleich(name; »Upgrade«) { ergo wahr. }
+        wenn name/länge >= WEBSOCKET_VORSATZ/länge ∧ HttpGleich(name/Teiltext(0; WEBSOCKET_VORSATZ/länge); WEBSOCKET_VORSATZ) { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+## Was zur Bitte des Auftraggebers dazugehört; `schlüssel` ist danach ihr Zufall in Base64
+WebsocketBitte || (einstellungen | *WebsocketEinstellungen; schlüssel | *Textwirt; zeilen | *Textwirt) -> Fehler
+{
+    zufall | [WEBSOCKET_ZUFALL]N8 = {}.
+    NetzBsZufall(zufall) oder_ergo.
+    WebsocketBase64(zufall; schlüssel) oder_ergo.
+    zeilen/FormatiereIn(»Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: {}\r\nSec-WebSocket-Key: {}\r\n«;
+        WEBSOCKET_FASSUNG; schlüssel/AlsText()) oder_ergo.
+    trenner | Text = »Sec-WebSocket-Protocol: «.
+    für u | einstellungen/unterprotokolle
+    {
+        zeilen/FormatiereIn(»{}{}«; trenner; u) oder_ergo.
+        trenner = », «.
+    }
+    wenn einstellungen/unterprotokolle/länge > 0 { zeilen/VersucheAnhängenText(»\r\n«) oder_ergo. }
+    ergo /KeinFehler.
+}
+
+## Prüft die 101 und merkt sich, welches Unterprotokoll gilt
+WebsocketZusagePrüfen || (kopf | *HttpKopf; einstellungen | *WebsocketEinstellungen; schlüssel | Text; unterprotokoll | *Textwirt)
+    -> Fehler
+{
+    soll | Textwirt = Textwirt/Neu(&http_wirt).
+    final soll/Freigeben().
+    WebsocketAntwortschlüssel(schlüssel; &soll) oder_ergo.
+    passt | Bool = weiche kopf/Wert(»Sec-WebSocket-Accept«) { /Etwas(t) => t == soll/AlsText(). /Nichts => unwahr. }.
+    ## Um eine Erweiterung hat niemand gebeten, die Gegenseite spräche danach etwas anderes
+    gut | Bool = passt ∧ kopf/Zahl(»Sec-WebSocket-Accept«) == 1 ∧ kopf/Nennt(»Upgrade«; »websocket«) ∧
+        kopf/Nennt(»Connection«; »Upgrade«) ∧ kopf/Zahl(»Sec-WebSocket-Extensions«) == 0 ∧
+        kopf/Zahl(»Sec-WebSocket-Protocol«) <= 1.
+    wenn ¬gut { ergo /UngültigesFormat. }
+    weiche kopf/Wert(»Sec-WebSocket-Protocol«)
+    {
+        /Nichts   => { ergo /KeinFehler. }
+        /Etwas(t) =>
+        {
+            für u | einstellungen/unterprotokolle { wenn u == t { ergo unterprotokoll/VersucheAnhängenText(t). } }
+            ergo /UngültigesFormat.
+        }
+    }
+}
+
+impl WebsocketVerbindung
+{
+    ##* Nimmt in der Steuerung eines `HttpAuftragnehmer` die Verbindung an. Sie gilt, bis die Steuerung zurückkehrt. Wer vorher
+    ##* eine Anmeldung prüfen will, antwortet statt `Annehmen` mit 401.
+    ##*
+    ##* Scheitert es, hat die Gegenseite schon eine Antwort: `UngültigesFormat` (400, das ist keine Bitte um einen WebSocket),
+    ##* `NichtUnterstützt` (426, eine andere Fassung) oder `ZugriffVerweigert` (403). Letzteres bekommt, wen eine fremde
+    ##* Webseite schickt: Ein Erkunder verbindet sich für jede Seite und mit den Cookies seines Besuchers. `Origin` muss deshalb
+    ##* denselben Rechner und Port nennen wie `Host` oder in `herkünfte` stehen, `https://app.example.org`. Programme
+    ##* schicken kein `Origin` und werden angenommen.
+    ##*
+    ##* Jedes `Lies` setzt `umgebung/temp_speicherwirt` auf den Stand von jetzt zurück. Was die Steuerung schon daraus hat,
+    ##* bleibt gültig, wenn es danach nicht mehr wächst.
+    Annehmen || (auftrag | *HttpAuftrag; einstellungen | WebsocketEinstellungen = {}; herkünfte | []Text = {})
+        -> (v | WebsocketVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        gut | Bool = WebsocketEinstellungenGelten(&einstellungen) ∧ ¬WebsocketZeileFremd(&auftrag/antwortkopf).
+        wenn ¬gut { ergo fehler = /UngültigesArgument. }
+        wenn auftrag/stand != /Keine { ergo fehler = /BereitsVorhanden. }
+        WebsocketAnfragePrüfen(auftrag; herkünfte) oder_ergo.
+
+        neu |= WebsocketSitzungNeu(/Auftragnehmer; &einstellungen) oder_ergo.
+        weiche neu
+        {
+            /Nichts   => { ergo fehler = /KeinSpeicher. }
+            /Etwas(s) =>
+            {
+                s/stillstand = auftrag/betrieb/grenzen/stillstand.
+                s/arena = auftrag/arena.
+                weiche s/arena { /Etwas(a) => { s/arenamarke = a/Marke(). } /Nichts => {} }
+                v; status |= WebsocketZusagen(auftrag; s; &einstellungen).
+                ergo v; status.
+            }
+        }
+    }
+
+    ##* Verbindet sich mit `ws://…` oder `wss://…` (geprüftes Zertifikat, std/tls). Die Frist gilt bis zur Antwort der
+    ##* Gegenseite, danach hat die Verbindung keine.
+    ##*
+    ##* `VerbindungAbgelehnt`: Niemand lauscht, oder die Antwort ist nicht 101. Weiterleitungen folgt es nicht.
+    ##* `UngültigesFormat`: Die Gegenseite hat etwas anderes zugesagt, als erbeten war.
+    Verbinden || (adresse | Text; frist | Frist = /Nie; einstellungen | WebsocketEinstellungen = {})
+        -> (v | WebsocketVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        bis |= HttpSchemaLänge(Textbytes(adresse)).
+        wenn bis == 0 { ergo fehler = /UngültigesFormat. }
+        schema | Text = »http«.
+        wenn HttpGleich(adresse/Teiltext(0; bis); »wss«) { schema = »https«. }
+        sonst wenn ¬HttpGleich(adresse/Teiltext(0; bis); »ws«) { ergo fehler = /NichtUnterstützt. }
+        ganz | Textwirt = Textwirt/Neu(&http_wirt).
+        final ganz/Freigeben().
+        ganz/FormatiereIn(»{}{}«; schema; adresse/Teiltext(bis; adresse/länge)) oder_ergo.
+        auftraggeber |= HttpAuftraggeber/Neu() oder_ergo.
+        final auftraggeber/Freigeben().
+        anfrage | HttpAnfrage = HttpAnfrageBauen(/GET; ganz/AlsText(); &http_wirt).
+        final anfrage/Freigeben().
+        v; status |= WebsocketVerbindung/Verbinden(&auftraggeber; &anfrage; frist; einstellungen).
+        ergo v; status.
+    }
+
+    ##* Dasselbe mit eigenen Kopfzeilen, etwa einer Anmeldung, und den Wurzeln des Auftraggebers. Die Anfrage ist ein `GET`
+    ##* ohne Rumpf an `http://…` oder `https://…`, sonst `UngültigesArgument`, ebenso eigene Zeilen `Upgrade` und
+    ##* `Sec-WebSocket-…`. `anfrage/Abbrechen()` beendet das Verbinden und später die Verbindung; ihre Aufrufe melden dann
+    ##* `Geschlossen`.
+    Verbinden || (auftraggeber | *HttpAuftraggeber; anfrage | *HttpAnfrage; frist | Frist = /Nie;
+                  einstellungen | WebsocketEinstellungen = {})
+        -> (v | WebsocketVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        anfrage/Ergebnis() oder_ergo.
+        ohne_rumpf | Bool = weiche anfrage/rumpf { /Leer => wahr. sonst => unwahr. }.
+        gut | Bool = anfrage/methode == /GET ∧ ohne_rumpf ∧ ¬WebsocketZeileFremd(&anfrage/kopf) ∧
+            WebsocketEinstellungenGelten(&einstellungen).
+        wenn ¬gut { ergo fehler = /UngültigesArgument. }
+        schlüssel | Textwirt = Textwirt/Neu(&http_wirt).
+        final schlüssel/Freigeben().
+        zeilen | Textwirt = Textwirt/Neu(&http_wirt).
+        final zeilen/Freigeben().
+        WebsocketBitte(&einstellungen; &schlüssel; &zeilen) oder_ergo.
+        getauscht |= auftraggeber/Tausche(anfrage; frist; zeilen/AlsText()) oder_ergo.
+        weiche getauscht
+        {
+            /Nichts   => { ergo fehler = /KeinSpeicher. }
+            /Etwas(a) =>
+            {
+                v; status |= WebsocketBeginnen(a; &einstellungen; schlüssel/AlsText()).
+                ergo v; status.
+            }
+        }
+    }
+
+    ##* Wartet auf die nächste Nachricht. Text und Bytes gelten bis zum nächsten `Lies` oder `Freigeben`; wer sie länger
+    ##* braucht oder einem anderen Faden gibt, kopiert sie.
+    ##*
+    ##* Verabschiedet sich die Gegenseite, ist das `/Ende` und kein Fehler; ebenso, mit 1001, wenn jemand den `HttpAuftragnehmer`
+    ##* beendet. Nach einem Ende oder Fehler ist die Verbindung zu, jedes weitere `Lies` meldet `Geschlossen`.
+    Lies || (*ego) -> (nachricht | WebsocketNachricht = /Ende(WebsocketCode/KEIN_CODE; »«); fehler | Fehler = /KeinFehler)
+    {
+        weiche websocket_sitzungen/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo fehler = /Geschlossen. }
+            /Etwas(s) =>
+            {
+                final websocket_sitzungen/Verlassen(ego/kennung).
+                ## Ein anderer Faden oder ein `mit` hat seinen eigenen Zwischenspeicher
+                weiche s/arena
+                {
+                    /Etwas(a) => { wenn a/IstHinter(umgebung/temp_speicherwirt) { a/ZurückAuf(s/arenamarke). } }
+                    /Nichts   => {}
+                }
+                nachricht; status |= s/Lies().
+                ergo nachricht; status.
+            }
+        }
+    }
+
+    ##* Schickt eine Nachricht als Text. Kehrt zurück, sobald das System sie angenommen hat; geht 30 Sekunden gar nichts voran,
+    ##* ist die Verbindung danach zu.
+    Sende || (*ego; text | Text) -> Fehler
+    {
+        weiche websocket_sitzungen/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo /Geschlossen. }
+            /Etwas(s) =>
+            {
+                final websocket_sitzungen/Verlassen(ego/kennung).
+                ## Die Gegenseite bräche die Verbindung ab
+                wenn ¬WebsocketIstUtf8(Textbytes(text)) { ergo /UngültigesArgument. }
+                ergo s/Sende(WebsocketArt/TEXT; Textbytes(text)).
+            }
+        }
+    }
+
+    ##* Schickt eine Nachricht aus Bytes
+    Sende || (*ego; daten | []N8) -> Fehler
+    {
+        weiche websocket_sitzungen/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo /Geschlossen. }
+            /Etwas(s) =>
+            {
+                final websocket_sitzungen/Verlassen(ego/kennung).
+                ergo s/Sende(WebsocketArt/DATEN; daten).
+            }
+        }
+    }
+
+    ##* Verabschiedet sich und wartet höchstens 2 Sekunden auf den Abschied der Gegenseite; bleibt er aus, ist das
+    ##* `Zeitüberschreitung`. Zu ist die Verbindung danach in jedem Fall, und noch einmal zu schließen ist harmlos.
+    ##*
+    ##* `code` ist einer aus `WebsocketCode` oder ein eigener von 3000 bis 4999, `grund` hat höchstens 123 Bytes; anderes ist
+    ##* `UngültigesArgument`, und nichts geschieht.
+    Schließen || (*ego; code | G32 = WebsocketCode/NORMAL; grund | Text = »«) -> Fehler
+    {
+        gut | Bool = WebsocketCodeGilt(code) ∧ grund/länge <= WEBSOCKET_GRUND_BYTES ∧ WebsocketIstUtf8(Textbytes(grund)).
+        wenn ¬gut { ergo /UngültigesArgument. }
+        weiche websocket_sitzungen/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo /KeinFehler. }
+            /Etwas(s) =>
+            {
+                final websocket_sitzungen/Verlassen(ego/kennung).
+                ergo s/Schließen(code; grund).
+            }
+        }
+    }
+
+    ##* Das vereinbarte Unterprotokoll oder leer, wenn beide Seiten keines gemeinsam haben; gilt bis `Freigeben`
+    Unterprotokoll || (*ego) -> Text
+    {
+        weiche websocket_sitzungen/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo »«. }
+            /Etwas(s) =>
+            {
+                final websocket_sitzungen/Verlassen(ego/kennung).
+                ergo s/unterprotokoll/AlsText().
+            }
+        }
+    }
+}
+
+impl MitFreigabe für WebsocketVerbindung
+{
+    ##* Verabschiedet sich, wenn es noch niemand getan hat, wartet aber auf keine Antwort. Weckt Aufrufe in anderen Fäden. In
+    ##* einer Steuerung ist es nicht nötig. Mehrfach ist harmlos.
+    Freigeben || (*ego) { WebsocketLoslassen(ego/kennung; WebsocketCode/NORMAL). }
+}
+
+## Schickt die 101. Scheitert es, ist die Sitzung wieder weg.
+WebsocketZusagen || (auftrag | *HttpAuftrag; s | *WebsocketSitzung; einstellungen | *WebsocketEinstellungen)
+    -> (v | WebsocketVerbindung = {}; fehler | Fehler = /KeinFehler)
+{
+    zeilen | Textwirt = Textwirt/Neu(&http_wirt).
+    final zeilen/Freigeben().
+    schlüssel | Text = weiche auftrag/kopf/Wert(»Sec-WebSocket-Key«) { /Etwas(k) => k. /Nichts => »«. }.
+    status | Fehler = zeilen/VersucheAnhängenText(»Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: «).
+    wenn status/IstIo() { status = WebsocketAntwortschlüssel(schlüssel; &zeilen). }
+    wenn status/IstIo() { status = zeilen/VersucheAnhängenText(»\r\n«). }
+    für u | einstellungen/unterprotokolle
+    {
+        wenn status/IstNio() ∨ ¬WebsocketBietet(&auftrag/kopf; u) { weiter. }
+        status = s/unterprotokoll/VersucheAnhängenText(u).
+        wenn status/IstIo() { status = zeilen/FormatiereIn(»Sec-WebSocket-Protocol: {}\r\n«; u). }
+        raus.
+    }
+    kennung | HttpKennung = {}.
+    wenn status/IstIo()
+    {
+        neue; voll |= websocket_sitzungen/Aufnehmen(s).
+        kennung = neue.
+        status = voll.
+    }
+    wenn status/IstNio()
+    {
+        s/VerweisAbgeben().
+        ergo fehler = status.
+    }
+    s/eigene = kennung.
+    s/verweise = 2.
+    s/Übernehmen(auftrag/verbindung; &auftrag/eingang).
+    status = auftrag/Umstellen(zeilen/AlsText(); s).
+    wenn status/IstNio()
+    {
+        ## Der Auftrag hat sie nicht genommen
+        s/Abreißen(status).
+        WebsocketLoslassen(kennung; WebsocketCode/NORMAL).
+        s/VerweisAbgeben().
+        ergo fehler = status.
+    }
+    ergo { /kennung = kennung }.
+}
+
+## Macht aus einem Austausch, auf den 101 kam, eine Verbindung. Scheitert es, ist er freigegeben.
+WebsocketBeginnen || (a | *HttpAustausch; einstellungen | *WebsocketEinstellungen; schlüssel | Text)
+    -> (v | WebsocketVerbindung = {}; fehler | Fehler = /KeinFehler)
+{
+    neu; status |= WebsocketSitzungNeu(/Auftraggeber; einstellungen).
+    weiche neu
+    {
+        /Nichts   =>
+        {
+            a/Freigeben().
+            wenn status/IstIo() { ergo fehler = /KeinSpeicher. }
+            ergo fehler = status.
+        }
+        /Etwas(s) =>
+        {
+            s/austausch = /Etwas(a).
+            s/Übernehmen(a/verbindung; &a/eingang).
+            geprüft | Fehler = WebsocketZusagePrüfen(&a/kopf; einstellungen; schlüssel; &s/unterprotokoll).
+            kennung | HttpKennung = {}.
+            wenn geprüft/IstIo()
+            {
+                neue; voll |= websocket_sitzungen/Aufnehmen(s).
+                kennung = neue.
+                geprüft = voll.
+            }
+            wenn geprüft/IstNio()
+            {
+                s/VerweisAbgeben().
+                ergo fehler = geprüft.
+            }
+            s/eigene = kennung.
+            s/verbindung/SetzeFrist(/Nie).
+            ergo { /kennung = kennung }.
+        }
+    }
+}
