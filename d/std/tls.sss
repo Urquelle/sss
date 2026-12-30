@@ -332,9 +332,13 @@ impl NetzAufsatz für TlsSitzung
 ## Für das, was alle Verbindungen gemeinsam haben
 tls_sperre | NetzSperre.
 
-## Der Name, wie er im Zertifikat steht: IP-Adressen in üblicher Schreibweise, sonst ohne den Punkt der Wurzel am Ende
-TlsName || (name | Text; ziel | *Textwirt) -> (ist_adresse | Bool = unwahr; fehler | Fehler = /KeinFehler)
+## Der Name, wie er im Zertifikat steht: IP-Adressen in üblicher Schreibweise, sonst in ASCII und ohne den Punkt der Wurzel
+## am Ende
+TlsName || (wunsch | Text; ziel | *Textwirt) -> (ist_adresse | Bool = unwahr; fehler | Fehler = /KeinFehler)
 {
+    platz | Textwirt = Textwirt/Neu(&netz_wirt).
+    final platz/Freigeben().
+    name |= NetzName(wunsch; &platz) oder_ergo.
     ip; keine |= IpAdresse/Lese(name).
     wenn keine/IstIo()
     {

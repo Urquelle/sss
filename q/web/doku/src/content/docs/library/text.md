@@ -155,3 +155,44 @@ Ausführen || () -> G32
 
 Das Modul kennt die Akzente U+0300 bis U+036F und ändert den Text nie. Es ordnet Akzente nicht um, ist also keine vollständige
 NFC-Normalisierung. Wieland zeichnet damit Text und bewegt die Schreibmarke. Das lauffähige Beispiel ist `d/beispiel_akzente.sss`.
+
+## Rechnernamen mit Umlauten
+
+Das Namenssystem des Internets kennt nur ASCII, `müller.de` heißt dort `xn--mller-kva.de` (IDNA). `std/http`, `std/netz` und `std/tls`
+nehmen solche Namen von selbst an. `std/idna.sss` braucht, wer einen Namen anzeigt, speichert oder vergleicht:
+
+```sss
+#import "std/idna.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+Zeige || () -> Fehler
+{
+    ascii |= KodiereRechnername(»Müller.de«) oder_ergo.
+    final ascii/Freigeben().
+    klar |= EntschlüssleRechnername(ascii/AlsText()) oder_ergo.
+    final klar/Freigeben().
+    AusgabeZeile(»{} und {}«; ascii; klar).    ## xn--mller-kva.de und müller.de
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    wenn Zeige()/IstNio() { ergo 1. }
+    ergo 0.
+}
+```
+
+| Name | Ergebnis |
+|---|---|
+| `KodiereRechnername(name)` | der Name in ASCII, geprüft und klein geschrieben |
+| `EntschlüssleRechnername(name)` | der lesbare Name, genauso geprüft |
+| `KodierePunycode(text)`, `EntschlüsslePunycode(text)` | nur das Verfahren (RFC 3492), ohne `xn--` und ohne Regeln für Namen |
+
+Es gelten die Regeln aus UTS #46 mit Unicode 17. Groß wird klein, breite Zeichen werden einfache, ein Buchstabe mit einzelnem Akzent
+wird ein Zeichen; `ß` bleibt `ß`. Was danach kein Rechnername sein kann, ist `UngültigesFormat`: verbotene Zeichen, auch ein
+Unterstrich, leere oder zu lange Teile, falsches Punycode und vermischte Schreibrichtungen.
+
+Ob ein Name einem anderen nur ähnlich sieht, etwa mit kyrillischem `а`, prüft das Modul nicht. Das lauffähige Beispiel ist
+`d/beispiel_idna.sss`.

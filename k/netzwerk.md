@@ -1,6 +1,6 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13); implemented are `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`), still missing is IDNA (`sss-knhy.7`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4 still has to be grilled.  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4 still has to be grilled.  
 **Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 15), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
@@ -282,7 +282,8 @@ If scheme, host or port change, `Authorization`, `Cookie`, `Proxy-Authorization`
 | `%20` | stays, no double encoding |
 | space, control character, `\`, `name:password@` | `UngültigesFormat` |
 | `#fragment` | read, never sent |
-| non-ASCII in the host name | `NichtUnterstützt` until IDNA exists |
+| non-ASCII in the host name | converted by IDNA (section 16), otherwise `UngültigesFormat` |
+| percent codes in the host name | `UngültigesFormat` |
 | schemes other than `http` and `https` | `NichtUnterstützt` |
 
 `ErgänzeAbfrage(name; wert)` encodes both completely. Rejected: forgiving like a browser (programs that read the same address differently are a security problem); strict without umlauts.
@@ -391,7 +392,7 @@ Chunk extensions and headers after the body are read and dropped, within the lim
 | `sss-knhy.5` | `Entpackleser` in `std/zlib` (implemented) | |
 | `sss-knhy.2` | `Webadresse`, headers, strict reading, `HttpAuftraggeber`, abort in `std/netz` (implemented) | `sss-knhy.5` |
 | `sss-knhy.6` | `HttpAuftragnehmer` (implemented) | `sss-knhy.2` |
-| `sss-knhy.7` | umlauts in host names (IDNA, Punycode) | `sss-knhy.2` |
+| `sss-knhy.7` | umlauts in host names (IDNA, Punycode; implemented, section 16) | `sss-knhy.2` |
 
 Tests use the loopback interface and port 0 only, and pass on Windows and Linux, natively and in the VM. The `HttpAuftraggeber` is tested against prepared answers from a `TcpLauscher`, also broken ones, which our own `HttpAuftragnehmer` never sends; likewise the `HttpAuftragnehmer` against prepared requests over a `TcpVerbindung`. Afterwards both are tested against each other.
 
@@ -488,3 +489,20 @@ SChannel does its work in another process and only finds keys in the key store, 
 - Intermediate certificates lie in a store in memory next to the own one and are sent along with `SCH_CRED_MEMORY_STORE_CERT`. Nothing is written to the certificate stores of the user.
 
 On Linux everything stays in memory.
+
+---
+
+## 16. Host names outside ASCII (`std/idna`)
+
+Decided and implemented on 2026-12-30 (`sss-knhy.7`).
+
+- **Rules:** UTS #46 with Unicode 17, nontransitional (`ß` stays `ß`), with the checks for joiners (RFC 5892) and right-to-left scripts (RFC 5893) and the lengths of the DNS. In ASCII only letters, digits and hyphens are valid.
+- **Two deviations from the strictest profile:** hyphens may stand anywhere (`r3---sn-x` exists), and a dot for the root may end the name.
+- **Where:** `Auflösen`, `Verbinden` and `TlsVerbindung/Über` convert the name themselves, so the same name works everywhere and means the same on every system. Windows would convert it in its own resolver, glibc would not. The certificate is compared with the ASCII form.
+- **A name that is already ASCII is passed on unchanged**, also with an underscore or invalid Punycode. Local names need not follow the rules of the internet.
+- **`Webadresse/Lese`** checks the name after the conversion: `１２７.1` in wide digits is rejected like `127.1`, and characters that would turn into `/` are invalid. `rechner` keeps the spelling of the text, only what is sent is ASCII.
+- **Size:** the tables take 46 KB in every program that imports `std/netz`. A name is processed without memory from an allocator, except for the result, and a huge one fails before it costs time.
+
+Rejected: the functions of the system (`IdnToAscii`, `libidn2`), because their versions of Unicode differ and Linux may not have one; converting only in `std/http`; checking for names that look alike (needs a policy, which belongs to the program that shows the name).
+
+**Tests:** all samples of RFC 3492 and a selection of 328 of the 6389 official lines for UTS #46, with every kind of error in them. All lines are checked by hand with `node s/idna_tafeln.mjs <folder> --alle`.

@@ -1,0 +1,72 @@
+## Beispiel: Rechnernamen mit Umlauten und anderen Schriften (`std/idna.sss`)
+##
+##     e/sss d/beispiel_idna.sss
+##
+## std/http, std/netz und std/tls nehmen solche Namen von selbst an. Selbst umwandeln muss, wer einen Namen anzeigt,
+## speichert oder vergleicht.
+
+Http || #import "std/http.sss".
+#import "std/ea.sss".
+#import "std/idna.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+## Zeigt einen Namen so, wie ihn das Namenssystem kennt, und wieder lesbar
+Zeige || (name | Text) -> Fehler
+{
+    ascii |= KodiereRechnername(name) oder_ergo.
+    final ascii/Freigeben().
+    klar |= EntschlüssleRechnername(ascii/AlsText()) oder_ergo.
+    final klar/Freigeben().
+    AusgabeZeile(»  {} → {} → {}«; name; ascii; klar).
+    ergo /KeinFehler.
+}
+
+## Zwei Schreibweisen meinen denselben Rechner, wenn sie in ASCII gleich sind
+SindGleich || (a | Text; b | Text) -> (gleich | Bool = unwahr; fehler | Fehler = /KeinFehler)
+{
+    eins |= KodiereRechnername(a) oder_ergo.
+    final eins/Freigeben().
+    zwei |= KodiereRechnername(b) oder_ergo.
+    final zwei/Freigeben().
+    ergo eins == zwei.
+}
+
+Vorführen || () -> Fehler
+{
+    AusgabeZeile(»Hin und zurück:«).
+    Zeige(»Müller.de«) oder_ergo.
+    Zeige(»straße.example«) oder_ergo.
+    Zeige(»日本語。ＪＰ«) oder_ergo.
+    Zeige(»www.example.org«) oder_ergo.
+
+    gleich |= SindGleich(»BÜCHER.example«; »xn--bcher-kva.example«) oder_ergo.
+    AusgabeZeile(»BÜCHER.example und xn--bcher-kva.example: {}«; gleich).
+    gleich = SindGleich(»straße.example«; »strasse.example«) oder_ergo.
+    AusgabeZeile(»straße.example und strasse.example: {}«; gleich).
+
+    ## Nur das Verfahren, ohne die Regeln für Rechnernamen
+    punycode |= KodierePunycode(»Käse & Brot«) oder_ergo.
+    AusgabeZeile(»Punycode: {}«; punycode).
+    punycode/Freigeben().
+
+    ## In einer Anfrage steht der Name schon in ASCII
+    anfrage |= Http/HttpAnfrage/Neu(/GET; »http://müller.example/Käse«).
+    final anfrage/Freigeben().
+    AusgabeZeile(»gefragt wird: {}«; anfrage/adresse).
+    ergo anfrage/Ergebnis().
+}
+
+Ausführen || () -> G32
+{
+    wenn Vorführen()/IstNio() { ergo 1. }
+    ## Was es nicht geben kann, wird abgelehnt: ein Schrägstrich, auch ein breiter, ein leerer Teil, falsches Punycode
+    ungültige | [4]Text = { »mü/ller.de«; »mü／ller.de«; »müller..de«; »xn--a.de« }.
+    für name | ungültige
+    {
+        *; fehler |= KodiereRechnername(name).
+        wenn fehler != Fehler/UngültigesFormat { ergo 1. }
+        AusgabeZeile(»{} kann es nicht geben«; name).
+    }
+    ergo 0.
+}

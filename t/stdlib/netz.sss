@@ -136,7 +136,25 @@ Namen || ()
         eine; gut |= Auflösen(»192.0.2.7«; frist).
         PrüfeWahr(gut/IstIo() ∧ eine/länge == 1 ∧ eine[0] == IpAdresse/V4(192; 0; 2; 7); »IP als Name«).
         eine/Freigeben().
+
+        ## Breite Buchstaben und Ziffern meinen die einfachen (std/idna)
+        breit; gut2 |= Auflösen(»ＬＯＣＡＬhost«; frist).
+        PrüfeWahr(gut2/IstIo() ∧ breit/länge > 0; »breites localhost«).
+        breit/Freigeben().
+        ziffern; gut3 |= Auflösen(»１９２.0.2.7«; frist).
+        PrüfeWahr(gut3/IstIo() ∧ ziffern/länge == 1 ∧ ziffern[0] == IpAdresse/V4(192; 0; 2; 7); »breite IP«).
+        ziffern/Freigeben().
+        ungültige; schlecht |= Auflösen(»mü_ller.de«; frist).
+        PrüfeWahr(schlecht == Fehler/UngültigesFormat ∧ ungültige/IstLeer(); »Umlaute, aber kein Rechnername«).
     }
+    platz | Textwirt = {}.
+    final platz/Freigeben().
+    in_ascii; fehler |= NetzName(»Müller.de«; &platz).
+    PrüfeWahr(fehler/IstIo() ∧ in_ascii == »xn--mller-kva.de«; »Umlaut«).
+    ## ASCII geht unverändert ans System, auch was kein Rechnername im Internet wäre
+    unverändert; fehler2 |= NetzName(»Mein_Rechner«; &platz).
+    PrüfeWahr(fehler2/IstIo() ∧ unverändert == »Mein_Rechner«; »ASCII«).
+
     keine; leer |= Auflösen(»«).
     PrüfeWahr(leer == Fehler/UngültigesArgument ∧ keine/IstLeer(); »leerer Name«).
     keine2; vorbei |= Auflösen(»localhost«; Frist/In(Zeitspanne/NULL)).

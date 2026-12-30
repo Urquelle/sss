@@ -616,6 +616,8 @@ v/SchreibeZeile(»Hallo«) oder_ergo.
 anzahl |= v/LeseRoh(puffer) oder_ergo.            ## 0: Die Gegenseite ist fertig
 ```
 
+Rechnernamen dürfen Umlaute enthalten, auch bei TLS und HTTP; `std/idna.sss` macht aus `müller.de` das `xn--mller-kva.de` des Namenssystems und zurück ([`d/beispiel_idna.sss`](d/beispiel_idna.sss)).
+
 Beispiel mit Auftragnehmer und Auftraggeber: [`d/beispiel_netz.sss`](d/beispiel_netz.sss). Im Erkunder melden alle Aufrufe `NichtUnterstützt`.
 
 #### Verschlüsselt (`std/tls.sss`)
@@ -1253,6 +1255,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_textwirt.sss`](d/beispiel_textwirt.sss) | `Textwirt`, Teilen, Zuschneiden, Ersetzen, Zahlen lesen (`std/text.sss`) | `e/sss d/beispiel_textwirt.sss` |
 | [`d/beispiel_bidi.sss`](d/beispiel_bidi.sss) | Gemischte Schreibrichtungen nach UAX #9 und arabische Buchstabenformen (`std/bidi.sss`) | `e/sss d/beispiel_bidi.sss` |
 | [`d/beispiel_akzente.sss`](d/beispiel_akzente.sss) | Buchstabe und Akzent als zwei Zeichen, wie in Dateinamen von macOS, zu einem zusammensetzen (`std/akzente.sss`) | `e/sss d/beispiel_akzente.sss` |
+| [`d/beispiel_idna.sss`](d/beispiel_idna.sss) | Rechnernamen mit Umlauten in ASCII und zurück, vergleichen, Punycode (`std/idna.sss`) | `e/sss d/beispiel_idna.sss` |
 | [`d/beispiel_diff_syntax.sss`](d/beispiel_diff_syntax.sss) | Eigenständige `#import`-Module `std/syntax.sss` & `std/diff.sss`, `std/text.sss`-Helfer & direkte `variante` -> Ganzzahl-Umwandlung (`N64(art)`) | `e/sss d/beispiel_diff_syntax.sss` |
 | [`d/beispiel_ergo_weiterreichen.sss`](d/beispiel_ergo_weiterreichen.sss) | `ergo F().` reicht alle Werte eines Aufrufs weiter | `e/sss d/beispiel_ergo_weiterreichen.sss` |
 | [`d/beispiel_schranke_vertragsargument.sss`](d/beispiel_schranke_vertragsargument.sss) | Schranke mit Vertragsargument (`?Q \| Quelle[G32]`), auch über einen Obervertrag | `e/sss d/beispiel_schranke_vertragsargument.sss` |
@@ -1399,7 +1402,7 @@ Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller be
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (436 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–10, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `netz.sss`, `http.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `idna.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `netz.sss`, `http.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

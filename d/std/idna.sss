@@ -1,0 +1,828 @@
+## Standardmodul: Rechnernamen mit Umlauten und anderen Schriften (IDNA nach UTS #46, Unicode 17; Punycode nach RFC 3492)
+##
+## Einbinden mit:  #import "std/idna.sss".
+##
+## Das Namenssystem des Internets kennt nur ASCII. `müller.de` heißt dort `xn--mller-kva.de`:
+##
+##     ascii |= KodiereRechnername(»Müller.de«) oder_ergo.                     ## xn--mller-kva.de
+##     final ascii/Freigeben().
+##     klar |= EntschlüssleRechnername(»xn--mller-kva.de«) oder_ergo.          ## müller.de
+##     final klar/Freigeben().
+##
+## std/netz, std/tls und std/http nehmen solche Namen von selbst an; dieses Modul braucht, wer einen Namen anzeigt,
+## speichert oder vergleicht.
+##
+## Zuerst wird der Name vereinheitlicht: Groß wird klein, breite und verzierte Zeichen werden einfache, `。` wird `.`, ein
+## Buchstabe mit einzelnem Akzent wird ein Zeichen. `ß` bleibt `ß`. Danach muss jeder Teil gelten: keine Zeichen, die in
+## Namen verboten sind, kein einzelner Akzent am Anfang, unsichtbare Verbinder nur, wo die Schrift sie braucht, und
+## Schriften von rechts nach links nach RFC 5893. Sonst ist es `UngültigesFormat`.
+##
+## Ob ein Name einem anderen nur ähnlich sieht (kyrillisches `а` statt `a`), prüft das nicht.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+
+## Erzeugt von `s/idna_tafeln.mjs`; dort steht der Aufbau
+IDNA_DATEN || #einbetten »std/daten/idna.bin«.
+
+##* So lang darf ein Teil zwischen zwei Punkten in ASCII sein
+IDNA_TEIL_MAX || 63.
+##* So lang darf ein Name in ASCII sein, ohne den Punkt der Wurzel am Ende
+IDNA_NAME_MAX || 253.
+## In so viele Zeichen zerfällt eines höchstens (NFD); `s/idna_tafeln.mjs` prüft es nach
+IDNA_ZERLEGT_MAX || 3.
+## So viele Zeichen hat ein Name höchstens, solange er zerlegt ist: In ASCII braucht jedes mindestens ein Byte. Bei mehr
+## kann er nicht mehr passen, und niemand lässt mit einem riesigen Namen lange rechnen.
+IDNA_ZEICHEN_MAX || (IDNA_NAME_MAX + 1) * IDNA_ZERLEGT_MAX.
+## So beginnt ein Teil in Punycode
+IDNA_VORSILBE || »xn--«.
+
+IdnaZeichen || schablone { }
+impl IdnaZeichen
+{
+    BINDESTRICH | N32 = 45.
+    PUNKT       | N32 = 46.
+    NULL        | N32 = 48.
+    NEUN        | N32 = 57.
+    A_GROẞ      | N32 = 65.
+    Z_GROẞ      | N32 = 90.
+    A_KLEIN     | N32 = 97.
+    Z_KLEIN     | N32 = 122.
+    ASCII_ENDE  | N32 = 128.
+    ##* Unsichtbar: trennt (ZWNJ) oder verbindet (ZWJ) zwei Buchstaben, die sonst verbunden oder getrennt wären
+    TRENNER     | N32 = 8204.
+    VERBINDER   | N32 = 8205.
+}
+
+## ---------------------------------------------------------------------------
+## Tafeln
+## ---------------------------------------------------------------------------
+
+## Aufbau von `idna.bin`, in Bytes
+IdnaTafel || schablone { }
+impl IdnaTafel
+{
+    LÄUFE_AB       | N64 = 24. ##* hinter sechs Zahlen im Kopf
+    LAUF           | N64 = 8.
+    STELLE         | N64 = 2.
+    FOLGE          | N64 = 3.
+    BEREICH        | N64 = 4.
+    KLASSE         | N64 = 4.
+    PAAR           | N64 = 12.
+    ##* trennt das erste Zeichen vom Rest eines Eintrags
+    TEILER         | N32 = 2048.
+    ##* Abbildungen ab hier nennen eine Stelle, kleinere einen Abstand
+    EIGENE_FOLGEN  | N32 = 2147483648.
+    ABSTAND_MODUL  | N32 = 2097152.
+    LETZTES        | N32 = 8388608.
+}
+
+IdnaZahl16 || (ab | N64) -> N32 { ergo N32(IDNA_DATEN[ab]) + N32(IDNA_DATEN[ab + 1]) * 256. }
+IdnaZahl32 || (ab | N64) -> N32 { ergo IdnaZahl16(ab) + IdnaZahl16(ab + 2) * 65536. }
+
+## Die Zahl der Einträge einer Tafel, in der Reihenfolge des Kopfes
+IdnaTeil || variante(N8)
+{
+    Läufe.
+    Stellen.
+    Folgen.
+    Bereiche.
+    Klassen.
+    Paare.
+}
+
+IdnaAnzahl || (teil | IdnaTeil) -> N64 { ergo N64(IdnaZahl32(N64(teil) * 4)). }
+
+IdnaStellenAb  || () -> N64 { ergo IdnaTafel/LÄUFE_AB + IdnaAnzahl(/Läufe) * IdnaTafel/LAUF. }
+IdnaFolgenAb   || () -> N64 { ergo IdnaStellenAb() + IdnaAnzahl(/Stellen) * IdnaTafel/STELLE. }
+IdnaBereicheAb || () -> N64 { ergo IdnaFolgenAb() + IdnaAnzahl(/Folgen) * IdnaTafel/FOLGE. }
+IdnaKlassenAb  || () -> N64 { ergo IdnaBereicheAb() + IdnaAnzahl(/Bereiche) * IdnaTafel/BEREICH. }
+IdnaPaareAb    || () -> N64 { ergo IdnaKlassenAb() + IdnaAnzahl(/Klassen) * IdnaTafel/KLASSE. }
+IdnaZerlegenAb || () -> N64 { ergo IdnaPaareAb() + IdnaAnzahl(/Paare) * IdnaTafel/PAAR. }
+
+## Wie viele der `anzahl` Einträge ab `ab` mit einem Zeichen bis `z` anfangen; der letzte davon ist zuständig
+IdnaSuche || (ab | N64; anzahl | N64; breite | N64; z | N32) -> N64
+{
+    von | N64 = 0.
+    bis | N64 = anzahl.
+    solange von < bis
+    {
+        mitte | N64 = (von + bis) : 2.
+        wenn IdnaZahl32(ab + mitte * breite) : IdnaTafel/TEILER <= z { von = mitte + 1. } sonst { bis = mitte. }
+    }
+    ergo von.
+}
+
+## Wozu ein Zeichen beim Vereinheitlichen wird
+IdnaAbbildung || variante
+{
+    Bleibt.
+    Entfällt.
+    Zeichen | N32.
+    Folge   | N64. ##* wo sie in `idna.bin` beginnt
+}
+
+IdnaAbbilden || (z | N32) -> IdnaAbbildung
+{
+    wenn z < IdnaZeichen/ASCII_ENDE
+    {
+        wenn z < IdnaZeichen/A_GROẞ ∨ z > IdnaZeichen/Z_GROẞ { ergo /Bleibt. }
+        ergo /Zeichen(z - IdnaZeichen/A_GROẞ + IdnaZeichen/A_KLEIN).
+    }
+    nr | N64 = IdnaSuche(IdnaTafel/LÄUFE_AB; IdnaAnzahl(/Läufe); IdnaTafel/LAUF; z).
+    wenn nr == 0 { ergo /Bleibt. }
+    ab | N64 = IdnaTafel/LÄUFE_AB + (nr - 1) * IdnaTafel/LAUF.
+    lauf | N32 = IdnaZahl32(ab).
+    versatz | N32 = z - lauf : IdnaTafel/TEILER.
+    wenn versatz >= lauf % IdnaTafel/TEILER { ergo /Bleibt. }
+    abbildung | N32 = IdnaZahl32(ab + 4).
+    wenn abbildung == 0 { ergo /Entfällt. }
+    wenn abbildung < IdnaTafel/EIGENE_FOLGEN { ergo /Zeichen((z + abbildung) % IdnaTafel/ABSTAND_MODUL). }
+    stelle | N64 = N64(abbildung - IdnaTafel/EIGENE_FOLGEN + versatz).
+    ergo /Folge(IdnaFolgenAb() + N64(IdnaZahl16(IdnaStellenAb() + stelle * IdnaTafel/STELLE)) * IdnaTafel/FOLGE).
+}
+
+## Schreibrichtung nach UAX #9, soweit RFC 5893 danach fragt; Reihenfolge wie in `s/idna_tafeln.mjs`
+IdnaRichtung || schablone { }
+impl IdnaRichtung
+{
+    ANDERE | N8 = 0.
+    L      | N8 = 1.
+    R      | N8 = 2.
+    AL     | N8 = 3.
+    AN     | N8 = 4.
+    EN     | N8 = 5.
+    ES     | N8 = 6.
+    CS     | N8 = 7.
+    ET     | N8 = 8.
+    ON     | N8 = 9.
+    BN     | N8 = 10.
+    NSM    | N8 = 11.
+}
+
+## Wie sich ein Buchstabe mit seinen Nachbarn verbindet: gar nicht, durchsichtig, nach links, nach rechts, nach beiden Seiten
+IdnaVerbindung || schablone { }
+impl IdnaVerbindung
+{
+    KEINE        | N8 = 0.
+    DURCHSICHTIG | N8 = 1.
+    LINKS        | N8 = 2.
+    RECHTS       | N8 = 3.
+    BEIDE        | N8 = 4.
+    VERBINDEND   | N8 = 5.
+}
+
+## Was die Prüfung über ein Zeichen wissen muss. Genullt gilt es nicht.
+IdnaKlasse || schablone
+{
+    gilt        | Bool.
+    marke       | Bool. ##* sitzt auf dem Zeichen davor
+    richtung    | N8.   ##* `IdnaRichtung`
+    verbindung  | N8.   ##* `IdnaVerbindung`
+    kombination | N32.  ##* Kombinationsklasse (0: ein eigenständiges Zeichen)
+}
+
+## Kombinationsklasse der Zeichen, die in indischen Schriften den Vokal streichen (Virama)
+IDNA_VIRAMA || 9.
+
+IdnaKlasseVon || (z | N32) -> IdnaKlasse
+{
+    ## In ASCII gelten nur Buchstaben, Ziffern und der Bindestrich
+    wenn z < IdnaZeichen/ASCII_ENDE
+    {
+        wenn z >= IdnaZeichen/A_KLEIN ∧ z <= IdnaZeichen/Z_KLEIN { ergo { /gilt = wahr; /richtung = IdnaRichtung/L }. }
+        wenn z >= IdnaZeichen/NULL ∧ z <= IdnaZeichen/NEUN { ergo { /gilt = wahr; /richtung = IdnaRichtung/EN }. }
+        wenn z == IdnaZeichen/BINDESTRICH { ergo { /gilt = wahr; /richtung = IdnaRichtung/ES }. }
+        ergo {}.
+    }
+    ## Was abgebildet wird, kann nur aus Punycode kommen, und dort darf es nicht stehen
+    weiche IdnaAbbilden(z) { /Bleibt => {} sonst => { ergo {}. } }
+    ab | N64 = IdnaBereicheAb().
+    nr | N64 = IdnaSuche(ab; IdnaAnzahl(/Bereiche); IdnaTafel/BEREICH; z) - 1.
+    klasse | N64 = N64(IdnaZahl32(ab + nr * IdnaTafel/BEREICH) % IdnaTafel/TEILER).
+    bits | N32 = IdnaZahl32(IdnaKlassenAb() + klasse * IdnaTafel/KLASSE).
+    ergo {
+        /gilt = bits % 2 == 1; /marke = bits : 2 % 2 == 1; /richtung = N8(bits : 4 % 16);
+        /verbindung = N8(bits : 64 % 8); /kombination = bits : 512
+    }.
+}
+
+## ---------------------------------------------------------------------------
+## Zusammensetzen (NFC)
+## ---------------------------------------------------------------------------
+
+## Koreanische Silben setzen sich nach einer Formel zusammen: Anlaut, Vokal, Auslaut
+IdnaSilbe || schablone { }
+impl IdnaSilbe
+{
+    AB         | N32 = 44032.
+    ANLAUT_AB  | N32 = 4352.
+    VOKAL_AB   | N32 = 4449.
+    AUSLAUT_AB | N32 = 4519. ##* steht selbst für »ohne Auslaut«
+    ANLAUTE    | N32 = 19.
+    VOKALE     | N32 = 21.
+    AUSLAUTE   | N32 = 28.
+    ALLE       | N32 = 11172.
+}
+
+## Was zwei Zeichen zusammen ergeben; 0, wenn sie getrennt bleiben
+IdnaVerbinde || (a | N32; b | N32) -> N32
+{
+    wenn a >= IdnaSilbe/ANLAUT_AB ∧ a < IdnaSilbe/ANLAUT_AB + IdnaSilbe/ANLAUTE ∧
+        b >= IdnaSilbe/VOKAL_AB ∧ b < IdnaSilbe/VOKAL_AB + IdnaSilbe/VOKALE
+    {
+        ergo IdnaSilbe/AB + ((a - IdnaSilbe/ANLAUT_AB) * IdnaSilbe/VOKALE + b - IdnaSilbe/VOKAL_AB) * IdnaSilbe/AUSLAUTE.
+    }
+    wenn a >= IdnaSilbe/AB ∧ a < IdnaSilbe/AB + IdnaSilbe/ALLE ∧ (a - IdnaSilbe/AB) % IdnaSilbe/AUSLAUTE == 0 ∧
+        b > IdnaSilbe/AUSLAUT_AB ∧ b < IdnaSilbe/AUSLAUT_AB + IdnaSilbe/AUSLAUTE
+    {
+        ergo a + b - IdnaSilbe/AUSLAUT_AB.
+    }
+    ab | N64 = IdnaPaareAb().
+    von | N64 = 0.
+    bis | N64 = IdnaAnzahl(/Paare).
+    solange von < bis
+    {
+        mitte | N64 = (von + bis) : 2.
+        paar | N64 = ab + mitte * IdnaTafel/PAAR.
+        erstes | N32 = IdnaZahl32(paar).
+        zweites | N32 = IdnaZahl32(paar + 4).
+        wenn erstes == a ∧ zweites == b { ergo IdnaZahl32(paar + 8). }
+        wenn erstes < a ∨ (erstes == a ∧ zweites < b) { von = mitte + 1. } sonst { bis = mitte. }
+    }
+    ergo 0.
+}
+
+## Das Paar, aus dem `z` besteht; `gibt_es` ist unwahr, wenn es unteilbar ist
+IdnaZerlege || (z | N32) -> (a | N32 = 0; b | N32 = 0; gibt_es | Bool = unwahr)
+{
+    paare | N64 = IdnaPaareAb().
+    ab | N64 = IdnaZerlegenAb().
+    von | N64 = 0.
+    bis | N64 = IdnaAnzahl(/Paare).
+    solange von < bis
+    {
+        mitte | N64 = (von + bis) : 2.
+        paar | N64 = paare + N64(IdnaZahl16(ab + mitte * IdnaTafel/STELLE)) * IdnaTafel/PAAR.
+        hier | N32 = IdnaZahl32(paar + 8).
+        wenn hier == z { ergo IdnaZahl32(paar); IdnaZahl32(paar + 4); wahr. }
+        wenn hier < z { von = mitte + 1. } sonst { bis = mitte. }
+    }
+    ergo 0; 0; unwahr.
+}
+
+## Die Zeichen eines Namens
+IdnaName || schablone
+{
+    block | [IDNA_ZEICHEN_MAX]N32.
+    länge | N64.
+}
+
+impl IdnaName
+{
+    Sicht || (*ego) -> []N32 { ergo ego/block[..ego/länge]. }
+
+    ## `UngültigesFormat`, wenn der Name damit zu lang wird
+    Anhängen || (*ego; z | N32) -> Fehler
+    {
+        wenn ego/länge == IDNA_ZEICHEN_MAX { ergo /UngültigesFormat. }
+        ego/block[ego/länge] = z.
+        ego/länge += 1.
+        ergo /KeinFehler.
+    }
+
+    ## Zerlegt `z` ganz (NFD) und ordnet seine Akzente zwischen die, die schon da sind
+    AnhängenZerlegt || (*ego; z | N32) -> Fehler
+    {
+        wenn z < IdnaZeichen/ASCII_ENDE { ergo ego/Anhängen(z). }
+        wenn z >= IdnaSilbe/AB ∧ z < IdnaSilbe/AB + IdnaSilbe/ALLE
+        {
+            silbe | N32 = z - IdnaSilbe/AB.
+            auslaut | N32 = silbe % IdnaSilbe/AUSLAUTE.
+            ego/Anhängen(IdnaSilbe/ANLAUT_AB + silbe : IdnaSilbe/AUSLAUTE : IdnaSilbe/VOKALE) oder_ergo.
+            ego/Anhängen(IdnaSilbe/VOKAL_AB + silbe : IdnaSilbe/AUSLAUTE % IdnaSilbe/VOKALE) oder_ergo.
+            wenn auslaut == 0 { ergo /KeinFehler. }
+            ergo ego/Anhängen(IdnaSilbe/AUSLAUT_AB + auslaut).
+        }
+        a; b; gibt_es |= IdnaZerlege(z).
+        wenn gibt_es
+        {
+            ego/AnhängenZerlegt(a) oder_ergo.
+            ergo ego/AnhängenZerlegt(b).
+        }
+        ego/Anhängen(z) oder_ergo.
+        klasse | N32 = IdnaKlasseVon(z)/kombination.
+        wenn klasse == 0 { ergo /KeinFehler. }
+        i | N64 = ego/länge - 1.
+        solange i > 0 ∧ IdnaKlasseVon(ego/block[i - 1])/kombination > klasse
+        {
+            ego/block[i] = ego/block[i - 1].
+            i -= 1.
+        }
+        ego/block[i] = z.
+        ergo /KeinFehler.
+    }
+
+    ## Vereinheitlicht `z` und hängt das Ergebnis zerlegt an
+    AnhängenAbgebildet || (*ego; z | N32) -> Fehler
+    {
+        weiche IdnaAbbilden(z)
+        {
+            /Bleibt    => { ergo ego/AnhängenZerlegt(z). }
+            /Entfällt  => { ergo /KeinFehler. }
+            /Zeichen(neu) => { ergo ego/AnhängenZerlegt(neu). }
+            /Folge(ab) =>
+            {
+                i | N64 = ab.
+                solange wahr
+                {
+                    eintrag | N32 = IdnaZahl16(i) + N32(IDNA_DATEN[i + 2]) * 65536.
+                    ego/AnhängenZerlegt(eintrag % IdnaTafel/LETZTES) oder_ergo.
+                    wenn eintrag >= IdnaTafel/LETZTES { ergo /KeinFehler. }
+                    i += IdnaTafel/FOLGE.
+                }
+                unerreichbar.
+            }
+        }
+    }
+
+    ## Setzt die zerlegten Zeichen wieder zusammen (UAX #15)
+    Zusammensetzen || (*ego)
+    {
+        hat_basis | Bool = unwahr.
+        basis | N64 = 0.
+        davor | N32 = 0. ## Kombinationsklasse des letzten Zeichens, das stehen blieb
+        ziel | N64 = 0.
+        für i | 0..ego/länge
+        {
+            z | N32 = ego/block[i].
+            klasse | N32 = 0.
+            wenn z >= IdnaZeichen/ASCII_ENDE { klasse = IdnaKlasseVon(z)/kombination. }
+            wenn hat_basis ∧ (davor == 0 ∨ davor < klasse)
+            {
+                zusammen |= IdnaVerbinde(ego/block[basis]; z).
+                wenn zusammen != 0
+                {
+                    ego/block[basis] = zusammen.
+                    weiter.
+                }
+            }
+            wenn klasse == 0
+            {
+                hat_basis = wahr.
+                basis = ziel.
+            }
+            davor = klasse.
+            ego/block[ziel] = z.
+            ziel += 1.
+        }
+        ego/länge = ziel.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Punycode
+## ---------------------------------------------------------------------------
+
+## Festwerte aus RFC 3492, 5
+Punycode || schablone { }
+impl Punycode
+{
+    BASIS          | N64 = 36.
+    SCHWELLE_MIN   | N64 = 1.
+    SCHWELLE_MAX   | N64 = 26.
+    SCHRÄGE        | N64 = 38.
+    DÄMPFUNG       | N64 = 700.
+    ERSTE_NEIGUNG  | N64 = 72.
+    ERSTES_ZEICHEN | N64 = 128.
+    BUCHSTABEN     | N64 = 26.
+    LETZTES_ZEICHEN | N64 = 1114111.
+    ##* Zeichen, die es nur in UTF-16 als halbe Paare gibt
+    HALBE_AB       | N64 = 55296.
+    HALBE_BIS      | N64 = 57344.
+}
+
+## Passt an, ab wann eine Ziffer die letzte ihrer Zahl ist (RFC 3492, 6.1)
+PunycodeNeigung || (abstand | N64; anzahl | N64; ist_erster | Bool) -> N64
+{
+    rest | N64 = abstand : 2.
+    wenn ist_erster { rest = abstand : Punycode/DÄMPFUNG. }
+    rest += rest : anzahl.
+    k | N64 = 0.
+    solange rest > (Punycode/BASIS - Punycode/SCHWELLE_MIN) * Punycode/SCHWELLE_MAX : 2
+    {
+        rest = rest : (Punycode/BASIS - Punycode/SCHWELLE_MIN).
+        k += Punycode/BASIS.
+    }
+    ergo k + (Punycode/BASIS - Punycode/SCHWELLE_MIN + 1) * rest : (rest + Punycode/SCHRÄGE).
+}
+
+PunycodeSchwelle || (k | N64; neigung | N64) -> N64
+{
+    wenn k <= neigung + Punycode/SCHWELLE_MIN { ergo Punycode/SCHWELLE_MIN. }
+    ergo Min(k - neigung; Punycode/SCHWELLE_MAX).
+}
+
+PunycodeZiffer || (stand | N64; ziel | *Textwirt) -> Fehler
+{
+    wenn stand < Punycode/BUCHSTABEN { ergo ziel/VersucheAnhängenZeichen(IdnaZeichen/A_KLEIN + N32(stand)). }
+    ergo ziel/VersucheAnhängenZeichen(IdnaZeichen/NULL + N32(stand - Punycode/BUCHSTABEN)).
+}
+
+PunycodeSchreiben || (zeichen | []N32; ziel | *Textwirt) -> Fehler
+{
+    einfache | N64 = 0.
+    für z | zeichen
+    {
+        wenn z >= IdnaZeichen/ASCII_ENDE { weiter. }
+        ziel/VersucheAnhängenZeichen(z) oder_ergo.
+        einfache += 1.
+    }
+    wenn einfache > 0 { ziel/VersucheAnhängenZeichen(IdnaZeichen/BINDESTRICH) oder_ergo. }
+
+    fertig | N64 = einfache.
+    n | N64 = Punycode/ERSTES_ZEICHEN.
+    abstand | N64 = 0.
+    neigung | N64 = Punycode/ERSTE_NEIGUNG.
+    solange fertig < zeichen/länge
+    {
+        nächstes | N64 = Punycode/LETZTES_ZEICHEN.
+        für z | zeichen { wenn N64(z) >= n { nächstes = Min(nächstes; N64(z)). } }
+        abstand += (nächstes - n) * (fertig + 1).
+        n = nächstes.
+        für z | zeichen
+        {
+            wenn N64(z) < n { abstand += 1. }
+            wenn N64(z) != n { weiter. }
+            rest | N64 = abstand.
+            k | N64 = Punycode/BASIS.
+            solange wahr
+            {
+                schwelle | N64 = PunycodeSchwelle(k; neigung).
+                wenn rest < schwelle { raus. }
+                PunycodeZiffer(schwelle + (rest - schwelle) % (Punycode/BASIS - schwelle); ziel) oder_ergo.
+                rest = (rest - schwelle) : (Punycode/BASIS - schwelle).
+                k += Punycode/BASIS.
+            }
+            PunycodeZiffer(rest; ziel) oder_ergo.
+            fertig += 1.
+            neigung = PunycodeNeigung(abstand; fertig; fertig == einfache + 1).
+            abstand = 0.
+        }
+        abstand += 1.
+        n += 1.
+    }
+    ergo /KeinFehler.
+}
+
+## Liest Punycode nach `ziel`, das Platz für so viele Zeichen haben muss, wie `bytes` lang ist
+PunycodeLesen || (bytes | []N8; ziel | []N32) -> (anzahl | N64 = 0; fehler | Fehler = /KeinFehler)
+{
+    anzahl | N64 = 0.
+    für b | bytes { wenn N32(b) >= IdnaZeichen/ASCII_ENDE { ergo fehler = /UngültigesFormat. } }
+    ## Vor dem letzten Bindestrich stehen die Zeichen, die schon ASCII sind
+    einfache | N64 = bytes/länge.
+    solange einfache > 0 ∧ N32(bytes[einfache - 1]) != IdnaZeichen/BINDESTRICH { einfache -= 1. }
+    stelle | N64 = einfache.
+    wenn einfache > 0 { einfache -= 1. }
+    ## Ein Bindestrich ganz vorn trennt nichts
+    wenn einfache == 0 { stelle = 0. }
+    für b | bytes[..einfache]
+    {
+        ziel[anzahl] = N32(b).
+        anzahl += 1.
+    }
+
+    n | N64 = Punycode/ERSTES_ZEICHEN.
+    i | N64 = 0.
+    neigung | N64 = Punycode/ERSTE_NEIGUNG.
+    solange stelle < bytes/länge
+    {
+        vorher | N64 = i.
+        gewicht | N64 = 1.
+        k | N64 = Punycode/BASIS.
+        ## Mehr ergibt kein Zeichen, das es gibt. Solange `i` darunter bleibt, läuft auch das Gewicht nicht über.
+        höchstens | N64 = (Punycode/LETZTES_ZEICHEN + 1) * (anzahl + 1).
+        solange wahr
+        {
+            wenn stelle == bytes/länge { ergo fehler = /UngültigesFormat. }
+            b | N32 = N32(KleinByte(bytes[stelle])).
+            stelle += 1.
+            ziffer | N64 = 0.
+            wenn b >= IdnaZeichen/A_KLEIN ∧ b <= IdnaZeichen/Z_KLEIN { ziffer = N64(b - IdnaZeichen/A_KLEIN). }
+            sonst wenn b >= IdnaZeichen/NULL ∧ b <= IdnaZeichen/NEUN { ziffer = N64(b - IdnaZeichen/NULL) + Punycode/BUCHSTABEN. }
+            sonst { ergo fehler = /UngültigesFormat. }
+            i += ziffer * gewicht.
+            wenn i >= höchstens { ergo fehler = /UngültigesFormat. }
+            schwelle | N64 = PunycodeSchwelle(k; neigung).
+            wenn ziffer < schwelle { raus. }
+            gewicht *= Punycode/BASIS - schwelle.
+            k += Punycode/BASIS.
+        }
+        neigung = PunycodeNeigung(i - vorher; anzahl + 1; vorher == 0).
+        n += i : (anzahl + 1).
+        i = i % (anzahl + 1).
+        wenn n > Punycode/LETZTES_ZEICHEN ∨ (n >= Punycode/HALBE_AB ∧ n < Punycode/HALBE_BIS) { ergo fehler = /UngültigesFormat. }
+        j | N64 = anzahl.
+        solange j > i
+        {
+            ziel[j] = ziel[j - 1].
+            j -= 1.
+        }
+        ziel[i] = N32(n).
+        anzahl += 1.
+        i += 1.
+    }
+    ergo anzahl.
+}
+
+##* Schreibt `t` in Punycode, ohne Vorsilbe: `müller` wird `mller-kva`. Für einen Teil eines Rechnernamens gedacht; für
+##* einen ganzen, der dabei auch geprüft wird, gibt es `KodiereRechnername`. Der `Textwirt` gehört dem Aufrufer.
+KodierePunycode || (t | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    -> (kodiert | Textwirt = {}; fehler | Fehler = /KeinFehler)
+{
+    wenn t/länge == 0 { ergo Textwirt/Neu(wirt). }
+    zeichen |= FeldAnfordern(N32; t/länge; wirt) oder_ergo.
+    final FeldFreigeben(zeichen; wirt).
+    anzahl | N64 = 0.
+    für z | t/Zeichen()
+    {
+        zeichen[anzahl] = z.
+        anzahl += 1.
+    }
+    erg | Textwirt = Textwirt/Neu(wirt).
+    status | Fehler = PunycodeSchreiben(zeichen[..anzahl]; &erg).
+    wenn status/IstNio()
+    {
+        erg/Freigeben().
+        ergo fehler = status.
+    }
+    ergo erg.
+}
+
+##* Das Gegenstück zu `KodierePunycode`; `UngültigesFormat`, wenn `t` kein Punycode ist
+EntschlüsslePunycode || (t | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    -> (klartext | Textwirt = {}; fehler | Fehler = /KeinFehler)
+{
+    wenn t/länge == 0 { ergo Textwirt/Neu(wirt). }
+    zeichen |= FeldAnfordern(N32; t/länge; wirt) oder_ergo.
+    final FeldFreigeben(zeichen; wirt).
+    anzahl |= PunycodeLesen(Textbytes(t); zeichen) oder_ergo.
+    erg | Textwirt = Textwirt/Neu(wirt).
+    für z | zeichen[..anzahl]
+    {
+        status | Fehler = erg/VersucheAnhängenZeichen(z).
+        wenn status/IstNio()
+        {
+            erg/Freigeben().
+            ergo fehler = status.
+        }
+    }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Rechnernamen
+## ---------------------------------------------------------------------------
+
+## Der nächste Punkt ab `von`, sonst das Ende
+IdnaTeilEnde || (zeichen | []N32; von | N64) -> N64
+{
+    i | N64 = von.
+    solange i < zeichen/länge ∧ zeichen[i] != IdnaZeichen/PUNKT { i += 1. }
+    ergo i.
+}
+
+IdnaHatVorsilbe || (teil | []N32) -> Bool
+{
+    vorsilbe | []N8 = Textbytes(IDNA_VORSILBE).
+    wenn teil/länge < vorsilbe/länge { ergo unwahr. }
+    für i | 0..vorsilbe/länge { wenn teil[i] != N32(vorsilbe[i]) { ergo unwahr. } }
+    ergo wahr.
+}
+
+## Ob an Stelle `i` ein Trenner oder Verbinder stehen darf (RFC 5892, Anhang A.1 und A.2)
+IdnaVerbinderGilt || (teil | []N32; i | N64) -> Bool
+{
+    wenn i > 0 ∧ IdnaKlasseVon(teil[i - 1])/kombination == IDNA_VIRAMA { ergo wahr. }
+    wenn teil[i] == IdnaZeichen/VERBINDER { ergo unwahr. }
+    ## Der Trenner gilt auch zwischen zwei Buchstaben, die sich sonst verbinden würden
+    davor | N8 = IdnaVerbindung/DURCHSICHTIG.
+    j | N64 = i.
+    solange j > 0 ∧ davor == IdnaVerbindung/DURCHSICHTIG
+    {
+        j -= 1.
+        davor = IdnaKlasseVon(teil[j])/verbindung.
+    }
+    danach | N8 = IdnaVerbindung/DURCHSICHTIG.
+    j = i + 1.
+    solange j < teil/länge ∧ danach == IdnaVerbindung/DURCHSICHTIG
+    {
+        danach = IdnaKlasseVon(teil[j])/verbindung.
+        j += 1.
+    }
+    ergo (davor == IdnaVerbindung/LINKS ∨ davor == IdnaVerbindung/BEIDE) ∧ (danach == IdnaVerbindung/RECHTS ∨ danach == IdnaVerbindung/BEIDE).
+}
+
+## Die Bedingungen aus UTS #46, 4.1, ohne die für Schriften von rechts nach links
+IdnaTeilPrüfen || (teil | []N32) -> Fehler
+{
+    für i | 0..teil/länge
+    {
+        z | N32 = teil[i].
+        klasse |= IdnaKlasseVon(z).
+        wenn ¬klasse/gilt ∨ (i == 0 ∧ klasse/marke) { ergo /UngültigesFormat. }
+        ist_verbinder | Bool = z == IdnaZeichen/TRENNER ∨ z == IdnaZeichen/VERBINDER.
+        wenn ist_verbinder ∧ ¬IdnaVerbinderGilt(teil; i) { ergo /UngültigesFormat. }
+    }
+    ergo /KeinFehler.
+}
+
+## Hängt an `ziel` an, was der Teil `teil` mit der Vorsilbe `xn--` bedeutet
+IdnaTeilEntschlüsseln || (teil | []N32; ziel | *IdnaName) -> Fehler
+{
+    wenn teil/länge > IDNA_TEIL_MAX { ergo /UngültigesFormat. }
+    bytes | [IDNA_TEIL_MAX]N8.
+    ab | N64 = IDNA_VORSILBE/länge.
+    für i | ab..teil/länge
+    {
+        wenn teil[i] >= IdnaZeichen/ASCII_ENDE { ergo /UngültigesFormat. }
+        bytes[i - ab] = N8(teil[i]).
+    }
+    zeichen | [IDNA_TEIL_MAX]N32.
+    anzahl |= PunycodeLesen(bytes[..teil/länge - ab]; zeichen) oder_ergo.
+    klar | []N32 = zeichen[..anzahl].
+
+    ## Zu jedem Namen gehört genau eine Schreibweise: Was ganz ASCII ist, braucht kein Punycode, und was sich noch
+    ## vereinheitlichen oder zusammensetzen ließe, stünde anders da
+    nur_ascii | Bool = wahr.
+    einheitlich | IdnaName.
+    einheitlich/länge = 0.
+    für z | klar
+    {
+        wenn z >= IdnaZeichen/ASCII_ENDE { nur_ascii = unwahr. }
+        einheitlich/AnhängenZerlegt(z) oder_ergo.
+    }
+    wenn nur_ascii ∨ IdnaHatVorsilbe(klar) { ergo /UngültigesFormat. }
+    einheitlich/Zusammensetzen().
+    wenn einheitlich/länge != anzahl { ergo /UngültigesFormat. }
+    für i | 0..anzahl { wenn einheitlich/block[i] != klar[i] { ergo /UngültigesFormat. } }
+    für z | klar { ziel/Anhängen(z) oder_ergo. }
+    ergo IdnaTeilPrüfen(klar).
+}
+
+## Ob ein Zeichen den ganzen Namen den Regeln für rechts nach links unterwirft
+IdnaIstRnl || (richtung | N8) -> Bool { ergo richtung == IdnaRichtung/R ∨ richtung == IdnaRichtung/AL ∨ richtung == IdnaRichtung/AN. }
+
+## Die sechs Bedingungen aus RFC 5893, 2. Ohne sie könnte ein Teil am Bildschirm in den nächsten rutschen.
+IdnaRichtungGilt || (teil | []N32) -> Bool
+{
+    erste |= IdnaKlasseVon(teil[0])/richtung.
+    ist_rnl | Bool = erste == IdnaRichtung/R ∨ erste == IdnaRichtung/AL.
+    wenn ¬ist_rnl ∧ erste != IdnaRichtung/L { ergo unwahr. }
+    hat_en | Bool = unwahr.
+    hat_an | Bool = unwahr.
+    letzte | N8 = erste.
+    für z | teil
+    {
+        r |= IdnaKlasseVon(z)/richtung.
+        wenn r == IdnaRichtung/ANDERE { ergo unwahr. }
+        wenn ist_rnl ∧ r == IdnaRichtung/L { ergo unwahr. }
+        wenn ¬ist_rnl ∧ IdnaIstRnl(r) { ergo unwahr. }
+        wenn r == IdnaRichtung/EN { hat_en = wahr. }
+        wenn r == IdnaRichtung/AN { hat_an = wahr. }
+        wenn r != IdnaRichtung/NSM { letzte = r. }
+    }
+    wenn hat_en ∧ hat_an { ergo unwahr. }
+    wenn ist_rnl { ergo IdnaIstRnl(letzte) ∨ letzte == IdnaRichtung/EN. }
+    ergo letzte == IdnaRichtung/L ∨ letzte == IdnaRichtung/EN.
+}
+
+## Vereinheitlicht und prüft `name` (UTS #46, 4); `klar` ist danach der Name ohne Punycode
+IdnaVerarbeiten || (name | Text; klar | *IdnaName) -> Fehler
+{
+    roh | IdnaName.
+    roh/länge = 0.
+    klar/länge = 0.
+    für z | name/Zeichen() { roh/AnhängenAbgebildet(z) oder_ergo. }
+    roh/Zusammensetzen().
+
+    zeichen | []N32 = roh/Sicht().
+    von | N64 = 0.
+    solange wahr
+    {
+        bis |= IdnaTeilEnde(zeichen; von).
+        ## Nur ganz hinten darf ein Teil leer sein: Der Punkt davor steht für die Wurzel
+        wenn bis == von
+        {
+            wenn von == 0 ∨ bis < zeichen/länge { ergo /UngültigesFormat. }
+            raus.
+        }
+        teil | []N32 = zeichen[von..bis].
+        wenn IdnaHatVorsilbe(teil) { IdnaTeilEntschlüsseln(teil; klar) oder_ergo. }
+        sonst
+        {
+            IdnaTeilPrüfen(teil) oder_ergo.
+            für z | teil { klar/Anhängen(z) oder_ergo. }
+        }
+        wenn bis == zeichen/länge { raus. }
+        klar/Anhängen(IdnaZeichen/PUNKT) oder_ergo.
+        von = bis + 1.
+    }
+
+    ist_rnl | Bool = unwahr.
+    für z | klar/Sicht() { wenn IdnaIstRnl(IdnaKlasseVon(z)/richtung) { ist_rnl = wahr. } }
+    wenn ¬ist_rnl { ergo /KeinFehler. }
+    zeichen = klar/Sicht().
+    von = 0.
+    solange von < zeichen/länge
+    {
+        bis |= IdnaTeilEnde(zeichen; von).
+        wenn ¬IdnaRichtungGilt(zeichen[von..bis]) { ergo /UngültigesFormat. }
+        von = bis + 1.
+    }
+    ergo /KeinFehler.
+}
+
+## Hängt den verarbeiteten Namen in ASCII an und prüft die Längen
+IdnaAsciiSchreiben || (klar | []N32; ziel | *Textwirt) -> Fehler
+{
+    anfang | N64 = ziel/länge.
+    ende | N64 = anfang. ## ohne den Punkt der Wurzel
+    von | N64 = 0.
+    solange von < klar/länge
+    {
+        bis |= IdnaTeilEnde(klar; von).
+        teil | []N32 = klar[von..bis].
+        teil_ab | N64 = ziel/länge.
+        nur_ascii | Bool = wahr.
+        für z | teil { wenn z >= IdnaZeichen/ASCII_ENDE { nur_ascii = unwahr. } }
+        wenn nur_ascii { für z | teil { ziel/VersucheAnhängenZeichen(z) oder_ergo. } }
+        sonst
+        {
+            ziel/VersucheAnhängenText(IDNA_VORSILBE) oder_ergo.
+            PunycodeSchreiben(teil; ziel) oder_ergo.
+        }
+        ende = ziel/länge.
+        wenn ende - teil_ab > IDNA_TEIL_MAX ∨ ende - anfang > IDNA_NAME_MAX { ergo /UngültigesFormat. }
+        wenn bis < klar/länge { ziel/VersucheAnhängenZeichen(IdnaZeichen/PUNKT) oder_ergo. }
+        von = bis + 1.
+    }
+    ergo /KeinFehler.
+}
+
+## Hängt `name` in ASCII an `ziel` an; nach einem Fehler ist `ziel` wie vorher
+IdnaKodieren || (name | Text; ziel | *Textwirt) -> Fehler
+{
+    anfang | N64 = ziel/länge.
+    klar | IdnaName.
+    IdnaVerarbeiten(name; &klar) oder_ergo.
+    status | Fehler = IdnaAsciiSchreiben(klar/Sicht(); ziel).
+    wenn status/IstNio() { ziel/länge = anfang. }
+    ergo status.
+}
+
+IdnaIstAscii || (t | Text) -> Bool
+{
+    für b | Textbytes(t) { wenn N32(b) >= IdnaZeichen/ASCII_ENDE { ergo unwahr. } }
+    ergo wahr.
+}
+
+##* Schreibt einen Rechnernamen so, wie ihn das Namenssystem kennt: `Müller.de` wird `xn--mller-kva.de`. Auch ein Name in
+##* ASCII wird klein und geprüft: Er darf nur Buchstaben, Ziffern, Bindestriche und Punkte enthalten, also keinen
+##* Unterstrich, und nach `xn--` muss gültiges Punycode stehen. Ein Punkt am Ende bleibt. `UngültigesFormat`, wenn es keinen
+##* solchen Namen geben kann. Der `Textwirt` gehört dem Aufrufer.
+KodiereRechnername || (name | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    -> (ascii | Textwirt = {}; fehler | Fehler = /KeinFehler)
+{
+    erg | Textwirt = Textwirt/Neu(wirt).
+    status | Fehler = IdnaKodieren(name; &erg).
+    wenn status/IstNio()
+    {
+        erg/Freigeben().
+        ergo fehler = status.
+    }
+    ergo erg.
+}
+
+##* Macht aus `xn--mller-kva.de` wieder `müller.de`, zum Anzeigen. Geprüft wird wie bei `KodiereRechnername`. Vorsicht bei
+##* fremden Namen: Buchstaben verschiedener Schriften können gleich aussehen.
+EntschlüssleRechnername || (name | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    -> (klartext | Textwirt = {}; fehler | Fehler = /KeinFehler)
+{
+    klar | IdnaName.
+    IdnaVerarbeiten(name; &klar) oder_ergo.
+    erg | Textwirt = Textwirt/Neu(wirt).
+    ## Nur für die Längen
+    status | Fehler = IdnaAsciiSchreiben(klar/Sicht(); &erg).
+    erg/Leeren().
+    für z | klar/Sicht() { wenn status/IstIo() { status = erg/VersucheAnhängenZeichen(z). } }
+    wenn status/IstNio()
+    {
+        erg/Freigeben().
+        ergo fehler = status.
+    }
+    ergo erg.
+}

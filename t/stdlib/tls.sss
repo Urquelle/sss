@@ -329,6 +329,11 @@ Zertifikate || (gut | TlsAusweis)
     Fall(gut; »127.0.0.2«; w; /ZertifikatAbgelehnt(/FalscherName)).
     Fall(gut; »anderswo.example«; w; /ZertifikatAbgelehnt(/FalscherName)).
     Fall(gut; »a.localhost«; w; /ZertifikatAbgelehnt(/FalscherName)).
+    ## Im Zertifikat steht der Name in ASCII (std/idna)
+    Fall(gut; »ＬＯＣＡＬhost«; w; /KeinFehler).
+    Fall(gut; »１２７.0.0.1«; w; /KeinFehler).
+    Fall(gut; »löcalhost«; w; /ZertifikatAbgelehnt(/FalscherName)).
+    Fall(gut; »lö_calhost«; w; /UngültigesFormat).
     Fall(gut; »localhost«; »«; /ZertifikatAbgelehnt(/UnbekannterAussteller)).
     Fall(gut; »localhost«; SelbstWurzel(); /ZertifikatAbgelehnt(/UnbekannterAussteller)).
     Fall(gut; »«; w; /UngültigesArgument).

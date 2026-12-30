@@ -158,3 +158,44 @@ Ausführen || () -> G32
 
 It covers the accents U+0300 to U+036F and never changes the text. It does not reorder accents, so this is not full NFC
 normalization. Wieland uses it to draw text and to move the cursor. The runnable example is `d/beispiel_akzente.sss`.
+
+## Host names outside ASCII
+
+The name system of the internet only knows ASCII, there `müller.de` is called `xn--mller-kva.de` (IDNA). `std/http`, `std/netz` and
+`std/tls` accept such names by themselves. You need `std/idna.sss` to show, store or compare a name:
+
+```sss
+#import "std/idna.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+Zeige || () -> Fehler
+{
+    ascii |= KodiereRechnername(»Müller.de«) oder_ergo.
+    final ascii/Freigeben().
+    klar |= EntschlüssleRechnername(ascii/AlsText()) oder_ergo.
+    final klar/Freigeben().
+    AusgabeZeile(»{} und {}«; ascii; klar).    ## xn--mller-kva.de und müller.de
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    wenn Zeige()/IstNio() { ergo 1. }
+    ergo 0.
+}
+```
+
+| Name | Result |
+|---|---|
+| `KodiereRechnername(name)` | the name in ASCII, checked and in lower case |
+| `EntschlüssleRechnername(name)` | the readable name, checked in the same way |
+| `KodierePunycode(text)`, `EntschlüsslePunycode(text)` | only the encoding (RFC 3492), without `xn--` and without the rules for names |
+
+The rules are those of UTS #46 with Unicode 17. Upper case becomes lower case, wide characters become ordinary ones, a letter with a
+separate accent becomes one character; `ß` stays `ß`. Whatever cannot be a host name after that is `UngültigesFormat`: forbidden
+characters, also an underscore, empty or overlong labels, wrong Punycode and mixed writing directions.
+
+The module does not check whether a name merely looks like another one, for example with a Cyrillic `а`. The runnable example is
+`d/beispiel_idna.sss`.

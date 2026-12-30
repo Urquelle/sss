@@ -27,6 +27,7 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/text.sss` | `#import` | `Textwirt`, Suchen, Zerlegen und Bewegen in UTF-8 auf `Text`, Vergleiche ohne Groß- und Kleinschreibung (ASCII), Hex-Helfer, Zahlen lesen | [Text](../text/) |
 | `std/bidi.sss` | `#import` | `Bidi`: Text in beiden Schreibrichtungen (UAX #9), gespiegelte Zeichen, arabische Buchstabenformen | [Text](../text/#gemischte-schreibrichtungen) |
 | `std/akzente.sss` | `#import` | verbindet einen Buchstaben und einen einzelnen Akzent zu einem Zeichen | [Text](../text/#zerlegte-akzente) |
+| `std/idna.sss` | `#import` | `KodiereRechnername`, `EntschlüssleRechnername`: Rechnernamen mit Umlauten (IDNA), Punycode | [Text](../text/#rechnernamen-mit-umlauten) |
 | `std/diff.sss` | `Diff \|\| #import` | Unterschiede von Zeilen und Wörtern nach Myers O(ND), ohne Oberfläche (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
 | `std/syntax.sss` | `Syntax \|\| #import` | zerlegt Quelltext in 11 Sprachen samt HTML, ohne Oberfläche (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) | |
 | `std/regex.sss` | `Regex \|\| #import` | reguläre Ausdrücke auf UTF-8, ohne Oberfläche (`RegulärerAusdruck`, `Suche`, `Gruppe`): Klassen, benannte Gruppen, gierige und genügsame Wiederholungen, eine Schrittgrenze statt endloser Rückverfolgung; keine Vorausschau, keine Rückverweise | |

@@ -1,0 +1,248 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/idna, Rechnernamen nach UTS #46 und Punycode (sss-knhy.7)
+
+#import "std/ea.sss".
+#import "std/idna.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+#import "std/text.sss".
+
+## Eine Auswahl der offiziellen Prüfdaten, aus s/idna_tafeln.mjs; dort stehen auch Aufbau und Abweichungen. Alle auf einmal
+## prüft, wer die Datei mit dem Schalter --alle erzeugt und hier einsetzt.
+PRÜFDATEN || #einbetten »idna_prüfdaten.txt«.
+
+## ---------------------------------------------------------------------------
+## Punycode
+## ---------------------------------------------------------------------------
+
+Puny || (klar | Text; soll | Text)
+{
+    k; fehler |= KodierePunycode(klar).
+    final k/Freigeben().
+    PrüfeFehler(fehler; /KeinFehler; klar).
+    PrüfeGleich(k/AlsText(); soll; klar).
+    e; fehler2 |= EntschlüsslePunycode(soll).
+    final e/Freigeben().
+    PrüfeFehler(fehler2; /KeinFehler; soll).
+    PrüfeGleich(e/AlsText(); klar; soll).
+}
+
+PunyFalsch || (t | Text)
+{
+    *; fehler |= EntschlüsslePunycode(t).
+    PrüfeFehler(fehler; /UngültigesFormat; t).
+}
+
+PunycodePrüfen || ()
+{
+    ## RFC 3492, 7.1, A bis S; Großbuchstaben als Hinweis auf Groß und Klein (in I) schreibt dieses Modul nicht
+    Puny(»ليهمابتكلموشعربي؟«; »egbpdaj6bu4bxfgehfvwxn«).
+    Puny(»他们为什么不说中文«; »ihqwcrb4cv8a8dqg056pqjye«).
+    Puny(»他們爲什麽不說中文«; »ihqwctvzc91f659drss3x8bo0yb«).
+    Puny(»Pročprostěnemluvíčesky«; »Proprostnemluvesky-uyb24dma41a«).
+    Puny(»למההםפשוטלאמדבריםעברית«; »4dbcagdahymbxekheh6e0a7fei0b«).
+    Puny(»यहलोगहिन्दीक्योंनहींबोलसकतेहैं«; »i1baa7eci9glrd9b2ae1bj0hfcgg6iyaf8o0a1dig0cd«).
+    Puny(»なぜみんな日本語を話してくれないのか«; »n8jok5ay5dzabd5bym9f0cm5685rrjetr6pdxa«).
+    Puny(»세계의모든사람들이한국어를이해한다면얼마나좋을까«;
+        »989aomsvi5e83db1d2a355cv1e0vak1dwrv93d5xbh15a0dt30a5jpsd879ccm6fea98c«).
+    Puny(»почемужеонинеговорятпорусски«; »b1abfaaepdrnnbgefbadotcwatmq2g4l«).
+    Puny(»PorquénopuedensimplementehablarenEspañol«; »PorqunopuedensimplementehablarenEspaol-fmd56a«).
+    Puny(»TạisaohọkhôngthểchỉnóitiếngViệt«; »TisaohkhngthchnitingVit-kjcr8268qyxafd2f1b9g«).
+    Puny(»3年B組金八先生«; »3B-ww4c5e180e575a65lsy2b«).
+    Puny(»安室奈美恵-with-SUPER-MONKEYS«; »-with-SUPER-MONKEYS-pc58ag80a8qai00g7n9n«).
+    Puny(»Hello-Another-Way-それぞれの場所«; »Hello-Another-Way--fc4qua05auwb3674vfr0b«).
+    Puny(»ひとつ屋根の下2«; »2-u9tlzr9756bt3uc0v«).
+    Puny(»MajiでKoiする5秒前«; »MajiKoi5-783gue6qz075azm5e«).
+    Puny(»パフィーdeルンバ«; »de-jg4avhby1noc0d«).
+    Puny(»そのスピードで«; »d9juau41awczczp«).
+    Puny(»-> $1.00 <-«; »-> $1.00 <--«).
+
+    Puny(»«; »«).
+    Puny(»müller«; »mller-kva«).
+    Puny(»ü«; »tda«).
+    Puny(»🚀🚀«; »158ha«).
+
+    ## Ziffern dürfen groß sein
+    e; * |= EntschlüsslePunycode(»MLLER-KVA«).
+    PrüfeGleich(e/AlsText(); »MüLLER«).
+    e/Freigeben().
+
+    PunyFalsch(»-«).
+    PunyFalsch(»ü«).
+    PunyFalsch(»a-b_«).
+    PunyFalsch(»tda!«).
+    PunyFalsch(»mller-kv«). ## hört mitten in einer Zahl auf
+    PunyFalsch(»99999999«).
+    PunyFalsch(»99999999999999999999999999999999999999999999999999999999999«).
+}
+
+## ---------------------------------------------------------------------------
+## Rechnernamen
+## ---------------------------------------------------------------------------
+
+Name || (name | Text; klar | Text; ascii | Text)
+{
+    a; fehler |= KodiereRechnername(name).
+    final a/Freigeben().
+    PrüfeFehler(fehler; /KeinFehler; name).
+    PrüfeGleich(a/AlsText(); ascii; name).
+    k; fehler2 |= EntschlüssleRechnername(name).
+    final k/Freigeben().
+    PrüfeFehler(fehler2; /KeinFehler; name).
+    PrüfeGleich(k/AlsText(); klar; name).
+    ## Hin und zurück bleibt es dabei
+    z; fehler3 |= EntschlüssleRechnername(ascii).
+    final z/Freigeben().
+    PrüfeFehler(fehler3; /KeinFehler; ascii).
+    PrüfeGleich(z/AlsText(); klar; ascii).
+}
+
+NameFalsch || (name | Text)
+{
+    a; fehler |= KodiereRechnername(name).
+    PrüfeFehler(fehler; /UngültigesFormat; name).
+    PrüfeWahr(a/IstLeer(); name).
+    *; fehler2 |= EntschlüssleRechnername(name).
+    PrüfeFehler(fehler2; /UngültigesFormat; name).
+}
+
+## Macht aus `\x{301}` das Zeichen
+Lies || (t | Text; ziel | *Textwirt) -> Text
+{
+    ziel/Leeren().
+    ist_erster | Bool = wahr.
+    für stück | t/Teile(»\\x{«)
+    {
+        wenn ist_erster { ziel/AnhängenText(stück). }
+        sonst
+        {
+            zu | N64 = weiche stück/Finde(»}«) { /Etwas(n) => n. /Nichts => 0. }.
+            z | Zeichen = 0.
+            für b | Textbytes(stück/Teiltext(0; zu)) { z = z * 16 + N32(weiche HexWert(b) { /Etwas(h) => h. /Nichts => 0. }). }
+            ziel/AnhängenZeichen(z).
+            ziel/AnhängenText(stück/Teiltext(zu + 1; stück/länge)).
+        }
+        ist_erster = unwahr.
+    }
+    ergo ziel/AlsText().
+}
+
+Prüfdaten || ()
+{
+    name_puffer | Textwirt = {}.
+    final name_puffer/Freigeben().
+    klar_puffer | Textwirt = {}.
+    final klar_puffer/Freigeben().
+    zeilen | N64 = 0.
+    für zeile | BytesAlsText(PRÜFDATEN)/Zeilen()
+    {
+        wenn zeile/länge == 0 ∨ zeile/StartetMit(»#«) { weiter. }
+        zeilen += 1.
+        felder | [3]Text = {}.
+        i | N64 = 0.
+        für f | zeile/Teile(»;«)
+        {
+            felder[i] = f.
+            i += 1.
+        }
+        name | Text = Lies(felder[0]; &name_puffer).
+        a; fehler |= KodiereRechnername(name).
+        final a/Freigeben().
+        k; fehler2 |= EntschlüssleRechnername(name).
+        final k/Freigeben().
+        wenn felder[2]/länge == 0
+        {
+            PrüfeFehler(fehler; /UngültigesFormat; zeile).
+            PrüfeFehler(fehler2; /UngültigesFormat; zeile).
+            weiter.
+        }
+        klar | Text = name.
+        wenn felder[1]/länge > 0 { klar = Lies(felder[1]; &klar_puffer). }
+        PrüfeFehler(fehler; /KeinFehler; zeile).
+        PrüfeGleich(a/AlsText(); felder[2]; zeile).
+        PrüfeFehler(fehler2; /KeinFehler; zeile).
+        PrüfeGleich(k/AlsText(); klar; zeile).
+    }
+    PrüfeWahr(zeilen > 300; »Prüfdaten gelesen«).
+}
+
+## `anzahl` mal `t` hintereinander
+Oft || (t | Text; anzahl | N64; ziel | *Textwirt)
+{
+    für i | 0..anzahl { ziel/AnhängenText(t). }
+}
+
+Längen || ()
+{
+    w | Textwirt = {}.
+    final w/Freigeben().
+    ## `ü` braucht in ASCII »xn--« und drei Zeichen, dazu ein Bindestrich und die 55 anderen: genau 63
+    Oft(»a«; 55; &w).
+    w/AnhängenText(»ü«).
+    a; * |= KodiereRechnername(w/AlsText()).
+    PrüfeWahr(a/länge <= IDNA_TEIL_MAX ∧ a/länge > 60; »langer Teil«).
+    a/Freigeben().
+    w/AnhängenText(»aaaaaaaa«).
+    NameFalsch(w/AlsText()).
+
+    ## 253 Bytes sind erlaubt, mit Punkt am Ende ist es dasselbe
+    w/Leeren().
+    Oft(»abcdefghi.«; 25; &w).
+    w/AnhängenText(»abc«).
+    Name(w/AlsText(); w/AlsText(); w/AlsText()).
+    w/AnhängenText(».«).
+    Name(w/AlsText(); w/AlsText(); w/AlsText()).
+    w/länge -= 1.
+    w/AnhängenText(»d«).
+    NameFalsch(w/AlsText()).
+
+    ## Riesige Namen scheitern, bevor sie Arbeit machen
+    w/Leeren().
+    Oft(»ü«; 1000; &w).
+    NameFalsch(w/AlsText()).
+}
+
+Namen || ()
+{
+    Name(»Müller.de«; »müller.de«; »xn--mller-kva.de«).
+    Name(»example.org«; »example.org«; »example.org«).
+    Name(»EXAMPLE.org.«; »example.org.«; »example.org.«).
+    ## ß bleibt, auch groß; mit »ss« ist es ein anderer Name
+    Name(»Straße.de«; »straße.de«; »xn--strae-oqa.de«).
+    Name(»STRAẞE.de«; »straße.de«; »xn--strae-oqa.de«).
+    Name(»日本語。ＪＰ«; »日本語.jp«; »xn--wgv71a119e.jp«).
+    Name(»r3---sn-x.müller.de«; »r3---sn-x.müller.de«; »r3---sn-x.xn--mller-kva.de«).
+    Name(»１２７.0.0.1«; »127.0.0.1«; »127.0.0.1«).
+    ## Zerlegte Akzente, auch in falscher Reihenfolge, und zerlegte koreanische Silben
+    w | Textwirt = {}.
+    final w/Freigeben().
+    Name(Lies(»mu\\x{308}ller.de«; &w); »müller.de«; »xn--mller-kva.de«).
+    Name(Lies(»a\\x{302}\\x{323}«; &w); »ậ«; »xn--zkg«).
+    Name(Lies(»\\x{1112}\\x{1161}\\x{11ab}«; &w); »한«; »xn--6q8b«).
+
+    NameFalsch(»«).
+    NameFalsch(».«).
+    NameFalsch(».de«).
+    NameFalsch(»a..de«).
+    NameFalsch(»a.de..«).
+    NameFalsch(»mü ller.de«).
+    NameFalsch(»mü_ller.de«).
+    NameFalsch(»mü/ller.de«).
+    NameFalsch(»mü／ller.de«). ## breiter Schrägstrich
+    NameFalsch(»a℀b.de«).      ## würde zu »a/c«
+    NameFalsch(»xn--.de«).
+    NameFalsch(»xn--a.de«).
+    NameFalsch(»xn--ü.de«).
+    NameFalsch(»xn--abc-.de«). ## nur ASCII
+    ungültig | [3]N8 = { 109; 255; 100 }. ## kein UTF-8
+    NameFalsch(BytesAlsText(ungültig)).
+}
+
+Ausführen || () -> G32
+{
+    PunycodePrüfen().
+    Namen().
+    Längen().
+    Prüfdaten().
+    #ausgabe 1618
+    ergo 0.
+}

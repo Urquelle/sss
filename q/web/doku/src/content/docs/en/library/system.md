@@ -270,7 +270,8 @@ calls waiting in other threads; they and every later use report `Geschlossen`. O
 writers do not interleave.
 
 **Errors.** `VerbindungAbgelehnt` (refused), `VerbindungGetrennt` (reset), `NichtErreichbar` (unreachable), `AdresseBelegt` (address in use),
-`Geschlossen` (closed), plus `Zeitüberschreitung` and `NichtGefunden` for an unknown name. In the browser every call reports
+`Geschlossen` (closed), plus `Zeitüberschreitung` and `NichtGefunden` for an unknown name. Host names may
+contain characters outside ASCII ([std/idna](../text/#host-names-outside-ascii)); one that cannot exist is `UngültigesFormat`. In the browser every call reports
 `NichtUnterstützt`.
 
 Example with both sides: `d/beispiel_netz.sss`.
@@ -463,8 +464,11 @@ the other direction is followed.
 protocol), `UnerwartetesEnde` (the content is too short) and `PufferVoll`. Errors while building a request are reported by `Sende`, or
 earlier by `q/Ergebnis()`.
 
-Not included yet: non-ASCII host names. In the browser every request reports
-`NichtUnterstützt`.
+**Characters outside ASCII.** They may appear anywhere in an address, also in the host name: `http://müller.de/Köln` asks
+`xn--mller-kva.de` for `/K%C3%B6ln`. To convert such names yourself, use [std/idna](../text/#host-names-outside-ascii). A name that
+cannot exist is `UngültigesFormat`.
+
+In the browser every request reports `NichtUnterstützt`.
 
 Example: `d/beispiel_http.sss`.
 

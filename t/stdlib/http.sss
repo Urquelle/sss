@@ -69,6 +69,11 @@ Adressen || ()
     AdresseGut(»http://x.de/Köln%20Süd/%c3%a4?ort=Fürth&a[]=1«; »x.de«; 80; »/Köln%20Süd/%c3%a4«; »ort=Fürth&a[]=1«; »«;
         »http://x.de/K%C3%B6ln%20S%C3%BCd/%c3%a4?ort=F%C3%BCrth&a%5B%5D=1«).
 
+    AdresseGut(»http://Müller.DE:81/ä?ö«; »Müller.DE«; 81; »/ä«; »ö«; »«; »http://xn--mller-kva.de:81/%C3%A4?%C3%B6«).
+    AdresseGut(»https://straße.example.«; »straße.example.«; 443; »«; »«; »«; »https://xn--strae-oqa.example./«).
+    AdresseGut(»http://日本語。jp/«; »日本語。jp«; 80; »/«; »«; »«; »http://xn--wgv71a119e.jp/«).
+    AdresseGut(»http://１２７.0.0.1/«; »１２７.0.0.1«; 80; »/«; »«; »«; »http://127.0.0.1/«).
+
     AdresseSchlecht(»«).
     AdresseSchlecht(»example.org/x«).
     AdresseSchlecht(»//example.org/x«).
@@ -106,7 +111,16 @@ Adressen || ()
     AdresseSchlecht(»http://[127.0.0.1]/«).
     AdresseSchlecht(»http://[fe80::1%253]/«).
     AdresseSchlecht(»http://::1/«).
-    AdresseSchlecht(»http://müller.de/«; /NichtUnterstützt).
+    ## Rechnernamen mit Umlauten (std/idna); was daraus wird, muss auch gelten
+    AdresseSchlecht(»http://mü_ller.de/«).
+    AdresseSchlecht(»http://mü／x.de/«).
+    AdresseSchlecht(»http://a℀b.de/«).
+    AdresseSchlecht(»http://m%C3%BCller.de/«).
+    AdresseSchlecht(»http://müller..de/«).
+    AdresseSchlecht(»http://xn--ü.de/«).
+    AdresseSchlecht(»http://１２７.1/«).
+    AdresseSchlecht(»http://０x7f000001/«).
+    AdresseSchlecht(»http://name@müller.de/«).
     AdresseSchlecht(»ftp://example.org/«; /NichtUnterstützt).
     AdresseSchlecht(»mailto:a@example.org«; /NichtUnterstützt).
 
@@ -114,6 +128,7 @@ Adressen || ()
     Verweis(BASIS; »http://x.de/y«; »http://x.de/y«).
     Verweis(BASIS; »ftp:z«; »ftp:z«).
     Verweis(BASIS; »//x.de/y«; »http://x.de/y«).
+    Verweis(BASIS; »//müller.de/y«; »http://müller.de/y«).
     Verweis(BASIS; »/y«; »http://a.de:81/y«).
     Verweis(BASIS; »y?z#s«; »http://a.de:81/b/c/y?z#s«).
     Verweis(BASIS; »?z«; »http://a.de:81/b/c/d?z«).
@@ -517,6 +532,29 @@ Gesendet || ()
     }
     ## Alles über eine Verbindung
     PrüfeGleich(g/annahmen; N64(1)).
+}
+
+## Ein Rechnername, der erst nach IDNA stimmt: Verbinden, `Host` und die gemeldete Adresse sehen nur ASCII
+Umlautname || ()
+{
+    schritte | [1]Schritt = { { /antwort = »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nja« } }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte).
+    final g/Freigeben().
+    auftraggeber; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = g/Adresse(»/x«).
+    breit | Textwirt = Ersetze(adresse/AlsText(); »127«; »１２７«).
+    PrüfeWahr(breit/AlsText()/Enthält(»１２７«); »breite Ziffern«).
+    antwort; fehler |= auftraggeber/Hole(breit/AlsText(); Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »Umlautname«).
+    InhaltIst(&antwort; »ja«; »Umlautname«).
+    PrüfeGleich(antwort/Adresse(); adresse/AlsText(); »Umlautname«).
+    antwort/Freigeben().
+    auftraggeber/Freigeben().
+    breit/Freigeben().
+    adresse/Freigeben().
+    g/Ende().
+    PrüfeWahr(g/Anfrage(0)/Enthält(»\r\nHost: 127.0.0.1:«); »Host«).
 }
 
 ## Die Methoden von `HttpAntwort`, auch nach `Freigeben` und über Kopien
@@ -965,6 +1003,7 @@ Ausführen || ()
     Strenges_Lesen().
     Grenzen().
     Gesendet().
+    Umlautname().
     Antwort().
     LeseAlles_Grenze().
     Vorrat().

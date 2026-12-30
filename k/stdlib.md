@@ -41,7 +41,7 @@
 
 | Form | Module |
 |---|---|
-| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `netz`, `tls`, `prüf`, `zlib`, `bündel`, `c`, `fenster`, `schreibtisch`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
+| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `idna`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `netz`, `tls`, `prüf`, `zlib`, `bündel`, `c`, `fenster`, `schreibtisch`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
 | `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Http` (`http`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`) |
 
 Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`, `Ereignis`) oder ein abgegrenztes Fachgebiet ist. Grundbausteine und Oberflächen bleiben kurz.
@@ -140,6 +140,11 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 
 - **Zerlegte Akzente:** `Zusammengesetzt(buchstabe; akzent)`, `MitAkzenten(text; i; buchstabe) -> (zeichen; länge)` und `IstAngesetzt(text; i)` für U+0300 bis U+036F. Der Text bleibt unverändert; Akzente in ungewöhnlicher Reihenfolge ordnet das Modul nicht um (keine volle NFC).
 - **Daten:** `d/std/daten/akzente.bin` erzeugt `s/akzente_tafel.mjs` aus der Normalisierung von Node (Unicode-Daten, Lizenz `LICENSE-Unicode.txt`).
+
+### 4.5 `std/idna.sss` (`sss-knhy.7`)
+
+- **Rechnernamen:** `KodiereRechnername(name; wirt) -> (Textwirt; Fehler)` und `EntschlüssleRechnername` nach UTS #46 (Unicode 17, nicht übergangsweise, `ß` bleibt), dazu `KodierePunycode` und `EntschlüsslePunycode` nach RFC 3492. `std/netz`, `std/tls` und `std/http` rufen es selbst; Entwurf in [netzwerk.md](netzwerk.md) 16.
+- **Daten:** `d/std/daten/idna.bin` (46 KB) erzeugt `s/idna_tafeln.mjs` aus der Unicode-Zeichendatenbank (Lizenz `LICENSE-Unicode.txt`), ebenso die Auswahl der offiziellen Prüfdaten `t/stdlib/idna_prüfdaten.txt`. Prüfung `t/stdlib/idna.sss`.
 
 ---
 

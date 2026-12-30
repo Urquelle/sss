@@ -33,10 +33,12 @@
 ##
 ## Mit einem `TlsAusweis` (std/tls) spricht auch der Auftragnehmer `https`: `Lauschen(8443; /Überall; {}; ausweise)`.
 ##
-## Noch nicht: Umlaute im Rechnernamen. Im Erkunder meldet jeder Aufruf `NichtUnterstützt`.
+## Umlaute dürfen überall in einer Adresse stehen, auch im Rechnernamen: `http://müller.de/Köln` fragt `xn--mller-kva.de` nach
+## `/K%C3%B6ln` (std/idna.sss). Im Erkunder meldet jeder Aufruf `NichtUnterstützt`.
 
 #import "std/datum.sss".
 #import "std/ea.sss".
+#import "std/idna.sss".
 #import "std/kern.sss".
 #import "std/netz.sss".
 #import "std/sammlung/gemeinsam.sss".
@@ -226,7 +228,7 @@ Webschema || variante(N8)
 Webadresse || schablone
 {
     schema    | Webschema.
-    rechner   | Text. ##* Name oder IP-Adresse, IPv6 ohne die eckigen Klammern
+    rechner   | Text. ##* Name, wie er dasteht, auch mit Umlauten, oder IP-Adresse, IPv6 ohne die eckigen Klammern
     port      | N16.  ##* ohne Angabe der übliche des Schemas
     pfad      | Text. ##* ab dem ersten `/`, oder leer
     abfrage   | Text. ##* hinter dem `?`
@@ -254,13 +256,12 @@ HttpSchemaLänge || (bytes | []N8) -> N64
 
 ## Ein Name aus Buchstaben, Ziffern und `-._`. Endet er auf eine Zahl, muss er eine IPv4-Adresse sein: `127.1` und
 ## `0x7f.0.0.1` liest jedes Programm anders.
-HttpRechnerPrüfen || (rechner | Text) -> Fehler
+HttpAsciiRechnerPrüfen || (rechner | Text) -> Fehler
 {
     bytes | []N8 = Textbytes(rechner).
     wenn bytes/länge == 0 { ergo /UngültigesFormat. }
     für b | bytes
     {
-        wenn b > HttpZeichen/LÖSCHEN { ergo /NichtUnterstützt. }
         wenn ¬HttpIstEines(b; »-._«) { ergo /UngültigesFormat. }
     }
     bis | N64 = bytes/länge.
@@ -274,6 +275,16 @@ HttpRechnerPrüfen || (rechner | Text) -> Fehler
     ergo status.
 }
 
+## Mit Umlauten zählt der Name, der daraus wird: Auch breite Ziffern ergeben am Ende eine IPv4-Adresse
+HttpRechnerPrüfen || (rechner | Text) -> Fehler
+{
+    wenn IdnaIstAscii(rechner) { ergo HttpAsciiRechnerPrüfen(rechner). }
+    ascii | Textwirt = Textwirt/Neu(&http_wirt).
+    final ascii/Freigeben().
+    IdnaKodieren(rechner; &ascii) oder_ergo.
+    ergo HttpAsciiRechnerPrüfen(ascii/AlsText()).
+}
+
 HttpÜblicherPort || (schema | Webschema) -> N16
 {
     wenn schema == /Https { ergo HTTPS_PORT. }
@@ -283,8 +294,9 @@ HttpÜblicherPort || (schema | Webschema) -> N16
 impl Webadresse
 {
     ##* Zerlegt `http://rechner:port/pfad?abfrage#abschnitt`. Es wird nichts geraten: Leerzeichen, Steuerzeichen, `\`, ein `%`
-    ##* ohne zwei Hexadezimalziffern und `name:passwort@` sind `UngültigesFormat`. Umlaute dürfen in Pfad und Abfrage stehen,
-    ##* beim Senden werden sie kodiert. Im Rechnernamen sind sie `NichtUnterstützt`, ebenso jedes Schema außer `http` und `https`.
+    ##* ohne zwei Hexadezimalziffern und `name:passwort@` sind `UngültigesFormat`. Umlaute dürfen überall stehen, beim
+    ##* Senden werden sie kodiert; ein Rechnername, den es so nicht geben kann (std/idna.sss), ist `UngültigesFormat`. Jedes
+    ##* Schema außer `http` und `https` ist `NichtUnterstützt`.
     Lese || (t | Text) -> (adresse | Webadresse = {}; fehler | Fehler = /KeinFehler)
     {
         bytes | []N8 = Textbytes(t).
@@ -343,8 +355,8 @@ impl Webadresse
     }
 }
 
-## Die Adresse, wie sie gesendet wird: Schema und Rechner klein, der übliche Port weggelassen, Pfad und Abfrage kodiert, ohne
-## Abschnitt. Gleiche Ziele haben danach Byte für Byte gleiche Anfänge.
+## Die Adresse, wie sie gesendet wird, ganz in ASCII: Schema und Rechner klein, der übliche Port weggelassen, Pfad und
+## Abfrage kodiert, ohne Abschnitt. Gleiche Ziele haben danach Byte für Byte gleiche Anfänge.
 HttpNormieren || (a | *Webadresse; ziel | *Textwirt) -> Fehler
 {
     schema | Text = »http://«.
@@ -352,7 +364,9 @@ HttpNormieren || (a | *Webadresse; ziel | *Textwirt) -> Fehler
     ziel/VersucheAnhängenText(schema) oder_ergo.
     ist_v6 | Bool = a/rechner/Enthält(»:«).
     wenn ist_v6 { ziel/VersucheAnhängenText(»[«) oder_ergo. }
-    für b | Textbytes(a/rechner)
+    ist_ascii |= IdnaIstAscii(a/rechner).
+    wenn ¬ist_ascii { IdnaKodieren(a/rechner; ziel) oder_ergo. }
+    sonst für b | Textbytes(a/rechner)
     {
         klein | [1]N8 = { KleinByte(b) }.
         ziel/VersucheAnhängenBytes(klein) oder_ergo.

@@ -18,10 +18,14 @@
 ## Fehler sind `Kern/Fehler`: `VerbindungAbgelehnt`, `VerbindungGetrennt`, `NichtErreichbar`, `AdresseBelegt`, `Geschlossen`,
 ## dazu `Zeitüberschreitung` (Frist abgelaufen) und `NichtGefunden` (unbekannter Name), sonst `System(code)`.
 ## Im Erkunder melden alle Aufrufe `NichtUnterstützt`.
+##
+## Rechnernamen dürfen Umlaute und andere Schriften enthalten, `müller.de` (std/idna.sss). Wo es so einen Namen nicht geben
+## kann, ist das `UngültigesFormat`.
 
 #lade "netz_system.sss"
 NetzAtomar || #import "std/atomar.sss".
 #import "std/ea.sss".
+#import "std/idna.sss".
 #import "std/kern.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
@@ -1224,19 +1228,32 @@ sonst
     }
 }
 
+## Der Name in ASCII, wie ihn das Namenssystem kennt. ASCII bleibt, wie es ist; sonst liegt das Ergebnis in `platz`.
+NetzName || (name | Text; platz | *Textwirt) -> (ascii | Text = »«; fehler | Fehler = /KeinFehler)
+{
+    wenn IdnaIstAscii(name) { ergo name. }
+    platz/Leeren().
+    IdnaKodieren(name; platz) oder_ergo.
+    ergo platz/AlsText().
+}
+
 ##* Alle Adressen zu einem Rechnernamen, in der Reihenfolge, die das System empfiehlt; die Liste gehört dem Aufrufer. Es
 ##* fragt das System, hosts-Datei und VPN gelten also wie in jedem anderen Programm. Eine IP-Adresse als Text wird nur
-##* gelesen. Ein unbekannter Name ist `NichtGefunden`, ein stummer Namensdienst `NichtErreichbar`.
+##* gelesen. Ein unbekannter Name ist `NichtGefunden`, ein stummer Namensdienst `NichtErreichbar`, ein Name mit Umlauten,
+##* den es so nicht geben kann, `UngültigesFormat`.
 Auflösen || (name | Text; frist | Frist = /Nie) -> (adressen | Liste[IpAdresse] = {}; fehler | Fehler = /KeinFehler)
 {
     erg; status |= NetzAuflösen(name; frist; /Nichts).
     ergo erg; status.
 }
 
-NetzAuflösen || (name | Text; frist | Frist; abbruch | Option[*NetzAbbruch])
+NetzAuflösen || (wunsch | Text; frist | Frist; abbruch | Option[*NetzAbbruch])
     -> (adressen | Liste[IpAdresse] = {}; fehler | Fehler = /KeinFehler)
 {
     erg | Liste[IpAdresse] = {}.
+    platz | Textwirt = Textwirt/Neu(&netz_wirt).
+    final platz/Freigeben().
+    name |= NetzName(wunsch; &platz) oder_ergo.
     ip; keine_adresse |= IpAdresse/Lese(name).
     wenn keine_adresse/IstIo()
     {
@@ -1452,8 +1469,8 @@ TcpVerbindung || schablone
 
 impl TcpVerbindung
 {
-    ##* Verbindet mit `name` (Rechnername oder IP-Adresse) und `port`. Hat der Name mehrere Adressen, versucht es sie
-    ##* versetzt; scheitern alle, gilt der Fehler der ersten. Die Frist deckt auch das Auflösen ab.
+    ##* Verbindet mit `name` (Rechnername, auch mit Umlauten, oder IP-Adresse) und `port`. Hat der Name mehrere Adressen,
+    ##* versucht es sie versetzt; scheitern alle, gilt der Fehler der ersten. Die Frist deckt auch das Auflösen ab.
     Verbinden || (name | Text; port | N16; frist | Frist = /Nie)
         -> (verbindung | TcpVerbindung = {}; fehler | Fehler = /KeinFehler)
     {

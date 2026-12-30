@@ -266,7 +266,8 @@ hebt sie auf. `SetzeFrist`, `SetzeLesefrist` und `SetzeSchreibfrist` gelten auch
 während ein anderer schreibt, und zwei Schreiber verschränken sich nicht.
 
 **Fehler.** `VerbindungAbgelehnt`, `VerbindungGetrennt`, `NichtErreichbar`, `AdresseBelegt`, `Geschlossen`, dazu `Zeitüberschreitung` und
-`NichtGefunden` für einen unbekannten Namen. Im Erkunder melden alle Aufrufe `NichtUnterstützt`.
+`NichtGefunden` für einen unbekannten Namen. Rechnernamen dürfen Umlaute enthalten ([std/idna](../text/#rechnernamen-mit-umlauten));
+einen, den es so nicht geben kann, meldet `UngültigesFormat`. Im Erkunder melden alle Aufrufe `NichtUnterstützt`.
 
 Beispiel mit Auftragnehmer (er lauscht und antwortet) und Auftraggeber (er fragt): `d/beispiel_netz.sss`.
 
@@ -456,8 +457,11 @@ Verbindungen eines Auftraggebers: `HttpAuftraggeber/Neu({ /wurzeln = pem })`. Ei
 Protokoll), `UnerwartetesEnde` (der Inhalt ist zu kurz) und `PufferVoll`. Fehler beim Aufbau einer Anfrage meldet `Sende`, vorher
 `q/Ergebnis()`.
 
-Noch nicht dabei: Umlaute im Rechnernamen. Im Erkunder meldet jede Anfrage
-`NichtUnterstützt`.
+**Umlaute.** Sie dürfen überall in einer Adresse stehen, auch im Rechnernamen: `http://müller.de/Köln` fragt `xn--mller-kva.de` nach
+`/K%C3%B6ln`. Selbst wandelt solche Namen [std/idna](../text/#rechnernamen-mit-umlauten) um. Ein Name, den es nicht geben kann, ist
+`UngültigesFormat`.
+
+Im Erkunder meldet jede Anfrage `NichtUnterstützt`.
 
 Beispiel: `d/beispiel_http.sss`.
 

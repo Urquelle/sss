@@ -53,6 +53,11 @@ qs_stdlib_variante_vm_prüfen(QS_stdlib_variante_t* v)
     spf_fremd_freigeben(opt.fremd);
     if (!erg.erfolgreich)
     {
+        // Was das Programm noch schrieb, nennt die gescheiterte Prüfung
+        for (n64 i = 0; i < bis_sf_anzahl(&puffer); ++i)
+        {
+            fputc(bis_sf_wert(&puffer, i), stderr);
+        }
         fprintf(stderr, "%.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
     }
     TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
@@ -526,7 +531,7 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     (void)schöpfer;
     (void)prüfer;
     static const char* const module[] = {
-        "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "http", "json", "kern",
+        "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "http", "idna", "json", "kern",
         "mathe", "mathe/rechteck", "netz", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
         "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "tls", "zeit", "zeitplan", "zlib", "zufall",
@@ -1181,6 +1186,14 @@ stdlib_prüfer_akzente_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
     (void)schöpfer;
     (void)prüfer;
     return qs_stdlib_programm_prüfen("t/stdlib/akzente.sss");
+}
+
+static Prüfung_Ergebnis
+stdlib_prüfer_idna_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/idna.sss");
 }
 
 Prüfung_Ergebnis
@@ -2171,6 +2184,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speicherwirt: Schranke über Modulgrenzen"), stdlib_prüfer_speicherwirt_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bild: Pixel, BMP, PPM"), stdlib_prüfer_bild_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/idna: Rechnernamen mit Umlauten (UTS #46) und Punycode"), stdlib_prüfer_idna_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zlib: Packen, Entpacken, Prüfsummen, kaputte Daten"), stdlib_prüfer_zlib_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zlib: Entpackleser, gzip, stockende und kaputte Quellen"), stdlib_prüfer_entpackleser_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bilddatei: PNG und JPEG, auch abgeschnitten und verfälscht"), stdlib_prüfer_bilddateien_prüfen, ausgabe);
