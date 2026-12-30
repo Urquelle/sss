@@ -831,9 +831,9 @@ PrüfeUriListe || ()
     Ziehkennung || (vorn | N32) -> FensterZiehkennung
     {
         k | FensterZiehkennung = {}.
-        k/teile[0] = vorn.
-        k/teile[2] = 192.
-        k/teile[3] = 1174405120.
+        k/wort0 = vorn.
+        k/wort2 = FensterWert/IID_OLE_WORT2.
+        k/wort3 = FensterWert/IID_OLE_WORT3.
         ergo k.
     }
 
@@ -903,7 +903,7 @@ PrüfeUriListe || ()
         selbst | Option[*Ablageziel] = /Nichts.
         PrüfeGleich(t/tabelle/Frage(t; &art; &selbst); 0).
         weiche selbst { /Etwas(s) => { PrüfeWahr(s == t). } /Nichts => { Panik(»IDropTarget erwartet«). } }
-        art/teile[0] = 270.
+        art/wort0 = 270.
         PrüfeWahr(t/tabelle/Frage(t; &art; &selbst) < 0).
         weiche selbst { /Etwas(*) => { Panik(»IDataObject gibt es hier nicht«). } /Nichts => {} }
 

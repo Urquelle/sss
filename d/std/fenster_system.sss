@@ -3,6 +3,146 @@
 #import "std/sammlung/liste.sss".
 #import "std/text.sss".
 
+## Zeichen, die hier vorkommen (Unicode)
+FensterZeichencode || schablone { }
+impl FensterZeichencode
+{
+    ZEILENVORSCHUB | N32 = 10.
+    WAGENRÜCKLAUF  | N32 = 13.
+    LEERZEICHEN    | N32 = 32.
+    RAUTE          | N32 = 35.
+    PROZENT        | N32 = 37.
+    APOSTROPH      | N32 = 39.
+    PLUS           | N32 = 43.
+    KOMMA          | N32 = 44.
+    MINUS          | N32 = 45.
+    PUNKT          | N32 = 46.
+    SCHRÄGSTRICH   | N32 = 47.
+    ZIFFER_0       | N32 = 48.
+    ZIFFER_9       | N32 = 57.
+    STRICHPUNKT    | N32 = 59.
+    KLEINER        | N32 = 60.
+    GLEICH         | N32 = 61.
+    GROẞ_A         | N32 = 65.
+    GROẞ_F         | N32 = 70.
+    GROẞ_Z         | N32 = 90.
+    KLAMMER_AUF    | N32 = 91.
+    RÜCKSTRICH     | N32 = 92.
+    KLAMMER_ZU     | N32 = 93.
+    ZIRKUMFLEX     | N32 = 94.
+    GRAVIS         | N32 = 96.
+    KLEIN_A        | N32 = 97.
+    KLEIN_F        | N32 = 102.
+    LÖSCHEN        | N32 = 127.
+    AKUT           | N32 = 180.
+    GROẞ_Ä         | N32 = 196.
+    GROẞ_Ö         | N32 = 214.
+    GROẞ_Ü         | N32 = 220.
+    KLEIN_ß        | N32 = 223.
+    KLEIN_Ä        | N32 = 228.
+    KLEIN_Ö        | N32 = 246.
+    KLEIN_Ü        | N32 = 252.
+    GROẞ_ẞ         | N32 = 7838.
+}
+
+## Virtuelle Tastennummern unter ihren Namen aus winuser.h; Buchstaben und Ziffern haben dort keinen
+FensterTastencode || schablone { }
+impl FensterTastencode
+{
+    VK_BACK    | N64 = 8.
+    VK_TAB     | N64 = 9.
+    VK_RETURN  | N64 = 13.
+    VK_SHIFT   | N64 = 16.
+    VK_CONTROL | N64 = 17.
+    VK_MENU    | N64 = 18.
+    VK_CAPITAL | N64 = 20.
+    VK_ESCAPE  | N64 = 27.
+    VK_SPACE   | N64 = 32.
+    VK_PRIOR   | N64 = 33.
+    VK_NEXT    | N64 = 34.
+    VK_END     | N64 = 35.
+    VK_HOME    | N64 = 36.
+    VK_LEFT    | N64 = 37.
+    VK_UP      | N64 = 38.
+    VK_RIGHT   | N64 = 39.
+    VK_DOWN    | N64 = 40.
+    VK_INSERT  | N64 = 45.
+    VK_DELETE  | N64 = 46.
+    ## Ziffern und Buchstaben
+    VK_0 | N64 = 48.
+    VK_1 | N64 = 49.
+    VK_2 | N64 = 50.
+    VK_3 | N64 = 51.
+    VK_4 | N64 = 52.
+    VK_5 | N64 = 53.
+    VK_6 | N64 = 54.
+    VK_7 | N64 = 55.
+    VK_8 | N64 = 56.
+    VK_9 | N64 = 57.
+    VK_A | N64 = 65.
+    VK_B | N64 = 66.
+    VK_C | N64 = 67.
+    VK_D | N64 = 68.
+    VK_E | N64 = 69.
+    VK_F | N64 = 70.
+    VK_G | N64 = 71.
+    VK_H | N64 = 72.
+    VK_I | N64 = 73.
+    VK_J | N64 = 74.
+    VK_K | N64 = 75.
+    VK_L | N64 = 76.
+    VK_M | N64 = 77.
+    VK_N | N64 = 78.
+    VK_O | N64 = 79.
+    VK_P | N64 = 80.
+    VK_Q | N64 = 81.
+    VK_R | N64 = 82.
+    VK_S | N64 = 83.
+    VK_T | N64 = 84.
+    VK_U | N64 = 85.
+    VK_V | N64 = 86.
+    VK_W | N64 = 87.
+    VK_X | N64 = 88.
+    VK_Y | N64 = 89.
+    VK_Z | N64 = 90.
+    ## Ziffernblock und Funktionstasten
+    VK_NUMPAD0  | N64 = 96.
+    VK_NUMPAD1  | N64 = 97.
+    VK_NUMPAD2  | N64 = 98.
+    VK_NUMPAD3  | N64 = 99.
+    VK_NUMPAD4  | N64 = 100.
+    VK_NUMPAD5  | N64 = 101.
+    VK_NUMPAD6  | N64 = 102.
+    VK_NUMPAD7  | N64 = 103.
+    VK_NUMPAD8  | N64 = 104.
+    VK_NUMPAD9  | N64 = 105.
+    VK_MULTIPLY | N64 = 106.
+    VK_ADD      | N64 = 107.
+    VK_SUBTRACT | N64 = 109.
+    VK_DECIMAL  | N64 = 110.
+    VK_DIVIDE   | N64 = 111.
+    VK_F1       | N64 = 112.
+    VK_F2       | N64 = 113.
+    VK_F3       | N64 = 114.
+    VK_F4       | N64 = 115.
+    VK_F5       | N64 = 116.
+    VK_F6       | N64 = 117.
+    VK_F7       | N64 = 118.
+    VK_F8       | N64 = 119.
+    VK_F9       | N64 = 120.
+    VK_F10      | N64 = 121.
+    VK_F11      | N64 = 122.
+    VK_F12      | N64 = 123.
+    ## Von hier bis hier liegen die Tasten, die von der Belegung abhängen
+    VK_OEM_1   | N64 = 186.
+    VK_OEM_102 | N64 = 226.
+}
+
+## Hexziffern
+FENSTER_HEX_BASIS || N32(16).
+FENSTER_HEX_A || N32(10).
+FENSTER_KEINE_HEXZIFFER || N32(255).
+
 ## Alle offenen Fenster: die Ereignisschleife findet darüber den Zustand zur Kennung
 fenster_erstes | Option[*FensterZustand] = /Nichts.
 
@@ -51,13 +191,14 @@ FensterSchließwunsch || (z | *FensterZustand)
     FensterMelde(z; /Schließen).
 }
 
-## Der Wert einer Hexziffer, sonst 255
+## Der Wert einer Hexziffer, sonst `FENSTER_KEINE_HEXZIFFER`
 FensterHexWert || (c | N8) -> N32
 {
-    wenn c >= 48 ∧ c <= 57 { ergo N32(c) - 48. }
-    wenn c >= 97 ∧ c <= 102 { ergo N32(c) - 87. }
-    wenn c >= 65 ∧ c <= 70 { ergo N32(c) - 55. }
-    ergo 255.
+    z | N32 = N32(c).
+    wenn z >= FensterZeichencode/ZIFFER_0 ∧ z <= FensterZeichencode/ZIFFER_9 { ergo z - FensterZeichencode/ZIFFER_0. }
+    wenn z >= FensterZeichencode/KLEIN_A ∧ z <= FensterZeichencode/KLEIN_F { ergo z - FensterZeichencode/KLEIN_A + FENSTER_HEX_A. }
+    wenn z >= FensterZeichencode/GROẞ_A ∧ z <= FensterZeichencode/GROẞ_F { ergo z - FensterZeichencode/GROẞ_A + FENSTER_HEX_A. }
+    ergo FENSTER_KEINE_HEXZIFFER.
 }
 
 ## Ob `zeile` mit `muster` beginnt, ohne auf Groß- und Kleinschreibung zu achten (ASCII)
@@ -66,9 +207,9 @@ FensterBeginntMit || (zeile | []N8; muster | Text) -> Bool
     wenn zeile/länge < muster/länge { ergo unwahr. }
     für i | 0..muster/länge
     {
-        a | N8 = zeile[i].
-        wenn a >= 65 ∧ a <= 90 { a += 32. }
-        wenn a != muster/daten[i] { ergo unwahr. }
+        a | N32 = N32(zeile[i]).
+        wenn a >= FensterZeichencode/GROẞ_A ∧ a <= FensterZeichencode/GROẞ_Z { a += FensterZeichencode/KLEIN_A - FensterZeichencode/GROẞ_A. }
+        wenn a != N32(muster/daten[i]) { ergo unwahr. }
     }
     ergo wahr.
 }
@@ -85,13 +226,16 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
     solange i < liste/länge
     {
         ende | N64 = i.
-        solange ende < liste/länge ∧ liste[ende] != 10 ∧ liste[ende] != 13 { ende += 1. }
+        solange ende < liste/länge ∧ N32(liste[ende]) != FensterZeichencode/ZEILENVORSCHUB ∧ N32(liste[ende]) != FensterZeichencode/WAGENRÜCKLAUF
+        {
+            ende += 1.
+        }
         zeile | []N8 = liste[i..ende].
         i = ende + 1.
-        wenn zeile/länge == 0 ∨ zeile[0] == 35 ∨ ¬FensterBeginntMit(zeile; kopf) { weiter. }
+        wenn zeile/länge == 0 ∨ N32(zeile[0]) == FensterZeichencode/RAUTE ∨ ¬FensterBeginntMit(zeile; kopf) { weiter. }
         ## Der Rechner steht zwischen »file://« und dem nächsten Schrägstrich
         pfad | N64 = kopf/länge.
-        solange pfad < zeile/länge ∧ zeile[pfad] != 47 { pfad += 1. }
+        solange pfad < zeile/länge ∧ N32(zeile[pfad]) != FensterZeichencode/SCHRÄGSTRICH { pfad += 1. }
         wenn pfad >= zeile/länge { weiter. }
         rechner | []N8 = zeile[kopf/länge..pfad].
         wenn rechner/länge > 0 ∧ (rechner/länge != lokal/länge ∨ ¬FensterBeginntMit(rechner; lokal)) { weiter. }
@@ -101,13 +245,13 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
         solange k < zeile/länge ∧ gut
         {
             b | N8 = zeile[k].
-            wenn b == 37 ∧ k + 2 < zeile/länge
+            wenn N32(b) == FensterZeichencode/PROZENT ∧ k + 2 < zeile/länge
             {
                 hoch | N32 = FensterHexWert(zeile[k + 1]).
                 tief | N32 = FensterHexWert(zeile[k + 2]).
-                wenn hoch < 16 ∧ tief < 16
+                wenn hoch != FENSTER_KEINE_HEXZIFFER ∧ tief != FENSTER_KEINE_HEXZIFFER
                 {
-                    b = N8(hoch * 16 + tief).
+                    b = N8(hoch * FENSTER_HEX_BASIS + tief).
                     k += 2.
                 }
             }
@@ -127,12 +271,26 @@ FensterSatzzeichen || (zeichen | N32) -> Taste
 {
     weiche zeichen
     {
-        44 => { ergo /Komma. } 46 => { ergo /Punkt. } 45 => { ergo /Minus. } 43 => { ergo /Plus. }
-        61 => { ergo /Gleichheitszeichen. } 59 => { ergo /Strichpunkt. } 39 => { ergo /Apostroph. }
-        35 => { ergo /Raute. } 60 => { ergo /Kleiner. } 47 => { ergo /Schrägstrich. } 92 => { ergo /Rückstrich. }
-        91 => { ergo /KlammerAuf. } 93 => { ergo /KlammerZu. }
-        180 => { ergo /Akut. } 96 => { ergo /Gravis. } 94 => { ergo /Zirkumflex. }
-        196 ∨ 228 => { ergo /Ä. } 214 ∨ 246 => { ergo /Ö. } 220 ∨ 252 => { ergo /Ü. } 223 ∨ 7838 => { ergo /Eszett. }
+        FensterZeichencode/KOMMA => { ergo /Komma. }
+        FensterZeichencode/PUNKT => { ergo /Punkt. }
+        FensterZeichencode/MINUS => { ergo /Minus. }
+        FensterZeichencode/PLUS => { ergo /Plus. }
+        FensterZeichencode/GLEICH => { ergo /Gleichheitszeichen. }
+        FensterZeichencode/STRICHPUNKT => { ergo /Strichpunkt. }
+        FensterZeichencode/APOSTROPH => { ergo /Apostroph. }
+        FensterZeichencode/RAUTE => { ergo /Raute. }
+        FensterZeichencode/KLEINER => { ergo /Kleiner. }
+        FensterZeichencode/SCHRÄGSTRICH => { ergo /Schrägstrich. }
+        FensterZeichencode/RÜCKSTRICH => { ergo /Rückstrich. }
+        FensterZeichencode/KLAMMER_AUF => { ergo /KlammerAuf. }
+        FensterZeichencode/KLAMMER_ZU => { ergo /KlammerZu. }
+        FensterZeichencode/AKUT => { ergo /Akut. }
+        FensterZeichencode/GRAVIS => { ergo /Gravis. }
+        FensterZeichencode/ZIRKUMFLEX => { ergo /Zirkumflex. }
+        FensterZeichencode/GROẞ_Ä ∨ FensterZeichencode/KLEIN_Ä => { ergo /Ä. }
+        FensterZeichencode/GROẞ_Ö ∨ FensterZeichencode/KLEIN_Ö => { ergo /Ö. }
+        FensterZeichencode/GROẞ_Ü ∨ FensterZeichencode/KLEIN_Ü => { ergo /Ü. }
+        FensterZeichencode/KLEIN_ß ∨ FensterZeichencode/GROẞ_ẞ => { ergo /Eszett. }
         sonst => { ergo /Unbekannt. }
     }
     ergo /Unbekannt.
@@ -144,31 +302,88 @@ FensterTaste || (code | N64) -> Taste
 {
     weiche code
     {
-        65 => { ergo /A. } 66 => { ergo /B. } 67 => { ergo /C. } 68 => { ergo /D. }
-        69 => { ergo /E. } 70 => { ergo /F. } 71 => { ergo /G. } 72 => { ergo /H. }
-        73 => { ergo /I. } 74 => { ergo /J. } 75 => { ergo /K. } 76 => { ergo /L. }
-        77 => { ergo /M. } 78 => { ergo /N. } 79 => { ergo /O. } 80 => { ergo /P. }
-        81 => { ergo /Q. } 82 => { ergo /R. } 83 => { ergo /S. } 84 => { ergo /T. }
-        85 => { ergo /U. } 86 => { ergo /V. } 87 => { ergo /W. } 88 => { ergo /X. }
-        89 => { ergo /Y. } 90 => { ergo /Z. }
-        48 => { ergo /Ziffer0. } 49 => { ergo /Ziffer1. } 50 => { ergo /Ziffer2. }
-        51 => { ergo /Ziffer3. } 52 => { ergo /Ziffer4. } 53 => { ergo /Ziffer5. }
-        54 => { ergo /Ziffer6. } 55 => { ergo /Ziffer7. } 56 => { ergo /Ziffer8. }
-        57 => { ergo /Ziffer9. }
-        96 => { ergo /Num0. } 97 => { ergo /Num1. } 98 => { ergo /Num2. } 99 => { ergo /Num3. }
-        100 => { ergo /Num4. } 101 => { ergo /Num5. } 102 => { ergo /Num6. }
-        103 => { ergo /Num7. } 104 => { ergo /Num8. } 105 => { ergo /Num9. }
-        106 => { ergo /NumMal. } 107 => { ergo /NumPlus. } 109 => { ergo /NumMinus. }
-        110 => { ergo /NumKomma. } 111 => { ergo /NumGeteilt. }
-        112 => { ergo /F1. } 113 => { ergo /F2. } 114 => { ergo /F3. } 115 => { ergo /F4. }
-        116 => { ergo /F5. } 117 => { ergo /F6. } 118 => { ergo /F7. } 119 => { ergo /F8. }
-        120 => { ergo /F9. } 121 => { ergo /F10. } 122 => { ergo /F11. } 123 => { ergo /F12. }
-        13 => { ergo /Eingabe. } 27 => { ergo /Escape. } 32 => { ergo /Leertaste. }
-        9 => { ergo /Tabulator. } 8 => { ergo /Rücktaste. } 45 => { ergo /Einfügen. }
-        46 => { ergo /Entfernen. } 36 => { ergo /Pos1. } 35 => { ergo /Ende. }
-        33 => { ergo /BildAuf. } 34 => { ergo /BildAb. }
-        37 => { ergo /Links. } 39 => { ergo /Rechts. } 38 => { ergo /Hoch. } 40 => { ergo /Runter. }
-        16 => { ergo /Umschalt. } 17 => { ergo /Strg. } 18 => { ergo /Alt. } 20 => { ergo /Feststell. }
+        FensterTastencode/VK_A => { ergo /A. }
+        FensterTastencode/VK_B => { ergo /B. }
+        FensterTastencode/VK_C => { ergo /C. }
+        FensterTastencode/VK_D => { ergo /D. }
+        FensterTastencode/VK_E => { ergo /E. }
+        FensterTastencode/VK_F => { ergo /F. }
+        FensterTastencode/VK_G => { ergo /G. }
+        FensterTastencode/VK_H => { ergo /H. }
+        FensterTastencode/VK_I => { ergo /I. }
+        FensterTastencode/VK_J => { ergo /J. }
+        FensterTastencode/VK_K => { ergo /K. }
+        FensterTastencode/VK_L => { ergo /L. }
+        FensterTastencode/VK_M => { ergo /M. }
+        FensterTastencode/VK_N => { ergo /N. }
+        FensterTastencode/VK_O => { ergo /O. }
+        FensterTastencode/VK_P => { ergo /P. }
+        FensterTastencode/VK_Q => { ergo /Q. }
+        FensterTastencode/VK_R => { ergo /R. }
+        FensterTastencode/VK_S => { ergo /S. }
+        FensterTastencode/VK_T => { ergo /T. }
+        FensterTastencode/VK_U => { ergo /U. }
+        FensterTastencode/VK_V => { ergo /V. }
+        FensterTastencode/VK_W => { ergo /W. }
+        FensterTastencode/VK_X => { ergo /X. }
+        FensterTastencode/VK_Y => { ergo /Y. }
+        FensterTastencode/VK_Z => { ergo /Z. }
+        FensterTastencode/VK_0 => { ergo /Ziffer0. }
+        FensterTastencode/VK_1 => { ergo /Ziffer1. }
+        FensterTastencode/VK_2 => { ergo /Ziffer2. }
+        FensterTastencode/VK_3 => { ergo /Ziffer3. }
+        FensterTastencode/VK_4 => { ergo /Ziffer4. }
+        FensterTastencode/VK_5 => { ergo /Ziffer5. }
+        FensterTastencode/VK_6 => { ergo /Ziffer6. }
+        FensterTastencode/VK_7 => { ergo /Ziffer7. }
+        FensterTastencode/VK_8 => { ergo /Ziffer8. }
+        FensterTastencode/VK_9 => { ergo /Ziffer9. }
+        FensterTastencode/VK_NUMPAD0 => { ergo /Num0. }
+        FensterTastencode/VK_NUMPAD1 => { ergo /Num1. }
+        FensterTastencode/VK_NUMPAD2 => { ergo /Num2. }
+        FensterTastencode/VK_NUMPAD3 => { ergo /Num3. }
+        FensterTastencode/VK_NUMPAD4 => { ergo /Num4. }
+        FensterTastencode/VK_NUMPAD5 => { ergo /Num5. }
+        FensterTastencode/VK_NUMPAD6 => { ergo /Num6. }
+        FensterTastencode/VK_NUMPAD7 => { ergo /Num7. }
+        FensterTastencode/VK_NUMPAD8 => { ergo /Num8. }
+        FensterTastencode/VK_NUMPAD9 => { ergo /Num9. }
+        FensterTastencode/VK_MULTIPLY => { ergo /NumMal. }
+        FensterTastencode/VK_ADD => { ergo /NumPlus. }
+        FensterTastencode/VK_SUBTRACT => { ergo /NumMinus. }
+        FensterTastencode/VK_DECIMAL => { ergo /NumKomma. }
+        FensterTastencode/VK_DIVIDE => { ergo /NumGeteilt. }
+        FensterTastencode/VK_F1 => { ergo /F1. }
+        FensterTastencode/VK_F2 => { ergo /F2. }
+        FensterTastencode/VK_F3 => { ergo /F3. }
+        FensterTastencode/VK_F4 => { ergo /F4. }
+        FensterTastencode/VK_F5 => { ergo /F5. }
+        FensterTastencode/VK_F6 => { ergo /F6. }
+        FensterTastencode/VK_F7 => { ergo /F7. }
+        FensterTastencode/VK_F8 => { ergo /F8. }
+        FensterTastencode/VK_F9 => { ergo /F9. }
+        FensterTastencode/VK_F10 => { ergo /F10. }
+        FensterTastencode/VK_F11 => { ergo /F11. }
+        FensterTastencode/VK_F12 => { ergo /F12. }
+        FensterTastencode/VK_RETURN => { ergo /Eingabe. }
+        FensterTastencode/VK_ESCAPE => { ergo /Escape. }
+        FensterTastencode/VK_SPACE => { ergo /Leertaste. }
+        FensterTastencode/VK_TAB => { ergo /Tabulator. }
+        FensterTastencode/VK_BACK => { ergo /Rücktaste. }
+        FensterTastencode/VK_INSERT => { ergo /Einfügen. }
+        FensterTastencode/VK_DELETE => { ergo /Entfernen. }
+        FensterTastencode/VK_HOME => { ergo /Pos1. }
+        FensterTastencode/VK_END => { ergo /Ende. }
+        FensterTastencode/VK_PRIOR => { ergo /BildAuf. }
+        FensterTastencode/VK_NEXT => { ergo /BildAb. }
+        FensterTastencode/VK_LEFT => { ergo /Links. }
+        FensterTastencode/VK_RIGHT => { ergo /Rechts. }
+        FensterTastencode/VK_UP => { ergo /Hoch. }
+        FensterTastencode/VK_DOWN => { ergo /Runter. }
+        FensterTastencode/VK_SHIFT => { ergo /Umschalt. }
+        FensterTastencode/VK_CONTROL => { ergo /Strg. }
+        FensterTastencode/VK_MENU => { ergo /Alt. }
+        FensterTastencode/VK_CAPITAL => { ergo /Feststell. }
         sonst => { ergo /Unbekannt. }
     }
     ergo /Unbekannt.
@@ -224,6 +439,27 @@ FensterTaste || (code | N64) -> Taste
         angabe    | G64.
     }
 
+    FensterSchirm || schablone   ## MONITORINFO
+    {
+        größe       | N32.
+        ganz        | FensterRechteck.
+        arbeit      | FensterRechteck.   ## ohne die Taskleiste
+        merkmale    | N32.
+    }
+
+    FensterStellung || schablone   ## WINDOWPOS
+    {
+        fenster, davor      | N64.
+        x, y, breite, höhe  | G32.
+        merkmale            | N32.
+    }
+
+    FensterKontrast || schablone   ## HIGHCONTRASTW
+    {
+        größe, merkmale | G32.
+        schema          | N64.
+    }
+
     ## COMPOSITIONFORM und CANDIDATEFORM
     FensterSchreibform || schablone { stil | N32. punkt | FensterPunkt. fläche | FensterRechteck. }
     FensterVorschlagsform || schablone { nummer, stil | N32. punkt | FensterPunkt. fläche | FensterRechteck. }
@@ -239,10 +475,13 @@ FensterTaste || (code | N64) -> Taste
         ImmNotifyIME             || (kontext | [*]N8; aktion | N32; stelle | N32; angabe | N32) -> G32.
     }
 
+    ## So viele Worte hat PAINTSTRUCT nach dem Zeichenkontext
+    FENSTER_PAINTSTRUCT_REST || 16.
+
     FensterMalangaben || schablone   ## PAINTSTRUCT, hier nur durchgereicht
     {
         hdc  | Option[[*]N8].
-        rest | [16]N32.
+        rest | [FENSTER_PAINTSTRUCT_REST]N32.
     }
 
     FensterBildkopf || schablone   ## BITMAPINFOHEADER mit drei Farbmasken
@@ -256,7 +495,7 @@ FensterTaste || (code | N64) -> Taste
         bytes     | N32.
         x_je_meter, y_je_meter | G32.
         farben, wichtige       | N32.
-        masken    | [3]N32.
+        maske_rot, maske_grün, maske_blau | N32.
     }
 
     FensterOs || fremd »user32«
@@ -267,7 +506,6 @@ FensterTaste || (code | N64) -> Taste
                                           programm | Option[[*]N8]; daten | Option[[*]N8]) -> Option[[*]N8].
         DestroyWindow                 || (hwnd | [*]N8) -> G32.
         DefWindowProcW                || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G64.
-        ## -4: GWLP_WNDPROC
         SetWindowLongPtrW             || (hwnd | [*]N8; stelle | G32; prozedur | ([*]N8; N32; N64; G64) -> G64) -> N64.
         ShowWindow                    || (hwnd | [*]N8; wie | G32) -> G32.
         SetWindowPos                  || (hwnd | [*]N8; davor | Option[[*]N8]; x | G32; y | G32; breite | G32; höhe | G32; merkmale | N32) -> G32.
@@ -304,7 +542,6 @@ FensterTaste || (code | N64) -> Taste
     ## Dieselben Routinen mit anderen Signaturen und was Titel, Symbol und Vollbild brauchen
     FensterRahmen || fremd »user32«
     {
-        ## -16: GWL_STYLE
         GetWindowLongPtrW        || (hwnd | [*]N8; stelle | G32) -> N64.
         SetWindowLongPtrW        || (hwnd | [*]N8; stelle | G32; stil | N64) -> N64.
         SetWindowTextW           || (hwnd | [*]N8; titel | [*]N16) -> G32.
@@ -316,7 +553,7 @@ FensterTaste || (code | N64) -> Taste
         SetWindowPlacement       || (hwnd | [*]N8; lage | [*]N32) -> G32.
         MonitorFromWindow        || (hwnd | [*]N8; merkmale | N32) -> Option[[*]N8].
         MonitorFromRect          || (rechteck | *FensterRechteck; merkmale | N32) -> Option[[*]N8].
-        GetMonitorInfoW          || (schirm | [*]N8; angaben | [*]G32) -> G32.
+        GetMonitorInfoW          || (schirm | [*]N8; angaben | *FensterSchirm) -> G32.
         GetDoubleClickTime       || () -> N32.
         IsZoomed                 || (hwnd | [*]N8) -> G32.
         IsIconic                 || (hwnd | [*]N8) -> G32.
@@ -324,13 +561,248 @@ FensterTaste || (code | N64) -> Taste
         TrackMouseEvent          || (angaben | *FensterVerfolgung) -> G32.
         GetPointerType           || (nummer | N32; art | *N32) -> G32.
         WindowFromPoint          || (punkt | FensterPunkt) -> Option[[*]N8].
+        SystemParametersInfoW    || (aktion | N32; zahl | N32; daten | *FensterKontrast; merkmale | N32) -> G32.
         PostMessageW             || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G32.
     }
 
-    ## Werte aus winuser.h unter ihren Namen von dort
+    ## Werte aus den Kopfdateien von Windows unter ihren Namen von dort, dazu wenige eigene
     FensterWert || schablone { }
     impl FensterWert
     {
+        ## Nachrichten
+        WM_NULL                 | N32 = 0.
+        WM_DESTROY              | N32 = 2.
+        WM_SIZE                 | N32 = 5.
+        WM_SETFOCUS             | N32 = 7.
+        WM_KILLFOCUS            | N32 = 8.
+        WM_PAINT                | N32 = 15.
+        WM_CLOSE                | N32 = 16.
+        WM_ERASEBKGND           | N32 = 20.
+        WM_SETCURSOR            | N32 = 32.
+        WM_GETMINMAXINFO        | N32 = 36.
+        WM_GETOBJECT            | N32 = 61.
+        WM_WINDOWPOSCHANGING    | N32 = 70.
+        WM_SETICON              | N32 = 128.
+        WM_NCCALCSIZE           | N32 = 131.
+        WM_NCHITTEST            | N32 = 132.
+        WM_NCMOUSEMOVE          | N32 = 160.
+        WM_NCLBUTTONDOWN        | N32 = 161.
+        WM_NCLBUTTONUP          | N32 = 162.
+        WM_NCLBUTTONDBLCLK      | N32 = 163.
+        WM_KEYDOWN              | N32 = 256.
+        WM_KEYUP                | N32 = 257.
+        WM_CHAR                 | N32 = 258.
+        WM_SYSKEYDOWN           | N32 = 260.
+        WM_SYSKEYUP             | N32 = 261.
+        WM_SYSCHAR              | N32 = 262.
+        WM_IME_STARTCOMPOSITION | N32 = 269.
+        WM_IME_ENDCOMPOSITION   | N32 = 270.
+        WM_IME_COMPOSITION      | N32 = 271.
+        WM_SYSCOMMAND           | N32 = 274.
+        WM_MOUSEMOVE            | N32 = 512.
+        WM_LBUTTONDOWN          | N32 = 513.
+        WM_LBUTTONUP            | N32 = 514.
+        WM_RBUTTONDOWN          | N32 = 516.
+        WM_RBUTTONUP            | N32 = 517.
+        WM_MBUTTONDOWN          | N32 = 519.
+        WM_MBUTTONUP            | N32 = 520.
+        WM_MOUSEWHEEL           | N32 = 522.
+        WM_XBUTTONDOWN          | N32 = 523.
+        WM_XBUTTONUP            | N32 = 524.
+        WM_MOUSEHWHEEL          | N32 = 526.
+        WM_CAPTURECHANGED       | N32 = 533.
+        WM_DROPFILES            | N32 = 563.
+        WM_IME_SETCONTEXT       | N32 = 641.
+        WM_NCMOUSELEAVE         | N32 = 674.
+        WM_MOUSELEAVE           | N32 = 675.
+        WM_DPICHANGED           | N32 = 736.
+        WM_PRINTCLIENT          | N32 = 792.
+        ## Fensterklasse und Fensterstile
+        CS_VREDRAW          | N32 = 1.
+        CS_HREDRAW          | N32 = 2.
+        WS_MAXIMIZEBOX      | N32 = 65536.
+        WS_THICKFRAME       | N32 = 262144.
+        WS_BORDER           | N32 = 8388608.
+        WS_OVERLAPPEDWINDOW | N32 = 13565952.
+        WS_MAXIMIZE         | N32 = 16777216.
+        WS_GRÖßE_ÄNDERBAR   | N32 = FensterWert/WS_THICKFRAME + FensterWert/WS_MAXIMIZEBOX.
+        ## Stellen für SetWindowLongPtrW
+        GWLP_WNDPROC | G32 = -4.
+        GWL_STYLE    | G32 = -16.
+        ## ShowWindow
+        SW_HIDE       | G32 = 0.
+        SW_SHOWNORMAL | G32 = 1.
+        SW_MAXIMIZE   | G32 = 3.
+        SW_SHOW       | G32 = 5.
+        SW_MINIMIZE   | G32 = 6.
+        SW_RESTORE    | G32 = 9.
+        ## SetWindowPos, darunter die Zusammenstellungen, die hier vorkommen; keine ändert die Reihenfolge oder den Fokus
+        SWP_NOSIZE               | N32 = 1.
+        SWP_NOMOVE               | N32 = 2.
+        SWP_NOZORDER             | N32 = 4.
+        SWP_NOACTIVATE           | N32 = 16.
+        SWP_FRAMECHANGED         | N32 = 32.
+        SWP_NOOWNERZORDER        | N32 = 512.
+        STELLEN                  | N32 = FensterWert/SWP_NOZORDER + FensterWert/SWP_NOACTIVATE.
+        STELLEN_NUR_ORT          | N32 = FensterWert/STELLEN + FensterWert/SWP_NOSIZE.
+        STELLEN_NUR_GRÖßE        | N32 = FensterWert/STELLEN + FensterWert/SWP_NOMOVE.
+        STELLEN_RAHMEN_UND_GRÖßE | N32 = FensterWert/STELLEN_NUR_GRÖßE + FensterWert/SWP_FRAMECHANGED.
+        STELLEN_NUR_RAHMEN       | N32 = FensterWert/STELLEN_RAHMEN_UND_GRÖßE + FensterWert/SWP_NOSIZE.
+        STELLEN_VOLLBILD         | N32 = FensterWert/STELLEN + FensterWert/SWP_FRAMECHANGED + FensterWert/SWP_NOOWNERZORDER.
+        STELLEN_VOLLBILD_ENDE    | N32 = FensterWert/STELLEN_NUR_RAHMEN + FensterWert/SWP_NOOWNERZORDER.
+        ## Welcher Bildschirm gilt, wenn keiner getroffen ist
+        MONITOR_DEFAULTTONULL    | N32 = 0.
+        MONITOR_DEFAULTTONEAREST | N32 = 2.
+        ## Die Felder von WINDOWPLACEMENT als Worte: `FensterZustand/lage` gibt es auf jedem System
+        WP_LÄNGE    | N64 = 0.
+        WP_MERKMALE | N64 = 1.
+        WP_ZEIGEN   | N64 = 2.
+        WP_LINKS    | N64 = 7.
+        WP_OBEN     | N64 = 8.
+        WP_RECHTS   | N64 = 9.
+        WP_UNTEN    | N64 = 10.
+        WPF_RESTORETOMAXIMIZED | N32 = 2.
+        ## So viele Bytes vor ptMinTrackSize stehen in MINMAXINFO drei andere Punkte
+        MINTRACK_STELLE | N64 = 24.
+        ## Maße des Systems
+        SM_CYSIZEFRAME    | G32 = 33.
+        SM_CXPADDEDBORDER | G32 = 92.
+        ## Die Taskleiste und ihre Kanten
+        ABM_GETAUTOHIDEBAREX | N32 = 11.
+        ABE_LEFT             | N32 = 0.
+        ABE_TOP              | N32 = 1.
+        ABE_RIGHT            | N32 = 2.
+        ABE_BOTTOM           | N32 = 3.
+        ## Was an einer Stelle des Fensters liegt
+        HTCLIENT    | G64 = 1.
+        HTCAPTION   | G64 = 2.
+        HTMAXBUTTON | G64 = 9.
+        HTTOP       | G64 = 12.
+        ## TrackMouseEvent
+        TME_LEAVE     | N32 = 2.
+        TME_NONCLIENT | N32 = 16.
+        ## Mauszeiger
+        IDC_ARROW    | N64 = 32512.
+        IDC_IBEAM    | N64 = 32513.
+        IDC_CROSS    | N64 = 32515.
+        IDC_SIZENWSE | N64 = 32642.
+        IDC_SIZENESW | N64 = 32643.
+        IDC_SIZEWE   | N64 = 32644.
+        IDC_SIZENS   | N64 = 32645.
+        IDC_NO       | N64 = 32648.
+        IDC_HAND     | N64 = 32649.
+        ## Maus und Tasten
+        XBUTTON1    | N64 = 1.
+        WHEEL_DELTA | D32 = 120,0.
+        SC_KEYMENU  | N64 = 61696.
+        ## Die unteren Bits von WM_SYSCOMMAND benutzt das System selbst
+        SC_STUFEN   | N64 = 16.
+        MAPVK_VK_TO_CHAR | N32 = 2.
+        ## Bit 30 von lparam: Die Taste war schon gedrückt
+        TASTE_WAR_GEDRÜCKT | N64 = 1073741824.
+        ## Die Bits in `FensterZustand/knöpfe`
+        KNOPF_LINKS  | N32 = 1.
+        KNOPF_RECHTS | N32 = 2.
+        KNOPF_MITTE  | N32 = 4.
+        KNOPF_ZURÜCK | N32 = 8.
+        KNOPF_VOR    | N32 = 16.
+        ## Zwischenablage und Ablegen
+        CF_UNICODETEXT   | N32 = 13.
+        CF_HDROP         | N32 = 15.
+        GMEM_MOVEABLE    | N32 = 2.
+        DVASPECT_CONTENT | N32 = 1.
+        TYMED_HGLOBAL    | N32 = 1.
+        DROPEFFECT_NONE  | N32 = 0.
+        DROPEFFECT_COPY  | N32 = 1.
+        DROPEFFECT_LINK  | N32 = 4.
+        E_NOINTERFACE | G32 = -2147467262.
+        ## IID_IUnknown und IID_IDropTarget unterscheiden sich nur im ersten Wort
+        IID_IUNKNOWN    | N32 = 0.
+        IID_IDROPTARGET | N32 = 290.
+        IID_OLE_WORT2   | N32 = 192.
+        IID_OLE_WORT3   | N32 = 1174405120.
+        ## Die Methoden von IDropTarget in der Reihenfolge der Tabelle
+        ZIEL_QUERYINTERFACE | N64 = 0.
+        ZIEL_ADDREF         | N64 = 1.
+        ZIEL_RELEASE        | N64 = 2.
+        ZIEL_DRAGENTER      | N64 = 3.
+        ZIEL_DRAGOVER       | N64 = 4.
+        ZIEL_DRAGLEAVE      | N64 = 5.
+        ZIEL_DROP           | N64 = 6.
+        ZIEL_METHODEN       | N64 = 7.
+        ## Einstellungen des Systems
+        SPI_GETHIGHCONTRAST        | N32 = 66.
+        SPI_GETWHEELSCROLLLINES    | N32 = 104.
+        SPI_GETCLIENTAREAANIMATION | N32 = 4162.
+        RRF_RT_REG_DWORD           | N32 = 16.
+        HKEY_CURRENT_USER | N64 = 2147483649.
+        ## Rasten des Mausrads, wenn das System nichts dazu sagt
+        RADZEILEN | G32 = 3.
+        ## Die Grenzen von »Textgröße« in Prozent
+        TEXTGRÖßE_MIN | N32 = 100.
+        TEXTGRÖßE_MAX | N32 = 225.
+        PROZENT       | D32 = 100,0.
+        MS_JE_SEKUNDE | D32 = 1000,0.
+        ## Warteschlange
+        PM_REMOVE                  | N32 = 1.
+        QS_ALLINPUT                | N32 = 7423.   ## ab Windows 8 auch QS_TOUCH und QS_POINTER
+        ERROR_CLASS_ALREADY_EXISTS | N32 = 1410.
+        NANOS_JE_MS | G64 = 1000000.
+        ## Die Zwischenablage öffnen: so oft, mit so viel Pause dazwischen (ms)
+        ABLAGE_VERSUCHE | N64 = 10.
+        ABLAGE_PAUSE    | N32 = 5.
+        ## Skalierung: Punkte je Zoll bei 100 %, und die Weise »je Bildschirm (V2)«
+        USER_DEFAULT_SCREEN_DPI | D32 = 96,0.
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 | G64 = -4.
+        ## So hoch ist der Streifen am oberen Rand, der zu sehen sein muss, in Pixeln
+        GRIFF_HÖHE | G32 = 32.
+        ## So viele Pixel bleiben an der Kante einer versteckten Taskleiste frei
+        LEISTEN_SPALT | G32 = 2.
+        ## Rahmen und Material (DWM)
+        DWMWA_USE_IMMERSIVE_DARK_MODE     | N32 = 20.
+        DWMWA_USE_IMMERSIVE_DARK_MODE_ALT | N32 = 19.
+        DWMWA_SYSTEMBACKDROP_TYPE         | N32 = 38.
+        ## Arten des Materials
+        DWMSBT_NONE            | G32 = 1.
+        DWMSBT_MAINWINDOW      | G32 = 2.
+        DWMSBT_TRANSIENTWINDOW | G32 = 3.
+        DWMSBT_TABBEDWINDOW    | G32 = 4.
+        ## Malen
+        BLACK_BRUSH    | G32 = 4.
+        COLORONCOLOR   | G32 = 3.
+        SRCCOPY        | N32 = 13369376.
+        DIB_RGB_COLORS | N32 = 0.
+        BI_BITFIELDS   | N32 = 3.
+        ## BITMAPINFOHEADER ohne die Farbmasken dahinter
+        BILDKOPF_BYTES | N64 = 40.
+        ## Bits eines Pixels, zugleich die Grenze, auf die GDI Zeilen auffüllt
+        FARBE_BITS     | N64 = 32.
+        ## Wo die Farben in `Farbe` liegen
+        MASKE_ROT      | N32 = 255.
+        MASKE_GRÜN     | N32 = 65280.
+        MASKE_BLAU     | N32 = 16711680.
+        ## Die Symbole eines Fensters und die Fassung ihres Formats
+        ICON_SMALL   | N64 = 0.
+        ICON_BIG     | N64 = 1.
+        ICON_FASSUNG | N32 = 196608.
+        ## Eingabemethoden
+        IACE_DEFAULT      | N32 = 16.
+        CFS_POINT         | N32 = 2.
+        CFS_EXCLUDE       | N32 = 128.
+        NI_COMPOSITIONSTR | N32 = 21.
+        CPS_CANCEL        | N32 = 4.
+        GCS_COMPSTR       | N32 = 8.
+        GCS_CURSORPOS     | N32 = 128.
+        GCS_RESULTSTR     | N32 = 2048.
+        ISC_SHOWUICOMPOSITIONWINDOW | N64 = 2147483648.
+        ## UTF-16: Ersatzpaare bestehen aus einer hohen und einer tiefen Hälfte
+        UTF16_HOCH    | N32 = 55296.
+        UTF16_TIEF    | N32 = 56320.
+        UTF16_ENDE    | N32 = 57344.
+        UTF16_JE_HOCH | N32 = 1024.
+        UTF16_ZUSATZ  | N32 = 65536.
+        ## Danach fragt ein Bildschirmleser mit WM_GETOBJECT
+        UIA_ROOT_OBJECT_ID | G64 = -25.
         ## Finger und Stift
         WM_POINTERUPDATE         | N32 = 581.
         WM_POINTERDOWN           | N32 = 582.
@@ -347,6 +819,11 @@ FensterTaste || (code | N64) -> Taste
         POINTER_FLAG_CANCELED     | N64 = 32768.
         ## So viele Werte hat eine Hälfte: teilt wparam und lparam in LOWORD und HIWORD
         HÄLFTE | N64 = 65536.
+        ## Ab hier ist eine Hälfte mit Vorzeichen negativ
+        HÄLFTE_NEGATIV | N64 = 32768.
+        ## Dasselbe für ein Wort (32 Bit)
+        WORT         | N64 = 4294967296.
+        WORT_NEGATIV | N64 = 2147483648.
     }
 
     FensterRegister || fremd »advapi32«
@@ -418,10 +895,10 @@ FensterTaste || (code | N64) -> Taste
         programm | Option[[*]N8] = FensterKern/GetModuleHandleW(/Nichts).
 
         klasse | FensterKlasse = {}.
-        klasse/größe = 80.
-        klasse/stil = 3.   ## CS_VREDRAW, CS_HREDRAW
+        klasse/größe = N32(TypGröße(FensterKlasse)).
+        klasse/stil = FensterWert/CS_VREDRAW + FensterWert/CS_HREDRAW.
         klasse/programm = programm.
-        klasse/zeiger = FensterOs/LoadCursorW(/Nichts; 32512).   ## Pfeil
+        klasse/zeiger = FensterOs/LoadCursorW(/Nichts; FensterWert/IDC_ARROW).
         klasse/name = /Etwas(name).
         weiche FensterKern/GetModuleHandleW(/Etwas(b/daten))
         {
@@ -435,7 +912,7 @@ FensterTaste || (code | N64) -> Taste
         wenn FensterOs/RegisterClassExW(&klasse) == 0
         {
             code |= OsZeichen/GetLastError().
-            wenn code != 1410 { ergo /Nichts; /System(G64(code)). }   ## schon angemeldet
+            wenn code != FensterWert/ERROR_CLASS_ALREADY_EXISTS { ergo /Nichts; /System(G64(code)). }
         }
         ergo programm.
     }
@@ -452,7 +929,7 @@ FensterTaste || (code | N64) -> Taste
         t | []N16 = weit/Sicht().
 
         ## DPI-bewusst je Bildschirm (V2); ab dem zweiten Fenster ohne Wirkung
-        FensterOs/SetProcessDpiAwarenessContext(-4).
+        FensterOs/SetProcessDpiAwarenessContext(FensterWert/DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).
 
         programm; status |= FensterOsKlasse(n/daten).
         wenn status/IstNio() { ergo status. }
@@ -475,17 +952,17 @@ FensterTaste || (code | N64) -> Taste
                 z/kennung = /Win32 { /hwnd = hwnd; /hinstance = modul }.
                 z/nächstes = fenster_erstes.
                 fenster_erstes = /Etwas(z).
-                FensterOs/SetWindowLongPtrW(hwnd; -4; FensterProzedur).
+                FensterOs/SetWindowLongPtrW(hwnd; FensterWert/GWLP_WNDPROC; FensterProzedur).
                 FensterAblageAnmelden(z; hwnd).
 
-                zeigen | G32 = 5.   ## SW_SHOW
+                zeigen | G32 = FensterWert/SW_SHOW.
                 weiche z/wunschlage
                 {
                     /Nichts   => { FensterGibGröße(z; hwnd; breite; höhe). }
                     /Etwas(l) =>
                     {
                         FensterStelleAuf(z; hwnd; &l).
-                        wenn l/maximiert { zeigen = 3. }   ## SW_SHOWMAXIMIZED
+                        wenn l/maximiert { zeigen = FensterWert/SW_MAXIMIZE. }
                     }
                 }
 
@@ -535,7 +1012,7 @@ FensterTaste || (code | N64) -> Taste
             /Etwas(hwnd) =>
             {
                 dpi | N32 = FensterOs/GetDpiForWindow(hwnd).
-                wenn dpi != 0 { ergo D32(dpi) : 96,0. }
+                wenn dpi != 0 { ergo D32(dpi) : FensterWert/USER_DEFAULT_SCREEN_DPI. }
             }
         }
         ergo 1,0.
@@ -543,18 +1020,18 @@ FensterTaste || (code | N64) -> Taste
 
     FensterOsZeiger || (form | Zeigerform) -> Option[[*]N8]
     {
-        kennung | N64 = 32512.   ## IDC_ARROW
+        kennung | N64 = FensterWert/IDC_ARROW.
         weiche form
         {
             /Standard         => {}
-            /Hand             => { kennung = 32649. }
-            /Text             => { kennung = 32513. }
-            /Waagerecht       => { kennung = 32644. }
-            /Senkrecht        => { kennung = 32645. }
-            /DiagonalFallend  => { kennung = 32642. }
-            /DiagonalSteigend => { kennung = 32643. }
-            /Kreuz            => { kennung = 32515. }
-            /Verboten         => { kennung = 32648. }
+            /Hand             => { kennung = FensterWert/IDC_HAND. }
+            /Text             => { kennung = FensterWert/IDC_IBEAM. }
+            /Waagerecht       => { kennung = FensterWert/IDC_SIZEWE. }
+            /Senkrecht        => { kennung = FensterWert/IDC_SIZENS. }
+            /DiagonalFallend  => { kennung = FensterWert/IDC_SIZENWSE. }
+            /DiagonalSteigend => { kennung = FensterWert/IDC_SIZENESW. }
+            /Kreuz            => { kennung = FensterWert/IDC_CROSS. }
+            /Verboten         => { kennung = FensterWert/IDC_NO. }
         }
         ergo FensterOs/LoadCursorW(/Nichts; kennung).
     }
@@ -583,10 +1060,10 @@ FensterTaste || (code | N64) -> Taste
     ## Öffnet die Zwischenablage; ein anderes Programm hält sie oft nur kurz
     FensterOsAblageÖffnen || (hwnd | [*]N8) -> Bool
     {
-        für versuch | 0..10
+        für versuch | 0..FensterWert/ABLAGE_VERSUCHE
         {
             wenn FensterOs/OpenClipboard(/Etwas(hwnd)) != 0 { ergo wahr. }
-            FensterKern/Sleep(5).
+            FensterKern/Sleep(FensterWert/ABLAGE_PAUSE).
         }
         ergo unwahr.
     }
@@ -601,7 +1078,8 @@ FensterTaste || (code | N64) -> Taste
         nach | N64 = 0.
         für i | 0..ziel/länge
         {
-            wenn block[i] == 13 ∧ i + 1 < ziel/länge ∧ block[i + 1] == 10 { weiter. }
+            wenn N32(block[i]) == FensterZeichencode/WAGENRÜCKLAUF ∧ i + 1 < ziel/länge
+                ∧ N32(block[i + 1]) == FensterZeichencode/ZEILENVORSCHUB { weiter. }
             block[nach] = block[i].
             nach += 1.
         }
@@ -619,8 +1097,7 @@ FensterTaste || (code | N64) -> Taste
             {
                 wenn ¬FensterOsAblageÖffnen(hwnd) { ergo /ZugriffVerweigert. }
                 ergebnis | Fehler = /NichtGefunden.
-                ## CF_UNICODETEXT
-                weiche FensterOs/GetClipboardData(13)
+                weiche FensterOs/GetClipboardData(FensterWert/CF_UNICODETEXT)
                 {
                     /Nichts          => {}
                     /Etwas(speicher) =>
@@ -656,7 +1133,10 @@ FensterTaste || (code | N64) -> Taste
                 für i | 0..text/länge
                 {
                     b | N8 = text/daten[i].
-                    wenn b == 10 ∧ (i == 0 ∨ text/daten[i - 1] != 13) { umbruch/VersucheAnhängen(13) oder_ergo. }
+                    wenn N32(b) == FensterZeichencode/ZEILENVORSCHUB ∧ (i == 0 ∨ N32(text/daten[i - 1]) != FensterZeichencode/WAGENRÜCKLAUF)
+                    {
+                        umbruch/VersucheAnhängen(N8(FensterZeichencode/WAGENRÜCKLAUF)) oder_ergo.
+                    }
                     umbruch/VersucheAnhängen(b) oder_ergo.
                 }
                 roh | []N8 = umbruch/Sicht().
@@ -665,8 +1145,8 @@ FensterTaste || (code | N64) -> Taste
                 OsWeit({ /daten = roh/daten; /länge = roh/länge }; &weit) oder_ergo.
                 einheiten | []N16 = weit/Sicht().
 
-                ## GMEM_MOVEABLE; nach SetClipboardData gehört der Speicher dem System
-                weiche FensterKern/GlobalAlloc(2; einheiten/länge * 2)
+                ## Nach SetClipboardData gehört der Speicher dem System
+                weiche FensterKern/GlobalAlloc(FensterWert/GMEM_MOVEABLE; einheiten/länge * TypGröße(N16))
                 {
                     /Nichts          => { ergo /KeinSpeicher. }
                     /Etwas(speicher) =>
@@ -691,8 +1171,7 @@ FensterTaste || (code | N64) -> Taste
                             ergo /ZugriffVerweigert.
                         }
                         FensterOs/EmptyClipboard().
-                        ## CF_UNICODETEXT
-                        weiche FensterOs/SetClipboardData(13; speicher)
+                        weiche FensterOs/SetClipboardData(FensterWert/CF_UNICODETEXT; speicher)
                         {
                             /Nichts =>
                             {
@@ -715,10 +1194,10 @@ FensterTaste || (code | N64) -> Taste
     ## Wartet höchstens `nanos`, bis eine Nachricht ansteht
     FensterOsWartenBis || (nanos | G64)
     {
-        ms | G64 = (nanos + 999999) : 1000000.
-        wenn ms > 2147483646 { ms = 2147483646. }
-        ## QS_ALLINPUT
-        FensterOs/MsgWaitForMultipleObjects(0; /Nichts; 0; N32(ms); 1279).
+        ms | G64 = (nanos + FensterWert/NANOS_JE_MS - 1) : FensterWert/NANOS_JE_MS.
+        länger_nicht | G64 = G64(G32/MAX) - 1.
+        wenn ms > länger_nicht { ms = länger_nicht. }
+        FensterOs/MsgWaitForMultipleObjects(0; /Nichts; 0; N32(ms); FensterWert/QS_ALLINPUT).
     }
 
     ## Eine Zahl aus den persönlichen Einstellungen (HKEY_CURRENT_USER)
@@ -732,9 +1211,9 @@ FensterTaste || (code | N64) -> Taste
         u | []N16 = unter/Sicht().
         w | []N16 = eintrag/Sicht().
         daten | N32 = 0.
-        größe | N32 = 4.
-        ## RRF_RT_REG_DWORD
-        status | G32 = FensterRegister/RegGetValueW(2147483649; u/daten; w/daten; 16; /Nichts; &daten; &größe).
+        größe | N32 = N32(TypGröße(N32)).
+        status | G32 = FensterRegister/RegGetValueW(FensterWert/HKEY_CURRENT_USER; u/daten; w/daten; FensterWert/RRF_RT_REG_DWORD;
+            /Nichts; &daten; &größe).
         wenn status != 0 { ergo /Nichts. }
         ergo /Etwas(daten).
     }
@@ -753,20 +1232,26 @@ FensterTaste || (code | N64) -> Taste
     FensterOsSystemwerte || () -> Systemwerte
     {
         erg | Systemwerte = {}.
-        erg/doppelklick = D32(FensterRahmen/GetDoubleClickTime()) : 1000,0.
-        zeilen | G32 = 3.
-        ## SPI_GETWHEELSCROLLLINES; -1 (WHEEL_PAGESCROLL) heißt eine Seite
-        wenn FensterOs/SystemParametersInfoW(104; 0; &zeilen; 0) != 0 { erg/radzeilen = D32(zeilen). }
+        erg/doppelklick = D32(FensterRahmen/GetDoubleClickTime()) : FensterWert/MS_JE_SEKUNDE.
+        zeilen | G32 = FensterWert/RADZEILEN.
+        ## -1 (WHEEL_PAGESCROLL) heißt eine Seite
+        wenn FensterOs/SystemParametersInfoW(FensterWert/SPI_GETWHEELSCROLLLINES; 0; &zeilen; 0) != 0 { erg/radzeilen = D32(zeilen). }
         ## »Textgröße« der Barrierefreiheit in Prozent; fehlt, solange sie niemand geändert hat
         weiche FensterOsEinstellung(»Software\\Microsoft\\Accessibility«; »TextScaleFactor«)
         {
             /Nichts         => {}
-            /Etwas(prozent) => { wenn prozent >= 100 ∧ prozent <= 225 { erg/textfaktor = D32(prozent) : 100,0. } }
+            /Etwas(prozent) =>
+            {
+                wenn prozent >= FensterWert/TEXTGRÖßE_MIN ∧ prozent <= FensterWert/TEXTGRÖßE_MAX { erg/textfaktor = D32(prozent) : FensterWert/PROZENT. }
+            }
         }
-        ## SPI_GETHIGHCONTRAST: HIGHCONTRASTW ist 16 Bytes groß, HCF_HIGHCONTRASTON das unterste Bit des zweiten Worts
-        kontrast | [4]G32 = {}.
-        kontrast[0] = 16.
-        wenn FensterOs/SystemParametersInfoW(66; 16; &kontrast[0]; 0) != 0 { erg/hoher_kontrast = kontrast[1] % 2 != 0. }
+        ## HCF_HIGHCONTRASTON ist das unterste Bit der Merkmale
+        bytes | N64 = TypGröße(FensterKontrast).
+        kontrast | FensterKontrast = { /größe = G32(bytes) }.
+        wenn FensterRahmen/SystemParametersInfoW(FensterWert/SPI_GETHIGHCONTRAST; N32(bytes); &kontrast; 0) != 0
+        {
+            erg/hoher_kontrast = kontrast/merkmale % 2 != 0.
+        }
         ergo erg.
     }
 
@@ -801,17 +1286,17 @@ FensterTaste || (code | N64) -> Taste
             /Etwas(hwnd) =>
             {
                 kopf | FensterBildkopf = {}.
-                kopf/größe = 40.
+                kopf/größe = N32(FensterWert/BILDKOPF_BYTES).
                 kopf/breite = G32(bild/breite).
                 kopf/höhe = G32(bild/höhe * 2).
                 kopf/ebenen = 1.
-                kopf/bits = 32.
+                kopf/bits = N16(FensterWert/FARBE_BITS).
                 bytes | Liste[N8] = {}.
                 final bytes/Freigeben().
-                maskenzeile | N64 = (bild/breite + 31) : 32 * 4.
-                bytes/VersucheReserviere(40 + bild/höhe * (bild/breite * 4 + maskenzeile)) oder_ergo.
+                maskenzeile | N64 = (bild/breite + FensterWert/FARBE_BITS - 1) : FensterWert/FARBE_BITS * TypGröße(N32).
+                bytes/VersucheReserviere(FensterWert/BILDKOPF_BYTES + bild/höhe * (bild/breite * TypGröße(Farbe) + maskenzeile)) oder_ergo.
                 k | []N8 = ObjektAlsBytes(&kopf).
-                für i | 0..40 { bytes/Anhängen(k[i]). }
+                für i | 0..FensterWert/BILDKOPF_BYTES { bytes/Anhängen(k[i]). }
                 pixel | []Farbe = bild/Pixel().
                 y | N64 = bild/höhe.
                 solange y > 0
@@ -829,14 +1314,14 @@ FensterTaste || (code | N64) -> Taste
                 ## Die Maske zählt nicht, weil die Farben Alpha haben
                 für i | 0..bild/höhe * maskenzeile { bytes/Anhängen(0). }
                 roh | []N8 = bytes/Sicht().
-                weiche FensterRahmen/CreateIconFromResourceEx(roh/daten; N32(roh/länge); 1; 196608; G32(bild/breite); G32(bild/höhe); 0)
+                weiche FensterRahmen/CreateIconFromResourceEx(roh/daten; N32(roh/länge); 1; FensterWert/ICON_FASSUNG; G32(bild/breite); G32(bild/höhe); 0)
                 {
                     /Nichts       => { ergo OsFehler(). }
                     /Etwas(neues) =>
                     {
-                        ## WM_SETICON: klein (Titelleiste) und groß (Taskleiste, Alt+Tab)
-                        FensterRahmen/SendMessageW(hwnd; 128; 0; /Etwas(neues)).
-                        FensterRahmen/SendMessageW(hwnd; 128; 1; /Etwas(neues)).
+                        ## Klein (Titelleiste) und groß (Taskleiste, Alt+Tab)
+                        FensterRahmen/SendMessageW(hwnd; FensterWert/WM_SETICON; FensterWert/ICON_SMALL; /Etwas(neues)).
+                        FensterRahmen/SendMessageW(hwnd; FensterWert/WM_SETICON; FensterWert/ICON_BIG; /Etwas(neues)).
                         weiche z/symbol
                         {
                             /Nichts      => {}
@@ -859,7 +1344,7 @@ FensterTaste || (code | N64) -> Taste
     {
         wenn (z/mindest_breite == 0 ∧ z/mindest_höhe == 0) ∨ z/vollbild { ergo. }
         maß | FensterPunkt = FensterAußenmaß(z; hwnd; z/mindest_breite; z/mindest_höhe).
-        FensterZiel/RtlMoveMemory(angaben + 24; &maß; 8).
+        FensterZiel/RtlMoveMemory(angaben + FensterWert/MINTRACK_STELLE; &maß; TypGröße(FensterPunkt)).
     }
 
     FensterDwm || fremd »dwmapi«
@@ -877,8 +1362,12 @@ FensterTaste || (code | N64) -> Taste
             {
                 dunkel | G32 = 0.
                 wenn schema == /Dunkel { dunkel = 1. }
-                ## DWMWA_USE_IMMERSIVE_DARK_MODE; vor Windows 10 2004 war es 19
-                wenn FensterDwm/DwmSetWindowAttribute(hwnd; 20; &dunkel; 4) < 0 { FensterDwm/DwmSetWindowAttribute(hwnd; 19; &dunkel; 4). }
+                bytes | N32 = N32(TypGröße(G32)).
+                ## Vor Windows 10 2004 hatte die Eigenschaft eine andere Nummer
+                wenn FensterDwm/DwmSetWindowAttribute(hwnd; FensterWert/DWMWA_USE_IMMERSIVE_DARK_MODE; &dunkel; bytes) < 0
+                {
+                    FensterDwm/DwmSetWindowAttribute(hwnd; FensterWert/DWMWA_USE_IMMERSIVE_DARK_MODE_ALT; &dunkel; bytes).
+                }
             }
         }
     }
@@ -890,26 +1379,28 @@ FensterTaste || (code | N64) -> Taste
             /Nichts      => { ergo /NichtUnterstützt. }
             /Etwas(hwnd) =>
             {
-                ## DWMSBT_NONE, MAINWINDOW, TRANSIENTWINDOW, TABBEDWINDOW
-                art | G32 = 1.
+                art | G32 = FensterWert/DWMSBT_NONE.
                 rand | G32 = -1.
                 weiche material
                 {
                     /Ohne         => { rand = 0. }
-                    /Mica         => { art = 2. }
-                    /MicaRegister => { art = 4. }
-                    /Acryl        => { art = 3. }
+                    /Mica         => { art = FensterWert/DWMSBT_MAINWINDOW. }
+                    /MicaRegister => { art = FensterWert/DWMSBT_TABBEDWINDOW. }
+                    /Acryl        => { art = FensterWert/DWMSBT_TRANSIENTWINDOW. }
                 }
-                ## DWMWA_SYSTEMBACKDROP_TYPE, ab Windows 11 22H2
-                wenn FensterDwm/DwmSetWindowAttribute(hwnd; 38; &art; 4) < 0 { ergo /NichtUnterstützt. }
+                ## Ab Windows 11 22H2
+                wenn FensterDwm/DwmSetWindowAttribute(hwnd; FensterWert/DWMWA_SYSTEMBACKDROP_TYPE; &art; N32(TypGröße(G32))) < 0
+                {
+                    ergo /NichtUnterstützt.
+                }
                 ## -1: Der Rahmen, hinter dem das Material liegt, reicht über die ganze Fläche
                 ränder | FensterRechteck = { /links = rand; /oben = rand; /rechts = rand; /unten = rand }.
                 wenn FensterDwm/DwmExtendFrameIntoClientArea(hwnd; &ränder) < 0
                 {
                     ## Ohne Desktop gibt es keinen Aufbau der Fenster, und dann auch nichts zurückzunehmen
                     wenn material == /Ohne { z/material = /Ohne. FensterStilAngleichen(z; hwnd). ergo /KeinFehler. }
-                    art = 1.
-                    FensterDwm/DwmSetWindowAttribute(hwnd; 38; &art; 4).
+                    art = FensterWert/DWMSBT_NONE.
+                    FensterDwm/DwmSetWindowAttribute(hwnd; FensterWert/DWMWA_SYSTEMBACKDROP_TYPE; &art; N32(TypGröße(G32))).
                     ergo /NichtUnterstützt.
                 }
                 z/material = material.
@@ -932,9 +1423,9 @@ FensterTaste || (code | N64) -> Taste
     ## das System keine Titelleiste (WS_CAPTION), und der Rahmen bleibt mit WS_DLGFRAME so breit wie vorher
     FensterStil || (z | *FensterZustand) -> N32
     {
-        stil | N32 = 13565952.
-        wenn z/feste_größe { stil = 13238272. }
-        wenn FensterRandlos(z) { stil -= 8388608. }
+        stil | N32 = FensterWert/WS_OVERLAPPEDWINDOW.
+        wenn z/feste_größe { stil -= FensterWert/WS_GRÖßE_ÄNDERBAR. }
+        wenn FensterRandlos(z) { stil -= FensterWert/WS_BORDER. }
         ergo stil.
     }
 
@@ -943,13 +1434,13 @@ FensterTaste || (code | N64) -> Taste
     FensterStilAngleichen || (z | *FensterZustand; hwnd | [*]N8)
     {
         wenn z/vollbild { ergo. }
-        stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; -16).
-        hat | Bool = (stil : 8388608) % 2 == 1.
+        stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE).
+        rand | N64 = N64(FensterWert/WS_BORDER).
+        hat | Bool = (stil : rand) % 2 == 1.
         wenn hat != FensterRandlos(z) { ergo. }
-        wenn hat { stil -= 8388608. } sonst { stil += 8388608. }
-        FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil).
-        ## SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED
-        FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 55).
+        wenn hat { stil -= rand. } sonst { stil += rand. }
+        FensterRahmen/SetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE; stil).
+        FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; FensterWert/STELLEN_NUR_RAHMEN).
     }
 
     ## WM_WINDOWPOSCHANGING: Ohne WS_CAPTION maximiert das System über den ganzen Bildschirm, samt Taskleiste. Dann gilt die
@@ -957,27 +1448,25 @@ FensterTaste || (code | N64) -> Taste
     FensterMaximiertLegen || (z | *FensterZustand; hwnd | [*]N8; lparam | N64)
     {
         wenn z/vollbild ∨ ¬FensterRandlos(z) ∨ FensterRahmen/IsZoomed(hwnd) == 0 { ergo. }
-        ## WINDOWPOS: nach zwei Zeigern x, y, Breite, Höhe, Merkmale; SWP_NOSIZE und SWP_NOMOVE
-        p | [5]G32 = {}.
-        FensterLageLesen/RtlMoveMemory(p/daten; lparam + 16; 20).
-        wenn p[4] % 4 != 0 { ergo. }
-        r | FensterRechteck = { /links = p[0]; /oben = p[1]; /rechts = p[0] + p[2]; /unten = p[1] + p[3] }.
-        ## MONITOR_DEFAULTTONEAREST
-        weiche FensterRahmen/MonitorFromRect(&r; 2)
+        p | FensterStellung = {}.
+        FensterLageLesen/RtlMoveMemory(&p; lparam; TypGröße(FensterStellung)).
+        wenn (p/merkmale : FensterWert/SWP_NOSIZE) % 2 == 1 ∨ (p/merkmale : FensterWert/SWP_NOMOVE) % 2 == 1 { ergo. }
+        r | FensterRechteck = { /links = p/x; /oben = p/y; /rechts = p/x + p/breite; /unten = p/y + p/höhe }.
+        weiche FensterRahmen/MonitorFromRect(&r; FensterWert/MONITOR_DEFAULTTONEAREST)
         {
             /Nichts   => {}
             /Etwas(m) =>
             {
-                schirm | [10]G32 = {}.
-                schirm[0] = 40.
-                wenn FensterRahmen/GetMonitorInfoW(m; schirm/daten) == 0 { ergo. }
-                außen | FensterPunkt = FensterAußenmaß(z; hwnd; N64(schirm[7] - schirm[5]); N64(schirm[8] - schirm[6])).
+                schirm | FensterSchirm = { /größe = N32(TypGröße(FensterSchirm)) }.
+                wenn FensterRahmen/GetMonitorInfoW(m; &schirm) == 0 { ergo. }
+                f | FensterRechteck = schirm/arbeit.
+                außen | FensterPunkt = FensterAußenmaß(z; hwnd; N64(f/rechts - f/links); N64(f/unten - f/oben)).
                 oben | G32 = FensterRandhöhe(hwnd).
-                p[0] = schirm[5] - FensterRahmenmaß(z; hwnd)/x.
-                p[1] = schirm[6] - oben.
-                p[2] = außen/x.
-                p[3] = außen/y + oben.
-                FensterLageSchreiben/RtlMoveMemory(lparam + 16; p/daten; 16).
+                p/x = f/links - FensterRahmenmaß(z; hwnd)/x.
+                p/y = f/oben - oben.
+                p/breite = außen/x.
+                p/höhe = außen/y + oben.
+                FensterLageSchreiben/RtlMoveMemory(lparam; &p; TypGröße(FensterStellung)).
             }
         }
     }
@@ -994,8 +1483,7 @@ FensterTaste || (code | N64) -> Taste
     FensterGibGröße || (z | *FensterZustand; hwnd | [*]N8; breite | N64; höhe | N64)
     {
         maß | FensterPunkt = FensterAußenmaß(z; hwnd; breite; höhe).
-        ## SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE
-        FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; maß/x; maß/y; 22).
+        FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; maß/x; maß/y; FensterWert/STELLEN_NUR_GRÖßE).
     }
 
     ## Stellt ein Fenster, das weder maximiert noch minimiert ist. Erst die Stelle: Auf einem Bildschirm mit anderer Skalierung
@@ -1004,9 +1492,9 @@ FensterTaste || (code | N64) -> Taste
     {
         wenn l/mit_ort
         {
-            ## Zu sehen sein muss der obere Rand, an dem man das Fenster anfassen kann; MONITOR_DEFAULTTONULL
-            r | FensterRechteck = { /links = l/x; /oben = l/y; /rechts = l/x + G32(l/breite); /unten = l/y + 32 }.
-            weiche FensterRahmen/MonitorFromRect(&r; 0)
+            ## Zu sehen sein muss der obere Rand, an dem man das Fenster anfassen kann
+            r | FensterRechteck = { /links = l/x; /oben = l/y; /rechts = l/x + G32(l/breite); /unten = l/y + FensterWert/GRIFF_HÖHE }.
+            weiche FensterRahmen/MonitorFromRect(&r; FensterWert/MONITOR_DEFAULTTONULL)
             {
                 /Nichts   => {}
                 /Etwas(*) =>
@@ -1015,8 +1503,7 @@ FensterTaste || (code | N64) -> Taste
                     für 0..2
                     {
                         rahmen | FensterPunkt = FensterRahmenmaß(z; hwnd).
-                        ## SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE
-                        FensterOs/SetWindowPos(hwnd; /Nichts; l/x - rahmen/x; l/y - rahmen/y; 0; 0; 21).
+                        FensterOs/SetWindowPos(hwnd; /Nichts; l/x - rahmen/x; l/y - rahmen/y; 0; 0; FensterWert/STELLEN_NUR_ORT).
                     }
                 }
             }
@@ -1033,9 +1520,12 @@ FensterTaste || (code | N64) -> Taste
             /Etwas(hwnd) =>
             {
                 l | Fensterlage = lage.
-                wenn z/sichtbar ∧ (FensterRahmen/IsZoomed(hwnd) != 0 ∨ FensterRahmen/IsIconic(hwnd) != 0) { FensterOs/ShowWindow(hwnd; 1). }   ## SW_SHOWNORMAL
+                wenn z/sichtbar ∧ (FensterRahmen/IsZoomed(hwnd) != 0 ∨ FensterRahmen/IsIconic(hwnd) != 0)
+                {
+                    FensterOs/ShowWindow(hwnd; FensterWert/SW_SHOWNORMAL).
+                }
                 FensterStelleAuf(z; hwnd; &l).
-                wenn l/maximiert ∧ z/sichtbar ∧ ¬z/feste_größe { FensterOs/ShowWindow(hwnd; 3). }
+                wenn l/maximiert ∧ z/sichtbar ∧ ¬z/feste_größe { FensterOs/ShowWindow(hwnd; FensterWert/SW_MAXIMIZE). }
             }
         }
     }
@@ -1047,33 +1537,39 @@ FensterTaste || (code | N64) -> Taste
             /Nichts      => { ergo {}. }
             /Etwas(hwnd) =>
             {
-                ## WINDOWPLACEMENT: Länge, Merkmale, showCmd, zwei Punkte, dann das Rechteck; im Vollbild das von vorher
-                p | [11]N32 = {}.
-                p[0] = 44.
-                wenn z/vollbild { p = z/lage. }
-                sonst wenn FensterRahmen/GetWindowPlacement(hwnd; p/daten) == 0 { ergo {}. }
-                r | FensterRechteck = { /links = FensterMitVorzeichen(p[7]); /oben = FensterMitVorzeichen(p[8]); /rechts = FensterMitVorzeichen(p[9]); /unten = FensterMitVorzeichen(p[10]) }.
+                ## Im Vollbild gilt die Lage von vorher
+                p |= z/lage.
+                wenn ¬z/vollbild
+                {
+                    p[FensterWert/WP_LÄNGE] = N32(p/länge * TypGröße(N32)).
+                    wenn FensterRahmen/GetWindowPlacement(hwnd; p/daten) == 0 { ergo {}. }
+                }
+                r | FensterRechteck = {
+                    /links = FensterMitVorzeichen(p[FensterWert/WP_LINKS]); /oben = FensterMitVorzeichen(p[FensterWert/WP_OBEN]);
+                    /rechts = FensterMitVorzeichen(p[FensterWert/WP_RECHTS]); /unten = FensterMitVorzeichen(p[FensterWert/WP_UNTEN])
+                }.
                 ## Das Rechteck zählt ab der Arbeitsfläche des Bildschirms, nicht ab dem Schreibtisch
-                weiche FensterRahmen/MonitorFromRect(&r; 2)
+                weiche FensterRahmen/MonitorFromRect(&r; FensterWert/MONITOR_DEFAULTTONEAREST)
                 {
                     /Nichts   => {}
                     /Etwas(m) =>
                     {
-                        schirm | [10]G32 = {}.
-                        schirm[0] = 40.
-                        wenn FensterRahmen/GetMonitorInfoW(m; schirm/daten) != 0
+                        schirm | FensterSchirm = { /größe = N32(TypGröße(FensterSchirm)) }.
+                        wenn FensterRahmen/GetMonitorInfoW(m; &schirm) != 0
                         {
-                            dx | G32 = schirm[5] - schirm[1].
-                            dy | G32 = schirm[6] - schirm[2].
+                            dx | G32 = schirm/arbeit/links - schirm/ganz/links.
+                            dy | G32 = schirm/arbeit/oben - schirm/ganz/oben.
                             r = { /links = r/links + dx; /oben = r/oben + dy; /rechts = r/rechts + dx; /unten = r/unten + dy }.
                         }
                     }
                 }
                 rahmen | FensterPunkt = FensterRahmenmaß(z; hwnd).
                 außen | FensterPunkt = FensterAußenmaß(z; hwnd; 0; 0).
-                maximiert | Bool = p[2] == 3 ∨ FensterRahmen/IsZoomed(hwnd) != 0.
-                ## WPF_RESTORETOMAXIMIZED
-                wenn FensterRahmen/IsIconic(hwnd) != 0 { maximiert = (p[1] : 2) % 2 == 1. }
+                maximiert | Bool = p[FensterWert/WP_ZEIGEN] == N32(FensterWert/SW_MAXIMIZE) ∨ FensterRahmen/IsZoomed(hwnd) != 0.
+                wenn FensterRahmen/IsIconic(hwnd) != 0
+                {
+                    maximiert = (p[FensterWert/WP_MERKMALE] : FensterWert/WPF_RESTORETOMAXIMIZED) % 2 == 1.
+                }
                 ergo {
                     /x = r/links + rahmen/x; /y = r/oben + rahmen/y; /mit_ort = wahr;
                     /breite = N64(Max(r/rechts - r/links - außen/x; 0)); /höhe = N64(Max(r/unten - r/oben - außen/y; 0));
@@ -1095,14 +1591,15 @@ FensterTaste || (code | N64) -> Taste
             {
                 breite | N64 = z/breite.
                 höhe | N64 = z/höhe.
-                ## Die beiden Bits sind entweder da oder nicht (327680)
-                stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; -16).
-                wenn z/feste_größe { stil -= 327680. } sonst { stil += 327680. }
-                FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil).
-                ## dazu SWP_FRAMECHANGED; minimiert bleibt die Größe
+                ## Die beiden Bits sind entweder da oder nicht
+                änderbar | N64 = N64(FensterWert/WS_GRÖßE_ÄNDERBAR).
+                stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE).
+                wenn z/feste_größe { stil -= änderbar. } sonst { stil += änderbar. }
+                FensterRahmen/SetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE; stil).
+                ## Minimiert bleibt die Größe
                 maß | FensterPunkt = FensterAußenmaß(z; hwnd; breite; höhe).
-                merkmale | N32 = 54.
-                wenn breite == 0 ∨ höhe == 0 { merkmale = 55. }
+                merkmale | N32 = FensterWert/STELLEN_RAHMEN_UND_GRÖßE.
+                wenn breite == 0 ∨ höhe == 0 { merkmale = FensterWert/STELLEN_NUR_RAHMEN. }
                 FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; maß/x; maß/y; merkmale).
             }
         }
@@ -1111,8 +1608,8 @@ FensterTaste || (code | N64) -> Taste
     ## Dieselben Bits als Zahl mit Vorzeichen
     FensterMitVorzeichen || (zahl | N32) -> G32
     {
-        wenn zahl < 2147483648 { ergo G32(zahl). }
-        ergo G32(G64(zahl) - 4294967296).
+        wenn N64(zahl) < FensterWert/WORT_NEGATIV { ergo G32(zahl). }
+        ergo G32(G64(zahl) - G64(FensterWert/WORT)).
     }
 
     ## Wie groß das Fenster samt Rahmen für eine Fläche von `breite` mal `höhe` ist
@@ -1141,15 +1638,15 @@ FensterTaste || (code | N64) -> Taste
                 z/titelleiste = anbieter.
                 z/auf_maximieren = unwahr.
                 FensterStilAngleichen(z; hwnd).
-                ## SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED: Das System fragt nach der Fläche (WM_NCCALCSIZE).
-                ## Maximiert, minimiert oder im Vollbild bleibt das Fenster, wie es ist (SWP_NOSIZE).
+                ## Ein neuer Rahmen: Das System fragt nach der Fläche (WM_NCCALCSIZE).
+                ## Maximiert, minimiert oder im Vollbild bleibt das Fenster, wie es ist.
                 wenn z/vollbild ∨ breite == 0 ∨ höhe == 0 ∨ FensterRahmen/IsZoomed(hwnd) != 0
                 {
-                    FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 55).
+                    FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; FensterWert/STELLEN_NUR_RAHMEN).
                     ergo /KeinFehler.
                 }
                 maß | FensterPunkt = FensterAußenmaß(z; hwnd; breite; höhe).
-                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; maß/x; maß/y; 54).
+                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; maß/x; maß/y; FensterWert/STELLEN_RAHMEN_UND_GRÖßE).
                 ergo /KeinFehler.
             }
         }
@@ -1165,9 +1662,9 @@ FensterTaste || (code | N64) -> Taste
         }
     }
 
-    FensterOsMinimieren || (z | *FensterZustand) { FensterZeigeAls(z; 6). }         ## SW_MINIMIZE
-    FensterOsMaximieren || (z | *FensterZustand) { FensterZeigeAls(z; 3). }         ## SW_MAXIMIZE
-    FensterOsWiederherstellen || (z | *FensterZustand) { FensterZeigeAls(z; 9). }   ## SW_RESTORE
+    FensterOsMinimieren || (z | *FensterZustand) { FensterZeigeAls(z; FensterWert/SW_MINIMIZE). }
+    FensterOsMaximieren || (z | *FensterZustand) { FensterZeigeAls(z; FensterWert/SW_MAXIMIZE). }
+    FensterOsWiederherstellen || (z | *FensterZustand) { FensterZeigeAls(z; FensterWert/SW_RESTORE). }
 
     FensterOsIstMaximiert || (z | *FensterZustand) -> Bool
     {
@@ -1183,8 +1680,8 @@ FensterTaste || (code | N64) -> Taste
     FensterRandhöhe || (hwnd | [*]N8) -> G32
     {
         dpi | N32 = FensterOs/GetDpiForWindow(hwnd).
-        ## SM_CYSIZEFRAME, SM_CXPADDEDBORDER
-        ergo FensterRahmen/GetSystemMetricsForDpi(33; dpi) + FensterRahmen/GetSystemMetricsForDpi(92; dpi).
+        ergo FensterRahmen/GetSystemMetricsForDpi(FensterWert/SM_CYSIZEFRAME; dpi)
+            + FensterRahmen/GetSystemMetricsForDpi(FensterWert/SM_CXPADDEDBORDER; dpi).
     }
 
     ## WM_NCCALCSIZE: Links, rechts und unten rechnet das System den Rahmen ab, oben bleibt alles Fläche
@@ -1193,12 +1690,12 @@ FensterTaste || (code | N64) -> Taste
         ## In beiden Fassungen der Nachricht steht das Rechteck am Anfang
         stelle | N64 = N64(lparam).
         r | FensterRechteck = {}.
-        FensterAdresse/RtlMoveMemory(&r; stelle; 16).
+        FensterAdresse/RtlMoveMemory(&r; stelle; TypGröße(FensterRechteck)).
         oben | G32 = r/oben.
-        ergebnis | G64 = FensterOs/DefWindowProcW(hwnd; 131; wparam; lparam).
+        ergebnis | G64 = FensterOs/DefWindowProcW(hwnd; FensterWert/WM_NCCALCSIZE; wparam; lparam).
         ## Ohne Rahmen über den ganzen Bildschirm gibt es nichts abzurechnen
         wenn z/vollbild { ergo ergebnis. }
-        FensterAdresse/RtlMoveMemory(&r; stelle; 16).
+        FensterAdresse/RtlMoveMemory(&r; stelle; TypGröße(FensterRechteck)).
         r/oben = oben.
         wenn FensterRahmen/IsZoomed(hwnd) != 0
         {
@@ -1206,36 +1703,32 @@ FensterTaste || (code | N64) -> Taste
             r/oben += FensterRandhöhe(hwnd).
             FensterLeistenPlatz(hwnd; &r).
         }
-        FensterZielfläche/RtlMoveMemory(stelle; &r; 16).
+        FensterZielfläche/RtlMoveMemory(stelle; &r; TypGröße(FensterRechteck)).
         ergo ergebnis.
     }
 
     ## Eine Taskleiste, die sich versteckt, kommt nur hervor, wenn ein maximiertes Fenster an ihrer Kante etwas frei lässt
     FensterLeistenPlatz || (hwnd | [*]N8; r | *FensterRechteck)
     {
-        ## MONITOR_DEFAULTTONEAREST
-        weiche FensterRahmen/MonitorFromWindow(hwnd; 2)
+        weiche FensterRahmen/MonitorFromWindow(hwnd; FensterWert/MONITOR_DEFAULTTONEAREST)
         {
             /Nichts   => {}
             /Etwas(m) =>
             {
-                schirm | [10]G32 = {}.
-                schirm[0] = 40.
-                wenn FensterRahmen/GetMonitorInfoW(m; schirm/daten) == 0 { ergo. }
-                für kante | 0..4   ## ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM
+                schirm | FensterSchirm = { /größe = N32(TypGröße(FensterSchirm)) }.
+                wenn FensterRahmen/GetMonitorInfoW(m; &schirm) == 0 { ergo. }
+                für kante | FensterWert/ABE_LEFT..FensterWert/ABE_BOTTOM + 1
                 {
                     a | FensterLeistenangabe = {
-                        /größe = 48; /kante = N32(kante);
-                        /fläche = { /links = schirm[1]; /oben = schirm[2]; /rechts = schirm[3]; /unten = schirm[4] }
+                        /größe = N32(TypGröße(FensterLeistenangabe)); /kante = kante; /fläche = schirm/ganz
                     }.
-                    ## ABM_GETAUTOHIDEBAREX
-                    wenn FensterShell/SHAppBarMessage(11; &a) == 0 { weiter. }
+                    wenn FensterShell/SHAppBarMessage(FensterWert/ABM_GETAUTOHIDEBAREX; &a) == 0 { weiter. }
                     weiche kante
                     {
-                        0 => { r/links += 2. }
-                        1 => { r/oben += 2. }
-                        2 => { r/rechts -= 2. }
-                        sonst => { r/unten -= 2. }
+                        FensterWert/ABE_LEFT  => { r/links += FensterWert/LEISTEN_SPALT. }
+                        FensterWert/ABE_TOP   => { r/oben += FensterWert/LEISTEN_SPALT. }
+                        FensterWert/ABE_RIGHT => { r/rechts -= FensterWert/LEISTEN_SPALT. }
+                        sonst => { r/unten -= FensterWert/LEISTEN_SPALT. }
                     }
                 }
             }
@@ -1269,27 +1762,30 @@ FensterTaste || (code | N64) -> Taste
     FensterVerfolge || (z | *FensterZustand; hwnd | [*]N8; merkmale | N32)
     {
         wenn z/verfolgt { ergo. }
-        a | FensterVerfolgung = { /größe = 24; /merkmale = merkmale; /fenster = hwnd }.
+        a | FensterVerfolgung = { /größe = N32(TypGröße(FensterVerfolgung)); /merkmale = merkmale; /fenster = hwnd }.
         z/verfolgt = FensterRahmen/TrackMouseEvent(&a) != 0.
     }
 
     ## Was das Fenster bei `lparam` (Bildschirmkoordinaten) hat, wie bei WM_NCHITTEST
     FensterTreffer || (z | *FensterZustand; hwnd | [*]N8; lparam | G64) -> G64
     {
-        treffer | G64 = FensterOs/DefWindowProcW(hwnd; 132; 0; lparam).
+        treffer | G64 = FensterOs/DefWindowProcW(hwnd; FensterWert/WM_NCHITTEST; 0; lparam).
         weiche z/titelleiste { /Nichts => { ergo treffer. } /Etwas(*) => {} }
-        wenn treffer != 1 ∨ z/vollbild { ergo treffer. }   ## HTCLIENT
+        wenn treffer != FensterWert/HTCLIENT ∨ z/vollbild { ergo treffer. }
         p | FensterPunkt = FensterStelle(hwnd; lparam).
         ## Oben fehlt der Rand des Systems; HTTOP ändert dort die Höhe
         wenn ¬z/feste_größe ∧ FensterRahmen/IsZoomed(hwnd) == 0
-            ∧ p/y < FensterRahmen/GetSystemMetricsForDpi(33; FensterOs/GetDpiForWindow(hwnd)) { ergo 12. }
+            ∧ p/y < FensterRahmen/GetSystemMetricsForDpi(FensterWert/SM_CYSIZEFRAME; FensterOs/GetDpiForWindow(hwnd))
+        {
+            ergo FensterWert/HTTOP.
+        }
         weiche FensterTitelstelle(z; p/x; p/y)
         {
-            /Leiste     => { ergo 2. }   ## HTCAPTION
-            /Maximieren => { wenn ¬z/feste_größe { ergo 9. } }   ## HTMAXBUTTON
+            /Leiste     => { ergo FensterWert/HTCAPTION. }
+            /Maximieren => { wenn ¬z/feste_größe { ergo FensterWert/HTMAXBUTTON. } }
             /Inhalt     => {}
         }
-        ergo 1.
+        ergo FensterWert/HTCLIENT.
     }
 
     ## Der Zeiger steht jetzt über der Fläche oder dem Knopf zum Maximieren, nicht auf Rand oder Leiste
@@ -1305,10 +1801,11 @@ FensterTaste || (code | N64) -> Taste
         ## Zwei Hälften ohne Vorzeichen; Bildschirme links oder über dem ersten haben negative Koordinaten
         x | G64 = G64(p/x).
         y | G64 = G64(p/y).
-        wenn x < 0 { x += 65536. }
-        wenn y < 0 { y += 65536. }
-        treffer | G64 = FensterTreffer(z; hwnd; y * 65536 + x).
-        ergo treffer == 1 ∨ treffer == 9.
+        hälfte | G64 = G64(FensterWert/HÄLFTE).
+        wenn x < 0 { x += hälfte. }
+        wenn y < 0 { y += hälfte. }
+        treffer | G64 = FensterTreffer(z; hwnd; y * hälfte + x).
+        ergo treffer == FensterWert/HTCLIENT ∨ treffer == FensterWert/HTMAXBUTTON.
     }
 
     ## WM_MOUSELEAVE und WM_NCMOUSELEAVE. Zwischen Fläche und Knopf zum Maximieren kommen sie auch; dann bleibt der Zeiger da.
@@ -1326,15 +1823,15 @@ FensterTaste || (code | N64) -> Taste
     {
         weiche nachricht
         {
-            70 => { FensterMaximiertLegen(z; hwnd; N64(lparam)). }                  ## WM_WINDOWPOSCHANGING; das Übrige macht das System
-            131 => { ergo wahr; FensterFläche(z; hwnd; wparam; lparam). }   ## WM_NCCALCSIZE
-            132 => { ergo wahr; FensterTreffer(z; hwnd; lparam). }          ## WM_NCHITTEST
-            160 =>   ## WM_NCMOUSEMOVE
+            FensterWert/WM_WINDOWPOSCHANGING => { FensterMaximiertLegen(z; hwnd; N64(lparam)). }   ## das Übrige macht das System
+            FensterWert/WM_NCCALCSIZE => { ergo wahr; FensterFläche(z; hwnd; wparam; lparam). }
+            FensterWert/WM_NCHITTEST => { ergo wahr; FensterTreffer(z; hwnd; lparam). }
+            FensterWert/WM_NCMOUSEMOVE =>
             {
-                wenn wparam == 9
+                wenn wparam == N64(FensterWert/HTMAXBUTTON)
                 {
                     z/auf_maximieren = wahr.
-                    FensterVerfolge(z; hwnd; 18).
+                    FensterVerfolge(z; hwnd; FensterWert/TME_LEAVE + FensterWert/TME_NONCLIENT).
                     p | FensterPunkt = FensterStelle(hwnd; lparam).
                     FensterMelde(z; /MausBewegt { /x = p/x; /y = p/y }).
                     ergo wahr; 0.
@@ -1346,18 +1843,18 @@ FensterTaste || (code | N64) -> Taste
                     FensterMelde(z; /MausVerlassen).
                 }
             }
-            674 => { FensterZeigerWeg(z; hwnd). }   ## WM_NCMOUSELEAVE
-            161 ∨ 163 =>   ## WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK; das Loslassen kommt als WM_LBUTTONUP
+            FensterWert/WM_NCMOUSELEAVE => { FensterZeigerWeg(z; hwnd). }
+            FensterWert/WM_NCLBUTTONDOWN ∨ FensterWert/WM_NCLBUTTONDBLCLK =>   ## das Loslassen kommt als WM_LBUTTONUP
             {
-                wenn wparam == 9
+                wenn wparam == N64(FensterWert/HTMAXBUTTON)
                 {
                     p | FensterPunkt = FensterStelle(hwnd; lparam).
-                    FensterKnopfBei(z; hwnd; /Links; 1; /Gedrückt; p/x; p/y).
+                    FensterKnopfBei(z; hwnd; /Links; FensterWert/KNOPF_LINKS; /Gedrückt; p/x; p/y).
                     ergo wahr; 0.
                 }
             }
-            ## WM_NCLBUTTONUP: sonst maximierte das System selbst
-            162 => { wenn wparam == 9 { ergo wahr; 0. } }
+            ## Sonst maximierte das System selbst
+            FensterWert/WM_NCLBUTTONUP => { wenn wparam == N64(FensterWert/HTMAXBUTTON) { ergo wahr; 0. } }
             sonst => {}
         }
         ergo unwahr; 0.
@@ -1371,32 +1868,30 @@ FensterTaste || (code | N64) -> Taste
             /Nichts      => {}
             /Etwas(hwnd) =>
             {
-                stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; -16).
+                stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE).
                 wenn z/vollbild
                 {
-                    schirm | [10]G32 = {}.
-                    schirm[0] = 40.
-                    ## MONITOR_DEFAULTTONEAREST
-                    weiche FensterRahmen/MonitorFromWindow(hwnd; 2)
+                    schirm | FensterSchirm = { /größe = N32(TypGröße(FensterSchirm)) }.
+                    weiche FensterRahmen/MonitorFromWindow(hwnd; FensterWert/MONITOR_DEFAULTTONEAREST)
                     {
                         /Nichts    => { z/vollbild = unwahr. ergo. }
-                        /Etwas(m) => { wenn FensterRahmen/GetMonitorInfoW(m; schirm/daten) == 0 { z/vollbild = unwahr. ergo. } }
+                        /Etwas(m) => { wenn FensterRahmen/GetMonitorInfoW(m; &schirm) == 0 { z/vollbild = unwahr. ergo. } }
                     }
-                    z/lage[0] = 44.
+                    z/lage[FensterWert/WP_LÄNGE] = N32(z/lage/länge * TypGröße(N32)).
                     wenn FensterRahmen/GetWindowPlacement(hwnd; z/lage/daten) == 0 { z/vollbild = unwahr. ergo. }
-                    FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil - N64(FensterStil(z))).
-                    ## SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOOWNERZORDER
-                    FensterOs/SetWindowPos(hwnd; /Nichts; schirm[1]; schirm[2]; schirm[3] - schirm[1]; schirm[4] - schirm[2]; 564).
+                    FensterRahmen/SetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE; stil - N64(FensterStil(z))).
+                    f | FensterRechteck = schirm/ganz.
+                    FensterOs/SetWindowPos(hwnd; /Nichts; f/links; f/oben; f/rechts - f/links; f/unten - f/oben; FensterWert/STELLEN_VOLLBILD).
                     ergo.
                 }
-                ## Ein maximiertes Fenster gilt noch als maximiert und bekäme seine Größe sonst nicht neu (WS_MAXIMIZE)
-                wenn FensterRahmen/IsZoomed(hwnd) != 0 { stil -= 16777216. }
-                FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil + N64(FensterStil(z))).
-                ## Ein unsichtbares Fenster bliebe sonst nicht unsichtbar (SW_HIDE)
-                wenn ¬z/sichtbar { z/lage[2] = 0. }
+                ## Ein maximiertes Fenster gilt noch als maximiert und bekäme seine Größe sonst nicht neu
+                wenn FensterRahmen/IsZoomed(hwnd) != 0 { stil -= N64(FensterWert/WS_MAXIMIZE). }
+                FensterRahmen/SetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE; stil + N64(FensterStil(z))).
+                ## Ein unsichtbares Fenster bliebe sonst nicht unsichtbar
+                wenn ¬z/sichtbar { z/lage[FensterWert/WP_ZEIGEN] = N32(FensterWert/SW_HIDE). }
                 FensterRahmen/SetWindowPlacement(hwnd; z/lage/daten).
-                ## dazu SWP_NOMOVE, SWP_NOSIZE: nur der Rahmen ist neu
-                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 567).
+                ## Nur der Rahmen ist neu
+                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; FensterWert/STELLEN_VOLLBILD_ENDE).
             }
         }
     }
@@ -1404,8 +1899,7 @@ FensterTaste || (code | N64) -> Taste
     FensterOsReduzierteBewegung || () -> Bool
     {
         an | G32 = 1.
-        ## SPI_GETCLIENTAREAANIMATION
-        wenn FensterOs/SystemParametersInfoW(4162; 0; &an; 0) == 0 { ergo unwahr. }
+        wenn FensterOs/SystemParametersInfoW(FensterWert/SPI_GETCLIENTAREAANIMATION; 0; &an; 0) == 0 { ergo unwahr. }
         ergo an == 0.
     }
 
@@ -1417,7 +1911,7 @@ FensterTaste || (code | N64) -> Taste
     FensterOsAbholen || ()
     {
         n | FensterNachricht = {}.
-        solange FensterOs/PeekMessageW(&n; /Nichts; 0; 0; 1) != 0
+        solange FensterOs/PeekMessageW(&n; /Nichts; 0; 0; FensterWert/PM_REMOVE) != 0
         {
             FensterOs/TranslateMessage(&n).
             FensterOs/DispatchMessageW(&n).
@@ -1436,20 +1930,20 @@ FensterTaste || (code | N64) -> Taste
         FensterOs/GetClientRect(hwnd; &fläche).
         wenn z/bild_breite == 0
         {
-            FensterOs/FillRect(dc; &fläche; FensterGdi/GetStockObject(4)).   ## BLACK_BRUSH
+            FensterOs/FillRect(dc; &fläche; FensterGdi/GetStockObject(FensterWert/BLACK_BRUSH)).
             ergo.
         }
         kopf | FensterBildkopf = {}.
-        kopf/größe = 40.
+        kopf/größe = N32(FensterWert/BILDKOPF_BYTES).
         kopf/breite = G32(z/bild_breite).
         kopf/höhe = 0 - G32(z/bild_höhe).   ## negativ: oberste Zeile zuerst
         kopf/ebenen = 1.
-        kopf/bits = 32.
-        ## BI_BITFIELDS: die Masken beschreiben die Anordnung von `Farbe`, ohne Umrechnung
-        kopf/verfahren = 3.
-        kopf/masken[0] = 255.
-        kopf/masken[1] = 65280.
-        kopf/masken[2] = 16711680.
+        kopf/bits = N16(FensterWert/FARBE_BITS).
+        ## Die Masken beschreiben die Anordnung von `Farbe`, ohne Umrechnung
+        kopf/verfahren = FensterWert/BI_BITFIELDS.
+        kopf/maske_rot = FensterWert/MASKE_ROT.
+        kopf/maske_grün = FensterWert/MASKE_GRÜN.
+        kopf/maske_blau = FensterWert/MASKE_BLAU.
         pixel | []Farbe = z/bild/Sicht().
         gleich | Bool = N64(fläche/rechts) == z/bild_breite ∧ N64(fläche/unten) == z/bild_höhe.
         weiche teil
@@ -1461,7 +1955,7 @@ FensterTaste || (code | N64) -> Taste
                     ## Der Kopf beschreibt nur die Zeilen des Teils, die Pixel beginnen bei seiner ersten
                     kopf/höhe = 0 - G32(t/höhe).
                     FensterGdi/StretchDIBits(dc; G32(t/x); G32(t/y); G32(t/breite); G32(t/höhe);
-                        G32(t/x); 0; G32(t/breite); G32(t/höhe); pixel/daten + t/y * z/bild_breite; &kopf; 0; 13369376).
+                        G32(t/x); 0; G32(t/breite); G32(t/höhe); pixel/daten + t/y * z/bild_breite; &kopf; FensterWert/DIB_RGB_COLORS; FensterWert/SRCCOPY).
                     ergo.
                 }
                 ## Hier wird die ganze Fläche neu, bei WM_PAINT nur der ungültige Teil
@@ -1469,9 +1963,9 @@ FensterTaste || (code | N64) -> Taste
             }
             /Nichts => { wenn ¬gleich { z/gestreckt = wahr. } }
         }
-        FensterGdi/SetStretchBltMode(dc; 3).   ## COLORONCOLOR: nächster Nachbar
+        FensterGdi/SetStretchBltMode(dc; FensterWert/COLORONCOLOR).   ## nächster Nachbar
         FensterGdi/StretchDIBits(dc; 0; 0; fläche/rechts; fläche/unten;
-            0; 0; kopf/breite; G32(z/bild_höhe); pixel/daten; &kopf; 0; 13369376).   ## SRCCOPY
+            0; 0; kopf/breite; G32(z/bild_höhe); pixel/daten; &kopf; FensterWert/DIB_RGB_COLORS; FensterWert/SRCCOPY).
     }
 
     FensterOsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
@@ -1498,34 +1992,44 @@ FensterTaste || (code | N64) -> Taste
     ## Fensterprozedur
     ## ---------------------------------------------------------------------------
 
+    ## Die 32 unteren Bits ohne Vorzeichen
+    FensterWort || (zahl | G64) -> N64
+    {
+        v | G64 = zahl % G64(FensterWert/WORT).
+        wenn v < 0 { v += G64(FensterWert/WORT). }
+        ergo N64(v).
+    }
+
+    ## Die 16 unteren Bits als Zahl mit Vorzeichen
+    FensterHalbwort || (zahl | N64) -> G32
+    {
+        h | G64 = G64(zahl % FensterWert/HÄLFTE).
+        wenn h >= G64(FensterWert/HÄLFTE_NEGATIV) { h -= G64(FensterWert/HÄLFTE). }
+        ergo G32(h).
+    }
+
     ## Die 32 unteren Bits als zwei Zahlen mit Vorzeichen (x, y der Maus)
     FensterHälften || (zahl | G64) -> (unten | G32; oben | G32)
     {
-        v | G64 = zahl % 4294967296.
-        wenn v < 0 { v += 4294967296. }
-        unten | G64 = v % 65536.
-        oben | G64 = v : 65536.
-        wenn unten >= 32768 { unten -= 65536. }
-        wenn oben >= 32768 { oben -= 65536. }
-        ergo G32(unten); G32(oben).
+        v | N64 = FensterWort(zahl).
+        ergo FensterHalbwort(v); FensterHalbwort(v : FensterWert/HÄLFTE).
     }
 
     FensterTastendruck || (wparam | N64; lparam | G64) -> Tastenereignis
     {
-        v | G64 = lparam % 4294967296.
-        wenn v < 0 { v += 4294967296. }
         taste | Taste = FensterTaste(wparam).
-        ## VK_OEM_1 bis VK_OEM_102: MAPVK_VK_TO_CHAR nennt das Zeichen ohne Umschalt, das oberste Bit steht für Tottasten
-        wenn taste == /Unbekannt ∧ wparam >= 186 ∧ wparam <= 226
+        ## Das System nennt das Zeichen ohne Umschalt, das oberste Bit steht für Tottasten
+        wenn taste == /Unbekannt ∧ wparam >= FensterTastencode/VK_OEM_1 ∧ wparam <= FensterTastencode/VK_OEM_102
         {
-            taste = FensterSatzzeichen(FensterOs/MapVirtualKeyW(N32(wparam); 2) % 2147483648).
+            zeichen | N32 = FensterOs/MapVirtualKeyW(N32(wparam); FensterWert/MAPVK_VK_TO_CHAR).
+            taste = FensterSatzzeichen(N32(N64(zeichen) % FensterWert/WORT_NEGATIV)).
         }
         ergo {
             /taste = taste;
-            /umschalt = FensterOs/GetKeyState(16) < 0;
-            /strg = FensterOs/GetKeyState(17) < 0;
-            /alt = FensterOs/GetKeyState(18) < 0;
-            /wiederholt = (v : 1073741824) % 2 == 1
+            /umschalt = FensterOs/GetKeyState(G32(FensterTastencode/VK_SHIFT)) < 0;
+            /strg = FensterOs/GetKeyState(G32(FensterTastencode/VK_CONTROL)) < 0;
+            /alt = FensterOs/GetKeyState(G32(FensterTastencode/VK_MENU)) < 0;
+            /wiederholt = (FensterWort(lparam) : FensterWert/TASTE_WAR_GEDRÜCKT) % 2 == 1
         }.
     }
 
@@ -1552,7 +2056,7 @@ FensterTaste || (code | N64) -> Taste
             {
                 FensterOs/ReleaseCapture().
                 ## Verließ der Zeiger die Fläche mit gehaltenem Knopf, kommt die Meldung jetzt
-                FensterVerfolge(z; hwnd; 2).
+                FensterVerfolge(z; hwnd; FensterWert/TME_LEAVE).
             }
         }
         FensterMelde(z; /MausTaste({ /knopf = knopf; /gedrückt = gedrückt; /x = x; /y = y })).
@@ -1560,20 +2064,20 @@ FensterTaste || (code | N64) -> Taste
 
     FensterZeichen || (z | *FensterZustand; einheit | N64)
     {
-        e | N32 = N32(einheit % 65536).
-        wenn e >= 55296 ∧ e < 56320
+        e | N32 = N32(einheit % FensterWert/HÄLFTE).
+        wenn e >= FensterWert/UTF16_HOCH ∧ e < FensterWert/UTF16_TIEF
         {
             z/ersatz = e.
             ergo.
         }
         zeichen | N32 = e.
-        wenn e >= 56320 ∧ e < 57344
+        wenn e >= FensterWert/UTF16_TIEF ∧ e < FensterWert/UTF16_ENDE
         {
             wenn z/ersatz == 0 { ergo. }
-            zeichen = 65536 + (z/ersatz - 55296) * 1024 + (e - 56320).
+            zeichen = FensterWert/UTF16_ZUSATZ + (z/ersatz - FensterWert/UTF16_HOCH) * FensterWert/UTF16_JE_HOCH + (e - FensterWert/UTF16_TIEF).
         }
         z/ersatz = 0.
-        wenn zeichen < 32 ∨ zeichen == 127 { ergo. }
+        wenn zeichen < FensterZeichencode/LEERZEICHEN ∨ zeichen == FensterZeichencode/LÖSCHEN { ergo. }
         FensterMelde(z; /TextEingabe(zeichen)).
     }
 
@@ -1587,7 +2091,7 @@ FensterTaste || (code | N64) -> Taste
         {
             /Win32 { /hwnd = hwnd; .. } =>
             {
-                merkmale | N32 = 16.   ## IACE_DEFAULT: der Kontext, mit dem das Fenster begann
+                merkmale | N32 = FensterWert/IACE_DEFAULT.   ## der Kontext, mit dem das Fenster begann
                 wenn z/eingabemethode == /Ohne { merkmale = 0. }
                 FensterIme/ImmAssociateContextEx(hwnd; /Nichts; merkmale).
             }
@@ -1608,9 +2112,8 @@ FensterTaste || (code | N64) -> Taste
                     {
                         l | Eingabelage = z/eingabelage.
                         fläche | FensterRechteck = { /links = l/x; /oben = l/y; /rechts = l/x + l/breite; /unten = l/y + l/höhe }.
-                        ## CFS_POINT und CFS_EXCLUDE
-                        s | FensterSchreibform = { /stil = 2; /punkt = { /x = l/x; /y = l/y } }.
-                        v | FensterVorschlagsform = { /stil = 128; /punkt = { /x = l/x; /y = l/y + l/höhe }; /fläche = fläche }.
+                        s | FensterSchreibform = { /stil = FensterWert/CFS_POINT; /punkt = { /x = l/x; /y = l/y } }.
+                        v | FensterVorschlagsform = { /stil = FensterWert/CFS_EXCLUDE; /punkt = { /x = l/x; /y = l/y + l/höhe }; /fläche = fläche }.
                         FensterIme/ImmSetCompositionWindow(kontext; &s).
                         FensterIme/ImmSetCandidateWindow(kontext; &v).
                         FensterIme/ImmReleaseContext(hwnd; kontext).
@@ -1632,8 +2135,7 @@ FensterTaste || (code | N64) -> Taste
                 {
                     /Etwas(kontext) =>
                     {
-                        ## NI_COMPOSITIONSTR, CPS_CANCEL
-                        FensterIme/ImmNotifyIME(kontext; 21; 4; 0).
+                        FensterIme/ImmNotifyIME(kontext; FensterWert/NI_COMPOSITIONSTR; FensterWert/CPS_CANCEL; 0).
                         FensterIme/ImmReleaseContext(hwnd; kontext).
                     }
                     /Nichts => {}
@@ -1649,8 +2151,9 @@ FensterTaste || (code | N64) -> Taste
         ziel/länge = 0.
         bytes | G32 = FensterIme/ImmGetCompositionStringW(kontext; art; /Nichts; 0).
         wenn bytes < 0 { ergo unwahr. }
-        für i | 0..bytes : 2 { wenn ziel/VersucheAnhängen(0)/IstNio() { ergo unwahr. } }
-        wenn bytes < 2 { ergo wahr. }
+        einheit | G32 = G32(TypGröße(N16)).
+        für i | 0..bytes : einheit { wenn ziel/VersucheAnhängen(0)/IstNio() { ergo unwahr. } }
+        wenn bytes < einheit { ergo wahr. }
         b | []N16 = ziel/Sicht().
         ergo FensterIme/ImmGetCompositionStringW(kontext; art; /Etwas(b/daten); N32(bytes)) == bytes.
     }
@@ -1664,15 +2167,17 @@ FensterTaste || (code | N64) -> Taste
             {
                 weit | Liste[N16] = {}.
                 final weit/Freigeben().
-                ## GCS_RESULTSTR
-                wenn (was : 2048) % 2 == 1 ∧ FensterImeLies(kontext; 2048; &weit) { FensterFertig(z; weit/Sicht()). }
-                ## GCS_COMPSTR; ohne sie ist nichts mehr im Entstehen
+                wenn (was : N64(FensterWert/GCS_RESULTSTR)) % 2 == 1 ∧ FensterImeLies(kontext; FensterWert/GCS_RESULTSTR; &weit)
+                {
+                    FensterFertig(z; weit/Sicht()).
+                }
+                ## Ohne GCS_COMPSTR ist nichts mehr im Entstehen
                 weit/länge = 0.
                 cursor | G32 = 0.
-                wenn (was : 8) % 2 == 1 ∧ FensterImeLies(kontext; 8; &weit)
+                wenn (was : N64(FensterWert/GCS_COMPSTR)) % 2 == 1 ∧ FensterImeLies(kontext; FensterWert/GCS_COMPSTR; &weit)
                 {
-                    ## GCS_CURSORPOS, in Einheiten von UTF-16
-                    cursor = FensterIme/ImmGetCompositionStringW(kontext; 128; /Nichts; 0).
+                    ## In Einheiten von UTF-16
+                    cursor = FensterIme/ImmGetCompositionStringW(kontext; FensterWert/GCS_CURSORPOS; /Nichts; 0).
                 }
                 FensterEntsteht(z; weit/Sicht(); cursor).
                 FensterIme/ImmReleaseContext(hwnd; kontext).
@@ -1695,7 +2200,7 @@ FensterTaste || (code | N64) -> Taste
         z/entsteht/Leeren().
         davor | N64 = N64(Begrenze(cursor; 0; G32(weit/länge))).
         ## nicht mitten in ein Ersatzpaar
-        wenn davor > 0 ∧ davor < weit/länge ∧ weit[davor] >= 56320 ∧ weit[davor] < 57344 { davor -= 1. }
+        wenn davor > 0 ∧ davor < weit/länge ∧ N32(weit[davor]) >= FensterWert/UTF16_TIEF ∧ N32(weit[davor]) < FensterWert/UTF16_ENDE { davor -= 1. }
         OsVonWeit(weit/daten; davor; &z/entsteht).
         z/entsteht_cursor = z/entsteht/länge.
         wenn davor < weit/länge { OsVonWeit(weit/daten + davor; weit/länge - davor; &z/entsteht). }
@@ -1782,11 +2287,11 @@ FensterTaste || (code | N64) -> Taste
     {
         weiche nachricht
         {
-            5 =>   ## WM_SIZE
+            FensterWert/WM_SIZE =>
             {
                 ## Zwei Hälften ohne Vorzeichen
-                b | N64 = N64(lparam % 65536).
-                h | N64 = N64((lparam : 65536) % 65536).
+                b | N64 = N64(lparam) % FensterWert/HÄLFTE.
+                h | N64 = (N64(lparam) : FensterWert/HÄLFTE) % FensterWert/HÄLFTE.
                 wenn b != z/breite ∨ h != z/höhe
                 {
                     z/breite = b.
@@ -1795,11 +2300,11 @@ FensterTaste || (code | N64) -> Taste
                 }
                 ergo wahr; 0.
             }
-            7 => { FensterMelde(z; /Fokus(wahr)). ergo wahr; 0. }     ## WM_SETFOCUS
-            8 => { FensterMelde(z; /Fokus(unwahr)). ergo wahr; 0. }   ## WM_KILLFOCUS
-            2 => { z/offen = unwahr. ergo wahr; 0. }                  ## WM_DESTROY
-            16 => { FensterSchließwunsch(z). ergo wahr; 0. }          ## WM_CLOSE
-            15 =>   ## WM_PAINT
+            FensterWert/WM_SETFOCUS => { FensterMelde(z; /Fokus(wahr)). ergo wahr; 0. }
+            FensterWert/WM_KILLFOCUS => { FensterMelde(z; /Fokus(unwahr)). ergo wahr; 0. }
+            FensterWert/WM_DESTROY => { z/offen = unwahr. ergo wahr; 0. }
+            FensterWert/WM_CLOSE => { FensterSchließwunsch(z). ergo wahr; 0. }
+            FensterWert/WM_PAINT =>
             {
                 angaben | FensterMalangaben = {}.
                 weiche FensterOs/BeginPaint(hwnd; &angaben)
@@ -1810,10 +2315,10 @@ FensterTaste || (code | N64) -> Taste
                 FensterOs/EndPaint(hwnd; &angaben).
                 ergo wahr; 0.
             }
-            61 =>   ## WM_GETOBJECT; -25: UiaRootObjectId, in 32 Bit
+            FensterWert/WM_GETOBJECT =>
             {
-                frage; * |= FensterHälften(lparam).
-                wenn frage == -25 ∧ (lparam % 4294967296 == 4294967271 ∨ lparam == -25)
+                ## Die Frage steht nur in 32 Bit da, mit oder ohne Vorzeichen
+                wenn FensterWort(lparam) == FensterWort(FensterWert/UIA_ROOT_OBJECT_ID)
                 {
                     weiche z/zugang
                     {
@@ -1822,19 +2327,19 @@ FensterTaste || (code | N64) -> Taste
                     }
                 }
             }
-            36 => { FensterMindestmaß(z; hwnd; N64(lparam)). ergo wahr; 0. }   ## WM_GETMINMAXINFO
-            32 =>   ## WM_SETCURSOR: über der Fläche gilt die Form der Anwendung
+            FensterWert/WM_GETMINMAXINFO => { FensterMindestmaß(z; hwnd; N64(lparam)). ergo wahr; 0. }
+            FensterWert/WM_SETCURSOR =>   ## über der Fläche gilt die Form der Anwendung
             {
                 treffer; * |= FensterHälften(lparam).
-                wenn treffer == 1   ## HTCLIENT
+                wenn G64(treffer) == FensterWert/HTCLIENT
                 {
                     FensterOs/SetCursor(FensterOsZeiger(z/zeiger)).
                     ergo wahr; 1.
                 }
             }
-            736 =>   ## WM_DPICHANGED
+            FensterWert/WM_DPICHANGED =>
             {
-                neu | D32 = D32(wparam % 65536) : 96,0.
+                neu | D32 = D32(wparam % FensterWert/HÄLFTE) : FensterWert/USER_DEFAULT_SCREEN_DPI.
                 wenn neu != z/skalierung
                 {
                     z/skalierung = neu.
@@ -1844,20 +2349,19 @@ FensterTaste || (code | N64) -> Taste
                 wenn lparam != 0
                 {
                     r | FensterRechteck = {}.
-                    FensterAdresse/RtlMoveMemory(&r; N64(lparam); 16).
-                    ## SWP_NOZORDER, SWP_NOACTIVATE
-                    FensterOs/SetWindowPos(hwnd; /Nichts; r/links; r/oben; r/rechts - r/links; r/unten - r/oben; 20).
+                    FensterAdresse/RtlMoveMemory(&r; N64(lparam); TypGröße(FensterRechteck)).
+                    FensterOs/SetWindowPos(hwnd; /Nichts; r/links; r/oben; r/rechts - r/links; r/unten - r/oben; FensterWert/STELLEN).
                 }
                 ergo wahr; 0.
             }
-            20 => { ergo wahr; 1. }   ## WM_ERASEBKGND: WM_PAINT füllt alles, sonst flackert es
-            792 =>                    ## WM_PRINTCLIENT: in einen fremden Zeichenkontext malen
+            FensterWert/WM_ERASEBKGND => { ergo wahr; 1. }   ## WM_PAINT füllt alles, sonst flackert es
+            FensterWert/WM_PRINTCLIENT =>   ## in einen fremden Zeichenkontext malen
             {
                 ## wparam ist der Zeichenkontext
                 FensterMaleInKontext(z; hwnd; wparam).
                 ergo wahr; 0.
             }
-            563 =>   ## WM_DROPFILES
+            FensterWert/WM_DROPFILES =>
             {
                 weiche FensterAusZahl(wparam)
                 {
@@ -1866,79 +2370,87 @@ FensterTaste || (code | N64) -> Taste
                 }
                 ergo wahr; 0.
             }
-            256 => { FensterMelde(z; /TasteGedrückt(FensterTastendruck(wparam; lparam))). ergo wahr; 0. }
-            257 => { FensterMelde(z; /TasteLosgelassen(FensterTastendruck(wparam; lparam))). ergo wahr; 0. }
+            FensterWert/WM_KEYDOWN => { FensterMelde(z; /TasteGedrückt(FensterTastendruck(wparam; lparam))). ergo wahr; 0. }
+            FensterWert/WM_KEYUP => { FensterMelde(z; /TasteLosgelassen(FensterTastendruck(wparam; lparam))). ergo wahr; 0. }
             ## Mit Alt: melden und weiterreichen, damit Alt+F4 schließt
-            260 => { FensterMelde(z; /TasteGedrückt(FensterTastendruck(wparam; lparam))). }
-            261 => { FensterMelde(z; /TasteLosgelassen(FensterTastendruck(wparam; lparam))). }
-            258 => { FensterZeichen(z; wparam). ergo wahr; 0. }   ## WM_CHAR
-            641 =>   ## WM_IME_SETCONTEXT: ohne das Schreibfenster des Systems (ISC_SHOWUICOMPOSITIONWINDOW)
+            FensterWert/WM_SYSKEYDOWN => { FensterMelde(z; /TasteGedrückt(FensterTastendruck(wparam; lparam))). }
+            FensterWert/WM_SYSKEYUP => { FensterMelde(z; /TasteLosgelassen(FensterTastendruck(wparam; lparam))). }
+            FensterWert/WM_CHAR => { FensterZeichen(z; wparam). ergo wahr; 0. }
+            FensterWert/WM_IME_SETCONTEXT =>   ## ohne das Schreibfenster des Systems (ISC_SHOWUICOMPOSITIONWINDOW)
             {
                 wenn z/eingabemethode == /ImFeld
                 {
-                    zeigen | G64 = lparam.
-                    wenn zeigen < 0 { zeigen += 4294967296. }
-                    wenn zeigen >= 2147483648 { zeigen -= 2147483648. }
-                    ergo wahr; FensterOs/DefWindowProcW(hwnd; nachricht; wparam; zeigen).
+                    zeigen | N64 = FensterWort(lparam).
+                    wenn zeigen >= FensterWert/ISC_SHOWUICOMPOSITIONWINDOW { zeigen -= FensterWert/ISC_SHOWUICOMPOSITIONWINDOW. }
+                    ergo wahr; FensterOs/DefWindowProcW(hwnd; nachricht; wparam; G64(zeigen)).
                 }
             }
-            269 =>   ## WM_IME_STARTCOMPOSITION
+            FensterWert/WM_IME_STARTCOMPOSITION =>
             {
                 FensterOsEingabelage(z).
                 wenn z/eingabemethode == /ImFeld { ergo wahr; 0. }
             }
-            271 =>   ## WM_IME_COMPOSITION; ohne Standardprozedur, sonst kämen fertige Zeichen doppelt
+            FensterWert/WM_IME_COMPOSITION =>   ## ohne Standardprozedur, sonst kämen fertige Zeichen doppelt
             {
                 wenn z/eingabemethode == /ImFeld
                 {
-                    teile | G64 = lparam % 4294967296.
-                    wenn teile < 0 { teile += 4294967296. }
-                    FensterImeText(z; hwnd; N64(teile)).
+                    FensterImeText(z; hwnd; FensterWort(lparam)).
                     ergo wahr; 0.
                 }
             }
-            270 => { FensterEntsteht(z; {}; 0). }   ## WM_IME_ENDCOMPOSITION
-            262 => { wenn wparam != 32 { ergo wahr; 0. } }        ## WM_SYSCHAR: kein Warnton
-            274 =>                                                ## WM_SYSCOMMAND
+            FensterWert/WM_IME_ENDCOMPOSITION => { FensterEntsteht(z; {}; 0). }
+            FensterWert/WM_SYSCHAR => { wenn wparam != FensterTastencode/VK_SPACE { ergo wahr; 0. } }   ## kein Warnton
+            FensterWert/WM_SYSCOMMAND =>
             {
-                ## SC_KEYMENU: Alt oder F10 allein hielten sonst im Menümodus an
-                wenn (wparam : 16) * 16 == 61696 ∧ lparam != 32 { ergo wahr; 0. }
+                ## Alt oder F10 allein hielten sonst im Menümodus an
+                wenn (wparam : FensterWert/SC_STUFEN) * FensterWert/SC_STUFEN == FensterWert/SC_KEYMENU
+                    ∧ lparam != G64(FensterTastencode/VK_SPACE) { ergo wahr; 0. }
             }
-            512 =>   ## WM_MOUSEMOVE
+            FensterWert/WM_MOUSEMOVE =>
             {
                 x; y |= FensterHälften(lparam).
                 z/auf_maximieren = unwahr.
-                FensterVerfolge(z; hwnd; 2).
+                FensterVerfolge(z; hwnd; FensterWert/TME_LEAVE).
                 FensterMelde(z; /MausBewegt { /x = x; /y = y }).
                 ergo wahr; 0.
             }
-            513 => { FensterKnopf(z; hwnd; /Links; 1; /Gedrückt; lparam). ergo wahr; 0. }
-            514 => { FensterKnopf(z; hwnd; /Links; 1; /Losgelassen; lparam). ergo wahr; 0. }
-            516 => { FensterKnopf(z; hwnd; /Rechts; 2; /Gedrückt; lparam). ergo wahr; 0. }
-            517 => { FensterKnopf(z; hwnd; /Rechts; 2; /Losgelassen; lparam). ergo wahr; 0. }
-            519 => { FensterKnopf(z; hwnd; /Mitte; 4; /Gedrückt; lparam). ergo wahr; 0. }
-            520 => { FensterKnopf(z; hwnd; /Mitte; 4; /Losgelassen; lparam). ergo wahr; 0. }
-            523 =>   ## WM_XBUTTONDOWN
+            FensterWert/WM_LBUTTONDOWN => { FensterKnopf(z; hwnd; /Links; FensterWert/KNOPF_LINKS; /Gedrückt; lparam). ergo wahr; 0. }
+            FensterWert/WM_LBUTTONUP => { FensterKnopf(z; hwnd; /Links; FensterWert/KNOPF_LINKS; /Losgelassen; lparam). ergo wahr; 0. }
+            FensterWert/WM_RBUTTONDOWN => { FensterKnopf(z; hwnd; /Rechts; FensterWert/KNOPF_RECHTS; /Gedrückt; lparam). ergo wahr; 0. }
+            FensterWert/WM_RBUTTONUP => { FensterKnopf(z; hwnd; /Rechts; FensterWert/KNOPF_RECHTS; /Losgelassen; lparam). ergo wahr; 0. }
+            FensterWert/WM_MBUTTONDOWN => { FensterKnopf(z; hwnd; /Mitte; FensterWert/KNOPF_MITTE; /Gedrückt; lparam). ergo wahr; 0. }
+            FensterWert/WM_MBUTTONUP => { FensterKnopf(z; hwnd; /Mitte; FensterWert/KNOPF_MITTE; /Losgelassen; lparam). ergo wahr; 0. }
+            FensterWert/WM_XBUTTONDOWN =>
             {
-                wenn wparam : 65536 == 1 { FensterKnopf(z; hwnd; /Zurück; 8; /Gedrückt; lparam). }
-                sonst { FensterKnopf(z; hwnd; /Vor; 16; /Gedrückt; lparam). }
+                wenn wparam : FensterWert/HÄLFTE == FensterWert/XBUTTON1 { FensterKnopf(z; hwnd; /Zurück; FensterWert/KNOPF_ZURÜCK; /Gedrückt; lparam). }
+                sonst { FensterKnopf(z; hwnd; /Vor; FensterWert/KNOPF_VOR; /Gedrückt; lparam). }
                 ergo wahr; 1.
             }
-            524 =>
+            FensterWert/WM_XBUTTONUP =>
             {
-                wenn wparam : 65536 == 1 { FensterKnopf(z; hwnd; /Zurück; 8; /Losgelassen; lparam). }
-                sonst { FensterKnopf(z; hwnd; /Vor; 16; /Losgelassen; lparam). }
+                wenn wparam : FensterWert/HÄLFTE == FensterWert/XBUTTON1 { FensterKnopf(z; hwnd; /Zurück; FensterWert/KNOPF_ZURÜCK; /Losgelassen; lparam). }
+                sonst { FensterKnopf(z; hwnd; /Vor; FensterWert/KNOPF_VOR; /Losgelassen; lparam). }
                 ergo wahr; 1.
             }
-            533 => { z/knöpfe = 0. }   ## WM_CAPTURECHANGED
+            FensterWert/WM_CAPTURECHANGED => { z/knöpfe = 0. }
             FensterWert/WM_POINTERUPDATE ∨ FensterWert/WM_POINTERDOWN ∨ FensterWert/WM_POINTERUP ∨ FensterWert/WM_POINTERENTER
                 ∨ FensterWert/WM_POINTERLEAVE ∨ FensterWert/WM_POINTERCAPTURECHANGED =>
             {
                 wenn FensterZeigernachricht(z; hwnd; nachricht; wparam; lparam) { ergo wahr; 0. }
             }
-            675 => { FensterZeigerWeg(z; hwnd). ergo wahr; 0. }   ## WM_MOUSELEAVE
-            522 => { rasten; x; y |= FensterRad(hwnd; wparam; lparam). FensterMelde(z; /MausRad({ /dy = rasten; /x = x; /y = y })). ergo wahr; 0. }
-            526 => { rasten; x; y |= FensterRad(hwnd; wparam; lparam). FensterMelde(z; /MausRad({ /dx = rasten; /x = x; /y = y })). ergo wahr; 0. }
+            FensterWert/WM_MOUSELEAVE => { FensterZeigerWeg(z; hwnd). ergo wahr; 0. }
+            FensterWert/WM_MOUSEWHEEL =>
+            {
+                rasten; x; y |= FensterRad(hwnd; wparam; lparam).
+                FensterMelde(z; /MausRad({ /dy = rasten; /x = x; /y = y })).
+                ergo wahr; 0.
+            }
+            FensterWert/WM_MOUSEHWHEEL =>
+            {
+                rasten; x; y |= FensterRad(hwnd; wparam; lparam).
+                FensterMelde(z; /MausRad({ /dx = rasten; /x = x; /y = y })).
+                ergo wahr; 0.
+            }
             sonst => {}
         }
         ergo unwahr; 0.
@@ -1948,9 +2460,8 @@ FensterTaste || (code | N64) -> Taste
     FensterRad || (hwnd | [*]N8; wparam | N64; lparam | G64) -> (rasten | D32; x | G32; y | G32)
     {
         p | FensterPunkt = FensterStelle(hwnd; lparam).
-        drehung | G64 = G64((wparam : 65536) % 65536).
-        wenn drehung >= 32768 { drehung -= 65536. }
-        ergo D32(drehung) : 120,0; p/x; p/y.
+        drehung | G32 = FensterHalbwort(wparam : FensterWert/HÄLFTE).
+        ergo D32(drehung) : FensterWert/WHEEL_DELTA; p/x; p/y.
     }
 
     ## WM_PRINTCLIENT bringt den Zeichenkontext als Zahl; so bleibt er eine Kennung
@@ -1971,14 +2482,14 @@ FensterTaste || (code | N64) -> Taste
         RtlMoveMemory || (ziel | N64; quelle | *FensterPunkt; bytes | N64).
     }
 
-    ## Stelle, Größe und Merkmale aus WINDOWPOS
+    ## Liest und schreibt WINDOWPOS
     FensterLageLesen || fremd »kernel32«
     {
-        RtlMoveMemory || (ziel | [*]G32; quelle | N64; bytes | N64).
+        RtlMoveMemory || (ziel | *FensterStellung; quelle | N64; bytes | N64).
     }
     FensterLageSchreiben || fremd »kernel32«
     {
-        RtlMoveMemory || (ziel | N64; quelle | [*]G32; bytes | N64).
+        RtlMoveMemory || (ziel | N64; quelle | *FensterStellung; bytes | N64).
     }
 
     FensterZielfläche || fremd »kernel32«
@@ -1991,7 +2502,7 @@ FensterTaste || (code | N64) -> Taste
     {
         kennung | Option[[*]N8] = /Nichts.
         quelle | N64 = zahl.
-        FensterMalKontext/RtlMoveMemory(&kennung; &quelle; 8).
+        FensterMalKontext/RtlMoveMemory(&kennung; &quelle; TypGröße(N64)).
         ergo kennung.
     }
 
@@ -2047,9 +2558,9 @@ FensterTaste || (code | N64) -> Taste
     FensterZiehdaten || schablone { tabelle | *FensterZiehtafel. }
     FensterZiehtafel || schablone
     {
-        lücke0       | [3]N64.
+        QueryInterface, AddRef, Release | N64.
         GetData      | fremd (*FensterZiehdaten; *FensterZiehart; *FensterZiehinhalt) -> G32.
-        lücke1       | [1]N64.
+        GetDataHere  | N64.
         QueryGetData | fremd (*FensterZiehdaten; *FensterZiehart) -> G32.
     }
 
@@ -2069,7 +2580,7 @@ FensterTaste || (code | N64) -> Taste
         besitzer | Option[[*]N8].
     }
 
-    FensterZiehkennung || schablone { teile | [4]N32. }   ## GUID
+    FensterZiehkennung || schablone { wort0, wort1, wort2, wort3 | N32. }   ## GUID
 
     FensterOle || fremd »ole32«
     {
@@ -2095,23 +2606,23 @@ FensterTaste || (code | N64) -> Taste
     FensterRufEnde     || fremd »kernel32« { EncodePointer || (r | (*FensterAblageziel) -> G32) -> N64. }
 
     ## Die Methoden von IDropTarget, für alle Fenster dieselben
-    fenster_ziehtabelle | [7]N64 = {}.
+    fenster_ziehtabelle | [FensterWert/ZIEL_METHODEN]N64 = {}.
 
     FensterAblageAnmelden || (z | *FensterZustand; hwnd | [*]N8)
     {
-        wenn fenster_ziehtabelle[0] == 0
+        wenn fenster_ziehtabelle[FensterWert/ZIEL_QUERYINTERFACE] == 0
         {
             modul | Text = »kernel32.dll\0«.
             ## irgendeine harmlose Routine, die nie 0 liefert, steht für AddRef und Release
             zähler | Text = »GetCurrentProcessId\0«.
             halten | N64 = FensterZiehkern/GetProcAddress(FensterZiehkern/GetModuleHandleA(modul/daten); zähler/daten).
-            fenster_ziehtabelle[0] = FensterZiehkern/DecodePointer(FensterRufFrage/EncodePointer(FensterZiehFrage)).
-            fenster_ziehtabelle[1] = halten.
-            fenster_ziehtabelle[2] = halten.
-            fenster_ziehtabelle[3] = FensterZiehkern/DecodePointer(FensterRufDaten/EncodePointer(FensterZiehEintritt)).
-            fenster_ziehtabelle[4] = FensterZiehkern/DecodePointer(FensterRufBewegung/EncodePointer(FensterZiehBewegung)).
-            fenster_ziehtabelle[5] = FensterZiehkern/DecodePointer(FensterRufEnde/EncodePointer(FensterZiehAustritt)).
-            fenster_ziehtabelle[6] = FensterZiehkern/DecodePointer(FensterRufDaten/EncodePointer(FensterZiehAblage)).
+            fenster_ziehtabelle[FensterWert/ZIEL_QUERYINTERFACE] = FensterZiehkern/DecodePointer(FensterRufFrage/EncodePointer(FensterZiehFrage)).
+            fenster_ziehtabelle[FensterWert/ZIEL_ADDREF] = halten.
+            fenster_ziehtabelle[FensterWert/ZIEL_RELEASE] = halten.
+            fenster_ziehtabelle[FensterWert/ZIEL_DRAGENTER] = FensterZiehkern/DecodePointer(FensterRufDaten/EncodePointer(FensterZiehEintritt)).
+            fenster_ziehtabelle[FensterWert/ZIEL_DRAGOVER] = FensterZiehkern/DecodePointer(FensterRufBewegung/EncodePointer(FensterZiehBewegung)).
+            fenster_ziehtabelle[FensterWert/ZIEL_DRAGLEAVE] = FensterZiehkern/DecodePointer(FensterRufEnde/EncodePointer(FensterZiehAustritt)).
+            fenster_ziehtabelle[FensterWert/ZIEL_DROP] = FensterZiehkern/DecodePointer(FensterRufDaten/EncodePointer(FensterZiehAblage)).
         }
         tabelle | []N64 = fenster_ziehtabelle[..].
         z/ablageziel = { /tabelle = /Etwas(tabelle/daten); /hwnd = /Etwas(hwnd) }.
@@ -2135,10 +2646,10 @@ FensterTaste || (code | N64) -> Taste
         FensterOle/OleUninitialize().
     }
 
-    ## CF_HDROP, DVASPECT_CONTENT, TYMED_HGLOBAL: eine Liste von Dateien
+    ## Eine Liste von Dateien
     FensterDateiart || () -> FensterZiehart
     {
-        ergo { /format = 15; /ansicht = 1; /teil = -1; /träger = 1 }.
+        ergo { /format = N16(FensterWert/CF_HDROP); /ansicht = FensterWert/DVASPECT_CONTENT; /teil = -1; /träger = FensterWert/TYMED_HGLOBAL }.
     }
 
     FensterZiehFenster || (ziel | *FensterAblageziel) -> Option[*FensterZustand]
@@ -2166,7 +2677,7 @@ FensterTaste || (code | N64) -> Taste
         weiche z/ablageziel/hwnd
         {
             /Nichts   => {}
-            /Etwas(h) => { FensterRahmen/PostMessageW(h; 0; 0; 0). }   ## WM_NULL
+            /Etwas(h) => { FensterRahmen/PostMessageW(h; FensterWert/WM_NULL; 0; 0). }
         }
     }
 
@@ -2182,11 +2693,10 @@ FensterTaste || (code | N64) -> Taste
     ## POINTL aus Bildschirmpixeln, als Wert in einem Register, in Pixel der Fläche
     FensterZiehstelle || (ziel | *FensterAblageziel; stelle | N64) -> FensterPunkt
     {
-        x | G64 = G64(stelle % 4294967296).
-        y | G64 = G64(stelle : 4294967296).
-        wenn x >= 2147483648 { x -= 4294967296. }
-        wenn y >= 2147483648 { y -= 4294967296. }
-        punkt | FensterPunkt = { /x = G32(x); /y = G32(y) }.
+        punkt | FensterPunkt = {
+            /x = FensterMitVorzeichen(N32(stelle % FensterWert/WORT));
+            /y = FensterMitVorzeichen(N32(stelle : FensterWert/WORT))
+        }.
         weiche ziel/hwnd
         {
             /Nichts   => {}
@@ -2195,23 +2705,23 @@ FensterTaste || (code | N64) -> Taste
         ergo punkt.
     }
 
-    ## DROPEFFECT: Wir kopieren oder verknüpfen; beim Verschieben löschte die Quelle ihre Dateien
+    ## Wir kopieren oder verknüpfen; beim Verschieben löschte die Quelle ihre Dateien
     FensterZiehwirkung || (ziel | *FensterAblageziel; erlaubt | N32) -> N32
     {
-        wenn ziel/annahme == 0 { ergo 0. }
-        wenn erlaubt % 2 == 1 { ergo 1. }
-        wenn (erlaubt : 4) % 2 == 1 { ergo 4. }
-        ergo 0.
+        wenn ziel/annahme == 0 { ergo FensterWert/DROPEFFECT_NONE. }
+        wenn (erlaubt : FensterWert/DROPEFFECT_COPY) % 2 == 1 { ergo FensterWert/DROPEFFECT_COPY. }
+        wenn (erlaubt : FensterWert/DROPEFFECT_LINK) % 2 == 1 { ergo FensterWert/DROPEFFECT_LINK. }
+        ergo FensterWert/DROPEFFECT_NONE.
     }
 
     ## QueryInterface: IUnknown und IDropTarget
     FensterZiehFrage || (ziel | *FensterAblageziel; art | *FensterZiehkennung; antwort | *Option[*FensterAblageziel]) -> G32
     {
         *antwort = /Nichts.
-        g | [4]N32 = art/teile.
-        wenn (g[0] != 0 ∧ g[0] != 290) ∨ g[1] != 0 ∨ g[2] != 192 ∨ g[3] != 1174405120
+        wenn (art/wort0 != FensterWert/IID_IUNKNOWN ∧ art/wort0 != FensterWert/IID_IDROPTARGET) ∨ art/wort1 != 0
+            ∨ art/wort2 != FensterWert/IID_OLE_WORT2 ∨ art/wort3 != FensterWert/IID_OLE_WORT3
         {
-            ergo -2147467262.   ## E_NOINTERFACE
+            ergo FensterWert/E_NOINTERFACE.
         }
         *antwort = /Etwas(ziel).
         ergo 0.
@@ -2229,7 +2739,7 @@ FensterTaste || (code | N64) -> Taste
     FensterZiehBewegung || (ziel | *FensterAblageziel; tasten | N32; stelle | N64; wirkung | *N32) -> G32
     {
         *wirkung = FensterZiehwirkung(ziel; *wirkung).
-        wenn *wirkung == 0 { ergo FensterZiehEnde(ziel). }
+        wenn *wirkung == FensterWert/DROPEFFECT_NONE { ergo FensterZiehEnde(ziel). }
         punkt | FensterPunkt = FensterZiehstelle(ziel; stelle).
         ## Windows fragt auch dann immer wieder, wenn der Zeiger ruht
         wenn ziel/darüber == 1 ∧ punkt/x == ziel/x ∧ punkt/y == ziel/y { ergo 0. }
@@ -2259,10 +2769,10 @@ FensterTaste || (code | N64) -> Taste
         *wirkung = FensterZiehwirkung(ziel; *wirkung).
         ziel/annahme = 0.
         gemeldet | Bool = unwahr.
-        wenn *wirkung != 0 { gemeldet = FensterZiehHolen(ziel; daten; FensterZiehstelle(ziel; stelle)). }
+        wenn *wirkung != FensterWert/DROPEFFECT_NONE { gemeldet = FensterZiehHolen(ziel; daten; FensterZiehstelle(ziel; stelle)). }
         ## Ein `Abgelegt` beendet das Schweben von selbst
         wenn gemeldet { ziel/darüber = 0. ergo 0. }
-        *wirkung = 0.
+        *wirkung = FensterWert/DROPEFFECT_NONE.
         ergo FensterZiehEnde(ziel).
     }
 
@@ -2291,7 +2801,7 @@ FensterTaste || (code | N64) -> Taste
     {
         dc | Option[[*]N8] = /Nichts.
         quelle | N64 = zahl.
-        FensterMalKontext/RtlMoveMemory(&dc; &quelle; 8).
+        FensterMalKontext/RtlMoveMemory(&dc; &quelle; TypGröße(N64)).
         weiche dc
         {
             /Nichts    => {}
