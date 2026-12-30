@@ -13,6 +13,7 @@
 #import "std/zeit.sss".
 
 KURZ      || 60.      ##* Millisekunden: so lange wartet ein Aufruf, bevor etwas abläuft oder ein anderer Faden eingreift
+VERSUCHE  || 5.       ##* so oft, jedes Mal viermal so lange, darf eine Anfrage es bis zu ihrem Abschnitt probieren
 ZÜGIG     || 5.       ##* Sekunden; dauert ein geweckter Aufruf länger, hat ihn nichts geweckt
 GRENZE    || 100000.  ##* für `LeseAlles`
 GROSS     || 1048576.
@@ -29,6 +30,22 @@ DA || »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nda«.
 BEIDE | [2]Bool = { unwahr; wahr }.
 
 Gleich_vorbei || () -> Frist { ergo Frist/In(Zeitspanne/AusMillisekunden(KURZ)). }
+
+## Auf einem ausgelasteten Rechner ist die Zeit manchmal um, bevor eine Anfrage den Abschnitt erreicht, um den es geht. Das
+## ist kein Fehler, prüft aber nichts: Dann noch einmal mit mehr Zeit. Erst wenn auch der letzte Versuch nicht hinkommt,
+## scheitert die Prüfung. In Ruhe reicht der erste.
+Dauer || (versuch | G32) -> N32
+{
+    dauer | N32 = KURZ.
+    für 0..versuch { dauer *= 4. }
+    ergo dauer.
+}
+
+Angekommen || (erreicht | Bool; versuch | G32; name | Text) -> Bool
+{
+    PrüfeWahr(erreicht ∨ versuch + 1 < VERSUCHE; name).
+    ergo erreicht.
+}
 
 ## ---------------------------------------------------------------------------
 ## Gegenseiten, die nicht antworten
@@ -174,11 +191,11 @@ Laufen || (l | *Lauf)
     antwort/Freigeben().
 }
 
-## Dieselbe Anfrage einmal mit kurzer Frist, einmal von einem anderen Faden abgebrochen
-HaltAn || (auftraggeber | *HttpAuftraggeber; anfrage | *HttpAnfrage; mit_abbruch | Bool; im_rumpf | Bool; name | Text)
+## Dieselbe Anfrage einmal mit kurzer Frist, einmal von einem anderen Faden abgebrochen; ob sie bis zum Rumpf kam
+HaltAn || (auftraggeber | *HttpAuftraggeber; anfrage | *HttpAnfrage; mit_abbruch | Bool; dauer | N32; name | Text) -> Bool
 {
     soll | Fehler = /Zeitüberschreitung.
-    l | Lauf = { /auftraggeber = *auftraggeber; /anfrage = anfrage; /frist = Gleich_vorbei() }.
+    l | Lauf = { /auftraggeber = *auftraggeber; /anfrage = anfrage; /frist = Frist/In(Zeitspanne/AusMillisekunden(G64(dauer))) }.
     wenn mit_abbruch
     {
         soll = /Geschlossen.
@@ -189,13 +206,13 @@ HaltAn || (auftraggeber | *HttpAuftraggeber; anfrage | *HttpAnfrage; mit_abbruch
     PrüfeFehler(fehler; /KeinFehler; »Starten«).
     wenn mit_abbruch
     {
-        Schlafen(KURZ).
+        Schlafen(dauer).
         anfrage/Abbrechen().
     }
     Warten(&faden).
     PrüfeFehler(l/fehler; soll; name).
-    PrüfeGleich(l/rumpf_da; im_rumpf; name).
-    PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(ZÜGIG)/nanos; name).
+    PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(ZÜGIG)/nanos + Zeitspanne/AusMillisekunden(G64(dauer))/nanos; name).
+    ergo l/rumpf_da.
 }
 
 ## Die Gegenseite bleibt nach `antwort` stehen
@@ -203,16 +220,21 @@ Stehen_geblieben || (antwort | Text; im_rumpf | Bool; name | Text)
 {
     für mit_abbruch | BEIDE
     {
-        s | Stumme = {}.
-        s/Beginne(antwort).
-        adresse | Textwirt = s/Adresse().
-        anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
-        auftraggeber; * |= HttpAuftraggeber/Neu().
-        HaltAn(&auftraggeber; &anfrage; mit_abbruch; im_rumpf; name).
-        auftraggeber/Freigeben().
-        anfrage/Freigeben().
-        adresse/Freigeben().
-        s/Ende().
+        für versuch | 0..VERSUCHE
+        {
+            s | Stumme = {}.
+            s/Beginne(antwort).
+            adresse | Textwirt = s/Adresse().
+            anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+            auftraggeber; * |= HttpAuftraggeber/Neu().
+            rumpf_da | Bool = HaltAn(&auftraggeber; &anfrage; mit_abbruch; Dauer(versuch); name).
+            PrüfeWahr(im_rumpf ∨ ¬rumpf_da; name).
+            auftraggeber/Freigeben().
+            anfrage/Freigeben().
+            adresse/Freigeben().
+            s/Ende().
+            wenn Angekommen(rumpf_da == im_rumpf; versuch; name) { raus. }
+        }
     }
 }
 
@@ -228,30 +250,34 @@ In_jedem_Abschnitt || ()
     {
         Auflöser_belegen(NETZ_ANFRAGEN).
         a | HttpAnfrage = HttpAnfrage/Neu(/GET; »http://localhost:1/«).
-        HaltAn(&auftraggeber; &a; mit_abbruch; unwahr; »Auflösen«).
+        PrüfeWahr(¬HaltAn(&auftraggeber; &a; mit_abbruch; KURZ; »Auflösen«); »Auflösen«).
         Auflöser_belegen(0).
         a/Freigeben().
 
         u | Unerreichbarer = {}.
         wohin | Textwirt = FormatiereText(»http://{}/«; Hinhalten(&u)).
         b | HttpAnfrage = HttpAnfrage/Neu(/GET; wohin/AlsText()).
-        HaltAn(&auftraggeber; &b; mit_abbruch; unwahr; »Verbinden«).
+        PrüfeWahr(¬HaltAn(&auftraggeber; &b; mit_abbruch; KURZ; »Verbinden«); »Verbinden«).
         b/Freigeben().
         wohin/Freigeben().
         Loslassen(&u).
 
         ## Niemand liest, die Leitung läuft voll
-        s | Stumme = {}.
-        s/Beginne(»«).
-        adresse | Textwirt = s/Adresse().
-        quelle | Vorratsquelle = { /rest = VIEL }.
-        c | HttpAnfrage = HttpAnfrage/Neu(/POST; adresse/AlsText()).
-        c/SetzeRumpf(&quelle; VIEL).
-        HaltAn(&auftraggeber; &c; mit_abbruch; unwahr; »Senden«).
-        PrüfeWahr(quelle/geliefert > 0 ∧ quelle/geliefert < VIEL; »mitten im Rumpf«).
-        c/Freigeben().
-        adresse/Freigeben().
-        s/Ende().
+        für versuch | 0..VERSUCHE
+        {
+            s | Stumme = {}.
+            s/Beginne(»«).
+            adresse | Textwirt = s/Adresse().
+            quelle | Vorratsquelle = { /rest = VIEL }.
+            c | HttpAnfrage = HttpAnfrage/Neu(/POST; adresse/AlsText()).
+            c/SetzeRumpf(&quelle; VIEL).
+            PrüfeWahr(¬HaltAn(&auftraggeber; &c; mit_abbruch; Dauer(versuch); »Senden«); »Senden«).
+            PrüfeWahr(quelle/geliefert < VIEL; »mitten im Rumpf«).
+            c/Freigeben().
+            adresse/Freigeben().
+            s/Ende().
+            wenn Angekommen(quelle/geliefert > 0; versuch; »mitten im Rumpf«) { raus. }
+        }
     }
     auftraggeber/Freigeben().
 
@@ -266,26 +292,30 @@ In_jedem_Abschnitt || ()
     ## Erst eine Weiterleitung, dann nichts mehr
     für mit_abbruch | BEIDE
     {
-        s | Stumme = {}.
-        s/Beginne(»«).
-        ziel | Textwirt = s/Adresse().
-        um | Textwirt = FormatiereText(»HTTP/1.1 307 Um\r\nLocation: {}\r\nContent-Length: 0\r\n\r\n«; ziel).
-        schritte | [1]Schritt = { { /antwort = um/AlsText() } }.
-        g | Gegenseite = {}.
-        g/Beginne(schritte).
-        final g/Freigeben().
-        adresse | Textwirt = g/Adresse(»/«).
-        anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
-        neuer; * |= HttpAuftraggeber/Neu().
-        HaltAn(&neuer; &anfrage; mit_abbruch; unwahr; »nach der Weiterleitung«).
-        neuer/Freigeben().
-        anfrage/Freigeben().
-        adresse/Freigeben().
-        g/Ende().
-        PrüfeGleich(g/erledigt; N64(1); »nach der Weiterleitung«).
-        um/Freigeben().
-        ziel/Freigeben().
-        s/Ende().
+        für versuch | 0..VERSUCHE
+        {
+            s | Stumme = {}.
+            s/Beginne(»«).
+            ziel | Textwirt = s/Adresse().
+            um | Textwirt = FormatiereText(»HTTP/1.1 307 Um\r\nLocation: {}\r\nContent-Length: 0\r\n\r\n«; ziel).
+            schritte | [1]Schritt = { { /antwort = um/AlsText() } }.
+            g | Gegenseite = {}.
+            g/Beginne(schritte).
+            adresse | Textwirt = g/Adresse(»/«).
+            anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+            neuer; * |= HttpAuftraggeber/Neu().
+            PrüfeWahr(¬HaltAn(&neuer; &anfrage; mit_abbruch; Dauer(versuch); »nach der Weiterleitung«); »nach der Weiterleitung«).
+            neuer/Freigeben().
+            anfrage/Freigeben().
+            adresse/Freigeben().
+            g/Ende().
+            erledigt | N64 = g/erledigt.
+            g/Freigeben().
+            um/Freigeben().
+            ziel/Freigeben().
+            s/Ende().
+            wenn Angekommen(erledigt == 1; versuch; »nach der Weiterleitung«) { raus. }
+        }
     }
 }
 
@@ -302,6 +332,7 @@ Weiterlesen || (kopf | Text; teile | []Text; anhang | []N8; soll | Text)
     erg | Textwirt = {}.
     puffer | [KLEIN]N8 = {}.
     nächster | N64 = 0.
+    uhr | Uhr = Uhr/Starten().
     wenn anhang/länge > 0 { s/v/SchreibeRoh(anhang). }
     solange wahr
     {
@@ -314,7 +345,14 @@ Weiterlesen || (kopf | Text; teile | []Text; anhang | []N8; soll | Text)
             weiter.
         }
         PrüfeFehler(status; /Zeitüberschreitung; soll).
-        wenn nächster == teile/länge { raus. }
+        PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(GEDULD)/nanos; soll).
+        wenn nächster == teile/länge
+        {
+            ## Unter Last läuft die Frist auch ab, wenn noch etwas zu lesen ist. Kommen Teile, endet die Antwort von selbst;
+            ## sonst fehlt ihr Rest, und es ist genug, wenn alles Angekommene da ist
+            wenn teile/länge == 0 ∧ erg/AlsText() == soll { raus. }
+            weiter.
+        }
         s/v/SchreibeRoh(Textbytes(teile[nächster])).
         nächster += 1.
     }
@@ -439,7 +477,7 @@ Vorher_beendet || ()
     final g/Freigeben().
     auftraggeber; * |= HttpAuftraggeber/Neu().
     adresse | Textwirt = g/Adresse(»/«).
-    für 0..2
+    für runde | 0..2
     {
         anfrage | HttpAnfrage = HttpAnfrage/Neu(/POST; adresse/AlsText()).
         antwort; fehler |= auftraggeber/Sende(&anfrage; Bald()).
@@ -448,7 +486,16 @@ Vorher_beendet || ()
         inhalt/Freigeben().
         antwort/Freigeben().
         anfrage/Freigeben().
-        Schlafen(KURZ).
+        wenn runde == 0
+        {
+            uhr | Uhr = Uhr/Starten().
+            solange ¬g/gegangen/VersucheNehmen()
+            {
+                PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(GEDULD)/nanos; »die Gegenseite beendet die Verbindung«).
+                Schlafen(1).
+            }
+            Schlafen(KURZ).
+        }
     }
     auftraggeber/Freigeben().
     adresse/Freigeben().

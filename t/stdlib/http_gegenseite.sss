@@ -35,6 +35,7 @@ Gegenseite || schablone
     annahmen | N64.    ##* so viele Verbindungen gab es
     erledigt | N64.    ##* so viele Schritte sind getan
     anfragen | [SCHRITTE]Textwirt.
+    gegangen | Semaphor. ##* ein Platz je Verbindung, die nach einem Schritt mit `schließt` zu ist
 }
 
 ## Lebt länger als der Speicherwirt des Fadens, der sie startet
@@ -47,7 +48,7 @@ impl Gegenseite
         PrüfeWahr(schritte/länge <= SCHRITTE; »zu viele Schritte«).
         lauscher; fehler |= TcpLauscher/Lauschen(0).
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
-        *ego = { /schritte = schritte; /lauscher = lauscher }.
+        *ego = { /schritte = schritte; /lauscher = lauscher; /gegangen = Semaphor/Neu(0) }.
         für i | 0..SCHRITTE { ego/anfragen[i] = Textwirt/Neu(&gegenseite_wirt). }
         faden; status |= Starten(Bedienen; ego).
         PrüfeFehler(status; /KeinFehler; »Starten«).
@@ -124,6 +125,7 @@ Bedienen || (g | *Gegenseite)
         {
             v/Freigeben().
             verbunden = unwahr.
+            g/gegangen/Abgeben().
         }
     }
     ## Hält offen, bis der Auftraggeber geht
