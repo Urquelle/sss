@@ -4,7 +4,7 @@
 ##
 ## Drei Bausteine nach CUI-Vorbild:
 ## - Gemeinsame Syntaxhervorhebung (`SyntaxFarben`, `ZeichneCodezeile` auf Basis von `std/syntax.sss`:
-##   `SyntaxArt`, `SyntaxSprache`, `SyntaxToken`, `SyntaxZerlegen`, `SyntaxBlockStand`) für SSS, C/C++,
+##   `SyntaxArt`, `SyntaxSprache`, `SyntaxToken`, `SyntaxWahl`, `SyntaxZerleger`) für SSS, C/C++,
 ##   JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext; geteilt von Codeblock,
 ##   Code-Editor, Diff-Ansicht und Markdown-Ansicht.
 ## - `Codeblock`: Syntaxhervorhebung in Festbreite, optionale Kopfzeile mit Titel, Sprach-Abzeichen und Kopierknopf
@@ -62,7 +62,7 @@ SyntaxFarben || (ui | *Wieland) -> [SYNTAX_ANZAHL]Farbe
 
 ##* Zeichnet eine einzelne Monospace-Zeile mit Syntaxhervorhebung ab (`x`; `y`) bis höchstens `max_x`.
 ##* Liefert die End-X-Position in Punkten.
-ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; sprache | SyntaxSprache; zeile | Text; in_block | *Bool;
+ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; syntax | *SyntaxWahl; zeile | Text; stand | *N64;
                      x | D32; y | D32; höhe | D32; größe | D32; skalierung | D32; farben | []Farbe;
                      max_x | D32; tab | N32 = 4) -> D32
 {
@@ -72,41 +72,53 @@ ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; sprache | SyntaxSprache
     tab_n | N32 = tab.
     wenn tab_n == 0 { tab_n = 4. }
     toks | [256]SyntaxToken = {}.
-    nt | N64 = SyntaxZerlegen(sprache; zeile; in_block; toks).
+    nt | N64 = syntax/Zerlege(zeile; stand; toks).
     cx | D32 = x.
     spalte | N32 = 0.
-    für k | 0..nt
+    k | N64 = 0.
+    ab | N64 = 0.
+    solange ab < zeile/länge ∧ cx <= max_x
     {
-        wenn cx > max_x { raus. }
-        tk | SyntaxToken = toks[k].
-        stück | Text = zeile/Teiltext(N64(tk/anfang); N64(tk/anfang + tk/länge)).
-        ## Leerraum / Tabs am Anfang direkt in Spalten vorrücken; was dahinter steht, wird gezeichnet
-        wenn tk/art == /Text ∧ stück/länge > 0 ∧ (stück/daten[0] == 32 ∨ stück/daten[0] == 9)
+        ## Ein Tabulator rückt vor, egal in welchem Stück er steht
+        wenn zeile/daten[ab] == 9
         {
-            leer | N64 = 0.
-            solange leer < stück/länge ∧ (stück/daten[leer] == 32 ∨ stück/daten[leer] == 9) { leer += 1. }
-            für j | N64(0)..leer
-            {
-                wenn stück/daten[j] == 9
-                {
-                    schritt | N32 = tab_n - (spalte % tab_n).
-                    spalte += schritt.
-                    cx += D32(schritt) * cw.
-                }
-                sonst
-                {
-                    spalte += 1.
-                    cx += cw.
-                }
-            }
-            wenn leer == stück/länge { weiter. }
-            stück = stück[leer..].
+            schritt | N32 = tab_n - (spalte % tab_n).
+            spalte += schritt.
+            cx += D32(schritt) * cw.
+            ab += 1.
+            weiter.
         }
+        ## Was zwischen den Stücken und hinter dem letzten steht, ist Text
+        art | SyntaxArt = /Text.
+        bis | N64 = zeile/länge.
+        wenn k < nt
+        {
+            von | N64 = N64(toks[k]/anfang).
+            ende | N64 = von + N64(toks[k]/länge).
+            wenn ende <= ab { k += 1. weiter. }
+            wenn von > ab { bis = Min(von; bis). }
+            sonst
+            {
+                bis = Min(ende; bis).
+                art = toks[k]/art.
+            }
+        }
+        e | N64 = ab.
+        wenn zeile/daten[ab] == 32
+        {
+            solange e < bis ∧ zeile/daten[e] == 32 { e += 1. }
+            spalte += N32(e - ab).
+            cx += D32(e - ab) * cw.
+            ab = e.
+            weiter.
+        }
+        solange e < bis ∧ zeile/daten[e] != 9 { e += 1. }
+        stück | Text = zeile/Teiltext(ab; e).
+        ab = e.
         w; * |= satz/Maß(stück; &ts; skalierung).
         wenn cx + w >= x - cw
         {
-            farbe | Farbe = farben[N64(tk/art)].
-            z/TextMittig(satz; stück; { /x = cx; /y = y; /breite = w + 4,0; /höhe = höhe }; &ts; farbe).
+            z/TextMittig(satz; stück; { /x = cx; /y = y; /breite = w + 4,0; /höhe = höhe }; &ts; farben[N64(art)]).
         }
         cx += w.
         für j | 0..stück/länge { wenn ¬IstFolgebyte(stück/daten[j]) ∧ ¬IstAngesetzt(stück; N64(j)) { spalte += 1. } }
@@ -125,6 +137,9 @@ CodeblockStil || schablone
     breite | Maß.
     ##* Sprachname für Hervorhebung und Kopfzeile (z. B. »sss«, »c«, »json«, »sql«)
     sprache | Text.
+    ##* Eine eigene Sprache statt der eingebauten; `sprache` steht dann nur in der Kopfzeile. Der Zerleger muss bis zum Ende des Einzelbilds leben: ein Feld des Programms oder
+    ##* aus `Bilddaten`, keine Variable der aufrufenden Routine.
+    zerleger | Option[*dyn SyntaxZerleger].
     ##* Optionaler Dateiname oder Titel in der Kopfzeile
     titel | Text.
     ##* Zeilennummern links anzeigen
@@ -149,7 +164,7 @@ CodeblockInhalt || schablone
 {
     satz | *Schriftsatz.
     code | Text.
-    sprache | SyntaxSprache.
+    syntax | SyntaxWahl.
     zeilennummern | Bool.
     hv_von, hv_bis | N32.
     größe, zeilenhöhe, randspalte, innen, skalierung | D32.
@@ -173,7 +188,7 @@ impl Maler für CodeblockInhalt
         ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
         x0 | D32 = rechteck/x + ego/innen + ego/randspalte.
         y | D32 = rechteck/y + ego/innen.
-        in_block | Bool = unwahr.
+        stand | N64 = 0.
         zeile_nr | N32 = 1.
         i | N64 = 0.
         n | N64 = ego/code/länge.
@@ -212,12 +227,12 @@ impl Maler für CodeblockInhalt
                         /breite = nw + 2,0; /höhe = ego/zeilenhöhe
                     }; &ts; ego/nummer_farbe).
                 }
-                ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zeile; &in_block; x0; y; ego/zeilenhöhe;
+                ZeichneCodezeile(zeichner; ego/satz; &ego/syntax; zeile; &stand; x0; y; ego/zeilenhöhe;
                                  ego/größe; ego/skalierung; ego/farben; rechteck/x + rechteck/breite + 16,0; 4).
             }
             sonst
             {
-                in_block = SyntaxBlockStand(ego/sprache; zeile; in_block).
+                ego/syntax/Überspringe(zeile; &stand).
             }
             y += ego/zeilenhöhe.
             zeile_nr += 1.
@@ -325,7 +340,7 @@ impl Wieland
             hv_alpha | D32 = 0,08.
             wenn ego/palette/modus == /Dunkel { hv_alpha = 0,14. }
             maler_daten | *CodeblockInhalt = Bilddaten(ego; CodeblockInhalt; {
-                /satz = sk; /code = ego/KopiereText(code); /sprache = SyntaxSpracheAusName(stil/sprache);
+                /satz = sk; /code = ego/KopiereText(code); /syntax = { /sprache = SyntaxSpracheAusName(stil/sprache); /eigener = stil/zerleger };
                 /zeilennummern = stil/zeilennummern; /hv_von = stil/hervorheben_von; /hv_bis = hv_bis;
                 /größe = größe; /zeilenhöhe = lh; /randspalte = randspalte; /innen = innen;
                 /skalierung = ego/skalierung; /farben = SyntaxFarben(ego);

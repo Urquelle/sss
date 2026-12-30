@@ -5,10 +5,26 @@
 ## Zerlegt Quelltext zeilenweise und allokationsfrei in typisierte Byte-Spannen (`SyntaxToken`)
 ## für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON, HTML/XML und Klartext.
 ## Mehrzeilige Blockkommentare werden über `*in_block` zwischen Zeilen weitergereicht.
+##
+## Eine eigene Sprache erfüllt den Vertrag `SyntaxZerleger`. Zeilen in einer eingebauten Sprache reicht sie an eine
+## `SyntaxWahl` weiter:
+##
+##     Notizsyntax || schablone { }
+##     impl SyntaxZerleger für Notizsyntax
+##     {
+##         Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+##         {
+##             s | SyntaxSammler = { /aus = aus }.
+##             wenn zeile/StartetMit(»!«) { s/Merke(0; zeile/länge; /Schlüsselwort). }
+##             ergo s/anzahl.
+##         }
+##     }
 
+#import "std/kern.sss".
 #import "std/text.sss".
 ## Eigener Name, denn ein `#import` ohne Namen reicht ihn weiter: `Selbst` gehört dem Programm
 SyntaxSelbst || #import "std/selbst.sss".
+SyntaxSpeicher || #import "std/speicher.sss".
 
 ##* Token-Arten der Syntaxhervorhebung
 SyntaxArt || variante(N8)
@@ -605,4 +621,111 @@ SyntaxBlockStand || (sprache | SyntaxSprache; s | Text; in_block | Bool) -> Bool
         i += 1.
     }
     ergo in.
+}
+
+## ---------------------------------------------------------------------------
+## Eigene Sprachen
+## ---------------------------------------------------------------------------
+
+##* Zerlegt eine eigene Sprache Zeile für Zeile. Das Ergebnis hängt nur von Zeile und Stand ab, denn die Ansichten merken
+##* sich den Stand und fragen nur neu, was sich geändert hat.
+SyntaxZerleger || vertrag
+{
+    ##* Schreibt die Stücke von `zeile` der Reihe nach in `aus` und liefert ihre Zahl. Was dazwischen fehlt, gilt als Text.
+    ##* `stand` trägt über Zeilen hinweg, was der Zerleger wissen muss: am Anfang 0, danach bestimmt er ihn selbst. Der
+    ##* Stand muss auch dann stimmen, wenn in `aus` kein Platz mehr ist.
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64.
+}
+
+##* Nimmt Stücke entgegen; was nicht mehr in `aus` passt oder leer ist, fällt weg
+SyntaxSammler || schablone
+{
+    aus    | []SyntaxToken.
+    anzahl | N64.
+}
+
+impl SyntaxSammler
+{
+    ##* Die Bytes `von` bis `bis` der Zeile
+    Merke || (*ego; von | N64; bis | N64; art | SyntaxArt)
+    {
+        wenn bis <= von ∨ ego/anzahl >= ego/aus/länge { ergo. }
+        ego/aus[ego/anzahl] = { /anfang = N32(von); /länge = N32(bis - von); /art = art }.
+        ego/anzahl += 1.
+    }
+
+    ##* Zerlegt `teil`, das in der Zeile bei `ab` beginnt, in der Sprache `wahl`
+    MerkeTeil || (*ego; wahl | *SyntaxWahl; teil | Text; ab | N64; stand | *N64)
+    {
+        n | N64 = wahl/Zerlege(teil; stand; ego/aus[ego/anzahl..]).
+        für i | ego/anzahl..ego/anzahl + n { ego/aus[i]/anfang += N32(ab). }
+        ego/anzahl += n.
+    }
+}
+
+## Ob beide auf dasselbe Objekt zeigen; `*dyn` kennt kein `==`
+SyntaxDerselbe || (a | *dyn SyntaxZerleger; b | *dyn SyntaxZerleger) -> Bool
+{
+    links | *dyn SyntaxZerleger = a.
+    rechts | *dyn SyntaxZerleger = b.
+    x | []N8 = SyntaxSpeicher/ObjektAlsBytes(&links).
+    y | []N8 = SyntaxSpeicher/ObjektAlsBytes(&rechts).
+    ergo SyntaxSpeicher/SpeicherVergleichen(x/daten; y/daten; x/länge) == 0.
+}
+
+##* Womit eine Ansicht zerlegt: mit dem eigenen Zerleger, sonst in der eingebauten Sprache
+SyntaxWahl || schablone
+{
+    sprache | SyntaxSprache.
+    eigener | Option[*dyn SyntaxZerleger].
+}
+
+impl SyntaxWahl
+{
+    ##* Wie `SyntaxZerleger/Zerlege`
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        weiche ego/eigener
+        {
+            /Etwas(z) => { ergo Min(z/Zerlege(zeile; stand; aus); aus/länge). }
+            /Nichts   => {}
+        }
+        in_block | Bool = *stand != 0.
+        n | N64 = SyntaxZerlegen(ego/sprache; zeile; &in_block; aus).
+        *stand = N64(in_block).
+        ergo n.
+    }
+
+    ##* Bringt nur den Stand hinter die Zeile
+    Überspringe || (*ego; zeile | Text; stand | *N64)
+    {
+        weiche ego/eigener
+        {
+            /Etwas(z) =>
+            {
+                stücke | [64]SyntaxToken = {}.
+                z/Zerlege(zeile; stand; stücke).
+                ergo.
+            }
+            /Nichts => {}
+        }
+        *stand = N64(SyntaxBlockStand(ego/sprache; zeile; *stand != 0)).
+    }
+
+    ##* Ob eine Zeile die folgenden beeinflussen kann
+    MerktStand || (*ego) -> Bool
+    {
+        ergo ego/eigener != /Nichts ∨ SyntaxHatBlockkommentar(ego/sprache).
+    }
+
+    ##* Ob `andere` dasselbe meint
+    Gleich || (*ego; andere | *SyntaxWahl) -> Bool
+    {
+        wenn ego/sprache != andere/sprache { ergo unwahr. }
+        weiche ego/eigener
+        {
+            /Etwas(a) => { weiche andere/eigener { /Etwas(b) => { ergo SyntaxDerselbe(a; b). } /Nichts => { ergo unwahr. } } }
+            /Nichts   => { ergo andere/eigener == /Nichts. }
+        }
+    }
 }

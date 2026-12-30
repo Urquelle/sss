@@ -3,6 +3,7 @@
 ## alles ohne Fenster.
 
 #import "std/wieland.sss".
+#import "std/grafik/bild.sss".
 #import "std/grafik/software.sss".
 #import "std/fenster.sss".
 #import "std/mathe.sss".
@@ -217,6 +218,59 @@ ZahlenPrüfen || (ui | *Wieland)
     sf | Rechteck = Fläche(ui; ui/Kennung(»Suche##s«)).
     annahme(Nahe(mit_symbol/x - sf/x; 8,0 + 16,0 + 6,0; 0,5)).
     annahme(Nahe(ohne/breite - mit_symbol/breite; 16,0 + 6,0 - 2,0; 0,5)).
+}
+
+## ---------------------------------------------------------------------------
+## Hervorgehobene Stellen im Textfeld
+## ---------------------------------------------------------------------------
+
+Übertragen || (ui | *Wieland; alt | Text; neu | Text; von | N64; bis | N64)
+{
+    marken | [1]Textmarke = { { /von = 2; /bis = 7; /farbe = /Akzent } }.
+    m | []Feldmarke = FeldmarkenÜbertragen(ui; marken; alt; neu).
+    wenn bis == 0 { annahme(m/länge == 0). ergo. }
+    annahme(m/länge == 1 ∧ m[0]/von == von ∧ m[0]/bis == bis).
+}
+
+## Zeichnet das Feld einmal und liefert die Zahl der Ecken in der Farbe der Marke
+MarkenEcken || (ui | *Wieland; s | *Textwirt; stil | TextfeldStil) -> N64
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 }) { ui/Textfeld(»Marken##m«; s; stil). }
+    }
+    gesucht | Farbe = MarkenFarbe(ui; /Gefahr; ui/palette/modus == /Dunkel).
+    erg | N64 = 0.
+    für e | ui/zeichner/liste/ecken/Sicht() { wenn Nahe(e/farbe/r; gesucht/r; 0,001) ∧ Nahe(e/farbe/g; gesucht/g; 0,001) ∧ Nahe(e/farbe/a; gesucht/a; 0,001) { erg += 1. } }
+    ergo erg.
+}
+
+MarkenPrüfen || (ui | *Wieland)
+{
+    ## `ab{{c}}de`, die Marke steht auf `{{c}}`
+    alt | Text = »ab{{c}}de«.
+    Übertragen(ui; alt; alt; 2; 7).
+    Übertragen(ui; alt; »xab{{c}}de«; 3; 8).
+    Übertragen(ui; alt; »abx{{c}}de«; 3; 8).
+    Übertragen(ui; alt; »ab{{cx}}de«; 2; 8).
+    Übertragen(ui; alt; »ab{{c}}xde«; 2; 7).
+    Übertragen(ui; alt; »ab{{c}}dex«; 2; 7).
+    Übertragen(ui; alt; »b{{c}}de«; 1; 6).
+    Übertragen(ui; alt; »ab{{de«; 2; 4).
+    Übertragen(ui; alt; »abde«; 0; 0).
+    Übertragen(ui; alt; »«; 0; 0).
+
+    s | Textwirt = Textwirt/Neu().
+    final s/Freigeben().
+    s/AnhängenText(alt).
+    marken | [2]Textmarke = { { /von = 2; /bis = 7; /farbe = /Gefahr }; { /von = 90; /bis = 99; /farbe = /Gefahr } }.
+    MarkenEcken(ui; &s; {}).
+    ohne | N64 = MarkenEcken(ui; &s; {}).
+    annahme(ohne == 0).
+    ## die Marke hinter dem Ende des Texts malt nichts, ein Passwort verrät keine Stellen
+    eine | N64 = MarkenEcken(ui; &s; { /marken = marken }).
+    geheim | N64 = MarkenEcken(ui; &s; { /marken = marken; /passwort = wahr }).
+    annahme(eine == 4 ∧ geheim == 0).
 }
 
 ## ---------------------------------------------------------------------------
@@ -650,6 +704,7 @@ Ausführen || () -> G32
     ui/SetzeSchriften(&satz).
 
     ZahlenPrüfen(&ui).
+    MarkenPrüfen(&ui).
     TextbereichPrüfen(&ui).
     SchlagwortPrüfen(&ui).
     EinmalcodePrüfen(&ui).

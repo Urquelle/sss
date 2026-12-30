@@ -1883,6 +1883,20 @@ impl Wieland
         ergo x; y.
     }
 
+    ##* Ob der Zeiger über `kennung` ist oder über etwas, das in derselben Schicht darauf liegt, etwa über einem Knopf im
+    ##* Code-Editor. Wer selbst blättert, fragt damit statt mit `Interaktion/schwebt`, ob das Rad ihm gilt.
+    SchwebtAuf || (*ego; kennung | Kennung) -> Bool
+    {
+        wenn ego/schwebt == 0 ∨ ego/schwebt == kennung { ergo ego/schwebt != 0. }
+        unten | N32 = KEIN.
+        für t | ego/treffer_vorher/Sicht()
+        {
+            wenn t/kennung == kennung ∧ t/sichtbar/Enthält(ego/eingabe/x; ego/eingabe/y) { unten = t/schicht. }
+            wenn t/kennung == ego/schwebt { ergo unten != KEIN ∧ unten == t/schicht. }
+        }
+        ergo unwahr.
+    }
+
     ##* Meldet, dass die Komponente `kennung` das Ziehen auswertet: Ein Finger auf ihr zieht dann, statt zu blättern. Mit
     ##* `/Waagerecht` oder `/Senkrecht` nur in dieser Richtung, quer dazu blättert er. In jedem Einzelbild rufen; mit
     ##* einem Stift und mit der Maus ändert sich nichts.

@@ -20,6 +20,13 @@
 ## Typen
 ## ---------------------------------------------------------------------------
 
+##* Eine farbig hinterlegte Byte-Spanne in einem `Textfeld` oder `Codeeditor`: eine Variable, ein Suchtreffer, ein Befund
+Textmarke || schablone
+{
+    von, bis | N64.
+    farbe    | Farbton.
+}
+
 ##* Beschreibung eines Textfelds
 TextfeldStil || schablone
 {
@@ -50,6 +57,9 @@ TextfeldStil || schablone
     eigene_eingabe | Bool.
     ##* Der Text lässt sich markieren und kopieren, aber nicht ändern; anders als bei `deaktiviert` bleibt das Feld erreichbar
     schreibgeschützt | Bool.
+    ##* Stellen im Text, die farbig hinterlegt sind, in Bytes des Texts vor dem Ruf. Tippt jemand davor oder darin, wandern
+    ##* sie mit, bis das Programm sie im nächsten Einzelbild neu bestimmt. In einem Passwortfeld bleiben sie unsichtbar.
+    marken | []Textmarke.
 }
 
 ##* Welche Zeichen ein Textfeld annimmt
@@ -143,6 +153,53 @@ TextfeldInhalt || schablone
     entsteht_von, entsteht_bis | N64.
     ##* Dorthin meldet das Feld mit dem Fokus seinen Cursor
     lage | *Rechteck.
+    ##* Stellen in `anzeige`
+    marken | []Feldmarke.
+}
+
+##* Eine `Textmarke` in der Anzeige, mit fertiger Farbe
+Feldmarke || schablone
+{
+    von, bis | N64.
+    farbe    | Farbe.
+}
+
+##* Die Fläche hinter einer `Textmarke`
+MarkenFarbe || (ui | *Wieland; ton | Farbton; dunkel | Bool) -> Farbe
+{
+    a | D32 = 0,24.
+    wenn dunkel { a = 0,34. }
+    ergo MitAlpha(ui/Farbe(FarbtonToken(ton)); a).
+}
+
+##* Überträgt `marken` von `alt` auf `neu`. Was vor und hinter der geänderten Stelle steht, wandert mit; was ganz darin lag,
+##* verschwindet.
+FeldmarkenÜbertragen || (ui | *Wieland; marken | []Textmarke; alt | Text; neu | Text) -> []Feldmarke
+{
+    kurz | N64 = Min(alt/länge; neu/länge).
+    vorn | N64 = 0.
+    solange vorn < kurz ∧ alt/daten[vorn] == neu/daten[vorn] { vorn += 1. }
+    solange vorn > 0 ∧ vorn < alt/länge ∧ IstFolgebyte(alt/daten[vorn]) { vorn -= 1. }
+    hinten | N64 = 0.
+    solange hinten < kurz - vorn ∧ alt/daten[alt/länge - 1 - hinten] == neu/daten[neu/länge - 1 - hinten] { hinten += 1. }
+    dunkel | Bool = ui/palette/modus == /Dunkel.
+    erg | []Feldmarke = BildFeld(ui; Feldmarke; marken/länge).
+    anzahl | N64 = 0.
+    für m | marken
+    {
+        von | N64 = Min(m/von; alt/länge).
+        bis | N64 = Min(m/bis; alt/länge).
+        ## Eine Marke, die an der Stelle beginnt, rückt hinter das Getippte; eine, die dort endet, wächst nicht
+        wenn von >= vorn ∧ von >= alt/länge - hinten { von = neu/länge - (alt/länge - von). } sonst { von = Min(von; vorn). }
+        wenn bis > vorn
+        {
+            wenn bis >= alt/länge - hinten { bis = neu/länge - (alt/länge - bis). } sonst { bis = vorn. }
+        }
+        wenn bis <= von { weiter. }
+        erg[anzahl] = { /von = von; /bis = bis; /farbe = MarkenFarbe(ui; m/farbe; dunkel) }.
+        anzahl += 1.
+    }
+    ergo erg[..anzahl].
 }
 
 ##* Ein Text samt dem, was eine Eingabemethode darin gerade entstehen lässt (`Wieland/MitEntstehendem`)
@@ -191,6 +248,13 @@ impl Maler für TextfeldInhalt
             }
             sonst
             {
+                für m | ego/marken
+                {
+                    für stück | ego/satz/Auswahlstücke(ego/anzeige; &ego/stil; ego/skalierung; 0,0; m/von; m/bis)
+                    {
+                        zeichner/RundRechteck({ /x = links + stück/x; /y = oben; /breite = stück/breite; /höhe = lh }; 2,0; m/farbe).
+                    }
+                }
                 wenn ego/fokus ∧ ego/cursor != ego/anker
                 {
                     für stück | ego/satz/Auswahlstücke(ego/anzeige; &ego/stil; ego/skalierung; 0,0;
@@ -775,6 +839,11 @@ impl Wieland
         wenn z/anker > text/länge { z/anker = text/länge. }
         ts | Textstil = ego/MitRichtung({ /größe = SteuerSchrift(stil/größe; t) }).
 
+        ## Die Marken gelten für den Text, wie ihn das Programm übergibt; gleich kann er sich ändern
+        mit_marken | Bool = stil/marken/länge > 0 ∧ ¬stil/passwort.
+        vor_eingabe | Text = »«.
+        wenn mit_marken { vor_eingabe = ego/KopiereText(text/AlsText()). }
+
         ## Zeigen und Mausauswahl
         art | Textbearbeitung = { /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter;
                                   /schreibgeschützt = stil/schreibgeschützt }.
@@ -874,11 +943,14 @@ impl Wieland
             rb = 0,0.
         }
         *; lh |= ego/Schriften()/Maß(»Ag«; &ts; ego/skalierung).
+        marken | []Feldmarke = {}.
+        wenn mit_marken { marken = FeldmarkenÜbertragen(ego; stil/marken; vor_eingabe; anzeige). }
         maler_daten | *TextfeldInhalt = Bilddaten(ego; TextfeldInhalt; {
             /satz = ego/Schriften(); /anzeige = anzeige; /platzhalter = ego/KopiereText(stil/platzhalter); /stil = ts;
             /skalierung = ego/skalierung; /cursor = ca; /anker = aa; /z = z; /fokus = fokus; /blinkt_an = an;
             /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3); /strich = ego/Farbe(/AkzentText);
-            /entsteht_von = entsteht_von; /entsteht_bis = entsteht_bis; /lage = &ego/wünsche/eingabelage
+            /entsteht_von = entsteht_von; /entsteht_bis = entsteht_bis; /lage = &ego/wünsche/eingabelage;
+            /marken = marken
         }).
         maler | *dyn Maler = maler_daten.
         ego/MeldeZugang(id; /Textfeld; beschriftung).

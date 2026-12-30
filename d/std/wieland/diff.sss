@@ -34,6 +34,9 @@ DiffStil || schablone
     höhe   | Maß.
     modus  | DiffModus.
     sprache | Text.
+    ##* Eine eigene Sprache statt `sprache`. Der Zerleger muss bis zum Ende des Einzelbilds leben: ein Feld des Programms oder
+    ##* aus `Bilddaten`, keine Variable der aufrufenden Routine.
+    zerleger | Option[*dyn SyntaxZerleger].
     titel_alt, titel_neu | Text.
     ##* Unveränderte Kontextzeilen um jede Änderung (0: 3)
     kontext_zeilen | N32.
@@ -83,6 +86,9 @@ DiffZustand || schablone
     spannen | Liste[DiffSpanne].
     ## Aufgeklappte Faltlücken
     offen | Liste[Bool].
+    ## Stand des Zerlegers vor jeder Zeile; leer, wenn die Sprache keinen braucht
+    alt_stände, neu_stände | Liste[N64].
+    syntax | SyntaxWahl.
     ## Ansichtszustand
     aktuell | G32.
     sy | D32.
@@ -101,6 +107,28 @@ DiffFreigeben || (z | *DiffZustand)
     z/neu_sp_anzahl/Freigeben().
     z/spannen/Freigeben().
     z/offen/Freigeben().
+    z/alt_stände/Freigeben().
+    z/neu_stände/Freigeben().
+}
+
+## Zerlegt `text` einmal ganz und merkt sich den Stand vor jeder Zeile
+DiffStände || (syntax | *SyntaxWahl; text | Text; zeilen | *Liste[DiffZeileInfo]; ziel | *Liste[N64])
+{
+    ziel/Leeren().
+    wenn ¬syntax/MerktStand() { ergo. }
+    stand | N64 = 0.
+    für i | N64(0)..zeilen/länge
+    {
+        ziel/Anhängen(stand).
+        z | DiffZeileInfo = zeilen[i].
+        syntax/Überspringe(text/Teiltext(N64(z/anfang); N64(z/anfang + z/länge)); &stand).
+    }
+}
+
+DiffStand || (stände | *Liste[N64]; zeile | G32) -> N64
+{
+    wenn zeile < 0 ∨ N64(zeile) >= stände/länge { ergo 0. }
+    ergo stände[N64(zeile)].
 }
 
 DiffStreuwert || (s | Text) -> N64
@@ -217,7 +245,7 @@ DiffInhalt || schablone
     zeilen | []DiffAnsichtZeile.
     erste, anzahl | N64.
     nebeneinander | Bool.
-    sprache | SyntaxSprache.
+    syntax | SyntaxWahl.
     größe, lh, cw, num_b, sy, max_sy, skalierung | D32.
     schweb_zeile | G64.
     farben | [SYNTAX_ANZAHL]Farbe.
@@ -314,8 +342,8 @@ impl Maler für DiffInhalt
                         {
                             DiffZeichneWortSpannen(zeichner; zt; ego/z/alt_sp_start[N64(rz/alt_idx)]; ego/z/alt_sp_anzahl[N64(rz/alt_idx)];
                                                    &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/entf_wort).
-                            ib_a | Bool = unwahr.
-                            ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib_a; tx; y; ego/lh; ego/größe; ego/skalierung;
+                            stand | N64 = DiffStand(&ego/z/alt_stände; rz/alt_idx).
+                            ZeichneCodezeile(zeichner; ego/satz; &ego/syntax; zt; &stand; tx; y; ego/lh; ego/größe; ego/skalierung;
                                              ego/farben; l_r/x + hälfte; 4).
                         }
                     }
@@ -342,8 +370,8 @@ impl Maler für DiffInhalt
                         {
                             DiffZeichneWortSpannen(zeichner; zt; ego/z/neu_sp_start[N64(rz/neu_idx)]; ego/z/neu_sp_anzahl[N64(rz/neu_idx)];
                                                    &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/hinzu_wort).
-                            ib_b | Bool = unwahr.
-                            ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib_b; tx; y; ego/lh; ego/größe; ego/skalierung;
+                            stand | N64 = DiffStand(&ego/z/neu_stände; rz/neu_idx).
+                            ZeichneCodezeile(zeichner; ego/satz; &ego/syntax; zt; &stand; tx; y; ego/lh; ego/größe; ego/skalierung;
                                              ego/farben; rechteck/x + rechteck/breite; 4).
                         }
                     }
@@ -370,8 +398,8 @@ impl Maler für DiffInhalt
                         zt | Text = ego/alt/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
                         DiffZeichneWortSpannen(zeichner; zt; ego/z/alt_sp_start[N64(rz/alt_idx)]; ego/z/alt_sp_anzahl[N64(rz/alt_idx)];
                                                &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/entf_wort).
-                        ib | Bool = unwahr.
-                        ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib; tx; y; ego/lh; ego/größe; ego/skalierung;
+                        stand | N64 = DiffStand(&ego/z/alt_stände; rz/alt_idx).
+                        ZeichneCodezeile(zeichner; ego/satz; &ego/syntax; zt; &stand; tx; y; ego/lh; ego/größe; ego/skalierung;
                                          ego/farben; rechteck/x + rechteck/breite; 4).
                     }
                     sonst wenn rz/art == /Hinzugefügt
@@ -381,16 +409,16 @@ impl Maler für DiffInhalt
                         zt | Text = ego/neu/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
                         DiffZeichneWortSpannen(zeichner; zt; ego/z/neu_sp_start[N64(rz/neu_idx)]; ego/z/neu_sp_anzahl[N64(rz/neu_idx)];
                                                &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/hinzu_wort).
-                        ib | Bool = unwahr.
-                        ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib; tx; y; ego/lh; ego/größe; ego/skalierung;
+                        stand | N64 = DiffStand(&ego/z/neu_stände; rz/neu_idx).
+                        ZeichneCodezeile(zeichner; ego/satz; &ego/syntax; zt; &stand; tx; y; ego/lh; ego/größe; ego/skalierung;
                                          ego/farben; rechteck/x + rechteck/breite; 4).
                     }
                     sonst wenn rz/alt_idx >= 0
                     {
                         info | DiffZeileInfo = ego/z/alt_zeilen[N64(rz/alt_idx)].
                         zt | Text = ego/alt/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
-                        ib | Bool = unwahr.
-                        ZeichneCodezeile(zeichner; ego/satz; ego/sprache; zt; &ib; tx; y; ego/lh; ego/größe; ego/skalierung;
+                        stand | N64 = DiffStand(&ego/z/alt_stände; rz/alt_idx).
+                        ZeichneCodezeile(zeichner; ego/satz; &ego/syntax; zt; &stand; tx; y; ego/lh; ego/größe; ego/skalierung;
                                          ego/farben; rechteck/x + rechteck/breite; 4).
                     }
                 }
@@ -433,6 +461,8 @@ impl Wieland
             z/neu_sp_anzahl = Liste[N32]/Neu(ego/Wirt()).
             z/spannen = Liste[DiffSpanne]/Neu(ego/Wirt()).
             z/offen = Liste[Bool]/Neu(ego/Wirt()).
+            z/alt_stände = Liste[N64]/Neu(ego/Wirt()).
+            z/neu_stände = Liste[N64]/Neu(ego/Wirt()).
             z/aktuell = -1.
         }
         z/wunsch_block = G32(block).
@@ -459,13 +489,17 @@ impl Wieland
             z/neu_sp_anzahl = Liste[N32]/Neu(ego/Wirt()).
             z/spannen = Liste[DiffSpanne]/Neu(ego/Wirt()).
             z/offen = Liste[Bool]/Neu(ego/Wirt()).
+            z/alt_stände = Liste[N64]/Neu(ego/Wirt()).
+            z/neu_stände = Liste[N64]/Neu(ego/Wirt()).
             z/aktuell = -1.
         }
 
         ## Nur neu berechnen, wenn sich einer der Texte geändert hat
         ha | N64 = DiffStreuwert(alt).
         hb | N64 = DiffStreuwert(neu).
-        wenn ¬z/gültig ∨ z/hash_alt != ha ∨ z/hash_neu != hb ∨ z/len_alt != alt/länge ∨ z/len_neu != neu/länge
+        syntax | SyntaxWahl = { /sprache = SyntaxSpracheAusName(stil/sprache); /eigener = stil/zerleger }.
+        veraltet | Bool = ¬z/gültig ∨ z/hash_alt != ha ∨ z/hash_neu != hb ∨ z/len_alt != alt/länge ∨ z/len_neu != neu/länge.
+        wenn veraltet
         {
             wirt | *dyn Speicherwirt = ego/Wirt().
             DiffZerlegeZeilen(alt; &z/alt_zeilen).
@@ -514,6 +548,12 @@ impl Wieland
             z/len_alt = alt/länge. z/len_neu = neu/länge.
             z/gültig = wahr.
             wenn z/blöcke/länge > 0 { z/aktuell = 0. } sonst { z/aktuell = -1. }
+        }
+        wenn veraltet ∨ ¬syntax/Gleich(&z/syntax)
+        {
+            z/syntax = syntax.
+            DiffStände(&syntax; alt; &z/alt_zeilen; &z/alt_stände).
+            DiffStände(&syntax; neu; &z/neu_zeilen; &z/neu_stände).
         }
 
         größe | D32 = stil/schriftgröße.
@@ -679,7 +719,7 @@ impl Wieland
                 /worte = ego/Sprache();
                 /satz = sk; /alt = ego/KopiereText(alt); /neu = ego/KopiereText(neu);
                 /z = z; /zeilen = zeilen; /erste = erste; /anzahl = sicht_n;
-                /nebeneinander = nebeneinander; /sprache = SyntaxSpracheAusName(stil/sprache);
+                /nebeneinander = nebeneinander; /syntax = syntax;
                 /größe = größe; /lh = lh; /cw = cw; /num_b = num_b; /sy = z/sy; /max_sy = max_sy;
                 /skalierung = ego/skalierung; /schweb_zeile = schweb_z; /farben = SyntaxFarben(ego);
                 /entf_bg = MitAlpha(ego/Farbe(/Gefahr); entf_a);

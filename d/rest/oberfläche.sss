@@ -13,10 +13,12 @@
 #import "std/pfad.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
+#import "std/syntax.sss".
 System || #import "std/system.sss".
 #import "std/text.sss".
 Http || #import "std/http.sss".
 #import "anfragedatei.sss".
+#import "hervorhebung.sss".
 #import "leitung.sss".
 
 VERLAUF_HÖCHSTENS || 50.
@@ -27,6 +29,8 @@ ZEIGE_HÖCHSTENS || 524288.
 BAUM_HÖCHSTENS || 131072.
 ZEILE_HOCH || 32,0.
 SCHRIFT_KLEIN || 11,0.
+## Platz für »Senden« vor den Zeilennummern der Dateiansicht
+SENDE_RAND || 34,0.
 SCHRIFT_ZEILE || 12,5.
 RAND || 12,0.
 SPALT || 8,0.
@@ -90,6 +94,7 @@ Prüfstand || schablone
     springe        | Bool.
     vorschau       | Textwirt.
     vorschau_alt   | Bool.
+    syntax         | Anfragesyntax.
 
     sätze          | Liste[Variablensatz].
     satz_wirt      | Flexarenawirt.
@@ -663,7 +668,8 @@ Anfrageteil || (ui | *Wieland; p | *Prüfstand)
         {
             methode | G32 = p/methode.
             e | AnfrageErgebnis = ui/Anfrageleiste(»anfrage«; &p/methode; &p/adresse; {
-                /methoden = METHODEN; /lädt = läuft; /platzhalter = »{{adresse}}/pfad«
+                /methoden = METHODEN; /lädt = läuft; /platzhalter = »{{adresse}}/pfad«;
+                /marken = VariablenMarken(ui; p/adresse/AlsText())
             }).
             wenn e/geändert
             {
@@ -768,12 +774,18 @@ Dateiansicht || (ui | *Wieland; p | *Prüfstand)
             p/datei_zeile = p/datei/blöcke[p/gewählt]/zeile.
             ui/CodeeditorGeheZu(DATEI_EDITOR; p/datei_zeile).
         }
-        e = ui/Codeeditor(DATEI_EDITOR; &p/datei/text; { /höhe = /Füllen; /sprache = »text«; /marken = DateiMarken(ui; p) }).
-    }
-    wenn e/geändert
-    {
-        p/datei/Lies().
-        p/Geändert().
+        syntax | *dyn SyntaxZerleger = &p/syntax.
+        mit editor |= ui/CodeeditorKern(DATEI_EDITOR; &p/datei/text; {
+            /höhe = /Füllen; /zerleger = /Etwas(syntax); /marken = VariablenMarken(ui; p/datei/text/AlsText()); /randbreite = SENDE_RAND
+        }; &e)
+        {
+            wenn e/geändert
+            {
+                p/datei/Lies().
+                p/Geändert().
+            }
+            SendeknöpfeBauen(ui; p; &editor).
+        }
     }
     ## Der Cursor wählt die Anfrage, in der er steht
     wenn e/geändert ∨ (¬gesprungen ∧ e/zeile != p/datei_zeile)
@@ -782,6 +794,24 @@ Dateiansicht || (ui | *Wieland; p | *Prüfstand)
         weiche p/datei/BlockZurZeile(e/zeile) { /Etwas(nr) => { p/gewählt = nr. } /Nichts => {} }
         p/gewählt = Min(p/gewählt; Max(p/datei/blöcke/länge; 1) - 1).
         p/Übernimm().
+    }
+}
+
+## Neben jeder Anfrage der Datei »Senden«
+SendeknöpfeBauen || (ui | *Wieland; p | *Prüfstand; editor | *CodeeditorRahmen)
+{
+    für nr | N64(0)..p/datei/blöcke/länge
+    {
+        mit editor/AnZeile(p/datei/blöcke[nr]/zeile; /Rand)
+        {
+            name | Text = TextFormat(ui; »{} senden##senden«; p/datei/Anzeigename(nr)).
+            wenn ui/Symbolknopf(name; /Senden; { /art = /Geist; /größe = /Klein; /deaktiviert = p/laufend != /Nichts })
+            {
+                p/gewählt = nr.
+                p/Übernimm().
+                p/Sende().
+            }
+        }
     }
 }
 
@@ -803,22 +833,6 @@ VariablenMarken || (ui | *Wieland; t | Text) -> []Textmarke
 {
     erg | Liste[Textmarke] = Liste[Textmarke]/Neu(&ui/arena).
     VariablenAnfügen(t; 0; &erg).
-    ergo erg/Sicht().
-}
-
-## `std/syntax` kennt das Format nicht: Trennzeilen, Methoden, Angaben und Variablen hebt das Programm selbst hervor
-DateiMarken || (ui | *Wieland; p | *Prüfstand) -> []Textmarke
-{
-    erg | Liste[Textmarke] = Liste[Textmarke]/Neu(&ui/arena).
-    für nr | N64(0)..p/datei/blöcke/länge
-    {
-        b | *Anfrageblock = &p/datei/blöcke[nr].
-        wenn ¬b/titel/IstLeer() { erg/Anhängen({ /von = b/block/von; /bis = b/titel/bis; /farbe = /Hinweis }). }
-        wenn ¬b/methode/IstLeer() { erg/Anhängen({ /von = b/methode/von; /bis = b/methode/bis; /farbe = /Erfolg }). }
-        wenn ¬b/name/IstLeer() { erg/Anhängen({ /von = b/name/von; /bis = b/name/bis; /farbe = /Warnung }). }
-    }
-    für v | p/datei/variablen { erg/Anhängen({ /von = v/name/von; /bis = v/name/bis; /farbe = /Warnung }). }
-    VariablenAnfügen(p/datei/text/AlsText(); 0; &erg).
     ergo erg/Sicht().
 }
 

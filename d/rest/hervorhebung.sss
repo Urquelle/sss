@@ -1,0 +1,163 @@
+## Färbt `.http`-Dateien ein: eine eigene Sprache für den Code-Editor (Vertrag `SyntaxZerleger` aus std/syntax)
+##
+## Teil von d/beispiel_wieland_rest.sss. Kopfzeilen, JSON, XML und curl-Befehle stehen in derselben Datei; der Stand zwischen
+## zwei Zeilen hält fest, in welchem Teil einer Anfrage man ist und in welcher Sprache ihr Inhalt steht. Den Inhalt selbst
+## zerlegt std/syntax.
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+#import "std/text.sss".
+#import "anfragedatei.sss".
+
+## Der Stand: unten der Teil (`Blockteil`), darüber die Sprache des Inhalts (`SyntaxSprache`), ganz oben deren eigener Stand
+STAND_FACH || 256.
+
+Anfragesyntax || schablone { }
+
+Anfragestand || schablone
+{
+    teil    | N64.
+    sprache | SyntaxSprache.
+    innen   | N64.
+}
+
+AnfragestandLesen || (stand | N64) -> Anfragestand
+{
+    erg | Anfragestand = { /teil = stand % STAND_FACH; /innen = stand : (STAND_FACH * STAND_FACH) }.
+    sprache | N64 = stand : STAND_FACH % STAND_FACH.
+    für s | INHALTSSPRACHEN { wenn N64(s) == sprache { erg/sprache = s. } }
+    ergo erg.
+}
+
+INHALTSSPRACHEN | [2]SyntaxSprache = { SyntaxSprache/Json; SyntaxSprache/Html }.
+
+impl Anfragestand
+{
+    AlsZahl || (*ego) -> N64
+    {
+        ergo ego/teil + STAND_FACH * (N64(ego/sprache) + STAND_FACH * ego/innen).
+    }
+}
+
+impl SyntaxZerleger für Anfragesyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        s | SyntaxSammler = { /aus = aus }.
+        z | Anfragestand = AnfragestandLesen(*stand).
+        wenn zeile/StartetMit(»###«)
+        {
+            s/Merke(0; zeile/länge; /Präprozessor).
+            *stand = 0.
+            ergo s/anzahl.
+        }
+        innen | Spanne = Beschneide(zeile; { /bis = zeile/länge }).
+        inhalt | Text = zeile/Teiltext(innen/von; innen/bis).
+        wenn z/teil == N64(Blockteil/Rumpf) { ZerlegeRumpf(&s; &z; zeile). }
+        sonst wenn z/teil == N64(Blockteil/Curl) { ZerlegeCurl(&s; zeile). }
+        sonst wenn z/teil == N64(Blockteil/Antwort) { s/Merke(0; zeile/länge; /Kommentar). }
+        sonst wenn innen/IstLeer() { wenn z/teil != N64(Blockteil/Davor) { z/teil = N64(Blockteil/Rumpf). } }
+        sonst wenn IstKommentar(inhalt) { ZerlegeKommentar(&s; zeile; innen). }
+        sonst wenn z/teil == N64(Blockteil/Davor) { z/teil = N64(ZerlegeAnfang(&s; zeile; innen)). }
+        sonst wenn z/teil == N64(Blockteil/Folgezeilen) ∧ (inhalt/StartetMit(»?«) ∨ inhalt/StartetMit(»&«)) { s/Merke(innen/von; innen/bis; /Zeichenkette). }
+        sonst
+        {
+            ZerlegeKopf(&s; &z; zeile; innen).
+            z/teil = N64(Blockteil/Kopf).
+        }
+        *stand = z/AlsZahl().
+        ergo s/anzahl.
+    }
+}
+
+## Der Inhalt; Kommentarzeilen darin gehen nicht über die Leitung
+ZerlegeRumpf || (s | *SyntaxSammler; z | *Anfragestand; zeile | Text)
+{
+    wenn IstKommentar(zeile) { s/Merke(0; zeile/länge; /Kommentar). ergo. }
+    wahl | SyntaxWahl = { /sprache = z/sprache }.
+    wenn z/sprache == /Keine { wahl/sprache = /Text. }
+    s/MerkeTeil(&wahl; zeile; 0; &z/innen).
+}
+
+ZerlegeCurl || (s | *SyntaxSammler; zeile | Text)
+{
+    wenn IstKommentar(zeile) { s/Merke(0; zeile/länge; /Kommentar). ergo. }
+    wahl | SyntaxWahl = { /sprache = /Shell }.
+    ohne | N64 = 0.
+    s/MerkeTeil(&wahl; zeile; 0; &ohne).
+}
+
+## `# @name anmelden`: Das Merkmal und seine Angabe stechen aus dem Kommentar heraus
+ZerlegeKommentar || (s | *SyntaxSammler; zeile | Text; innen | Spanne)
+{
+    ab | N64 = innen/von.
+    solange ab < innen/bis ∧ (zeile/daten[ab] == 35 ∨ zeile/daten[ab] == 47 ∨ IstLeerraum(zeile/daten[ab])) { ab += 1. }
+    wenn ab == innen/bis ∨ ¬zeile/Teiltext(ab; innen/bis)/StartetMit(»@«)
+    {
+        s/Merke(innen/von; innen/bis; /Kommentar).
+        ergo.
+    }
+    wort | N64 = ab + BisLeerraum(zeile/Teiltext(ab; innen/bis)).
+    s/Merke(innen/von; ab; /Kommentar).
+    s/Merke(ab; wort; /Präprozessor).
+    s/Merke(wort; innen/bis; /Konstante).
+}
+
+## Eine Zeile vor den Kopfzeilen: eine Variable, eine gespeicherte Antwort, ein curl-Befehl oder die Adresse
+ZerlegeAnfang || (s | *SyntaxSammler; zeile | Text; innen | Spanne) -> Blockteil
+{
+    inhalt | Text = zeile/Teiltext(innen/von; innen/bis).
+    wenn inhalt/StartetMit(»@«)
+    {
+        weiche inhalt/Finde(»=«)
+        {
+            /Etwas(n) =>
+            {
+                s/Merke(innen/von; innen/von + n; /Konstante).
+                s/Merke(innen/von + n; innen/von + n + 1; /Zeichen).
+                s/Merke(innen/von + n + 1; innen/bis; /Zeichenkette).
+                ergo /Davor.
+            }
+            /Nichts => {}
+        }
+    }
+    wenn inhalt/StartetMit(»HTTP/«)
+    {
+        s/Merke(0; zeile/länge; /Kommentar).
+        ergo /Antwort.
+    }
+    wenn inhalt/StartetMit(»curl «)
+    {
+        s/Merke(innen/von; innen/von + »curl«/länge; /Schlüsselwort).
+        wahl | SyntaxWahl = { /sprache = /Shell }.
+        ohne | N64 = 0.
+        s/MerkeTeil(&wahl; zeile[innen/von + »curl«/länge..]; innen/von + »curl«/länge; &ohne).
+        ergo /Curl.
+    }
+    ab | N64 = innen/von.
+    wort | N64 = BisLeerraum(inhalt).
+    wenn IstMethode(inhalt/Teiltext(0; wort))
+    {
+        s/Merke(ab; ab + wort; /Schlüsselwort).
+        ab += wort.
+    }
+    fassung | N64 = ab + BisFassung(zeile/Teiltext(ab; innen/bis)).
+    s/Merke(ab; fassung; /Zeichenkette).
+    s/Merke(fassung; innen/bis; /Typ).
+    ergo /Folgezeilen.
+}
+
+## `Name: Inhalt`; `Content-Type` sagt, in welcher Sprache der Inhalt der Anfrage steht
+ZerlegeKopf || (s | *SyntaxSammler; z | *Anfragestand; zeile | Text; innen | Spanne)
+{
+    v | Textvergleich = /GroßKleinschreibungIgnorieren.
+    inhalt | Text = zeile/Teiltext(innen/von; innen/bis).
+    n | N64 = weiche inhalt/Finde(»:«) { /Etwas(k) => k. /Nichts => inhalt/länge. }.
+    s/Merke(innen/von; innen/von + n; /Typ).
+    wenn n == inhalt/länge { ergo. }
+    s/Merke(innen/von + n; innen/von + n + 1; /Zeichen).
+    wenn ¬inhalt/Teiltext(0; n)/ZuschneidenRechts()/Gleich(»Content-Type«; v) { ergo. }
+    z/sprache = /Keine.
+    wenn inhalt/Enthält(»json«; v) { z/sprache = /Json. }
+    sonst wenn inhalt/Enthält(»xml«; v) ∨ inhalt/Enthält(»html«; v) { z/sprache = /Html. }
+}

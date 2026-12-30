@@ -549,6 +549,7 @@ These are fields of the style, so a call without them looks as before:
 | `Kontrollkästchen` | `beschreibung` | a smaller second line that wraps |
 | `Schieberegler` | `mit_wert`, `nachkomma`, `einheit` | shows the value after the track, with decimals and a unit |
 | `Textfeld`, `Textbereich` | `schreibgeschützt` | the text can be selected and copied, but not changed |
+| `Textfeld`, `Anfrageleiste` | `marken` | highlights parts of the text, such as `{{name}}`: a list of `Textmarke` with `von` and `bis` in bytes, as in the `Codeeditor`. They move along while the user types |
 | `Mehrfachauswahl` | `durchsuchbar` | a search field above the list; then only `Eingabe` chooses, because the space bar types |
 | `Mehrfachauswahl` | `marken` | shows that many chosen names as chips with a cross, and the rest as »+N« |
 
@@ -797,6 +798,40 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&sel); { /bearbeitb
 | `TerminalAnsicht` | ANSI terminal with command input | Backed by `TerminalPuffer` (ring buffer, `Schreibe`, `SchreibeZeile`, `SchreibeSgr`): 16/256/24-bit RGB SGR colors, `\r`/`\t`/`\b`, block glyphs `U+2580..U+2593`, selection copy (`Strg+C`), interrupt (`Strg+C` without selection), clear (`Strg+L`) and command history |
 | `ProtokollKonsole` | Filterable log console | Backed by `ProtokollPuffer` (ring buffer, 5 `ProtokollStufe` levels with counts); toolbar with level toggles, search filter, follow mode, copy and clear, incremental filter index, virtualized rows and keyboard/mouse selection |
 | `HexAnsicht` | Virtual hex & ASCII inspector | Adaptive columns (16/8/4 bytes per row), colored `HexBereich` highlights with tooltips, `HexGeheZu`, mouse/keyboard selection, copy (`Strg+C` hex, `Strg+Umschalt+C` ASCII) and optional direct nibble editing (`0-9`/`A-F`) |
+
+### Your own languages and components in the editor
+
+Your own language implements the contract `SyntaxZerleger` from `std/syntax.sss`. It gets the text line by line and reports what
+stands out; the rest counts as text. In `stand` it keeps what it needs to know on the next line, starting at 0. `MerkeTeil`
+passes a piece on to a built-in language.
+
+```sss fragment
+Notizsyntax || schablone { }
+
+impl SyntaxZerleger für Notizsyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        s | SyntaxSammler = { /aus = aus }.
+        wenn zeile/StartetMit(»!«) { s/Merke(0; zeile/länge; /Schlüsselwort). }
+        ergo s/anzahl.
+    }
+}
+```
+
+`Codeeditor`, `Codeblock` and `DiffAnsicht` take it as `zerleger`. It must live until the end of the frame, so keep it in the state
+of your program and not in a local variable. `CodeeditorKern` leaves the editor open: `AnZeile` puts any components behind a
+line with `/Ende`, or in front of its number with `/Rand`. The block only runs while the line is visible.
+
+```sss fragment
+syntax | *dyn SyntaxZerleger = &programm/notizsyntax.
+mit editor |= ui/CodeeditorKern(»editor«; &source; { /zerleger = /Etwas(syntax); /randbreite = 34,0 }; &ed_erg)
+{
+    mit editor/AnZeile(12; /Rand) { wenn ui/Symbolknopf(»Send«; /Senden; { /art = /Geist; /größe = /Klein }) { Send(). } }
+}
+```
+
+`d/beispiel_wieland_rest.sss` shows both in its file view.
 
 The runnable example `d/beispiel_wieland_code.sss` demonstrates all eight components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Code« page.
 

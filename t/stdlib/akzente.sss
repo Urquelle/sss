@@ -6,6 +6,7 @@
 #import "std/grafik/bild.sss".
 #import "std/grafik/software.sss".
 #import "std/kern.sss".
+#import "std/syntax.sss".
 #import "std/text.sss".
 
 ## `muster` mit zerlegten Akzenten: `'` wird U+0301, `^` wird U+0302, `.` wird U+0323,
@@ -115,11 +116,13 @@ Code || (satz | *Schriftsatz)
     z/liste = Zeichenliste/Neu().
     final z/Freigeben().
     farben | [32]Farbe = {}.
-    block | Bool = unwahr.
-    ende1 | D32 = ZeichneCodezeile(&z; satz; /Keine; zerlegt; &block; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
-    ende2 | D32 = ZeichneCodezeile(&z; satz; /Keine; »néé\tx«; &block; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
+    stand | N64 = 0.
+    ohne | SyntaxWahl = {}.
+    c | SyntaxWahl = { /sprache = /C }.
+    ende1 | D32 = ZeichneCodezeile(&z; satz; &ohne; zerlegt; &stand; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
+    ende2 | D32 = ZeichneCodezeile(&z; satz; &ohne; »néé\tx«; &stand; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
     PrüfeNahe(ende1; ende2; »Tabulator«; 0,001).
-    ende1 = ZeichneCodezeile(&z; satz; /C; zerlegt; &block; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
+    ende1 = ZeichneCodezeile(&z; satz; &c; zerlegt; &stand; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
     PrüfeNahe(ende1; ende2; »Tabulator in C«; 0,001).
 }
 

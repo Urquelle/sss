@@ -342,6 +342,8 @@ AnfrageStil || schablone
     platzhalter | Text.
     ##* Eine Anfrage läuft: statt »Senden« steht dort »Abbrechen«
     lädt | Bool.
+    ##* Hervorgehobene Stellen in der Adresse, etwa Variablen (siehe `TextfeldStil/marken`)
+    marken | []Textmarke.
 }
 
 AnfrageErgebnis || schablone
@@ -428,7 +430,7 @@ impl Wieland
             mit ego/Zeile({ /kennung = id; /breite = breite; /quer = /Mitte; /abstand = 8,0 })
             {
                 wenn ego/Auswahlfeld(Beschriftet(ego; ego/Sprache()/methode; »#methode«); methoden; methode; { /breite = /Punkt(116,0) }) { erg/geändert = wahr. }
-                f | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/adresse; »#adresse«); adresse; { /eigene_eingabe = wahr; /platzhalter = platzhalter }).
+                f | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/adresse; »#adresse«); adresse; { /eigene_eingabe = wahr; /platzhalter = platzhalter; /marken = stil/marken }).
                 wenn f/geändert { erg/geändert = wahr. }
                 wenn stil/lädt
                 {

@@ -54,6 +54,61 @@ PrüfeHtml || ()
     PrüfeWahr(n == 2 ∧ toks[1]/anfang == 1 ∧ toks[1]/länge == 7; »Rest im letzten Stück«).
 }
 
+##* Eigene Sprache: Eine Zeile `json` schaltet um, ab da zerlegt std/syntax; davor stechen nur Ausrufezeichen hervor
+Mischsyntax || schablone { }
+
+impl Syntax/SyntaxZerleger für Mischsyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []Syntax/SyntaxToken) -> N64
+    {
+        s | Syntax/SyntaxSammler = { /aus = aus }.
+        wenn *stand > 0
+        {
+            json | Syntax/SyntaxWahl = { /sprache = /Json }.
+            innen | N64 = *stand - 1.
+            s/MerkeTeil(&json; zeile[1..]; 1; &innen).
+            *stand = innen + 1.
+            ergo s/anzahl.
+        }
+        für i | 0..zeile/länge { wenn zeile/daten[i] == 33 { s/Merke(i; i + 1; /Schlüsselwort). } }
+        wenn zeile == »json« { *stand = 1. }
+        ergo s/anzahl.
+    }
+}
+
+PrüfeEigene || ()
+{
+    toks | [8]Syntax/SyntaxToken = {}.
+    eine | Mischsyntax = {}.
+    andere | Mischsyntax = {}.
+    zerleger | *dyn Syntax/SyntaxZerleger = &eine.
+    zweiter | *dyn Syntax/SyntaxZerleger = &andere.
+    wahl | Syntax/SyntaxWahl = { /eigener = /Etwas(zerleger) }.
+    stand | N64 = 0.
+    PrüfeWahr(wahl/MerktStand(); »eigene Sprache merkt sich etwas«).
+    PrüfeWahr(wahl/Zerlege(»a!b!«; &stand; toks) == 2 ∧ toks[1]/anfang == 3 ∧ toks[1]/art == /Schlüsselwort ∧ stand == 0; »eigene Stücke«).
+    PrüfeWahr(wahl/Zerlege(»!!!!«; &stand; toks[..2]) == 2; »kein Platz mehr«).
+    wahl/Überspringe(»json«; &stand).
+    PrüfeWahr(stand == 1; »umgeschaltet«).
+    n | N64 = wahl/Zerlege(»>"a": 1«; &stand; toks).
+    PrüfeWahr(n >= 3 ∧ toks[0]/anfang == 1 ∧ toks[0]/art == /Routine ∧ toks[n - 1]/art == /Zahl ∧ stand == 1; »an JSON weitergereicht«).
+
+    ## Eingebaute Sprachen führen denselben Stand
+    c | Syntax/SyntaxWahl = { /sprache = /C }.
+    stand = 0.
+    c/Zerlege(»int /* offen«; &stand; toks).
+    PrüfeWahr(stand == 1; »Kommentar offen«).
+    c/Überspringe(»zu */«; &stand).
+    PrüfeWahr(stand == 0 ∧ c/MerktStand(); »Kommentar zu«).
+    json | Syntax/SyntaxWahl = { /sprache = /Json }.
+    PrüfeWahr(¬json/MerktStand(); »JSON braucht keinen Stand«).
+
+    gleich | Syntax/SyntaxWahl = wahl.
+    anders | Syntax/SyntaxWahl = { /eigener = /Etwas(zweiter) }.
+    PrüfeWahr(wahl/Gleich(&gleich) ∧ ¬wahl/Gleich(&c) ∧ ¬c/Gleich(&json) ∧ ¬c/Gleich(&wahl); »Gleich«).
+    PrüfeWahr(¬wahl/Gleich(&anders); »anderes Objekt«).
+}
+
 PrüfeDiff || ()
 {
     blöcke | Liste[Diff/DiffBlock] = Liste[Diff/DiffBlock]/Neu().
@@ -84,6 +139,7 @@ Ausführen || () -> G32
 {
     PrüfeSyntax().
     PrüfeHtml().
+    PrüfeEigene().
     PrüfeDiff().
     #ausgabe 1618
     ergo 0.

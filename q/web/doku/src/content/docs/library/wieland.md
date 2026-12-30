@@ -537,6 +537,7 @@ Das sind Felder des Stils, ein Aufruf ohne sie sieht also aus wie zuvor:
 | `Kontrollkästchen` | `beschreibung` | eine kleinere zweite Zeile, die umbricht |
 | `Schieberegler` | `mit_wert`, `nachkomma`, `einheit` | zeigt den Wert hinter der Bahn, mit Nachkommastellen und Einheit |
 | `Textfeld`, `Textbereich` | `schreibgeschützt` | der Text lässt sich auswählen und kopieren, aber nicht ändern |
+| `Textfeld`, `Anfrageleiste` | `marken` | hinterlegt Stellen im Text farbig, etwa `{{name}}`: eine Liste von `Textmarke` mit `von` und `bis` in Bytes, wie im `Codeeditor`. Beim Tippen wandern sie mit |
 | `Mehrfachauswahl` | `durchsuchbar` | ein Suchfeld über der Liste; dann wählt nur `Eingabe`, weil die Leertaste schreibt |
 | `Mehrfachauswahl` | `marken` | zeigt so viele gewählte Namen als Marken mit Kreuz und den Rest als »+N« |
 
@@ -785,6 +786,40 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&auswahl); { /bearb
 | `TerminalAnsicht` | ANSI-Terminal mit Befehlseingabe | hinter ihr steht `TerminalPuffer` (Ringpuffer, `Schreibe`, `SchreibeZeile`, `SchreibeSgr`): SGR-Farben mit 16, 256 und 24 Bit RGB, `\r`/`\t`/`\b`, Blockzeichen `U+2580..U+2593`, Auswahl kopieren (`Strg+C`), abbrechen (`Strg+C` ohne Auswahl), leeren (`Strg+L`) und Verlauf der Befehle |
 | `ProtokollKonsole` | Protokoll mit Filtern | hinter ihr steht `ProtokollPuffer` (Ringpuffer, 5 Stufen `ProtokollStufe` mit Anzahl); Leiste mit Umschaltern je Stufe, Suchfilter, Mitlaufen, Kopieren und Leeren, ein Filterverzeichnis, das mitwächst, virtuelle Zeilen und Auswahl mit Tastatur und Maus |
 | `HexAnsicht` | virtuelle Ansicht von Hex und ASCII | Spalten nach Platz (16/8/4 Bytes je Zeile), farbige Hervorhebungen `HexBereich` mit Kurzinfo, `HexGeheZu`, Auswahl mit Maus und Tastatur, Kopieren (`Strg+C` hex, `Strg+Umschalt+C` ASCII) und auf Wunsch Bearbeiten halber Bytes (`0-9`/`A-F`) |
+
+### Eigene Sprachen und Komponenten im Editor
+
+Eine eigene Sprache erfüllt den Vertrag `SyntaxZerleger` aus `std/syntax.sss`. Er bekommt den Text Zeile für Zeile und meldet, was
+darin hervorsticht; der Rest gilt als Text. In `stand` legt er ab, was er in der nächsten Zeile wissen muss, am Anfang steht dort 0.
+Mit `MerkeTeil` reicht er ein Stück an eine eingebaute Sprache weiter.
+
+```sss fragment
+Notizsyntax || schablone { }
+
+impl SyntaxZerleger für Notizsyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        s | SyntaxSammler = { /aus = aus }.
+        wenn zeile/StartetMit(»!«) { s/Merke(0; zeile/länge; /Schlüsselwort). }
+        ergo s/anzahl.
+    }
+}
+```
+
+`Codeeditor`, `Codeblock` und `DiffAnsicht` nehmen ihn als `zerleger`. Er muss bis zum Ende des Einzelbilds leben, gehört also in den
+Zustand des Programms und nicht in eine lokale Variable. `CodeeditorKern` lässt den Editor offen: `AnZeile` setzt beliebige
+Komponenten mit `/Ende` hinter eine Zeile oder mit `/Rand` vor ihre Nummer. Der Block läuft nur, wenn die Zeile zu sehen ist.
+
+```sss fragment
+syntax | *dyn SyntaxZerleger = &programm/notizsyntax.
+mit editor |= ui/CodeeditorKern(»editor«; &quelle; { /zerleger = /Etwas(syntax); /randbreite = 34,0 }; &ed_erg)
+{
+    mit editor/AnZeile(12; /Rand) { wenn ui/Symbolknopf(»Senden«; /Senden; { /art = /Geist; /größe = /Klein }) { Sende(). } }
+}
+```
+
+Beides zusammen zeigt `d/beispiel_wieland_rest.sss` in seiner Dateiansicht.
 
 Das lauffähige Beispiel `d/beispiel_wieland_code.sss` zeigt alle acht Komponenten in fünf Reitern, und `d/beispiel_wieland_galerie.sss` hat sie auf seiner
 Seite »Code«.

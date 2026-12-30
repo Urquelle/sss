@@ -2,11 +2,13 @@
 ## Trennzeilen, Folgezeilen, Kommentare, Variablen aller Art, Rümpfe, curl und das Zurückschreiben; ohne Netz.
 
 #import "../../d/rest/anfragedatei.sss".
+#import "../../d/rest/hervorhebung.sss".
 #import "std/ea.sss".
 #import "std/kern.sss".
 #import "std/prüf.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
+#import "std/syntax.sss".
 #import "std/text.sss".
 
 DATEI || »@adresse = http://localhost:8787
@@ -277,8 +279,54 @@ Sonstiges || (wirt | *dyn Speicherwirt)
     weiche JsonStelleLesen(»{"a":1}«; »$.b«; wirt) { /Etwas(w) => { PrüfeWahr(unwahr; w). } /Nichts => {} }
 }
 
+## Zerlegt `DATEI` ganz und sucht in der ersten Zeile, die mit `anfang` beginnt, das Stück `teil`
+Gefärbt || (anfang | Text; teil | Text; art | SyntaxArt)
+{
+    syntax | Anfragesyntax = {}.
+    stand | N64 = 0.
+    toks | [64]SyntaxToken = {}.
+    für zeile | DATEI/Zeilen()
+    {
+        n | N64 = syntax/Zerlege(zeile; &stand; toks).
+        wenn ¬zeile/StartetMit(anfang) { weiter. }
+        für i | N64(0)..n
+        {
+            ab | N64 = N64(toks[i]/anfang).
+            wenn zeile/Teiltext(ab; ab + N64(toks[i]/länge)) == teil
+            {
+                PrüfeWahr(toks[i]/art == art; teil).
+                ergo.
+            }
+        }
+        PrüfeWahr(unwahr; teil).
+    }
+    PrüfeWahr(unwahr; anfang).
+}
+
+HervorhebungPrüfen || ()
+{
+    Gefärbt(»@adresse«; »@adresse «; /Konstante).
+    Gefärbt(»@adresse«; » http://localhost:8787«; /Zeichenkette).
+    Gefärbt(»### Anmelden«; »### Anmelden«; /Präprozessor).
+    Gefärbt(»# @name«; »@name«; /Präprozessor).
+    Gefärbt(»# @name«; » anmelden«; /Konstante).
+    Gefärbt(»POST«; »POST«; /Schlüsselwort).
+    Gefärbt(»POST«; » {{ganz}}/anmelden«; /Zeichenkette).
+    Gefärbt(»POST«; » HTTP/1.1«; /Typ).
+    Gefärbt(»Content-Type«; »Content-Type«; /Typ).
+    Gefärbt(»# X-Aus«; »# X-Aus: nicht dabei«; /Kommentar).
+    ## Der Inhalt ist JSON, weil es im Kopf steht; Kommentare darin gehen nicht mit
+    Gefärbt(»  "name"«; »"name"«; /Routine).
+    Gefärbt(»  "name"«; »"mia"«; /Zeichenkette).
+    Gefärbt(»  //«; »  // fällt weg«; /Kommentar).
+    Gefärbt(»    ?seite«; »?seite=2«; /Zeichenkette).
+    Gefärbt(»https«; »https://example.org/{{unbekannt}}?q={{%suche}}«; /Zeichenkette).
+    Gefärbt(»GET«; »GET /das/zählt/nicht«; /Kommentar).
+}
+
 Ausführen || () -> G32
 {
+    HervorhebungPrüfen().
     prüf | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
     mit umgebung/speicherwirt = &prüf
     {

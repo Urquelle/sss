@@ -4,6 +4,9 @@
 
 #import "std/wieland.sss".
 #import "std/grafik/software.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
 #import "std/syntax.sss".
 #import "std/text.sss".
 
@@ -273,6 +276,150 @@ CodeeditorPrüfen || (ui | *Wieland)
     annahme(¬erg/geändert ∧ rt == »fest«).
 }
 
+## Zählt, wie oft und mit welchem Stand der Editor fragt: Der Stand ist die Zahl der Zeilen davor, die mit `+` beginnen
+Zählsyntax || schablone
+{
+    rufe, erster | N64.
+}
+
+impl SyntaxZerleger für Zählsyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        wenn ego/rufe == 0 { ego/erster = *stand. }
+        ego/rufe += 1.
+        wenn zeile/StartetMit(»+«) { *stand += 1. }
+        ergo 0.
+    }
+}
+
+Zeilenprobe || schablone
+{
+    text | Textwirt.
+    syntax | Zählsyntax.
+    erg | CodeeditorErgebnis.
+    ##* Für welche Zeilen der Block lief, und welcher Knopf geklickt wurde
+    gebaut, erste, geklickt | N32.
+    knopf | [3]Kennung.
+}
+
+ZeilenBild || (ui | *Wieland; p | *Zeilenprobe)
+{
+    p/gebaut = 0.
+    p/erste = 0.
+    p/geklickt = 0.
+    p/syntax = {}.
+    zerleger | *dyn SyntaxZerleger = &p/syntax.
+    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    {
+        mit editor |= ui/CodeeditorKern(»zeilen«; &p/text; { /höhe = /Punkt(180,0); /zerleger = /Etwas(zerleger); /randbreite = 34,0 }; &p/erg)
+        {
+            für zeile | N32(0)..102
+            {
+                mit editor/AnZeile(zeile; /Rand)
+                {
+                    wenn p/gebaut == 0 { p/erste = zeile. }
+                    p/gebaut += 1.
+                    wenn zeile < 3 { p/knopf[zeile] = ui/Kennung(»Los##los«). }
+                    wenn ui/Symbolknopf(»Los##los«; /Senden; { /art = /Geist; /größe = /Klein }) { p/geklickt = zeile. }
+                }
+            }
+            mit editor/AnZeile(2; /Ende) { ui/Blatt({ /breite = /Punkt(10,0); /höhe = /Punkt(10,0); /kennung = 4710 }). }
+        }
+    }
+}
+
+Lage || (ui | *Wieland; kennung | Kennung) -> Rechteck
+{
+    ergo weiche ui/Vorbild(kennung) { /Etwas(r) => r. /Nichts => {}. }.
+}
+
+ZeilenPrüfen || (ui | *Wieland)
+{
+    p | Zeilenprobe = { /text = Textwirt/Neu() }.
+    final p/text/Freigeben().
+    für 0..100 { p/text/AnhängenText(»+abc\n«). }
+    für 0..3 { ZeilenBild(ui; &p). }
+    ## Nur sichtbare Zeilen, und nichts für die Zeilen 0 und 102
+    annahme(p/gebaut > 6 ∧ p/gebaut < 16 ∧ p/erste == 1 ∧ p/erg/zeilen == 101).
+    zeilen_id | Kennung = ui/KennungAus(ui/Kennung(»zeilen«); »zeilen«).
+    fläche | Rechteck = Lage(ui; zeilen_id).
+    eins | Rechteck = Lage(ui; p/knopf[1]).
+    zwei | Rechteck = Lage(ui; p/knopf[2]).
+    ## Mittig auf der Zeile, auch wenn der Knopf höher ist als sie, und ganz links
+    lh | D32 = zwei/y - eins/y.
+    annahme(lh > 15,0 ∧ lh < eins/höhe).
+    annahme(Abs(eins/y + eins/höhe * 0,5 - (fläche/y + 6,0 + lh * 0,5)) < 0,6).
+    annahme(eins/x >= fläche/x ∧ eins/x + eins/breite <= fläche/x + 34,5).
+    ## Hinter dem letzten Zeichen
+    ende | Rechteck = Lage(ui; 4710).
+    annahme(ende/x > fläche/x + 80,0 ∧ ende/x < fläche/x + 160,0).
+    annahme(Abs(ende/y + 5,0 - (fläche/y + 6,0 + lh * 1,5)) < 0,6).
+
+    ## Ein Klick löst den Knopf aus und rührt den Cursor nicht an
+    zeile | N32 = p/erg/zeile.
+    x | D32 = zwei/x + zwei/breite * 0,5.
+    y | D32 = zwei/y + zwei/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    ZeilenBild(ui; &p).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ZeilenBild(ui; &p).
+    getroffen | N32 = p/geklickt.
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+    ZeilenBild(ui; &p).
+    annahme(Max(getroffen; p/geklickt) == 2 ∧ p/erg/zeile == zeile ∧ p/erg/auswahl_länge == 0).
+
+    ## Das Rad blättert auch über dem Knopf; Knöpfe wandern mit, und der Stand vor der ersten Zeile stimmt
+    für 0..4 { ui/MausRad(0,0; -3,0). ZeilenBild(ui; &p). }
+    ZeilenBild(ui; &p).
+    annahme(p/erste > 8 ∧ p/syntax/erster == N64(p/erste) - 1).
+    ui/CodeeditorGeheZu(»zeilen«; 90; 1).
+    für 0..2 { ZeilenBild(ui; &p). }
+    annahme(p/erste > 80 ∧ p/syntax/erster == N64(p/erste) - 1).
+    ## Ohne Änderung fragt der Editor nur nach den sichtbaren Zeilen
+    annahme(p/syntax/rufe <= 16).
+    ## Eine Änderung weiter oben verschiebt den Stand
+    neu | Textwirt = Textwirt/Neu().
+    neu/AnhängenText(»-«).
+    neu/AnhängenText(p/text/AlsText()).
+    p/text/Freigeben().
+    p/text = neu.
+    ZeilenBild(ui; &p).
+    annahme(p/syntax/rufe > 80).
+    ZeilenBild(ui; &p).
+    annahme(p/syntax/rufe <= 16 ∧ p/syntax/erster == N64(p/erste) - 2).
+    ui/MausWeg().
+}
+
+##* Eine eigene Sprache auch im Codeblock und in der Diff-Ansicht
+AndereAnsichtenPrüfen || (ui | *Wieland)
+{
+    syntax | Zählsyntax = {}.
+    zerleger | *dyn SyntaxZerleger = &syntax.
+    rufe | [3]N64 = {}.
+    für n | N64(0)..3
+    {
+        syntax = {}.
+        mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+        {
+            ui/Codeblock(»eigen«; »+a\nb«; { /zerleger = /Etwas(zerleger) }).
+        }
+        rufe[n] = syntax/rufe.
+    }
+    annahme(rufe[2] == 2).
+    für n | N64(0)..3
+    {
+        syntax = {}.
+        mit ui/Einzelbild(900,0; 220,0; 1,0; 0,016)
+        {
+            ui/DiffAnsicht(»eigener_diff«; »+a\n+b\nc\nd«; »+a\n+b\nc\nD«; { /höhe = /Punkt(200,0); /modus = /Nebeneinander; /zerleger = /Etwas(zerleger) }).
+        }
+        rufe[n] = syntax/rufe.
+    }
+    ## Beide Seiten einmal ganz, danach nur noch zum Malen
+    annahme(rufe[0] >= 8 ∧ rufe[2] == 8).
+}
+
 Ausführen || () -> G32
 {
     TokenizerPrüfen().
@@ -292,6 +439,8 @@ Ausführen || () -> G32
     CodeblockPrüfen(&ui).
     JsonPrüfen(&ui).
     CodeeditorPrüfen(&ui).
+    ZeilenPrüfen(&ui).
+    AndereAnsichtenPrüfen(&ui).
 
     #ausgabe 1618
     ergo 0.

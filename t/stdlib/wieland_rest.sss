@@ -150,6 +150,24 @@ Bediene || (ui | *Wieland; p | *Prüfstand)
     Bild(ui; p).
     Bild(ui; p).
     PrüfeWahr(p/gewählt == 2; »letzte Anfrage gewählt«).
+
+    ## »Senden« steht vor der Zeile der Anfrage und schickt genau diese
+    ui/CodeeditorGeheZu(DATEI_EDITOR; 1).
+    sende | Kennung = 0.
+    ui/zugang_an = wahr.
+    für 0..2 { Bild(ui; p). }
+    weiche ui/FindeZugang(/Knopf; TextFormat(ui; »{} senden«; p/datei/Anzeigename(0)))
+    {
+        /Etwas(k) => { sende = k/kennung. }
+        /Nichts   => { PrüfeWahr(unwahr; »Senden in der Datei«). }
+    }
+    vorher | N64 = p/gesendet.
+    KlickAuf(ui; p; sende).
+    PrüfeWahr(p/gewählt == 0 ∧ (p/gesendet == vorher + 1 ∨ p/fragt_vorher); »aus der Datei gesendet«).
+    Status(ui; p).
+    ui/zugang_an = unwahr.
+    p/Wähle(2).
+    Bild(ui; p).
     p/LöscheGewählte().
     Bild(ui; p).
     PrüfeWahr(p/datei/blöcke/länge == 2 ∧ p/gewählt == 1; »gelöscht«).
