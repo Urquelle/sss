@@ -148,9 +148,9 @@ export function ausFragment(fragment) {
 
 // Zeichen, die sich auf üblichen Tastaturen schwer tippen lassen, mit Kurzbefehl (Alt + Taste)
 export const SONDERZEICHEN = [
-    { zeichen: '∧', taste: 'a', name: 'logical and' },
-    { zeichen: '∨', taste: 'o', name: 'logical or' },
-    { zeichen: '¬', taste: 'n', name: 'logical not' },
-    { zeichen: '»', taste: '.', name: 'opening text quote' },
-    { zeichen: '«', taste: ',', name: 'closing text quote' },
+    { zeichen: '∧', taste: 'a', name: { de: 'logisches Und', en: 'logical and' } },
+    { zeichen: '∨', taste: 'o', name: { de: 'logisches Oder', en: 'logical or' } },
+    { zeichen: '¬', taste: 'n', name: { de: 'logisches Nicht', en: 'logical not' } },
+    { zeichen: '»', taste: '.', name: { de: 'Anfang eines Textes', en: 'opening text quote' } },
+    { zeichen: '«', taste: ',', name: { de: 'Ende eines Textes', en: 'closing text quote' } },
 ];

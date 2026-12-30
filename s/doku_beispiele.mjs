@@ -5,7 +5,7 @@
 //   ```sss            vollständiges Programm oder Deklarationen: muss übersetzen
 //   ```sss fragment   Ausschnitt (z. B. Anweisungen ohne Routine): wird nicht übersetzt
 //   ```sss fehler     soll mit einer Diagnose scheitern (zeigt einen Fehler)
-// Ein Block mit »Ausführen ||« gilt als lauffähig; die Seite bietet dafür »Open in playground« an.
+// Ein Block mit »Ausführen ||« gilt als lauffähig; die Seite bietet dafür »Im Playground öffnen« an.
 // Ein Block ohne »Ausführen« bekommt zum Prüfen eine leere Hauptroutine angehängt.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,6 +41,7 @@ export function istLauffähig(code) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const ordner = mkdtempSync(join(tmpdir(), 'sss-doku-'));
     let geprüft = 0;
+    const bekannt = new Map(); // Code → Ergebnis: Die meisten Blöcke stehen gleich in der deutschen und der englischen Seite
     let fehlschläge = 0;
     try {
         for (const name of readdirSync(seiten, { recursive: true }).sort()) {
@@ -54,9 +55,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
                     continue;
                 }
                 if (art === 'fragment') continue;
-                const datei = join(ordner, 'block.sss');
-                writeFileSync(datei, istLauffähig(b.code) ? b.code : `${b.code}\n\nAusführen || () -> G32 { ergo 0. }\n`);
-                const r = spawnSync(sss, ['--check', 'block.sss'], { cwd: ordner, encoding: 'utf8', timeout: 60000 });
+                if (!bekannt.has(b.code)) {
+                    writeFileSync(join(ordner, 'block.sss'), istLauffähig(b.code) ? b.code : `${b.code}\n\nAusführen || () -> G32 { ergo 0. }\n`);
+                    bekannt.set(b.code, spawnSync(sss, ['--check', 'block.sss'], { cwd: ordner, encoding: 'utf8', timeout: 60000 }));
+                }
+                const r = bekannt.get(b.code);
                 const gescheitert = r.status !== 0;
                 geprüft += 1;
                 if (art === 'fehler' ? !gescheitert : gescheitert) {

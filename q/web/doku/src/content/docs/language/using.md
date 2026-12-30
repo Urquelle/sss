@@ -1,42 +1,42 @@
 ---
-title: Bringing names into scope
-description: mit and struct embedding.
+title: Namen übernehmen
+description: mit und die Einbettung von Schablonen.
 sidebar:
   order: 9
 ---
 
-`mit` ("with") makes the names of a struct (fields, methods, associated functions and constants)
-of a module or of a type visible in the current scope. They are aliases, not copies.
+`mit` macht die Namen einer Schablone (Felder, Methoden, zugehörige Funktionen und Konstanten), eines Moduls oder eines
+Typs im aktuellen Bereich sichtbar. Es sind andere Namen für dasselbe, keine Kopien.
 
 ```sss fragment
 M || #import »mathe.sss«.
-mit M/{Verdopple}.                  ## at file level only for modules and types
+mit M/{Verdopple}.                  ## auf Dateiebene nur für Module und Typen
 
 Verschiebe || (mit p | *Punkt; um | G32)
 {
-    x = x + um.                     ## changes p/x
+    x = x + um.                     ## ändert p/x
 }
 
 Ausführen || (parameter | []Text)
 {
     p | Punkt = { /x = 1; /y = 2 }.
-    mit p.                          ## from here to the end of the block
-    x = 5.                          ## p/x is now 5
-    #ausgabe Summe()                ## same as p/Summe()
+    mit p.                          ## von hier bis zum Ende des Blocks
+    x = 5.                          ## p/x ist jetzt 5
+    #ausgabe Summe()                ## dasselbe wie p/Summe()
 }
 ```
 
-- Only a name or path may follow `mit`; the path is evaluated once. Names from `mit umgebung.`
-  always read the currently active context.
-- `mit pfad/{a; b}.` exposes only the listed names.
-- Any name clash (local, global or from a second `mit`) is an error.
-- Value parameters stay immutable.
-- File-level `mit` names are not passed on to importers.
+- Hinter `mit` steht nur ein Name oder Pfad; der Pfad wird einmal ausgewertet. Namen aus `mit umgebung.` lesen immer die
+  gerade gültige Umgebung.
+- `mit pfad/{a; b}.` macht nur die genannten Namen sichtbar.
+- Jeder Namenskonflikt (lokal, global oder aus einem zweiten `mit`) ist ein Fehler.
+- Wertparameter bleiben unveränderlich.
+- Namen aus einem `mit` auf Dateiebene gehen nicht an Importeure weiter.
 
-## Types
+## Typen
 
-A type may follow `mit` too, in a block or at file level. A variant exposes its cases, any type its
-associated constants and functions:
+Auch ein Typ darf hinter `mit` stehen, in einem Block oder auf Dateiebene. Eine Variante macht ihre Fälle sichtbar,
+jeder Typ seine zugehörigen Konstanten und Funktionen:
 
 ```sss
 Farbe || variante { Rot. Grün. Blau. }
@@ -49,56 +49,55 @@ Rang || (farbe | Farbe) -> G32
 
 Ausführen || () -> G32
 {
-    f | Farbe = Grün.               ## instead of /Grün
+    f | Farbe = Grün.               ## statt /Grün
     annahme(Rang(f) == 2 ∧ Rang(Blau) == 3).
     ergo 0.
 }
 ```
 
-- This applies to expressions only. In a pattern a bare name binds a variable, so keep writing `/Grün`;
-  `Grün => …` after `mit Farbe.` is an error that says so.
-- A generic variant needs an alias for the instance: `Zahlwahl || typ = Option[G32].`, then `mit Zahlwahl.`
+- Das gilt nur in Ausdrücken. In einem Muster bindet ein bloßer Name eine Variable, dort bleibt es also bei `/Grün`;
+  `Grün => …` nach `mit Farbe.` ist ein Fehler, der genau das sagt.
+- Eine generische Variante braucht einen Alias für die Ausprägung: `Zahlwahl || typ = Option[G32].`, dann `mit Zahlwahl.`
 
-## Embedding
+## Einbettung
 
-A `mit` field embeds another struct, similar to inheritance:
+Ein `mit`-Feld bettet eine andere Schablone ein, ähnlich wie eine Vererbung:
 
 ```sss fragment
 Spieler || schablone
 {
-    mit basis | Entität.            ## spieler/name instead of spieler/basis/name
+    mit basis | Entität.            ## spieler/name statt spieler/basis/name
     punkte | G32.
 }
 
 impl Spieler
 {
-    Beschreibe || (*ego)            ## shadows Beschreibe of Entität
+    Beschreibe || (*ego)            ## überdeckt Beschreibe von Entität
     {
-        ego/basis/Beschreibe().     ## method of the base
+        ego/basis/Beschreibe().     ## Methode der Basis
         #ausgabe ego/punkte
     }
 }
 ```
 
-- `*Spieler` is accepted as `*Entität` without a cast (pointers only).
-- Initialize flat (`{ /name = »A«; /punkte = 3 }`) or through the field
-  (`{ /basis = { /name = »A« } }`).
-- Several bases are allowed; duplicate names and the same base twice are errors.
-- Method calls are static: a base method never calls into the embedding struct.
-- Contracts of the base also hold for the embedding struct: in bounds, as `*dyn`, for operators and `für`.
-  Their methods receive the base, so an inherited `Gleich` compares only its fields. Your own `impl` wins.
-  - If several bases satisfy the same contract, none is inherited; write your own `impl`.
-  - A contract that names `Ego` other than as the receiver or a `*Ego` parameter is not inherited, for example
-    `Addierbar` or `MitKlon` (`-> Ego`): the base cannot produce a value of the embedding struct.
-- Associated constants and functions of the base are reachable through the embedding type
-  (`Spieler/HÖCHSTENS`). A function that names `Ego` in its signature stays with the base: `Entität/Neu()`.
-- Patterns name inherited fields directly: `{ /name = n; .. }`.
+- `*Spieler` gilt ohne Umwandlung als `*Entität` (nur Zeiger).
+- Belegt wird flach (`{ /name = »A«; /punkte = 3 }`) oder über das Feld (`{ /basis = { /name = »A« } }`).
+- Mehrere Basen sind erlaubt; doppelte Namen und zweimal dieselbe Basis sind Fehler.
+- Methodenaufrufe sind statisch: Eine Methode der Basis ruft nie in die einbettende Schablone.
+- Verträge der Basis gelten auch für die einbettende Schablone: in Schranken, als `*dyn`, für Operatoren und `für`.
+  Ihre Methoden bekommen die Basis, ein geerbtes `Gleich` vergleicht also nur deren Felder. Ein eigenes `impl` geht vor.
+  - Erfüllen mehrere Basen denselben Vertrag, wird keiner geerbt; dann ein eigenes `impl` schreiben.
+  - Ein Vertrag, der `Ego` anders nennt als für den Empfänger oder in einem Parameter `*Ego`, wird nicht geerbt, etwa
+    `Addierbar` oder `MitKlon` (`-> Ego`): Die Basis kann keinen Wert der einbettenden Schablone erzeugen.
+- Zugehörige Konstanten und Funktionen der Basis sind über den einbettenden Typ erreichbar (`Spieler/HÖCHSTENS`). Eine
+  Funktion, deren Signatur `Ego` nennt, bleibt bei der Basis: `Entität/Neu()`.
+- Muster nennen geerbte Felder direkt: `{ /name = n; .. }`.
 
-## Scoped blocks (`MitRahmen`)
+## Blöcke mit Ende (`MitRahmen`)
 
-A `mit` block opens a lexical scope for any type implementing `MitRahmen` (`Beende(*ego)` from
-`std/kern.sss`), as well as `Option[T]` where `T` implements `MitRahmen`. `Beende()` is guaranteed
-to run in LIFO order on every exit (`ergo`, `raus`, `weiter`, `oder_ergo`, `wert` or normal end):
+Ein `mit`-Block öffnet einen Bereich für jeden Typ, der `MitRahmen` erfüllt (`Beende(*ego)` aus `std/kern.sss`), und für
+`Option[T]`, wenn `T` `MitRahmen` erfüllt. `Beende()` läuft garantiert auf jedem Weg hinaus, das zuletzt Geöffnete zuerst
+(`ergo`, `raus`, `weiter`, `oder_ergo`, `wert` oder das gewöhnliche Ende):
 
 ```sss
 Kern || #import "std/kern.sss".
@@ -128,7 +127,7 @@ Ausführen || () -> G32
     z | G32 = 0.
     mit r | Rahmen = { /zähler = &z }
     {
-        mit Öffne(unwahr; &z) { *(r/zähler) += 100. }  ## /Nichts: skipped
+        mit Öffne(unwahr; &z) { *(r/zähler) += 100. }  ## /Nichts: übersprungen
         mit o |= Öffne(wahr; &z) { *(o/zähler) += 10. }
     }
     annahme(z == 12).
@@ -136,9 +135,9 @@ Ausführen || () -> G32
 }
 ```
 
-- Three forms: `mit <expr> { … }`, `mit <name> |= <expr> { … }`, and `mit <name> | <Type> = <expr> { … }`
-  (for `Option[T]`, `<Type>` is the unwrapped `T`).
-- For `Option[T]`, the body and `Beende()` run only on `/Etwas`; the bound name has type `T`.
-- Fields and methods of the scope value are not imported into the surrounding namespace, so nested
-  `mit` blocks never clash.
-- `MitRahmen` is strictly separate from `MitFreigabe`: explicit cleanup stays `final x/Freigeben().`.
+- Drei Formen: `mit <Ausdruck> { … }`, `mit <Name> |= <Ausdruck> { … }` und `mit <Name> | <Typ> = <Ausdruck> { … }`
+  (bei `Option[T]` ist `<Typ>` das ausgepackte `T`).
+- Bei `Option[T]` laufen Rumpf und `Beende()` nur für `/Etwas`; der gebundene Name hat den Typ `T`.
+- Felder und Methoden des Werts kommen nicht in den umgebenden Namensraum, geschachtelte `mit`-Blöcke stoßen also nie
+  zusammen.
+- `MitRahmen` ist streng von `MitFreigabe` getrennt: Ausdrücklich aufgeräumt wird weiter mit `final x/Freigeben().`.

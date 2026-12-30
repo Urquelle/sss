@@ -1,13 +1,13 @@
 ---
-title: Introspection
-description: Reading the metadata of types and routines with Selbst/Info, and working with values of any type through Selbst/Beliebig.
+title: Selbstwahrnehmung
+description: Die Metadaten von Typen und Routinen mit Selbst/Info lesen und mit Selbst/Beliebig an Werten jedes Typs arbeiten.
 sidebar:
   order: 9
 ---
 
-A program can ask for the metadata of a type or a routine: the fields of a `schablone`, the
-entries of a `variante`, the parameters of a routine. The metadata is ordinary data from the
-module `std/selbst.sss`, and the same code reads it in `#!` and at run time.
+Ein Programm kann die Metadaten eines Typs oder einer Routine abfragen: die Felder einer `schablone`, die Fälle einer
+`variante`, die Parameter einer Routine. Es sind gewöhnliche Daten aus dem Modul `std/selbst.sss`, und derselbe Code
+liest sie in `#!` und zur Laufzeit.
 
 ## `Selbst/Info`
 
@@ -35,51 +35,50 @@ Ausführen || () -> G32
 }
 ```
 
-`Info` takes
+`Info` nimmt
 
-- a type, including type notations such as `*Punkt`, `[4]G32` or `Liste[G32]` and a type
-  parameter `T`,
-- a routine, or a method as `Type/Name`,
-- a `vertrag`,
-- a module imported with `#import`; `Selbst/EigenesModul()` describes your own,
-- a name, field or element, which yields its **static** type.
+- einen Typ, auch Schreibweisen wie `*Punkt`, `[4]G32` oder `Liste[G32]` und einen Typparameter `T`,
+- eine Routine, oder eine Methode als `Typ/Name`,
+- einen `vertrag`,
+- ein mit `#import` eingebundenes Modul; das eigene beschreibt `Selbst/EigenesModul()`,
+- einen Namen, ein Feld oder ein Element, das ergibt dessen **statischen** Typ.
 
-The argument is not evaluated. The result is always `*Selbst/Symbol`, so it can be stored
-and passed on. The same type gives the same pointer, so `==` compares types.
+Das Argument wird nicht ausgewertet. Das Ergebnis ist immer ein `*Selbst/Symbol`, lässt sich also speichern und
+weitergeben. Derselbe Typ ergibt denselben Zeiger, `==` vergleicht also Typen.
 
 ## `Symbol`
 
-| Field | Content |
+| Feld | Inhalt |
 |---|---|
-| `name` | the type as written, or the name of the routine |
-| `kennzahl_größe`, `kennzahl_vorzeichen` | the discriminant of a `variante`; size 0 if it has none |
-| `größe`, `ausrichtung` | in bytes; 0 for routines |
-| `marken` | the names given with [`#marke`](#marks-marke) |
-| `methoden` | from every `impl` of the type: `name`, `signatur`, `vertrag`, `marken` |
-| `verträge` | the contracts the type implements |
-| `art` | a `variante` that tells what the symbol is |
+| `name` | der Typ, wie man ihn schreibt, oder der Name der Routine |
+| `kennzahl_größe`, `kennzahl_vorzeichen` | das Kennzeichen einer `variante`; Größe 0, wenn sie keines hat |
+| `größe`, `ausrichtung` | in Bytes; 0 bei Routinen |
+| `marken` | die Namen aus [`#marke`](#marken-marke) |
+| `methoden` | aus jedem `impl` des Typs: `name`, `signatur`, `vertrag`, `marken` |
+| `verträge` | die Verträge, die der Typ erfüllt |
+| `art` | eine `variante`, die sagt, was das Symbol ist |
 
-| `art` | Payload |
+| `art` | Nutzdaten |
 |---|---|
 | `/Ganzzahl` | `vorzeichen` |
-| `/Dezimalzahl`, `/Wahrheitswert`, `/Text`, `/Code`, `/Einheit` | none |
+| `/Dezimalzahl`, `/Wahrheitswert`, `/Text`, `/Code`, `/Einheit` | keine |
 | `/Zeiger` | `ziel`, `konstant`, `mehrfach` |
 | `/Feld` | `element`, `länge`, `konstant` |
 | `/Sicht` | `element`, `konstant` |
-| `/Bündel` | `element`, `länge`, `maske` (a `Maske` instead of a `Bündel`) |
+| `/Bündel` | `element`, `länge`, `maske` (eine `Maske` statt eines `Bündel`s) |
 | `/Schablone` | `[]Feldangabe`: `name`, `typ`, `versatz`, `eingebettet`, `konstant`, `marken` |
 | `/Variante` | `[]Eintrag`: `name`, `kennzahl`, `felder`, `marken`, `setzbar`, `anfang` |
 | `/Routinentyp`, `/Routine` | `Signatur`: `parameter`, `ergebnisse`, `variadisch`, `fremd` |
 | `/Dyn` | `vertrag` |
 | `/Vertrag` | `methoden`, `typen`, `konstanten`, `oberverträge` |
-| `/Platzhalter` | none: `Ego` or an associated type inside a contract |
-| `/Modul` | `[]*Symbol`: types, routines and contracts in source order |
-| `/Generisch` | none: a generic declaration without type arguments, with name and marks only |
+| `/Platzhalter` | keine: `Ego` oder ein zugehöriger Typ in einem Vertrag |
+| `/Modul` | `[]*Symbol`: Typen, Routinen und Verträge in der Reihenfolge des Quelltexts |
+| `/Generisch` | keine: eine generische Deklaration ohne Typargumente, nur mit Name und Marken |
 
-## Values of any type: `Beliebig`
+## Werte jedes Typs: `Beliebig`
 
-A `Selbst/Beliebig` is a pointer to a value together with the description of its type. Where a
-`Beliebig` is expected, `&name` becomes one by itself, also for `..Beliebig`:
+Ein `Selbst/Beliebig` ist ein Zeiger auf einen Wert zusammen mit der Beschreibung seines Typs. Wo ein `Beliebig` erwartet
+wird, entsteht es aus `&name` von selbst, auch für `..Beliebig`:
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -120,28 +119,27 @@ Ausführen || () -> G32
 }
 ```
 
-| Routine | Result |
+| Routine | Ergebnis |
 |---|---|
-| `Als(T; w)` | `*T`; `w/typ` must be `T` |
-| `Länge(w)` | number of fields or elements |
-| `Feld(w; i)` | field of a `schablone` or of the active entry of a `variante` |
-| `Element(w; i)` | element of an array or slice |
-| `Ziel(w)` | what a pointer points to |
-| `AktiverEintrag(w)` | index of the active entry of a `variante` |
-| `SetzeEintrag(w; i)` | switches a `variante` to entry `i` |
-| `AlsGanzzahl(w)`, `AlsDezimalzahl(w)` | the number as `G128` or `D64` |
+| `Als(T; w)` | `*T`; `w/typ` muss `T` sein |
+| `Länge(w)` | Zahl der Felder oder Elemente |
+| `Feld(w; i)` | Feld einer `schablone` oder des aktiven Eintrags einer `variante` |
+| `Element(w; i)` | Element eines Feldes oder einer Sicht |
+| `Ziel(w)` | worauf ein Zeiger zeigt |
+| `AktiverEintrag(w)` | Index des aktiven Eintrags einer `variante` |
+| `SetzeEintrag(w; i)` | schaltet eine `variante` auf den Eintrag `i` um |
+| `AlsGanzzahl(w)`, `AlsDezimalzahl(w)` | die Zahl als `G128` oder `D64` |
 
-- A wrong type, a wrong kind or an index out of range aborts the program. Compare
-  `w/typ == Selbst/Info(T)` or look at `w/typ/art` first if you are not sure.
-- The pointer from `Als` can be used to read and to write the value.
-- The fields `daten` and `typ` can be read but not changed, and there is no
-  literal for a `Beliebig`.
+- Ein falscher Typ, eine falsche Art oder ein Index außerhalb der Grenzen bricht das Programm ab. Wer nicht sicher ist,
+  vergleicht vorher `w/typ == Selbst/Info(T)` oder sieht in `w/typ/art` nach.
+- Über den Zeiger aus `Als` lässt sich der Wert lesen und schreiben.
+- Die Felder `daten` und `typ` lassen sich lesen, aber nicht ändern, und ein Literal für ein `Beliebig` gibt es nicht.
 
-### Changing the entry of a `variante`
+### Den Eintrag einer `variante` wechseln
 
-`SetzeEintrag(w; i)` switches the value to the entry at position `i` in `/Variante`. The payload
-then looks like a variable declared without a value, zeroed and with the field defaults, and is
-filled through `Feld`. This is what a deserializer needs:
+`SetzeEintrag(w; i)` schaltet den Wert auf den Eintrag an Stelle `i` in `/Variante` um. Die Nutzdaten sehen danach aus wie
+eine ohne Wert deklarierte Variable, genullt und mit den Standardwerten der Felder, und werden über `Feld` gefüllt. Das
+braucht, wer Werte aus einem gespeicherten Format zurückliest:
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -186,18 +184,17 @@ Ausführen || () -> G32
 }
 ```
 
-- It aborts if `i` is out of range or if the entry is not `setzbar`.
-- An entry is not `setzbar` if zero is no valid value for its payload: `*T`, `[*]T`, `*dyn`,
-  routine values or `Beliebig`, also inside fields and inside a nested `variante` (which starts as its
-  entry 0 or its first entry). A field default makes such a field valid. `Option[*T]` can be switched
-  to `/Nichts` only.
-- `anfang` holds the bytes the value has after switching; it is empty if the entry is not `setzbar`.
-- Switching to the entry that is already active resets its payload.
-- A pointer or `Beliebig` into the payload that you got before switching must not be used afterwards.
+- Bricht ab, wenn `i` außerhalb der Grenzen liegt oder der Eintrag nicht `setzbar` ist.
+- Ein Eintrag ist nicht `setzbar`, wenn null kein gültiger Wert für seine Nutzdaten ist: `*T`, `[*]T`, `*dyn`, Routinenwerte
+  oder `Beliebig`, auch in Feldern und in einer geschachtelten `variante` (die mit ihrem Eintrag 0 oder ihrem ersten
+  beginnt). Ein Standardwert macht ein solches Feld gültig. `Option[*T]` lässt sich nur auf `/Nichts` umschalten.
+- `anfang` enthält die Bytes, die der Wert nach dem Umschalten hat; es ist leer, wenn der Eintrag nicht `setzbar` ist.
+- Auf den schon aktiven Eintrag umzuschalten setzt seine Nutzdaten zurück.
+- Ein Zeiger oder `Beliebig` in die Nutzdaten von vor dem Umschalten darf danach nicht mehr benutzt werden.
 
-## The type behind `*dyn`
+## Der Typ hinter `*dyn`
 
-`Selbst/Dahinter(d)` gives a `Beliebig` for the object behind a `*dyn Vertrag`:
+`Selbst/Dahinter(d)` ergibt ein `Beliebig` für das Objekt hinter einem `*dyn Vertrag`:
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -219,10 +216,10 @@ Ausführen || () -> G32
 }
 ```
 
-`Selbst/Info(d)` describes the static type `*dyn Zeigbar`.
+`Selbst/Info(d)` beschreibt den statischen Typ `*dyn Zeigbar`.
 
-If you only need to know whether a known type is behind `d`, use `IstDahinter` and `DahinterAls`.
-They compare the method table of `d` and need no metadata, so they keep working with `--ohne-sw`:
+Wer nur wissen will, ob ein bekannter Typ hinter `d` steckt, nimmt `IstDahinter` und `DahinterAls`. Sie vergleichen die
+Methodentafel von `d` und brauchen keine Metadaten, gehen also auch mit `--ohne-sw`:
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -253,17 +250,17 @@ Ausführen || () -> G32
 }
 ```
 
-| Routine | Result |
+| Routine | Ergebnis |
 |---|---|
-| `IstDahinter(T; d)` | `Bool`: is `T` behind `d`? |
-| `DahinterAls(T; d)` | `*T`; stops the program if another type is behind `d` |
+| `IstDahinter(T; d)` | `Bool`: Steckt `T` hinter `d`? |
+| `DahinterAls(T; d)` | `*T`; hält das Programm an, wenn ein anderer Typ hinter `d` steckt |
 
-`T` must fulfil the contract of `d`; otherwise the call is an error.
+`T` muss den Vertrag von `d` erfüllen; sonst ist der Aufruf ein Fehler.
 
-## Marks: `#marke`
+## Marken: `#marke`
 
-`#marke` attaches names to a declaration. A program reads them through `Info` and gives them
-whatever meaning it likes, for example which fields to leave out when saving.
+`#marke` hängt Namen an eine Deklaration. Ein Programm liest sie über `Info` und gibt ihnen die Bedeutung, die es braucht,
+etwa welche Felder beim Speichern wegfallen.
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -293,13 +290,13 @@ Ausführen || () -> G32
 }
 ```
 
-- Marks stand before a `schablone`, `variante`, `vertrag` or routine, a field, a variant entry or a
-  parameter. Anywhere else they are an error.
-- Several names are separated by commas (`#marke a, b`); several lines add up.
-- A mark is a name only; it has no value.
-- An instance of a generic type carries the marks of its template.
+- Marken stehen vor einer `schablone`, einer `variante`, einem `vertrag` oder einer Routine, vor einem Feld, dem Eintrag
+  einer Variante oder einem Parameter. Anderswo sind sie ein Fehler.
+- Mehrere Namen trennt ein Komma (`#marke a, b`); mehrere Zeilen zählen zusammen.
+- Eine Marke ist nur ein Name; einen Wert hat sie nicht.
+- Eine Ausprägung eines generischen Typs trägt die Marken ihrer Vorlage.
 
-## Contracts and methods
+## Verträge und Methoden
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -317,14 +314,14 @@ Ausführen || () -> G32
 }
 ```
 
-The signature of a contract method contains `Ego` and associated types, which are no real types
-yet. They appear as `/Platzhalter` symbols; `*Ego` is a pointer to one.
+Die Signatur einer Vertragsmethode enthält `Ego` und zugehörige Typen, die noch keine richtigen Typen sind. Sie erscheinen
+als Symbole der Art `/Platzhalter`; `*Ego` ist ein Zeiger auf ein solches.
 
-## Modules
+## Module
 
-`Info(Name)` of an imported module and `Selbst/EigenesModul()` list the module's `schablone`,
-`variante`, `vertrag` and routine declarations. Variables, constants, imports and built-in routines
-are left out. Your own module includes everything you `#lade`.
+`Info(Name)` eines importierten Moduls und `Selbst/EigenesModul()` zählen die Deklarationen der Art `schablone`,
+`variante`, `vertrag` und Routine auf. Variablen, Konstanten, Importe und eingebaute Routinen fehlen. Zum eigenen Modul
+gehört alles, was man mit `#lade` einbindet.
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -346,13 +343,13 @@ Ausführen || () -> G32
 }
 ```
 
-The routines in such a list can also be [called](#calling-routines), for example to run all checks.
-`EigenesModul` is not available in `#wenn` and constants, where the module is still incomplete.
+Die Routinen aus einer solchen Liste lassen sich auch [rufen](#routinen-rufen), etwa um alle Prüfungen auszuführen.
+`EigenesModul` gibt es nicht in `#wenn` und Konstanten, wo das Modul noch unvollständig ist.
 
-## Calling routines
+## Routinen rufen
 
-`Selbst/Rufe` calls the routine behind a symbol. Every argument is a pointer to its value, and every
-result is written to where `ergebnisse` points. `{}` stands for no results.
+`Selbst/Rufe` ruft die Routine hinter einem Symbol. Jedes Argument ist ein Zeiger auf seinen Wert, und jedes Ergebnis wird
+dorthin geschrieben, wohin `ergebnisse` zeigt. `{}` steht für keine Ergebnisse.
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -372,15 +369,14 @@ Ausführen || () -> G32
 }
 ```
 
-- Number and types must match exactly, otherwise the program aborts. `KannRufen` takes the same
-  arguments and tells beforehand.
-- With `--modus schnell` and `klein` this check is left out, as for `Als`. Ask `KannRufen` if the
-  symbol or the values come from outside.
-- A method takes its `ego` as the first argument. For `*ego` that is a pointer to a pointer.
-- A `..T` parameter is one argument of type `[]T`. Default values do not apply.
+- Zahl und Typen müssen genau stimmen, sonst bricht das Programm ab. `KannRufen` nimmt dieselben Argumente und sagt es
+  vorher.
+- Mit `--modus schnell` und `klein` entfällt diese Prüfung, wie bei `Als`. Kommen Symbol oder Werte von außen, vorher
+  `KannRufen` fragen.
+- Eine Methode nimmt ihr `ego` als erstes Argument. Bei `*ego` ist das ein Zeiger auf einen Zeiger.
+- Ein Parameter `..T` ist ein Argument vom Typ `[]T`. Standardwerte gelten nicht.
 
-If you know the signature, `AlsRoutine` turns the symbol into an ordinary routine value.
-`IstRoutine` asks first:
+Wer die Signatur kennt, macht mit `AlsRoutine` aus dem Symbol einen gewöhnlichen Routinenwert. `IstRoutine` fragt vorher:
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -399,18 +395,18 @@ Ausführen || () -> G32
 }
 ```
 
-Contract methods, generic routines without type arguments, built-in and C-variadic routines and
-routines with a format text cannot be called this way. `KannRufen` and `IstRoutine` are `unwahr` for
-them, and also for methods of `T` in the condition of a `#wenn` in generic code.
+Vertragsmethoden, generische Routinen ohne Typargumente, eingebaute und C-variadische Routinen und solche mit einem
+Formattext lassen sich so nicht rufen. `KannRufen` und `IstRoutine` sind für sie `unwahr`, ebenso für Methoden von `T` in
+der Bedingung eines `#wenn` in generischem Code.
 
-As soon as a program uses one of these four routines, every routine its metadata describes stays in
-the program. With `EigenesModul` that is the whole module.
+Sobald ein Programm eine dieser vier Routinen benutzt, bleibt jede Routine, die seine Metadaten beschreiben, im Programm.
+Mit `EigenesModul` ist das das ganze Modul.
 
-## In generic code
+## In generischem Code
 
-`HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` and `FeldTyp` ask a type about itself. In a
-`#wenn` that depends on a type parameter, they decide which code exists for an instance; the branch
-that is not chosen is not compiled.
+`HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` und `FeldTyp` befragen einen Typ über sich selbst. In einem `#wenn`, das
+von einem Typparameter abhängt, entscheiden sie, welcher Code für eine Ausprägung entsteht; der nicht gewählte Zweig wird
+nicht übersetzt.
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -440,24 +436,24 @@ Ausführen || () -> G32
 }
 ```
 
-| Routine | Question |
+| Routine | Frage |
 |---|---|
-| `HatFeld(T; »name«)` | is there a field of this name? |
-| `HatEintrag(T; »name«)` | does the `variante` have this entry? |
-| `HatMethode(T; »name«)` | does an `impl` give it this method? |
-| `HatMarke(T; »name«)` | does the declaration carry `#marke name`? |
-| `FeldTyp(T; »name«)` | the type of the field; ask `HatFeld` first |
-| `AnzahlEinträge(T)` | how many entries the `variante` has |
+| `HatFeld(T; »name«)` | Gibt es ein Feld dieses Namens? |
+| `HatEintrag(T; »name«)` | Hat die `variante` diesen Eintrag? |
+| `HatMethode(T; »name«)` | Gibt ihm ein `impl` diese Methode? |
+| `HatMarke(T; »name«)` | Trägt die Deklaration `#marke name`? |
+| `FeldTyp(T; »name«)` | der Typ des Feldes; vorher `HatFeld` fragen |
+| `AnzahlEinträge(T)` | wie viele Einträge die `variante` hat |
 
-With `#!` they give constants, also for array sizes: `N || #! Selbst/AnzahlEinträge(Art).` counts
-the entries while the program is created, so it keeps working with `--ohne-sw`.
+Mit `#!` ergeben sie Konstanten, auch für Feldlängen: `N || #! Selbst/AnzahlEinträge(Art).` zählt die Einträge beim
+Erstellen des Programms und geht deshalb auch mit `--ohne-sw`.
 
-Conditions may call your own routines too, so anything you can compute from `Selbst/Info(T)` can
-decide a branch. `∧` and `∨` do not evaluate their right side if the left one already decides.
+Bedingungen dürfen auch eigene Routinen rufen, einen Zweig entscheiden kann also alles, was sich aus `Selbst/Info(T)`
+berechnen lässt. `∧` und `∨` werten ihre rechte Seite nicht aus, wenn die linke schon entscheidet.
 
-To check metadata instead of choosing code, use
-[`#annahme`](../conditional-compilation/#checks-annahme): at file level, in routines and types, or
-in a [contract](../contracts-generics/#requirements-on-the-type) for every implementing type.
+Wer Metadaten prüfen will, statt Code auszuwählen, nimmt [`#annahme`](../conditional-compilation/#prüfungen-annahme):
+auf Dateiebene, in Routinen und Typen oder in einem [Vertrag](../contracts-generics/#anforderungen-an-den-typ) für jeden
+Typ, der ihn erfüllt.
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -470,14 +466,14 @@ Parameterzahl || (s | *Selbst/Symbol) -> N64
 
 Verknüpfe || (links | G32; rechts | G32) -> G32 { ergo links * 10 + rechts. }
 
-#annahme Parameterzahl(Selbst/Info(Verknüpfe)) == 2 »takes two values«.
+#annahme Parameterzahl(Selbst/Info(Verknüpfe)) == 2 »nimmt zwei Werte«.
 ```
 
-## Switching it off
+## Abschalten
 
-With `--ohne-sw` a program has no metadata at run time. `Info` still works in `#!`; every other
-use that is reachable from the start routine, a global variable or an `#export` is a compile
-error. The constant `SELBSTWAHRNEHMUNG` is `unwahr` then:
+Mit `--ohne-sw` hat ein Programm zur Laufzeit keine Metadaten. `Info` geht weiterhin in `#!`; jede andere Verwendung, die
+von der Startroutine, einer globalen Variablen oder einem `#export` aus erreichbar ist, ist ein Fehler beim Übersetzen.
+Die Konstante `SELBSTWAHRNEHMUNG` ist dann `unwahr`:
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -494,8 +490,9 @@ Ausführen || () -> G32
 }
 ```
 
-## Not available
+## Was fehlt
 
-The metadata does not contain routine bodies. While the program is being built, `Ersteller/Rumpf(Selbst/Info(f))` returns
-the body as a syntax tree, see [Reading the body of a routine](../code-generation/#reading-the-body-of-a-routine). The
-same page shows how to turn metadata into code.
+Die Rümpfe von Routinen stehen nicht in den Metadaten. Solange das Programm gebaut wird, gibt
+`Ersteller/Rumpf(Selbst/Info(f))` den Rumpf als Syntaxbaum zurück, siehe
+[Den Rumpf einer Routine lesen](../code-generation/#den-rumpf-einer-routine-lesen). Dieselbe Seite zeigt, wie aus
+Metadaten Code wird.

@@ -1,0 +1,70 @@
+---
+// Alle Komponenten von Wieland, darüber die ganze Galerie
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Galerievorschau from '../../../components/Galerievorschau.astro';
+import { SPRACHEN, komponenten } from '../../../galerie.mjs';
+
+export function getStaticPaths() {
+	return SPRACHEN.map((sprache) => ({ params: { sprache } }));
+}
+
+const { sprache } = Astro.params;
+const basis = import.meta.env.BASE_URL.replace(/\/$/, '') + (sprache ? `/${sprache}` : '');
+const seiten = Map.groupBy(komponenten, (k) => k.seite);
+const kopf = sprache === 'en'
+	? { title: 'Wieland gallery', description: 'Every component of the Wieland GUI library, running in the browser.' }
+	: { title: 'Wieland-Galerie', description: 'Jede Komponente der Oberflächenbibliothek Wieland, laufend im Browser.' };
+---
+
+<StarlightPage
+	frontmatter={{ ...kopf, editUrl: false }}
+	headings={[...seiten.keys()].map((s) => ({ depth: 2, slug: s.toLowerCase(), text: s }))}
+>
+	{
+		sprache === 'en' ? (
+			<>
+				<p>
+					Every component of <a href={`${basis}/library/wieland/`}>Wieland</a> has a page with the running component, its
+					description and the code that draws it. The previews are the example program
+					{' '}<code>d/beispiel_wieland_galerie.sss</code>, compiled to WebAssembly; Wieland paints them itself. They need JSPI:
+					Chrome or Edge 137, Firefox 153, Safari 27 or later.
+				</p>
+				<p>Click into a preview to use the keyboard and the mouse wheel in it. Names and texts are German, like the library.</p>
+			</>
+		) : (
+			<>
+				<p>
+					Zu jeder Komponente von <a href={`${basis}/library/wieland/`}>Wieland</a> gibt es eine Seite mit der laufenden
+					Komponente, ihrer Beschreibung und dem Quelltext, der sie zeichnet. Die Vorschauen sind das Beispielprogramm
+					{' '}<code>d/beispiel_wieland_galerie.sss</code>, nach WebAssembly übersetzt; Wieland zeichnet sie selbst. Sie brauchen
+					JSPI: Chrome oder Edge ab 137, Firefox ab 153, Safari ab 27.
+				</p>
+				<p>Ein Klick in eine Vorschau genügt, dann gehören ihr Tastatur und Mausrad.</p>
+			</>
+		)
+	}
+	<Galerievorschau hoch />
+	{
+		[...seiten].map(([seite, liste]) => (
+			<>
+				<h2 id={seite.toLowerCase()} lang="de">{seite}</h2>
+				<ul class="komponenten" lang="de">
+					{liste.map((k) => <li><a href={`${basis}/gallery/${k.adresse}/`}>{k.name}</a></li>)}
+				</ul>
+			</>
+		))
+	}
+</StarlightPage>
+
+<style>
+	.komponenten {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+		gap: 0.25rem 1rem;
+		padding: 0;
+		list-style: none;
+	}
+	.komponenten li {
+		margin: 0;
+	}
+</style>

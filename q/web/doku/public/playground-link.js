@@ -1,7 +1,8 @@
-// Fügt jedem lauffähigen SSS-Beispiel (mit »Ausführen ||«) den Knopf »Open in playground« hinzu.
+// Fügt jedem lauffähigen SSS-Beispiel (mit »Ausführen ||«) den Knopf »Im Playground öffnen« hinzu.
 // Das Programm reist im Fragment der Adresse (#code=…), es wird nichts an einen Server geschickt.
 (() => {
-    const seite = new URL('playground/', document.currentScript.src).href;
+    const englisch = document.documentElement.lang === 'en';
+    const seite = new URL(englisch ? 'playground/en/' : 'playground/', document.currentScript.src).href;
     for (const pre of document.querySelectorAll('pre[data-language="sss"]')) {
         const kopie = pre.parentElement.querySelector('.copy button[data-code]');
         if (!kopie) continue;
@@ -11,7 +12,7 @@
         const base64 = btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
         const a = document.createElement('a');
         a.className = 'sss-playground-link';
-        a.textContent = 'Open in playground';
+        a.textContent = englisch ? 'Open in playground' : 'Im Playground öffnen';
         a.href = `${seite}#code=${base64}`;
         pre.closest('figure').after(a);
     }

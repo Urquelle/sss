@@ -1,15 +1,15 @@
 ---
-title: Workbenches
-description: Build programs from SSS code and get notified by the compiler.
+title: Werkbänke
+description: Programme aus SSS-Code heraus bauen und sich vom Ersteller benachrichtigen lassen.
 sidebar:
   order: 13
 ---
 
-A **workbench** (`Werkbank`) is a shell around the whole compiler, with its own settings, rights
-and diagnostics. Every compilation runs in one. A build script creates another one, compiles the
-real program in it and subscribes to what the compiler does there.
+Eine **Werkbank** ist eine Schale um den gesamten Ersteller, mit eigenen Einstellungen, Rechten und Diagnosen. Jede
+Übersetzung läuft in einer. Ein Bauskript erzeugt eine weitere, übersetzt darin das eigentliche Programm und abonniert, was
+der Ersteller dort tut.
 
-## A build script
+## Ein Bauskript
 
 ```sss
 Ersteller || #import "std/ersteller.sss".
@@ -40,22 +40,21 @@ Bauen || () -> Bool
 
 Ausführen || () -> G32
 {
-    gebaut |= #! Bauen().        ## the executable is written while this script is compiled
+    gebaut |= #! Bauen().        ## das Programm entsteht, während dieses Skript übersetzt wird
     wenn ¬gebaut { ergo 1. }
     ergo 0.
 }
 ```
 
-`bank/Abonniere(Behandle; &z)` takes a routine `(*Z; Ereignis) -> Antwort` and a pointer to its
-state `*Z`. Routines cannot capture variables, so everything a subscriber remembers lives in that
-state.
+`bank/Abonniere(Behandle; &z)` nimmt eine Routine `(*Z; Ereignis) -> Antwort` und einen Zeiger auf ihren Zustand `*Z`.
+Routinen können keine Variablen einfangen, alles, was sich ein Abonnent merkt, liegt also in diesem Zustand.
 
-## Settings
+## Einstellungen
 
-`bank/einstellungen` has a field for every command line switch that affects translation, with the
-same defaults:
+`bank/einstellungen` hat ein Feld für jeden Schalter der Kommandozeile, der die Übersetzung betrifft, mit denselben
+Vorgaben:
 
-| Field | Switch |
+| Feld | Schalter |
 |---|---|
 | `start` | `--start` |
 | `backend` (`/Vm`, `/X64`, `/Erweiterung(»name«)`) | `--backend` |
@@ -69,69 +68,67 @@ same defaults:
 | `nur_prüfen` | `--check` |
 | `ohne_fremd`, `ohne_sw` | `--ohne-fremd`, `--ohne-sw` |
 | `asb`, `ir` | `--asb`, `--ir` |
-| `arbeitsverzeichnis` | base for relative paths; the process directory does not change |
+| `arbeitsverzeichnis` | Ausgangspunkt relativer Pfade; das Verzeichnis des Prozesses ändert sich nicht |
 
-`bank/SetzeProgrammparameter(»protokoll.sss«; »AB«; »/Fehler«)` sets a
-[program parameter](../compile-time/#program-parameters), like `--programmparameter`. The value is source text.
+`bank/SetzeProgrammparameter(»protokoll.sss«; »AB«; »/Fehler«)` setzt einen
+[Programmparameter](../compile-time/#programmparameter) wie `--programmparameter`. Der Wert ist Quelltext.
 
-With the default backend `/Vm`, `Erstellen` runs the start routine of the program it built. Several `FügeDateiHinzu` and `FügeQuelltextHinzu(name; inhalt)` calls form one program.
+Mit dem vorgegebenen Backend `/Vm` führt `Erstellen` die Startroutine des gebauten Programms aus. Mehrere Aufrufe von `FügeDateiHinzu` und `FügeQuelltextHinzu(name; inhalt)` bilden ein Programm.
 
-## Events
+## Ereignisse
 
-| `Ereignis` | Payload |
+| `Ereignis` | Nutzdaten |
 |---|---|
 | `PhaseBegonnen`, `PhaseBeendet` | `phase` (`Lexen`, `Parsen`, `Semantik`, `Erstellungszeit`, `IR`, `Optimierung`, `Ausführung`, `Backend`, `Linken`), `datei` |
 | `Diagnose` | `schwere`, `datei`, `zeile`, `spalte`, `text` |
 | `Fertig` | `erfolg`, `ausgabe`, `hat_rückgabe`, `rückgabe` |
 | `ModulGeladen` | `name`, `pfad`, `verursacher`, `art` (`/Lade`, `/Import`) |
-| `RoutineGeprüft` | `name`, `datei`, `zeile`, `dauer` (semantic analysis, without routines checked inside) |
-| `RoutineErzeugt` | `name`, `blöcke`, `befehle`, `komplexität` (McCabe), `dauer`: the IR before optimisation |
-| `Durchlauf` | `pass`, `routine`, `befehle_vorher`, `befehle_nachher`, `dauer`: one optimisation pass on one routine |
+| `RoutineGeprüft` | `name`, `datei`, `zeile`, `dauer` (die Semantik, ohne darin geprüfte Routinen) |
+| `RoutineErzeugt` | `name`, `blöcke`, `befehle`, `komplexität` (McCabe), `dauer`: die IR vor der Optimierung |
+| `Durchlauf` | `pass`, `routine`, `befehle_vorher`, `befehle_nachher`, `dauer`: ein Durchlauf der Optimierung über eine Routine |
 | `RoutineÜbersetzt` | `routine`, `backend`, `bytes`, `dauer` |
-| `Deklaration` | `symbol` (`*Selbst/Symbol`), `datei`, `zeile`: top-level declarations and methods after semantics |
+| `Deklaration` | `symbol` (`*Selbst/Symbol`), `datei`, `zeile`: Deklarationen der obersten Ebene und Methoden nach der Semantik |
 
-Every payload also has `zeit` and `faden`. `zeit` is the compiler's clock in nanoseconds: it is
-monotonic and leaves out the time spent in subscribers, so a slow subscriber does not distort the
-measurements. `faden` is the worker of the compiler's thread pool (`einstellungen/fäden`), 0 for
-the thread that leads the build. Events from workers arrive together at the end of their section,
-always in the same order, with the time at which they happened.
+Alle Nutzdaten haben außerdem `zeit` und `faden`. `zeit` ist die Uhr des Erstellers in Nanosekunden: Sie läuft nie zurück und
+zählt die Zeit in Abonnenten nicht mit, ein langsamer Abonnent verfälscht die Messung also nicht. `faden` ist der Arbeiter
+aus dem Pool des Erstellers (`einstellungen/fäden`), 0 für den Faden, der den Bau führt. Ereignisse von Arbeitern kommen
+zusammen am Ende ihres Abschnitts, immer in derselben Reihenfolge, mit der Zeit, zu der sie geschahen.
 
-A subscriber answers with `/Weiter`, `/Verbraucht` (later subscribers are skipped and a diagnostic
-is not printed) or `/Abbrechen` (the build ends and `Erstellen` returns false). Texts in an event are
-valid only during the call. New kinds of events may be added, so end a `weiche` over `Ereignis`
-with `sonst => { }`.
+Ein Abonnent antwortet mit `/Weiter`, `/Verbraucht` (spätere Abonnenten werden übergangen, eine Diagnose wird nicht
+ausgegeben) oder `/Abbrechen` (der Bau endet, und `Erstellen` ergibt `unwahr`). Texte in einem Ereignis gelten nur während des
+Aufrufs. Neue Arten von Ereignissen können hinzukommen, eine `weiche` über `Ereignis` endet also mit `sonst => { }`.
 
-## Declarations and source injection
+## Deklarationen und eingespeister Quelltext
 
-Subscribers receive a `/Deklaration(d)` event after semantic analysis for every top-level declaration and every method, carrying its `*Selbst/Symbol`. You can also query `bank/Deklarationen()` and `bank/Module()` inside any callback (current state) and after `Erstellen` until `bank/Zerstöre()`. The same symbol always has the same pointer; accessing a symbol after `Zerstöre` is a run-time error.
+Nach der Semantik bekommen Abonnenten für jede Deklaration der obersten Ebene und jede Methode ein Ereignis `/Deklaration(d)` mit ihrem `*Selbst/Symbol`. `bank/Deklarationen()` und `bank/Module()` lassen sich auch selbst abfragen, in jedem Rückruf (der aktuelle Stand) und nach `Erstellen` bis `bank/Zerstöre()`. Dasselbe Symbol hat immer denselben Zeiger; ein Zugriff auf ein Symbol nach `Zerstöre` ist ein Laufzeitfehler.
 
-In any callback up to the end of semantic analysis, `bank/Einspeisen(name; quelltext)` injects new SSS source code into the build (up to 64 rounds; diagnostics report `name`, or `<generiert:N>` when empty). Injected code runs through lexing, parsing and semantics and emits its own events. It is a file of its own: if it needs an [extension](../../reference/extensions/), it starts with its own `#erweiterung`.
+In jedem Rückruf bis zum Ende der Semantik speist `bank/Einspeisen(name; quelltext)` neuen SSS-Quelltext in den Bau ein (höchstens 64 Runden; Diagnosen nennen `name`, bei leerem Namen `<generiert:N>`). Eingespeister Code durchläuft Lexer, Parser und Semantik und löst eigene Ereignisse aus. Er ist eine eigene Datei: Braucht er eine [Erweiterung](../../reference/extensions/), beginnt er mit seinem eigenen `#erweiterung`.
 
 ```sss
 Ersteller || #import "std/ersteller.sss".
 #import "std/text.sss".
 Selbst || #import "std/selbst.sss".
 
-## On `#marke json`, generate `impl <Typ> { AlsJson || … }` and inject it with `bank/Einspeisen`
-## Full runnable example: d/beispiel_werkbank_generator.sss
+## Zu `#marke json` entsteht `impl <Typ> { AlsJson || … }` und wird mit `bank/Einspeisen` eingespeist
+## Vollständiges Beispiel: d/beispiel_werkbank_generator.sss
 ```
 
-Calling `Einspeisen` after semantic analysis has finished (for instance during `/IR` or `/Fertig`) is a run-time error.
+`Einspeisen` nach dem Ende der Semantik zu rufen (etwa während `/IR` oder `/Fertig`) ist ein Laufzeitfehler.
 
-## Syntax tree inspection and rewriting
+## Den Syntaxbaum lesen und umbauen
 
-`bank/Wurzelknoten(datei)` returns `Option[Knotenkennung]` for any parsed file (empty `datei` selects the main file). `Ersteller/Rumpf(symbol)` returns the body of a routine from `bank/Deklarationen()`, its `methoden` or the event `/Deklaration`, and `/Nichts` for symbols without a body. Every `Knotenkennung` lives until `bank/Zerstöre()` (accessing a removed node or a handle after `Zerstöre` is a run-time error) and offers:
+`bank/Wurzelknoten(datei)` gibt für jede geparste Datei `Option[Knotenkennung]` zurück (eine leere `datei` meint die Hauptdatei). `Ersteller/Rumpf(symbol)` gibt den Rumpf einer Routine aus `bank/Deklarationen()`, deren `methoden` oder dem Ereignis `/Deklaration` zurück und `/Nichts` für Symbole ohne Rumpf. Jede `Knotenkennung` lebt bis `bank/Zerstöre()` (ein Zugriff auf einen entfernten Knoten oder nach `Zerstöre` ist ein Laufzeitfehler) und bietet:
 
-- **Reading** (from `PhaseBeendet(/Parsen)` onward and after `Erstellen` until `Zerstöre`): `Art()` (`variante Knotenart`, 1:1 mirror of the compiler's node kinds), `Text()`, `Name()`, `Spanne()`, `Eltern()` (`Option[Knotenkennung]`), and `Kinder()` (`[]Knotenkennung`). `Code()` turns the node into a value of type [`Code`](../code-generation/#reading-code); it stays valid after `Zerstöre`. Like `Text()`, it shows the source as it was written: changes made below the node are not in it.
-- **Rewriting** (only between `PhaseBeendet(/Parsen)` and the start of semantic analysis): `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)` (source parsed in the node's syntactic context, with the extensions of that file), `Entferne()`, and `Verschiebe(ziel)`. Syntax or structural errors emit a diagnostic, leave the tree unchanged, and return `unwahr`. Semantic analysis checks the rewritten tree normally.
-- **Semantic queries** (read-only after `PhaseBeendet(/Semantik)` and after `Erstellen`): `Typ()` and `Bezug()` return `Option[*Selbst/Symbol]` with the same pointer identity as `Deklarationen()` and `Module()`.
+- **Lesen** (ab `PhaseBeendet(/Parsen)` und nach `Erstellen` bis `Zerstöre`): `Art()` (`variante Knotenart`, genau die Knotenarten des Erstellers), `Text()`, `Name()`, `Spanne()`, `Eltern()` (`Option[Knotenkennung]`) und `Kinder()` (`[]Knotenkennung`). `Code()` macht aus dem Knoten einen Wert vom Typ [`Code`](../code-generation/#code-lesen); er gilt auch nach `Zerstöre`. Wie `Text()` zeigt er den Quelltext, wie er geschrieben wurde: Änderungen unterhalb des Knotens fehlen darin.
+- **Umbauen** (nur zwischen `PhaseBeendet(/Parsen)` und dem Beginn der Semantik): `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)` (der Quelltext wird im Zusammenhang des Knotens gelesen, mit den Erweiterungen dieser Datei), `Entferne()` und `Verschiebe(ziel)`. Fehler in Syntax oder Aufbau ergeben eine Diagnose, lassen den Baum unverändert und geben `unwahr` zurück. Die Semantik prüft den umgebauten Baum wie jeden anderen.
+- **Fragen an die Semantik** (nur lesend, nach `PhaseBeendet(/Semantik)` und nach `Erstellen`): `Typ()` und `Bezug()` geben `Option[*Selbst/Symbol]` zurück, mit denselben Zeigern wie `Deklarationen()` und `Module()`.
 
-Full runnable example: `d/beispiel_werkbank_umbau.sss` (inserts a log call at the start of every routine and `impl` method).
+Vollständiges Beispiel: `d/beispiel_werkbank_umbau.sss` (setzt an den Anfang jeder Routine und jeder Methode in einem `impl` einen Aufruf des Protokolls).
 
-## Statistics
+## Statistik
 
-`std/ersteller_statistik.sss` collects the events into a report: files, modules, routines,
-cyclomatic complexity (sum, maximum, the highest), and time per phase, file, routine and thread.
+`std/ersteller_statistik.sss` sammelt die Ereignisse zu einem Bericht: Dateien, Module, Routinen, zyklomatische Komplexität
+(Summe, größte, die höchsten) und die Zeit je Phase, Datei, Routine und Faden.
 
 ```sss
 #import "std/ersteller_statistik.sss".
@@ -146,15 +143,15 @@ Ausführen || () -> G32
     bank/FügeDateiHinzu(»spiel.sss«).
     stat/Abonniere(&bank).
     erfolg |= bank/Erstellen().
-    stat/Gib().                  ## or stat/Gib(&schreiber)
+    stat/Gib().                  ## oder stat/Gib(&schreiber)
     ergo 0.
 }
 ```
 
-## Limits
+## Grenzen
 
-- Workbenches exist in `#!` and in the VM run. Native programs cannot create them yet.
-- `--check` and the language server do not evaluate a `#!` that uses a workbench.
-- A workbench has its own rights: `--ohne-fremd` for the outer run does **not** apply inside. Set
-  `einstellungen/ohne_fremd` if the program in the workbench must not run foreign code.
-- Linking needs `clang`, as with `--backend x64` on the command line.
+- Werkbänke gibt es in `#!` und im Lauf der VM. Native Programme können noch keine erzeugen.
+- `--check` und der Language-Server werten ein `#!` nicht aus, das eine Werkbank benutzt.
+- Eine Werkbank hat eigene Rechte: `--ohne-fremd` für den äußeren Lauf gilt darin **nicht**. Soll das Programm in der
+  Werkbank keinen fremden Code ausführen, `einstellungen/ohne_fremd` setzen.
+- Zum Binden wird `clang` gebraucht, wie mit `--backend x64` auf der Kommandozeile.

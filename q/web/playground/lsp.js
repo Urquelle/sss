@@ -79,12 +79,6 @@ export function antwort(nachrichten, id = 2) {
     return a && !a.error ? a.result : null;
 }
 
-// Kurzname der Art eines Vorschlags (CompletionItemKind des Protokolls)
-export const ARTEN = {
-    2: 'method', 3: 'function', 5: 'field', 6: 'variable', 7: 'class', 8: 'contract', 9: 'module', 13: 'variant',
-    14: 'keyword', 20: 'member', 21: 'constant', 22: 'struct', 25: 'type',
-};
-
 // Entfernt die Markdown-Zäune eines Hovers (```sss … ```) und lässt den Text darin stehen
 export function ohneZäune(markdown) {
     return markdown.replace(/^```\w*\n?/gm, '').replace(/\n?```$/gm, '').trim();

@@ -1,6 +1,6 @@
 ---
-title: Conditional compilation
-description: Compile different code per target.
+title: Bedingte Übersetzung
+description: Je nach Ziel anderen Code übersetzen.
 sidebar:
   order: 10
 ---
@@ -20,21 +20,21 @@ sonst
 }
 ```
 
-- Works at file level, inside routines and in the member lists of `schablone`, `variante`, `impl`
-  and `fremd` blocks. The braces open no new scope.
-- A discarded branch only has to parse; its `#lade`, `#import` and `#!` do not happen.
-- A condition is any `Bool` expression whose value is known at compile time: literals, the built-in
-  constants, your own [constants](../compile-time/#constants), calls to your own routines and `#!`.
-  A runtime value (variable or parameter) is an error, and so is reaching foreign code.
-- `BETRIEBSSYSTEM` (type `Betriebssystem`: `/Windows`, `/Linux`, `/Web`) and `ARCHITEKTUR` (type
-  `Architektur`: `/X64`) describe the target: `--ziel windows|linux|web`, by default the host.
-  `--check --ziel linux` checks the Linux branches on Windows. They are ordinary values in all code.
-  `/Web` is the [playground](../../start/playground/) and the WebAssembly build of the compiler; there is no native
-  code for it. It uses the C types of Linux.
-- `SICHERHEITSMODUS` (type `Sicherheitsmodus`: `/Debug`, `/Sicher`, `/Schnell`, `/Klein`) is the
-  `--modus` of the build. The language server and the REPL see `/Debug`.
+- Es geht auf Dateiebene, in Routinen und in den Mitgliederlisten von `schablone`, `variante`, `impl` und `fremd`-Blöcken.
+  Die Klammern öffnen keinen neuen Bereich.
+- Ein verworfener Zweig muss sich nur lesen lassen; sein `#lade`, `#import` und `#!` geschehen nicht.
+- Eine Bedingung ist ein beliebiger `Bool`-Ausdruck, dessen Wert zur Erstellungszeit feststeht: Literale, die eingebauten
+  Konstanten, eigene [Konstanten](../compile-time/#konstanten), Aufrufe eigener Routinen und `#!`. Ein Wert aus der Laufzeit
+  (Variable oder Parameter) ist ein Fehler, fremder Code ebenso.
+- `BETRIEBSSYSTEM` (Typ `Betriebssystem`: `/Windows`, `/Linux`, `/Web`) und `ARCHITEKTUR` (Typ `Architektur`: `/X64`)
+  beschreiben das Ziel: `--ziel windows|linux|web`, ohne Angabe der eigene Rechner. `--check --ziel linux` prüft unter
+  Windows die Zweige für Linux. In allem Code sind es gewöhnliche Werte. `/Web` ist der
+  [Playground](../../start/playground/) und der Ersteller als WebAssembly; nativen Code gibt es dafür nicht. Es benutzt die
+  C-Typen von Linux.
+- `SICHERHEITSMODUS` (Typ `Sicherheitsmodus`: `/Debug`, `/Sicher`, `/Schnell`, `/Klein`) ist der `--modus` des Baus. Der
+  Language-Server und die REPL sehen `/Debug`.
 
-## In types, `impl` and `fremd` blocks
+## In Typen, `impl`- und `fremd`-Blöcken
 
 ```sss
 MIT_STATISTIK || wahr.
@@ -58,15 +58,15 @@ impl Konto
 }
 ```
 
-Types can be compared as well (`T == G32`), and `T | Gleich` asks whether a type implements a contract. This
-is meant for the [type parameters of a module](../compile-time/#type-parameters).
+Auch Typen lassen sich vergleichen (`T == G32`), und `T | Gleich` fragt, ob ein Typ einen Vertrag erfüllt. Gedacht ist das für
+die [Typparameter eines Moduls](../compile-time/#typparameter).
 
-## In generic code
+## In generischem Code
 
-A condition that uses a type or value parameter is decided for each instantiation. Besides constants,
-literals and value parameters it may compare types (`T == G32`, `T != []N8`), ask whether a type
-implements a contract (`T | Gleich`, `T | Gleich ∧ Ordnung`) and call routines like any other
-condition, for example the questions of [introspection](../introspection/#in-generic-code):
+Eine Bedingung mit einem Typ- oder Wertparameter wird für jede Ausprägung entschieden. Neben Konstanten, Literalen und
+Wertparametern darf sie Typen vergleichen (`T == G32`, `T != []N8`), fragen, ob ein Typ einen Vertrag erfüllt (`T | Gleich`,
+`T | Gleich ∧ Ordnung`), und wie jede andere Bedingung Routinen rufen, etwa die Fragen der
+[Selbstwahrnehmung](../introspection/#in-generischem-code):
 
 ```sss
 Selbst || #import "std/selbst.sss".
@@ -105,46 +105,46 @@ Erstes || (feld | *[?N]G32) -> G32
 }
 ```
 
-- A generic routine with such a condition is type-checked only per instantiation, not at its
-  definition. An error in a branch shows up when something uses that branch. Other generic routines
-  are checked at the definition as before.
-- `#lade` and `#import` are not allowed in such branches (conditions on
-  [module parameters](../compile-time/#module-parameters) may select them), and a constant (`||`) cannot depend on a
-  parameter.
+- Eine generische Routine mit einer solchen Bedingung wird nur je Ausprägung geprüft, nicht an ihrer Definition. Ein Fehler
+  in einem Zweig zeigt sich, wenn etwas diesen Zweig benutzt. Andere generische Routinen werden weiter an der Definition
+  geprüft.
+- `#lade` und `#import` sind in solchen Zweigen nicht erlaubt (Bedingungen auf
+  [Modulparameter](../compile-time/#modulparameter) dürfen sie auswählen), und eine Konstante (`||`) kann nicht von einem
+  Parameter abhängen.
 
-## Checks: `#annahme`
+## Prüfungen: `#annahme`
 
-`#annahme condition »message«.` stops the build with the message if the condition is false. It is the
-compile-time counterpart of `annahme(…)`; the message is optional.
+`#annahme bedingung »Meldung«.` hält den Bau mit der Meldung an, wenn die Bedingung nicht gilt. Es ist das Gegenstück zu
+`annahme(…)` für die Erstellungszeit; die Meldung darf fehlen.
 
 ```sss
 Selbst || #import "std/selbst.sss".
 
 Ringpuffer || [T; N | N64] schablone
 {
-    #annahme N > 0 »a ring buffer needs room«.
+    #annahme N > 0 »ein Ringpuffer braucht Platz«.
     daten | [N]T.
 }
 
 Summe || (a | G32; b | G32) -> G64
 {
     s | G64 = a.
-    #annahme Selbst/Info(s) == Selbst/Info(G64) »the sum must not get narrower«.
+    #annahme Selbst/Info(s) == Selbst/Info(G64) »die Summe darf nicht schmaler werden«.
     ergo s + b.
 }
 ```
 
-- It is allowed wherever `#wenn` is and takes the same conditions. With a type or value parameter it
-  is checked per instantiation.
-- `Selbst/Info(name)` asks for the type of a variable or parameter. The value is not read, so it does
-  not have to be known. This works in `#wenn` too.
-- In a `vertrag` it is a requirement on every implementing type, see
-  [contracts](../contracts-generics/#requirements-on-the-type).
+- Es steht überall, wo `#wenn` stehen darf, und nimmt dieselben Bedingungen. Mit einem Typ- oder Wertparameter wird es je
+  Ausprägung geprüft.
+- `Selbst/Info(name)` fragt nach dem Typ einer Variablen oder eines Parameters. Der Wert wird nicht gelesen, muss also nicht
+  bekannt sein. Das geht auch in `#wenn`.
+- In einem `vertrag` ist es eine Anforderung an jeden Typ, der ihn erfüllt, siehe
+  [Verträge](../contracts-generics/#anforderungen-an-den-typ).
 
-## Order of resolution
+## Reihenfolge der Auflösung
 
-Source order does not matter. A condition may use a constant or routine that another `#wenn` or a
-`#lade` introduces; it waits until that one is decided.
+Die Reihenfolge im Quelltext spielt keine Rolle. Eine Bedingung darf eine Konstante oder Routine benutzen, die ein anderes
+`#wenn` oder ein `#lade` bringt; sie wartet, bis darüber entschieden ist.
 
 ```sss
 #wenn HILFE == 1
@@ -162,16 +162,15 @@ sonst
 }
 ```
 
-It is an error if conditions wait for each other, or if a condition depends on a name that only its
-own branch declares.
+Warten Bedingungen aufeinander oder hängt eine von einem Namen ab, den nur ihr eigener Zweig deklariert, ist das ein Fehler.
 
-Only names at file level count. Variables, parameters and fields of a routine or type that a constant or
-condition uses may have the same name as the constant itself:
+Es zählen nur Namen auf Dateiebene. Variablen, Parameter und Felder einer Routine oder eines Typs, die eine Konstante oder
+Bedingung benutzt, dürfen heißen wie die Konstante selbst:
 
 ```sss
-Area || (width | G32) -> G32 { ergo width * 2. }
-width || Area(4).
-buffer | [width]N8.
+Fläche || (breite | G32) -> G32 { ergo breite * 2. }
+breite || Fläche(4).
+puffer | [breite]N8.
 ```
 
 ```sss fehler

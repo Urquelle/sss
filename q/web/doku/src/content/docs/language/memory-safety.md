@@ -1,39 +1,39 @@
 ---
-title: Memory safety
-description: Initialization, immutability, pointers, arithmetic and assertions.
+title: Speichersicherheit
+description: Anfangswerte, Unveränderlichkeit, Zeiger, Rechnen und Annahmen.
 sidebar:
   order: 6
 ---
 
-- **Zero initialization by default, if zero is a valid value.** A declaration without a value starts as
-  zero, with the field defaults. Pointers, `*dyn` and routine values are never empty, so a value of
-  such a type needs a value before it is read (see below). Opt out with `undefiniert` (an explicit
-  type is required).
-- **Immutable parameters.** A value parameter cannot be modified, and neither can the element of a `für`
-  loop or a `Name || …` constant. There is no `const` qualifier (see [What is immutable](#what-is-immutable)).
-- **Two kinds of pointers.** `*T` is never null and allows neither arithmetic nor indexing.
-  Only `[*]T` supports pointer arithmetic.
-- **Checked arithmetic.** `+`, `-` and `*` check for overflow in the modes `debug` and `sicher`.
-  Wrapping is explicit: `+%`, `-%`, `*%`. Dividing by zero is an error in every mode. The smallest
-  number of a type divided by -1 wraps around: `G64/MIN : -1` is `G64/MIN`, and `G64/MIN % -1` is 0.
-- **Assertions.** `annahme(condition).` and `unerreichbar.` are checked in `debug` and `sicher`
-  and removed in `schnell` and `klein`.
-- **Panics.** A violated check ends the program with a message and exit code 1. A program can report
-  it itself with [`umgebung/panik_steuerung`](../context/#panics-umgebungpanik_steuerung).
+- **Null als Anfangswert, wo null ein gültiger Wert ist.** Eine Deklaration ohne Wert beginnt bei null, mit den
+  Standardwerten der Felder. Zeiger, `*dyn` und Routinenwerte sind nie leer, ein Wert eines solchen Typs braucht also
+  einen Wert, bevor er gelesen wird (siehe unten). Wer das nicht will, schreibt `undefiniert` (der Typ muss dann
+  dastehen).
+- **Unveränderliche Parameter.** Ein Wertparameter lässt sich nicht ändern, ebenso wenig das Element einer
+  `für`-Schleife und eine Konstante `Name || …`. Ein Schlüsselwort wie `const` gibt es nicht (siehe [Was unveränderlich ist](#was-unveränderlich-ist)).
+- **Zwei Arten von Zeigern.** `*T` ist nie leer und erlaubt weder Rechnen noch Index.
+  Nur `[*]T` kann mit Zeigern rechnen.
+- **Geprüftes Rechnen.** `+`, `-` und `*` prüfen in den Modi `debug` und `sicher` auf Überlauf. Ein gewollter Umbruch
+  steht ausdrücklich da: `+%`, `-%`, `*%`. Durch null zu teilen ist in jedem Modus ein Fehler. Die kleinste Zahl eines
+  Typs, geteilt durch -1, bricht um: `G64/MIN : -1` ist `G64/MIN`, und `G64/MIN % -1` ist 0.
+- **Annahmen.** `annahme(bedingung).` und `unerreichbar.` werden in `debug` und `sicher` geprüft und in `schnell` und
+  `klein` entfernt.
+- **Paniken.** Eine verletzte Prüfung beendet das Programm mit einer Meldung und dem Rückgabewert 1. Ein Programm kann sie
+  mit [`umgebung/panik_steuerung`](../context/#paniken-umgebungpanik_steuerung) selbst melden.
 
 ```sss
 Ausführen || () -> G32
 {
     null_wert | G32.                     ## 0
-    roh | [16]N8 = undefiniert.          ## explicitly uninitialized
+    roh | [16]N8 = undefiniert.          ## ausdrücklich ohne Anfangswert
     roh[0] = 42.
 
     grenze | N8 = 250.
-    umgebrochen | N8 = grenze +% 10.     ## 4, wrapped on purpose
+    umgebrochen | N8 = grenze +% 10.     ## 4, mit Absicht umgebrochen
     annahme(umgebrochen == 4).
 
     werte | [4]G32 = { 10; 20; 30; 40 }.
-    mz | [*]G32 = werte/daten.           ## pointer arithmetic is allowed here
+    mz | [*]G32 = werte/daten.           ## hier darf man mit Zeigern rechnen
     annahme((mz + 2)[0] == 30).
 
     ergo 0.
@@ -41,32 +41,31 @@ Ausführen || () -> G32
 ```
 
 :::caution
-Never put a call with side effects inside `annahme(…)`: the whole expression disappears in
-`schnell` and `klein`. The compiler warns when the called routine can change something outside itself.
+Nie einen Aufruf mit Nebenwirkungen in `annahme(…)` schreiben: In `schnell` und `klein` verschwindet der ganze Ausdruck.
+Der Ersteller warnt, wenn die gerufene Routine etwas außerhalb ihrer selbst ändern kann.
 :::
 
-## The type of a number literal
+## Der Typ eines Zahlliterals
 
-A number literal, a `Name || …` constant without a type of its own and arithmetic made only of them have
-no fixed type. They are computed in the type of the other operand, and if there is none, in the type the
-surroundings expect:
+Ein Zahlliteral, eine Konstante `Name || …` ohne eigenen Typ und eine Rechnung nur aus solchen haben keinen festen Typ.
+Gerechnet wird im Typ des anderen Operanden, und gibt es den nicht, in dem Typ, den die Umgebung erwartet:
 
 ```sss
 GRENZE || 100000.
 
 Ausführen || () -> G32
 {
-    breit | G64 = GRENZE * GRENZE.       ## computed in G64
+    breit | G64 = GRENZE * GRENZE.       ## in G64 gerechnet
     anteil | D64 = 1 : 4.                ## 0,25
     klein | N8 = 250.
-    annahme(klein +% 10 == 4).           ## 10 is a N8 here
+    annahme(klein +% 10 == 4).           ## 10 ist hier ein N8
     annahme(breit == 10000000000 ∧ anteil == 0,25).
     ergo 0.
 }
 ```
 
-So `klein + 10` overflows like the sum of two `N8` values. A number that does not fit the type is an
-error, also in a comparison:
+`klein + 10` läuft also über wie die Summe zweier `N8`-Werte. Eine Zahl, die nicht in den Typ passt, ist ein Fehler, auch
+in einem Vergleich:
 
 ```sss fehler
 Ausführen || ()
@@ -76,21 +75,22 @@ Ausführen || ()
 }
 ```
 
-Without a typed operand or an expected type, an integer is a `G32`, or `G64`/`N64` if it does not fit.
+Ohne Operanden mit Typ und ohne erwarteten Typ ist eine Ganzzahl ein `G32`, oder `G64`/`N64`, wenn sie dort nicht
+hineinpasst.
 
-## What is immutable
+## Was unveränderlich ist
 
-SSS has no `konst` type qualifier. Three things cannot be changed: value parameters, the element of a
-`für` loop and `Name || …` constants, including everything stored directly in them (fields, elements of
-an array `[N]T`). Behind a pointer or a view you may always write, also when it is stored in a parameter.
+SSS hat kein `konst`, das zu einem Typ gehört. Drei Dinge lassen sich nicht ändern: Wertparameter, das Element einer
+`für`-Schleife und Konstanten `Name || …`, samt allem, was unmittelbar in ihnen liegt (Felder, die Elemente eines
+`[N]T`). Hinter einem Zeiger oder einer Sicht darf immer geschrieben werden, auch wenn sie in einem Parameter liegen.
 
 ```sss
 W || schablone { zahl | G32. ziel | *G32. }
 
 Setze || (w | W; zeiger | *W)
 {
-    *w/ziel = 1.          ## behind a pointer: allowed
-    zeiger/zahl = 2.      ## the caller's value, through a pointer: allowed
+    *w/ziel = 1.          ## hinter einem Zeiger: erlaubt
+    zeiger/zahl = 2.      ## der Wert des Rufers, über einen Zeiger: erlaubt
 }
 
 Ausführen || () -> G32
@@ -103,7 +103,7 @@ Ausführen || () -> G32
 }
 ```
 
-Writing into the parameter itself is an error (`E0042`):
+In den Parameter selbst zu schreiben ist ein Fehler (`E0042`):
 
 ```sss fehler
 W || schablone { zahl | G32. }
@@ -111,27 +111,27 @@ W || schablone { zahl | G32. }
 Setze || (w | W) { w/zahl = 1. }
 ```
 
-The address of a parameter is an ordinary `*T`. Writing through it changes the parameter's own copy, never
-the caller's value.
+Die Adresse eines Parameters ist ein gewöhnlicher `*T`. Wer durch ihn schreibt, ändert die Kopie des Parameters, nie den
+Wert des Rufers.
 
 :::caution
-The bytes of a text literal are reachable through `text/daten`. Writing to them is undefined: the VM changes
-the literal everywhere, a native program crashes. The same holds for the descriptions from `Selbst/Info`.
+Die Bytes eines Textliterals sind über `text/daten` erreichbar. Was geschieht, wenn man in sie schreibt, ist nicht
+festgelegt: Die VM ändert das Literal überall, ein natives Programm stürzt ab. Dasselbe gilt für die Beschreibungen aus `Selbst/Info`.
 :::
 
-## Values without a start value
+## Werte ohne Anfangswert
 
-Zero is a valid value for numbers, `Bool`, `Text`, slices, `Option[*T]`, a `schablone` made of such
-fields and a `variante` (see below). It is not for `*T`, `[*]T`, `*dyn`, routine values, `Beliebig`
-or a `schablone` or array that contains one. For these the compiler checks the following.
+Null ist ein gültiger Wert für Zahlen, `Bool`, `Text`, Sichten, `Option[*T]`, eine `schablone` aus solchen Feldern und eine
+`variante` (siehe unten), nicht aber für `*T`, `[*]T`, `*dyn`, Routinenwerte, `Beliebig` und eine `schablone` oder ein
+Feld, das so etwas enthält. Bei ihnen prüft der Ersteller Folgendes.
 
 ```sss
 Halter || schablone { ziel | *G32. n | G32. }
 
 Wähle || (c | Bool; a | *G32; b | *G32) -> G32
 {
-    x | *G32.                          ## allowed without a value ...
-    wenn c { x = a. } sonst { x = b. } ## ... if every path assigns it before it is read
+    x | *G32.                          ## ohne Wert erlaubt ...
+    wenn c { x = a. } sonst { x = b. } ## ... wenn jeder Weg ihn vor dem Lesen setzt
     ergo *x.
 }
 
@@ -139,30 +139,29 @@ Ausführen || () -> G32
 {
     z | G32 = 5.
     h | Halter.
-    h/ziel = &z.                       ## fields are followed one by one
+    h/ziel = &z.                       ## Felder werden einzeln verfolgt
     ergo Wähle(wahr; h/ziel; &z).
 }
 ```
 
-- A local variable of such a type may be declared without a value. Reading it on a path where it
-  was not assigned is an error. A loop body counts as possibly never run; `solange wahr` with a
-  `raus` counts as run. Fields of a `schablone` are followed one by one, the elements of an array
-  `[n]T` only as a whole.
-- `&x`, or a method call on `x`, before the first assignment is only a warning, because the routine
-  may fill the value in. `x` counts as assigned afterwards.
-- In a routine with jump labels the paths cannot be followed; there the variable needs a value at once.
-- A global variable, a field omitted in a literal (`{ /n = 1 }`, `{}`) and an array element omitted
-  in a literal need a value, or for the field a default, unless zero is valid for them.
-- `x | *G32 = undefiniert.` opts out of all checks.
+- Eine lokale Variable eines solchen Typs darf ohne Wert deklariert sein. Sie auf einem Weg zu lesen, auf dem sie keinen
+  bekommen hat, ist ein Fehler. Der Rumpf einer Schleife gilt als einer, der vielleicht nie läuft; `solange wahr` mit einem
+  `raus` gilt als gelaufen. Felder einer `schablone` werden einzeln verfolgt, die Elemente eines `[n]T` nur im Ganzen.
+- `&x` oder ein Methodenaufruf auf `x` vor der ersten Zuweisung ist nur eine Warnung, denn die Routine kann den Wert
+  eintragen. Danach gilt `x` als gesetzt.
+- In einer Routine mit Sprungmarken lassen sich die Wege nicht verfolgen; dort braucht die Variable sofort einen Wert.
+- Eine globale Variable, ein ausgelassenes Feld in einem Literal (`{ /n = 1 }`, `{}`) und ein ausgelassenes Element eines
+  Feldes brauchen einen Wert oder, beim Feld einer Schablone, einen Standardwert, wenn null für sie nicht gültig ist.
+- `x | *G32 = undefiniert.` schaltet alle diese Prüfungen ab.
 
-A `variante` starts as its entry with discriminant 0. If none has it, the first declared entry
-is the start value: `V || variante { A = 5. B = 6. }` starts as `/A`.
+Eine `variante` beginnt mit dem Fall, dessen Kennzeichen 0 ist. Hat keiner die 0, ist der zuerst deklarierte Fall der
+Anfangswert: `V || variante { A = 5. B = 6. }` beginnt als `/A`.
 
-## Values inside loops
+## Werte in Schleifen
 
-Every iteration of a loop uses the same stack slot for the values declared in its body, and
-initializes them again. A pointer or slice to such a value is valid only until the iteration ends.
-To keep a value per iteration, also as data for a thread, declare the storage outside the loop.
+Jeder Durchlauf einer Schleife benutzt für die Werte aus ihrem Rumpf denselben Platz im Stapel und belegt sie neu. Ein
+Zeiger oder eine Sicht darauf gilt nur bis zum Ende des Durchlaufs. Wer einen Wert je Durchlauf behalten will, auch als
+Daten für einen Faden, deklariert den Speicher außerhalb der Schleife.
 
-The main thread has 16 MiB for local variables, in the VM as in native programs; global variables do not
-count. A `#!` has 1 MiB. A program that needs more ends with a runtime error.
+Der Hauptfaden hat 16 MiB für lokale Variablen, in der VM wie in nativen Programmen; globale Variablen zählen nicht mit.
+Ein `#!` hat 1 MiB. Ein Programm, das mehr braucht, endet mit einem Laufzeitfehler.

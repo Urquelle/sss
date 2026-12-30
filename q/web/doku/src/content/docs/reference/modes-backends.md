@@ -1,100 +1,98 @@
 ---
-title: Modes and backends
-description: Safety profiles, optimization levels and backends.
+title: Modi und Backends
+description: Sicherheitsprofile, Optimierungsstufen und Backends.
 sidebar:
   order: 3
 ---
 
-## Modes
+## Modi
 
-`--modus` selects a safety profile. It decides which run-time checks stay in the program and, unless
-`--opt` overrides it, how much the IR is optimized.
+`--modus` wählt ein Sicherheitsprofil. Es entscheidet, welche Prüfungen zur Laufzeit im Programm bleiben, und, wenn `--opt`
+nichts anderes sagt, wie stark die IR optimiert wird.
 
-| Mode | Overflow and `annahme` checks | Optimization |
+| Modus | Prüfung auf Überlauf und `annahme` | Optimierung |
 |---|---|---|
-| `debug` (default) | on | `0` |
-| `sicher` | on | `2` |
-| `schnell` | removed | `2` |
-| `klein` | removed | `s` (small) |
+| `debug` (Vorgabe) | an | `0` |
+| `sicher` | an | `2` |
+| `schnell` | entfernt | `2` |
+| `klein` | entfernt | `s` (klein) |
 
-Checked arithmetic (`+`, `-`, `*`) stops the program on overflow in `debug` and `sicher`; the
-operators `+%`, `-%` and `*%` wrap explicitly in every mode. `annahme(…)` and `unerreichbar` are
-checked in the same two modes and disappear in `schnell` and `klein`.
+Geprüftes Rechnen (`+`, `-`, `*`) hält das Programm in `debug` und `sicher` bei einem Überlauf an; die Operatoren `+%`, `-%` und
+`*%` brechen in jedem Modus ausdrücklich um. `annahme(…)` und `unerreichbar` werden in denselben beiden Modi geprüft und
+verschwinden in `schnell` und `klein`.
 
 :::caution
-In `schnell` and `klein` the whole expression inside `annahme(…)` disappears, including calls with
-side effects. Bind the result first (`erg |= Aufruf(). annahme(erg > 0).`). The compiler warns
-(E0051) when the callee, or a routine it calls, can write through a parameter, change a module
-variable or print. Routines that only read are fine. Without a visible body (`fremd`, routine
-values) the signature decides: a pointer or view counts as writable.
+In `schnell` und `klein` verschwindet der ganze Ausdruck in `annahme(…)`, auch Aufrufe mit Nebenwirkungen. Das Ergebnis also
+vorher binden (`erg |= Aufruf(). annahme(erg > 0).`). Der Ersteller warnt (E0051), wenn die gerufene Routine oder eine, die sie
+ruft, durch einen Parameter schreiben, eine Variable des Moduls ändern oder etwas ausgeben kann. Routinen, die nur lesen, sind in
+Ordnung. Ohne sichtbaren Rumpf (`fremd`, Routinenwerte) entscheidet die Signatur: Ein Zeiger oder eine Sicht gilt als
+beschreibbar.
 :::
 
-## Optimization levels
+## Optimierungsstufen
 
-`--opt` works on the typed SSA IR: `0` leaves it as lowered, `1` optimizes inside each routine,
-`2` also inlines routines, and `s` inlines with tighter limits to keep the code small. Inspect the result with `--ir`. With `--threads` the IR of different routines is
-optimized in parallel.
+`--opt` arbeitet auf der typisierten SSA-IR: `0` lässt sie, wie sie entsteht, `1` optimiert in jeder Routine für sich, `2` setzt
+auch Routinen ineinander ein, und `s` tut das mit engeren Grenzen, damit der Code klein bleibt. Das Ergebnis zeigt `--ir`. Mit `--threads` wird die IR verschiedener Routinen parallel optimiert.
 
-### Source positions and variables
+### Quelltextstellen und Variablen
 
-`--ir` prints the source position (`; line:column`) behind each instruction. Code inlined from
-another file also names that file. Below its header, each routine lists its parameters and
-variables with type, slot and the range in which they are visible:
+`--ir` gibt hinter jedem Befehl die Stelle im Quelltext aus (`; zeile:spalte`). Code, der aus einer anderen Datei eingesetzt
+wurde, nennt auch diese. Unter ihrem Kopf zählt jede Routine ihre Parameter und Variablen auf, mit Typ, Platz und dem Bereich, in
+dem sie sichtbar sind:
 
 ```text
 routine @Teile(a: G32; b: G32) -> G32 {
-  quelle  ; program.sss:3:1
+  quelle  ; programm.sss:3:1
   parameter a | G32 @ %v1  ; 3:1 bis 7:2
   variable ergebnis | G32 @ %v4  ; 5:22 bis 7:2
 ```
 
-Optimization moves variables into registers; the slot (`@ %v4`) is then missing. `--inspektion`
-turns optimization off, whatever `--opt` says, so every variable keeps its slot. To look at the
-values while the program runs, use the [inspector](../../start/inspector/). With `--backend x64` the
-option also adds [data for native debuggers](../../start/inspector/#native-programs).
+Die Optimierung legt Variablen in Register; der Platz (`@ %v4`) fehlt dann. `--inspektion` schaltet sie ab, was auch immer `--opt`
+sagt, und jede Variable behält ihren Platz. Die Werte im laufenden Programm zeigt der [Inspektor](../../start/inspector/). Mit
+`--backend x64` ergänzt die Option außerdem [Daten für native Debugger](../../start/inspector/#native-programme).
 
 ## Backends
 
-| Backend | Output | Notes |
+| Backend | Ergebnis | Hinweise |
 |---|---|---|
-| `vm` (default) | runs the program at once | register bytecode VM; also used for `#!`, the REPL and the language server |
-| `x64` | native x86-64 program or object file | COFF `.obj` and ELF64 `.o`; `--ziel` picks Windows or System V |
-| the name of an extension | whatever it delivers | see [Extensions](../extensions/#backends) |
+| `vm` (Vorgabe) | führt das Programm sofort aus | Register-Bytecode-VM; auch für `#!`, die REPL und den Language-Server |
+| `x64` | natives x86-64-Programm oder Objektdatei | COFF `.obj` und ELF64 `.o`; `--ziel` wählt Windows oder System V |
+| der Name einer Erweiterung | was immer sie liefert | siehe [Erweiterungen](../extensions/#backends) |
 
-An extension can also change the program before a backend gets it, see [IR passes](../extensions/#ir-passes).
+Eine Erweiterung kann das Programm auch ändern, bevor ein Backend es bekommt, siehe
+[Durchläufe über die IR](../extensions/#durchläufe-über-die-ir).
 
 ```bash
-e/sss --backend x64 --modus schnell -o prog program.sss      # executable
-e/sss --backend x64 -c -o prog.o program.sss                 # object file for your own linker
-e/sss --backend x64 --ziel linux -c -o prog.o program.sss    # cross object
+e/sss --backend x64 --modus schnell -o prog programm.sss     # ausführbares Programm
+e/sss --backend x64 -c -o prog.o programm.sss                # Objektdatei für den eigenen Linker
+e/sss --backend x64 --ziel linux -c -o prog.o programm.sss   # Objekt für ein anderes Ziel
 ```
 
-Linking needs `clang` in the `PATH`. On Windows, Clang finds Visual Studio and the Windows SDK by itself, so no
-developer prompt is needed. The compiled C runtime is kept in `%LOCALAPPDATA%\sss\zwischenspeicher` on Windows and in
-`$XDG_CACHE_HOME/sss` or `~/.cache/sss` elsewhere. It is rebuilt when the runtime, the options or Clang change, and
-you can delete the folder at any time.
+Zum Binden muss `clang` im `PATH` stehen. Unter Windows findet Clang Visual Studio und das Windows-SDK selbst, eine
+Entwicklerkonsole braucht es also nicht. Die übersetzte C-Laufzeit liegt unter Windows in `%LOCALAPPDATA%\sss\zwischenspeicher`,
+sonst in `$XDG_CACHE_HOME/sss` oder `~/.cache/sss`. Sie entsteht neu, wenn sich die Laufzeit, die Optionen oder Clang ändern, und
+der Ordner darf jederzeit gelöscht werden.
 
-Native programs run on every x86-64 processor unless they use [bundles](../../library/bundles/). Those need SSE4.2
-(x86-64-v2, common since about 2009) and check this when they start. `std/text.sss`, `std/mathe.sss` and the modules for PNG,
-JPEG and software rendering use bundles, so a program that imports one of them needs SSE4.2 too.
-Routines marked with `#prozessor /Avx2` need [AVX2](../../library/bundles/#32-bytes-and-avx2); the rest of the program does not.
+Native Programme laufen auf jedem x86-64-Prozessor, solange sie keine [Bündel](../../library/bundles/) benutzen. Die brauchen
+SSE4.2 (x86-64-v2, verbreitet etwa seit 2009) und prüfen das beim Start. `std/text.sss`, `std/mathe.sss` und die Module für PNG,
+JPEG und das Zeichnen in Software benutzen Bündel, ein Programm, das eines davon importiert, braucht also ebenfalls SSE4.2.
+Routinen mit `#prozessor /Avx2` brauchen [AVX2](../../library/bundles/#32-bytes-und-avx2), der Rest des Programms nicht.
 
-Both built-in backends use the same IR, so a program behaves the same on either. Threads and foreign calls
-in the VM need the same permission; `--ohne-fremd` forbids both.
+Beide eingebauten Backends benutzen dieselbe IR, ein Programm verhält sich also auf beiden gleich. Fäden und fremde Aufrufe
+brauchen in der VM dieselbe Erlaubnis; `--ohne-fremd` verbietet beides.
 
 ### JIT
 
-On x86-64 (Windows and Linux) the VM compiles routines that run often to machine code while the
-program runs. This also applies to `#!`, the REPL and threads. Results, error messages and step
-limits are the same with and without it; only the speed differs. Foreign calls, output and
-workbench calls always go through the interpreter. In the browser the VM interprets everything.
-[Bundles](../../library/bundles/) stay in processor registers if the processor has SSE4.2; without it
-each bundle operation is a slower call into the VM. The blocks of an innermost loop are kept together and
-aligned to cache lines, so the speed of a tight loop hardly depends on where its code ends up in memory.
+Auf x86-64 (Windows und Linux) übersetzt die VM Routinen, die oft laufen, während des Laufs in Maschinencode. Das gilt auch für
+`#!`, die REPL und Fäden. Ergebnisse, Fehlermeldungen und Schrittgrenzen sind mit und ohne JIT gleich; nur das Tempo
+unterscheidet sich. Fremde Aufrufe, Ausgaben und Aufrufe der Werkbank gehen immer durch den Interpreter. Im Browser interpretiert
+die VM alles. [Bündel](../../library/bundles/) bleiben in Prozessorregistern, wenn der Prozessor SSE4.2 hat; sonst ist jede ihrer
+Operationen ein langsamerer Aufruf in die VM. Die Blöcke einer innersten Schleife liegen beieinander und an Cache-Zeilen
+ausgerichtet, das Tempo einer engen Schleife hängt also kaum davon ab, wo ihr Code im Speicher landet.
 
-`--ohne-jit` turns it off, for example to compare run times:
+`--ohne-jit` schaltet ihn ab, etwa um Laufzeiten zu vergleichen:
 
 ```bash
-e/sss --zeit program.sss
-e/sss --zeit --ohne-jit program.sss
+e/sss --zeit programm.sss
+e/sss --zeit --ohne-jit programm.sss
 ```

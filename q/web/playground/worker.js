@@ -21,7 +21,7 @@ onmessage = async ({ data }) => {
     try {
         geladen = await bereit;
     } catch (fehler) {
-        postMessage({ art: 'absturz', text: `Could not load the compiler: ${fehler.message}` });
+        postMessage({ art: 'absturz', grund: 'laden', wert: fehler.message });
         return;
     }
 
@@ -45,9 +45,8 @@ onmessage = async ({ data }) => {
         });
         postMessage({ art: 'ende', code, dauer: performance.now() - beginn });
     } catch (fehler) {
-        let text = `The compiler crashed: ${fehler.message}`;
-        if (fehler instanceof ZuVielAusgabe) text = `Output limit of ${GRENZE} bytes reached; run stopped.`;
-        else if (fehler instanceof RangeError) text = 'The compiler ran out of stack space.';
-        postMessage({ art: 'absturz', text });
+        // Den Satz dazu bildet die Seite in ihrer Sprache (absturz in texte.js)
+        if (fehler instanceof ZuVielAusgabe) postMessage({ art: 'absturz', grund: 'ausgabe', wert: GRENZE });
+        else postMessage({ art: 'absturz', grund: fehler instanceof RangeError ? 'stapel' : 'ersteller', wert: fehler.message });
     }
 };

@@ -1,13 +1,13 @@
 ---
-title: Structs, unions and variants
-description: schablone, vereinigung, variante and field defaults.
+title: Schablonen, Vereinigungen und Varianten
+description: schablone, vereinigung, variante und Standardwerte von Feldern.
 sidebar:
   order: 2
 ---
 
-`schablone` declares a struct. `vereinigung` declares an untagged union where all fields share
-memory at offset `0`. `variante` covers both enums and tagged unions, with an optional tag type
-and explicit values.
+`schablone` deklariert einen Typ mit benannten Feldern. `vereinigung` legt alle ihre Felder ohne Kennzeichen an
+dieselbe Stelle, den Versatz `0`. `variante` ist Aufzählung und Summentyp zugleich, auf Wunsch mit einem Typ für das
+Kennzeichen und festen Werten.
 
 ```sss
 Vektor || schablone
@@ -37,43 +37,43 @@ Form || variante
 }
 ```
 
-Literals name fields with `/`:
+Literale nennen die Felder mit `/`:
 
 ```sss fragment
 v | Vektor = { /x = 1,0; /y = 2,0; /z = 0,5 }.
 z | ZahlBits = { /komma = 1,0 }.
 ```
 
-Without `=`, `/Name` in a literal is a variant in its short form, so arrays need neither parentheses
-nor the type name:
+Ohne `=` ist `/Name` in einem Literal die Kurzform einer Variante, Felder von Varianten brauchen also weder Klammern
+noch den Typnamen:
 
 ```sss fragment
 formen | [3]Form = { /Leer; /Kreis(2,5); /Rechteck { /breite = 1,0; /höhe = 2,0 } }.
 ```
 
-A literal may give fewer elements than an array or `schablone` holds, but not more (E0063).
+Ein Literal darf weniger Elemente nennen, als ein Feld oder eine `schablone` fasst, aber nicht mehr (E0063).
 
-The name of a type or module is not a value: `x |= Vektor` or `F(G32)` is an error (E0064). Such names
-stand before `/`, in `mit`, in a conversion such as `G32(x)` and as an argument for `?T | typ`.
+Der Name eines Typs oder Moduls ist kein Wert: `x |= Vektor` oder `F(G32)` ist ein Fehler (E0064). Solche Namen stehen
+vor `/`, in `mit`, in einer Umwandlung wie `G32(x)` und als Argument für `?T | typ`.
 
-Assigning a literal replaces the whole value. A `vereinigung` literal takes at most one named
-field (zeroing the remaining bytes first) and has no built-in `==`; implement `Gleich` if needed.
-`vereinigung` supports generics, `#wenn`, `#marke`, `mit` embedding (in structs and unions), C ABI
-passing by pointer and value (`fremd`, `--dekl` emits `union`), `#!` (for plain data without
-pointers or `Text`), hex-byte `#ausgabe` and `Selbst/Info` (`/Vereinigung`).
+Wer ein Literal zuweist, ersetzt den ganzen Wert. Das Literal einer `vereinigung` nennt höchstens ein Feld (die übrigen
+Bytes werden vorher null), und ein eingebautes `==` hat sie nicht; bei Bedarf `Gleich` umsetzen. `vereinigung` kann
+Generics, `#wenn`, `#marke`, die Einbettung mit `mit` (in Schablonen und Vereinigungen), die Übergabe an C per Zeiger und
+Wert (`fremd`, `--dekl` schreibt `union`), `#!` (für schlichte Daten ohne Zeiger und `Text`), `#ausgabe` als Hex-Bytes
+und `Selbst/Info` (`/Vereinigung`).
 
-## Field defaults
+## Standardwerte von Feldern
 
-A `schablone` field can declare a default (`x | G32 = 4.`). It applies wherever no value is given: a plain
-declaration, `{}`, omitted fields in a literal and array elements. `undefiniert` initializes nothing.
-The default has to be known at compile time (a literal or `#!`). `vereinigung` fields cannot have defaults.
+Ein Feld einer `schablone` kann einen Standardwert nennen (`x | G32 = 4.`). Er gilt überall, wo kein Wert dasteht: in
+einer bloßen Deklaration, in `{}`, für ausgelassene Felder eines Literals und für die Elemente eines Feldes.
+`undefiniert` belegt nichts vor. Der Standardwert muss zur Erstellungszeit feststehen (ein Literal oder `#!`). Felder einer
+`vereinigung` haben keine Standardwerte.
 
-## Converting payload-free variants to integers
+## Varianten ohne Nutzdaten in Ganzzahlen umwandeln
 
-A `variante` whose entries carry no payload can be converted explicitly to any integer type
-(`N8`..`N128`, `G8`..`G128`), both at runtime and in compile-time constant expressions (constants,
-fixed array lengths and `#wenn`). Payload-bearing variants and non-integer target types (`D64`,
-`Bool`) are rejected.
+Eine `variante`, deren Fälle keine Nutzdaten tragen, lässt sich ausdrücklich in jeden Ganzzahltyp umwandeln
+(`N8`..`N128`, `G8`..`G128`), zur Laufzeit und in konstanten Ausdrücken zur Erstellungszeit (Konstanten, feste
+Feldlängen und `#wenn`). Varianten mit Nutzdaten und Ziele, die keine Ganzzahl sind (`D64`, `Bool`), werden abgelehnt.
 
 ```sss
 Ampel || variante(N8)

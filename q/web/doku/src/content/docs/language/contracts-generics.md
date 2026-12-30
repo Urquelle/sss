@@ -1,15 +1,15 @@
 ---
-title: Contracts and generics
-description: vertrag, impl, dynamic dispatch and type parameters.
+title: Verträge und Generics
+description: vertrag, impl, dynamischer Aufruf und Typparameter.
 sidebar:
   order: 5
 ---
 
-Data (`schablone`, `variante`) is separate from behavior (`impl`). A `vertrag` is a contract
-(trait). Bounds on generic code are checked where the code is defined. Dynamic dispatch is
-explicit, through the 16-byte fat pointer `*dyn Vertrag`.
+Daten (`schablone`, `variante`) und Verhalten (`impl`) sind getrennt. Ein `vertrag` legt fest, welche Methoden ein Typ
+mitbringt. Schranken an generischem Code werden dort geprüft, wo er definiert ist. Der dynamische Aufruf steht
+ausdrücklich da, über den 16 Byte großen Zeiger `*dyn Vertrag`.
 
-## Contracts
+## Verträge
 
 ```sss
 Gleich || vertrag
@@ -17,7 +17,7 @@ Gleich || vertrag
     IstGleich || (*ego; andere | *Ego) -> Bool.
 }
 
-## requires Gleich and brings a default method
+## verlangt Gleich und bringt eine fertige Methode mit
 Ordnung || vertrag | Gleich
 {
     Vergleiche || (*ego; andere | *Ego) -> G32.
@@ -30,14 +30,14 @@ Bewertbar || vertrag
 }
 ```
 
-`ego` is the receiver, `Ego` the implementing type.
+`ego` ist der Empfänger, `Ego` der Typ, der den Vertrag umsetzt.
 
-A literal can be the receiver as well, also for `*ego`: `»abc«/Length()`, `6/Times(7)`, `(2,5)/Half()`.
-Functions without `ego` belong to the type: `Text/New()`, not `»abc«/New()`.
+Auch ein Literal kann Empfänger sein, sogar für `*ego`: `»abc«/Länge()`, `6/Mal(7)`, `(2,5)/Hälfte()`. Funktionen ohne
+`ego` gehören zum Typ: `Text/Neu()`, nicht `»abc«/Neu()`.
 
-`Ordnung || vertrag | Gleich` requires `Gleich`: a type with `impl Ordnung` also needs its own
-`impl Gleich`, which may stand anywhere in the program. Generic `impl` blocks are checked for every
-concrete type they are used with.
+`Ordnung || vertrag | Gleich` verlangt `Gleich`: Ein Typ mit `impl Ordnung` braucht auch sein eigenes `impl Gleich`, das
+irgendwo im Programm stehen darf. Generische `impl`-Blöcke werden für jeden konkreten Typ geprüft, mit dem sie benutzt
+werden.
 
 ```sss fehler
 Gleich || vertrag
@@ -55,45 +55,45 @@ Alter || schablone
     jahre | G32.
 }
 
-## error: »impl Gleich für Alter« is missing
+## Fehler: »impl Gleich für Alter« fehlt
 impl Ordnung für Alter
 {
     Vergleiche || (*ego; andere | *Ego) -> G32 { ergo ego/jahre - andere/jahre. }
 }
 ```
 
-### Requirements on the type
+### Anforderungen an den Typ
 
-`#annahme` inside a contract checks the implementing type itself: its fields, size, marks or
-associated types, as far as [introspection](../introspection/) can describe them. It is checked for
-every `impl`, and the error names the type and the contract.
+`#annahme` in einem Vertrag prüft den umsetzenden Typ selbst: seine Felder, seine Größe, seine Marken oder zugehörigen
+Typen, soweit die [Selbstwahrnehmung](../introspection/) sie beschreiben kann. Geprüft wird bei jedem `impl`, und der
+Fehler nennt den Typ und den Vertrag.
 
 ```sss fehler
 Selbst || #import "std/selbst.sss".
 
 Speicherbar || vertrag
 {
-    #annahme Selbst/HatFeld(Ego; »id«) »needs a field id«.
+    #annahme Selbst/HatFeld(Ego; »id«) »braucht ein Feld id«.
     Tabellenname || (*ego) -> Text.
 }
 
 Notiz || schablone { text | Text. }
 
-## error: »Notiz« does not meet a requirement of »Speicherbar«: needs a field id
+## Fehler: »Notiz« erfüllt eine Anforderung von »Speicherbar« nicht: braucht ein Feld id
 impl Speicherbar für Notiz
 {
     Tabellenname || (*ego) -> Text { ergo »notizen«. }
 }
 ```
 
-A contract stays nominal: having the field is not enough, the type still needs its `impl`. A generic
-body bounded by the contract sees only its methods, not the field.
+Ein Vertrag gilt weiter nur dem Namen nach: Das Feld zu haben genügt nicht, der Typ braucht trotzdem sein `impl`. Ein
+generischer Rumpf mit dem Vertrag als Schranke sieht nur dessen Methoden, nicht das Feld.
 
-## Comparing values
+## Werte vergleichen
 
-`==` and `!=` on a `schablone` need an `impl` of `Gleich`, `<`, `<=`, `>` and `>=` one of `Ordnung`.
-Arrays, slices and `*dyn` values cannot be compared as a whole; compare their elements. Variants are
-described under [pattern matching](../pattern-matching/#comparing-variants).
+`==` und `!=` verlangen bei einer `schablone` ein `impl` von `Gleich`, `<`, `<=`, `>` und `>=` eines von `Ordnung`. Felder,
+Sichten und `*dyn`-Werte lassen sich nicht im Ganzen vergleichen, nur ihre Elemente. Um Varianten geht es unter
+[Musterabgleich](../pattern-matching/#varianten-vergleichen).
 
 ```sss
 Gleich || vertrag
@@ -132,31 +132,29 @@ Selbe || (a | Punkt; b | Punkt) -> Bool
 }
 ```
 
-## Operators
+## Operatoren
 
-The operators work on a `schablone` through contracts of the standard library; there is no
-`operator` syntax. With the same type left and right:
+Auf einer `schablone` wirken die Operatoren über Verträge der Standardbibliothek; eine Syntax wie `operator` gibt es
+nicht. Bei gleichem Typ links und rechts:
 
-| Operator | Contract | Method |
+| Operator | Vertrag | Methode |
 | --- | --- | --- |
 | `+` `-` `*` `:` `%` | `Addierbar`, `Subtrahierbar`, `Multiplizierbar`, `Dividierbar`, `Modulierbar` | `Addiere`, `Subtrahiere`, `Multipliziere`, `Dividiere`, `Modulo` (`(*ego; andere \| *Ego) -> Ego`) |
-| unary `-` | `Negierbar` | `Negiere(*ego) -> Ego` |
+| `-` als Vorzeichen | `Negierbar` | `Negiere(*ego) -> Ego` |
 | `==` `!=` | `Gleich` | `IstGleich` |
 | `<` `<=` `>` `>=` | `Ordnung` | `Vergleiche` |
 
-`a += b` (also `-=`, `*=`, `:=`, `%=`) on a `schablone` means `a = a + b` and so uses the same
-operator. The left side is evaluated twice, so it must be a name, field, index or `*pointer` of
-such parts.
+`a += b` (auch `-=`, `*=`, `:=`, `%=`) bedeutet bei einer `schablone` `a = a + b` und benutzt also denselben Operator. Die
+linke Seite wird zweimal ausgewertet, sie muss deshalb ein Name, ein Feld, ein Index oder ein `*zeiger` aus solchen Teilen
+sein.
 
-For another type on the right, the contract takes the right type as a parameter: `AddierbarMit[R]`,
-`SubtrahierbarMit[R]`, `MultiplizierbarMit[R]`, `DividierbarMit[R]`, `ModulierbarMit[R]`
-(`…Mit[R]` with `AddiereMit`, … and an associated type `Ausgabe` for the result),
-`GleichMit[R]` (`IstGleichMit`) and `OrdnungMit[R]` (`VergleicheMit`). The right operand is passed
-as a value. A type may have one `impl` per right type; a number without a type of its own adapts
-to `R`.
+Für einen anderen Typ rechts nimmt der Vertrag diesen Typ als Parameter: `AddierbarMit[R]`, `SubtrahierbarMit[R]`,
+`MultiplizierbarMit[R]`, `DividierbarMit[R]`, `ModulierbarMit[R]` (`…Mit[R]` mit `AddiereMit`, … und dem zugehörigen Typ
+`Ausgabe` für das Ergebnis), `GleichMit[R]` (`IstGleichMit`) und `OrdnungMit[R]` (`VergleicheMit`). Der rechte Operand kommt
+als Wert. Ein Typ darf je rechtem Typ ein `impl` haben; eine Zahl ohne eigenen Typ passt sich `R` an.
 
-A literal `{ … }` on the right takes the left type if the contract for equal types exists
-(`p == { /x = 1 }`), otherwise the `R` of the only `…Mit[R]` (`date + { /tage = 3 }`).
+Ein Literal `{ … }` rechts nimmt den linken Typ an, wenn es den Vertrag für gleiche Typen gibt (`p == { /x = 1 }`), sonst
+das `R` des einzigen `…Mit[R]` (`datum + { /tage = 3 }`).
 
 ```sss
 MultiplizierbarMit[R] || vertrag
@@ -170,14 +168,14 @@ Vek || schablone
     x, y | D64.
 }
 
-## vek * 2,0 scales
+## vek * 2,0 streckt
 impl MultiplizierbarMit[D64] für Vek
 {
     Ausgabe | typ = Vek.
     MultipliziereMit || (*ego; faktor | D64) -> Vek { ergo { /x = ego/x * faktor; /y = ego/y * faktor }. }
 }
 
-## vek * vek is the dot product
+## vek * vek ist das Skalarprodukt
 impl MultiplizierbarMit[Vek] für Vek
 {
     Ausgabe | typ = D64.
@@ -191,8 +189,7 @@ Probe || (a | Vek; b | Vek) -> D64
 }
 ```
 
-The type on the **left** owns the `impl`. For `2,0 * vek` that is the number type, and the `impl` stands
-in the module of `Vek`:
+Dem Typ **links** gehört das `impl`. Bei `2,0 * vek` ist das der Zahltyp, und das `impl` steht im Modul von `Vek`:
 
 ```sss
 #import "std/kern.sss".
@@ -214,13 +211,13 @@ Probe || (v | Vek) -> Vek
 }
 ```
 
-A number without a type of its own adapts, and a narrower one such as `G32` is converted if nothing is
-lost. A generic type works the same way: `impl[T] MultiplizierbarMit[Paar[T]] für T`.
+Eine Zahl ohne eigenen Typ passt sich an, eine schmalere wie `G32` wird umgewandelt, wenn nichts verloren geht. Bei einem
+generischen Typ geht es genauso: `impl[T] MultiplizierbarMit[Paar[T]] für T`.
 
-An `impl` of a contract is allowed where the contract, the target type or a type argument of the contract
-is declared (the orphan rule). `impl MultiplizierbarMit[Text] für D64` in your own file is therefore an error.
+Ein `impl` eines Vertrags ist dort erlaubt, wo der Vertrag, der Zieltyp oder ein Typargument des Vertrags deklariert ist.
+`impl MultiplizierbarMit[Text] für D64` in der eigenen Datei ist deshalb ein Fehler.
 
-Operators on generic parameters (`T | Addierbar`) use the contracts for the same type only.
+Operatoren auf generischen Parametern (`T | Addierbar`) nutzen nur die Verträge für gleiche Typen.
 
 ## Generics
 
@@ -239,79 +236,77 @@ impl[T] Option[T]
     }
 }
 
-## constant parameter
+## ein konstanter Parameter
 Matrix[T; N | N64] || schablone
 {
     daten | [N]T.
 }
 
-## constants are integers or Bool and may have a default: Puffer, Puffer[unwahr]
+## Konstanten sind Ganzzahlen oder Bool und dürfen einen Standardwert haben: Puffer, Puffer[unwahr]
 Puffer[ring | Bool = wahr] || schablone
 {
     daten | [4]G32.
 }
 
-## a routine is generic when its signature marks a place with `?`
+## eine Routine ist generisch, wenn ihre Signatur eine Stelle mit `?` markiert
 Tausche || (a | *?T; b | *T)
 {
     tmp |= *a. *a = *b. *b = tmp.
 }
 ```
 
-Types (`schablone`, `variante`, `vertrag`, `typ`) and `impl` blocks list their parameters in
-`[…]`. Routines do not.
+Typen (`schablone`, `variante`, `vertrag`, `typ`) und `impl`-Blöcke zählen ihre Parameter in `[…]` auf. Routinen nicht.
 
-## Generic routines: `?`
+## Generische Routinen: `?`
 
-`?` marks the **one place** of the signature that determines a name. Every other occurrence is
-written without `?` and is checked against the type found there. The marked parameter need not be the
-first one.
+`?` markiert die **eine Stelle** der Signatur, die einen Namen bestimmt. Überall sonst steht er ohne `?` und wird gegen den
+dort gefundenen Typ geprüft. Der markierte Parameter muss nicht der erste sein.
 
 ```sss
-## b determines T, so a literal as a adapts to it
+## b bestimmt T, ein Literal als a passt sich also an
 Größer || (a | T; b | ?T) -> T
 {
     wenn a > b { ergo a. }
     ergo b.
 }
 
-## the length of an array; N is a constant of type N64
+## die Länge eines Feldes; N ist eine Konstante vom Typ N64
 Länge || (feld | *[?N]?T) -> N64 { ergo N. }
 
-## a value that must be known at creation time (a literal or a constant parameter)
+## ein Wert, der zur Erstellungszeit feststeht (ein Literal oder ein konstanter Parameter)
 Vielfaches || (x | G32; ?n | G32) -> G32 { ergo x * n. }
 
-## a type as an argument, for names no value argument reveals: Größe(*G32; 4)
+## ein Typ als Argument, für Namen, die kein Wert verrät: Größe(*G32; 4)
 Größe || (?T | typ; anzahl | N64) -> N64
 {
     einer | [1]T = {}.
     ergo anzahl * einer/länge.
 }
 
-## variable arguments determine T
+## beliebig viele Argumente bestimmen T
 Anzahl || (werte | ..?T) -> N64 { ergo werte/länge. }
 ```
 
-- `?` appears in parameter types only (also nested: `*?T`, `[]?T`, `Option[?T]`, `(G32) -> ?U`), never
-  in the return type. A name is marked exactly once.
-- A routine takes no type arguments in `[]`. To force a type, type the argument:
+- `?` steht nur in Typen von Parametern (auch geschachtelt: `*?T`, `[]?T`, `Option[?T]`, `(G32) -> ?U`), nie im
+  Ergebnistyp. Jeder Name wird genau einmal markiert.
+- Eine Routine nimmt keine Typargumente in `[]`. Wer einen Typ erzwingen will, gibt ihn dem Argument:
   `Größer(0; G64(5))`.
-- An argument for `?T | typ` may be written like any type: `Punkt`, `Liste[G32]`, `*G32`, `[4]G32`,
-  `(G32) -> G32`. Only `(G32)` alone is not a routine type but `G32` in parentheses; for a routine with one
-  parameter and no result, pass an alias (`Melder || typ = (G32).`).
-- A call without variable arguments cannot determine `T` of `..?T`; spread an empty typed sequence
+- Ein Argument für `?T | typ` schreibt man wie jeden Typ: `Punkt`, `Liste[G32]`, `*G32`, `[4]G32`, `(G32) -> G32`. Nur
+  `(G32)` allein ist kein Routinentyp, sondern `G32` in Klammern; für eine Routine mit einem Parameter und ohne Ergebnis
+  übergibt man einen Alias (`Melder || typ = (G32).`).
+- Ein Aufruf ohne variable Argumente kann das `T` von `..?T` nicht bestimmen; dann eine leere Folge mit Typ ausbreiten
   (`Anzahl(..leer)`).
 
-### Methods with their own parameters
+### Methoden mit eigenen Parametern
 
-Methods use `?` the same way, next to the parameters of their block. `ego` is not an argument.
+Methoden benutzen `?` genauso, neben den Parametern ihres Blocks. `ego` ist kein Argument.
 
 ```sss
 Anzeige || vertrag { Breite || (*ego) -> G32. }
 Punkt || schablone { x | G32. }
 impl Anzeige für Punkt { Breite || (*ego) -> G32 { ergo ego/x. } }
 
-## a contract whose method accepts every type with Anzeige
+## ein Vertrag, dessen Methode jeden Typ mit Anzeige nimmt
 Ziel || vertrag
 {
     Nimm     || (*ego; x | *?T | Anzeige) -> G32.
@@ -341,17 +336,17 @@ Ausführen || () -> G32
 }
 ```
 
-- Inside `impl[T]` or `V[T] || vertrag`, `?T` is an error, because `T` already belongs to the block.
-- A method in `impl … für …` needs the same `?` places as the contract. The names may differ, and its
-  bounds may not demand more than the contract does.
-- A contract with such a method cannot be used as `*dyn`.
-- Generic methods can be [overloaded](../routines/#generic-overloads).
+- In `impl[T]` oder `V[T] || vertrag` ist `?T` ein Fehler, denn `T` gehört schon dem Block.
+- Eine Methode in `impl … für …` braucht dieselben `?`-Stellen wie der Vertrag. Die Namen dürfen anders sein, und ihre
+  Schranken dürfen nicht mehr verlangen als der Vertrag.
+- Ein Vertrag mit einer solchen Methode geht nicht als `*dyn`.
+- Generische Methoden lassen sich [überladen](../routines/#generische-überladungen).
 
-## Baked arguments: `#prägen`
+## Eingeprägte Argumente: `#prägen`
 
-`#prägen` makes a new routine out of an existing one by fixing some of its parameters. They
-disappear from the signature, and the body is compiled again for the fixed values, so a test on such
-a value is decided at compile time.
+`#prägen` macht aus einer vorhandenen Routine eine neue, in der einige Parameter feststehen. Sie verschwinden aus der
+Signatur, und der Rumpf wird für die festen Werte eigens übersetzt; eine Prüfung auf einen solchen Wert ist also schon zur
+Erstellungszeit entschieden.
 
 ```sss
 Rechenart || variante { Plus. Mal. }
@@ -365,7 +360,7 @@ Vielfaches || (x | G32; ?n | G32) -> G32 { ergo x * n. }
 
 Addiere   || #prägen Verknüpfe(art = /Plus).           ## (a | G32; b | G32) -> G32
 Verdopple || #prägen Verknüpfe(art = /Mal; b = 2).     ## (a | G32) -> G32
-GrößerG64 || #prägen Größer(T = G64).                  ## a type
+GrößerG64 || #prägen Größer(T = G64).                  ## ein Typ
 Dreifach  || #prägen Vielfaches(n = 3).
 
 WendeAn || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
@@ -373,38 +368,38 @@ WendeAn || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
 Ausführen || () -> G32
 {
     #ausgabe Addiere(3; 4)
-    #ausgabe WendeAn(#prägen Verknüpfe(art = /Plus; b = 100); 1)    ## as an expression: a routine value
+    #ausgabe WendeAn(#prägen Verknüpfe(art = /Plus; b = 100); 1)    ## als Ausdruck: ein Routinenwert
     ergo 0.
 }
 ```
 
-- Every argument carries the name of its parameter. The target is `Routine` or `Modul/Routine`.
-- A value must be known when compiling: a literal, a constant (also with `#!`), arithmetic on them,
-  a variant value, a composite or a routine.
-- A value at a `?` position binds the type: `#prägen Größer(a = G64(10))` fixes `T` as `G64`. If type
-  parameters stay open, the result is generic.
-- An ordinary parameter stays read-only and is no constant inside the body: `[x]G32` and `#wenn x == 4`
-  need `?x`.
-- Foreign and built-in routines, methods and variadic parameters cannot be baked. With overloads,
-  exactly one must have all named parameters.
-- `Name || #prägen …` stands at file level only. It can be baked again, and the order in the file does
-  not matter.
+- Jedes Argument nennt den Namen seines Parameters. Das Ziel ist `Routine` oder `Modul/Routine`.
+- Ein Wert muss beim Übersetzen feststehen: ein Literal, eine Konstante (auch mit `#!`), eine Rechnung damit, der Wert
+  einer Variante, ein Kompositum oder eine Routine.
+- Ein Wert an einer `?`-Stelle legt den Typ fest: `#prägen Größer(a = G64(10))` macht `T` zu `G64`. Bleiben Typparameter
+  offen, ist das Ergebnis generisch.
+- Ein gewöhnlicher Parameter bleibt schreibgeschützt und ist im Rumpf keine Konstante: `[x]G32` und `#wenn x == 4`
+  brauchen `?x`.
+- Fremde und eingebaute Routinen, Methoden und variadische Parameter lassen sich nicht prägen. Bei Überladungen muss genau
+  eine alle genannten Parameter haben.
+- `Name || #prägen …` steht nur auf Dateiebene. Eine Prägung lässt sich weiter prägen, und die Reihenfolge in der Datei
+  spielt keine Rolle.
 
-## Checking and changing type parameters: `#anpassen`
+## Typparameter prüfen und ändern: `#anpassen`
 
-A block between the signature and the body runs while compiling, once per combination of types and
-values. It can replace the `?` parameters or reject the call.
+Ein Block zwischen Signatur und Rumpf läuft beim Übersetzen, einmal je Zusammenstellung von Typen und Werten. Er kann die
+`?`-Parameter ersetzen oder den Aufruf ablehnen.
 
 ```sss
 Speicher || #import "std/speicher.sss".
 mit Speicher/{TypGröße}.
 
-## small integers are added as G64
+## kleine Ganzzahlen werden als G64 addiert
 Summe || (werte | ..?T) -> T
 #anpassen
 {
     #wenn T == G8 ∨ T == G16 ∨ T == G32 { T = G64. }
-    sonst #wenn T != G64 { ergo »only for signed integers«. }
+    sonst #wenn T != G64 { ergo »nur für Ganzzahlen mit Vorzeichen«. }
 }
 {
     #wenn T == G64
@@ -415,7 +410,7 @@ Summe || (werte | ..?T) -> T
     }
 }
 
-## the next power of two
+## die nächste Zweierpotenz
 Fassung || (?plätze | N64) -> N64
 #anpassen
 {
@@ -428,41 +423,41 @@ Fassung || (?plätze | N64) -> N64
     ergo ring/länge.
 }
 
-## too large: the overload with the pointer is left
+## zu groß: übrig bleibt die Überladung mit dem Zeiger
 Merke || (wer | ?T) -> Text
-#anpassen { wenn TypGröße(T) > 16 { ergo »more than 16 bytes«. } }
+#anpassen { wenn TypGröße(T) > 16 { ergo »mehr als 16 Bytes«. } }
 {
-    ergo »copy«.
+    ergo »Kopie«.
 }
-Merke || (wer | *?T) -> Text { ergo »pointer«. }
+Merke || (wer | *?T) -> Text { ergo »Zeiger«. }
 
 Ausführen || () -> G32
 {
     a | G16 = 30000.
     #ausgabe Summe(a; a; a)    ## 90000
     #ausgabe Fassung(5)        ## 8
-    #ausgabe Merke(a)          ## »copy«
+    #ausgabe Merke(a)          ## »Kopie«
     ergo 0.
 }
 ```
 
-- `T = X.` sets a type parameter, `n = n + 1.` a value. `X` is a type or a `*Symbol` from
-  `std/selbst.sss`, so a helper routine can choose the type: `T = Breiter(T).`
-- `T` and `n` mean the type and value of the call in the whole block, even after an assignment. The last
-  assignment counts.
-- `ergo »reason«.` rejects the call. `ergo.`, an empty text or the end of the block accepts it, so
-  `ergo Prüfe(T).` shares one check between routines.
-- A rejected overload drops out. If no other fits, the error names the reason.
-- The block is ordinary code with loops, variables and calls. `#wenn T == …`, `#wenn T | Vertrag` and
-  `Info(T)` work as in a body. It cannot call foreign routines, and ordinary parameters have no value yet.
-- Signature and bounds apply to the final types. An argument that no longer fits is an error at the call.
-- `#prägen` fixes all `?` parameters of such a routine or none.
-- Methods of a contract cannot have the block, methods in a plain `impl` can.
+- `T = X.` setzt einen Typparameter, `n = n + 1.` einen Wert. `X` ist ein Typ oder ein `*Symbol` aus `std/selbst.sss`, den
+  Typ kann also auch eine Hilfsroutine wählen: `T = Breiter(T).`
+- `T` und `n` meinen im ganzen Block Typ und Wert aus dem Aufruf, auch nach einer Zuweisung. Es gilt die letzte
+  Zuweisung.
+- `ergo »Grund«.` lehnt den Aufruf ab. `ergo.`, ein leerer Text oder das Ende des Blocks nimmt ihn an, `ergo Prüfe(T).`
+  teilt also eine Prüfung zwischen mehreren Routinen.
+- Eine ablehnende Überladung scheidet aus. Passt keine andere, nennt der Fehler den Grund.
+- Der Block ist gewöhnlicher Code mit Schleifen, Variablen und Aufrufen. `#wenn T == …`, `#wenn T | Vertrag` und `Info(T)`
+  gehen wie in einem Rumpf. Fremde Routinen kann er nicht rufen, und gewöhnliche Parameter haben noch keinen Wert.
+- Signatur und Schranken gelten für die endgültigen Typen. Ein Argument, das nicht mehr passt, ist ein Fehler am Aufruf.
+- `#prägen` legt alle `?`-Parameter einer solchen Routine fest oder keinen.
+- Methoden eines Vertrags können den Block nicht haben, Methoden in einem einfachen `impl` schon.
 
 ```sss fehler
-## error: 'Feld' rejects the call: at least one element
+## Fehler: 'Feld' lehnt den Aufruf ab: mindestens ein Element
 Feld || (?n | G32) -> G32
-#anpassen { wenn n < 1 { ergo »at least one element«. } }
+#anpassen { wenn n < 1 { ergo »mindestens ein Element«. } }
 {
     ergo n.
 }
@@ -470,26 +465,25 @@ Feld || (?n | G32) -> G32
 Ausführen || () -> G32 { ergo Feld(0). }
 ```
 
-## Instantiation
+## Ausprägung
 
-Every combination of type arguments is compiled on its own. A type or routine that asks for itself
-with ever deeper arguments (`Verpackt() -> Kiste[Kiste[T]]`) has no end and is an error from 32
-levels on. Behind a `*` such nesting is allowed (`höher | *Stufe[Stufe[T]]`), because only what is
-used gets laid out.
+Jede Zusammenstellung von Typargumenten wird eigens übersetzt. Ein Typ oder eine Routine, die sich selbst mit immer tieferen
+Argumenten verlangt (`Verpackt() -> Kiste[Kiste[T]]`), findet kein Ende und ist ab 32 Ebenen ein Fehler. Hinter einem `*`
+ist eine solche Schachtelung erlaubt (`höher | *Stufe[Stufe[T]]`), weil nur angelegt wird, was gebraucht wird.
 
-## Bounds
+## Schranken
 
-A bound stands behind the marked place: `x | *?T | Anzeige`, `a | ?T | Gleich ∧ Ordnung`,
-`?T | typ | Anzeige`. A `vertrag` as bound requires an `impl`; a generic `schablone` or `variante`
-as bound requires `T` to be an instance of it. The body is checked where the routine is defined: an
-unbounded `T` can only be copied and passed on.
+Eine Schranke steht hinter der markierten Stelle: `x | *?T | Anzeige`, `a | ?T | Gleich ∧ Ordnung`, `?T | typ | Anzeige`.
+Ein `vertrag` als Schranke verlangt ein `impl`; eine generische `schablone` oder `variante` als Schranke verlangt, dass `T`
+eine Ausprägung davon ist. Geprüft wird der Rumpf dort, wo die Routine definiert ist: Ein `T` ohne Schranke lässt sich nur
+kopieren und weiterreichen.
 
-A call through a bound always means the method of that contract, even if the actual type has its own
-method of the same name or one from another contract. If the bound names two contracts that both
-declare the method, put the contract in front:
+Ein Aufruf über eine Schranke meint immer die Methode dieses Vertrags, auch wenn der tatsächliche Typ eine eigene Methode
+gleichen Namens hat oder eine aus einem anderen Vertrag. Nennt die Schranke zwei Verträge, die beide die Methode
+deklarieren, stellt man den Vertrag voran:
 
 ```sss fragment
-Zeige  || (x | *?T | Anzeige) { AusgabeZeile(x/Beschreibe()). }          ## the one from Anzeige
+Zeige  || (x | *?T | Anzeige) { AusgabeZeile(x/Beschreibe()). }          ## die aus Anzeige
 Beides || (x | *?T | Anzeige ∧ Protokoll)
 {
     AusgabeZeile(Anzeige/Beschreibe(x)).
@@ -497,36 +491,36 @@ Beides || (x | *?T | Anzeige ∧ Protokoll)
 }
 ```
 
-The full program is `d/beispiel_schranke_gleicher_name.sss`.
+Das ganze Programm steht in `d/beispiel_schranke_gleicher_name.sss`.
 
-`impl` blocks use `wobei` (`Type | Contract ∧ Contract`, several separated by `;`). On a routine
-`wobei` only bounds associated types, which have no marked place of their own.
+`impl`-Blöcke benutzen `wobei` (`Typ | Vertrag ∧ Vertrag`, mehrere mit `;` getrennt). An einer Routine schränkt `wobei` nur
+zugehörige Typen ein, die keine eigene markierte Stelle haben.
 
 ```sss
 Anzeige || vertrag { Zeige || (*ego) -> G32. }
 Behälter || vertrag { Element | typ. }
 
-## on a routine
+## an einer Routine
 Doppelt || (x | *?T | Anzeige) -> G32 { ergo x/Zeige() * 2. }
 
-## an associated type
+## ein zugehöriger Typ
 Prüfe || (a | *?T | Behälter) wobei T/Element | Anzeige { }
 
-## on an impl block
-Box[T] || schablone { inhalt | T. }
-impl[T] Box[T] wobei T | Anzeige
+## an einem impl-Block
+Kasten[T] || schablone { inhalt | T. }
+impl[T] Kasten[T] wobei T | Anzeige
 {
     Wert || (*ego) -> G32 { ergo ego/inhalt/Zeige(). }
 }
 ```
 
-## Dynamic dispatch
+## Dynamischer Aufruf
 
 ```sss fragment
 Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
 
-Type aliases are declared with `typ`:
+Andere Namen für Typen deklariert `typ`:
 
 ```sss
 Ganz || typ = G32.

@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TEXTE } from '../q/web/playground/texte.js';
 
 const wurzel = fileURLToPath(new URL('../', import.meta.url));
 const quelle = join(wurzel, 'q', 'web', 'playground');
@@ -13,7 +14,16 @@ const ziel = join(wurzel, 'e', 'playground');
 
 rmSync(ziel, { recursive: true, force: true });
 mkdirSync(ziel, { recursive: true });
-for (const name of readdirSync(quelle)) copyFileSync(join(quelle, name), join(ziel, name));
+for (const name of readdirSync(quelle).filter((n) => n !== 'index.html')) copyFileSync(join(quelle, name), join(ziel, name));
+// Die Seite selbst gibt es je Sprache: deutsch in e/playground/, englisch darunter in en/, mit denselben Dateien
+const vorlage = readFileSync(join(quelle, 'index.html'), 'utf8');
+const seite = (texte) => vorlage.replace(/\{\{(.+?)\}\}/gu, (_, name) => {
+    if (texte[name] === undefined) throw new Error(`{{${name}}} fehlt in texte.js (${texte.sprache})`);
+    return texte[name];
+});
+mkdirSync(join(ziel, 'en'));
+writeFileSync(join(ziel, 'index.html'), seite({ ...TEXTE.de.seite, ordner: '', doku: '../', andereSeite: 'en/' }));
+writeFileSync(join(ziel, 'en', 'index.html'), seite({ ...TEXTE.en.seite, ordner: '../', doku: '../../en/', andereSeite: '../' }));
 copyFileSync(join(wasm, 'sss.wasm'), join(ziel, 'sss.wasm'));
 // Auch Unterordner wie std/sammlung; die Namen immer mit '/'
 const bibliothek = Object.fromEntries(
@@ -46,33 +56,33 @@ writeFileSync(join(ziel, 'keywords.json'), JSON.stringify({ wörter }));
 
 // Beispielauswahl: nur Beispiele, die im Browser laufen (keine Fäden, kein C außer dem Wenigen aus k/ffi.md 5.8); s/playground_prüfen.mjs führt sie aus
 const BEISPIELE = [
-    ['beispiel_playground.sss', 'Hello, world'],
-    ['beispiel_zahlliterale.sss', 'Number literals'],
-    ['beispiel_schleifen_speicher.sss', 'Loops'],
-    ['beispiel_mehrfach_rueckgabe.sss', 'Multiple return values'],
-    ['beispiel_variante_weiche.sss', 'Variants and weiche'],
-    ['beispiel_vertrag_impl_generiks.sss', 'Contracts and generics'],
-    ['beispiel_mit.sss', 'Using (mit)'],
-    ['beispiel_mit_typen.sss', 'Using types (mit)'],
-    ['beispiel_einbettung.sss', 'Embedding'],
-    ['beispiel_einbettung_vertraege.sss', 'Embedding and contracts'],
-    ['beispiel_formatierung.sss', 'Formatting'],
-    ['beispiel_mathe_zufall_json.sss', 'Math, random numbers and JSON'],
-    ['beispiel_zahlenhelfer.sss', 'Min, max, clamp, powers and rectangles'],
-    ['beispiel_text_bytes.sss', 'Text and bytes'],
-    ['beispiel_ganzzahlen_128.sss', '128-bit integers'],
-    ['beispiel_sicht_aus_feld.sss', 'Views on arrays'],
-    ['beispiel_teilsicht.sss', 'Subviews b[a..c]'],
-    ['beispiel_sprung_wobei.sss', 'Jumps and bounds (sprung, wobei)'],
-    ['beispiel_fenster.sss', 'Window: paint with the mouse'],
-    ['beispiel_wuerfel.sss', 'Window: spinning cube'],
-    ['beispiel_wieland_hallo.sss', 'Wieland: hello'],
-    ['beispiel_wieland_aufgaben.sss', 'Wieland: to-do list'],
-    ['beispiel_wieland_galerie.sss', 'Wieland: component gallery'],
+    ['beispiel_playground.sss', 'Hallo, Welt', 'Hello, world'],
+    ['beispiel_zahlliterale.sss', 'Zahlliterale', 'Number literals'],
+    ['beispiel_schleifen_speicher.sss', 'Schleifen', 'Loops'],
+    ['beispiel_mehrfach_rueckgabe.sss', 'Mehrere Rückgabewerte', 'Multiple return values'],
+    ['beispiel_variante_weiche.sss', 'Varianten und weiche', 'Variants and weiche'],
+    ['beispiel_vertrag_impl_generiks.sss', 'Verträge und Generics', 'Contracts and generics'],
+    ['beispiel_mit.sss', 'Namen übernehmen (mit)', 'Using (mit)'],
+    ['beispiel_mit_typen.sss', 'Namen von Typen übernehmen (mit)', 'Using types (mit)'],
+    ['beispiel_einbettung.sss', 'Einbettung', 'Embedding'],
+    ['beispiel_einbettung_vertraege.sss', 'Einbettung und Verträge', 'Embedding and contracts'],
+    ['beispiel_formatierung.sss', 'Formatierung', 'Formatting'],
+    ['beispiel_mathe_zufall_json.sss', 'Mathematik, Zufallszahlen und JSON', 'Math, random numbers and JSON'],
+    ['beispiel_zahlenhelfer.sss', 'Min, Max, Begrenzen, Potenzen und Rechtecke', 'Min, max, clamp, powers and rectangles'],
+    ['beispiel_text_bytes.sss', 'Text und Bytes', 'Text and bytes'],
+    ['beispiel_ganzzahlen_128.sss', 'Ganzzahlen mit 128 Bit', '128-bit integers'],
+    ['beispiel_sicht_aus_feld.sss', 'Sichten auf Felder', 'Views on arrays'],
+    ['beispiel_teilsicht.sss', 'Teilsichten b[a..c]', 'Subviews b[a..c]'],
+    ['beispiel_sprung_wobei.sss', 'Sprünge und Schranken (sprung, wobei)', 'Jumps and bounds (sprung, wobei)'],
+    ['beispiel_fenster.sss', 'Fenster: mit der Maus malen', 'Window: paint with the mouse'],
+    ['beispiel_wuerfel.sss', 'Fenster: drehender Würfel', 'Window: spinning cube'],
+    ['beispiel_wieland_hallo.sss', 'Wieland: Hallo', 'Wieland: hello'],
+    ['beispiel_wieland_aufgaben.sss', 'Wieland: Aufgabenliste', 'Wieland: to-do list'],
+    ['beispiel_wieland_galerie.sss', 'Wieland: Galerie der Komponenten', 'Wieland: component gallery'],
 ];
 writeFileSync(
     join(ziel, 'examples.json'),
-    JSON.stringify(BEISPIELE.map(([datei, titel]) => ({ titel, code: readFileSync(join(wurzel, 'd', datei), 'utf8') }))),
+    JSON.stringify(BEISPIELE.map(([datei, de, en]) => ({ titel: { de, en }, code: readFileSync(join(wurzel, 'd', datei), 'utf8') }))),
 );
 console.log('[SSS] Playground liegt in e/playground/');
 
@@ -89,9 +99,9 @@ if (stelle >= 0) {
     const dateien = new Set(readdirSync(ziel));
     const port = Number(process.argv[stelle + 1] ?? 8000);
     createServer((anfrage, antwort) => {
-        // Nur die Dateien des Ordners, keine Unterpfade
-        const name = anfrage.url.split('?')[0].slice(1) || 'index.html';
-        if (!dateien.has(name)) {
+        // Nur die Dateien des Ordners und die englische Seite, sonst keine Unterpfade
+        const name = anfrage.url.split('?')[0].slice(1).replace(/^$|(?<=^en\/)$/, 'index.html');
+        if (!dateien.has(name) && name !== 'en/index.html') {
             antwort.writeHead(404).end();
             return;
         }

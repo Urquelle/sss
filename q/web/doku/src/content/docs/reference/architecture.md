@@ -1,25 +1,25 @@
 ---
-title: Compiler architecture
-description: Directories, pipeline and releases.
+title: Aufbau des Erstellers
+description: Verzeichnisse, Pipeline und Veröffentlichungen.
 sidebar:
   order: 2
 ---
 
-The pipeline is lexer, parser, semantic analysis (with `#!`), lowering to a typed SSA IR with block
-parameters, optimization, then either the register bytecode VM or the native x86-64 backend
-(COFF `.obj` and ELF64 `.o`). The compiler has no mutable global state and also serves as a library
-and language server.
+Die Pipeline besteht aus Lexer, Parser, Semantik (mit `#!`), der Absenkung in eine typisierte SSA-IR mit
+Blockparametern, der Optimierung und dann entweder der Register-Bytecode-VM oder dem nativen Backend für x86-64
+(COFF `.obj` und ELF64 `.o`). Der Ersteller hat keinen veränderlichen globalen Zustand und dient auch als Bibliothek
+und als Language-Server.
 
-| Directory | Content |
+| Verzeichnis | Inhalt |
 |---|---|
-| `q/bis/` | memory arenas, UTF-8 text, containers, JSON, worker pool, operating system layer |
-| `q/dst/` | services: command line parsing, the line editor of the REPL |
-| `q/spf/` | lexer, parser, modules, semantics, IR, optimizer, VM, x86-64 backend, LSP, REPL |
-| `q/rt/` | C runtime for natively compiled programs |
-| `q/web/` | playground and this documentation |
-| `b/sss.c` | entry point of the compiler (unity build) |
-| `t/` | test suite and fuzzing |
-| `d/` | example programs and the standard library in `d/std/` |
+| `q/bis/` | Speicherarenen, UTF-8-Text, Sammlungen, JSON, Arbeiterpool, Schicht zum Betriebssystem |
+| `q/dst/` | Dienste: Auswertung der Kommandozeile, Zeileneditor der REPL |
+| `q/spf/` | Lexer, Parser, Module, Semantik, IR, Optimierer, VM, x86-64-Backend, LSP, REPL |
+| `q/rt/` | C-Laufzeit für nativ übersetzte Programme |
+| `q/web/` | Playground und diese Dokumentation |
+| `b/sss.c` | Einstieg des Erstellers (Unity-Build) |
+| `t/` | Prüfungen und Fuzzing |
+| `d/` | Beispielprogramme, dazu die Standardbibliothek in `d/std/` |
 
-GitHub Actions builds and tests every push on Windows and Linux, including the sanitizers and the
-WebAssembly build. Pushing a version tag publishes a release.
+GitHub Actions baut und prüft jeden Push unter Windows und Linux, samt Sanitizern und WebAssembly. Ein Versions-Tag
+löst eine Veröffentlichung aus.

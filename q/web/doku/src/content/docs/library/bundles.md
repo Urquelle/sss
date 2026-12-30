@@ -1,19 +1,19 @@
 ---
-title: Bundles (SIMD)
-description: Bündel and Maske compute several numbers with one processor instruction.
+title: Bündel (SIMD)
+description: Bündel und Maske berechnen mehrere Zahlen mit einem Befehl des Prozessors.
 sidebar:
   order: 9
 ---
 
-A `Bündel[T; N]` holds `N` numbers of type `T`, 16 bytes together, in one processor register. One of its numbers is
-called a lane (*Bahn*). An operator works on all lanes at once. Bundles of [32 bytes](#32-bytes-and-avx2) exist too.
+Ein `Bündel[T; N]` hält `N` Zahlen vom Typ `T`, zusammen 16 Bytes, in einem Register des Prozessors. Eine dieser Zahlen heißt *Bahn*. Ein
+Operator wirkt auf alle Bahnen zugleich. Es gibt auch Bündel mit [32 Bytes](#32-bytes-und-avx2).
 
 ```sss
 #import "std/bündel.sss".
 
 Summe || (zahlen | []D32) -> D32
 {
-    vier | D32x4 = {}.                     ## all lanes 0
+    vier | D32x4 = {}.                     ## alle Bahnen 0
     i | N64 = 0.
     solange i + D32x4/BAHNEN <= zahlen/länge
     {
@@ -33,57 +33,57 @@ Ausführen || () -> G32
 }
 ```
 
-The results are the same bit for bit in the VM, in `#!`, in the browser and in native programs.
-Native programs that use bundles need a processor with SSE4.2 (x86-64-v2, common since about 2009). They check
-this when they start and end with a message if it is missing. `std/text.sss`, `std/mathe.sss` and the modules for PNG, JPEG
-and software rendering use bundles themselves, so a native program that imports one of them needs SSE4.2 too.
+Die Ergebnisse sind auf das Bit gleich, in der VM, in `#!`, im Browser und in nativen Programmen. Native Programme mit Bündeln brauchen einen
+Prozessor mit SSE4.2 (x86-64-v2, verbreitet etwa seit 2009). Sie prüfen das beim Start und enden mit einer Meldung, wenn es fehlt.
+`std/text.sss`, `std/mathe.sss` und die Module für PNG, JPEG und das Zeichnen in Software benutzen selbst Bündel, ein natives Programm, das
+eines davon importiert, braucht also ebenfalls SSE4.2.
 
-Bundles are fast in native programs and, on a processor with SSE4.2, in the [JIT](../../reference/modes-backends/#jit)
-of the VM. In the browser and in code that runs only a few times the VM computes lane by lane.
+Schnell sind Bündel in nativen Programmen und, auf einem Prozessor mit SSE4.2, im [JIT](../../reference/modes-backends/#jit) der VM. Im Browser
+und in Code, der nur wenige Male läuft, rechnet die VM Bahn für Bahn.
 
-## Types
+## Typen
 
-| Lanes | Signed | Unsigned | Decimal |
+| Bahnen | Mit Vorzeichen | Ohne Vorzeichen | Dezimal |
 |---|---|---|---|
-| 16 of 8 bits | `G8x16` | `N8x16` | |
-| 8 of 16 bits | `G16x8` | `N16x8` | |
-| 4 of 32 bits | `G32x4` | `N32x4` | `D32x4` |
-| 2 of 64 bits | `G64x2` | `N64x2` | `D64x2` |
+| 16 zu 8 Bit | `G8x16` | `N8x16` | |
+| 8 zu 16 Bit | `G16x8` | `N16x8` | |
+| 4 zu 32 Bit | `G32x4` | `N32x4` | `D32x4` |
+| 2 zu 64 Bit | `G64x2` | `N64x2` | `D64x2` |
 
-The names with 32 bytes are `G8x32`, `N16x16`, `G32x8`, `D32x8`, `D64x4` and so on.
+Die Namen mit 32 Bytes sind `G8x32`, `N16x16`, `G32x8`, `D32x8`, `D64x4` und so weiter.
 
-`D32x4` is short for `Bündel[D32; 4]`. A bundle is an ordinary value: variable, parameter, result, field or element of
-an array or a list.
+`D32x4` ist kurz für `Bündel[D32; 4]`. Ein Bündel ist ein gewöhnlicher Wert: Variable, Parameter, Ergebnis, Feld einer Schablone oder Element
+eines Feldes oder einer Liste.
 
 ```sss fragment
-v | D32x4 = { 1; 2; 3; 4 }.       ## exactly one value per lane
-w | D32x4 = D32x4/Alle(2,5).      ## the same number in every lane
-x | D32 = v[2].                   ## read one lane
-v[2] = 7.                         ## write one lane
+v | D32x4 = { 1; 2; 3; 4 }.       ## genau ein Wert je Bahn
+w | D32x4 = D32x4/Alle(2,5).      ## dieselbe Zahl in jeder Bahn
+x | D32 = v[2].                   ## eine Bahn lesen
+v[2] = 7.                         ## eine Bahn schreiben
 ```
 
-`&v` points to the whole bundle. `&v[2]` is an error, because a lane has no address.
+`&v` zeigt auf das ganze Bündel. `&v[2]` ist ein Fehler, weil eine Bahn keine Adresse hat.
 
-## Operators
+## Operatoren
 
-| Operator | Per lane |
+| Operator | Je Bahn |
 |---|---|
-| `+ - *` | as for single numbers: `debug` and `sicher` stop the program when an integer overflows |
-| `+% -% *%` | wrapping, integers only |
-| unary `-` | signed lanes. The smallest integer has no counterpart and stays as it is |
-| `:` | `D32` and `D64`. Division by zero stops the program, as for single numbers |
-| `<\| \|>` | shift all lanes by the same number of bits; 16, 32 and 64 bits |
-| `== != < <= > >=` | give a mask |
+| `+ - *` | wie bei einzelnen Zahlen: `debug` und `sicher` halten das Programm an, wenn eine Ganzzahl überläuft |
+| `+% -% *%` | umbrechend, nur Ganzzahlen |
+| einstelliges `-` | Bahnen mit Vorzeichen. Die kleinste Ganzzahl hat kein Gegenstück und bleibt, wie sie ist |
+| `:` | `D32` und `D64`. Teilen durch null hält das Programm an, wie bei einzelnen Zahlen |
+| `<\| \|>` | alle Bahnen um dieselbe Zahl von Bits schieben; 16, 32 und 64 Bit |
+| `== != < <= > >=` | ergeben eine Maske |
 
-- Next to a bundle, a single number counts for all lanes: `v * 2,0`, `255 - v`, `v < 0`. Elsewhere, for
-  example in an assignment, write `Alle`.
-- `*` does not exist for lanes of 8 and 64 bits, and integers have no `:` and `%`: the processor has no instruction
-  for them. The error message names a way around.
-- The overflow check costs time, most of all for `*`. In hot integer loops use `+%`, `-%` and `*%`.
+- Neben einem Bündel gilt eine einzelne Zahl für alle Bahnen: `v * 2,0`, `255 - v`, `v < 0`. Anderswo, etwa in einer Zuweisung, schreibt man
+  `Alle`.
+- `*` gibt es nicht für Bahnen mit 8 und 64 Bit, und Ganzzahlen haben weder `:` noch `%`: Dafür hat der Prozessor keinen Befehl. Die
+  Fehlermeldung nennt einen Ausweg.
+- Die Prüfung auf Überlauf kostet Zeit, am meisten bei `*`. In heißen Schleifen mit Ganzzahlen `+%`, `-%` und `*%` benutzen.
 
-## Masks
+## Masken
 
-A comparison gives a `Maske` with one truth value per lane. There is no `wenn` per lane. Compute both values and select:
+Ein Vergleich ergibt eine `Maske` mit einem Wahrheitswert je Bahn. Ein `wenn` je Bahn gibt es nicht. Man berechnet beide Werte und wählt:
 
 ```sss
 #import "std/bündel.sss".
@@ -99,45 +99,45 @@ Ausführen || () -> G32
 }
 ```
 
-- `∧`, `∨` and `¬` combine masks. Both sides are always computed.
-- `JedeWahr()` and `EineWahr()` give a `Bool`, `Anzahl()` the number of true lanes, `Erste()` the first true lane (`BAHNEN` if there is none)
-  and `Bits()` one bit per lane.
-- `D32x4`, `G32x4` and `N32x4` share the type `Maske[N32; 4]`.
+- `∧`, `∨` und `¬` verknüpfen Masken. Beide Seiten werden immer berechnet.
+- `JedeWahr()` und `EineWahr()` ergeben ein `Bool`, `Anzahl()` die Zahl der wahren Bahnen, `Erste()` die erste wahre Bahn (`BAHNEN`, wenn es
+  keine gibt) und `Bits()` ein Bit je Bahn.
+- `D32x4`, `G32x4` und `N32x4` teilen sich den Typ `Maske[N32; 4]`.
 
-## Methods
+## Methoden
 
-| Group | Methods |
+| Gruppe | Methoden |
 |---|---|
-| Memory | `B/Lade(view; from = 0)`, `v/Speichere(view; from = 0)`: all lanes must lie inside the view. `B/LadeTeil(view; from)` fills missing lanes with 0, `v/SpeichereTeil(view; from; count)` writes only the first lanes |
-| Per lane | `Min`, `Max`, `Abs` (signed and decimal); integers also `Und`, `Oder`, `Xoder`, `Nicht` |
-| 8 and 16 bits | `AddiereGesättigt`, `SubtrahiereGesättigt` stop at the largest or smallest number; `Mittel` is `(a + b + 1) \|> 1` |
-| 16 bits | `MalHoch` (upper half of the product); `G16x8` also `MalPaare` (multiply and add neighbours, gives `G32x4`) |
-| Whole bundle | `Summe`, `Kleinste`, `Größte` |
-| Order | `Ordne({ 3; 2; 1; 0 })` with a literal, `VerzahneUnten`, `VerzahneOben`; `N8x16` also `Tafel(positions)` |
-| Convert | `B/Von(w)` converts each number, `B/Umgedeutet(w)` reads the same bits, `ErweitereUnten` and `ErweitereOben` double the lane width, `B/Verenge(lower; upper)` halves it and stops at the limits |
+| Speicher | `B/Lade(sicht; ab = 0)`, `v/Speichere(sicht; ab = 0)`: Alle Bahnen müssen in der Sicht liegen. `B/LadeTeil(sicht; ab)` füllt fehlende Bahnen mit 0, `v/SpeichereTeil(sicht; ab; anzahl)` schreibt nur die ersten Bahnen |
+| Je Bahn | `Min`, `Max`, `Abs` (mit Vorzeichen und dezimal); Ganzzahlen auch `Und`, `Oder`, `Xoder`, `Nicht` |
+| 8 und 16 Bit | `AddiereGesättigt`, `SubtrahiereGesättigt` bleiben bei der größten oder kleinsten Zahl stehen; `Mittel` ist `(a + b + 1) \|> 1` |
+| 16 Bit | `MalHoch` (obere Hälfte des Produkts); `G16x8` auch `MalPaare` (Nachbarn malnehmen und addieren, ergibt `G32x4`) |
+| Ganzes Bündel | `Summe`, `Kleinste`, `Größte` |
+| Reihenfolge | `Ordne({ 3; 2; 1; 0 })` mit einem Literal, `VerzahneUnten`, `VerzahneOben`; `N8x16` auch `Tafel(stellen)` |
+| Umwandeln | `B/Von(w)` wandelt jede Zahl um, `B/Umgedeutet(w)` liest dieselben Bits, `ErweitereUnten` und `ErweitereOben` verdoppeln die Breite der Bahnen, `B/Verenge(untere; obere)` halbiert sie und bleibt an den Grenzen stehen |
 
-`B` stands for a bundle type such as `N8x16`. `Wurzel`, `Abs`, `Boden`, `Decke`, `Runde` and `Mische` from
-[`std/mathe.sss`](../math/) also accept bundles of `D32` and `D64`.
+`B` steht für einen Bündeltyp wie `N8x16`. `Wurzel`, `Abs`, `Boden`, `Decke`, `Runde` und `Mische` aus [`std/mathe.sss`](../math/) nehmen auch
+Bündel aus `D32` und `D64`.
 
-`Summe` on decimals first adds the upper half to the lower half: `(v[0] + v[2]) + (v[1] + v[3])`. The rounding can therefore
-differ from a loop from left to right. In `Min` and `Max` the second operand wins if one is not a number.
+`Summe` addiert bei Dezimalzahlen zuerst die obere Hälfte auf die untere: `(v[0] + v[2]) + (v[1] + v[3])`. Die Rundung kann deshalb von einer
+Schleife von links nach rechts abweichen. In `Min` und `Max` gewinnt der zweite Operand, wenn einer keine Zahl ist.
 
-## Example: blending pixels
+## Beispiel: Pixel mischen
 
 ```sss
 #import "std/bündel.sss".
 
-## x : 255, rounded
+## x : 255, gerundet
 Durch255 || (x | N16x8) -> N16x8
 {
     y | N16x8 = x +% 128.
     ergo (y +% (y |> 8)) |> 8.
 }
 
-## Four premultiplied RGBA pixels over four others
+## Vier vormultiplizierte RGBA-Pixel über vier andere
 Über || (oben | N8x16; unten | N8x16) -> N8x16
 {
-    ## 255 - alpha in all four channels of each pixel
+    ## 255 - Alpha in allen vier Kanälen jedes Pixels
     rest | N8x16 = oben/Ordne({ 3; 3; 3; 3; 7; 7; 7; 7; 11; 11; 11; 11; 15; 15; 15; 15 })/Nicht().
     a | N16x8 = unten/ErweitereUnten() *% rest/ErweitereUnten().
     b | N16x8 = unten/ErweitereOben() *% rest/ErweitereOben().
@@ -145,19 +145,19 @@ Durch255 || (x | N16x8) -> N16x8
 }
 ```
 
-## 32 bytes and AVX2
+## 32 Bytes und AVX2
 
-A bundle may also have 32 bytes, for example `D32x8` or `N8x32`. All operators and methods work the same way, everywhere
-and with the same results. The processor computes them in one instruction only in routines marked with
-`#prozessor /Avx2`. Everywhere else the compiler splits them into two halves, which is about as fast as two bundles of 16 bytes.
+Ein Bündel darf auch 32 Bytes haben, etwa `D32x8` oder `N8x32`. Alle Operatoren und Methoden gehen genauso, überall und mit denselben
+Ergebnissen. In einem Befehl berechnet der Prozessor sie nur in Routinen mit `#prozessor /Avx2`. Überall sonst teilt der Ersteller sie in zwei
+Hälften, das ist etwa so schnell wie zwei Bündel mit 16 Bytes.
 
-A marked routine needs a processor with AVX2 (Intel since 2013, AMD since 2015, but not every cheap model). Ask with
-`Prozessor/Kann(/Avx2)` before you call it:
+Eine so gekennzeichnete Routine braucht einen Prozessor mit AVX2 (Intel seit 2013, AMD seit 2015, aber nicht jedes günstige Modell). Vor dem
+Aufruf fragt man `Prozessor/Kann(/Avx2)`:
 
 ```sss
 #import "std/bündel.sss".
 
-## Eight numbers per pass
+## Acht Zahlen je Durchlauf
 PunktBreit || (a | []D32; b | []D32) -> D32 #prozessor /Avx2
 {
     summen | D32x8 = {}.
@@ -165,7 +165,7 @@ PunktBreit || (a | []D32; b | []D32) -> D32 #prozessor /Avx2
     ergo summen/Summe().
 }
 
-## Four numbers per pass
+## Vier Zahlen je Durchlauf
 PunktSchmal || (a | []D32; b | []D32) -> D32
 {
     summen | D32x4 = {}.
@@ -187,24 +187,24 @@ Ausführen || ()
 }
 ```
 
-- Mark the routine with the loop, not a small helper inside the loop: each call of a marked routine from an unmarked one costs time.
-  Small unmarked helpers are fine; the compiler can build them into the marked routine.
-- Let the marked routine do whole groups only and return how far it came. The code for processors without AVX2 then finishes
-  the rest, so the end of the data is handled in one place. For short data the call costs more than it saves.
-- `ErweitereUnten`, `ErweitereOben`, `Verenge`, `VerzahneUnten` and `VerzahneOben` move lanes across the middle of the bundle, which costs extra
-  instructions with 32 bytes. To compute with bytes in 16 bits, keep the even and the odd bytes in two bundles instead:
-  `v/Und(N16x16/Alle(255))` and `v |> 8`. `d/beispiel_buendel_mischen.sss` blends pixels this way.
-- With `debug` and `sicher` a marked routine checks the processor itself and stops with a message if AVX2 is missing.
-  With `schnell` it does not check, and the program ends with an illegal instruction.
-- In `#!` the answer of `Prozessor/Kann` is always `unwahr`, because nobody knows there on which processor the program will run.
-- `Summe` on `D32x8` adds in a different order than `Summe` on `D32x4`, so the last digits of the two can differ.
-- `Zusammen(a; b)` makes one bundle of 32 bytes from two of 16; `UntereHälfte()` and `ObereHälfte()` take it apart again.
-- A routine returns at most 16 values, and a bundle of 32 bytes counts as two.
+- Gekennzeichnet wird die Routine mit der Schleife, nicht ein kleiner Helfer darin: Jeder Aufruf einer gekennzeichneten Routine aus einer
+  anderen kostet Zeit. Kleine Helfer ohne Kennzeichen sind in Ordnung; der Ersteller kann sie in die gekennzeichnete Routine einsetzen.
+- Die gekennzeichnete Routine nur ganze Gruppen erledigen und zurückgeben lassen, wie weit sie kam. Den Rest erledigt dann der Code für
+  Prozessoren ohne AVX2, das Ende der Daten wird also an einer Stelle behandelt. Bei kurzen Daten kostet der Aufruf mehr, als er spart.
+- `ErweitereUnten`, `ErweitereOben`, `Verenge`, `VerzahneUnten` und `VerzahneOben` bewegen Bahnen über die Mitte des Bündels, was mit 32 Bytes
+  zusätzliche Befehle kostet. Um mit Bytes in 16 Bit zu rechnen, legt man die geraden und die ungeraden Bytes besser in zwei Bündel:
+  `v/Und(N16x16/Alle(255))` und `v |> 8`. So mischt `d/beispiel_buendel_mischen.sss` Pixel.
+- Mit `debug` und `sicher` prüft eine gekennzeichnete Routine den Prozessor selbst und hält mit einer Meldung an, wenn AVX2 fehlt. Mit
+  `schnell` prüft sie nicht, und das Programm endet mit einem unbekannten Befehl.
+- In `#!` ist die Antwort von `Prozessor/Kann` immer `unwahr`, weil dort niemand weiß, auf welchem Prozessor das Programm laufen wird.
+- `Summe` auf `D32x8` addiert in anderer Reihenfolge als `Summe` auf `D32x4`, die letzten Stellen können sich also unterscheiden.
+- `Zusammen(a; b)` macht aus zwei Bündeln mit 16 Bytes eines mit 32; `UntereHälfte()` und `ObereHälfte()` nehmen es wieder auseinander.
+- Eine Routine gibt höchstens 16 Werte zurück, und ein Bündel mit 32 Bytes zählt doppelt.
 
-## In shaders
+## In Shadern
 
-[Shaders](../gpu/#translating-a-shader-to-hlsl) can use `D32x4`, `G32x4`, `N32x4` and their masks. On the graphics card they become
-`float4`, `int4`, `uint4` and `bool4`. This shader method computes the light of four lamps at once:
+[Shader](../gpu/#einen-shader-in-hlsl-übersetzen) dürfen `D32x4`, `G32x4`, `N32x4` und ihre Masken benutzen. Auf der Grafikkarte werden daraus
+`float4`, `int4`, `uint4` und `bool4`. Diese Methode eines Shaders berechnet das Licht von vier Lampen zugleich:
 
 ```sss fragment
 dx | D32x4 = ego/x - ein/ort/x.
@@ -214,12 +214,12 @@ licht | D32x4 = (abstand < ego/reichweite)/Wähle(1 - abstand : ego/reichweite; 
 hell | D32 = licht/Summe().
 ```
 
-- Other bundles are an error there, and so are `LadeTeil` and `SpeichereTeil`.
-- `Lade` and `Speichere` need an array of fixed length such as `[16]D32`, not a view.
-- As everywhere in shaders, the graphics card checks neither overflow nor indices.
+- Andere Bündel sind dort ein Fehler, ebenso `LadeTeil` und `SpeichereTeil`.
+- `Lade` und `Speichere` brauchen ein Feld fester Länge wie `[16]D32`, keine Sicht.
+- Wie überall in Shadern prüft die Grafikkarte weder Überlauf noch Indizes.
 
-## Limits
+## Grenzen
 
-- C routines take a bundle only through a pointer (`*D32x4`). In a header made with `--dekl` it is an array, `float (*v)[4]`.
-  A `Maske` cannot be passed to C.
-- `Bündel` does not fulfil contracts such as `Gleich` or `Addierbar`, so it cannot be the key of a `Tabelle`.
+- C-Routinen nehmen ein Bündel nur über einen Zeiger (`*D32x4`). In einer Kopfdatei aus `--dekl` ist es ein Feld, `float (*v)[4]`. Eine `Maske`
+  geht nicht an C.
+- `Bündel` erfüllt keine Verträge wie `Gleich` oder `Addierbar`, kann also nicht der Schlüssel einer `Tabelle` sein.

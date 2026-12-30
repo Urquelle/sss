@@ -1,95 +1,95 @@
 ---
-title: Command line and REPL
-description: Options of the sss command.
+title: Kommandozeile und REPL
+description: Die Optionen des Befehls sss.
 sidebar:
   order: 3
 ---
 
-On Windows the program is `e\sss.exe`.
+Unter Windows heißt das Programm `e\sss.exe`.
 
-## Running and building
+## Ausführen und bauen
 
 ```bash
-e/sss program.sss                           # compile and run on the bytecode VM
-e/sss --backend x64 -o prog program.sss     # compile to a native x86-64 program
-e/sss --backend x64 -c -o prog.o program.sss                # object file only
-e/sss --backend x64 --bib -o lib.dll --dekl lib.h lib.sss   # shared C library (.dll+.lib / .so) and header
-e/sss --backend x64 --ziel sysv -c -o prog.o program.sss    # cross object (win64 or sysv)
-e/sss -s MyRoutine program.sss              # start somewhere else than Ausführen
+e/sss programm.sss                          # übersetzen und auf der Bytecode-VM ausführen
+e/sss --backend x64 -o prog programm.sss    # in ein natives x86-64-Programm übersetzen
+e/sss --backend x64 -c -o prog.o programm.sss               # nur die Objektdatei
+e/sss --backend x64 --bib -o bib.dll --dekl bib.h bib.sss   # C-Bibliothek (.dll+.lib / .so) und Kopfdatei
+e/sss --backend x64 --ziel sysv -c -o prog.o programm.sss   # Objekt für ein anderes Ziel (win64 oder sysv)
+e/sss -s MeineRoutine programm.sss          # woanders als in Ausführen beginnen
 ```
 
-## Modes and optimization
+## Modi und Optimierung
 
 ```bash
-e/sss --modus sicher program.sss            # debug (default), sicher, schnell, klein
-e/sss --opt 2 program.sss                   # optimization level 0, 1, 2 or s
+e/sss --modus sicher programm.sss           # debug (Vorgabe), sicher, schnell, klein
+e/sss --opt 2 programm.sss                  # Optimierungsstufe 0, 1, 2 oder s
 ```
 
-## Inspecting and checking
+## Untersuchen und prüfen
 
 ```bash
-e/sss --check program.sss                   # check only, never runs foreign code
-e/sss --check --threads 4 a.sss b.sss       # check several files in parallel
-e/sss --asb program.sss                     # print the syntax tree
-e/sss --ir program.sss                      # print the typed SSA IR
-e/sss --ereignisse program.sss              # log pipeline events
-e/sss --zeit program.sss                    # print the run time
-e/sss --ohne-fremd program.sss              # never execute foreign code
+e/sss --check programm.sss                  # nur prüfen, führt nie fremden Code aus
+e/sss --check --threads 4 a.sss b.sss       # mehrere Dateien parallel prüfen
+e/sss --asb programm.sss                    # den Syntaxbaum ausgeben
+e/sss --ir programm.sss                     # die typisierte SSA-IR ausgeben
+e/sss --ereignisse programm.sss             # die Ereignisse der Pipeline protokollieren
+e/sss --zeit programm.sss                   # die Laufzeit ausgeben
+e/sss --ohne-fremd programm.sss             # nie fremden Code ausführen
 ```
 
 :::caution
-Running a file executes foreign code it declares, including during compilation through `#!`.
-Use `--ohne-fremd` for source you do not trust.
+Wer eine Datei ausführt, führt auch den fremden Code aus, den sie deklariert, über `#!` sogar schon beim Übersetzen.
+Für Quelltext, dem man nicht traut, gibt es `--ohne-fremd`.
 :::
 
-## Tools
+## Werkzeuge
 
 ```bash
-e/sss --version                             # print the version (also: -v)
-e/sss --repl                                # interactive session (:hilfe, :leeren, :ir, :ende)
-e/sss --lsp                                 # language server over stdio
-e/sss inspizieren                           # inspector for editors (DAP over stdio)
-e/sss --syntax vim -o syntax/sss.vim        # generate a Vim/Neovim syntax file
-e/sss --syntax json -o syntax.json          # export structured syntax data as JSON
+e/sss --version                             # die Version ausgeben (auch: -v)
+e/sss --repl                                # interaktive Sitzung (:hilfe, :leeren, :ir, :ende)
+e/sss --lsp                                 # Language-Server über stdio
+e/sss inspizieren                           # Inspektor für Editoren (DAP über stdio)
+e/sss --syntax vim -o syntax/sss.vim        # eine Syntaxdatei für Vim/Neovim erzeugen
+e/sss --syntax json -o syntax.json          # die Syntax als strukturiertes JSON ausgeben
 ```
 
-## All options
+## Alle Optionen
 
-`sss [options] <file.sss> [more files.sss …]`
+`sss [Optionen] <datei.sss> [weitere Dateien.sss …]`
 
-`sss inspizieren [options] [file.sss]` starts the [inspector](../inspector/). It accepts `--modus`,
-`--ohne-fremd`, `--erweiterungen` and `--ohne-erweiterungen`; an editor can also set the first two, and the file, in its launch configuration.
+`sss inspizieren [Optionen] [datei.sss]` startet den [Inspektor](../inspector/). Er nimmt `--modus`,
+`--ohne-fremd`, `--erweiterungen` und `--ohne-erweiterungen`; die ersten beiden und die Datei kann ein Editor auch in seiner Startkonfiguration setzen.
 
-| Option | Meaning |
+| Option | Bedeutung |
 |---|---|
-| `-- <arguments>` | everything after `--` goes to the program, see `Argumente()` in [Files, time and system](../../library/system/) |
-| `-h`, `--hilfe` | show the built-in help |
-| `-v`, `--version` | print the version (`sss 0.28.0`) and exit |
-| `-r`, `--repl` | start the interactive session ([REPL](../repl/)) |
-| `--ohne-verlauf` | neither read nor store the input history of the REPL |
-| `--lsp` | start the language server over stdio ([editors](../editors/)) |
-| `--syntax <target>` | print syntax output: `vim` (also `nvim`) or `json` (structured keywords, types, directives, operators, literals); `-o` writes it to a file |
-| `--threads <N>` | worker threads for the parallel pipeline; default 1, 0 chooses automatically |
-| `-s`, `--start <name>` | start routine, default `Ausführen` |
-| `--backend <name>` | `vm` (default), `x64` or the name of an extension, see [Modes and backends](../../reference/modes-backends/) |
-| `--durchlauf <name>` | let an [extension](../../reference/extensions/#ir-passes) change the IR of the program; may be repeated, in this order |
-| `-o`, `--ausgabe <path>` | output file; required with every backend except `vm` |
-| `-c`, `--nur-objekt` | with `--backend x64`: relocatable object file (`.obj` or `.o`) only; link it with `q/rt/sss_rt.c` (on Linux with `-pthread -lm`) |
-| `--bib` | with `--backend x64`: shared C library (`.dll` + `.lib` on Windows, `.so` on Linux) from `#export` routines |
-| `--dekl <path.h>` | write a C header with `<stdint.h>` prototypes and `struct` definitions for all `#export` routines |
-| `--ziel <target>` | `windows` (win64), `linux` (System V) or `web` (browser; only `--check` and the VM); default is the host |
-| `--modus <mode>` | `debug` (default), `sicher`, `schnell`, `klein` |
-| `--opt <level>` | IR optimization `0`, `1`, `2` or `s`; default follows `--modus` |
-| `--programmparameter <file:NAME=value>` | set a [program parameter](../../language/compile-time/#program-parameters), for example `protokoll.sss:AB=/Fehler`; may be repeated |
-| `--ir` | print the typed SSA IR with source positions and variables |
-| `--inspektion` | compile without optimization so that every variable keeps its slot; overrides `--opt`, see [Modes and backends](../../reference/modes-backends/#source-positions-and-variables) |
-| `--asb` | print the syntax tree |
-| `--check` | lexer, parser, semantics, compile-time execution and IR verifier only |
-| `--ohne-fremd` | never execute foreign code |
-| `--erweiterungen <folder>` | also look for [extensions](../../reference/extensions/) in this folder; may be repeated |
-| `--ohne-erweiterungen` | load no extensions; a file that needs one is an error, also one with another ending than `.sss` |
-| `--datenrennen` | the VM looks for data races between threads; exit code 1 if it finds one, see [Threads and atomics](../../language/concurrency/#finding-data-races) |
-| `--ohne-jit` | the VM only interprets, see [Modes and backends](../../reference/modes-backends/#jit) |
-| `--ohne-sw` | no metadata at run time, see [Introspection](../../language/introspection/) |
-| `--ereignisse` | log pipeline events with time stamps; code can receive them from a [workbench](../../language/workbench/) |
-| `--zeit` | print the run time in milliseconds |
+| `-- <Argumente>` | alles nach `--` geht an das Programm, siehe `Argumente()` in [Dateien, Zeit und System](../../library/system/) |
+| `-h`, `--hilfe` | die eingebaute Hilfe zeigen |
+| `-v`, `--version` | die Version ausgeben (`sss 0.28.0`) und beenden |
+| `-r`, `--repl` | die interaktive Sitzung starten ([REPL](../repl/)) |
+| `--ohne-verlauf` | den Verlauf der REPL weder lesen noch speichern |
+| `--lsp` | den Language-Server über stdio starten ([Editoren](../editors/)) |
+| `--syntax <Ziel>` | die Syntax ausgeben: `vim` (auch `nvim`) oder `json` (Schlüsselwörter, Typen, Direktiven, Operatoren und Literale, strukturiert); `-o` schreibt sie in eine Datei |
+| `--threads <N>` | Arbeitsfäden der parallelen Pipeline; Vorgabe 1, 0 wählt selbst |
+| `-s`, `--start <Name>` | Startroutine, Vorgabe `Ausführen` |
+| `--backend <Name>` | `vm` (Vorgabe), `x64` oder der Name einer Erweiterung, siehe [Modi und Backends](../../reference/modes-backends/) |
+| `--durchlauf <Name>` | eine [Erweiterung](../../reference/extensions/#durchläufe-über-die-ir) die IR des Programms ändern lassen; mehrfach erlaubt, in dieser Reihenfolge |
+| `-o`, `--ausgabe <Pfad>` | Ausgabedatei; nötig bei jedem Backend außer `vm` |
+| `-c`, `--nur-objekt` | mit `--backend x64`: nur die verschiebbare Objektdatei (`.obj` oder `.o`); gebunden wird sie mit `q/rt/sss_rt.c` (unter Linux mit `-pthread -lm`) |
+| `--bib` | mit `--backend x64`: C-Bibliothek (`.dll` + `.lib` unter Windows, `.so` unter Linux) aus den `#export`-Routinen |
+| `--dekl <Pfad.h>` | eine C-Kopfdatei mit Prototypen aus `<stdint.h>` und `struct`-Definitionen für alle `#export`-Routinen schreiben |
+| `--ziel <Ziel>` | `windows` (win64), `linux` (System V) oder `web` (Browser; nur `--check` und die VM); Vorgabe ist der eigene Rechner |
+| `--modus <Modus>` | `debug` (Vorgabe), `sicher`, `schnell`, `klein` |
+| `--opt <Stufe>` | Optimierung der IR `0`, `1`, `2` oder `s`; die Vorgabe folgt `--modus` |
+| `--programmparameter <Datei:NAME=Wert>` | einen [Programmparameter](../../language/compile-time/#programmparameter) setzen, etwa `protokoll.sss:AB=/Fehler`; mehrfach erlaubt |
+| `--ir` | die typisierte SSA-IR mit Quelltextstellen und Variablen ausgeben |
+| `--inspektion` | ohne Optimierung übersetzen, damit jede Variable ihren Platz behält; geht `--opt` vor, siehe [Modi und Backends](../../reference/modes-backends/#quelltextstellen-und-variablen) |
+| `--asb` | den Syntaxbaum ausgeben |
+| `--check` | nur Lexer, Parser, Semantik, Ausführung zur Erstellungszeit und Prüfung der IR |
+| `--ohne-fremd` | nie fremden Code ausführen |
+| `--erweiterungen <Ordner>` | auch in diesem Ordner nach [Erweiterungen](../../reference/extensions/) suchen; mehrfach erlaubt |
+| `--ohne-erweiterungen` | keine Erweiterungen laden; eine Datei, die eine braucht, ist ein Fehler, auch eine mit anderer Endung als `.sss` |
+| `--datenrennen` | die VM sucht nach Datenrennen zwischen Fäden; Rückgabewert 1, wenn sie eines findet, siehe [Fäden und Atomares](../../language/concurrency/#datenrennen-finden) |
+| `--ohne-jit` | die VM interpretiert nur, siehe [Modi und Backends](../../reference/modes-backends/#jit) |
+| `--ohne-sw` | keine Metadaten zur Laufzeit, siehe [Selbstwahrnehmung](../../language/introspection/) |
+| `--ereignisse` | die Ereignisse der Pipeline mit Zeitstempeln protokollieren; Code empfängt sie über eine [Werkbank](../../language/workbench/) |
+| `--zeit` | die Laufzeit in Millisekunden ausgeben |

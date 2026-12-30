@@ -1,92 +1,89 @@
 ---
-title: Standard library overview
-description: The modules in d/std and how to import them.
+title: Die Standardbibliothek im Überblick
+description: Die Module in d/std und wie man sie importiert.
 sidebar:
   order: 0
 ---
 
-The bundled modules live in [`d/std/`](https://github.com/Urquelle/sss/tree/master/d/std). The
-compiler takes a `std/…` path from the library next to the `sss` program (a different copy of
-`std/` next to the source file is not used for files the library has). Import a module with
-`#import "std/name.sss".`: its names go into your scope. The specialised modules are used under a name instead,
-`Name || #import "std/name.sss".`, and then as `Name/…`. The table shows the usual form for each module; both work
-for every one of them.
+Die mitgelieferten Module liegen in [`d/std/`](https://github.com/Urquelle/sss/tree/master/d/std). Einen Pfad `std/…` nimmt der
+Ersteller aus der Bibliothek neben dem Programm `sss` (eine andere Kopie von `std/` neben dem Quelltext zählt nicht für Dateien,
+die die Bibliothek hat). Ein Modul importiert man mit `#import "std/name.sss".`, seine Namen kommen dann in den eigenen Bereich.
+Die spezielleren Module benutzt man stattdessen unter einem Namen, `Name || #import "std/name.sss".`, und dann als `Name/…`. Die
+Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 
-- **Import what you use.** An `#import` counts only for the module it stands in, so `std/text.sss` does not bring along
-  `Option` from `std/kern.sss`. If a name is missing, the message says which `#import` adds it.
-- **Types are the same everywhere.** A `Fehler` from `std/datei.sss` is the `Fehler` from `std/kern.sss`, however many
-  modules import it.
-- **Do not `#lade` library files.** `#lade` creates separate types that do not match those of other modules; the
-  compiler warns (E0060) and names the `#import` line.
+- **Importieren, was man benutzt.** Ein `#import` zählt nur für das Modul, in dem es steht, `std/text.sss` bringt also nicht `Option`
+  aus `std/kern.sss` mit. Fehlt ein Name, nennt die Meldung das `#import`, das ihn bringt.
+- **Typen sind überall dieselben.** Ein `Fehler` aus `std/datei.sss` ist der `Fehler` aus `std/kern.sss`, wie viele Module ihn auch
+  importieren.
+- **Dateien der Bibliothek nicht mit `#lade` einbinden.** `#lade` erzeugt eigene Typen, die nicht zu denen anderer Module passen; der
+  Ersteller warnt (E0060) und nennt die Zeile mit `#import`.
 
-| Module | Import as | Contents | Page |
+| Modul | Importieren als | Inhalt | Seite |
 |---|---|---|---|
-| `std/kern.sss` | `#import` | `Option`, `Fehler`, `Vergleich`, `Streuer`, `MitRahmen`, the contracts for operators, indexing, iteration, hashing and allocators, `Tausche`, `Min`, `Max`, `Begrenze` | |
-| `std/speicher.sss` | `#import` | `Speicherwirt` (contract from `std/kern.sss`), `Haldenwirt`, `Pufferwirt`, `Arenawirt`, `Prüfwirt`, `Systemspeicherwirt`, allocation helpers | [Allocators](../memory/) |
-| `std/sammlung/liste.sss`, `tabelle.sss`, `menge.sss`, `ring.sss` | `#import` | `Liste`, `Tabelle`, `Menge`, `Ring`, one module each | [Collections](../collections/) |
-| `std/sammlung/algorithmen.sss` | `Algorithmen \|\| #import` | sorting and searching on views | [Collections](../collections/) |
-| `std/text.sss` | `#import` | `Textwirt`, searching/splitting/UTF-8 navigation on `Text`, ASCII case-insensitive & hex helpers, parsing numbers | [Text](../text/) |
-| `std/bidi.sss` | `#import` | `Bidi`: bidirectional text (UAX #9), mirrored characters, Arabic letter forms | [Text](../text/#mixed-writing-directions) |
-| `std/akzente.sss` | `#import` | joins a letter and a separate accent into one character | [Text](../text/#decomposed-accents) |
-| `std/diff.sss` | `Diff \|\| #import` | GUI-free Myers O(ND) line & word diff (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
-| `std/syntax.sss` | `Syntax \|\| #import` | GUI-free syntax tokenizer (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) for 11 languages, HTML included | |
-| `std/regex.sss` | `Regex \|\| #import` | GUI-free regular expressions on UTF-8 (`RegulärerAusdruck`, `Suche`, `Gruppe`): classes, named groups, greedy and lazy repeats, a step limit instead of runaway backtracking; no lookahead, no backreferences | |
-| `std/mathe.sss` | `Mathe \|\| #import` | scalar functions, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Math and random numbers](../math/) |
-| `std/mathe/rechteck.sss` | `#import` | `Rechteck` | [Math and random numbers](../math/#rectangles) |
-| `std/zufall.sss` | `Z \|\| #import` | `Zufall` (xoshiro256++), ranges, `Mischen` | [Math and random numbers](../math/) |
+| `std/kern.sss` | `#import` | `Option`, `Fehler`, `Vergleich`, `Streuer`, `MitRahmen`, die Verträge für Operatoren, Index, Schleifen, Streuwerte und Speicherwirte, `Tausche`, `Min`, `Max`, `Begrenze` | |
+| `std/speicher.sss` | `#import` | `Speicherwirt` (Vertrag aus `std/kern.sss`), `Haldenwirt`, `Pufferwirt`, `Arenawirt`, `Prüfwirt`, `Systemspeicherwirt`, Hilfen zum Anfordern | [Speicherwirte](../memory/) |
+| `std/sammlung/liste.sss`, `tabelle.sss`, `menge.sss`, `ring.sss` | `#import` | `Liste`, `Tabelle`, `Menge`, `Ring`, je ein Modul | [Sammlungen](../collections/) |
+| `std/sammlung/algorithmen.sss` | `Algorithmen \|\| #import` | Sortieren und Suchen auf Sichten | [Sammlungen](../collections/) |
+| `std/text.sss` | `#import` | `Textwirt`, Suchen, Zerlegen und Bewegen in UTF-8 auf `Text`, Vergleiche ohne Groß- und Kleinschreibung (ASCII), Hex-Helfer, Zahlen lesen | [Text](../text/) |
+| `std/bidi.sss` | `#import` | `Bidi`: Text in beiden Schreibrichtungen (UAX #9), gespiegelte Zeichen, arabische Buchstabenformen | [Text](../text/#gemischte-schreibrichtungen) |
+| `std/akzente.sss` | `#import` | verbindet einen Buchstaben und einen einzelnen Akzent zu einem Zeichen | [Text](../text/#zerlegte-akzente) |
+| `std/diff.sss` | `Diff \|\| #import` | Unterschiede von Zeilen und Wörtern nach Myers O(ND), ohne Oberfläche (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
+| `std/syntax.sss` | `Syntax \|\| #import` | zerlegt Quelltext in 11 Sprachen samt HTML, ohne Oberfläche (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) | |
+| `std/regex.sss` | `Regex \|\| #import` | reguläre Ausdrücke auf UTF-8, ohne Oberfläche (`RegulärerAusdruck`, `Suche`, `Gruppe`): Klassen, benannte Gruppen, gierige und genügsame Wiederholungen, eine Schrittgrenze statt endloser Rückverfolgung; keine Vorausschau, keine Rückverweise | |
+| `std/mathe.sss` | `Mathe \|\| #import` | Funktionen für Zahlen, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Mathematik und Zufallszahlen](../math/) |
+| `std/mathe/rechteck.sss` | `#import` | `Rechteck` | [Mathematik und Zufallszahlen](../math/#rechtecke) |
+| `std/zufall.sss` | `Z \|\| #import` | `Zufall` (xoshiro256++), Bereiche, `Mischen` | [Mathematik und Zufallszahlen](../math/) |
 | `std/json.sss` | `Json \|\| #import` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
-| `std/zlib.sss` | `#import` | `ZlibPacken`, `ZlibEntpacken`, `DeflateEntpacken`, `Crc32`, `Adler32` | [Images](../graphics/#zlib) |
-| `std/grafik/bild.sss` | `#import` | `Bild`, `Farbe`, reading and writing BMP and PPM | [Images](../graphics/) |
-| `std/grafik/bilddatei.sss` | `#import` | `Bild/Laden`, `Bild/LeseBytes`, `Bild/SpeicherePng`: any known format, recognized by content | [Images](../graphics/#png-and-jpeg) |
-| `std/grafik/png.sss`, `std/grafik/jpeg.sss` | `#import` | one format each: reading PNG and JPEG, writing PNG | [Images](../graphics/#png-and-jpeg) |
-| `std/grafik/einheit.sss`, `std/grafik/software.sss` | `#import` | `Grafikeinheit`, `Shader`, `Softwaregrafikeinheit` | [Graphics unit](../gpu/) |
-| `std/grafik/zeichner2d.sss` | `#import` | `Zeichner2D`: shapes, sprites, text | [Drawing in 2D](../drawing-2d/) |
-| `std/wieland.sss` | `#import` | Wieland, the immediate-mode GUI: frame, ids and typed state, input and focus, layout, palette and motion (headless core) | [Wieland](../wieland/) |
-| `std/schreibtisch.sss` | `#import` | `Dateidialog`, `ÖffneAdresse`: the system's file dialogs and opening web addresses | [Windows](../window/#file-dialogs-and-addresses) |
-| `std/fenster.sss` | `#import` | `Fenster`, `Ereignis`, `Taste`, showing a `Bild` in a window (Windows, Linux with X11, browser) | [Windows](../window/) |
-| `std/prüf.sss` | `#import` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` for test programs | |
-| `std/ea.sss` | `#import` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
-| `std/datei.sss` | `#import` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |
-| `std/pfad.sss` | `#import` | `Pfad`: join, split and normalize paths | [Files, time and system](../system/) |
-| `std/zeit.sss` | `#import` | `Zeitspanne`, `Uhr`, `Zeitpunkt` | [Files, time and system](../system/) |
-| `std/datum.sss` | `#import` | `Datum`, `Uhrzeit`, `Kalenderspanne`: compare, add and subtract days, months and years | [Files, time and system](../system/#dates) |
-| `std/zeitplan.sss` | `#import` | `Zeitplan`: read cron expressions, find the next run, describe the schedule | [Files, time and system](../system/#schedules) |
-| `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Files, time and system](../system/) |
-| `std/bündel.sss` | `#import` | `Bündel[T; N]` and `Maske[T; N]`: several numbers per instruction, `D32x4`, `N8x16`, … | [Bundles (SIMD)](../bundles/) |
-| `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
-| `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Loslösen`, `Sperre`, `LeseSchreibSperre`, `Bedingung`, `Semaphor`, `Kanal[T]`, `Wähle`, `WähleBis`, `Sperrwirt`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |
-| `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` and the metadata of types and routines, `Beliebig` for values of any type | [Introspection](../../language/introspection/) |
-| `std/ersteller.sss` | `Ersteller \|\| #import` | calls into the compiler: `Werkbank` (`Werkbank/Neu`), `Einstellungen`, `Ereignis` | [Workbenches](../../language/workbench/) |
-| `std/ersteller_statistik.sss` | `#import` | a report of a build in a workbench: `Statistik` | [Workbenches](../../language/workbench/#statistics) |
-| `std/erweiterung.sss` | `#import` | the interface for compiler extensions written in SSS: `Erstellertabelle`, `CText`, all numbers | [Extensions](../../reference/extensions/#in-sss) |
-| `std/c.sss` | `#import` | platform-dependent C types (`CGanz`, `CLang`, …) and C string helpers | [C types](../c-types/) |
-| `std/c_win64.sss`, `std/c_sysv.sss`, `std/c_text.sss`, `std/c_fehler.sss` | part of `c.sss` | the Windows, System V, text and error-code (`errno`) parts of `c.sss` | [C types](../c-types/) |
+| `std/zlib.sss` | `#import` | `ZlibPacken`, `ZlibEntpacken`, `DeflateEntpacken`, `Crc32`, `Adler32` | [Bilder](../graphics/#zlib) |
+| `std/grafik/bild.sss` | `#import` | `Bild`, `Farbe`, BMP und PPM lesen und schreiben | [Bilder](../graphics/) |
+| `std/grafik/bilddatei.sss` | `#import` | `Bild/Laden`, `Bild/LeseBytes`, `Bild/SpeicherePng`: jedes bekannte Format, erkannt am Inhalt | [Bilder](../graphics/#png-und-jpeg) |
+| `std/grafik/png.sss`, `std/grafik/jpeg.sss` | `#import` | je ein Format: PNG und JPEG lesen, PNG schreiben | [Bilder](../graphics/#png-und-jpeg) |
+| `std/grafik/einheit.sss`, `std/grafik/software.sss` | `#import` | `Grafikeinheit`, `Shader`, `Softwaregrafikeinheit` | [Grafikeinheit](../gpu/) |
+| `std/grafik/zeichner2d.sss` | `#import` | `Zeichner2D`: Formen, Bilder, Text | [Zeichnen in 2D](../drawing-2d/) |
+| `std/wieland.sss` | `#import` | Wieland, die Oberfläche in Sofortdarstellung: Einzelbild, Kennungen und Zustand mit Typ, Eingabe und Fokus, Anordnung, Palette und Bewegung (der Kern ohne Fenster) | [Wieland](../wieland/) |
+| `std/schreibtisch.sss` | `#import` | `Dateidialog`, `ÖffneAdresse`: die Dateidialoge des Systems, und Webadressen öffnen | [Fenster](../window/#dateidialoge-und-adressen) |
+| `std/fenster.sss` | `#import` | `Fenster`, `Ereignis`, `Taste`, ein `Bild` in einem Fenster zeigen (Windows, Linux mit X11, Browser) | [Fenster](../window/) |
+| `std/prüf.sss` | `#import` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` für Prüfprogramme | |
+| `std/ea.sss` | `#import` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, Formatierung | [Eingabe und Ausgabe](../io/), [Formatierung](../formatting/) |
+| `std/datei.sss` | `#import` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Dateien, Zeit und System](../system/) |
+| `std/pfad.sss` | `#import` | `Pfad`: Pfade verbinden, zerlegen und vereinfachen | [Dateien, Zeit und System](../system/) |
+| `std/zeit.sss` | `#import` | `Zeitspanne`, `Uhr`, `Zeitpunkt` | [Dateien, Zeit und System](../system/) |
+| `std/datum.sss` | `#import` | `Datum`, `Uhrzeit`, `Kalenderspanne`: vergleichen, Tage, Monate und Jahre addieren und abziehen | [Dateien, Zeit und System](../system/#datum) |
+| `std/zeitplan.sss` | `#import` | `Zeitplan`: Cron-Ausdrücke lesen, den nächsten Termin finden, den Plan beschreiben | [Dateien, Zeit und System](../system/#zeitpläne) |
+| `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Dateien, Zeit und System](../system/) |
+| `std/bündel.sss` | `#import` | `Bündel[T; N]` und `Maske[T; N]`: mehrere Zahlen je Befehl, `D32x4`, `N8x16`, … | [Bündel (SIMD)](../bundles/) |
+| `std/atomar.sss` | `Atomar \|\| #import` | atomares `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Fäden und Atomares](../../language/concurrency/) |
+| `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Loslösen`, `Sperre`, `LeseSchreibSperre`, `Bedingung`, `Semaphor`, `Kanal[T]`, `Wähle`, `WähleBis`, `Sperrwirt`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Fäden und Atomares](../../language/concurrency/) |
+| `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` und die Metadaten von Typen und Routinen, `Beliebig` für Werte jedes Typs | [Selbstwahrnehmung](../../language/introspection/) |
+| `std/ersteller.sss` | `Ersteller \|\| #import` | Aufrufe in den Ersteller: `Werkbank` (`Werkbank/Neu`), `Einstellungen`, `Ereignis` | [Werkbänke](../../language/workbench/) |
+| `std/ersteller_statistik.sss` | `#import` | ein Bericht über einen Bau in einer Werkbank: `Statistik` | [Werkbänke](../../language/workbench/#statistik) |
+| `std/erweiterung.sss` | `#import` | die Schnittstelle für Erweiterungen des Erstellers in SSS: `Erstellertabelle`, `CText`, alle Zahlen | [Erweiterungen](../../reference/extensions/#in-sss) |
+| `std/c.sss` | `#import` | C-Typen, die von der Plattform abhängen (`CGanz`, `CLang`, …), und Helfer für C-Texte | [C-Typen](../c-types/) |
+| `std/c_win64.sss`, `std/c_sysv.sss`, `std/c_text.sss`, `std/c_fehler.sss` | Teil von `c.sss` | die Teile von `c.sss` für Windows, System V, Text und Fehlercodes (`errno`) | [C-Typen](../c-types/) |
 
-## Test helpers
+## Hilfen für Prüfungen
 
-`std/prüf.sss` stops the program with `Prüfung gescheitert`, after printing the name of the check
-and both values. Unlike `annahme` these checks run in every build mode.
+`std/prüf.sss` hält das Programm mit `Prüfung gescheitert` an und gibt vorher den Namen der Prüfung und beide Werte aus. Anders als
+`annahme` laufen diese Prüfungen in jedem Modus.
 
 ```sss
 #import "std/prüf.sss".
 
 Ausführen || () -> G32
 {
-    PrüfeWahr(1 < 2; »order«).
-    PrüfeGleich(2 + 2; 4; »sum«).          ## integers, Bool, Text and every type with Gleich
-    PrüfeNahe(0,1 + 0,2; 0,3; »decimal«).  ## D32 and D64
+    PrüfeWahr(1 < 2; »Reihenfolge«).
+    PrüfeGleich(2 + 2; 4; »Summe«).          ## Ganzzahlen, Bool, Text und jeder Typ mit Gleich
+    PrüfeNahe(0,1 + 0,2; 0,3; »dezimal«).  ## D32 und D64
     PrüfeFehler(/KeinFehler; /KeinFehler).
     ergo 0.
 }
 ```
 
-## Conventions
+## Gepflogenheiten
 
-- Types, routines and methods are capitalized (`Schreiber`, `Spüle`), variables and parameters are
-  lowercase.
-- The library never allocates on its own. Buffers, thread handles and pools are supplied by the
-  caller; allocation goes through a `Speicherwirt`.
-- Errors are values: all standard modules use the variant `Fehler` from `std/kern.sss`, whose first
-  member is `KeinFehler`.
-- Threads (`Parallel`), files, processes and environment variables are not available in the
-  [playground](../../playground/). The heap, the clock and windows work there.
+- Typen, Routinen und Methoden beginnen groß (`Schreiber`, `Spüle`), Variablen und Parameter klein.
+- Die Bibliothek fordert nie von sich aus Speicher an. Puffer, Fäden und Pools bringt der Rufer mit; angefordert wird über einen
+  `Speicherwirt`.
+- Fehler sind Werte: Alle Standardmodule benutzen die Variante `Fehler` aus `std/kern.sss`, deren erster Fall `KeinFehler` ist.
+- Fäden (`Parallel`), Dateien, Prozesse und Umgebungsvariablen gibt es im [Playground](/sss/playground/) nicht. Halde, Uhr und Fenster
+  gehen dort.

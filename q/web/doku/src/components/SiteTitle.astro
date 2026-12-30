@@ -4,7 +4,7 @@ import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro';
 ---
 
 <SiteTitle><slot /></SiteTitle>
-<span class="sss-version" title="Compiler version">v{__SSS_VERSION__}</span>
+<span class="sss-version" title={Astro.currentLocale === 'en' ? 'Compiler version' : 'Version des Erstellers'}>v{__SSS_VERSION__}</span>
 
 <style>
 	.sss-version {

@@ -1,12 +1,11 @@
 ---
-title: Buffered input and output
-description: Schreiber, Leser, standard input and standard error.
+title: Gepufferte Eingabe und Ausgabe
+description: Schreiber, Leser, Standardeingabe und Standardfehler.
 sidebar:
   order: 3
 ---
 
-`std/ea.sss` offers buffered writers and readers without global allocations. You supply the
-buffers.
+`std/ea.sss` bietet gepufferte Schreiber und Leser, ohne global Speicher anzufordern. Die Puffer bringt der Rufer mit.
 
 ```sss
 #import "std/speicher.sss".
@@ -19,7 +18,7 @@ Ausführen || () -> G32
     ziel_quelle |= PufferSchreiber/Neu(ziel_roh).
     schreiber |= Schreiber/Neu(&ziel_quelle; schreib_puffer).
     _e1 |= schreiber/SchreibeN32(123456).
-    _e2 |= schreiber/Spüle().                    ## flush
+    _e2 |= schreiber/Spüle().                    ## den Rest hinausschreiben
 
     lese_puffer | [4]N8.
     lese_quelle |= PufferLeser/Neu(ziel_quelle/Inhalt()).
@@ -30,11 +29,10 @@ Ausführen || () -> G32
 }
 ```
 
-## Standard input and standard error
+## Standardeingabe und Standardfehler
 
-`StandardEingabe` is a `LeserQuelle`, `StandardFehler` an unbuffered `SchreiberQuelle`; a zeroed
-value of either is ready to use. `#import "std/text.sss".` adds reading whole lines and whole
-sources.
+`StandardEingabe` ist eine `LeserQuelle`, `StandardFehler` eine ungepufferte `SchreiberQuelle`; ein genullter Wert von beiden ist
+benutzbar. `#import "std/text.sss".` ergänzt das Lesen ganzer Zeilen und ganzer Quellen.
 
 ```sss
 #import "std/text.sss".
@@ -64,51 +62,49 @@ Ausführen || () -> G32
 }
 ```
 
-- `LeseZeile(leser; ziel)` replaces the content of the `Textwirt` with the next line without `\n`
-  or `\r\n`; `gefunden` is `unwahr` at the end of the input.
-- `LeseAlles(leser; ziel)` appends everything that is left to a `Liste[N8]`.
-- Files are sources and targets of the same kind, see [Files, time and system](../system/).
+- `LeseZeile(leser; ziel)` ersetzt den Inhalt des `Textwirt`s durch die nächste Zeile ohne `\n` oder `\r\n`; am Ende der Eingabe ist
+  `gefunden` `unwahr`.
+- `LeseAlles(leser; ziel)` hängt alles Übrige an eine `Liste[N8]` an.
+- Dateien sind Quellen und Ziele derselben Art, siehe [Dateien, Zeit und System](../system/).
 
-## Contracts
+## Verträge
 
-| Contract | Methods | Meaning |
+| Vertrag | Methoden | Bedeutung |
 |---|---|---|
-| `SchreiberQuelle` | `SchreibeRoh(daten) -> (anzahl; fehler)`; provided: `Schreibe`, `SchreibeZeile` | where bytes go |
-| `LeserQuelle` | `LeseRoh(ziel) -> (anzahl; fehler)` | where bytes come from |
-| `Suchbar` | `Springe(versatz; basis) -> (position; fehler)`, `Position()` | random access; `basis` is a `SuchBasis` (`Anfang`, `Aktuell`, `Ende`) |
-| `Formatierbar` | `Formatiere(ziel; angabe) -> Fehler` | a value that `{}` can print |
+| `SchreiberQuelle` | `SchreibeRoh(daten) -> (anzahl; fehler)`; fertig dabei: `Schreibe`, `SchreibeZeile` | wohin Bytes gehen |
+| `LeserQuelle` | `LeseRoh(ziel) -> (anzahl; fehler)` | woher Bytes kommen |
+| `Suchbar` | `Springe(versatz; basis) -> (position; fehler)`, `Position()` | beliebiger Zugriff; `basis` ist eine `SuchBasis` (`Anfang`, `Aktuell`, `Ende`) |
+| `Formatierbar` | `Formatiere(ziel; angabe) -> Fehler` | ein Wert, den `{}` ausgeben kann |
 
-## Types
+## Typen
 
-| Type | Purpose |
+| Typ | Zweck |
 |---|---|
-| `Schreiber` | buffered writer over a `SchreiberQuelle`: `Neu(quelle; puffer)`, `Spüle`, `SchreibeByte`, `SchreibeAlle`, `SchreibeN32`; itself a `SchreiberQuelle` |
-| `Leser` | buffered reader over a `LeserQuelle`: `Neu(quelle; puffer)`, `Nachfüllen`, `LeseByte`, `LeseGenau`, `LeseN32` |
-| `PufferSchreiber` | writes into a buffer you own: `Neu(ziel)`, `Inhalt()`; also `Suchbar` |
-| `PufferLeser` | reads from bytes you own: `Neu(quelle)`; also `Suchbar` |
-| `Konsole` | standard output; the default of `umgebung/ausgabe` |
-| `Zählschreiber` | counts what would be written without writing it |
-| `Formatangabe` | parsed placeholder: alignment, fill, width, precision, sign, zero padding, base, upper case |
-| `Lokalisierung` | `dezimalzeichen` and `tausendertrennzeichen` (default: comma, none) |
-| `Fehler` | the error type of all standard modules (`std/kern.sss`); I/O uses `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler` |
+| `Schreiber` | gepufferter Schreiber über einer `SchreiberQuelle`: `Neu(quelle; puffer)`, `Spüle`, `SchreibeByte`, `SchreibeAlle`, `SchreibeN32`; selbst eine `SchreiberQuelle` |
+| `Leser` | gepufferter Leser über einer `LeserQuelle`: `Neu(quelle; puffer)`, `Nachfüllen`, `LeseByte`, `LeseGenau`, `LeseN32` |
+| `PufferSchreiber` | schreibt in einen eigenen Puffer: `Neu(ziel)`, `Inhalt()`; auch `Suchbar` |
+| `PufferLeser` | liest aus eigenen Bytes: `Neu(quelle)`; auch `Suchbar` |
+| `Konsole` | Standardausgabe; die Vorgabe von `umgebung/ausgabe` |
+| `Zählschreiber` | zählt, was geschrieben würde, ohne es zu schreiben |
+| `Formatangabe` | gelesener Platzhalter: Ausrichtung, Füllzeichen, Breite, Genauigkeit, Vorzeichen, führende Nullen, Basis, Großbuchstaben |
+| `Lokalisierung` | `dezimalzeichen` und `tausendertrennzeichen` (Vorgabe: Komma, keines) |
+| `Fehler` | der Fehlertyp aller Standardmodule (`std/kern.sss`); Ein- und Ausgabe benutzen `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler` |
 
-`Formatierbar` is implemented for `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text` and `Bool`.
+`Formatierbar` gibt es für `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text` und `Bool`.
 
-## Routines
+## Routinen
 
-- `Ausgabe(format; werte…)` and `AusgabeZeile(format; werte…)` write to `umgebung/ausgabe` and
-  discard errors.
-- `SchreibeFormatiert(ziel; format; werte…)`, `SchreibeBytes(ziel; daten)` and
-  `SchreibeZeilenende(ziel)` write to any `SchreiberQuelle`.
-- `Zeichenanzahl(daten)` counts UTF-8 characters (continuation bytes do not count).
-- `Textbytes(t)` is the bytes of a `Text` as a view. `BytesAlsText(bytes)` is the way back: a `Text`
-  on the same bytes, without a copy and without checking the UTF-8. `BytesAlsText(b[a..c])` takes a
-  part and checks the bounds.
-- `SchreibeFüllung`, `SchreibeWert`, `SchreibeZahl`, `SchreibeBetrag`, `SchreibeGanz`,
-  `SchreibeDezimal`, `LegeZiffern`, `LeseZahl`, `LesePlatzhalter` and `IstAusrichtungszeichen` are
-  the building blocks of the formatter. Use them when you implement `Formatierbar` yourself.
+- `Ausgabe(format; werte…)` und `AusgabeZeile(format; werte…)` schreiben nach `umgebung/ausgabe` und verwerfen Fehler.
+- `SchreibeFormatiert(ziel; format; werte…)`, `SchreibeBytes(ziel; daten)` und `SchreibeZeilenende(ziel)` schreiben in jede
+  `SchreiberQuelle`.
+- `Zeichenanzahl(daten)` zählt die Zeichen in UTF-8 (Folgebytes zählen nicht).
+- `Textbytes(t)` sind die Bytes eines `Text`s als Sicht. `BytesAlsText(bytes)` ist der Rückweg: ein `Text` auf denselben Bytes, ohne
+  Kopie und ohne Prüfung des UTF-8. `BytesAlsText(b[a..c])` nimmt einen Teil und prüft die Grenzen.
+- `SchreibeFüllung`, `SchreibeWert`, `SchreibeZahl`, `SchreibeBetrag`, `SchreibeGanz`, `SchreibeDezimal`, `LegeZiffern`, `LeseZahl`,
+  `LesePlatzhalter` und `IstAusrichtungszeichen` sind die Bausteine der Formatierung. Man braucht sie, wenn man `Formatierbar` selbst
+  umsetzt.
 
-`umgebung` has two fields from this module: `ausgabe` (a `*dyn SchreiberQuelle`) and
-`lokalisierung`. See [Context](../../language/context/).
+`umgebung` hat zwei Felder aus diesem Modul: `ausgabe` (ein `*dyn SchreiberQuelle`) und `lokalisierung`. Siehe
+[Umgebung](../../language/context/).
 
-The sources of the library are in [`d/std/`](https://github.com/Urquelle/sss/tree/master/d/std).
+Der Quelltext der Bibliothek liegt in [`d/std/`](https://github.com/Urquelle/sss/tree/master/d/std).

@@ -1,81 +1,82 @@
 ---
-title: Basics
-description: Punctuation, comments, declarations, literals and control flow.
+title: Grundlagen
+description: Satzzeichen, Kommentare, Deklarationen, Literale und Ablauf.
 sidebar:
   order: 1
 ---
 
-## Punctuation
+## Satzzeichen
 
-| Mark | Meaning | Example |
+| Zeichen | Bedeutung | Beispiel |
 |---|---|---|
-| `.` | ends a statement (not field access) | `x \| G32 = 42.` |
-| `;` | separates parameters, arguments and fields | `Addiere(10; 20)` |
-| `,` | decimal separator, and several names in one declaration | `3,14`, `x, y \| D32.` |
-| `/` | field, method and variant access | `vec/x`, `/Kreis(5)` |
-| `\|` / `\|\|` | separates name and type / declares a constant | `a \| G32`, `F \|\| () -> G32` |
-| `:` | division | `a : b` |
-| `∧` `∨` `¬` | logical and, or, not (short-circuit) | `a > 0 ∧ ¬fertig` |
-| `»…«` | text literal (UTF-8), `"…"` works too | `»Hallo Welt«` |
+| `.` | schließt eine Anweisung ab (kein Feldzugriff) | `x \| G32 = 42.` |
+| `;` | trennt Parameter, Argumente und Felder | `Addiere(10; 20)` |
+| `,` | Dezimaltrennzeichen, und mehrere Namen in einer Deklaration | `3,14`, `x, y \| D32.` |
+| `/` | Zugriff auf Feld, Methode und Fall einer Variante | `vec/x`, `/Kreis(5)` |
+| `\|` / `\|\|` | trennt Name und Typ / deklariert eine Konstante | `a \| G32`, `F \|\| () -> G32` |
+| `:` | Division | `a : b` |
+| `∧` `∨` `¬` | logisches Und, Oder, Nicht (die rechte Seite nur, wenn nötig) | `a > 0 ∧ ¬fertig` |
+| `»…«` | Textliteral (UTF-8), `"…"` geht auch | `»Hallo Welt«` |
 
-## Comments
+## Kommentare
 
 ```sss
-## line comment
+## Zeilenkommentar
 ##(
-    block comment
+    Blockkommentar
 ##)
 ```
 
-### Documentation comments
+### Dokumentationskommentare
 
-A `*` after the comment mark turns a comment into documentation: `##*` for a line and
-`##(* … ##)` for a block. The text is Markdown. The [language server](../../start/editors/) shows
-it on hover and in completion, also for declarations from other files.
+Ein `*` hinter dem Kommentarzeichen macht aus einem Kommentar Dokumentation: `##*` für eine Zeile und `##(* … ##)` für
+einen Block. Der Text ist Markdown. Der [Language-Server](../../start/editors/) zeigt ihn beim Zeigen auf einen Namen
+und bei den Vorschlägen, auch für Deklarationen aus anderen Dateien.
 
 ```sss
-##(* A point of the plane.
+##(* Ein Punkt der Ebene.
 
-     The origin is at the top left.
+     Der Ursprung liegt oben links.
 ##)
-Point || schablone
+Punkt || schablone
 {
-    x | G32.          ##* pixels to the right
-    y | G32.          ##* pixels downwards
+    x | G32.          ##* Pixel nach rechts
+    y | G32.          ##* Pixel nach unten
 }
 
-##* Adds two points.
-##* Wraps around on overflow.
-Add || (a | Point; b | Point) -> Point
+##* Addiert zwei Punkte.
+##* Läuft bei einem Überlauf um.
+Addiere || (a | Punkt; b | Punkt) -> Punkt
 {
     ergo { /x = a/x + b/x; /y = a/y + b/y }.
 }
 ```
 
-A documentation comment belongs to a declaration when it stands
+Ein Dokumentationskommentar gehört zu einer Deklaration, wenn er
 
-- directly before it, with no blank line and no ordinary comment in between, or
-- on the line of the name, behind the code.
+- unmittelbar davor steht, ohne Leerzeile und ohne gewöhnlichen Kommentar dazwischen, oder
+- in der Zeile des Namens hinter dem Code steht.
 
-It applies to the declaration whose name comes first on its line (`x, y | G32.` documents both
-names). To document a parameter, put it on its own line. In a block the common indentation is
-removed. A method implementation without its own text shows that of the contract method.
+Er gilt für die Deklaration, deren Name in seiner Zeile zuerst kommt (`x, y | G32.` beschreibt beide Namen). Wer einen
+Parameter beschreiben will, gibt ihm eine eigene Zeile. In einem Block entfällt der gemeinsame Einzug. Die Umsetzung
+einer Methode ohne eigenen Text zeigt den der Vertragsmethode.
 
-## Declarations and literals
+## Deklarationen und Literale
 
-Identifiers are full UTF-8, including umlauts and emoji. Variables are zero-initialized
-unless you write `= undefiniert`. Where zero is no valid value (pointers, routine values), the
-variable needs a value before it is read; see [Memory safety](../memory-safety/).
+Bezeichner sind volles UTF-8, samt Umlauten und Emojis. Variablen beginnen bei null, außer man schreibt
+`= undefiniert`. Wo null kein gültiger Wert ist (Zeiger, Routinenwerte), braucht die Variable einen Wert, bevor sie
+gelesen wird; siehe [Speichersicherheit](../memory-safety/).
 
 ```sss
 größe | G32 = 42.
 pi | D64 = 3,14159.
 gruß | Text = »Hallo Welt«.
-a, b |= 10.                 ## type inferred (G32)
+a, b |= 10.                 ## Typ hergeleitet (G32)
 ```
 
-Global variables may stand in any order. They get their initial values in source order, except that a
-variable another one needs comes first, also when only a called routine reads it:
+Globale Variablen dürfen in beliebiger Reihenfolge stehen. Ihre Anfangswerte bekommen sie in der Reihenfolge des
+Quelltexts; nur kommt eine Variable, die eine andere braucht, vorher dran, auch wenn erst eine gerufene Routine sie
+liest:
 
 ```sss
 fläche |= breite * Höhe().  ## 40 * 20
@@ -84,80 +85,78 @@ Höhe || () -> G32 { ergo rand * 10. }
 rand |= 2.
 ```
 
-The initial value of a global variable cannot read the variable itself, not even through another one
-or through a routine (error E0025). With a written type it may take its own address:
-`k | Knoten = { /nächster = &k }.`
+Der Anfangswert einer globalen Variablen kann die Variable selbst nicht lesen, auch nicht über eine andere oder über
+eine Routine (Fehler E0025). Mit ausgeschriebenem Typ darf er ihre Adresse nehmen: `k | Knoten = { /nächster = &k }.`
 
-The built-in types are the signed integers `G8` to `G128`, the unsigned integers `N8` to `N128`,
-the floating-point types `D32` and `D64`, `Bool` (`wahr`, `unwahr`), `Text` and `Einheit`
-(its only value is `nichts`).
+Die eingebauten Typen sind die Ganzzahlen mit Vorzeichen `G8` bis `G128`, die ohne Vorzeichen `N8` bis `N128`, die
+Gleitkommatypen `D32` und `D64`, `Bool` (`wahr`, `unwahr`), `Text` und `Einheit` (ihr einziger Wert ist `nichts`).
 
-The numeric types carry built-in constants accessed with `/` (also through type aliases, in `#wenn`,
-`weiche`, `#!`, shaders and the language server):
-- `N8`–`N128` and `G8`–`G128`: `MIN`, `MAX`, `BITS` (`N64`)
-- `D32` and `D64`: `MIN`, `MAX` (finite limits), `MIN_POSITIV`, `EPSILON`, `UNENDLICH`,
+Die Zahltypen bringen Konstanten mit, die man mit `/` erreicht (auch über einen Typ-Alias, in `#wenn`, `weiche`, `#!`,
+Shadern und im Language-Server):
+- `N8`–`N128` und `G8`–`G128`: `MIN`, `MAX`, `BITS` (`N64`)
+- `D32` und `D64`: `MIN`, `MAX` (die endlichen Grenzen), `MIN_POSITIV`, `EPSILON`, `UNENDLICH`,
   `NEG_UNENDLICH`, `NAN`, `BITS`, `MANTISSE_BITS`, `STELLEN` (`N64`)
 
-`D32` arithmetic is single precision at every step: each intermediate result is rounded, so
-`gross + eins - gross` gives the same value as doing the sum through a `D32` variable first.
-A decimal literal or a constant declared without a type keeps its full precision until its type is
-fixed, so `x | D64 = 0,1.` holds the `D64` value of 0,1, while `D32(0,1)` rounds.
+`D32` rechnet in jedem Schritt mit einfacher Genauigkeit: Jedes Zwischenergebnis wird gerundet, `gross + eins - gross`
+ergibt also denselben Wert, als ginge die Summe erst durch eine `D32`-Variable. Ein Kommaliteral oder eine Konstante
+ohne Typ behält die volle Genauigkeit, bis der Typ feststeht: `x | D64 = 0,1.` enthält den `D64`-Wert von 0,1,
+`D32(0,1)` rundet.
 
-A text literal knows the escapes `\n`, `\r`, `\t`, `\0`, `\\` and `\"`. A zero byte is an ordinary
-part of the text: `»ab\0cd«/länge` is 5. Only C functions that expect a zero-terminated string stop there.
+Ein Textliteral kennt die Ersatzzeichen `\n`, `\r`, `\t`, `\0`, `\\` und `\"`. Ein Nullbyte ist ein gewöhnlicher Teil
+des Texts: `»ab\0cd«/länge` ist 5. Nur C-Funktionen, die ein Nullbyte am Ende erwarten, hören dort auf.
 
-`==` and `!=` compare the content of two `Text` values. `<`, `<=`, `>` and `>=` order them byte by
-byte, which for UTF-8 is code point order and not a language-aware collation: `»Z« < »a« < »ä«`.
+`==` und `!=` vergleichen den Inhalt zweier `Text`-Werte. `<`, `<=`, `>` und `>=` ordnen sie Byte für Byte, bei UTF-8
+also nach Codepunkten und nicht nach den Regeln einer Sprache: `»Z« < »a« < »ä«`.
 
-A `Text` does not own its bytes. Like a view `[]N8` it is a pair: `/daten` points to the UTF-8 bytes,
-`/länge` is their number. A zeroed `Text` is empty. The compound `{ /daten = …; /länge = … }` makes a
-text from bytes at run time without copying them, so it is valid only as long as the bytes are:
+Einem `Text` gehören seine Bytes nicht. Wie eine Sicht `[]N8` ist er ein Paar: `/daten` zeigt auf die UTF-8-Bytes,
+`/länge` ist ihre Zahl. Ein genullter `Text` ist leer. Das Kompositum `{ /daten = …; /länge = … }` macht zur Laufzeit
+aus Bytes einen Text, ohne sie zu kopieren; er gilt also nur so lange wie die Bytes:
 
 ```sss
 bytes | [3]N8 = { 83; 83; 83 }.
 name | Text = { /daten = bytes/daten; /länge = 3 }.    ## »SSS«
 ```
 
-The compound does not check the length. For a part of a buffer use `BytesAlsText(b[a..c])` from
-`std/ea.sss`: the [range](#views-and-subviews) checks the bounds.
+Die Länge prüft das Kompositum nicht. Für einen Teil eines Puffers gibt es `BytesAlsText(b[a..c])` aus `std/ea.sss`:
+Der [Bereich](#sichten-und-teilsichten) prüft die Grenzen.
 
-## Views and subviews
+## Sichten und Teilsichten
 
-A view `[]T` is a pair of `/daten` and `/länge` that points to elements stored elsewhere. An array
-`[N]T` converts to a view of all its elements. A range in the index cuts out a part:
+Eine Sicht `[]T` ist ein Paar aus `/daten` und `/länge`, das auf anderswo gespeicherte Elemente zeigt. Ein Feld `[N]T`
+wird bei Bedarf zu einer Sicht auf alle seine Elemente. Ein Bereich im Index schneidet einen Teil heraus:
 
 ```sss
 Ausführen || () -> G32
 {
     b | [5]G32 = { 1; 2; 3; 4; 5 }.
-    mitte |= b[1..3].             ## a []G32 with 2; 3
-    #ausgabe b[1..=3]             ## { 2; 3; 4 }: `..=` includes the end
-    #ausgabe b[3..]               ## { 4; 5 }: up to the end
-    #ausgabe b[..2]               ## { 1; 2 }: from the start
-    #ausgabe b[..]                ## everything, as a view
-    mitte[0] = 20.                ## writes b[1]: nothing is copied
+    mitte |= b[1..3].             ## eine []G32 mit 2; 3
+    #ausgabe b[1..=3]             ## { 2; 3; 4 }: `..=` schließt das Ende ein
+    #ausgabe b[3..]               ## { 4; 5 }: bis zum Ende
+    #ausgabe b[..2]               ## { 1; 2 }: vom Anfang an
+    #ausgabe b[..]                ## alles, als Sicht
+    mitte[0] = 20.                ## schreibt b[1]: nichts wird kopiert
     #ausgabe b[1]                 ## 20
-    #ausgabe »Hallo Welt«[6..]    ## »Welt«: a `Text` counts in bytes and stays a `Text`
+    #ausgabe »Hallo Welt«[6..]    ## »Welt«: ein `Text` zählt in Bytes und bleibt ein `Text`
     ergo 0.
 }
 ```
 
-- It works on arrays `[N]T`, views `[]T`, `Text` and many-item pointers `[*]T`. Such a pointer does not
-  know its length, so its range needs an end: `p[a..c]`. A collection such as `Liste` gives its
-  elements as a view with `liste/Sicht()`.
-- Start and end may be of any integer type, also of two different ones. An empty part is allowed:
-  `b[5..]` has the length 0.
-- In the modes `debug` and `sicher` the program panics unless `0 <= a <= c <= länge`. For a pointer
-  only `a <= c` is checked.
-- A cut inside a multi-byte character of a `Text` is not checked.
-- The part is a new value without an address of its own. Assign to its elements, not to `b[a..c]`.
-- Shaders have no subviews.
+- Das geht mit Feldern `[N]T`, Sichten `[]T`, `Text` und Mehrfachzeigern `[*]T`. Ein solcher Zeiger kennt seine Länge
+  nicht, sein Bereich braucht also ein Ende: `p[a..c]`. Eine Sammlung wie `Liste` gibt ihre Elemente mit `liste/Sicht()`
+  als Sicht heraus.
+- Anfang und Ende dürfen jeden Ganzzahltyp haben, auch zwei verschiedene. Ein leerer Teil ist erlaubt: `b[5..]` hat die
+  Länge 0.
+- In den Modi `debug` und `sicher` gerät das Programm in Panik, wenn nicht `0 <= a <= c <= länge` gilt. Bei einem Zeiger
+  wird nur `a <= c` geprüft.
+- Ein Schnitt mitten durch ein Zeichen aus mehreren Bytes eines `Text` wird nicht geprüft.
+- Der Teil ist ein neuer Wert ohne eigene Adresse. Zugewiesen wird an seine Elemente, nicht an `b[a..c]`.
+- Shader kennen keine Teilsichten.
 
-A single number converts to a wider type, but the elements of a view, an array or a pointer do not,
-since nothing is copied: a `[]G32` is not a `[]D32` and a `*G32` is not a `*G64` (error E0016). Convert
-the elements one by one instead.
+Eine einzelne Zahl wird von selbst zu einem breiteren Typ, die Elemente einer Sicht, eines Feldes oder eines Zeigers
+nicht, denn kopiert wird nichts: Eine `[]G32` ist keine `[]D32` und ein `*G32` kein `*G64` (Fehler E0016). Solche
+Elemente wandelt man einzeln um.
 
-## Control flow
+## Ablauf
 
 ```sss
 Ausführen || () -> G32
@@ -165,8 +164,8 @@ Ausführen || () -> G32
     summe | G32.
     für i | 1..=10
     {
-        wenn i % 2 == 0 { weiter. }     ## continue
-        wenn i > 7 { raus. }            ## break
+        wenn i % 2 == 0 { weiter. }     ## nächster Durchlauf
+        wenn i > 7 { raus. }            ## Schleife verlassen
         summe += i.
     }
 
@@ -186,40 +185,39 @@ Ausführen || () -> G32
 }
 ```
 
-### `für` loops
+### `für`-Schleifen
 
-`für` runs over a range, a fixed array or a slice. The name before `|` stands for the current number
-or element; without a name it is called `es`.
+`für` läuft über einen Bereich, ein Feld oder eine Sicht. Der Name vor `|` steht für die aktuelle Zahl oder das aktuelle
+Element; ohne Namen heißt es `es`.
 
 ```sss
 Zeige || (feld | []G32)
 {
     summe | G32 = 0.
-    für i | 0..3 { summe += i. }          ## 0, 1, 2: `a..b` stops before `b`
-    für i | 0..=3 { summe += i. }         ## 0, 1, 2, 3: `a..=b` includes `b`
-    für zahl | feld { summe += zahl. }    ## each element of a `[N]T` or `[]T`
-    für feld { summe += es. }             ## without a name
+    für i | 0..3 { summe += i. }          ## 0, 1, 2: `a..b` hört vor `b` auf
+    für i | 0..=3 { summe += i. }         ## 0, 1, 2, 3: `a..=b` nimmt `b` mit
+    für zahl | feld { summe += zahl. }    ## jedes Element eines `[N]T` oder einer `[]T`
+    für feld { summe += es. }             ## ohne Namen
     #ausgabe summe
 }
 ```
 
-Ranges mean the same in a loop as in a [pattern](../pattern-matching/): `a..b` is half-open and
-`a..=b` is inclusive. A range whose start is not below its end runs zero times.
-A range is not a value: outside of `für`, patterns and `b[a..c]` (as in `s |= 1..2`) it is error E0034.
+Bereiche bedeuten in einer Schleife dasselbe wie in einem [Muster](../pattern-matching/): `a..b` ist halboffen,
+`a..=b` schließt das Ende ein. Liegt der Anfang nicht unter dem Ende, läuft die Schleife kein Mal.
+Ein Bereich ist kein Wert: Außerhalb von `für`, Mustern und `b[a..c]` (etwa in `s |= 1..2`) ist er der Fehler E0034.
 
-The counter has the type of the bounds: for `n | N64`, `für i | 0..n` counts in `N64`. A literal
-takes the type of the other bound, two literals give `G32`, and two bounds of different types are an
-error.
+Der Zähler hat den Typ der Grenzen: Bei `n | N64` zählt `für i | 0..n` in `N64`. Ein Literal nimmt den Typ der anderen
+Grenze an, zwei Literale ergeben `G32`, und zwei Grenzen verschiedenen Typs sind ein Fehler.
 
-An element is a read-only copy. To change the elements, loop over the index instead
-(`für i | 0..feld/länge`). The place and the length of the sequence are fixed when the loop
-starts. A `für` loop does not run over a number, a `Text` or any other value; this is an error.
+Ein Element ist eine schreibgeschützte Kopie. Wer die Elemente ändern will, läuft über den Index
+(`für i | 0..feld/länge`). Ort und Länge der Folge stehen mit dem Beginn der Schleife fest. Über eine Zahl, einen `Text`
+oder einen anderen Wert läuft `für` nicht; das ist ein Fehler.
 
-## Labels and `sprung`
+## Sprungmarken und `sprung`
 
-A label is a name in angle brackets followed by a period. `sprung` jumps to it within the same
-routine, forwards or backwards. Prefer `für`, `solange`, `raus` and `weiter`; `sprung` is for the
-rare case they do not express.
+Eine Sprungmarke ist ein Name in spitzen Klammern mit einem Punkt dahinter. `sprung` springt innerhalb derselben Routine
+zu ihr, vorwärts oder rückwärts. Besser sind `für`, `solange`, `raus` und `weiter`; `sprung` ist für den seltenen Fall,
+den sie nicht ausdrücken.
 
 ```sss
 Ausführen || () -> G32
@@ -233,7 +231,7 @@ Ausführen || () -> G32
 ```
 
 :::caution
-`#marke name` is **not** a label. It is an [annotation](../introspection/#marks-marke) on a
-declaration, field, entry or parameter, and an error before a statement. A `sprung` must name a
-label of the same routine; otherwise the compiler reports error E0054 (unknown jump label).
+`#marke name` ist **keine** Sprungmarke. Es ist eine [Marke](../introspection/#marken-marke) an einer Deklaration, einem
+Feld, einem Fall oder einem Parameter und vor einer Anweisung ein Fehler. Ein `sprung` muss eine Sprungmarke derselben
+Routine nennen; sonst meldet der Ersteller den Fehler E0054 (unbekannte Sprungmarke).
 :::

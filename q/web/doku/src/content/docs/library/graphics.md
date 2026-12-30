@@ -1,19 +1,18 @@
 ---
-title: Images
-description: RGBA8 images in memory, reading PNG, JPEG, BMP and PPM, writing PNG, BMP and PPM.
+title: Bilder
+description: RGBA8-Bilder im Speicher, PNG, JPEG, BMP und PPM lesen, PNG, BMP und PPM schreiben.
 sidebar:
   order: 11
 ---
 
-`#import "std/grafik/bild.sss".`. A `Bild` is an RGBA8 pixel buffer. It works in every target,
-including WebAssembly, because the module only deals with memory and bytes.
+`#import "std/grafik/bild.sss".`. Ein `Bild` ist ein Pixelpuffer in RGBA8. Es geht auf jedem Ziel, auch in WebAssembly, weil das Modul
+nur mit Speicher und Bytes umgeht.
 
-## Creating and drawing
+## Erzeugen und zeichnen
 
-The origin is the **top left** corner, `x` grows to the right and `y` downwards. A `Farbe` has the
-channels `r`, `g`, `b`, `a` with 8 bits each; alpha is not premultiplied and no sRGB conversion
-takes place. A zeroed `Farbe` is transparent black, `Farbe/Rgb(r; g; b)` is opaque; predefined
-constants are `Farbe/TRANSPARENT`, `Farbe/SCHWARZ` and `Farbe/WEISS`.
+Der Ursprung ist die Ecke **oben links**, `x` wächst nach rechts und `y` nach unten. Eine `Farbe` hat die Kanäle `r`, `g`, `b`, `a` mit
+je 8 Bit; Alpha ist nicht vormultipliziert, und sRGB wird nicht umgerechnet. Eine genullte `Farbe` ist durchsichtiges Schwarz,
+`Farbe/Rgb(r; g; b)` ist deckend; fertige Konstanten sind `Farbe/TRANSPARENT`, `Farbe/SCHWARZ` und `Farbe/WEISS`.
 
 ```sss
 #import "std/grafik/bild.sss".
@@ -24,10 +23,10 @@ Ausführen || () -> G32
     final bild/Freigeben().
 
     bild/Setze(10; 5; Farbe/Rgb(255; 255; 255)).
-    reihe | []Farbe = bild/Zeile(6).        ## one row as a view
+    reihe | []Farbe = bild/Zeile(6).        ## eine Zeile als Sicht
     reihe[10] = Farbe/Rgb(255; 0; 0).
 
-    weiche bild/Hole(10; 5)                 ## /Nichts outside the image
+    weiche bild/Hole(10; 5)                 ## /Nichts außerhalb des Bilds
     {
         /Etwas(farbe) => { #ausgabe farbe/r }
         /Nichts => {}
@@ -36,23 +35,23 @@ Ausführen || () -> G32
 }
 ```
 
-| Member | Meaning |
+| Mitglied | Bedeutung |
 |---|---|
-| `Bild/Neu(breite; höhe; farbe; wirt)` | new image; panics if it cannot be created |
-| `Bild/VersucheNeu(…)` | the same, returns `(bild; fehler)` with `UngültigeGröße` or `KeinSpeicher` |
-| `breite`, `höhe` | size in pixels, at most `BILD_SEITE_MAX` (32768) each |
-| `Pixel()`, `Zeile(y)` | all pixels or one row as `[]Farbe` |
-| `Hole(x; y)`, `Setze(x; y; farbe)` | one pixel; `Setze` panics outside the image |
-| `Fülle(farbe)` | paint everything |
-| `Klone()`, `VersucheKlone()`, `IstGleich(&anderes)` | copy and compare |
-| `Freigeben()` | give the pixels back |
+| `Bild/Neu(breite; höhe; farbe; wirt)` | neues Bild; Panik, wenn es nicht entstehen kann |
+| `Bild/VersucheNeu(…)` | dasselbe, gibt `(bild; fehler)` mit `UngültigeGröße` oder `KeinSpeicher` zurück |
+| `breite`, `höhe` | Größe in Pixeln, je höchstens `BILD_SEITE_MAX` (32768) |
+| `Pixel()`, `Zeile(y)` | alle Pixel oder eine Zeile als `[]Farbe` |
+| `Hole(x; y)`, `Setze(x; y; farbe)` | ein Pixel; `Setze` löst außerhalb des Bilds eine Panik aus |
+| `Fülle(farbe)` | alles einfärben |
+| `Klone()`, `VersucheKlone()`, `IstGleich(&anderes)` | kopieren und vergleichen |
+| `Freigeben()` | die Pixel zurückgeben |
 
-The pixels are allocated through a `Speicherwirt`, by default `umgebung/speicherwirt`.
+Den Speicher für die Pixel gibt ein `Speicherwirt`, ohne Angabe `umgebung/speicherwirt`.
 
-## BMP and PPM
+## BMP und PPM
 
-`Bild/Lese(bytes)` recognizes the format from the first bytes. `SchreibeBmp` and `SchreibePpm`
-write to any `SchreiberQuelle`, for example a [`Datei`](../system/).
+`Bild/Lese(bytes)` erkennt das Format an den ersten Bytes. `SchreibeBmp` und `SchreibePpm` schreiben in jede `SchreiberQuelle`, etwa
+eine [`Datei`](../system/).
 
 ```sss
 #import "std/grafik/bild.sss".
@@ -81,20 +80,18 @@ Ausführen || () -> G32
 }
 ```
 
-| Format | Reading | Writing |
+| Format | Lesen | Schreiben |
 |---|---|---|
-| BMP | 24 and 32 bit, uncompressed, rows stored either way; bit masks only in BGRA order | 24 bit if every pixel is opaque, otherwise 32 bit with an alpha mask |
-| PPM | binary `P6` with maximum value 255, comments allowed | `P6`; alpha is dropped |
+| BMP | 24 und 32 Bit, ungepackt, Zeilen in beiden Reihenfolgen; Bitmasken nur in der Folge BGRA | 24 Bit, wenn jedes Pixel deckend ist, sonst 32 Bit mit Alphamaske |
+| PPM | binäres `P6` mit Höchstwert 255, Kommentare erlaubt | `P6`; Alpha entfällt |
 
-In a 32-bit BMP without a mask the fourth byte is taken as alpha, unless it is zero everywhere;
-then the image is opaque. Everything else is rejected with `UngültigesFormat`, and nothing stays
-allocated.
+In einem BMP mit 32 Bit ohne Maske gilt das vierte Byte als Alpha, außer es ist überall null; dann ist das Bild deckend. Alles andere
+wird mit `UngültigesFormat` abgelehnt, und nichts bleibt belegt.
 
-## PNG and JPEG
+## PNG und JPEG
 
-`std/grafik/bilddatei.sss` adds two ways to load any known format. The content decides, not the
-name of the file. `Bild/Laden(pfad)` reads a file, `Bild/LeseBytes(bytes)` reads bytes in memory,
-for example from `#einbetten`.
+`std/grafik/bilddatei.sss` ergänzt zwei Wege, jedes bekannte Format zu laden. Es entscheidet der Inhalt, nicht der Dateiname.
+`Bild/Laden(pfad)` liest eine Datei, `Bild/LeseBytes(bytes)` liest Bytes im Speicher, etwa aus `#einbetten`.
 
 ```sss
 #import "std/grafik/bild.sss".
@@ -116,26 +113,26 @@ Ausführen || () -> G32
 }
 ```
 
-| Format | Reading | Writing |
+| Format | Lesen | Schreiben |
 |---|---|---|
-| PNG | every color type and bit depth, interlaced images, transparent colors; 16 bit is rounded to 8 | `SchreibePng(&ziel)`, `SpeicherePng(pfad)`; 24 bit if every pixel is opaque, otherwise 32 bit |
-| JPEG | baseline and progressive, 8 bit, grayscale, YCbCr, RGB and CMYK, every subsampling | no |
+| PNG | jede Farbart und Bittiefe, verschachtelte Bilder (interlaced), durchsichtige Farben; 16 Bit werden auf 8 gerundet | `SchreibePng(&ziel)`, `SpeicherePng(pfad)`; 24 Bit, wenn jedes Pixel deckend ist, sonst 32 Bit |
+| JPEG | Baseline und progressiv, 8 Bit, Graustufen, YCbCr, RGB und CMYK, jede Unterabtastung | nein |
 
-- `UngültigesFormat` means damaged or not an image, `UnerwartetesEnde` means cut off, and
-  `NichtUnterstützt` means a rare kind of JPEG: arithmetic coding, lossless or 12 bit.
-- After an error the image is empty and nothing stays allocated. There are no half images.
-- Before memory is allocated, the file must be long enough for the size it claims. A forged header
-  cannot make the program ask for gigabytes.
-- Photos come out upright: `Laden` and `LeseBytes` apply the rotation that cameras and phones store
-  in a JPEG (Exif). `breite` and `höhe` are those of the rotated image.
-- Color profiles and gamma are ignored.
-- `Bildformat/Von(bytes)` tells the format without reading the image.
+- `UngültigesFormat` heißt beschädigt oder kein Bild, `UnerwartetesEnde` heißt abgeschnitten, und `NichtUnterstützt` heißt eine seltene
+  Art von JPEG: arithmetische Kodierung, verlustfrei oder 12 Bit.
+- Nach einem Fehler ist das Bild leer, und nichts bleibt belegt. Halbe Bilder gibt es nicht.
+- Bevor Speicher angefordert wird, muss die Datei lang genug für die behauptete Größe sein. Ein gefälschter Kopf kann das Programm also
+  nicht dazu bringen, Gigabytes zu verlangen.
+- Fotos stehen aufrecht: `Laden` und `LeseBytes` wenden die Drehung an, die Kameras und Telefone in einem JPEG ablegen (Exif). `breite`
+  und `höhe` sind die des gedrehten Bilds.
+- Farbprofile und Gamma werden übergangen.
+- `Bildformat/Von(bytes)` nennt das Format, ohne das Bild zu lesen.
 
-A program that needs one format only can import `std/grafik/png.sss` (`Bild/LesePng`,
-`SchreibePng`) or `std/grafik/jpeg.sss` (`Bild/LeseJpeg`) and becomes smaller.
+Ein Programm, das nur ein Format braucht, kann `std/grafik/png.sss` (`Bild/LesePng`, `SchreibePng`) oder `std/grafik/jpeg.sss`
+(`Bild/LeseJpeg`) importieren und wird kleiner.
 
-`Bild/LeseJpeg` returns the pixels as they are stored. `Bild/LeseJpegDrehung(bytes)` tells how to
-turn them, and `bild/Drehe(drehung)` does it for any image:
+`Bild/LeseJpeg` gibt die Pixel so zurück, wie sie abgelegt sind. `Bild/LeseJpegDrehung(bytes)` sagt, wie sie zu drehen sind, und
+`bild/Drehe(drehung)` tut es, bei jedem Bild:
 
 ```sss
 #import "std/grafik/bild.sss".
@@ -151,16 +148,14 @@ Ausführen || () -> G32
 }
 ```
 
-`Bilddrehung` has the cases `/Keine`, `/Rechts` (90° clockwise), `/Halb` (180°) and `/Links` (270°),
-and each of them mirrored: `/Gespiegelt`, `/RechtsGespiegelt`, `/HalbGespiegelt`,
-`/LinksGespiegelt`. Those turn first and then swap left and right. A quarter turn needs a copy of
-the pixels for a moment; if there is no memory for it, `Drehe` returns `KeinSpeicher` and the image
-stays as it was.
+`Bilddrehung` hat die Fälle `/Keine`, `/Rechts` (90° im Uhrzeigersinn), `/Halb` (180°) und `/Links` (270°), und jeden davon gespiegelt:
+`/Gespiegelt`, `/RechtsGespiegelt`, `/HalbGespiegelt`, `/LinksGespiegelt`. Diese drehen zuerst und tauschen dann links und rechts. Eine
+Vierteldrehung braucht kurz eine Kopie der Pixel; fehlt dafür der Speicher, gibt `Drehe` den Fehler `KeinSpeicher` zurück, und das Bild
+bleibt, wie es war.
 
 ## zlib
 
-PNG packs its pixels with zlib, and `std/zlib.sss` is available on its own.
-`ZlibPacken(daten; &liste)` appends to a `Liste[N8]`. `ZlibEntpacken(daten; ziel)` writes into a
-buffer of fixed size and returns `(länge; fehler)`; `PufferVoll` means that the content is larger.
-`DeflateEntpacken` reads the raw stream without the zlib header. `Crc32(daten)` and
-`Adler32(daten)` are the usual checksums; `Crc32(mehr; bisher)` continues one.
+PNG packt seine Pixel mit zlib, und `std/zlib.sss` lässt sich auch allein benutzen. `ZlibPacken(daten; &liste)` hängt an eine `Liste[N8]`
+an. `ZlibEntpacken(daten; ziel)` schreibt in einen Puffer fester Größe und gibt `(länge; fehler)` zurück; `PufferVoll` heißt, dass der
+Inhalt größer ist. `DeflateEntpacken` liest den rohen Strom ohne den Kopf von zlib. `Crc32(daten)` und `Adler32(daten)` sind die üblichen
+Prüfsummen; `Crc32(mehr; bisher)` setzt eine fort.

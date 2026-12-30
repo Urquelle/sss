@@ -1,11 +1,11 @@
 ---
-title: First program
-description: Write and run your first SSS program.
+title: Erstes Programm
+description: Das erste SSS-Programm schreiben und ausführen.
 sidebar:
   order: 2
 ---
 
-A program starts in the routine `Ausführen` ("execute"). Its integer result is printed after the run.
+Ein Programm beginnt in der Routine `Ausführen`. Ihr ganzzahliges Ergebnis erscheint nach dem Lauf.
 
 ```sss
 #import "std/ea.sss".
@@ -19,28 +19,28 @@ Ausführen || () -> G32
 {
     für i | 1..=3
     {
-        AusgabeZeile(»{} squared is {}«; i; Quadrat(i)).
+        AusgabeZeile(»{} zum Quadrat ist {}«; i; Quadrat(i)).
     }
     ergo 0.
 }
 ```
 
-Save it as `squares.sss` and run it:
+Als `quadrate.sss` speichern und ausführen:
 
 ```bash
-e/sss squares.sss
+e/sss quadrate.sss
 ```
 
-You can also paste it into the [playground](/sss/playground/).
+Es läuft auch im [Playground](/sss/playground/).
 
-## What you see
+## Was da steht
 
-| Code | Meaning |
+| Code | Bedeutung |
 |---|---|
-| `#import "std/ea.sss".` | import the formatting and I/O library |
-| `Quadrat \|\| (x \| G32) -> G32` | a constant routine named `Quadrat`, taking and returning a 32-bit integer |
-| `ergo` | return |
-| `für i \| 1..=3` | loop over 1, 2 and 3 |
-| `;` | separates arguments |
-| `»…«` | text literal; `"…"` works as well |
-| `.` | ends a statement |
+| `#import "std/ea.sss".` | importiert die Bibliothek für Formatierung und Ein-/Ausgabe |
+| `Quadrat \|\| (x \| G32) -> G32` | eine konstante Routine namens `Quadrat`, die eine 32-Bit-Ganzzahl nimmt und eine zurückgibt |
+| `ergo` | legt das Ergebnis fest und verlässt die Routine |
+| `für i \| 1..=3` | Schleife über 1, 2 und 3 |
+| `;` | trennt Argumente |
+| `»…«` | Textliteral; `"…"` geht ebenso |
+| `.` | schließt eine Anweisung ab |

@@ -1,125 +1,124 @@
 ---
-title: Editor support
-description: Language server and syntax highlighting.
+title: Editoren
+description: Language-Server und Syntaxhervorhebung.
 sidebar:
   order: 4
 ---
 
-`sss --lsp` is a language server speaking JSON-RPC over stdio.
+`sss --lsp` ist ein Language-Server, der JSON-RPC über stdio spricht.
 
-It provides:
+Er bietet:
 
-- diagnostics (also for files that are open but not saved: the editor buffer wins over the disk)
-- hover on any name: variables, parameters, fields, variant cases, methods, types and type
-  parameters, modules and jump labels
-- go to definition on the same names (the target is the declared name), including `#import` and
-  `#lade` targets
-- document symbols
-- find all references, across every `.sss` file of the workspace
-- rename a declared name, with a check that the program still means the same
-- semantic highlighting
-- quick fixes for some errors
-- two refactorings: extract to a variable and inline a variable
-- completion for template and module members, `#` directives and keywords
+- Diagnosen (auch für geöffnete, noch nicht gespeicherte Dateien: Der Text im Editor geht der Platte vor)
+- Auskunft beim Zeigen auf jeden Namen: Variablen, Parameter, Felder, Fälle einer Variante, Methoden, Typen und
+  Typparameter, Module und Sprungmarken
+- Gehe zur Definition für dieselben Namen (Ziel ist der deklarierte Name), auch für die Ziele von `#import` und
+  `#lade`
+- die Symbole einer Datei
+- alle Verweise finden, in jeder `.sss`-Datei des Arbeitsbereichs
+- einen deklarierten Namen umbenennen, mit einer Probe, dass das Programm noch dasselbe bedeutet
+- semantische Hervorhebung
+- Korrekturen für einige Fehler
+- zwei Umbauten: in eine Variable herausziehen und eine Variable einsetzen
+- Vorschläge für Mitglieder von Schablonen und Modulen, für `#`-Direktiven und Schlüsselwörter
 
-Like `--check`, it never executes foreign code, and `#!` runs in a sandbox with a step limit and no
-console output. Names inside `#wenn` branches that are not selected are not analysed, so hover,
-go to definition and highlighting do not know them.
+Wie `--check` führt er nie fremden Code aus, und `#!` läuft abgeschottet, mit einer Schrittgrenze und ohne Ausgabe
+auf der Konsole. Namen in nicht gewählten Zweigen von `#wenn` werden nicht analysiert; Auskunft, Gehe zur Definition
+und Hervorhebung kennen sie also nicht.
 
-## Documentation
+## Dokumentation
 
-Hover and completion show the [documentation comments](../../language/basics/#documentation-comments)
-(`##*`, `##(* … ##)`) of a name below its type.
+Auskunft und Vorschläge zeigen unter dem Typ eines Namens seine
+[Dokumentationskommentare](../../language/basics/#dokumentationskommentare) (`##*`, `##(* … ##)`).
 
-## Find references
+## Verweise finden
 
-The server reads the workspace folders the editor reports, skipping hidden folders and
-`node_modules`. A file that another one includes with `#lade` is analysed as part of the including
-file, so it may use names declared there. A method of a contract, its implementations and the calls
-form one set of references. Built-in names such as `G32` have no declaration and no references.
+Der Server liest die Ordner des Arbeitsbereichs, die der Editor meldet, ohne versteckte Ordner und `node_modules`.
+Eine Datei, die eine andere mit `#lade` einbindet, wird als Teil der einbindenden Datei analysiert und darf deshalb
+Namen von dort verwenden. Die Methode eines Vertrags, ihre Umsetzungen und die Aufrufe bilden zusammen eine Menge
+von Verweisen. Eingebaute Namen wie `G32` haben weder Deklaration noch Verweise.
 
-## Rename
+## Umbenennen
 
-Every name declared in your sources can be renamed: variables, parameters, fields, variant cases,
-methods, types and type parameters, modules, constants and jump labels. In VS Code press `F2`.
-Renaming a method of a contract renames the contract, every implementation and every call.
+Umbenennen lässt sich jeder Name, der im eigenen Quelltext deklariert ist: Variablen, Parameter, Felder, Fälle einer
+Variante, Methoden, Typen und Typparameter, Module, Konstanten und Sprungmarken. In VS Code geht das mit `F2`.
+Wer die Methode eines Vertrags umbenennt, benennt den Vertrag, jede Umsetzung und jeden Aufruf mit um.
 
-Some places cannot be assigned to a declaration, for example in a `#wenn` branch that is not
-selected. Places there with the same name appear in the rename preview and are changed only if you
-confirm them. An editor that cannot ask for confirmation leaves them unchanged and lists them.
+Manche Stellen gehören erkennbar zu keiner Deklaration, etwa in einem nicht gewählten Zweig von `#wenn`. Steht dort
+derselbe Name, erscheint er in der Vorschau und ändert sich nur, wenn man ihn bestätigt. Ein Editor, der nicht
+nachfragen kann, lässt diese Stellen unverändert und zählt sie auf.
 
-Before answering, the server applies the change to a copy and analyses it again. It refuses to
-rename when
+Vor der Antwort wendet der Server die Änderung auf eine Kopie an und analysiert sie erneut. Er lehnt ab, wenn
 
-- a name would then mean something else, or the program would get a new error, for example because
-  the new name is already taken or shadows another one
-- the new name is not a valid identifier or is a keyword
-- a file involved has syntax errors
-- the name is built in, or belongs to the bundled library and the file you are in does not
-- the name is also the C name: a `fremd` routine without `= »…«`, or `#export` without a name
+- ein Name danach etwas anderes bedeuten würde oder das Programm einen neuen Fehler bekäme, etwa weil der neue Name
+  schon vergeben ist oder einen anderen verdeckt
+- der neue Name kein gültiger Bezeichner oder ein Schlüsselwort ist
+- eine beteiligte Datei Syntaxfehler hat
+- der Name eingebaut ist oder zur mitgelieferten Bibliothek gehört und die offene Datei nicht
+- der Name zugleich der C-Name ist: eine `fremd`-Routine ohne `= »…«` oder `#export` ohne Namen
 
-## Semantic highlighting
+## Semantische Hervorhebung
 
-The grammar of the editor colours keywords, numbers and texts. The server adds what only the compiler
-knows, the meaning of each name: type, template, variant, contract, type parameter, routine, method,
-parameter, variable, field, variant case, module and jump label. It marks declarations, read-only
-constants and names from the bundled library. Names that are unknown to the server keep the colour of
-the grammar; this includes names that a file takes from another one which includes it with `#lade`.
+Die Grammatik des Editors färbt Schlüsselwörter, Zahlen und Texte. Der Server ergänzt, was nur der Ersteller weiß, die
+Bedeutung jedes Namens: Typ, Schablone, Variante, Vertrag, Typparameter, Routine, Methode, Parameter, Variable, Feld,
+Fall einer Variante, Modul und Sprungmarke. Er kennzeichnet Deklarationen, unveränderliche Konstanten und Namen aus
+der mitgelieferten Bibliothek. Namen, die der Server nicht kennt, behalten die Farbe der Grammatik; das gilt auch für
+Namen, die eine Datei aus einer anderen nimmt, die sie mit `#lade` einbindet.
 
-In VS Code the colour theme decides whether it uses semantic highlighting. To switch it on for every
-theme:
+In VS Code entscheidet das Farbschema, ob es die semantische Hervorhebung nutzt. Für jedes Schema einschalten lässt
+sie sich so:
 
 ```json
 "[sss]": { "editor.semanticHighlighting.enabled": true }
 ```
 
-## Quick fixes
+## Korrekturen
 
-In VS Code place the cursor on the underlined code and press `Ctrl+.`.
+In VS Code die Schreibmarke auf den unterstrichenen Code setzen und `Strg+.` drücken.
 
-| Error | Quick fix |
+| Fehler | Korrektur |
 |---|---|
-| a `weiche` is not exhaustive | add all missing arms, with `unerreichbar.` as their body |
-| a pattern does not name all fields | add `..` |
-| an unknown name, type or member | replace it with a similar name that exists |
-| an unknown name or type that is declared elsewhere | add the `#import` line for the library module, or the `#lade` line for the file of the workspace that declares it |
+| eine `weiche` ist nicht erschöpfend | alle fehlenden Arme ergänzen, mit `unerreichbar.` als Rumpf |
+| ein Muster nennt nicht alle Felder | `..` ergänzen |
+| ein unbekannter Name, Typ oder ein unbekanntes Mitglied | durch einen ähnlichen Namen ersetzen, den es gibt |
+| ein unbekannter Name oder Typ, der anderswo deklariert ist | die Zeile `#import` für das Modul der Bibliothek ergänzen oder die Zeile `#lade` für die Datei des Arbeitsbereichs, die ihn deklariert |
 
-Files that declare `Ausführen` are programs and are not offered for `#lade`.
+Dateien, die `Ausführen` deklarieren, sind Programme und werden für `#lade` nicht angeboten.
 
-## Refactorings
+## Umbauten
 
-A refactoring is offered only when it cannot change what the program does, so in doubt it is missing.
-The file must be free of errors (warnings are fine). The server applies the change to a copy and
-analyses it again before offering it.
+Ein Umbau erscheint nur, wenn er sicher nichts am Verhalten des Programms ändert; im Zweifel fehlt er also.
+Die Datei muss frei von Fehlern sein (Warnungen stören nicht). Bevor der Server den Umbau anbietet, wendet er ihn auf
+eine Kopie an und analysiert sie erneut.
 
-**Extract to a variable:** select exactly one expression. It moves into `neu |= …` in front of the
-statement; rename it with `F2` afterwards. The type is written out when the variable would otherwise
-get another one, for example `neu | D64 = 0,1.`. Other occurrences in the same statement that certainly have the same value are replaced too,
-but an expression that calls a routine is replaced only where you selected it. It is not offered when
-moving the expression would change the order of effects, for the right side of `∧` and `∨`, for loop
-heads and `sonst wenn` conditions, or for something that is written to or whose address is taken.
+**In eine Variable herausziehen:** genau einen Ausdruck markieren. Er wandert als `neu |= …` vor die Anweisung;
+danach lässt er sich mit `F2` umbenennen. Der Typ steht dabei, wenn die Variable sonst einen anderen bekäme, etwa
+`neu | D64 = 0,1.`. Andere Vorkommen in derselben Anweisung, die sicher denselben Wert haben, werden mit ersetzt; ein
+Ausdruck, der eine Routine ruft, aber nur an der markierten Stelle. Nicht angeboten wird der Umbau, wenn sich dadurch
+die Reihenfolge von Wirkungen änderte, für die rechte Seite von `∧` und `∨`, für Schleifenköpfe und Bedingungen
+hinter `sonst wenn` sowie für etwas, in das geschrieben oder dessen Adresse genommen wird.
 
-**Inline a variable:** put the cursor on a local variable or its declaration. All uses are replaced by
-the initial value and the declaration is removed. The variable must never be assigned again or have
-its address taken, the initial value must not call a routine, and what it reads must not change
-before the last use.
+**Eine Variable einsetzen:** die Schreibmarke auf eine lokale Variable oder ihre Deklaration setzen. Jede Verwendung
+wird durch den Anfangswert ersetzt, die Deklaration verschwindet. Die Variable darf später weder einen neuen Wert
+bekommen noch ihre Adresse hergeben, der Anfangswert darf keine Routine rufen, und was er liest, darf sich vor der
+letzten Verwendung nicht ändern.
 
-Extracting a routine is not implemented.
+Eine Routine herauszuziehen ist noch nicht umgesetzt.
 
 ## VS Code
 
-The extension in [`editors/vscode-sss/`](https://github.com/Urquelle/sss/tree/master/editors/vscode-sss)
-provides TextMate highlighting, starts the language server and connects the
-[inspector](../inspector/) for breakpoints and stepping. It is not published in the marketplace: you
-build it from the repository.
+Die Erweiterung in [`editors/vscode-sss/`](https://github.com/Urquelle/sss/tree/master/editors/vscode-sss)
+bringt die TextMate-Hervorhebung mit, startet den Language-Server und verbindet den
+[Inspektor](../inspector/) für Haltepunkte und Einzelschritte. Im Marketplace gibt es sie nicht, man baut sie aus dem
+Repository.
 
-### Requirements
+### Voraussetzungen
 
-- VS Code 1.85 or newer
-- Node.js with npm
-- a built `sss` executable ([building](../building/))
+- VS Code 1.85 oder neuer
+- Node.js mit npm
+- ein gebautes `sss` ([Bauen](../building/))
 
-### Build the package
+### Das Paket bauen
 
 ```bash
 cd editors/vscode-sss
@@ -127,72 +126,72 @@ npm ci
 npx @vscode/vsce package --allow-missing-repository --skip-license
 ```
 
-`npm ci` installs the language client the extension needs. The last command creates
-`sss-lsp-<version>.vsix` in the same folder; `npx` asks once before it downloads the packaging tool.
-The two options keep it from stopping to ask about a missing repository field and licence file.
+`npm ci` installiert den Language-Client, den die Erweiterung braucht. Der letzte Befehl legt
+`sss-lsp-<version>.vsix` im selben Ordner an; `npx` fragt einmal, bevor es das Werkzeug zum Packen herunterlädt.
+Die beiden Optionen verhindern Rückfragen zum fehlenden Repository-Feld und zur fehlenden Lizenzdatei.
 
-### Install
+### Installieren
 
 ```bash
 code --install-extension sss-lsp-0.4.0.vsix --force
 ```
 
-Use the file name the build printed. `--force` also replaces an installed copy with the same version
-number, so the same command updates the extension. Then run **Developer: Reload Window**. Without a
-terminal, choose **Extensions: Install from VSIX…** in the command palette. To remove the extension:
+Den Dateinamen nennt der Bau. `--force` ersetzt auch eine installierte Fassung mit derselben Versionsnummer, mit
+demselben Befehl aktualisiert man die Erweiterung also auch. Danach **Developer: Reload Window** ausführen. Ohne
+Terminal geht es über **Extensions: Install from VSIX…** in der Befehlspalette. Entfernen:
 
 ```bash
 code --uninstall-extension urquelle.sss-lsp
 ```
 
-### Work on the extension
+### An der Erweiterung arbeiten
 
-To try changes without packaging, run `npm ci` once and start VS Code with the folder as a
-development extension. Use absolute paths:
+Um Änderungen ohne Paket auszuprobieren, einmal `npm ci` ausführen und VS Code mit dem Ordner als
+Entwicklungserweiterung starten. Die Pfade müssen absolut sein:
 
 ```bash
 code --extensionDevelopmentPath=<repository>/editors/vscode-sss <repository>
 ```
 
-After editing `extension.js` or the grammar, run **Developer: Reload Window** in that window.
+Nach Änderungen an `extension.js` oder der Grammatik in diesem Fenster **Developer: Reload Window** ausführen.
 
-### Settings
+### Einstellungen
 
-The extension starts the first server it finds:
+Die Erweiterung startet den ersten Server, den sie findet:
 
-1. the program in `sss.lsp.path`: an absolute path (`${workspaceFolder}` is replaced) or a name on the `PATH`
-2. on Windows `C:/Entwicklung/c/sss/e/sss.exe`
-3. `sss` on the `PATH`
+1. das Programm aus `sss.lsp.path`: ein absoluter Pfad (`${workspaceFolder}` wird ersetzt) oder ein Name im `PATH`
+2. unter Windows `C:/Entwicklung/c/sss/e/sss.exe`
+3. `sss` im `PATH`
 
-It never looks in the project you open, because a cloned project could bring its own program. To work on SSS
-itself, set `sss.lsp.path` to the `sss` you build. `sss.lsp.path` and `sss.erweiterungen` only work in the user
-settings, not in the settings of a project.
+Im geöffneten Projekt sucht sie nie, denn ein geklontes Projekt könnte sein eigenes Programm mitbringen. Wer an SSS
+selbst arbeitet, setzt `sss.lsp.path` auf das selbst gebaute `sss`. `sss.lsp.path` und `sss.erweiterungen` wirken nur
+in den Einstellungen des Benutzers, nicht in denen eines Projekts.
 
-| Setting | Meaning |
+| Einstellung | Bedeutung |
 |---|---|
-| `sss.lsp.path` | absolute path to the `sss` executable |
-| `sss.erweiterungen` | more folders for [extensions of the compiler](../../reference/extensions/), as absolute paths |
-| `sss.lsp.threads` | number of worker threads (`--threads`); `0` keeps the default |
-| `sss.lsp.trace.server` | log the messages between editor and server: `off`, `messages`, `verbose` |
+| `sss.lsp.path` | absoluter Pfad zu `sss` |
+| `sss.erweiterungen` | weitere Ordner für [Erweiterungen des Erstellers](../../reference/extensions/), als absolute Pfade |
+| `sss.lsp.threads` | Zahl der Arbeitsfäden (`--threads`); `0` behält die Vorgabe |
+| `sss.lsp.trace.server` | die Nachrichten zwischen Editor und Server protokollieren: `off`, `messages`, `verbose` |
 
-After you have rebuilt `sss`, run **SSS: Language-Server neu starten** so that the editor uses the
-new executable.
+Nach einem neuen Bau von `sss` **SSS: Language-Server neu starten** ausführen, damit der Editor das neue Programm
+nimmt.
 
-## Neovim and Vim
+## Neovim und Vim
 
-Generate the syntax file that matches your compiler (the target folder must exist):
+Die passende Syntaxdatei erzeugt der Ersteller selbst (der Zielordner muss vorhanden sein):
 
 ```bash
 sss --syntax vim -o <nvim-config>/syntax/sss.vim
 ```
 
-Add file type detection in `ftdetect/sss.vim`:
+Den Dateityp erkennt `ftdetect/sss.vim`:
 
 ```vim
 autocmd BufRead,BufNewFile *.sss setfiletype sss
 ```
 
-For Neovim 0.11 and later, create `lsp/sss.lua` and enable it with `vim.lsp.enable('sss')`:
+Ab Neovim 0.11 genügt eine `lsp/sss.lua`, eingeschaltet mit `vim.lsp.enable('sss')`:
 
 ```lua
 return {
@@ -202,14 +201,14 @@ return {
 }
 ```
 
-## JSON syntax data
+## Die Syntax als JSON
 
-For custom editors, playgrounds, or tooling, export the compiler's own syntax metadata as UTF-8 JSON:
+Für eigene Editoren, Playgrounds oder Werkzeuge gibt der Ersteller seine Syntax als JSON in UTF-8 aus:
 
 ```bash
 sss --syntax json -o syntax.json
 ```
 
-The JSON object contains `sprache`, `schlüsselwörter` (grouped by category), `datentypen`, `direktiven`,
-`operatoren`, `kommentare`, `texte`, `zahlen`, and `präfixe`, generated directly from the compiler's
-keyword and built-in type tables.
+Das JSON-Objekt enthält `sprache`, `schlüsselwörter` (nach Kategorie), `datentypen`, `direktiven`, `operatoren`,
+`kommentare`, `texte`, `zahlen` und `präfixe`, direkt erzeugt aus den Tabellen des Erstellers für Schlüsselwörter und
+eingebaute Typen.

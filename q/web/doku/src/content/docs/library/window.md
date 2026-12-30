@@ -1,45 +1,41 @@
 ---
-title: Windows
-description: Open windows, read input events and show an image with std/fenster.
+title: Fenster
+description: Fenster öffnen, Eingaben als Ereignisse lesen und ein Bild zeigen, mit std/fenster.
 sidebar:
   order: 12
 ---
 
-`#import "std/fenster.sss".`. A `Fenster` is a window with its own event queue that can show a
-[`Bild`](../graphics/). It works on **Windows** (Win32) and **Linux** (X11), in the VM and in native
-programs, and in the **browser** in the [playground](../../start/playground/). Without a window
-system, for example without an X server, `Fenster/Öffnen` returns
-`NichtUnterstützt`.
+`#import "std/fenster.sss".`. Ein `Fenster` hat seine eigene Schlange von Ereignissen und kann ein [`Bild`](../graphics/) zeigen. Es geht
+unter **Windows** (Win32) und **Linux** (X11), in der VM und in nativen Programmen, und im **Browser** im
+[Playground](../../start/playground/). Ohne Fenstersystem, etwa ohne X-Server, gibt `Fenster/Öffnen` den Fehler `NichtUnterstützt` zurück.
 
 ## Linux
 
-`libX11.so.6` is loaded when the first window is opened, so building a program needs no X11
-development files, and a program also starts on a machine without X11. The server is the one in
-`DISPLAY`; under Wayland the window runs through XWayland. Text input uses the X input method, so
-dead keys and compose sequences arrive as the finished character.
+`libX11.so.6` wird erst mit dem ersten Fenster geladen. Zum Bauen braucht ein Programm also keine Entwicklungsdateien von X11, und es
+startet auch auf einem Rechner ohne X11. Es gilt der Server aus `DISPLAY`; unter Wayland läuft das Fenster über XWayland. Text wird über
+die Eingabemethode von X eingegeben, Tottasten und Compose-Folgen kommen also als fertiges Zeichen an.
 
 ## Browser
 
-In the [playground](../../start/playground/) each window is a canvas in the **Window** tab. The same
-program runs unchanged: when it waits for an event, the VM hands control back to the browser and
-continues later. What differs:
+Im [Playground](../../start/playground/) ist jedes Fenster eine Zeichenfläche im Reiter **Fenster**. Dasselbe Programm läuft unverändert:
+Wartet es auf ein Ereignis, gibt die VM die Kontrolle an den Browser zurück und macht später weiter. Was anders ist:
 
-- The page may be too narrow for the requested size. The window then gets a smaller one with the same
-  aspect ratio, so read `Größe()` after opening. `Skalierung()` is the device pixel ratio.
-- `Zeige` waits until the previous image is on the screen, which limits a loop to the refresh rate.
-- `Strg` is also the Command key on a Mac. The browser keeps some keys for itself, such as `F5` and
-  `Ctrl+T`. `Escape` and then `Tab` leaves the window.
-- After `Ctrl+V` the pasted text is there. At other times the browser asks the user whether the page
-  may read the clipboard; if not, the program gets the text it last wrote or pasted.
-- The browser does not tell paths. A dropped file is copied to `/ablage/<number>/<name>` in the file system in
-  memory, where `Datei` reads it like any other; it stays there until the program ends.
-- A window cannot be opened, and nothing can wait, in `#!` and in the initial value of a global: there
-  the program ends with a message.
+- Die Seite kann zu schmal für die gewünschte Größe sein. Das Fenster wird dann kleiner, mit demselben Seitenverhältnis; also nach dem
+  Öffnen `Größe()` lesen. `Skalierung()` ist das Pixelverhältnis des Geräts.
+- `Zeige` wartet, bis das vorige Bild auf dem Bildschirm steht, und begrenzt eine Schleife damit auf die Bildwiederholrate.
+- `Strg` ist auf einem Mac auch die Befehlstaste. Einige Tasten behält der Browser für sich, etwa `F5` und `Strg+T`. `Escape` und dann
+  `Tab` verlässt das Fenster.
+- Nach `Strg+V` ist der eingefügte Text da. Sonst fragt der Browser den Benutzer, ob die Seite die Zwischenablage lesen darf; wenn nicht,
+  bekommt das Programm den Text, den es zuletzt geschrieben oder eingefügt hat.
+- Pfade verrät der Browser nicht. Eine abgelegte Datei wird nach `/ablage/<Nummer>/<Name>` in das Dateisystem im Speicher kopiert, wo
+  `Datei` sie wie jede andere liest; dort bleibt sie, bis das Programm endet.
+- In `#!` und im Anfangswert einer globalen Variablen lässt sich kein Fenster öffnen, und nichts kann warten: Dort endet das Programm mit
+  einer Meldung.
 
-Everything runs in the VM without a graphics card. Wieland repaints only what changed and stays usable;
-a program that redraws a large window for every frame is slow.
+Alles läuft in der VM ohne Grafikkarte. Wieland malt nur neu, was sich geändert hat, und bleibt benutzbar; ein Programm, das ein großes
+Fenster für jedes Einzelbild ganz neu zeichnet, ist langsam.
 
-## The frame loop
+## Die Schleife der Einzelbilder
 
 ```sss
 #import "std/fenster.sss".
@@ -47,7 +43,7 @@ a program that redraws a large window for every frame is slow.
 
 Ausführen || () -> G32
 {
-    f; fehler |= Fenster/Öffnen(»Hello«; 640; 480).
+    f; fehler |= Fenster/Öffnen(»Hallo«; 640; 480).
     wenn fehler/IstNio() { ergo 1. }
     final f/Freigeben().
 
@@ -57,7 +53,7 @@ Ausführen || () -> G32
     solange f/IstOffen()
     {
         e | Ereignis = {}.
-        wenn f/WarteAufEreignis(&e)          ## sleeps until something happens
+        wenn f/WarteAufEreignis(&e)          ## schläft, bis etwas geschieht
         {
             weiche e
             {
@@ -81,129 +77,125 @@ Ausführen || () -> G32
 }
 ```
 
-A program that animates uses `solange f/NächstesEreignis(&e)` instead: it returns `unwahr` at once
-when nothing is pending.
+Ein Programm mit Bewegung benutzt stattdessen `solange f/NächstesEreignis(&e)`: Das gibt sofort `unwahr` zurück, wenn nichts ansteht.
 
-| Member | Meaning |
+| Mitglied | Bedeutung |
 |---|---|
-| `Fenster/Öffnen(titel; breite; höhe; sichtbarkeit; lage; wirt)` | returns `(fenster; fehler)`; the size is that of the client area; `/Unsichtbar` keeps the window hidden; `lage` puts it where it was last time |
-| `IstOffen()` | `wahr` until the user asks to close or the window is freed |
-| `OffenHalten()` | discard the request to close, for example after asking the user |
-| `NächstesEreignis(&e)` | next event without waiting; `unwahr` if there is none |
-| `WarteAufEreignis(&e)` | wait for the next event; `unwahr` only without a window |
-| `WarteAufEreignisBis(&e; wartezeit)` | like `WarteAufEreignis`, but gives up after a `Zeitspanne`; `unwahr` if nothing came |
-| `Größe()` | `(breite; höhe)` of the client area in pixels |
-| `Skalierung()` | display scale factor as `D32`: `1,0` at 96 dpi, `1,5`, `2,0`, … |
-| `SetzeZeiger(form)` | mouse pointer shape over the window |
-| `ZwischenablageLesen(&text)` | read the clipboard text (UTF-8) into a `Textwirt`; returns `Fehler` |
-| `ZwischenablageSchreiben(text)` | put UTF-8 text on the clipboard; returns `Fehler` |
-| `Fenster/SystemFarbschema()` | `/Hell`, `/Dunkel` or `/Unbekannt`, no window needed |
-| `Fenster/ReduzierteBewegung()` | `wahr` if the user turned animations off, no window needed |
-| `Fenster/Systemwerte()` | what else the user has set up: `doppelklick`, `radzeilen`, `textfaktor`, `hoher_kontrast`; no window needed |
-| `SetzeTitel(titel)` | change the title; returns `Fehler` |
-| `SetzeSymbol(&bild)` | icon of the title bar and task bar, up to 256 by 256 pixels with alpha; returns `Fehler` |
-| `SetzeMindestgröße(breite; höhe)` | the user cannot make the client area smaller than this; 0 removes the limit |
-| `SetzeVollbild(an)`, `IstVollbild()` | fill the whole screen without a title bar, or go back to the old size and place |
-| `SetzeTitelleiste(anbieter)` | draw the title bar yourself (Windows), or `/Nichts` to give it back to the system; returns `Fehler` |
-| `HatEigeneTitelleiste()` | whether the program draws the title bar |
-| `Minimieren()`, `Maximieren()`, `Wiederherstellen()`, `IstMaximiert()` | what the system's window buttons do (Windows and X11, visible windows only) |
-| `Lage()`, `SetzeLage(lage)` | read or restore place, size and maximized state; see [below](#remembering-the-window) |
-| `SetzeOrt(x; y)`, `SetzeGröße(breite; höhe)` | move or resize only |
-| `SetzeFesteGröße(an)`, `HatFesteGröße()` | the user can neither resize nor maximize the window; the program still can |
-| `SetzeMaterial(material)`, `Material()` | `/Mica`, `/MicaRegister` or `/Acryl` behind transparent parts (Windows 11); returns `Fehler` |
-| `SetzeFarbschema(schema)` | light or dark title bar (Windows) |
-| `BitteSchließen()` | the same as the system's close button: reports `/Schließen` |
-| `Zeige(&bild)` | show the image, stretched with nearest neighbour; returns `Fehler` |
-| `ZeigeTeil(&bild; { /x = 0; /y = 0; /breite = 64; /höhe = 64 })` | like `Zeige`, when only this part has changed since the last call: copies and draws nothing else. An image of another size counts as a whole |
-| `Oberfläche()` | the operating system handle (`Oberflächenkennung`) |
-| `Freigeben()` | close the window |
+| `Fenster/Öffnen(titel; breite; höhe; sichtbarkeit; lage; wirt)` | gibt `(fenster; fehler)` zurück; die Größe ist die der Innenfläche; `/Unsichtbar` lässt das Fenster verborgen; `lage` setzt es dorthin, wo es zuletzt war |
+| `IstOffen()` | `wahr`, bis der Benutzer es schließen will oder das Fenster freigegeben ist |
+| `OffenHalten()` | den Wunsch zu schließen verwerfen, etwa nach einer Rückfrage |
+| `NächstesEreignis(&e)` | das nächste Ereignis, ohne zu warten; `unwahr`, wenn es keines gibt |
+| `WarteAufEreignis(&e)` | auf das nächste Ereignis warten; `unwahr` nur ohne Fenster |
+| `WarteAufEreignisBis(&e; wartezeit)` | wie `WarteAufEreignis`, gibt aber nach einer `Zeitspanne` auf; `unwahr`, wenn nichts kam |
+| `Größe()` | `(breite; höhe)` der Innenfläche in Pixeln |
+| `Skalierung()` | Skalierung der Anzeige als `D32`: `1,0` bei 96 dpi, `1,5`, `2,0`, … |
+| `SetzeZeiger(form)` | Form des Mauszeigers über dem Fenster |
+| `ZwischenablageLesen(&text)` | den Text der Zwischenablage (UTF-8) in einen `Textwirt` lesen; gibt `Fehler` zurück |
+| `ZwischenablageSchreiben(text)` | UTF-8-Text in die Zwischenablage legen; gibt `Fehler` zurück |
+| `Fenster/SystemFarbschema()` | `/Hell`, `/Dunkel` oder `/Unbekannt`, ohne Fenster möglich |
+| `Fenster/ReduzierteBewegung()` | `wahr`, wenn der Benutzer Animationen abgeschaltet hat, ohne Fenster möglich |
+| `Fenster/Systemwerte()` | was der Benutzer sonst eingestellt hat: `doppelklick`, `radzeilen`, `textfaktor`, `hoher_kontrast`; ohne Fenster möglich |
+| `SetzeTitel(titel)` | den Titel ändern; gibt `Fehler` zurück |
+| `SetzeSymbol(&bild)` | Symbol in Titelleiste und Taskleiste, bis 256 mal 256 Pixel mit Alpha; gibt `Fehler` zurück |
+| `SetzeMindestgröße(breite; höhe)` | kleiner kann der Benutzer die Innenfläche nicht machen; 0 hebt die Grenze auf |
+| `SetzeVollbild(an)`, `IstVollbild()` | den ganzen Bildschirm ohne Titelleiste füllen, oder zurück zu alter Größe und Stelle |
+| `SetzeTitelleiste(anbieter)` | die Titelleiste selbst zeichnen (Windows), oder sie mit `/Nichts` dem System zurückgeben; gibt `Fehler` zurück |
+| `HatEigeneTitelleiste()` | ob das Programm die Titelleiste zeichnet |
+| `Minimieren()`, `Maximieren()`, `Wiederherstellen()`, `IstMaximiert()` | was die Fensterknöpfe des Systems tun (Windows und X11, nur sichtbare Fenster) |
+| `Lage()`, `SetzeLage(lage)` | Stelle, Größe und Maximierung lesen oder wiederherstellen; siehe [unten](#sich-das-fenster-merken) |
+| `SetzeOrt(x; y)`, `SetzeGröße(breite; höhe)` | nur verschieben oder nur die Größe ändern |
+| `SetzeFesteGröße(an)`, `HatFesteGröße()` | der Benutzer kann das Fenster weder in der Größe ändern noch maximieren; das Programm schon |
+| `SetzeMaterial(material)`, `Material()` | `/Mica`, `/MicaRegister` oder `/Acryl` hinter durchsichtigen Teilen (Windows 11); gibt `Fehler` zurück |
+| `SetzeFarbschema(schema)` | helle oder dunkle Titelleiste (Windows) |
+| `BitteSchließen()` | dasselbe wie der Schließknopf des Systems: meldet `/Schließen` |
+| `Zeige(&bild)` | das Bild zeigen, gestreckt mit dem nächsten Nachbarn; gibt `Fehler` zurück |
+| `ZeigeTeil(&bild; { /x = 0; /y = 0; /breite = 64; /höhe = 64 })` | wie `Zeige`, wenn sich seit dem letzten Aufruf nur dieser Teil geändert hat: kopiert und zeichnet nichts anderes. Ein Bild in anderer Größe zählt als Ganzes |
+| `Oberfläche()` | die Kennung des Betriebssystems (`Oberflächenkennung`) |
+| `Freigeben()` | das Fenster schließen |
 
-All sizes are **physical pixels**: on Windows the program is DPI aware and is not scaled. The
-origin is the top left corner. `Zeige` ignores alpha, and the window keeps a copy of the image to
-repaint itself.
+Alle Größen sind **echte Pixel**: Unter Windows kennt das Programm die Skalierung und wird nicht vergrößert. Der Ursprung ist die Ecke oben
+links. `Zeige` übergeht Alpha, und das Fenster behält eine Kopie des Bilds, um sich selbst neu zu zeichnen.
 
-Several windows can be open at once, each with its own events. All windows belong to the **main
-thread**; opening one on another thread panics. A `Fenster` value refers to the window, so a copy
-means the same window, and only one of them may be freed.
+Mehrere Fenster dürfen zugleich offen sein, jedes mit eigenen Ereignissen. Alle Fenster gehören dem **Hauptfaden**; eines auf einem anderen
+Faden zu öffnen löst eine Panik aus. Ein Wert vom Typ `Fenster` verweist auf das Fenster, eine Kopie meint also dasselbe, und nur eine davon
+darf man freigeben.
 
-## Events
+## Ereignisse
 
-| Event | Data |
+| Ereignis | Daten |
 |---|---|
-| `/Schließen` | close button or Alt+F4; the window stays until `Freigeben` |
-| `/GrößeGeändert { breite; höhe }` | new client size, 0 by 0 when minimized |
+| `/Schließen` | Schließknopf oder Alt+F4; das Fenster bleibt bis `Freigeben` |
+| `/GrößeGeändert { breite; höhe }` | neue Größe der Innenfläche, minimiert 0 mal 0 |
 | `/TasteGedrückt(t)`, `/TasteLosgelassen(t)` | `taste`, `umschalt`, `strg`, `alt`, `wiederholt` |
-| `/TextEingabe(zeichen)` | one Unicode character, without control characters |
-| `/MausBewegt { x; y }` | while a button is held also outside the window |
+| `/TextEingabe(zeichen)` | ein Unicode-Zeichen, ohne Steuerzeichen |
+| `/MausBewegt { x; y }` | bei gedrückter Taste auch außerhalb des Fensters |
 | `/MausTaste(m)` | `knopf` (`Links`, `Mitte`, `Rechts`, `Zurück`, `Vor`), `gedrückt`, `x`, `y` |
-| `/MausRad(r)` | `dx`, `dy` in notches (`dy` > 0 away from the user), `x`, `y` |
-| `/MausVerlassen` | the pointer left the window, or is over a part of your own title bar that moves it (Windows) |
-| `/Fokus(wahr)` | the window gained or lost the keyboard |
-| `/SkalierungGeändert(faktor)` | new value of `Skalierung()`, for example after moving the window to another monitor |
-| `/AblageÜber { x; y }` | files are being dragged over the window |
-| `/AblageVerlassen` | the dragged files left the window without being dropped |
-| `/Abgelegt(a)` | files were dropped: `x`, `y` (position in the window) and `anzahl` paths |
+| `/MausRad(r)` | `dx`, `dy` in Rasten (`dy` > 0 vom Benutzer weg), `x`, `y` |
+| `/MausVerlassen` | der Zeiger hat das Fenster verlassen oder steht über einem Teil der eigenen Titelleiste, der es bewegt (Windows) |
+| `/Fokus(wahr)` | das Fenster hat die Tastatur bekommen oder verloren |
+| `/SkalierungGeändert(faktor)` | neuer Wert von `Skalierung()`, etwa nach dem Wechsel auf einen anderen Bildschirm |
+| `/AblageÜber { x; y }` | Dateien werden über das Fenster gezogen |
+| `/AblageVerlassen` | die gezogenen Dateien haben das Fenster verlassen, ohne abgelegt zu werden |
+| `/Abgelegt(a)` | Dateien wurden abgelegt: `x`, `y` (Stelle im Fenster) und `anzahl` Pfade |
 
-A `Taste` follows the keyboard layout: `/Z` is the key labelled Z. It names letters, digits, the
-number pad, the function keys, the usual control keys and punctuation: `/Komma`, `/Punkt`, `/Minus`, `/Plus`,
-`/Gleichheitszeichen`, `/Strichpunkt`, `/Apostroph`, `/Raute`, `/Kleiner`, `/Schrägstrich`, `/Rückstrich`,
-`/KlammerAuf`, `/KlammerZu`, `/Akut`, `/Gravis`, `/Zirkumflex`, `/Ä`, `/Ö`, `/Ü` and `/Eszett`. A key is named after
-what it types without Shift, so not every keyboard has every key: a German one has `/Ü` where a US one has
-`/KlammerAuf`. A shortcut such as Ctrl+[ therefore needs an alternative or a way to rebind it. Anything else is
-`/Unbekannt`; read what it types from `TextEingabe`.
+Eine `Taste` folgt der Tastaturbelegung: `/Z` ist die Taste, auf der Z steht. Es gibt Buchstaben, Ziffern, den Ziffernblock, die
+Funktionstasten, die üblichen Steuertasten und Satzzeichen: `/Komma`, `/Punkt`, `/Minus`, `/Plus`, `/Gleichheitszeichen`, `/Strichpunkt`,
+`/Apostroph`, `/Raute`, `/Kleiner`, `/Schrägstrich`, `/Rückstrich`, `/KlammerAuf`, `/KlammerZu`, `/Akut`, `/Gravis`, `/Zirkumflex`, `/Ä`,
+`/Ö`, `/Ü` und `/Eszett`. Eine Taste heißt nach dem, was sie ohne Umschalt schreibt, nicht jede Tastatur hat also jede Taste: Eine deutsche
+hat `/Ü`, wo eine amerikanische `/KlammerAuf` hat. Ein Kürzel wie Strg+[ braucht deshalb eine Alternative oder einen Weg, es umzulegen. Alles
+andere ist `/Unbekannt`; was es schreibt, sagt `TextEingabe`.
 
-## Remembering the window
+## Sich das Fenster merken
 
-`f/Lage()` returns a `Fensterlage`: the corner of the client area on the desktop (`x`, `y`), its size in pixels, the
-scale it applies to, and whether the window is maximized. While it is maximized or full screen, the place is the one the
-window returns to. Save it when the program ends and pass it to `Öffnen` next time:
+`f/Lage()` gibt eine `Fensterlage` zurück: die Ecke der Innenfläche auf dem Desktop (`x`, `y`), ihre Größe in Pixeln, die Skalierung, für die
+sie gilt, und ob das Fenster maximiert ist. Ist es maximiert oder im Vollbild, dann ist es die Stelle, zu der das Fenster zurückkehrt. Am Ende
+des Programms speichert man sie und übergibt sie beim nächsten Mal an `Öffnen`:
 
 ```sss fragment
 zeile | Textwirt = {}.
 f/Lage()/AlsZeile(&zeile).                             ## »120 90 1 800 600 1500 0«
 
-f; fehler |= Fenster/Öffnen(»Title«; 800; 600; /Sichtbar; Fensterlage/AusZeile(gespeichert)).
+f; fehler |= Fenster/Öffnen(»Titel«; 800; 600; /Sichtbar; Fensterlage/AusZeile(gespeichert)).
 ```
 
-On a screen with another scale the size is converted. If the place is on no screen any more, the system picks one. X11
-leaves the last word to the window manager; in the browser only the size can be read.
+Auf einem Bildschirm mit anderer Skalierung wird die Größe umgerechnet. Liegt die Stelle auf keinem Bildschirm mehr, wählt das System eine.
+Bei X11 hat die Fensterverwaltung das letzte Wort; im Browser lässt sich nur die Größe lesen.
 
-## File dialogs and addresses
+## Dateidialoge und Adressen
 
-`std/schreibtisch.sss` shows the system's own dialogs and opens web addresses:
+`std/schreibtisch.sss` zeigt die Dialoge des Systems und öffnet Webadressen:
 
 ```sss fragment
-filter | [2]Dateifilter = { { /name = »Images«; /endungen = »png;jpg« }; { /name = »All files«; /endungen = »*« } }.
+filter | [2]Dateifilter = { { /name = »Bilder«; /endungen = »png;jpg« }; { /name = »Alle Dateien«; /endungen = »*« } }.
 auswahl | Dateiauswahl = Dateiauswahl/Neu().
 final auswahl/Freigeben().
 fehler |= Dateidialog({ /art = /Mehrere; /filter = filter[0..2] }; &auswahl; /Etwas(&f)).
-für i | 0..auswahl/Anzahl() { AusgabeZeile(auswahl/Pfad(i)). }     ## 0: the user cancelled
+für i | 0..auswahl/Anzahl() { AusgabeZeile(auswahl/Pfad(i)). }     ## 0: der Benutzer hat abgebrochen
 ```
 
-`art` is `/Öffnen`, `/Mehrere`, `/Speichern` or `/Ordner`; `titel`, `name` (suggested file name) and `ordner` are
-optional. The call returns when the user is done. Linux uses `zenity` or `kdialog`; without them, and in the browser, the
-result is `NichtUnterstützt`.
+`art` ist `/Öffnen`, `/Mehrere`, `/Speichern` oder `/Ordner`; `titel`, `name` (vorgeschlagener Dateiname) und `ordner` dürfen fehlen. Der
+Aufruf kehrt zurück, wenn der Benutzer fertig ist. Linux benutzt `zenity` oder `kdialog`; ohne sie und im Browser ist das Ergebnis
+`NichtUnterstützt`.
 
-`ÖffneAdresse(»https://example.org«)` opens the browser or mail program. It only accepts `https:`, `http:` and `mailto:`
-and returns `UngültigesArgument` for everything else, because a file path or another scheme could start a program.
-`IstUnbedenklich(adresse)` tells you beforehand.
+`ÖffneAdresse(»https://example.org«)` öffnet den Browser oder das Mailprogramm. Es nimmt nur `https:`, `http:` und `mailto:` und gibt für
+alles andere `UngültigesArgument` zurück, weil ein Dateipfad oder ein anderes Schema ein Programm starten könnte. `IstUnbedenklich(adresse)`
+sagt es vorher.
 
-## Dropped files
+## Abgelegte Dateien
 
-The user can drag files from another program (the file manager) onto the window. `/Abgelegt(a)`
-reports the drop with the position `a/x`, `a/y` in the client area and `a/anzahl` paths;
-`f/AbgelegterPfad(a; i)` returns the `i`-th path as UTF-8 `Text`. The paths live in the window and stay
-valid until `NächstesEreignis` is called with an empty event queue, so copy a path you want to keep.
+Der Benutzer kann Dateien aus einem anderen Programm (der Dateiverwaltung) auf das Fenster ziehen. `/Abgelegt(a)` meldet das Ablegen mit der
+Stelle `a/x`, `a/y` in der Innenfläche und `a/anzahl` Pfaden; `f/AbgelegterPfad(a; i)` gibt den `i`-ten Pfad als UTF-8-`Text` zurück. Die
+Pfade liegen im Fenster und gelten, bis `NächstesEreignis` mit leerer Schlange gerufen wird; einen Pfad, den man behalten will, also kopieren.
 
-While the files hover, the window reports `/AblageÜber`, and `/AblageVerlassen` if they leave again; an
-`/Abgelegt` ends the hovering by itself. Something that is not a list of files (plain text, for example)
-is turned down and gives no event. Example: `d/beispiel_dateien_ablegen.sss`.
+Schweben die Dateien, meldet das Fenster `/AblageÜber`, und `/AblageVerlassen`, wenn sie wieder gehen; ein `/Abgelegt` beendet das Schweben
+selbst. Was keine Liste von Dateien ist (etwa bloßer Text), wird abgelehnt und ergibt kein Ereignis. Beispiel:
+`d/beispiel_dateien_ablegen.sss`.
 
-- **Windows:** the window registers with OLE (`RegisterDragDrop`). It offers to copy or link, never to move, so
-  the source keeps its files. If the program has already set up its main thread for COM in another way
-  (`COINIT_MULTITHREADED`), the window falls back to `WM_DROPFILES` and reports only the drop.
-- **X11:** the receiving side of XDND (version 5) for `text/uri-list`. Only `file:` addresses of this
-  computer count; `%XX` escapes are decoded.
+- **Windows:** Das Fenster meldet sich bei OLE an (`RegisterDragDrop`). Es bietet Kopieren oder Verknüpfen an, nie Verschieben, die Quelle
+  behält ihre Dateien also. Hat das Programm seinen Hauptfaden schon anders für COM eingerichtet (`COINIT_MULTITHREADED`), weicht das Fenster
+  auf `WM_DROPFILES` aus und meldet nur das Ablegen.
+- **X11:** die empfangende Seite von XDND (Fassung 5) für `text/uri-list`. Es zählen nur `file:`-Adressen dieses Rechners; `%XX` wird
+  aufgelöst.
 
 ```sss fragment
 weiche e
@@ -216,53 +208,48 @@ weiche e
 }
 ```
 
-## Scale, pointer, clipboard, waiting and system settings
+## Skalierung, Zeiger, Zwischenablage, Warten und Systemeinstellungen
 
-**Scale.** Sizes stay physical pixels, so a program multiplies fonts and spacing by `Skalierung()`
-itself. On Windows the value follows the monitor the window is on; the window takes the size the
-system suggests when it moves, and `GrößeGeändert` comes after `SkalierungGeändert`. On X11 it is
-`Xft.dpi` divided by 96 (`1,0` if unset); a change reaches all windows.
+**Skalierung.** Größen bleiben echte Pixel, ein Programm nimmt Schriften und Abstände also selbst mal `Skalierung()`. Unter Windows folgt der
+Wert dem Bildschirm, auf dem das Fenster steht; beim Wechsel nimmt das Fenster die Größe, die das System vorschlägt, und `GrößeGeändert` kommt
+nach `SkalierungGeändert`. Unter X11 ist er `Xft.dpi` durch 96 (`1,0`, wenn nicht gesetzt); eine Änderung erreicht alle Fenster.
 
-**Pointer.** `SetzeZeiger(/Hand)` holds until it is called again. The forms are `Standard`, `Hand`,
-`Text`, `Waagerecht`, `Senkrecht`, `DiagonalFallend` (`\`), `DiagonalSteigend` (`/`), `Kreuz` and
-`Verboten`.
+**Zeiger.** `SetzeZeiger(/Hand)` gilt bis zum nächsten Aufruf. Die Formen sind `Standard`, `Hand`, `Text`, `Waagerecht`, `Senkrecht`,
+`DiagonalFallend` (`\`), `DiagonalSteigend` (`/`), `Kreuz` und `Verboten`.
 
-**Clipboard.** `ZwischenablageLesen` clears the `Textwirt` first and fills it with UTF-8; line breaks
-are always `\n` (Windows converts to and from CR LF). It returns `NichtGefunden` if there is no
-text. On X11 the text is only there while the window that wrote it is open, because the program
-answers other programs' requests while it handles events; a very large transfer in pieces (`INCR`)
-is not supported (`NichtUnterstützt`).
+**Zwischenablage.** `ZwischenablageLesen` leert zuerst den `Textwirt` und füllt ihn mit UTF-8; Zeilenumbrüche sind immer `\n` (Windows wandelt
+von und nach CR LF um). Gibt es keinen Text, ist das Ergebnis `NichtGefunden`. Unter X11 ist der Text nur da, solange das Fenster offen ist, das
+ihn geschrieben hat, weil das Programm die Anfragen anderer Programme beantwortet, während es Ereignisse behandelt; sehr große Mengen in
+Stücken (`INCR`) gehen nicht (`NichtUnterstützt`).
 
 ```sss fragment
 t | Textwirt = Textwirt/Neu().
 final t/Freigeben().
 wenn f/ZwischenablageLesen(&t)/IstIo() { … t/AlsText() … }
-f/ZwischenablageSchreiben(»Hello, wörld«).
+f/ZwischenablageSchreiben(»Hallo, Wörld«).
 ```
 
-**Waiting.** `WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(16))` sleeps until an event or the
-time is up, so a program that animates only wakes when needed and costs no processor time while idle.
+**Warten.** `WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(16))` schläft bis zu einem Ereignis oder bis die Zeit um ist. Ein Programm mit
+Bewegung wacht so nur auf, wenn es nötig ist, und kostet im Leerlauf keine Rechenzeit.
 
-**System settings.** `Fenster/SystemFarbschema()` reads the light or dark choice (the registry on
-Windows; on X11 only GTK settings, `GTK_THEME` or `settings.ini`, otherwise `/Unbekannt`).
-`Fenster/ReduzierteBewegung()` is `wahr` if animations are off in Windows; on X11 it is always
-`unwahr`. In the browser both follow the media queries `prefers-color-scheme` and
+**Systemeinstellungen.** `Fenster/SystemFarbschema()` liest die Wahl hell oder dunkel (unter Windows aus der Registrierung; unter X11 nur aus den
+Einstellungen von GTK, `GTK_THEME` oder `settings.ini`, sonst `/Unbekannt`). `Fenster/ReduzierteBewegung()` ist `wahr`, wenn Animationen in
+Windows aus sind; unter X11 ist es immer `unwahr`. Im Browser folgen beide den Medienabfragen `prefers-color-scheme` und
 `prefers-reduced-motion`.
 
-`Fenster/Systemwerte()` returns the rest in one record. A field keeps the default of Windows if the system does not
-tell:
+`Fenster/Systemwerte()` gibt den Rest in einer Schablone zurück. Sagt das System nichts, behält ein Feld die Vorgabe von Windows:
 
-| Field | Meaning | Source |
+| Feld | Bedeutung | Quelle |
 |---|---|---|
-| `doppelklick` | seconds between the clicks of a double click (`0,5`) | Windows; on X11 the GTK setting |
-| `radzeilen` | lines per notch of the mouse wheel (`3,0`); negative means a whole page | Windows |
-| `textfaktor` | enlargement of text (`1,0` to `2,25`), separate from the screen scale | Windows, browser |
-| `hoher_kontrast` | the user needs strong contrasts | Windows, browser (`prefers-contrast`), GTK theme name |
+| `doppelklick` | Sekunden zwischen den Klicks eines Doppelklicks (`0,5`) | Windows; unter X11 die Einstellung von GTK |
+| `radzeilen` | Zeilen je Raste des Mausrads (`3,0`); negativ heißt eine ganze Seite | Windows |
+| `textfaktor` | Vergrößerung von Text (`1,0` bis `2,25`), unabhängig von der Skalierung des Bildschirms | Windows, Browser |
+| `hoher_kontrast` | der Benutzer braucht starke Kontraste | Windows, Browser (`prefers-contrast`), Name des GTK-Themas |
 
-The user can change these while the program runs, so ask again when the window regains focus.
+Der Benutzer kann das ändern, während das Programm läuft, also neu fragen, wenn das Fenster den Fokus zurückbekommt.
 
-**Your own title bar.** On Windows `SetzeTitelleiste` removes the system's title bar: the client area then reaches the
-top edge, while border, shadow and snapping stay. The window asks the program what is at a position:
+**Eigene Titelleiste.** Unter Windows entfernt `SetzeTitelleiste` die Titelleiste des Systems: Die Innenfläche reicht dann bis an die obere
+Kante, Rahmen, Schatten und Andocken bleiben. Das Fenster fragt das Programm, was an einer Stelle liegt:
 
 ```sss fragment
 Leiste || schablone { }
@@ -271,8 +258,8 @@ impl Titelleistenanbieter für Leiste
 {
     TitelstelleBei || (*ego; x | G32; y | G32) -> Titelstelle
     {
-        wenn y < 40 { ergo /Leiste. }        ## drag to move, double-click to maximize
-        ergo /Inhalt.                        ## ordinary content, also buttons in the bar
+        wenn y < 40 { ergo /Leiste. }        ## ziehen verschiebt, Doppelklick maximiert
+        ergo /Inhalt.                        ## gewöhnlicher Inhalt, auch Knöpfe in der Leiste
     }
 }
 
@@ -280,15 +267,13 @@ anbieter | *dyn Titelleistenanbieter = &leiste.
 f/SetzeTitelleiste(/Etwas(anbieter)).
 ```
 
-`/Maximieren` marks your maximize button, where Windows 11 offers its snap layouts; clicks on it still arrive as
-`/MausTaste`. The provider must live until you set `/Nichts` or free the window. Elsewhere the call returns
-`NichtUnterstützt` and the system keeps the title bar. Wieland does all of this with
-[`ui/Titelleiste`](../wieland/).
+`/Maximieren` kennzeichnet den eigenen Knopf zum Maximieren, an dem Windows 11 seine Andocklayouts anbietet; Klicks darauf kommen trotzdem als
+`/MausTaste` an. Der Anbieter muss leben, bis man `/Nichts` setzt oder das Fenster freigibt. Anderswo gibt der Aufruf `NichtUnterstützt`
+zurück, und das System behält die Titelleiste. Wieland tut das alles mit [`ui/Titelleiste`](../wieland/).
 
-**Materials.** `SetzeMaterial(/Mica)` puts a Windows 11 material behind the window. It shows where the picture is
-transparent, which needs a `D3D12Grafikeinheit` whose surface is created after the call; colours are premultiplied by
-alpha. Older Windows, X11 and the browser return `NichtUnterstützt`.
+**Materialien.** `SetzeMaterial(/Mica)` legt ein Material von Windows 11 hinter das Fenster. Zu sehen ist es, wo das Bild durchsichtig ist. Das
+braucht eine `D3D12Grafikeinheit`, deren Oberfläche nach dem Aufruf entsteht; Farben sind mit Alpha vormultipliziert. Älteres Windows, X11 und
+der Browser geben `NichtUnterstützt` zurück.
 
-**Full screen.** In the browser `SetzeVollbild(wahr)` only works shortly after user input, and Escape leaves it;
-`IstVollbild()` follows. The page decides how large the window is there, so `SetzeMindestgröße` has no effect.
-`d/beispiel_fenster_werte.sss` shows all of this.
+**Vollbild.** Im Browser wirkt `SetzeVollbild(wahr)` nur kurz nach einer Eingabe des Benutzers, und Escape verlässt es; `IstVollbild()` folgt.
+Wie groß das Fenster dort ist, entscheidet die Seite, `SetzeMindestgröße` bewirkt also nichts. `d/beispiel_fenster_werte.sss` zeigt das alles.

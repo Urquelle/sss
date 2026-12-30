@@ -5,10 +5,12 @@ interface Props {
 	hoch?: boolean;
 }
 const { name, hoch = false } = Astro.props;
+const englisch = Astro.currentLocale === 'en';
+const läuft = englisch ? 'running' : 'laufend';
 const adresse = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/gallery/live/${name ? `?argument=${encodeURIComponent(name)}` : ''}`;
 ---
 
 <div class:list={['sss-vorschau', 'not-content', { hoch }]}>
-	<iframe src={adresse} title={name ? `${name}, running` : 'Wieland gallery, running'} loading="lazy" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+	<iframe src={adresse} title={`${name ?? (englisch ? 'Wieland gallery' : 'Wieland-Galerie')}, ${läuft}`} loading="lazy" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
 </div>
-<p><a href={adresse}>Open on its own page</a></p>
+<p><a href={adresse}>{englisch ? 'Open on its own page' : 'Auf einer eigenen Seite öffnen'}</a></p>

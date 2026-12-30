@@ -2,7 +2,13 @@ import {
     AusgabeFilter, SONDERZEICHEN, ausFragment, diagnosenLesen, inFragment, tokenisieren, wörterMenge, zeilenKürzen,
 } from './hilfen.js';
 import { Fensterseite, umgebung } from './fenster_seite.js';
-import { ARTEN, antwort, diagnosen, hoverText, ohneZäune, vorschläge } from './lsp.js';
+import { antwort, diagnosen, hoverText, ohneZäune, vorschläge } from './lsp.js';
+import { TEXTE } from './texte.js';
+
+const sprache = document.documentElement.lang;
+const texte = TEXTE[sprache];
+// Die Seite gibt es je Sprache einmal, die Dateien daneben nicht
+const neben = (name) => new URL(name, import.meta.url);
 
 const editor = document.getElementById('editor');
 const hervorhebung = document.getElementById('hervorhebung');
@@ -86,7 +92,7 @@ function problemeAnzeigen(meldungen) {
         const knopf = document.createElement('button');
         knopf.type = 'button';
         knopf.className = `problem meldung-${m.schwere}`;
-        const ort = m.zeile > 0 ? `Line ${m.zeile}, column ${m.spalte}` : 'Program';
+        const ort = m.zeile > 0 ? texte.ort(m.zeile, m.spalte) : texte.programm;
         knopf.textContent = `${ort} · ${m.kennung} · ${m.text}`;
         if (m.zeile > 0) knopf.addEventListener('click', () => springen(m.zeile, m.spalte));
         else knopf.disabled = true;
@@ -159,9 +165,9 @@ const fenster = new Fensterseite(ANSICHTEN.fenster.fläche, {
     geöffnet() {
         ANSICHTEN.fenster.tab.hidden = false;
         ansichtWählen('fenster');
-        // Ein Programm mit Fenster läuft, bis man es schließt; »Run« startet es bis dahin neu
+        // Ein Programm mit Fenster läuft, bis man es schließt; »Ausführen« startet es bis dahin neu
         startKnopf.disabled = false;
-        status.textContent = 'Running…';
+        status.textContent = texte.läuft;
     },
 });
 
@@ -192,11 +198,11 @@ function abgeschlossen(data) {
     problemeAnzeigen(meldungen);
     if (art !== 'lauf') veraltet[art] = false;
     const dauer = `${Math.round(data.dauer)} ms`;
-    if (data.code === 0) beenden(`Finished in ${dauer}`);
-    else if (ergebnis !== null) beenden(`Program returned ${ergebnis} after ${dauer}`);
+    if (data.code === 0) beenden(texte.fertig(dauer));
+    else if (ergebnis !== null) beenden(texte.ergebnis(ergebnis, dauer));
     else {
         const fehler = meldungen.filter((m) => m.schwere === 'fehler').length;
-        beenden(fehler > 0 ? `${fehler} ${fehler === 1 ? 'error' : 'errors'}` : `Failed with exit code ${data.code} after ${dauer}`);
+        beenden(fehler > 0 ? texte.fehler(fehler) : texte.gescheitertMit(data.code, dauer));
     }
     if (art === 'lauf') ansichtNachholen();
 }
@@ -209,7 +215,7 @@ function ansichtNachholen() {
 }
 
 function arbeiterAnlegen() {
-    const neu = new Worker('worker.js', { type: 'module' });
+    const neu = new Worker(neben('worker.js'), { type: 'module' });
     neu.onmessage = ({ data }) => {
         if (neu !== arbeiter || !läuft) return;
         if (data.art === 'fenster') {
@@ -224,14 +230,14 @@ function arbeiterAnlegen() {
         } else if (data.art === 'ende') {
             abgeschlossen(data);
         } else {
-            anfügen(lauf.fläche, 'hinweis', `\n${data.text}\n`);
-            beenden('Failed', true);
+            anfügen(lauf.fläche, 'hinweis', `\n${texte.absturz[data.grund](data.wert)}\n`);
+            beenden(texte.gescheitert, true);
         }
     };
     neu.onerror = (ereignis) => {
         if (neu !== arbeiter) return;
-        anfügen(lauf.fläche, 'hinweis', `Could not start the compiler. ${ereignis.message ?? ''}\n`);
-        beenden('Failed', true);
+        anfügen(lauf.fläche, 'hinweis', `${texte.startFehlt} ${ereignis.message ?? ''}\n`);
+        beenden(texte.gescheitert, true);
     };
     return neu;
 }
@@ -246,21 +252,21 @@ function ausführen(art) {
     lauf = { art, fläche, fehlerText: '', filter: art === 'lauf' ? new AusgabeFilter() : null };
     startKnopf.disabled = true;
     stoppKnopf.disabled = false;
-    status.textContent = art === 'lauf' ? 'Running…' : 'Compiling…';
+    status.textContent = art === 'lauf' ? texte.läuft : texte.übersetzt;
     arbeiter.postMessage({ quelle: editor.value, optionen: ANSICHTEN[art].args, umgebung: umgebung() });
 }
 
 function starten() {
-    if (läuft && fenster.offen) beenden('Stopped', true);
+    if (läuft && fenster.offen) beenden(texte.angehalten, true);
     ansichtWählen('lauf');
     ausführen('lauf');
 }
 
 function stoppen() {
     if (!läuft) return;
-    anfügen(lauf.fläche, 'hinweis', '\nStopped.\n');
+    anfügen(lauf.fläche, 'hinweis', `\n${texte.angehalten}.\n`);
     const warLauf = lauf.art === 'lauf';
-    beenden('Stopped', true);
+    beenden(texte.angehalten, true);
     if (warLauf) ansichtNachholen();
 }
 
@@ -274,7 +280,7 @@ function ansichtWählen(name) {
     // IR und Syntaxbaum entstehen erst, wenn man sie ansieht
     if (!veraltet[name]) return;
     if (!läuft) ausführen(name);
-    else if (lauf.art === 'lauf') ANSICHTEN[name].fläche.textContent = 'Appears when the program has ended.';
+    else if (lauf.art === 'lauf') ANSICHTEN[name].fläche.textContent = texte.nachDemLauf;
 }
 
 for (const [name, a] of Object.entries(ANSICHTEN)) {
@@ -307,8 +313,8 @@ for (const { zeichen, taste, name } of SONDERZEICHEN) {
     knopf.type = 'button';
     knopf.className = 'zeichen';
     knopf.textContent = zeichen;
-    knopf.title = `${name} (Alt+${taste})`;
-    knopf.setAttribute('aria-label', name);
+    knopf.title = `${name[sprache]} (Alt+${taste})`;
+    knopf.setAttribute('aria-label', name[sprache]);
     // Der Fokus soll im Editor bleiben
     knopf.addEventListener('mousedown', (e) => e.preventDefault());
     knopf.addEventListener('click', () => einfügen(zeichen));
@@ -341,10 +347,10 @@ editor.addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- Beispiele, Teilen, Start
 
-fetch('examples.json')
+fetch(neben('examples.json'))
     .then((a) => (a.ok ? a.json() : []))
     .then((liste) => {
-        liste.forEach((b, i) => beispiele.append(new Option(b.titel, String(i))));
+        liste.forEach((b, i) => beispiele.append(new Option(b.titel[sprache], String(i))));
         beispiele.addEventListener('change', () => {
             const wahl = liste[Number(beispiele.value)];
             beispiele.value = '';
@@ -362,13 +368,13 @@ teilenKnopf.addEventListener('click', async () => {
     history.replaceState(null, '', inFragment(editor.value));
     try {
         await navigator.clipboard.writeText(location.href);
-        status.textContent = 'Link copied';
+        status.textContent = texte.kopiert;
     } catch {
-        status.textContent = 'The link is in the address bar';
+        status.textContent = texte.inDerAdresse;
     }
 });
 
-fetch('keywords.json')
+fetch(neben('keywords.json'))
     .then((a) => a.json())
     .then((daten) => {
         wörter = wörterMenge(daten);
@@ -379,7 +385,7 @@ fetch('keywords.json')
 // Ein geteilter Link (oder die Doku) liefert das Programm im Fragment
 editor.value = ausFragment(location.hash);
 hervorheben();
-fetch('start.sss')
+fetch(neben('start.sss'))
     .then((a) => (a.ok ? a.text() : ''))
     .then((text) => {
         // Wer schon tippt, behält seinen Text
@@ -388,6 +394,11 @@ fetch('start.sss')
             hervorheben();
         }
     });
+// Beim Wechsel der Sprache kommt das Programm mit
+const sprachwahl = document.getElementById('sprache');
+sprachwahl.addEventListener('click', () => {
+    sprachwahl.hash = inFragment(editor.value);
+});
 startKnopf.addEventListener('click', starten);
 stoppKnopf.addEventListener('click', stoppen);
 
@@ -426,7 +437,7 @@ function lspNeu() {
 // Fragt den Server mit dem aktuellen Text; liefert die Nachrichten oder null bei einem Fehler
 function lspFrage(anfrage) {
     if (!lspArbeiter) {
-        lspArbeiter = new Worker('lsp-worker.js', { type: 'module' });
+        lspArbeiter = new Worker(neben('lsp-worker.js'), { type: 'module' });
         lspArbeiter.onmessage = ({ data }) => {
             const f = lspOffen.get(data.nummer);
             if (!f) return;
@@ -536,7 +547,7 @@ function vorschlägeZeigen() {
         name.textContent = v.label;
         const art = document.createElement('span');
         art.className = 'art';
-        art.textContent = v.detail && v.detail !== v.label ? v.detail : (ARTEN[v.art] ?? '');
+        art.textContent = v.detail && v.detail !== v.label ? v.detail : (texte.arten[v.art] ?? '');
         eintrag.append(name, art);
         eintrag.addEventListener('mousedown', (e) => e.preventDefault());
         eintrag.addEventListener('click', () => vorschlagÜbernehmen(i));

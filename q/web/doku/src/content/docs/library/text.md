@@ -1,13 +1,13 @@
 ---
 title: Text
-description: Textwirt, searching, splitting and parsing numbers.
+description: Textwirt, Suchen, Zerlegen und Zahlen lesen.
 sidebar:
   order: 6
 ---
 
-A `Text` is a view on UTF-8 bytes and does not own them. `#import "std/text.sss".` adds
-methods on `Text`, the owning type `Textwirt`, ASCII case-insensitive helpers, hex helpers, UTF-8
-code-point navigation and routines that parse numbers. Positions and lengths count bytes.
+Ein `Text` ist eine Sicht auf UTF-8-Bytes, die ihm nicht gehören. `#import "std/text.sss".` ergänzt Methoden auf `Text`, den Typ
+`Textwirt`, dem seine Bytes gehören, Vergleiche ohne Groß- und Kleinschreibung (ASCII), Hex-Helfer, Schritte von Zeichen zu Zeichen in
+UTF-8 und Routinen, die Zahlen lesen. Positionen und Längen zählen Bytes.
 
 ```sss
 #import "std/text.sss".
@@ -34,27 +34,27 @@ Ausführen || () -> G32
 }
 ```
 
-## Methods on Text
+## Methoden auf Text
 
-None of these copies: the results are parts of the original and valid as long as it is.
+Keine davon kopiert: Die Ergebnisse sind Teile des Originals und gelten so lange wie dieses.
 
-| Method | Result |
+| Methode | Ergebnis |
 |---|---|
-| `Teiltext(von; bis)` | the bytes `von..bis` |
+| `Teiltext(von; bis)` | die Bytes `von..bis` |
 | `Finde(teil; vergleich)`, `FindeRückwärts(teil; vergleich)` | `Option[N64]` |
 | `Gleich(andere; vergleich)`, `Enthält(teil; vergleich)`, `StartetMit(anfang; vergleich)`, `EndetMit(ende; vergleich)` | `Bool` |
-| `UnscharfeWertung(suche)` | `G32`; fuzzy match score: -1 unless all bytes of `suche` occur in this order (ASCII case ignored), 0 for an empty search, else higher is better (start, word starts, adjacent hits and a whole substring count more; gaps and long texts cost a little). Used by the command palette |
-| `ZeichenDavor(pos)`, `ZeichenDanach(pos)` | `N64`; byte offset of the previous/next UTF-8 code point boundary |
-| `ZeichenBis(pos)`, `ZeichenZahl()`, `ByteStelle(n)` | `N64`; count UTF-8 code points up to byte `pos` or in the whole text, and convert a code-point index back to a byte offset |
-| `Zuschneiden`, `ZuschneidenLinks`, `ZuschneidenRechts` | without spaces, tabs and line ends |
-| `Teile(trenner)` | iterator over the parts; `»a,,b«` gives `a`, an empty text and `b` |
-| `Zeilen()` | iterator over the lines, without `\n` or `\r\n` |
-| `Zeichen()` | iterator over the code points (`Zeichen` is `N32`); invalid bytes give U+FFFD |
+| `UnscharfeWertung(suche)` | `G32`; Wertung einer unscharfen Suche: -1, wenn nicht alle Bytes von `suche` in dieser Reihenfolge vorkommen (Groß- und Kleinschreibung in ASCII egal), 0 bei leerer Suche, sonst ist mehr besser (Anfang, Wortanfänge, Treffer nebeneinander und ein ganzer Teiltext zählen mehr; Lücken und lange Texte kosten etwas). Die Befehlspalette benutzt sie |
+| `ZeichenDavor(pos)`, `ZeichenDanach(pos)` | `N64`; Byteposition der Zeichengrenze davor oder danach |
+| `ZeichenBis(pos)`, `ZeichenZahl()`, `ByteStelle(n)` | `N64`; zählt die Zeichen (UTF-8) bis zum Byte `pos` oder im ganzen Text und rechnet eine Zeichennummer in eine Byteposition zurück |
+| `Zuschneiden`, `ZuschneidenLinks`, `ZuschneidenRechts` | ohne Leerzeichen, Tabulatoren und Zeilenenden |
+| `Teile(trenner)` | läuft über die Teile; `»a,,b«` ergibt `a`, einen leeren Text und `b` |
+| `Zeilen()` | läuft über die Zeilen, ohne `\n` oder `\r\n` |
+| `Zeichen()` | läuft über die Zeichen (`Zeichen` ist `N32`); ungültige Bytes ergeben U+FFFD |
 
-A method needs a variable or field in front of the `/`; a literal does not work there.
+Vor dem `/` einer Methode muss eine Variable oder ein Feld stehen; ein Literal geht dort nicht.
 
-The optional last argument `vergleich` is a `Textvergleich` switch: `/GroßKleinschreibungBeachten` (the default)
-or `/GroßKleinschreibungIgnorieren`, which treats ASCII upper and lower case as equal (umlauts are not folded):
+Das letzte Argument `vergleich` darf fehlen. Es ist ein Schalter vom Typ `Textvergleich`: `/GroßKleinschreibungBeachten` (die Vorgabe)
+oder `/GroßKleinschreibungIgnorieren`; damit gelten Groß- und Kleinbuchstaben in ASCII als gleich (Umlaute nicht):
 
 ```sss
 #import "std/text.sss".
@@ -73,37 +73,34 @@ Ausführen || () -> G32
 }
 ```
 
-Free byte/hex/UTF-8 helpers in `std/text.sss`: `KleinByte(b)`, `GroßByte(b)`, `TextPasst(text; ab; teil; vergleich)`,
-`IstHexZiffer(b)`, `HexWert(b) -> Option[N8]`, `FormatiereHex(puffer; wert; stellen) -> Text` and `IstUtf8Folgebyte(b)`.
+Freie Helfer für Bytes, Hex und UTF-8 in `std/text.sss`: `KleinByte(b)`, `GroßByte(b)`, `TextPasst(text; ab; teil; vergleich)`,
+`IstHexZiffer(b)`, `HexWert(b) -> Option[N8]`, `FormatiereHex(puffer; wert; stellen) -> Text` und `IstUtf8Folgebyte(b)`.
 
 ## Textwirt
 
-`Textwirt` is a growing UTF-8 text that owns its bytes. A zeroed one is empty. A zero byte always
-follows the content.
+`Textwirt` ist ein wachsender UTF-8-Text, dem seine Bytes gehören. Genullt ist er leer. Hinter dem Inhalt steht immer ein Nullbyte.
 
 - `AnhängenText(t)`, `AnhängenZeichen(c)`, `Leeren()`
-- it is a `SchreiberQuelle`: `tw/Schreibe(»{}«; x)` appends formatted output; `FormatiereIn` does the same
-- `AlsText()` is the content as `Text`, valid until the `Textwirt` grows or is freed
-- `Freigeben()`, `Klone()`, and it can be printed with `{}` and used as a key
+- Er ist eine `SchreiberQuelle`: `tw/Schreibe(»{}«; x)` hängt formatierte Ausgabe an; `FormatiereIn` tut dasselbe.
+- `AlsText()` ist der Inhalt als `Text`; er gilt, bis der `Textwirt` wächst oder freigegeben wird.
+- `Freigeben()`, `Klone()`, außerdem lässt er sich mit `{}` ausgeben und als Schlüssel benutzen.
 
-`Versuche…` forms return a `Fehler` where memory is limited. See
-[Collections](../collections/) for how the allocator is chosen.
+Die Formen `Versuche…` geben einen `Fehler` zurück, wo Speicher knapp ist. Wie der Speicherwirt gewählt wird, steht unter
+[Sammlungen](../collections/).
 
-`Ersetze(t; alt; neu)`, `Verbinde(teile; trenner)` and `FormatiereText(format; werte…)` return a new
-`Textwirt` that you free. `FormatiereTemp(format; werte…)` returns a `Text` from
-`umgebung/temp_speicherwirt`.
+`Ersetze(t; alt; neu)`, `Verbinde(teile; trenner)` und `FormatiereText(format; werte…)` geben einen neuen `Textwirt` zurück, den der
+Rufer freigibt. `FormatiereTemp(format; werte…)` gibt einen `Text` aus `umgebung/temp_speicherwirt` zurück.
 
-## Parsing
+## Zahlen lesen
 
-`LeseG64`, `LeseN64`, `LeseD64` and `LeseBool` return `(wert; fehler)`. The whole text has to be
-the value, without surrounding spaces. `fehler` is `UngültigesFormat` or `UngültigeGröße`.
-`LeseD64` expects a decimal comma, as in source code (`-3,5`, `1,5e-3`), and no thousands
-separators. `LeseBool` accepts `wahr` and `unwahr`.
+`LeseG64`, `LeseN64`, `LeseD64` und `LeseBool` geben `(wert; fehler)` zurück. Der ganze Text muss der Wert sein, ohne Leerzeichen
+drumherum. `fehler` ist `UngültigesFormat` oder `UngültigeGröße`. `LeseD64` erwartet ein Dezimalkomma wie im Quelltext (`-3,5`,
+`1,5e-3`) und keine Tausendertrennzeichen. `LeseBool` nimmt `wahr` und `unwahr`.
 
-## Mixed writing directions
+## Gemischte Schreibrichtungen
 
-`std/bidi.sss` implements the Unicode bidirectional algorithm (UAX #9). Hebrew and Arabic run from right to left,
-numbers and Latin words inside them from left to right; `Bidi` tells which character stands where:
+`std/bidi.sss` setzt den Unicode-Algorithmus für beide Schreibrichtungen um (UAX #9). Hebräisch und Arabisch laufen von rechts nach
+links, Zahlen und lateinische Wörter darin von links nach rechts; `Bidi` sagt, welches Zeichen wo steht:
 
 ```sss
 #import "std/bidi.sss".
@@ -116,29 +113,29 @@ Ausführen || () -> G32
     text | Text = »abc אבג def«.
     b/Absatz(text; 0; text/länge; /Auto).
     b/Zeile(0; b/zeichen/länge).
-    ## the character drawn fifth from the left is the last Hebrew one
+    ## das fünfte gezeichnete Zeichen von links ist das letzte hebräische
     wenn b/ordnung[N64(4)] != 6 { ergo 1. }
     ergo 0.
 }
 ```
 
-`Absatz` takes the base direction (`/Lnr`, `/Rnl`, or `/Auto` for the first letter with a direction). `Zeile` takes a
-range of characters, so break lines first and order each one on its own.
+`Absatz` nimmt die Grundrichtung (`/Lnr`, `/Rnl` oder `/Auto` für den ersten Buchstaben mit einer Richtung). `Zeile` nimmt einen
+Bereich von Zeichen, man bricht also zuerst um und ordnet dann jede Zeile für sich.
 
-| Name | Result |
+| Name | Ergebnis |
 |---|---|
-| `HatRnl(text)` | Whether the text needs any of this |
-| `Textrichtung(text)` | `/Lnr` or `/Rnl`, from the first letter with a direction |
-| `Spiegelzeichen(zeichen)` | `(` for `)` and so on, for characters on odd levels |
-| `Buchstabenform(text; i)` | The form of the Arabic letter at byte `i`, by its neighbours, and how many bytes it covers |
-| `IstMarke`, `IstUnsichtbar` | Combining marks; characters without width |
+| `HatRnl(text)` | ob der Text das alles überhaupt braucht |
+| `Textrichtung(text)` | `/Lnr` oder `/Rnl`, nach dem ersten Buchstaben mit einer Richtung |
+| `Spiegelzeichen(zeichen)` | `(` für `)` und so weiter, für Zeichen auf ungeraden Ebenen |
+| `Buchstabenform(text; i)` | die Form des arabischen Buchstabens am Byte `i` nach seinen Nachbarn und wie viele Bytes sie abdeckt |
+| `IstMarke`, `IstUnsichtbar` | angesetzte Zeichen; Zeichen ohne Breite |
 
-The runnable example is `d/beispiel_bidi.sss`. Wieland uses this for all its text.
+Das lauffähige Beispiel ist `d/beispiel_bidi.sss`. Wieland benutzt das für all seinen Text.
 
-## Decomposed accents
+## Zerlegte Akzente
 
-Unicode writes »é« either as one character (U+00E9) or as »e« followed by the accent U+0301. File names from macOS use
-the second form, and many fonts lack the separate accent. `std/akzente.sss` finds the single character:
+Unicode schreibt »é« entweder als ein Zeichen (U+00E9) oder als »e« mit dem Akzent U+0301 dahinter. Dateinamen von macOS benutzen die
+zweite Form, und vielen Schriften fehlt der einzelne Akzent. `std/akzente.sss` findet das eine Zeichen:
 
 ```sss
 #import "std/akzente.sss".
@@ -150,11 +147,11 @@ Ausführen || () -> G32
 }
 ```
 
-| Name | Result |
+| Name | Ergebnis |
 |---|---|
-| `Zusammengesetzt(buchstabe; akzent)` | The single character for a letter and an accent, 0 if there is none |
-| `MitAkzenten(text; i; buchstabe)` | The letter joined with the accents from byte `i` on, and how many bytes they take |
-| `IstAngesetzt(text; i)` | Whether an accent at byte `i` is part of the character before it |
+| `Zusammengesetzt(buchstabe; akzent)` | das eine Zeichen für Buchstabe und Akzent, 0, wenn es keines gibt |
+| `MitAkzenten(text; i; buchstabe)` | der Buchstabe, verbunden mit den Akzenten ab Byte `i`, und wie viele Bytes sie belegen |
+| `IstAngesetzt(text; i)` | ob ein Akzent am Byte `i` zum Zeichen davor gehört |
 
-It covers the accents U+0300 to U+036F and never changes the text. It does not reorder accents, so this is not full NFC
-normalization. Wieland uses it to draw text and to move the cursor. The runnable example is `d/beispiel_akzente.sss`.
+Das Modul kennt die Akzente U+0300 bis U+036F und ändert den Text nie. Es ordnet Akzente nicht um, ist also keine vollständige
+NFC-Normalisierung. Wieland zeichnet damit Text und bewegt die Schreibmarke. Das lauffähige Beispiel ist `d/beispiel_akzente.sss`.

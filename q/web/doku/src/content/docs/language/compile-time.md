@@ -1,14 +1,14 @@
 ---
-title: Compile time and modules
-description: Compile-time execution, including files and importing modules.
+title: Erstellungszeit und Module
+description: Code beim Erstellen ausführen, Dateien einbinden und Module importieren.
 sidebar:
   order: 8
 ---
 
-## Compile-time execution
+## Ausführen zur Erstellungszeit
 
-An expression after `#!` is evaluated while compiling, on the bytecode VM with a step limit,
-and becomes a constant.
+Ein Ausdruck hinter `#!` wird beim Übersetzen ausgewertet, auf der Bytecode-VM mit einer Schrittgrenze, und wird zu einer
+Konstanten.
 
 ```sss
 Fakultät || (n | G32) -> G32
@@ -19,31 +19,30 @@ Fakultät || (n | G32) -> G32
 
 Ausführen || () -> G32
 {
-    f5 | G32 = #! Fakultät(5).           ## folded to 120
+    f5 | G32 = #! Fakultät(5).           ## wird zu 120
     ergo f5.
 }
 ```
 
-The result may be a number, a `Bool`, a `Text` or composed of these (struct, array, variant,
-`Option`, also nested). A result type that contains a pointer, slice, `*dyn` value or routine
-anywhere is an error, because compile-time addresses mean nothing in the program. This also holds
-for an `Option[*T]` whose value is `/Nichts`.
+Das Ergebnis darf eine Zahl, ein `Bool`, ein `Text` oder daraus zusammengesetzt sein (Schablone, Feld, Variante, `Option`,
+auch geschachtelt). Enthält der Ergebnistyp irgendwo einen Zeiger, eine Sicht, einen `*dyn`-Wert oder eine Routine, ist das
+ein Fehler, denn Adressen aus der Erstellungszeit bedeuten im Programm nichts. Das gilt auch für ein `Option[*T]`, dessen
+Wert `/Nichts` ist.
 
-A `#!` may read global variables. Only the initial values it needs are computed for it: those of the
-variables it uses, also through routines, and those that may change one of these. If one of them
-contains another `#!`, that one is evaluated first, and only once.
+Ein `#!` darf globale Variablen lesen. Berechnet werden dafür nur die Anfangswerte, die es braucht: die der benutzten
+Variablen, auch über Routinen, und die solcher, die eine davon ändern können. Enthält einer davon ein weiteres `#!`, wird
+dieses zuerst ausgewertet, und nur einmal.
 
 ```sss
-breite | G32 = #! Quadrat(rand + 1).   ## needs `rand`: computed second, 9
-rand   | G32 = #! Quadrat(1) + 1.      ## computed first, 2
+breite | G32 = #! Quadrat(rand + 1).   ## braucht `rand`: kommt als Zweites dran, 9
+rand   | G32 = #! Quadrat(1) + 1.      ## kommt zuerst dran, 2
 Quadrat || (n | G32) -> G32 { ergo n * n. }
 ```
 
-A `#!` in the initial value of a variable cannot read that variable, not even through a routine
-(error E0025).
+Ein `#!` im Anfangswert einer Variablen kann diese Variable nicht lesen, auch nicht über eine Routine (Fehler E0025).
 
-This also applies in imported modules. In a generic routine or type, a `#!` is evaluated once for each instance, so its
-value may depend on the type:
+Das gilt auch in importierten Modulen. In einer generischen Routine oder einem generischen Typ wird ein `#!` je Ausprägung
+einmal ausgewertet, sein Wert darf also vom Typ abhängen:
 
 ```sss
 #import "std/speicher.sss".
@@ -59,15 +58,15 @@ Ausführen || () -> G32
 }
 ```
 
-A `#!` without a result, such as `#! Prüfe().`, leaves nothing in the program. What it changes in global variables is not kept: the program starts with their initial values.
+Ein `#!` ohne Ergebnis wie `#! Prüfe().` hinterlässt nichts im Programm. Was es an globalen Variablen ändert, bleibt nicht: Das Programm beginnt mit ihren Anfangswerten.
 
-## Constants
+## Konstanten
 
-`Name || expression.` declares a constant. Its value is computed while compiling (`#!` is implied),
-so it may call your own routines, but not foreign code. A constant works in conditions of
-[`#wenn`](../conditional-compilation/), as an array size and wherever a value is allowed. It cannot
-be assigned to and has no address. Constants are allowed at file level (in any order) and inside
-routines (visible after the declaration).
+`Name || ausdruck.` deklariert eine Konstante. Ihr Wert wird beim Übersetzen berechnet (das `#!` ist mitgemeint), sie darf
+also eigene Routinen rufen, aber keinen fremden Code. Eine Konstante geht in Bedingungen von
+[`#wenn`](../conditional-compilation/), als Feldlänge und überall, wo ein Wert stehen darf. Zuweisen lässt sich ihr
+nichts, und eine Adresse hat sie nicht. Konstanten dürfen auf Dateiebene stehen (in beliebiger Reihenfolge) und in Routinen
+(sichtbar ab der Deklaration).
 
 ```sss
 Verdopple || (x | G32) -> G32 { ergo x * 2. }
@@ -85,13 +84,13 @@ Ausführen || () -> G32
 }
 ```
 
-For now the value is a `Bool`, a number, a `Text` or a variant without payload.
+Bisher ist der Wert ein `Bool`, eine Zahl, ein `Text` oder eine Variante ohne Nutzdaten.
 
-### Array sizes
+### Feldlängen
 
-The size in `[N]T` must be known while compiling: numbers, constants (also `Typ/MAX` and constants of
-a module) and arithmetic on them. Variables, calls, `#!` written directly in the brackets and negative
-sizes are errors; bind a computed value to a constant first.
+Die Länge in `[N]T` muss beim Übersetzen feststehen: Zahlen, Konstanten (auch `Typ/MAX` und Konstanten eines Moduls) und
+Rechnungen damit. Variablen, Aufrufe, ein `#!` unmittelbar in den Klammern und negative Längen sind Fehler; einen
+berechneten Wert vorher an eine Konstante binden.
 
 ```sss
 Quadrat || (x | G32) -> G32 { ergo x * x. }
@@ -114,52 +113,52 @@ Ausführen || () -> G32
 }
 ```
 
-## Modules
+## Module
 
-| Directive | Effect |
+| Direktive | Wirkung |
 |---|---|
-| `#lade "file.sss"` | joins the file with this one, as parts of one module; each file only once |
-| `#import "file.sss".` | imports the file as a module of its own; its names go into your scope |
-| `Name \|\| #import "file.sss".` | imports the file as a namespace, used as `Name/…` |
-| `Name \|\| #import "file.sss" { /PARAMETER = value }.` | the same with [module parameters](#module-parameters) |
+| `#lade "datei.sss"` | verbindet die Datei mit dieser zu einem Modul; jede Datei nur einmal |
+| `#import "datei.sss".` | importiert die Datei als eigenes Modul; ihre Namen kommen in den eigenen Bereich |
+| `Name \|\| #import "datei.sss".` | importiert die Datei als Namensraum, benutzt als `Name/…` |
+| `Name \|\| #import "datei.sss" { /PARAMETER = wert }.` | dasselbe mit [Modulparametern](#modulparameter) |
 
-An `#import` counts only for the module it stands in. Whoever imports your file sees what the file declares, not what it
-imports, and there is no way to pass names on. If you need a name, import the file that declares it. If one is missing,
-the message (E0059) says which `#import` adds it.
+Ein `#import` zählt nur für das Modul, in dem es steht. Wer die eigene Datei importiert, sieht, was sie deklariert, nicht,
+was sie importiert, und Namen weiterreichen kann man nicht. Wer einen Namen braucht, importiert die Datei, die ihn
+deklariert. Fehlt einer, nennt die Meldung (E0059) das `#import`, das ihn bringt.
 
 ```sss fragment
 M || #import »mathe.sss«.
 ```
 
-A path that starts with `std/` names the bundled standard library next to the `sss` program. If
-the library has the file, it is used even when another copy of `std/` lies next to the source
-file, so each module is loaded only once; otherwise the path is searched relative to the source
-file first.
+Ein Pfad, der mit `std/` beginnt, meint die mitgelieferte Standardbibliothek neben dem Programm `sss`. Hat sie die Datei,
+wird sie genommen, auch wenn neben dem Quelltext eine andere Kopie von `std/` liegt; so wird jedes Modul nur einmal
+geladen. Sonst wird der Pfad zuerst relativ zum Quelltext gesucht.
 
-### Statements at file level
+### Anweisungen auf Dateiebene
 
-A file may contain statements next to its declarations, for example to fill a table. In the main
-program they run before the body of `Ausführen`, in a module when the program starts:
+Eine Datei darf neben ihren Deklarationen Anweisungen enthalten, etwa um eine Tafel zu füllen. Im Hauptprogramm laufen sie
+vor dem Rumpf von `Ausführen`, in einem Modul beim Start des Programms:
 
 ```sss fragment
 tabelle | [10]G32.
 für i | 0..10 { tabelle[i] = G32(i * i). }
 ```
 
-- Each module starts once, after the modules it imports and before the file that imports it: first its
-  global variables ([in the order they need each other](../basics/#declarations-and-literals)), then its `#umgebung` defaults, then its statements.
-- A `final` at file level of a module runs after the module's other statements.
-- `#!` sees only the initial values of global variables ([those it needs](#compile-time-execution)). It never runs statements at file level.
-- A C library (`--bib`) runs the statements at the first call of an export.
+- Jedes Modul startet einmal, nach den Modulen, die es importiert, und vor der Datei, die es importiert: zuerst seine
+  globalen Variablen ([in der Reihenfolge, in der sie einander brauchen](../basics/#deklarationen-und-literale)), dann seine
+  Standardwerte aus `#umgebung`, dann seine Anweisungen.
+- Ein `final` auf Dateiebene eines Moduls läuft nach dessen übrigen Anweisungen.
+- `#!` sieht nur die Anfangswerte globaler Variablen ([die es braucht](#ausführen-zur-erstellungszeit)). Anweisungen auf Dateiebene führt es nie aus.
+- Eine C-Bibliothek (`--bib`) führt die Anweisungen beim ersten Aufruf einer exportierten Routine aus.
 
-### Module parameters
+### Modulparameter
 
-A module declares parameters with `#parameter`: constants with a type and a default value, or types with
-a default type. The importer may set both.
+Ein Modul deklariert Parameter mit `#parameter`: Konstanten mit Typ und Standardwert oder Typen mit einem Standardtyp. Beides
+kann der Importeur setzen.
 
 ```sss
 #parameter (
-    ##* Slots in the ring
+    ##* Plätze im Ring
     PLÄTZE | N64 = 4;
     STATISTIK | Bool = unwahr
 ).
@@ -176,25 +175,24 @@ Klein || #import "ring.sss".
 Groß  || #import "ring.sss" { /PLÄTZE = ZEILEN * 2; /STATISTIK = wahr }.
 ```
 
-- Every parameter needs a default, which may use other parameters (`DOPPELT | N64 = PLÄTZE * 2`). The
-  type is `Bool`, a number, `Text` or a variant without payload. For types see
-  [below](#type-parameters).
-- Inside the module a parameter is a constant with that type. It works in array sizes and in `#wenn`, also
-  around `#lade`, `#import` and `#bibliothek`. From outside it can be read (`Groß/PLÄTZE`).
-- Arguments are named and evaluated in the importing file: literals, its constants, `#!`. `/Eintrag`
-  stands for an entry of the parameter's variant.
-- Imports with the same values, defaults included, are the same module. Other values give a separate
-  module with its own types, global variables and code: `Klein/Ring` and `Groß/Ring` are different types.
-- `#lade` takes no arguments. A file with `#parameter` can still be included; its parameters are then
-  constants with their default values, and they do not become parameters of the including module.
-- A file has at most one `#parameter`, at file level and not inside `#wenn`. A module that imports itself
-  is an error, whatever the arguments.
-- If an error only shows in one instance, a hint names the `#import` that created it.
+- Jeder Parameter braucht einen Standardwert, der andere Parameter benutzen darf (`DOPPELT | N64 = PLÄTZE * 2`). Der Typ ist
+  `Bool`, eine Zahl, `Text` oder eine Variante ohne Nutzdaten. Zu Typen siehe [unten](#typparameter).
+- Im Modul ist ein Parameter eine Konstante dieses Typs. Er geht in Feldlängen und in `#wenn`, auch um `#lade`, `#import`
+  und `#bibliothek` herum. Von außen lässt er sich lesen (`Groß/PLÄTZE`).
+- Argumente tragen Namen und werden in der importierenden Datei ausgewertet: Literale, ihre Konstanten, `#!`. `/Eintrag`
+  steht für einen Fall der Variante des Parameters.
+- Importe mit denselben Werten, Standardwerte eingerechnet, sind dasselbe Modul. Andere Werte ergeben ein eigenes Modul mit
+  eigenen Typen, globalen Variablen und eigenem Code: `Klein/Ring` und `Groß/Ring` sind verschiedene Typen.
+- `#lade` nimmt keine Argumente. Eine Datei mit `#parameter` lässt sich trotzdem einbinden; ihre Parameter sind dann
+  Konstanten mit ihren Standardwerten und werden keine Parameter des einbindenden Moduls.
+- Eine Datei hat höchstens ein `#parameter`, auf Dateiebene und nicht in `#wenn`. Ein Modul, das sich selbst importiert, ist
+  mit allen Argumenten ein Fehler.
+- Zeigt sich ein Fehler nur in einer Ausprägung, nennt ein Hinweis das `#import`, das sie erzeugt hat.
 
-### Type parameters
+### Typparameter
 
-`Name | typ = default` is a parameter that stands for a type, `Name | typ | Contract = default` one that
-must implement a contract (`∧` joins several). Inside the module it works like a type alias.
+`Name | typ = Standard` ist ein Parameter, der für einen Typ steht, `Name | typ | Vertrag = Standard` einer, der einen
+Vertrag erfüllen muss (`∧` verbindet mehrere). Im Modul wirkt er wie ein Typ-Alias.
 
 ```sss
 ## bestenliste.sss
@@ -214,54 +212,54 @@ impl Kern/Gleich für Spielstand { … }
 impl Kern/Ordnung für Spielstand { … }
 ```
 
-- The argument is any type: built in, from another module, or declared in the importing file, above or
-  below the `#import`. `[]Punkt`, `*Punkt` and `Liste[Punkt]` work as well.
-- The contract is checked first, at the argument. After that the module is checked with the concrete type, so
-  the body may use everything that type offers. The default must satisfy the contract, too.
-- Both sides must mean the same contract. Take it from a file that both `#import`: each `#lade` of a file
-  creates a contract of its own. The error message (E0041) names both places in that case.
-- Two types are equal if they are the same declaration. Types with the same name from different files give
-  different modules.
-- `TypGröße(Eintrag)`, `Eintrag == G32` and `Eintrag | Kern/Ordnung` work in the constants and `#wenn` of the
-  module. These cannot call methods of a passed type; `#!` inside a routine can.
-- A passed type cannot use anything from the module it is passed to. This is reported as a cycle. The bodies of
-  its methods may use the module.
+- Das Argument ist ein beliebiger Typ: eingebaut, aus einem anderen Modul oder in der importierenden Datei deklariert, über
+  oder unter dem `#import`. Auch `[]Punkt`, `*Punkt` und `Liste[Punkt]` gehen.
+- Zuerst wird der Vertrag geprüft, am Argument. Danach wird das Modul mit dem konkreten Typ geprüft, der Rumpf darf also
+  alles benutzen, was dieser Typ bietet. Auch der Standardtyp muss den Vertrag erfüllen.
+- Beide Seiten müssen denselben Vertrag meinen. Er kommt aus einer Datei, die beide mit `#import` einbinden: Jedes `#lade`
+  einer Datei erzeugt einen eigenen Vertrag. Die Fehlermeldung (E0041) nennt dann beide Stellen.
+- Zwei Typen sind gleich, wenn sie dieselbe Deklaration sind. Gleichnamige Typen aus verschiedenen Dateien ergeben
+  verschiedene Module.
+- `TypGröße(Eintrag)`, `Eintrag == G32` und `Eintrag | Kern/Ordnung` gehen in den Konstanten und im `#wenn` des Moduls. Sie
+  können keine Methoden eines übergebenen Typs rufen; `#!` in einer Routine kann es.
+- Ein übergebener Typ kann nichts aus dem Modul benutzen, dem er übergeben wird. Das wird als Zyklus gemeldet. Die Rümpfe
+  seiner Methoden dürfen das Modul benutzen.
 
-`d/beispiel_modultypen.sss` is the complete program.
+`d/beispiel_modultypen.sss` ist das vollständige Programm.
 
-### Program parameters
+### Programmparameter
 
-`#programmparameter` declares constants that have one value in the whole program, in every module that
-includes the file.
+`#programmparameter` deklariert Konstanten, die im ganzen Programm einen Wert haben, in jedem Modul, das die Datei
+einbindet.
 
 ```sss
 ## protokoll.sss
 #programmparameter (
-    ##* Lines below this level are dropped
+    ##* Zeilen unter dieser Stufe entfallen
     AB | Stufe = /Warnung
 ).
 Stufe || variante { Hinweis. Warnung. Fehler. }
 ```
 
 ```sss fragment
-Lager     || #import "lager.sss".        ## uses protokoll.sss, too
+Lager     || #import "lager.sss".        ## benutzt protokoll.sss ebenfalls
 Protokoll || #import "protokoll.sss" { /AB = /Hinweis }.
 ```
 
-- Only the main program may set them, that is the root file with everything it `#lade`s. In an imported
-  module this is an error.
-- The order of the imports does not matter: `lager.sss` above sees `/Hinweis` as well.
-- The same value twice is fine, two different values are an error that names both places.
-- From outside, the [command line](../../start/command-line/) or a [workbench](../workbench/#settings) can set
-  them. That value replaces the one of the main program.
-- They hold constants only, no types, and do not create separate instances of a module. `#parameter` and
-  `#programmparameter` may stand in the same file and are passed in the same block.
+- Setzen darf sie nur das Hauptprogramm, also die Wurzeldatei mit allem, was sie mit `#lade` einbindet. In einem
+  importierten Modul ist das ein Fehler.
+- Die Reihenfolge der Importe spielt keine Rolle: Auch `lager.sss` von oben sieht `/Hinweis`.
+- Zweimal derselbe Wert ist in Ordnung, zwei verschiedene sind ein Fehler, der beide Stellen nennt.
+- Von außen setzen sie die [Kommandozeile](../../start/command-line/) oder eine [Werkbank](../workbench/#einstellungen).
+  Dieser Wert ersetzt den des Hauptprogramms.
+- Sie nehmen nur Konstanten auf, keine Typen, und erzeugen keine eigenen Ausprägungen eines Moduls. `#parameter` und
+  `#programmparameter` dürfen in derselben Datei stehen und werden im selben Block übergeben.
 
-`d/beispiel_programmparameter.sss` is the complete program.
+`d/beispiel_programmparameter.sss` ist das vollständige Programm.
 
-### Local names
+### Lokale Namen
 
-Importers see every name a module declares at file level. `#lokal` keeps single names inside.
+Importeure sehen jeden Namen, den ein Modul auf Dateiebene deklariert. `#lokal` behält einzelne Namen drinnen.
 
 ```sss
 #lokal PUFFER || 4096.
@@ -282,16 +280,16 @@ Eingang || (betrag | G32) -> G32 { ergo betrag * Vorzeichen(/Eingang). }
 ```
 
 ```sss fragment
-M || #import "modul.sss" { /TIEFE = 64 }.   ## a local parameter can be set, but not read
-#ausgabe M/PUFFER                           ## E0059: local in its module, with the place of the declaration
+M || #import "modul.sss" { /TIEFE = 64 }.   ## ein lokaler Parameter lässt sich setzen, aber nicht lesen
+#ausgabe M/PUFFER                           ## E0059: lokal in seinem Modul, mit der Stelle der Deklaration
 ```
 
-- It stands before constants, types, contracts, routines, global variables and `fremd` areas,
-  or before a block of them. Imports are never visible outside and take no `#lokal`. Fields, methods and `impl` cannot be local.
-- The boundary is the module, not the file: files joined by `#lade` see the name, only `#import` holds it back.
-  An `#import` without a name does not bring it along, so it cannot clash with your own names.
-- A local type must not appear in anything importers can see: signatures, fields, aliases, global variables.
-- All overloads of a name are local or none.
-- `#lokal` and `#export` may be combined: visible to C, not to importers.
+- Es steht vor Konstanten, Typen, Verträgen, Routinen, globalen Variablen und `fremd`-Bereichen oder vor einem Block
+  daraus. Importe sind außen nie sichtbar und bekommen kein `#lokal`. Felder, Methoden und `impl` können nicht lokal sein.
+- Die Grenze ist das Modul, nicht die Datei: Mit `#lade` verbundene Dateien sehen den Namen, erst `#import` hält ihn zurück.
+  Ein `#import` ohne Namen bringt ihn nicht mit, er stößt also nie mit eigenen Namen zusammen.
+- Ein lokaler Typ darf in nichts vorkommen, was Importeure sehen: in Signaturen, Feldern, Aliasen und globalen Variablen.
+- Alle Überladungen eines Namens sind lokal oder keine.
+- `#lokal` und `#export` gehen zusammen: für C sichtbar, für Importeure nicht.
 
-`d/beispiel_lokal.sss` is the complete program.
+`d/beispiel_lokal.sss` ist das vollständige Programm.

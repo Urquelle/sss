@@ -1,25 +1,23 @@
 ---
-title: Graphics unit
-description: Draw triangles with shaders written in SSS, using std/grafik and its software rasterizer.
+title: Grafikeinheit
+description: Dreiecke mit Shadern in SSS zeichnen, mit std/grafik und seinem Softwarezeichner.
 sidebar:
   order: 13
 ---
 
-`#import "std/grafik/software.sss".`. There are two modules:
+`#import "std/grafik/software.sss".`. Es gibt zwei Module:
 
-- `std/grafik/einheit.sss` defines the contract `Grafikeinheit`, the resource handles, the pipeline
-  description and the contract `Shader`.
-- `std/grafik/software.sss` implements it as `Softwaregrafikeinheit`, a 3D rasterizer written in SSS
-  that runs on the CPU. A Direct3D 12 backend is planned behind the same contract.
+- `std/grafik/einheit.sss` definiert den Vertrag `Grafikeinheit`, die Kennungen der Ressourcen, die Leitungsbeschreibung und den Vertrag
+  `Shader`.
+- `std/grafik/software.sss` setzt ihn als `Softwaregrafikeinheit` um, als 3D-Rasterung in SSS, die auf dem Prozessor läuft. Denselben
+  Vertrag erfüllt das Backend für [Direct3D 12](#auf-der-grafikkarte-zeichnen-windows).
 
-A program talks to a `*dyn Grafikeinheit`, so it does not depend on the backend. There is no built-in
-screen: you always draw into textures. A window gets an `Oberfläche` that hands you the colour texture
-of the current frame.
+Ein Programm spricht mit einer `*dyn Grafikeinheit` und hängt deshalb nicht vom Backend ab. Einen eingebauten Bildschirm gibt es nicht:
+Gezeichnet wird immer in Texturen. Ein Fenster bekommt eine `Oberfläche`, die die Farbtextur des laufenden Einzelbilds herausgibt.
 
-## A shader
+## Ein Shader
 
-A shader is an ordinary `schablone`. Its fields are the uniforms, and the values they have at the
-time of `Zeichne` count.
+Ein Shader ist eine gewöhnliche `schablone`. Ihre Felder sind die Uniforms, und es zählen die Werte, die sie bei `Zeichne` haben.
 
 ```sss
 #import "std/grafik/software.sss".
@@ -50,38 +48,35 @@ impl Shader für Einfarbig
 }
 ```
 
-| Type | Contents |
+| Typ | Inhalt |
 |---|---|
-| `Vertexeingabe` | `nummer` (vertex number), `werte` (8 × `Vek4`, filled from the vertex layout) |
-| `Vertexausgabe` | `ort` (clip space), `werte` (8 × `Vek4`, interpolated) |
-| `Fragmenteingabe` | `ort` (pixel centre x and y, depth, 1 : w), `werte`, `Abtaste(platz; uv)` for textures |
+| `Vertexeingabe` | `nummer` (Nummer des Vertex), `werte` (8 × `Vek4`, gefüllt nach der Vertexanordnung) |
+| `Vertexausgabe` | `ort` (Clip-Raum), `werte` (8 × `Vek4`, interpoliert) |
+| `Fragmenteingabe` | `ort` (Pixelmitte x und y, Tiefe, 1 : w), `werte`, `Abtaste(platz; uv)` für Texturen |
 
-`Fragment` returns `/Nichts` to discard the pixel.
+Mit `/Nichts` verwirft `Fragment` das Pixel.
 
-## Translating a shader to HLSL
+## Einen Shader in HLSL übersetzen
 
-`#import "std/grafik/hlsl.sss".` makes the compiler translate every `impl Shader` to HLSL (Shader Model 5.1,
-entry points `sss_vs` and `sss_ps`). `shader/HlslQuelle()` returns the source, `HlslUniformGröße()` and
-`HlslUniforms()` the bytes of the uniforms. A backend on the graphics card uses these; the software
-rasterizer does not need them.
+Mit `#import "std/grafik/hlsl.sss".` übersetzt der Ersteller jedes `impl Shader` nach HLSL (Shader Model 5.1, Einstiegspunkte `sss_vs` und
+`sss_ps`). `shader/HlslQuelle()` gibt den Quelltext zurück, `HlslUniformGröße()` und `HlslUniforms()` die Bytes der Uniforms. Das benutzen
+Backends auf der Grafikkarte; der Softwarezeichner braucht es nicht.
 
-A shader whose `Fragment` always returns `ein/Abtaste(0; uv)` times `werte[1]`, with `uv` in x and y of
-`werte[0]`, can say so with `Art || (*ego) -> Fragmentart { ergo /TexelMalFarbe. }`. The software rasterizer
-then fills whole rows of pixels instead of calling `Fragment` for each one. `Zeichner2D` does this.
+Ein Shader, dessen `Fragment` immer `ein/Abtaste(0; uv)` mal `werte[1]` ergibt, mit `uv` in x und y von `werte[0]`, kann das mit
+`Art || (*ego) -> Fragmentart { ergo /TexelMalFarbe. }` sagen. Der Softwarezeichner füllt dann ganze Pixelzeilen, statt `Fragment` für
+jedes zu rufen. `Zeichner2D` tut das.
 
-A shader that the translator takes may use local variables, arithmetic, `wenn`, `für` over ranges and
-arrays, `solange`, `weiche`, its own routines and methods (also generic), `std/mathe`, [bundles](../bundles/#in-shaders)
-of four 32-bit lanes (`D32x4`, `G32x4`, `N32x4`), structs, variants
-without data, `Option[Vek4]` and `ein/Abtaste`. It may **not** use pointers other than as parameters,
-slices, `Text`, allocation, `*dyn`, mutable globals, recursion, `fremd` routines, or write to `ego`.
-What cannot be translated is a compile error at its place.
+Ein Shader, den der Übersetzer annimmt, darf lokale Variablen, Rechnen, `wenn`, `für` über Bereiche und Felder, `solange`, `weiche`, eigene
+Routinen und Methoden (auch generische), `std/mathe`, [Bündel](../bundles/#in-shadern) aus vier Bahnen mit 32 Bit (`D32x4`, `G32x4`,
+`N32x4`), Schablonen, Varianten ohne Nutzdaten, `Option[Vek4]` und `ein/Abtaste` benutzen. **Nicht** erlaubt sind Zeiger außer als
+Parameter, Sichten, `Text`, Speicher anfordern, `*dyn`, veränderliche globale Variablen, Rekursion, `fremd`-Routinen und Schreiben nach
+`ego`. Was sich nicht übersetzen lässt, ist ein Fehler an seiner Stelle.
 
-- `N64` and `G64` are only 32 bits wide on the graphics card; `N8`, `N16`, `G8`, `G16`, `D64` and 128-bit
-  integers are errors.
-- There are no run-time checks there: `annahme` and `Panik` are dropped, and an index outside an array is
-  not reported. Use the software rasterizer to find such mistakes.
+- `N64` und `G64` sind auf der Grafikkarte nur 32 Bit breit; `N8`, `N16`, `G8`, `G16`, `D64` und Ganzzahlen mit 128 Bit sind Fehler.
+- Prüfungen zur Laufzeit gibt es dort nicht: `annahme` und `Panik` entfallen, und ein Index außerhalb eines Feldes wird nicht gemeldet.
+  Solche Fehler findet man mit dem Softwarezeichner.
 
-## Drawing a frame
+## Ein Einzelbild zeichnen
 
 ```sss
 #import "std/grafik/software.sss".
@@ -96,7 +91,7 @@ Dreieck || schablone { farbe | Mathe/Vek4. }
 
 impl Shader für Dreieck
 {
-    ## Without a vertex buffer: the three corners come from the vertex number
+    ## Ohne Vertexpuffer: Die drei Ecken entstehen aus der Nummer des Vertex
     Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
         aus | Vertexausgabe = {}.
@@ -150,95 +145,93 @@ Ausführen || () -> G32
 }
 ```
 
-## Resources
+## Ressourcen
 
-Every resource is a small value handle with a generation. A destroyed handle stays invalid, even
-when its slot is used again.
+Jede Ressource ist eine kleine Kennung als Wert, mit einer Generation. Eine zerstörte Kennung bleibt ungültig, auch wenn ihr Platz wieder
+benutzt wird.
 
-| Resource | Create | Notes |
+| Ressource | Erzeugen | Hinweise |
 |---|---|---|
-| `Pufferkennung` | `ErstellePuffer(größe)` | zeroed bytes; fill with `SchreibePuffer(p; daten; ab)`. `AlsBytes(sicht)` turns a view into bytes |
-| `Texturkennung` | `ErstelleTextur(format; breite; höhe)` | `/Rgba8` or `/Tiefe32F`; `SchreibeTextur`, `LeseTextur`, `TexturGröße` |
+| `Pufferkennung` | `ErstellePuffer(größe)` | genullte Bytes; füllen mit `SchreibePuffer(p; daten; ab)`. `AlsBytes(sicht)` macht aus einer Sicht Bytes |
+| `Texturkennung` | `ErstelleTextur(format; breite; höhe)` | `/Rgba8` oder `/Tiefe32F`; `SchreibeTextur`, `LeseTextur`, `TexturGröße` |
 | `Abtasterkennung` | `ErstelleAbtaster(art)` | `filter`: `/Nächster`, `/Linear`; `rand`: `/Klemmen`, `/Wiederholen` |
-| `Shaderkennung` | `ErstelleShader(&shader)` | the shader value must outlive the handle |
-| `Leitungskennung` | `ErstelleLeitung(&beschreibung)` | shader, vertex layout, `übergaben`, `tiefentest`, `rückseiten_ausblenden`, `mischung` (`Mischart`: `/Aus`, `/Alpha`, `/Vormultipliziert`) |
-| `Oberfläche` | `ErstelleOberfläche(&fenster)` | see below |
+| `Shaderkennung` | `ErstelleShader(&shader)` | der Shaderwert muss länger leben als die Kennung |
+| `Leitungskennung` | `ErstelleLeitung(&beschreibung)` | Shader, Vertexanordnung, `übergaben`, `tiefentest`, `rückseiten_ausblenden`, `mischung` (`Mischart`: `/Aus`, `/Alpha`, `/Vormultipliziert`) |
+| `Oberfläche` | `ErstelleOberfläche(&fenster)` | siehe unten |
 
-Missing resources (memory, an impossible size) come back as `Fehler`. Programming errors stop the
-program: a stale handle, `Zeichne` outside a pass, an index outside a buffer, sampling the render
-target.
+Fehlt etwas (Speicher, eine unmögliche Größe), kommt ein `Fehler` zurück. Programmierfehler halten das Programm an: eine veraltete Kennung,
+`Zeichne` außerhalb eines Durchgangs, ein Index außerhalb eines Puffers, das Abtasten des eigenen Ziels.
 
-A **vertex layout** lists the attributes of one vertex. The i-th attribute arrives in
-`ein/werte[i]`; missing components are 0, the fourth is 1.
+Eine **Vertexanordnung** zählt die Attribute eines Vertex auf. Das i-te Attribut kommt in `ein/werte[i]` an; fehlende Komponenten sind 0,
+die vierte ist 1.
 
 ```sss fragment
 beschreibung/layout/abstand = TypGröße(Ecke).
-beschreibung/layout/Attribut(/Zahl3; 0).      ## 1 to 4 D32: /Zahl1 … /Zahl4
-beschreibung/layout/Attribut(/Farbe8; 12).    ## 4 × N8, read as 0..1
-beschreibung/übergaben = 1.                   ## how many werte reach the fragment shader
+beschreibung/layout/Attribut(/Zahl3; 0).      ## 1 bis 4 D32: /Zahl1 … /Zahl4
+beschreibung/layout/Attribut(/Farbe8; 12).    ## 4 × N8, gelesen als 0..1
+beschreibung/übergaben = 1.                   ## wie viele werte den Fragmentshader erreichen
 ```
 
-Indices are `N32` (`/Voll`, the default) or `N16` (`/Kurz`):
-`SetzeIndexpuffer(puffer; /Kurz)`, then `ZeichneIndiziert(anzahl; erster; basis)`.
+Indizes sind `N32` (`/Voll`, die Vorgabe) oder `N16` (`/Kurz`): `SetzeIndexpuffer(puffer; /Kurz)`, dann
+`ZeichneIndiziert(anzahl; erster; basis)`.
 
-## Conventions
+## Gepflogenheiten
 
-- Origin of textures, viewport and scissor is top left.
-- Clip space has y up and depth 0..1.
-- Front faces run counter-clockwise.
-- Pixel centres are at 0.5 and the top-left rule applies, as in Direct3D.
-- `Mat4/Perspektive`, `BlickAuf` and `Orthogonal` from [`std/mathe`](../math/) match these.
+- Der Ursprung von Texturen, Sichtfenster und Schnittbereich ist oben links.
+- Im Clip-Raum zeigt y nach oben, die Tiefe geht von 0 bis 1.
+- Vorderseiten laufen gegen den Uhrzeigersinn.
+- Pixelmitten liegen bei 0,5, und es gilt die Regel »oben links«, wie in Direct3D.
+- `Mat4/Perspektive`, `BlickAuf` und `Orthogonal` aus [`std/mathe`](../math/) passen dazu.
 
-## Showing a frame in a window
+## Ein Einzelbild im Fenster zeigen
 
-`ErstelleOberfläche(&fenster)` creates a surface the size of the window. Each frame, draw into
-`AktuelleTextur(fläche)`, end the frame and call `Präsentieren(fläche)`. After a `/GrößeGeändert`
-event call `GrößeSetzen`; the surface does not resize by itself, and the old texture handle becomes
-invalid. A smaller surface than the window is stretched, which is a cheap way to get speed.
+`ErstelleOberfläche(&fenster)` erzeugt eine Oberfläche in der Größe des Fensters. Für jedes Einzelbild zeichnet man in
+`AktuelleTextur(fläche)`, beendet das Einzelbild und ruft `Präsentieren(fläche)`. Nach einem Ereignis `/GrößeGeändert` ruft man
+`GrößeSetzen`; von selbst ändert die Oberfläche ihre Größe nicht, und die alte Texturkennung wird ungültig. Eine kleinere Oberfläche als
+das Fenster wird gestreckt, ein billiger Weg zu mehr Tempo.
 
-The `Fenster` variable must live as long as the surface.
+Die Variable `Fenster` muss so lange leben wie die Oberfläche.
 
-## Drawing on the graphics card (Windows)
+## Auf der Grafikkarte zeichnen (Windows)
 
-`std/grafik/d3d12.sss` provides `D3D12Grafikeinheit`, the same contract on D3D12. A program that draws
-through `*dyn Grafikeinheit` does not change.
+`std/grafik/d3d12.sss` bietet `D3D12Grafikeinheit`, denselben Vertrag über D3D12. Ein Programm, das über `*dyn Grafikeinheit` zeichnet,
+ändert sich nicht.
 
 ```sss fragment
 #import "std/grafik/d3d12.sss".
 
 karte; f |= D3D12Grafikeinheit/Neu().
-wenn f/IstNio() { … }                      ## no D3D12 here: /NichtUnterstützt
+wenn f/IstNio() { … }                      ## hier kein D3D12: /NichtUnterstützt
 final karte/Freigeben().
 einheit | *dyn Grafikeinheit = &karte.
 ```
 
-- `Neu({ /software = wahr })` uses WARP, the rasterizer of Microsoft that needs no graphics card;
-  `{ /prüfschicht = wahr }` turns on the D3D12 debug layer, and `Prüfmeldungen()` returns and prints its errors.
-- Outside Windows, and on a machine without D3D12, `Neu` returns `NichtUnterstützt`.
-- Shaders are translated to HLSL at compile time (see above) and compiled by `D3DCompile` when they are
-  created. At the end of each frame the program waits for the graphics card.
-- A surface is a DXGI swap chain; a smaller surface than the window is stretched with filtering. Without a
-  desktop (a service session) `ErstelleOberfläche` returns `NichtUnterstützt`. A lost device comes back
-  from `Präsentieren` as `GrafikFehler`; the unit can then only be freed.
-- Vertex attributes must start at multiples of 4, and textures are at most 16384 pixels wide and high.
+- `Neu({ /software = wahr })` benutzt WARP, die Rasterung von Microsoft, die keine Grafikkarte braucht; `{ /prüfschicht = wahr }` schaltet
+  die Prüfschicht von D3D12 ein, und `Prüfmeldungen()` gibt deren Fehler aus und zurück.
+- Außerhalb von Windows und auf einem Rechner ohne D3D12 gibt `Neu` den Fehler `NichtUnterstützt` zurück.
+- Shader werden zur Erstellungszeit nach HLSL übersetzt (siehe oben) und beim Erzeugen von `D3DCompile` übersetzt. Am Ende jedes
+  Einzelbilds wartet das Programm auf die Grafikkarte.
+- Eine Oberfläche ist eine Swapchain von DXGI; eine kleinere Oberfläche als das Fenster wird mit Filter gestreckt. Ohne Desktop (eine
+  Dienstsitzung) gibt `ErstelleOberfläche` den Fehler `NichtUnterstützt` zurück. Ein verlorenes Gerät meldet `Präsentieren` als
+  `GrafikFehler`; die Einheit lässt sich dann nur noch freigeben.
+- Vertexattribute müssen an Vielfachen von 4 beginnen, und Texturen sind höchstens 16384 Pixel breit und hoch.
 
-Example: [`d/beispiel_d3d12.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_d3d12.sss).
+Beispiel: [`d/beispiel_d3d12.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_d3d12.sss).
 
-## Speed
+## Tempo
 
-The software rasterizer runs on one thread and promises no frame rate. It is fluid only in native
-programs. In the VM it is meant for small images.
+Der Softwarezeichner läuft auf einem Faden und verspricht keine Bildrate. Flüssig ist er nur in nativen Programmen. In der VM ist er für
+kleine Bilder gedacht.
 
-`TexturBild(textur)` hands out the image behind an `Rgba8` texture without a copy. After you draw into it yourself, call
-`TexturGeändert(textur)`. `TexturStand(textur; x0; y0; x1; y1)` returns a number that stays the same as long as the
-pixels of that section do.
+`TexturBild(textur)` gibt das Bild hinter einer `Rgba8`-Textur ohne Kopie heraus. Wer selbst hineinzeichnet, ruft danach
+`TexturGeändert(textur)`. `TexturStand(textur; x0; y0; x1; y1)` gibt eine Zahl zurück, die gleich bleibt, solange die Pixel dieses
+Ausschnitts es tun.
 
-For user interfaces, [`WielandKachelzeichner`](../wieland/) paints much faster than the shader does on this unit.
+Oberflächen malt der [`WielandKachelzeichner`](../wieland/) viel schneller, als der Shader es auf dieser Einheit tut.
 
 ```bash
 sss --backend x64 -o wuerfel.exe d/beispiel_wuerfel.sss
 ```
 
-Examples: [`d/beispiel_grafik.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_grafik.sss)
-(no window) and [`d/beispiel_wuerfel.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_wuerfel.sss)
-(textured cube in a window).
+Beispiele: [`d/beispiel_grafik.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_grafik.sss) (ohne Fenster) und
+[`d/beispiel_wuerfel.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_wuerfel.sss) (ein Würfel mit Textur im Fenster).

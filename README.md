@@ -17,7 +17,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
 
 ---
 
-**Dokumentation (englisch):** Quelltext in [`q/web/doku/`](q/web/doku/), nach dem Aktivieren von GitHub Pages unter <https://urquelle.github.io/sss/>. Lokal: `s\c.bat` bzw. `bash s/c.sh`, `s\wasm.bat` bzw. `bash s/wasm.sh`, einmal `npm ci` in `q/web/doku`, dann `node s/doku.mjs --server`.
+**Dokumentation (deutsch, umschaltbar auf Englisch):** Quelltext in [`q/web/doku/`](q/web/doku/), jede Seite deutsch unter `src/content/docs/` und englisch unter `src/content/docs/en/`, nach dem Aktivieren von GitHub Pages unter <https://urquelle.github.io/sss/>. Lokal: `s\c.bat` bzw. `bash s/c.sh`, `s\wasm.bat` bzw. `bash s/wasm.sh`, einmal `npm ci` in `q/web/doku`, dann `node s/doku.mjs --server`.
 
 ---
 
@@ -138,7 +138,7 @@ node s/galerie_prüfen.mjs               # nach s/doku.mjs: jede Komponente der 
 
 ### Playground
 
-Eine statische Seite (Oberfläche englisch), die den Ersteller im Browser ausführt: Quelltext in [`q/web/playground/`](q/web/playground/).
+Eine statische Seite (deutsch, umschaltbar auf Englisch), die den Ersteller im Browser ausführt: Quelltext in [`q/web/playground/`](q/web/playground/).
 
 ```bash
 node s/playground.mjs --server          # nach s/wasm: baut e/playground/ und bietet http://127.0.0.1:8000/ an
@@ -147,7 +147,7 @@ node s/playground_prüfen.mjs            # prüft den Wirt der Seite: alle Beisp
 
 Der Ersteller läuft in einem Web Worker und lässt sich abbrechen; die Ausgabe ist auf 200 000 Bytes begrenzt. Über `file://` funktioniert die Seite nicht, sie braucht einen Webserver.
 
-Programme mit `std/fenster` und `std/wieland` öffnen ihr Fenster im Reiter »Window«, mit Maus, Tastatur, Texteingabe, Rad, Zwischenablage und Skalierung (`k/ffi.md` 5.8, `k/stdlib.md` 7.3). Gezeichnet wird in der VM ohne Grafikkarte: Wieland malt nur Geändertes neu und bleibt bedienbar, Programme mit großem Vollbild je Einzelbild sind langsam.
+Programme mit `std/fenster` und `std/wieland` öffnen ihr Fenster im Reiter »Fenster«, mit Maus, Tastatur, Texteingabe, Rad, Zwischenablage und Skalierung (`k/ffi.md` 5.8, `k/stdlib.md` 7.3). Gezeichnet wird in der VM ohne Grafikkarte: Wieland malt nur Geändertes neu und bleibt bedienbar, Programme mit großem Vollbild je Einzelbild sind langsam.
 
 ---
 

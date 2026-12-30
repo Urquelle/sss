@@ -37,14 +37,15 @@ class Seitenfenster {
     #ende = new AbortController();
 
     constructor(nummer, titel, sende) {
+        const englisch = document.documentElement.lang === 'en';
         this.#nummer = nummer;
         this.#sende = sende;
         this.#rahmen.className = 'fenster';
         const kopf = document.createElement('header');
-        const groß = this.#knopf('⛶', 'Full screen', () => this.vollbild(true));
+        const groß = this.#knopf('⛶', englisch ? 'Full screen' : 'Vollbild', () => this.vollbild(true));
         this.#fläche.addEventListener('fullscreenchange', () =>
             this.#melde(EREIGNIS.VOLLBILD, document.fullscreenElement === this.#fläche ? 1 : 0));
-        const zu = this.#knopf('×', 'Close window', () => this.#melde(EREIGNIS.SCHLIESSEN));
+        const zu = this.#knopf('×', englisch ? 'Close window' : 'Fenster schließen', () => this.#melde(EREIGNIS.SCHLIESSEN));
         kopf.append(this.#name, groß, zu);
         this.#fläche.className = 'fensterflaeche';
         this.#leinwand.setAttribute('aria-hidden', 'true');

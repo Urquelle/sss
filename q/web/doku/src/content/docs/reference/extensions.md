@@ -1,22 +1,22 @@
 ---
-title: Extensions
-description: Native libraries that add syntax to SSS, change its meaning, read files in other languages, check the source, rewrite its instructions or translate the program with a backend of their own.
+title: Erweiterungen
+description: Native Bibliotheken, die SSS neue Syntax geben, die Bedeutung von Code ändern, Dateien in anderen Sprachen lesen, den Quelltext prüfen, seine Befehle umschreiben oder das Programm mit einem eigenen Backend übersetzen.
 sidebar:
   order: 4
 ---
 
-An **extension** (`Erweiterung`) is a native library that the compiler loads while it translates a file. It can
+Eine **Erweiterung** ist eine native Bibliothek, die der Ersteller lädt, während er eine Datei übersetzt. Sie kann
 
-- add **syntax of its own**: blocks such as `#sql { … }`, words, operators and statements
-- **replace** ordinary expressions and statements, for example where there would be an error
-- **read** files in a language of its own as a [frontend](#files-in-another-language)
-- **check** the source: read the finished syntax tree and report errors and warnings, for example rules of a team
-- **translate** the finished program as a [backend](#backends) of its own
-- **rewrite** the instructions of the finished program in an [IR pass](#ir-passes)
+- **eigene Syntax** mitbringen: Blöcke wie `#sql { … }`, Wörter, Operatoren und Anweisungen
+- gewöhnliche Ausdrücke und Anweisungen **ersetzen**, etwa wo sonst ein Fehler stünde
+- Dateien in einer eigenen Sprache **lesen**, als [Frontend](#dateien-in-einer-anderen-sprache)
+- den Quelltext **prüfen**: den fertigen Syntaxbaum lesen und Fehler und Warnungen melden, etwa nach Regeln eines Teams
+- das fertige Programm **übersetzen**, als eigenes [Backend](#backends)
+- die Befehle des fertigen Programms **umschreiben**, in einem [Durchlauf über die IR](#durchläufe-über-die-ir)
 
-## Using an extension
+## Eine Erweiterung benutzen
 
-A file names its extensions before everything else; only comments may come first:
+Eine Datei nennt ihre Erweiterungen vor allem anderen; nur Kommentare dürfen davorstehen:
 
 ```sss fragment
 #erweiterung "namen".
@@ -24,186 +24,187 @@ A file names its extensions before everything else; only comments may come first
 #import "std/kern.sss".
 ```
 
-`#erweiterung` holds for this file only, not for files it includes with `#lade` or `#import`. Text that an
-[`#einfügen`](../../language/code-generation/) in this file inserts follows the extensions of the file too, no matter
-which file built the text. The same holds for the code that `code/Knoten()` reads.
+`#erweiterung` gilt nur für diese Datei, nicht für Dateien, die sie mit `#lade` oder `#import` einbindet. Auch für Text, den ein
+[`#einfügen`](../../language/code-generation/) in dieser Datei einsetzt, gelten ihre Erweiterungen, egal welche Datei ihn gebaut
+hat. Dasselbe gilt für den Code, den `code/Knoten()` liest.
 
-The compiler looks for `namen.dll` (Windows) or `namen.so` (Linux) in this order:
+Der Ersteller sucht `namen.dll` (Windows) oder `namen.so` (Linux) in dieser Reihenfolge:
 
-1. in the folders given with `--erweiterungen <folder>`, or in the VS Code setting `sss.erweiterungen`
-2. in the extension folder of the user: `%LOCALAPPDATA%\sss\erweiterungen` on Windows,
-   `$XDG_DATA_HOME/sss/erweiterungen` or `~/.local/share/sss/erweiterungen` on Linux
-3. in the folder `erweiterungen` next to the `sss` program
+1. in den Ordnern aus `--erweiterungen <Ordner>` oder aus der VS-Code-Einstellung `sss.erweiterungen`
+2. im Ordner des Benutzers für Erweiterungen: `%LOCALAPPDATA%\sss\erweiterungen` unter Windows,
+   `$XDG_DATA_HOME/sss/erweiterungen` oder `~/.local/share/sss/erweiterungen` unter Linux
+3. im Ordner `erweiterungen` neben dem Programm `sss`
 
-It never looks in the project. If an extension only lies there, the error says where the compiler looked.
+Im Projekt sucht er nie. Liegt eine Erweiterung nur dort, sagt der Fehler, wo der Ersteller gesucht hat.
 
 :::caution
-An extension is native code and runs with your rights as soon as a file names it: when you build, with `--check`, in the
-REPL and in the editor. Only put libraries you trust into these folders. `--ohne-erweiterungen` turns loading off.
+Eine Erweiterung ist nativer Code und läuft mit den eigenen Rechten, sobald eine Datei sie nennt: beim Bauen, mit `--check`, in der
+REPL und im Editor. In diese Ordner gehören nur Bibliotheken, denen man vertraut. `--ohne-erweiterungen` schaltet das Laden ab.
 :::
 
-If an extension is missing or does not fit the compiler, the file gets exactly one error. Messages of an
-extension end with its name. An error stops the build, a warning does not. There are no extensions in the browser.
+Fehlt eine Erweiterung oder passt sie nicht zum Ersteller, bekommt die Datei genau einen Fehler. Meldungen einer Erweiterung enden
+mit ihrem Namen. Ein Fehler hält den Bau an, eine Warnung nicht. Im Browser gibt es keine Erweiterungen.
 
-In the REPL, `#erweiterung "name".` is an input of its own, possible at any time. It holds for all following inputs until
+In der REPL ist `#erweiterung "name".` eine eigene Eingabe und jederzeit möglich. Sie gilt für alle folgenden Eingaben bis
 `:leeren`.
 
-## Syntax of its own
+## Eigene Syntax
 
-With the example extension `sql`, a query stands in the source as it is. An expression in braces is ordinary SSS:
+Mit der Beispielerweiterung `sql` steht eine Abfrage im Quelltext, wie sie ist. Ein Ausdruck in Klammern ist gewöhnliches SSS:
 
 ```sss fragment
 #erweiterung "sql".
 
-Older || (limit | G64) -> N64
+Älter || (grenze | G64) -> N64
 {
-    ergo #sql { select name from people where age > {limit} }.
+    ergo #sql { select name from leute where jahre > {grenze} }.
 }
 ```
 
-The extension turns the block into ordinary SSS, here a call of a routine `Abfrage` that the program defines:
-`Abfrage("select name from people where age > ?"; /Zahl(G64(limit)))`. The compiler checks this call like any other code.
-So own syntax works in the VM, in native programs, in `#!` and in generic routines. An error in `limit` is reported where
-`limit` stands.
+Die Erweiterung macht aus dem Block gewöhnliches SSS, hier den Aufruf einer Routine `Abfrage`, die das Programm definiert:
+`Abfrage("select name from leute where jahre > ?"; /Zahl(G64(grenze)))`. Diesen Aufruf prüft der Ersteller wie jeden anderen Code.
+Eigene Syntax geht deshalb in der VM, in nativen Programmen, in `#!` und in generischen Routinen. Ein Fehler in `grenze` wird dort
+gemeldet, wo `grenze` steht.
 
-- **Braces in a block:** `#sql { … }` ends at the matching brace. If the content has single braces, write
-  `#sql {{ … }}`; it ends at the next `}}`.
-- **In the editor:** go to definition, rename and refactorings work inside `{limit}`. The extension chooses the colours of
-  its block and can offer hover, go to definition and completion for the rest of it. `sql` does this for tables and columns
-  if the file describes the table: `People || schablone { name | Text. age | N32. }`.
-- **Two extensions** in one file must not claim the same word. That is an error, whatever their order.
+- **Klammern in einem Block:** `#sql { … }` endet an der passenden Klammer. Hat der Inhalt einzelne Klammern, schreibt man
+  `#sql {{ … }}`; das endet am nächsten `}}`.
+- **Im Editor:** Gehe zur Definition, Umbenennen und Umbauten gehen in `{grenze}`. Die Farben ihres Blocks wählt die Erweiterung, und
+  für den Rest darin kann sie Auskunft, Gehe zur Definition und Vorschläge anbieten. `sql` tut das für Tabellen und Spalten, wenn
+  die Datei die Tabelle beschreibt: `Leute || schablone { name | Text. jahre | N32. }`.
+- **Zwei Erweiterungen** in einer Datei dürfen nicht dasselbe Wort beanspruchen. Das ist ein Fehler, in jeder Reihenfolge.
 
-`d/beispiel_eigene_syntax.sss` uses this block, an operator `hoch` (power) and a statement `wiederhole 3 { … }` (repeat).
+`d/beispiel_eigene_syntax.sss` benutzt diesen Block, einen Operator `hoch` und eine Anweisung `wiederhole 3 { … }`.
 
-## Changing ordinary code
+## Gewöhnlichen Code ändern
 
-An extension can also replace code that is ordinary SSS. The example extension `bequem` makes these lines work:
+Eine Erweiterung kann auch Code ersetzen, der gewöhnliches SSS ist. Mit der Beispielerweiterung `bequem` gehen diese Zeilen:
 
 ```sss fragment
 #erweiterung "bequem".
 
 #import "std/text.sss".
 
-Square || (x | G64) -> G64 { ergo x * x. }
+Quadrat || (x | G64) -> G64 { ergo x * x. }
 
 Ausführen || () -> G32
 {
     n | G64 = 7.
-    #ausgabe n/Square().     ## no such method: becomes Square(n)
-    text | Text = n.         ## no such conversion: becomes FormatiereTemp("{}"; n)
+    #ausgabe n/Quadrat().     ## keine solche Methode: wird zu Quadrat(n)
+    text | Text = n.         ## keine solche Umwandlung: wird zu FormatiereTemp("{}"; n)
     ergo 0.
 }
 ```
 
-There are three points in time:
+Es gibt drei Zeitpunkte:
 
-- **before the check** of an expression or statement
-- **after the check**, when its types are known
-- **instead of an error**: an unknown name, a missing field or method, an operator that does not fit the types, or a value of
-  the wrong type. With a replacement there is no error.
+- **vor der Prüfung** eines Ausdrucks oder einer Anweisung
+- **nach der Prüfung**, wenn die Typen bekannt sind
+- **statt eines Fehlers**: bei einem unbekannten Namen, einem fehlenden Feld oder einer fehlenden Methode, einem Operator, der nicht
+  zu den Typen passt, oder einem Wert vom falschen Typ. Mit einem Ersatz gibt es keinen Fehler.
 
-The compiler checks the replacement like any other code, so an extension cannot bypass the rules of SSS. Several extensions
-run in the order in which the file names them, and each sees the result of the one before. A generic routine follows the
-extensions of the file in which it is written.
+Den Ersatz prüft der Ersteller wie jeden anderen Code, die Regeln von SSS kann eine Erweiterung also nicht umgehen. Mehrere
+Erweiterungen laufen in der Reihenfolge, in der die Datei sie nennt, und jede sieht das Ergebnis der vorigen. Für eine generische
+Routine gelten die Erweiterungen der Datei, in der sie steht.
 
-`d/beispiel_eingriffe.sss` shows all three.
+`d/beispiel_eingriffe.sss` zeigt alle drei.
 
-## Files in another language
+## Dateien in einer anderen Sprache
 
-A frontend is an extension that reads whole files that are not SSS. The file ending names it: `rules.matrix` needs the
-extension `matrix`, and no file has to name it with `#erweiterung`. With the example extension, `rules.matrix` contains
-decision tables. The first matching row counts, and `-` matches everything:
+Ein Frontend ist eine Erweiterung, die ganze Dateien liest, die kein SSS sind. Die Dateiendung nennt es: `regeln.matrix` braucht die
+Erweiterung `matrix`, und keine Datei muss sie mit `#erweiterung` nennen. In der Beispielerweiterung enthält `regeln.matrix`
+Entscheidungstabellen. Es gilt die erste passende Zeile, und `-` passt auf alles:
 
 ```text
-typ Zone = Home, Abroad
+typ Zone = Inland, Ausland
 
-regel Postage(zone | Zone; grams | N32) -> N32
-    /Home | <= 500 | 390
-    /Home | -      | 690
-    -     | -      | 1990
+regel Porto(zone | Zone; gramm | N32) -> N32
+    /Inland | <= 500 | 390
+    /Inland | -      | 690
+    -       | -      | 1990
 ```
 
-For the rest of the program the file is an ordinary module with types, routines and generic routines:
+Für das übrige Programm ist die Datei ein gewöhnliches Modul mit Typen, Routinen und generischen Routinen:
 
 ```sss fragment
-#import "rules.matrix".
+#import "regeln.matrix".
 
-LETTER || #! Postage(/Home; 20).
+BRIEF || #! Porto(/Inland; 20).
 ```
 
-- **Errors** are reported at their place in the foreign file, also type errors in a cell.
-- **`#lade` works too,** and so does passing the foreign file itself to `sss`.
-- **In the editor:** go to definition and rename cross from SSS into the foreign file. Quick fixes and refactorings are not
-  offered there, because they would write SSS. To get errors, hover and completion in the foreign file itself, tell the editor
-  to treat its ending as SSS, in VS Code with `"files.associations": { "*.matrix": "sss" }`.
-- **Files ending in `.sss`** or without an ending are always SSS. Any other ending needs a frontend, also with `#lade`; upper
-  and lower case do not matter.
+- **Fehler** erscheinen an ihrer Stelle in der fremden Datei, auch Typfehler in einer Zelle.
+- **Auch `#lade` geht,** ebenso, die fremde Datei selbst an `sss` zu übergeben.
+- **Im Editor:** Gehe zur Definition und Umbenennen reichen aus SSS in die fremde Datei hinein. Korrekturen und Umbauten gibt es dort
+  nicht, weil sie SSS schreiben würden. Für Fehler, Auskunft und Vorschläge in der fremden Datei selbst sagt man dem Editor, dass er
+  ihre Endung wie SSS behandeln soll, in VS Code mit `"files.associations": { "*.matrix": "sss" }`.
+- **Dateien mit der Endung `.sss`** oder ohne Endung sind immer SSS. Jede andere Endung braucht ein Frontend, auch mit `#lade`; Groß-
+  und Kleinschreibung spielt keine Rolle.
 
-`d/beispiel_frontend.sss` says how to build the example and try it.
+Wie man das Beispiel baut und ausprobiert, steht in `d/beispiel_frontend.sss`.
 
 ## Backends
 
-`--backend <name>` translates a program with an extension instead of the VM or `x64`. No file has to name it with
-`#erweiterung`. The search order for the library is the same as above.
+`--backend <Name>` übersetzt ein Programm mit einer Erweiterung statt mit der VM oder `x64`. Keine Datei muss sie mit `#erweiterung`
+nennen. Gesucht wird die Bibliothek in der Reihenfolge von oben.
 
 ```bash
-sss --backend clang -o program.exe program.sss      # the example extension: translates through C
-sss --backend aufrufe -o calls.dot program.sss      # another one: draws who calls whom
+sss --backend clang -o programm.exe programm.sss    # die Beispielerweiterung: übersetzt über C
+sss --backend aufrufe -o rufe.dot programm.sss      # eine weitere: zeichnet, wer wen ruft
 ```
 
-- **An object file or the final file:** a backend such as `clang` delivers an object file. The compiler links it with the
-  SSS runtime, so `-o`, `-c` and `--bib` work as with `x64`. A backend such as `aufrufe` delivers the final file for `-o`.
-- **Missing capabilities:** if a program needs something the backend does not know, such as
-  [bundles](../../library/bundles/), the compiler reports it with its place in the source before the backend starts.
-- **`#!` still runs in the VM,** so what it computes does not depend on the backend.
-- **From a [workbench](../../language/workbench/):** `bank/einstellungen/backend = /Erweiterung(»clang«).`
+- **Eine Objektdatei oder die fertige Datei:** Ein Backend wie `clang` liefert eine Objektdatei. Der Ersteller bindet sie mit der
+  Laufzeit von SSS, `-o`, `-c` und `--bib` gehen also wie mit `x64`. Ein Backend wie `aufrufe` liefert für `-o` die fertige Datei.
+- **Fehlende Fähigkeiten:** Braucht ein Programm etwas, das das Backend nicht kennt, etwa [Bündel](../../library/bundles/), meldet es
+  der Ersteller mit der Stelle im Quelltext, bevor das Backend anfängt.
+- **`#!` läuft weiter in der VM,** was es berechnet, hängt also nicht vom Backend ab.
+- **Aus einer [Werkbank](../../language/workbench/):** `bank/einstellungen/backend = /Erweiterung(»clang«).`
 
-`d/beispiel_backend.sss` says how to build both examples and try them.
+Wie man beide Beispiele baut und ausprobiert, steht in `d/beispiel_backend.sss`.
 
-## IR passes
+## Durchläufe über die IR
 
-Before the VM or a backend gets a program, it exists as an intermediate representation (IR): routines made of simple
-instructions. `--durchlauf <name>` lets an extension change it. Repeat the option for several passes; they run in that order.
+Bevor die VM oder ein Backend ein Programm bekommt, liegt es in einer Zwischensprache (IR) vor: Routinen aus einfachen Befehlen.
+Mit `--durchlauf <Name>` darf eine Erweiterung sie ändern. Für mehrere Durchläufe steht die Option mehrmals da; sie laufen in dieser
+Reihenfolge.
 
 ```bash
-sss --durchlauf spur program.sss            # the example extension: prints each routine the program enters
-sss --durchlauf teilen --ir program.sss     # another one: divides by powers of two with a shift; --ir shows the result
+sss --durchlauf spur programm.sss            # die Beispielerweiterung: nennt jede Routine, die das Programm betritt
+sss --durchlauf teilen --ir programm.sss     # eine weitere: teilt durch Zweierpotenzen mit Schieben; --ir zeigt es
 ```
 
-- **Before or after the optimization:** the extension decides. Before it, every call from the source is still there.
-- **With every backend,** also with `--check`.
-- **The compiler checks the IR after each pass.** If it is malformed, the build ends with an error that names the
-  extension, the routine and the instruction. Nobody checks whether the program still computes the same.
-- **`#!` stays as it is,** and so do the REPL, the inspector and the language server.
-- **From a [workbench](../../language/workbench/):** `bank/einstellungen/durchläufe`, a `[]Text` with the names.
+- **Vor oder nach der Optimierung:** Das entscheidet die Erweiterung. Davor steht noch jeder Aufruf aus dem Quelltext da.
+- **Mit jedem Backend,** auch mit `--check`.
+- **Nach jedem Durchlauf prüft der Ersteller die IR.** Ist sie fehlerhaft, endet der Bau mit einem Fehler, der Erweiterung, Routine
+  und Befehl nennt. Ob das Programm noch dasselbe berechnet, prüft niemand.
+- **`#!` bleibt, wie es ist,** ebenso die REPL, der Inspektor und der Language-Server.
+- **Aus einer [Werkbank](../../language/workbench/):** `bank/einstellungen/durchläufe`, ein `[]Text` mit den Namen.
 
-`d/beispiel_durchlauf.sss` says how to build both examples and try them.
+Wie man beide Beispiele baut und ausprobiert, steht in `d/beispiel_durchlauf.sss`.
 
-## Writing an extension
+## Eine Erweiterung schreiben
 
-An extension exports C functions. `sss_erweiterung.h` declares them; it lies next to the compiler in a release and
-in `q/erw/` in the repository. `erweiterung_version` is always there, the others only if the extension needs them:
+Eine Erweiterung exportiert C-Funktionen. `sss_erweiterung.h` deklariert sie; die Datei liegt in einer Veröffentlichung neben dem
+Ersteller und im Repository in `q/erw/`. `erweiterung_version` ist immer da, die übrigen nur, wenn die Erweiterung sie braucht:
 
-| Function | When it runs |
+| Funktion | Wann sie läuft |
 |---|---|
-| `erweiterung_version` | first; returns `SSS_ERWEITERUNG_VERSION` |
-| `erweiterung_anmelden` | once after loading; names the words, operators and interventions of the extension and says whether it is a frontend, a backend or an IR pass |
-| `erweiterung_lexen` | where one of its words stands in the source, or for a whole file of a frontend; splits the text into tokens |
-| `erweiterung_lesen` | when the parser reaches such a token; returns a node |
-| `erweiterung_ersetzen` | in the semantic analysis; turns an own node into ordinary SSS |
-| `erweiterung_eingreifen` | in the semantic analysis; may replace an ordinary node |
-| `erweiterung_datei` | once for each file, when the program has no errors |
-| `erweiterung_backend` | for `--backend <name>`: translates the whole program |
-| `erweiterung_durchlauf` | for `--durchlauf <name>`: changes the IR of the whole program |
-| `erweiterung_editor` | when the editor asks for hover, go to definition or completion in the text of the extension |
+| `erweiterung_version` | zuerst; gibt `SSS_ERWEITERUNG_VERSION` zurück |
+| `erweiterung_anmelden` | einmal nach dem Laden; nennt die Wörter, Operatoren und Eingriffe der Erweiterung und sagt, ob sie ein Frontend, ein Backend oder ein Durchlauf ist |
+| `erweiterung_lexen` | wo eines ihrer Wörter im Quelltext steht, oder für die ganze Datei eines Frontends; zerlegt den Text in Glieder |
+| `erweiterung_lesen` | wenn der Parser ein solches Glied erreicht; gibt einen Knoten zurück |
+| `erweiterung_ersetzen` | in der Semantik; macht aus einem eigenen Knoten gewöhnliches SSS |
+| `erweiterung_eingreifen` | in der Semantik; darf einen gewöhnlichen Knoten ersetzen |
+| `erweiterung_datei` | einmal je Datei, wenn das Programm keine Fehler hat |
+| `erweiterung_backend` | für `--backend <Name>`: übersetzt das ganze Programm |
+| `erweiterung_durchlauf` | für `--durchlauf <Name>`: ändert die IR des ganzen Programms |
+| `erweiterung_editor` | wenn der Editor im Text der Erweiterung nach Auskunft, Definition oder Vorschlägen fragt |
 
-They never run in two threads at once.
+Sie laufen nie in zwei Fäden zugleich.
 
-The compiler finds these functions by name. In an extension written in SSS it warns about an export such as
-`erweiterung_dateien`, which it would never call, and a wrong signature is an error. In C the header reports a wrong
-signature; `clang -Wmissing-prototypes` also finds a wrong name.
+Der Ersteller findet diese Funktionen über ihren Namen. In einer Erweiterung in SSS warnt er vor einem Export wie
+`erweiterung_dateien`, den er nie rufen würde, und eine falsche Signatur ist ein Fehler. In C meldet die Kopfdatei eine falsche
+Signatur; einen falschen Namen findet `clang -Wmissing-prototypes`.
 
-### Checking a file
+### Eine Datei prüfen
 
 ```c
 #include "sss_erweiterung.h"
@@ -222,37 +223,37 @@ erweiterung_datei(const SSS_ersteller_t* e, SSS_lauf_t* lauf, SSS_knoten_t* date
         SSS_knoten_t* knoten = e->Kind(lauf, datei, i);
         if (e->Art(lauf, knoten) == SSS_KNOTEN_DEKLARATION_ROUTINE)
         {
-            e->Melden(lauf, SSS_SCHWERE_WARNUNG, knoten, (SSS_text_t){ "a routine", 9 });
+            e->Melden(lauf, SSS_SCHWERE_WARNUNG, knoten, (SSS_text_t){ "eine Routine", 12 });
         }
     }
 }
 ```
 
 ```bash
-clang -shared -o rules.dll rules.c          # Windows
-clang -shared -fPIC -o rules.so rules.c     # Linux
+clang -shared -o regeln.dll regeln.c          # Windows
+clang -shared -fPIC -o regeln.so regeln.c     # Linux
 ```
 
-The table `e` has these functions for reading:
+Die Tafel `e` hat zum Lesen diese Funktionen:
 
-| Function | Result |
+| Funktion | Ergebnis |
 |---|---|
-| `Art` | the kind of a node, a fixed number `SSS_KNOTEN_…` |
-| `Eltern`, `Kinderzahl`, `Kind` | parent, number of children, child by index |
-| `Name` | what the node names or declares; for the file its path |
-| `Zeichen` | the sign of an operator or assignment, such as `+` or `+=` |
-| `Quelltext`, `Stelle` | source text of the node; its file, byte range, line and column. For replaced code, the place it replaces |
-| `Typname` | the type the compiler found, such as `G32`; empty if there is none or if it depends on type parameters |
-| `Melden` | reports an error or a warning at a node |
+| `Art` | die Art eines Knotens, eine feste Zahl `SSS_KNOTEN_…` |
+| `Eltern`, `Kinderzahl`, `Kind` | der Elternknoten, die Zahl der Kinder, ein Kind nach seiner Nummer |
+| `Name` | was der Knoten nennt oder deklariert; bei der Datei ihr Pfad |
+| `Zeichen` | das Zeichen eines Operators oder einer Zuweisung, etwa `+` oder `+=` |
+| `Quelltext`, `Stelle` | der Quelltext des Knotens; seine Datei, sein Bytebereich, Zeile und Spalte. Bei ersetztem Code die Stelle, die er ersetzt |
+| `Typname` | der Typ, den der Ersteller gefunden hat, etwa `G32`; leer, wenn es keinen gibt oder er von Typparametern abhängt |
+| `Melden` | meldet einen Fehler oder eine Warnung an einem Knoten |
 
-All functions accept `NULL` as a node. Nodes and texts are valid until the callback returns.
+Alle Funktionen nehmen `NULL` als Knoten. Knoten und Texte gelten, bis der Rückruf zurückkehrt.
 
-The numbers never change. A newer compiler loads extensions built for an older version of the header; an extension built
-for a newer version than the compiler knows is an error.
+Die Zahlen ändern sich nie. Ein neuerer Ersteller lädt Erweiterungen, die für eine ältere Fassung der Kopfdatei gebaut sind; eine für
+eine neuere Fassung, als der Ersteller kennt, ist ein Fehler.
 
-### Adding syntax
+### Syntax ergänzen
 
-This extension adds the operator `hoch`, so that `2 * x hoch 3` means `2 * Potenz(x; 3)`:
+Diese Erweiterung ergänzt den Operator `hoch`, `2 * x hoch 3` heißt dann `2 * Potenz(x; 3)`:
 
 ```c
 #include "sss_erweiterung.h"
@@ -269,14 +270,14 @@ SSS_ERWEITERUNG_EXPORT void
 erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 {
     e->Auslöser(lauf, 1, TEXT("hoch"));
-    e->Operator(lauf, 1, 85); // binds more tightly than `*` (80)
+    e->Operator(lauf, 1, 85); // bindet stärker als `*` (80)
 }
 
 SSS_ERWEITERUNG_EXPORT int64_t
 erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text)
 {
     e->Glied(lauf, 0, 4, nummer, SSS_FARBE_OPERATOR);
-    return 4; // bytes read; 0 would decline
+    return 4; // gelesene Bytes; 0 würde ablehnen
 }
 
 SSS_ERWEITERUNG_EXPORT SSS_knoten_t*
@@ -302,32 +303,32 @@ erweiterung_ersetzen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, SSS_knoten_t* k
 }
 ```
 
-On Windows, build it with `-fexec-charset=utf-8` if its texts contain umlauts.
+Unter Windows mit `-fexec-charset=utf-8` bauen, wenn ihre Texte Umlaute enthalten.
 
-| Function | Use |
+| Funktion | Verwendung |
 |---|---|
-| `Auslöser`, `Klasse` | ask the extension at this text, or at every number or word |
-| `Rohblock` | the same for `word { … }`; the extension gets the content of the block |
-| `Operator` | tokens with this number are binary operators |
-| `Glied`, `Sss`, `Stattdessen` | while lexing: a token of its own, ordinary SSS from here on, or other SSS text instead |
-| `Vorschau`, `Weiter`, `Erwarte`, `Lesen` | while parsing: look at the next tokens, skip one, expect one, read ordinary SSS |
-| `Eigener`, `Anhängen`, `Nummer`, `Benutzt` | an own node, its children and its number; names its replacement will use |
-| `Vorlage` | ordinary nodes from SSS text; `$1`, `$2` … are the children of the own node |
-| `Speicher` | memory that stays for this file |
+| `Auslöser`, `Klasse` | die Erweiterung bei diesem Text fragen, oder bei jeder Zahl oder jedem Wort |
+| `Rohblock` | dasselbe für `wort { … }`; die Erweiterung bekommt den Inhalt des Blocks |
+| `Operator` | Glieder mit dieser Nummer sind zweistellige Operatoren |
+| `Glied`, `Sss`, `Stattdessen` | beim Lexen: ein eigenes Glied, ab hier gewöhnliches SSS, oder stattdessen anderer SSS-Text |
+| `Vorschau`, `Weiter`, `Erwarte`, `Lesen` | beim Parsen: die nächsten Glieder ansehen, eines überspringen, eines verlangen, gewöhnliches SSS lesen |
+| `Eigener`, `Anhängen`, `Nummer`, `Benutzt` | ein eigener Knoten, seine Kinder und seine Nummer; Namen, die sein Ersatz benutzen wird |
+| `Vorlage` | gewöhnliche Knoten aus SSS-Text; `$1`, `$2` … sind die Kinder des eigenen Knotens |
+| `Speicher` | Speicher, der für diese Datei bleibt |
 
-A few rules:
+Einige Regeln:
 
-- **Types:** in `erweiterung_ersetzen`, `Typname` gives the types of the children. `sql` uses this to reject values that a
-  database does not know.
-- **Declarations at file level** must come from a `Vorlage` in `erweiterung_lesen`, because all names of a file are
-  collected before the semantic analysis.
-- **Constants, `#wenn` and `#!`:** call `Benutzt` for each routine or type that the replacement needs, as above.
-- **Names in a template** have the same meaning as at the place of the own node. They are not found by rename.
+- **Typen:** In `erweiterung_ersetzen` nennt `Typname` die Typen der Kinder. `sql` lehnt damit Werte ab, die eine Datenbank nicht
+  kennt.
+- **Deklarationen auf Dateiebene** müssen aus einer `Vorlage` in `erweiterung_lesen` stammen, weil alle Namen einer Datei vor der
+  Semantik gesammelt werden.
+- **Konstanten, `#wenn` und `#!`:** `Benutzt` für jede Routine und jeden Typ rufen, die der Ersatz braucht, wie oben.
+- **Namen in einer Vorlage** bedeuten dasselbe wie an der Stelle des eigenen Knotens. Umbenennen findet sie nicht.
 
-### Replacing ordinary code
+### Gewöhnlichen Code ersetzen
 
-This extension turns `n/Square()` into `Square(n)` if `n` has no such method. Like the others, it also exports
-`erweiterung_version`:
+Diese Erweiterung macht aus `n/Quadrat()` ein `Quadrat(n)`, wenn `n` keine solche Methode hat. Wie die anderen exportiert sie
+außerdem `erweiterung_version`:
 
 ```c
 SSS_ERWEITERUNG_EXPORT void
@@ -339,37 +340,37 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 SSS_ERWEITERUNG_EXPORT SSS_knoten_t*
 erweiterung_eingreifen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t zeitpunkt, uint32_t fehler, SSS_knoten_t* knoten)
 {
-    SSS_knoten_t* ziel = e->Kind(lauf, knoten, 0); // n/Square
+    SSS_knoten_t* ziel = e->Kind(lauf, knoten, 0); // n/Quadrat
     if (e->Art(lauf, knoten) != SSS_KNOTEN_AUSDRUCK_AUFRUF || e->Kinderzahl(lauf, knoten) != 1 ||
         e->Art(lauf, ziel) != SSS_KNOTEN_AUSDRUCK_EIGENSCHAFT)
     {
-        return NULL; // stays as it is, here with its error
+        return NULL; // bleibt, wie es ist, hier mit seinem Fehler
     }
     return e->Vorlage(lauf, SSS_ORT_AUSDRUCK, TEXT("$2($1)"), ziel);
 }
 ```
 
-`Eingriff` takes a point in time and what to look at:
+`Eingriff` nimmt einen Zeitpunkt und, worauf zu achten ist:
 
-| Point in time | Second value |
+| Zeitpunkt | Zweiter Wert |
 |---|---|
-| `SSS_VOR_PRÜFUNG`, `SSS_NACH_PRÜFUNG` | the kind of a node, `SSS_KNOTEN_…` |
-| `SSS_STATT_FEHLER` | `SSS_FEHLER_NAME`, `SSS_FEHLER_EIGENSCHAFT`, `SSS_FEHLER_OPERATOR` or `SSS_FEHLER_UMWANDLUNG` |
+| `SSS_VOR_PRÜFUNG`, `SSS_NACH_PRÜFUNG` | die Art eines Knotens, `SSS_KNOTEN_…` |
+| `SSS_STATT_FEHLER` | `SSS_FEHLER_NAME`, `SSS_FEHLER_EIGENSCHAFT`, `SSS_FEHLER_OPERATOR` oder `SSS_FEHLER_UMWANDLUNG` |
 
-- **The replacement** is a `Vorlage` or a child of the node; `NULL` leaves the node as it is. `$1`, `$2` … are the children of
-  the node passed to `Vorlage`. To use other nodes, collect them with `Eigener` and `Anhängen` and pass that node.
-- **No loops:** an extension does not see its own replacement again at the same point in time.
-- **`Zieltyp`** gives the type that is needed for `SSS_FEHLER_UMWANDLUNG`.
-- **A message of your own** instead of the usual error: call `Melden` with an error and return `NULL`.
-- **Called more than once:** the same source text can come up several times, for example in each instance of a generic routine.
-- **Constants and `#wenn`:** call `Benutzt` in `erweiterung_anmelden` for each routine that a replacement needs.
-- **Declarations** can only be replaced before the check, and not at file level.
+- **Der Ersatz** ist eine `Vorlage` oder ein Kind des Knotens; `NULL` lässt den Knoten, wie er ist. `$1`, `$2` … sind die Kinder des
+  Knotens, der an `Vorlage` geht. Für andere Knoten sammelt man sie mit `Eigener` und `Anhängen` und übergibt diesen Knoten.
+- **Keine Endlosschleifen:** Eine Erweiterung sieht ihren eigenen Ersatz zum selben Zeitpunkt nicht noch einmal.
+- **`Zieltyp`** nennt den Typ, der bei `SSS_FEHLER_UMWANDLUNG` gebraucht wird.
+- **Eine eigene Meldung** statt des üblichen Fehlers: `Melden` mit einem Fehler rufen und `NULL` zurückgeben.
+- **Mehrfach gerufen:** Derselbe Quelltext kann mehrmals vorkommen, etwa in jeder Ausprägung einer generischen Routine.
+- **Konstanten und `#wenn`:** `Benutzt` in `erweiterung_anmelden` für jede Routine rufen, die ein Ersatz braucht.
+- **Deklarationen** lassen sich nur vor der Prüfung ersetzen und nicht auf Dateiebene.
 
-### Writing a frontend
+### Ein Frontend schreiben
 
-A frontend calls `Frontend` in `erweiterung_anmelden`. `erweiterung_lexen` then gets each file with its ending as a whole
-and turns it into tokens, with the same functions as for [syntax of its own](#adding-syntax). Built as `werte.dll` or
-`werte.so`, this one reads files such as `prices.werte` with a line `RATE = 19` for each constant. It also exports
+Ein Frontend ruft `Frontend` in `erweiterung_anmelden`. `erweiterung_lexen` bekommt dann jede Datei mit seiner Endung im Ganzen und
+macht Glieder daraus, mit denselben Funktionen wie bei [eigener Syntax](#syntax-ergänzen). Als `werte.dll` oder `werte.so` gebaut,
+liest dieses hier Dateien wie `preise.werte` mit einer Zeile `SATZ = 19` je Konstante. Es exportiert außerdem
 `erweiterung_version`:
 
 ```c
@@ -380,90 +381,91 @@ and turns it into tokens, with the same functions as for [syntax of its own](#ad
 SSS_ERWEITERUNG_EXPORT void
 erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 {
-    e->Frontend(lauf, 1);
+    e->Frontende(lauf, 1);
 }
 
-// `RATE = 19` becomes `RATE || 19.`
+// Aus `SATZ = 19` wird `SATZ || 19.`
 SSS_ERWEITERUNG_EXPORT int64_t
 erweiterung_lexen(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t nummer, const SSS_text_t* text)
 {
     (void)nummer;
-    for (int64_t start = 0, end; start < text->größe; start = end + 1)
+    for (int64_t anfang = 0, ende; anfang < text->größe; anfang = ende + 1)
     {
-        int64_t sign = -1;
-        for (end = start; end < text->größe && text->daten[end] != '\n'; ++end)
+        int64_t zeichen = -1;
+        for (ende = anfang; ende < text->größe && text->daten[ende] != '\n'; ++ende)
         {
-            sign = sign < 0 && text->daten[end] == '=' ? end : sign;
+            zeichen = zeichen < 0 && text->daten[ende] == '=' ? ende : zeichen;
         }
-        if (sign >= 0)
+        if (zeichen >= 0)
         {
-            e->Sss(lauf, start, sign);
-            e->Stattdessen(lauf, sign, sign + 1, TEXT("||"));
-            e->Sss(lauf, sign + 1, end);
-            e->Stattdessen(lauf, end, end, TEXT("."));
+            e->Sss(lauf, anfang, zeichen);
+            e->Stattdessen(lauf, zeichen, zeichen + 1, TEXT("||"));
+            e->Sss(lauf, zeichen + 1, ende);
+            e->Stattdessen(lauf, ende, ende, TEXT("."));
         }
-        else if (end > start)
+        else if (ende > anfang)
         {
-            e->MeldenBereich(lauf, SSS_SCHWERE_FEHLER, start, end, TEXT("this line has no »=«"));
+            e->MeldenBereich(lauf, SSS_SCHWERE_FEHLER, anfang, ende, TEXT("dieser Zeile fehlt ein »=«"));
         }
     }
     return text->größe;
 }
 ```
 
-- **`Sss`** passes on what the user has written. It keeps its place, so errors, rename and go to definition work there.
-- **`Stattdessen`** adds SSS that is not in the file. An empty range such as `end, end` inserts it at that place.
-- **`Glied`** makes a token of its own. The compiler then calls `erweiterung_lesen` once for each statement that starts with
-  such a token.
-- **Text between the tokens** is ignored. Without `erweiterung_lexen`, the whole file is one token of its own.
-- **`MeldenBereich`** reports an error or a warning at a range of the text.
-- **Interventions** of the same extension also apply to its files.
+- **`Sss`** reicht weiter, was der Benutzer geschrieben hat. Es behält seine Stelle, dort gehen also Fehler, Umbenennen und Gehe zur
+  Definition.
+- **`Stattdessen`** ergänzt SSS, das nicht in der Datei steht. Ein leerer Bereich wie `ende, ende` fügt es an dieser Stelle ein.
+- **`Glied`** macht ein eigenes Glied. Der Ersteller ruft dann `erweiterung_lesen` einmal für jede Anweisung, die mit einem solchen
+  beginnt.
+- **Text zwischen den Gliedern** wird übergangen. Ohne `erweiterung_lexen` ist die ganze Datei ein eigenes Glied.
+- **`MeldenBereich`** meldet einen Fehler oder eine Warnung an einem Bereich des Texts.
+- **Eingriffe** derselben Erweiterung gelten auch für ihre Dateien.
 
-`d/erweiterungen/matrix.c` is a complete frontend.
+`d/erweiterungen/matrix.c` ist ein vollständiges Frontend.
 
-### Editor services
+### Dienste für den Editor
 
-The editor asks an extension only about text that belongs to it: its own tokens, the content of its raw blocks and the files
-of its frontend. What it has passed on with `Sss` belongs to the compiler, which answers there as usual. This one suggests two
-words in the block `#color { … }` and explains them:
+Der Editor fragt eine Erweiterung nur nach Text, der ihr gehört: nach ihren eigenen Gliedern, dem Inhalt ihrer Rohblöcke und den
+Dateien ihres Frontends. Was sie mit `Sss` weitergereicht hat, gehört dem Ersteller, der dort wie üblich antwortet. Diese hier
+schlägt im Block `#farbe { … }` zwei Wörter vor und erklärt sie:
 
 ```c
 SSS_ERWEITERUNG_EXPORT void
 erweiterung_editor(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t dienst, int64_t stelle, SSS_knoten_t* datei)
 {
-    (void)stelle; // the byte in the file
-    (void)datei;  // the syntax tree, as in erweiterung_datei
+    (void)stelle; // das Byte in der Datei
+    (void)datei;  // der Syntaxbaum, wie in erweiterung_datei
     SSS_glied_t wort;
     if (dienst == SSS_DIENST_VERVOLLSTÄNDIGUNG)
     {
-        e->Vorschlag(lauf, TEXT("red"), TEXT("#ff0000"), SSS_FARBE_SCHLÜSSELWORT);
-        e->Vorschlag(lauf, TEXT("green"), TEXT("#00ff00"), SSS_FARBE_SCHLÜSSELWORT);
+        e->Vorschlag(lauf, TEXT("rot"), TEXT("#ff0000"), SSS_FARBE_SCHLÜSSELWORT);
+        e->Vorschlag(lauf, TEXT("grün"), TEXT("#00ff00"), SSS_FARBE_SCHLÜSSELWORT);
     }
     else if (dienst == SSS_DIENST_HOVER && e->Vorschau(lauf, 0, &wort) && wort.text.größe == 3)
     {
-        e->Zeige(lauf, TEXT("**red** is `#ff0000`"));
+        e->Zeige(lauf, TEXT("**rot** ist `#ff0000`"));
     }
 }
 ```
 
-| Service | Answer |
+| Dienst | Antwort |
 |---|---|
 | `SSS_DIENST_HOVER` | `Zeige`: Markdown |
-| `SSS_DIENST_SPRUNGZIEL` | `Sprungziel`: a file and a range of bytes, for example from `Stelle` of a node |
-| `SSS_DIENST_VERVOLLSTÄNDIGUNG` | `Vorschlag`, once for each entry; the compiler leaves out what does not fit the word being typed |
+| `SSS_DIENST_SPRUNGZIEL` | `Sprungziel`: eine Datei und ein Bytebereich, etwa aus `Stelle` eines Knotens |
+| `SSS_DIENST_VERVOLLSTÄNDIGUNG` | `Vorschlag`, einmal je Eintrag; was nicht zum getippten Wort passt, lässt der Ersteller weg |
 
-- **`Vorschau`** with 0 gives the token at the cursor, with negative numbers the ones before it.
-- **The file often has errors** while someone types. The tree then lacks types or whole parts.
-- **Without an answer** the editor shows nothing. In particular, it does not suggest names of SSS there.
-- **Names that only a template contains** never appear in completion or in the outline. To declare a name the user has written,
-  insert its node: `$1 || schablone { … }`.
+- **`Vorschau`** mit 0 liefert das Glied an der Schreibmarke, mit negativen Zahlen die davor.
+- **Die Datei hat oft Fehler,** während jemand tippt. Dem Baum fehlen dann Typen oder ganze Teile.
+- **Ohne Antwort** zeigt der Editor nichts. Insbesondere schlägt er dort keine Namen aus SSS vor.
+- **Namen, die nur in einer Vorlage stehen,** erscheinen nie in Vorschlägen oder in der Gliederung. Um einen Namen zu deklarieren, den
+  der Benutzer geschrieben hat, dessen Knoten einsetzen: `$1 || schablone { … }`.
 
-`d/erweiterungen/sql.c` offers all three services.
+`d/erweiterungen/sql.c` bietet alle drei Dienste.
 
-### Writing a backend
+### Ein Backend schreiben
 
-In `erweiterung_anmelden` a backend says what it delivers and what it can do. This one counts the instructions of each
-routine and writes a text file. It also exports `erweiterung_version`:
+In `erweiterung_anmelden` sagt ein Backend, was es liefert und was es kann. Dieses hier zählt die Befehle jeder Routine und schreibt
+eine Textdatei. Es exportiert außerdem `erweiterung_version`:
 
 ```c
 #include "sss_erweiterung.h"
@@ -476,7 +478,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
     e->Backend(lauf, SSS_LIEFERT_DATEI);
     for (uint32_t art = 1; art < 512; ++art)
     {
-        e->KannBefehl(lauf, art); // it only counts, so it can handle every instruction
+        e->KannBefehl(lauf, art); // es zählt nur, kommt also mit jedem Befehl zurecht
     }
 }
 
@@ -490,7 +492,7 @@ erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
         SSS_routine_t r;
         if (!e->Routine(lauf, i, &r))
         {
-            continue; // the program never reaches this one
+            continue; // diese erreicht das Programm nie
         }
         int64_t anzahl = 0;
         for (int64_t b = 0; b < r.blöcke; ++b)
@@ -505,30 +507,30 @@ erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 }
 ```
 
-| Function | Use |
+| Funktion | Verwendung |
 |---|---|
-| `Backend` | `SSS_LIEFERT_OBJEKT` or `SSS_LIEFERT_DATEI`; without this call the extension is no backend |
-| `KannBefehl`, `Kann` | each instruction it can translate, and other capabilities such as `SSS_KANN_BÜNDEL` |
-| `Programm`, `Routine`, `Global`, `Festtext`, `Bibliothek` | what the program consists of |
-| `ParameterTyp`, `ParameterMerkmale`, `RückgabeTyp`, `WertTyp` | the types in a routine |
-| `Befehlszahl`, `Befehl`, `Argument`, `Blockparameter` | the instructions of a block |
-| `Vtablelänge`, `Vtableroutine` | the tables behind `*dyn` |
-| `BefehlStelle`, `MeldenBefehl` | the place of an instruction in the source, and an error or a warning there |
-| `Ausgabepfad`, `Ausgeben` | the path from `-o`, empty with `--check`; adds bytes to the result |
+| `Backend` | `SSS_LIEFERT_OBJEKT` oder `SSS_LIEFERT_DATEI`; ohne diesen Aufruf ist die Erweiterung kein Backend |
+| `KannBefehl`, `Kann` | jeder Befehl, den es übersetzen kann, und andere Fähigkeiten wie `SSS_KANN_BÜNDEL` |
+| `Programm`, `Routine`, `Global`, `Festtext`, `Bibliothek` | woraus das Programm besteht |
+| `ParameterTyp`, `ParameterMerkmale`, `RückgabeTyp`, `WertTyp` | die Typen in einer Routine |
+| `Befehlszahl`, `Befehl`, `Argument`, `Blockparameter` | die Befehle eines Blocks |
+| `Vtablelänge`, `Vtableroutine` | die Tafeln hinter `*dyn` |
+| `BefehlStelle`, `MeldenBefehl` | die Stelle eines Befehls im Quelltext, und ein Fehler oder eine Warnung dort |
+| `Ausgabepfad`, `Ausgeben` | der Pfad aus `-o`, leer bei `--check`; hängt Bytes an das Ergebnis an |
 
-- **Everything has a number,** counted from 0. A routine consists of blocks, a block of instructions, and the last
-  instruction of a block jumps, returns or stops the program. Each value is set in one place only. A block can have
-  parameters; a jump gives them their values.
-- **The meaning of each instruction** is described in `sss_erweiterung.h`.
-- **For object files,** `sss_laufzeit.h` lists the functions of the runtime and what the object file must define.
-- **Errors:** after `Melden` or `MeldenBefehl` with an error the compiler writes no file.
+- **Alles hat eine Nummer,** gezählt ab 0. Eine Routine besteht aus Blöcken, ein Block aus Befehlen, und der letzte Befehl eines
+  Blocks springt, kehrt zurück oder hält das Programm an. Jeder Wert wird nur an einer Stelle gesetzt. Ein Block kann Parameter
+  haben; ein Sprung gibt ihnen ihre Werte.
+- **Was jeder Befehl bedeutet,** beschreibt `sss_erweiterung.h`.
+- **Für Objektdateien** zählt `sss_laufzeit.h` die Funktionen der Laufzeit auf und nennt, was die Objektdatei definieren muss.
+- **Fehler:** Nach `Melden` oder `MeldenBefehl` mit einem Fehler schreibt der Ersteller keine Datei.
 
-`d/erweiterungen/clang.c` is a complete backend for object files, `aufrufe.sss` one in SSS.
+`d/erweiterungen/clang.c` ist ein vollständiges Backend für Objektdateien, `aufrufe.sss` eines in SSS.
 
-### Writing an IR pass
+### Einen Durchlauf über die IR schreiben
 
-A pass reads the program with the same functions as a backend and changes it with a few more. This one makes each routine
-print its name when it starts. It also exports `erweiterung_version`:
+Ein Durchlauf liest das Programm mit denselben Funktionen wie ein Backend und ändert es mit einigen weiteren. Dieser hier lässt jede
+Routine am Anfang ihren Namen ausgeben. Er exportiert außerdem `erweiterung_version`:
 
 ```c
 #include "sss_erweiterung.h"
@@ -542,7 +544,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 SSS_ERWEITERUNG_EXPORT void
 erweiterung_durchlauf(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t zeitpunkt)
 {
-    (void)zeitpunkt; // SSS_VOR_OPTIMIERUNG, the only one named above
+    (void)zeitpunkt; // SSS_VOR_OPTIMIERUNG, nur der ist oben genannt
     SSS_programm_t p;
     e->Programm(lauf, &p);
     for (int64_t i = 0; i < p.routinen; ++i)
@@ -550,7 +552,7 @@ erweiterung_durchlauf(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t zeitp
         SSS_routine_t r;
         if (!e->Routine(lauf, i, &r) || r.blöcke == 0)
         {
-            continue; // comes from C
+            continue; // stammt aus C
         }
         SSS_befehl_t name = sss_befehl(SSS_BEFEHL_KONST_TEXT, SSS_TYP_TEXT);
         name.ziel = e->NeuerWert(lauf, i, SSS_TYP_TEXT);
@@ -564,27 +566,27 @@ erweiterung_durchlauf(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t zeitp
 }
 ```
 
-| Function | Use |
+| Funktion | Verwendung |
 |---|---|
-| `Durchlauf` | in `erweiterung_anmelden`: `SSS_VOR_OPTIMIERUNG` or `SSS_NACH_OPTIMIERUNG`; call it twice for both |
-| `NeuerWert`, `NeuerText`, `NeuesGlobal` | a new value, a fixed text, zeroed memory for the whole program |
-| `FügeBefehlEin`, `ErsetzeBefehl`, `EntferneBefehl` | change the instructions of a block |
-| `ErsetzeWert` | whoever read one value now reads another |
-| `NeuerBlock`, `NeuerBlockparameter`, `TeileBlock` | an empty block, a parameter for a block, two blocks out of one |
+| `Durchlauf` | in `erweiterung_anmelden`: `SSS_VOR_OPTIMIERUNG` oder `SSS_NACH_OPTIMIERUNG`; für beides zweimal rufen |
+| `NeuerWert`, `NeuerText`, `NeuesGlobal` | ein neuer Wert, ein fester Text, genullter Speicher für das ganze Programm |
+| `FügeBefehlEin`, `ErsetzeBefehl`, `EntferneBefehl` | die Befehle eines Blocks ändern |
+| `ErsetzeWert` | wer den einen Wert gelesen hat, liest nun einen anderen |
+| `NeuerBlock`, `NeuerBlockparameter`, `TeileBlock` | ein leerer Block, ein Parameter für einen Block, zwei Blöcke aus einem |
 
-- **Start with `sss_befehl(art, typ)`,** in SSS `IrBefehl/Neu(art; @typ)`: in a zeroed `SSS_befehl_t` every number would
-  mean value 0 or block 0.
-- **All routines are visible,** also those the program never reaches. Look at the instructions with `--ir`.
-- **Calls:** the `ERGEBNIS` instructions of a call and the `KOPIEREN` of a returned `schablone` stand right behind it. Put
-  another call or an `ALLOKA` only after them.
-- **A change that is not possible,** such as a block that does not exist, returns 0 or -1 and ends the build with an error.
+- **Mit `sss_befehl(art, typ)` anfangen,** in SSS `IrBefehl/Neu(art; @typ)`: In einem genullten `SSS_befehl_t` hieße jede Zahl Wert 0
+  oder Block 0.
+- **Alle Routinen sind sichtbar,** auch die, die das Programm nie erreicht. Die Befehle zeigt `--ir`.
+- **Aufrufe:** Die `ERGEBNIS`-Befehle eines Aufrufs und das `KOPIEREN` einer zurückgegebenen `schablone` stehen unmittelbar dahinter.
+  Einen weiteren Aufruf oder ein `ALLOKA` erst danach einsetzen.
+- **Eine unmögliche Änderung,** etwa an einem Block, den es nicht gibt, ergibt 0 oder -1 und beendet den Bau mit einem Fehler.
 
-`d/erweiterungen/teilen.c` replaces instructions after the optimization, `spur.sss` is a pass in SSS.
+`d/erweiterungen/teilen.c` ersetzt Befehle nach der Optimierung, `spur.sss` ist ein Durchlauf in SSS.
 
 ### In SSS
 
-`std/erweiterung.sss` has the same interface for SSS. This extension replaces `a == b` by `FastGleich(a; b)` when both are
-`D64`:
+`std/erweiterung.sss` bietet dieselbe Schnittstelle für SSS. Diese Erweiterung ersetzt `a == b` durch `FastGleich(a; b)`, wenn beide
+`D64` sind:
 
 ```sss fragment
 #import "std/erweiterung.sss".
@@ -607,13 +609,13 @@ ErweiterungEingreifen || (e | *Erstellertabelle; lauf | *Lauf; zeitpunkt | N32; 
 }
 ```
 
-Build it as a C library: `sss --backend x64 --bib -o fast_gleich.dll fast_gleich.sss`.
+Gebaut wird sie als C-Bibliothek: `sss --backend x64 --bib -o fast_gleich.dll fast_gleich.sss`.
 
-- **Names** are those of the header without `SSS_`, such as `KNOTEN_AUSDRUCK_BINÄR`. The table is called `Erstellertabelle`.
-- **Texts** are a `CText`: `CText/Aus(text)` makes one, `t/AlsText()` turns it into a `Text`.
-- **Pointers:** the text of `erweiterung_lexen` is a `*CText`; a node is an `Option[*Knoten]`.
+- **Namen** sind die der Kopfdatei ohne `SSS_`, etwa `KNOTEN_AUSDRUCK_BINÄR`. Die Tafel heißt `Erstellertabelle`.
+- **Texte** sind ein `CText`: `CText/Aus(text)` macht einen, `t/AlsText()` macht daraus wieder einen `Text`.
+- **Zeiger:** Der Text von `erweiterung_lexen` ist ein `*CText`; ein Knoten ist ein `Option[*Knoten]`.
 
-Examples in SSS lie in `d/erweiterungen`: `fast_gleich.sss` and `namen.sss`, which warns about routine names that start with
-a small letter. Examples in C lie next to them: `dezimalvergleich.c` warns about `==` between decimal numbers, `sql.c` and
-`rechnen.c` add syntax, `bequem.c` replaces ordinary code, `clang.c` is a backend and `teilen.c` an IR pass. In SSS, `aufrufe.sss` is a backend and
-`spur.sss` an IR pass.
+Beispiele in SSS liegen in `d/erweiterungen`: `fast_gleich.sss` und `namen.sss`, das vor Routinennamen mit kleinem
+Anfangsbuchstaben warnt. Daneben liegen Beispiele in C: `dezimalvergleich.c` warnt vor `==` zwischen Dezimalzahlen, `sql.c` und
+`rechnen.c` ergänzen Syntax, `bequem.c` ersetzt gewöhnlichen Code, `clang.c` ist ein Backend und `teilen.c` ein Durchlauf über die
+IR. In SSS ist `aufrufe.sss` ein Backend und `spur.sss` ein Durchlauf.

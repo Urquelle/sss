@@ -1,4 +1,4 @@
-// Dokumentation der Sprache (englisch). Bauen über s/doku.mjs.
+// Dokumentation der Sprache: deutsch an der Wurzel, englisch unter /en/. Bauen über s/doku.mjs.
 import { readFileSync } from 'node:fs';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
@@ -19,11 +19,15 @@ export default defineConfig({
     base: '/sss',
     trailingSlash: 'always',
     outDir: '../../../e/doku',
+    // Die Seitenleiste setzt vor jeden Verweis die Sprache; der Playground liegt aber nur einmal da
+    redirects: { '/en/playground': '/sss/playground/en/' },
     vite: { define: { __SSS_VERSION__: JSON.stringify(version) } },
     integrations: [
         starlight({
             title: 'SSS',
-            description: 'A compiled systems programming language with German syntax.',
+            description: 'Eine übersetzte Systemsprache mit deutscher Syntax.',
+            defaultLocale: 'root',
+            locales: { root: { label: 'Deutsch', lang: 'de' }, en: { label: 'English', lang: 'en' } },
             logo: { src: './src/assets/logo.png', alt: '' },
             favicon: '/favicon.png',
             components: { SiteTitle: './src/components/SiteTitle.astro' },
@@ -33,11 +37,11 @@ export default defineConfig({
             head: [{ tag: 'script', attrs: { src: '/sss/playground-link.js', defer: true } }],
             expressiveCode: { shiki: { langs: [{ ...sss, name: 'sss' }] } },
             sidebar: [
-                { label: 'Getting started', items: [{ autogenerate: { directory: 'start' } }] },
-                { label: 'Language', items: [{ autogenerate: { directory: 'language' } }] },
-                { label: 'Standard library', items: [{ autogenerate: { directory: 'library' } }] },
-                { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
-                { label: 'Wieland gallery', link: '/gallery/' },
+                { label: 'Einstieg', translations: { en: 'Getting started' }, items: [{ autogenerate: { directory: 'start' } }] },
+                { label: 'Sprache', translations: { en: 'Language' }, items: [{ autogenerate: { directory: 'language' } }] },
+                { label: 'Standardbibliothek', translations: { en: 'Standard library' }, items: [{ autogenerate: { directory: 'library' } }] },
+                { label: 'Referenz', translations: { en: 'Reference' }, items: [{ autogenerate: { directory: 'reference' } }] },
+                { label: 'Wieland-Galerie', translations: { en: 'Wieland gallery' }, link: '/gallery/' },
                 { label: 'Playground', link: '/playground/' },
             ],
         }),

@@ -1,21 +1,19 @@
 ---
-title: Files, time and system
-description: Datei, Verzeichnis, Pfad, Zeitspanne, Uhr, Zeitpunkt, program arguments and processes.
+title: Dateien, Zeit und System
+description: Datei, Verzeichnis, Pfad, Zeitspanne, Uhr, Zeitpunkt, Programmargumente und Prozesse.
 sidebar:
   order: 7
 ---
 
-These modules talk to the operating system on Windows x64 and Linux x64, in the VM and in native
-programs. In the [playground](../../start/playground/) only the time works; there are no files and no
-processes. Errors are
-`Fehler` values: `NichtGefunden`, `ZugriffVerweigert`, `BereitsVorhanden`, and `System(code)` with
-the code of the operating system for everything else. Paths and names are UTF-8.
+Diese Module sprechen unter Windows x64 und Linux x64 mit dem Betriebssystem, in der VM und in nativen Programmen. Im
+[Playground](../../start/playground/) geht nur die Zeit; dort gibt es weder Dateien noch Prozesse. Fehler sind Werte vom Typ
+`Fehler`: `NichtGefunden`, `ZugriffVerweigert`, `BereitsVorhanden` und für alles andere `System(code)` mit dem Code des
+Betriebssystems. Pfade und Namen sind UTF-8.
 
-## Files
+## Dateien
 
-`#import "std/datei.sss".`. A `Datei` is a `SchreiberQuelle`, a `LeserQuelle` and `Suchbar`, so
-`Schreiber`, `Leser` and formatting work on it (see [Input and output](../io/)). Writing to a
-`Datei` is not buffered.
+`#import "std/datei.sss".`. Eine `Datei` ist eine `SchreiberQuelle`, eine `LeserQuelle` und `Suchbar`; `Schreiber`, `Leser` und die
+Formatierung gehen also damit (siehe [Eingabe und Ausgabe](../io/)). In eine `Datei` wird ungepuffert geschrieben.
 
 ```sss
 #import "std/datei.sss".
@@ -37,23 +35,23 @@ Ausführen || () -> G32
 }
 ```
 
-| Call | Meaning |
+| Aufruf | Bedeutung |
 |---|---|
-| `Datei/Öffnen(pfad; art)` | open; `art` is a `Zugriffsart`: `Lesen` (default), `Schreiben` (create or truncate), `Anhängen`, `LesenSchreiben` |
-| `Datei/Erstellen(pfad)` | create or truncate, for reading and writing |
-| `datei/Schließen()`, `datei/Freigeben()` | close; closing twice is harmless |
-| `Datei/LeseAlles(pfad)` | the whole content as `Liste[N8]`, owned by the caller |
-| `Datei/SchreibeAlles(pfad; daten)` | replace the content with a `[]N8` |
-| `Verzeichnis/Laufwerke()` | `Laufwerksliste` to release: `Anzahl()` and `Laufwerk(nr)` with `pfad`, `name`, `art` (`Fest`, `Wechsel`, `Netz`, `Optisch`). Windows: drive letters; Linux: `/` and mounts below `/media`, `/run/media`, `/mnt` |
+| `Datei/Öffnen(pfad; art)` | öffnen; `art` ist eine `Zugriffsart`: `Lesen` (Vorgabe), `Schreiben` (anlegen oder leeren), `Anhängen`, `LesenSchreiben` |
+| `Datei/Erstellen(pfad)` | anlegen oder leeren, zum Lesen und Schreiben |
+| `datei/Schließen()`, `datei/Freigeben()` | schließen; zweimal schließen schadet nicht |
+| `Datei/LeseAlles(pfad)` | der ganze Inhalt als `Liste[N8]`, die dem Rufer gehört |
+| `Datei/SchreibeAlles(pfad; daten)` | den Inhalt durch ein `[]N8` ersetzen |
+| `Verzeichnis/Laufwerke()` | eine `Laufwerksliste`, die man freigibt: `Anzahl()` und `Laufwerk(nr)` mit `pfad`, `name`, `art` (`Fest`, `Wechsel`, `Netz`, `Optisch`). Windows: Laufwerksbuchstaben; Linux: `/` und Einhängepunkte unter `/media`, `/run/media`, `/mnt` |
 | `Datei/Info(pfad)` | `Dateiinfo`: `größe`, `art` (`Datei`, `Verzeichnis`, `Sonstiges`), `geändert` (`Zeitpunkt`) |
 | `Datei/Existiert(pfad)` | `Bool` |
-| `Datei/Löschen(pfad)`, `Datei/Umbenennen(von; nach)` | renaming replaces an existing file |
+| `Datei/Löschen(pfad)`, `Datei/Umbenennen(von; nach)` | Umbenennen ersetzt eine vorhandene Datei |
 
-## Directories
+## Verzeichnisse
 
-`Verzeichnis/Anlegen(pfad)` and `Verzeichnis/Löschen(pfad)` (empty directories only) work on one
-level. `Verzeichnis/Einträge(pfad)` opens a directory for one pass in no particular order, without
-`.` and `..`. The `name` of an entry is valid until the next step.
+`Verzeichnis/Anlegen(pfad)` und `Verzeichnis/Löschen(pfad)` (nur leere Verzeichnisse) arbeiten auf einer Ebene.
+`Verzeichnis/Einträge(pfad)` öffnet ein Verzeichnis für einen Durchgang ohne feste Reihenfolge, ohne `.` und `..`. Der `name` eines
+Eintrags gilt bis zum nächsten Schritt.
 
 ```sss
 #import "std/datei.sss".
@@ -72,10 +70,10 @@ Ausführen || () -> G32
 }
 ```
 
-## Paths
+## Pfade
 
-`#import "std/pfad.sss".` only processes text and never looks at the file system. `/` and `\` both
-separate; new paths use `/`. Returned `Text` values are slices of the argument.
+`#import "std/pfad.sss".` verarbeitet nur Text und sieht nie ins Dateisystem. `/` und `\` trennen beide; neue Pfade benutzen `/`.
+Zurückgegebene `Text`-Werte sind Teile des Arguments.
 
 ```sss
 #import "std/pfad.sss".
@@ -92,17 +90,17 @@ Ausführen || () -> G32
 }
 ```
 
-| Call | Result |
+| Aufruf | Ergebnis |
 |---|---|
-| `Pfad/Verbinde(a; b)` | `a/b` as `Textwirt`; an absolute `b` wins |
-| `Pfad/Normalisiere(p)` | `Textwirt` without `.`, doubled separators and resolvable `..` |
-| `Pfad/Dateiname(p)`, `Pfad/Stamm(p)`, `Pfad/Erweiterung(p)` | last name, name without extension, extension without the dot |
-| `Pfad/Elternverzeichnis(p)` | everything before the last name |
-| `Pfad/IstAbsolut(p)` | starts at a root (`/`, `C:/`, `//server/share`) |
+| `Pfad/Verbinde(a; b)` | `a/b` als `Textwirt`; ein absolutes `b` gewinnt |
+| `Pfad/Normalisiere(p)` | `Textwirt` ohne `.`, doppelte Trenner und auflösbare `..` |
+| `Pfad/Dateiname(p)`, `Pfad/Stamm(p)`, `Pfad/Erweiterung(p)` | der letzte Name, der Name ohne Endung, die Endung ohne Punkt |
+| `Pfad/Elternverzeichnis(p)` | alles vor dem letzten Namen |
+| `Pfad/IstAbsolut(p)` | beginnt an einer Wurzel (`/`, `C:/`, `//server/share`) |
 
-## Time
+## Zeit
 
-`#import "std/zeit.sss".`. All values count nanoseconds in `G64`.
+`#import "std/zeit.sss".`. Alle Werte zählen Nanosekunden in `G64`.
 
 ```sss
 #import "std/zeit.sss".
@@ -110,7 +108,7 @@ Ausführen || () -> G32
 
 Ausführen || () -> G32
 {
-    uhr | Uhr = Uhr/Starten().              ## monotonic, for measuring
+    uhr | Uhr = Uhr/Starten().              ## läuft nie zurück, zum Messen
     dauer | Zeitspanne = uhr/Vergangen().
     jetzt | Zeitpunkt = Zeitpunkt/Jetzt().  ## UTC
     AusgabeZeile(»{} ms, {} s seit 1970«; dauer/AlsMillisekunden(); jetzt/UnixSekunden()).
@@ -118,14 +116,14 @@ Ausführen || () -> G32
 }
 ```
 
-`Zeitspanne` has the constants `NULL`, `MIN`, `MAX` and methods `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`, `AusSekunden` and
-`AlsNanosekunden`, `AlsMillisekunden`, `AlsSekunden` (`D64`). `Zeitpunkt` has `AusUnixSekunden`,
-`UnixSekunden`, `UnixNanosekunden` and `Seit(früher)`.
+`Zeitspanne` hat die Konstanten `NULL`, `MIN`, `MAX` und die Methoden `AusNanosekunden`, `AusMikrosekunden`, `AusMillisekunden`,
+`AusSekunden` und `AlsNanosekunden`, `AlsMillisekunden`, `AlsSekunden` (`D64`). `Zeitpunkt` hat `AusUnixSekunden`, `UnixSekunden`,
+`UnixNanosekunden` und `Seit(früher)`.
 
-## Dates
+## Datum
 
-`#import "std/datum.sss".`. Calendar days and times of day in the Gregorian calendar. The module needs no operating system
-and also runs in WebAssembly.
+`#import "std/datum.sss".`. Kalendertage und Uhrzeiten im gregorianischen Kalender. Das Modul braucht kein Betriebssystem und läuft
+auch in WebAssembly.
 
 ```sss
 #import "std/datum.sss".
@@ -144,24 +142,24 @@ Ausführen || () -> G32
 }
 ```
 
-| Call | Meaning |
+| Aufruf | Bedeutung |
 |---|---|
-| `a == b`, `a < b`, … | compare two `Datum` or two `Uhrzeit` |
-| `d + spanne`, `d - spanne`, `+=`, `-=` | a `Kalenderspanne` `{ /jahre; /monate; /tage }`, fields may be left out or negative: years and months first (past the end of the month the last day counts), then days |
-| `d/VergangenSeit(früher; /Tage)` | whole days, `/Monate` or `/Jahre` since `früher`; negative if `früher` is later |
-| `d/VergangenSeit(früher)` | the same as a `Kalenderspanne`; `früher + d/VergangenSeit(früher) == d` always holds |
-| `Datum/AusUnixSekunden(s)`, `Uhrzeit/AusUnixSekunden(s)` | day and time of day (UTC), for today with `Zeitpunkt/Jetzt()/UnixSekunden()` |
-| `d/Gültig()`, `d/Wochentag()` | whether the day exists; 0 for Monday to 6 for Sunday |
-| `IstSchaltjahr(jahr)`, `TageImMonat(jahr; monat)` | leap year, days of a month |
-| `MonatsName(monat)`, `WochentagKurz(wochentag)` | German names, »Januar« and »Mo« |
+| `a == b`, `a < b`, … | zwei `Datum` oder zwei `Uhrzeit` vergleichen |
+| `d + spanne`, `d - spanne`, `+=`, `-=` | eine `Kalenderspanne` `{ /jahre; /monate; /tage }`, Felder dürfen fehlen oder negativ sein: zuerst Jahre und Monate (nach dem Monatsende zählt der letzte Tag), dann Tage |
+| `d/VergangenSeit(früher; /Tage)` | ganze Tage, `/Monate` oder `/Jahre` seit `früher`; negativ, wenn `früher` später liegt |
+| `d/VergangenSeit(früher)` | dasselbe als `Kalenderspanne`; `früher + d/VergangenSeit(früher) == d` gilt immer |
+| `Datum/AusUnixSekunden(s)`, `Uhrzeit/AusUnixSekunden(s)` | Tag und Uhrzeit (UTC), für heute mit `Zeitpunkt/Jetzt()/UnixSekunden()` |
+| `d/Gültig()`, `d/Wochentag()` | ob es den Tag gibt; 0 für Montag bis 6 für Sonntag |
+| `IstSchaltjahr(jahr)`, `TageImMonat(jahr; monat)` | Schaltjahr, Tage eines Monats |
+| `MonatsName(monat)`, `WochentagKurz(wochentag)` | deutsche Namen, »Januar« und »Mo« |
 
-`»{}«` prints a `Datum` as `TT.MM.JJJJ` (a dash if `jahr` is 0, which means no date) and an `Uhrzeit` as `HH:MM`.
-`Datum/UNIX_EPOCHE` is 1 January 1970. There are no time zones.
+`»{}«` gibt ein `Datum` als `TT.MM.JJJJ` aus (einen Strich, wenn `jahr` 0 ist, das heißt kein Datum) und eine `Uhrzeit` als `HH:MM`.
+`Datum/UNIX_EPOCHE` ist der 1. Januar 1970. Zeitzonen gibt es nicht.
 
-## Schedules
+## Zeitpläne
 
-`#import "std/zeitplan.sss".`. Reads schedules the way `cron` writes them: minute, hour, day, month and weekday, with lists,
-ranges, steps and names (`JAN`, `MON`). It needs no operating system and no clock; you pass the time in.
+`#import "std/zeitplan.sss".`. Liest Zeitpläne, wie `cron` sie schreibt: Minute, Stunde, Tag, Monat und Wochentag, mit Listen,
+Bereichen, Schritten und Namen (`JAN`, `MON`). Das Modul braucht weder Betriebssystem noch Uhr; die Zeit übergibt man.
 
 ```sss
 #import "std/zeitplan.sss".
@@ -174,28 +172,28 @@ Ausführen || () -> G32
     {
         /Etwas(plan) =>
         {
-            weiche plan/Nächster(1797242430)            ## Monday, 14 December 2026, 10:00:30
+            weiche plan/Nächster(1797242430)            ## Montag, 14. Dezember 2026, 10:00:30
             {
                 /Etwas(s) => { AusgabeZeile(»{} {}«; Datum/AusUnixSekunden(s); Uhrzeit/AusUnixSekunden(s)). }  ## 15.12.2026 09:30
-                /Nichts => { AusgabeZeile(»never«). }
+                /Nichts => { AusgabeZeile(»nie«). }
             }
         }
-        /Nichts => { AusgabeZeile(»not a schedule«). }
+        /Nichts => { AusgabeZeile(»kein Zeitplan«). }
     }
     ergo 0.
 }
 ```
 
-| Call | Meaning |
+| Aufruf | Bedeutung |
 |---|---|
-| `Zeitplan/Lies(text)` | the schedule, or `/Nichts` if the text is not one |
-| `plan/Nächster(after; offset)` | the next run after `after` in Unix seconds; `offset` is local time minus UTC in seconds; `/Nichts` if there is none within eight years |
-| `plan/GiltAm(date)` | whether the schedule runs on that day |
-| `plan/BeschreibeIn(&writer)` | the schedule as a German sentence, »Mo–Fr um 09:30«; for other languages pass your own `Zeitplanworte` |
+| `Zeitplan/Lies(text)` | der Zeitplan, oder `/Nichts`, wenn der Text keiner ist |
+| `plan/Nächster(nach; versatz)` | der nächste Termin nach `nach` in Unix-Sekunden; `versatz` ist Ortszeit minus UTC in Sekunden; `/Nichts`, wenn es in acht Jahren keinen gibt |
+| `plan/GiltAm(datum)` | ob der Plan an diesem Tag läuft |
+| `plan/BeschreibeIn(&schreiber)` | der Plan als deutscher Satz, »Mo–Fr um 09:30«; für andere Sprachen übergibt man eigene `Zeitplanworte` |
 
-If both day and weekday are given, one of them is enough, as in `cron`.
+Sind Tag und Wochentag angegeben, genügt wie bei `cron` eines von beiden.
 
-## Program and processes
+## Programm und Prozesse
 
 `System || #import "std/system.sss".`.
 
@@ -222,15 +220,14 @@ Ausführen || () -> G32
 }
 ```
 
-| Call | Meaning |
+| Aufruf | Bedeutung |
 |---|---|
-| `Argumente()` | `[]Text`; position 0 is the program name. In the VM pass them after `--`: `sss program.sss -- a b` |
+| `Argumente()` | `[]Text`; an Stelle 0 steht der Programmname. In der VM übergibt man sie hinter `--`: `sss programm.sss -- a b` |
 | `Umgebungsvariable(name)` | `Option[Textwirt]` |
 | `Arbeitsverzeichnis()` | `(Textwirt; Fehler)` |
-| `Beenden(code)` | end the program at once; `final` blocks do not run |
-| `ProzessStarten(argumente)` | `(Prozess; Fehler)`: run `argumente[0]`, searched in `PATH`, without a shell |
-| `prozess/Warten()` | `(code; Fehler)`; wait exactly once |
+| `Beenden(code)` | das Programm sofort beenden; `final`-Blöcke laufen nicht |
+| `ProzessStarten(argumente)` | `(Prozess; Fehler)`: startet `argumente[0]`, gesucht im `PATH`, ohne Shell |
+| `prozess/Warten()` | `(code; Fehler)`; genau einmal warten |
 
-A started process inherits environment, working directory and standard streams. On Windows a
-`.bat` or `.cmd` target parses its arguments by its own rules, so never pass untrusted input to
-one.
+Ein gestarteter Prozess erbt Umgebungsvariablen, Arbeitsverzeichnis und die Standardströme. Unter Windows zerlegt ein Ziel vom Typ
+`.bat` oder `.cmd` seine Argumente nach eigenen Regeln, deshalb nie Eingaben aus fremder Hand an eines übergeben.

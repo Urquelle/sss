@@ -1,12 +1,12 @@
 ---
-title: Drawing in 2D
-description: Rectangles, circles, lines, sprites and text with std/grafik/zeichner2d.
+title: Zeichnen in 2D
+description: Rechtecke, Kreise, Linien, Bilder und Text mit std/grafik/zeichner2d.
 sidebar:
   order: 14
 ---
 
-`#import "std/grafik/zeichner2d.sss".` gives you `Zeichner2D`. It sits on top of a
-[`Grafikeinheit`](../gpu/), so load a backend with it, for example `std/grafik/software.sss`.
+`#import "std/grafik/zeichner2d.sss".` bringt `Zeichner2D`. Er sitzt auf einer [`Grafikeinheit`](../gpu/), man importiert also ein
+Backend dazu, etwa `std/grafik/software.sss`.
 
 ```sss
 #import "std/grafik/software.sss".
@@ -46,54 +46,52 @@ Ausführen || () -> G32
 }
 ```
 
-`Neu` creates a shader, a pipeline and the font inside the graphics unit, which must live longer than
-the drawer. `Freigeben` returns them.
+`Neu` erzeugt in der Grafikeinheit einen Shader, eine Leitung und die Schrift; die Grafikeinheit muss länger leben als der Zeichner.
+`Freigeben` gibt sie zurück.
 
-## A picture
+## Ein Bild
 
-`Beginne(ziel; leeren)` starts a picture on an `Rgba8` texture. Without `leeren` the content stays.
-The calls that follow only collect vertices. `Beende()` draws them in one pass, in the order of the
-calls, so it must stand inside `EinzelbildBeginnen` … `EinzelbildBeenden`. To show the picture in a window,
-use `AktuelleTextur(fläche)` as the target and call `Präsentieren` after the frame.
+`Beginne(ziel; leeren)` beginnt ein Bild auf einer `Rgba8`-Textur. Ohne `leeren` bleibt der Inhalt stehen. Die Aufrufe danach sammeln nur
+Vertices. `Beende()` zeichnet sie in einem Durchgang, in der Reihenfolge der Aufrufe, muss also zwischen `EinzelbildBeginnen` und
+`EinzelbildBeenden` stehen. Um das Bild in einem Fenster zu zeigen, nimmt man `AktuelleTextur(fläche)` als Ziel und ruft nach dem
+Einzelbild `Präsentieren`.
 
-## Coordinates and colours
+## Koordinaten und Farben
 
-Coordinates are pixels of the target, with the origin at the top left and y pointing down. Whole
-numbers name the corners between pixels, so a horizontal line of width 1 covers exactly one row when
-it runs at `y + 0,5`. Colours are blended by their alpha. There is no anti-aliasing.
+Koordinaten sind Pixel des Ziels, mit dem Ursprung oben links und y nach unten. Ganze Zahlen nennen die Ecken zwischen den Pixeln, eine
+waagerechte Linie der Breite 1 bedeckt also genau eine Zeile, wenn sie auf `y + 0,5` läuft. Farben werden nach ihrem Alpha gemischt.
+Kanten werden nicht geglättet.
 
-## Shapes
+## Formen
 
-| Method | Draws |
+| Methode | Zeichnet |
 |---|---|
-| `Rechteck(x; y; breite; höhe; farbe)` | a filled rectangle |
-| `Kreis(x; y; radius; farbe)` | a filled circle around (x; y) |
-| `Linie(x0; y0; x1; y1; farbe; breite = 1)` | a line segment with butt ends |
-| `Dreieck(a; b; c; farbe)` | a filled triangle of three `Vek2`, either winding |
+| `Rechteck(x; y; breite; höhe; farbe)` | ein gefülltes Rechteck |
+| `Kreis(x; y; radius; farbe)` | einen gefüllten Kreis um (x; y) |
+| `Linie(x0; y0; x1; y1; farbe; breite = 1)` | eine Strecke mit geraden Enden |
+| `Dreieck(a; b; c; farbe)` | ein gefülltes Dreieck aus drei `Vek2`, in beiden Umlaufrichtungen |
 
 ## Sprites
 
-A sprite is an ordinary `Rgba8` texture of the graphics unit.
+Ein Sprite ist eine gewöhnliche `Rgba8`-Textur der Grafikeinheit.
 
-- `Sprite(textur; x; y; tönung)` draws the whole texture at its own size.
-- `Ausschnitt(textur; quelle; ziel; tönung)` draws the part `quelle`, in texture pixels, into the
-  rectangle `ziel`, stretched with nearest neighbour. A negative width or height of `quelle` mirrors.
+- `Sprite(textur; x; y; tönung)` zeichnet die ganze Textur in ihrer eigenen Größe.
+- `Ausschnitt(textur; quelle; ziel; tönung)` zeichnet den Teil `quelle`, in Pixeln der Textur, in das Rechteck `ziel`, gestreckt mit dem
+  nächsten Nachbarn. Eine negative Breite oder Höhe von `quelle` spiegelt.
 
-`quelle` and `ziel` are `Rechteck` values (`x`, `y`, `breite`, `höhe`) from
-[`std/mathe/rechteck.sss`](../math/#rectangles). The optional `tönung` is
-multiplied with every pixel.
+`quelle` und `ziel` sind `Rechteck`-Werte (`x`, `y`, `breite`, `höhe`) aus [`std/mathe/rechteck.sss`](../math/#rechtecke). Die `tönung`
+darf fehlen; sie wird mit jedem Pixel malgenommen.
 
 ## Text
 
-`Schreibe(x; y; text; farbe; größe = 1)` uses a built-in bitmap font. A character cell is 8 × 8
-pixels times `größe`, and `'\n'` starts a new line. The font has ASCII, `ÄÖÜäöü` and `ß`; anything
-else shows as `?`. `Textmaß(text; größe)` returns the width and height the text takes.
+`Schreibe(x; y; text; farbe; größe = 1)` benutzt eine eingebaute Pixelschrift. Eine Zeichenzelle ist 8 × 8 Pixel mal `größe`, und `'\n'`
+beginnt eine neue Zeile. Die Schrift hat ASCII, `ÄÖÜäöü` und `ß`; alles andere erscheint als `?`. `Textmaß(text; größe)` gibt Breite und
+Höhe des Texts zurück.
 
-## Transforms and clipping
+## Umformen und beschneiden
 
-`Verschiebe`, `Drehe` and `Skaliere` apply to everything drawn afterwards, in local coordinates.
-Positive angles turn clockwise. `Sichere` remembers the transform and the clip rectangle, and
-`Wiederherstelle` brings them back.
+`Verschiebe`, `Drehe` und `Skaliere` gelten für alles, was danach gezeichnet wird, in lokalen Koordinaten. Positive Winkel drehen im
+Uhrzeigersinn. `Sichere` merkt sich Umformung und Schnittbereich, `Wiederherstelle` holt sie zurück.
 
 ```sss
 #import "std/grafik/zeichner2d.sss".
@@ -110,8 +108,8 @@ Raute || (z | *Zeichner2D; farbe | Farbe)
 }
 ```
 
-`SetzeSchnittbereich` limits drawing to a rectangle in target pixels, which the transform does not
-affect. `OhneSchnittbereich` removes the limit.
+`SetzeSchnittbereich` begrenzt das Zeichnen auf ein Rechteck in Pixeln des Ziels, auf das die Umformung nicht wirkt.
+`OhneSchnittbereich` hebt die Grenze auf.
 
-Examples: [`d/beispiel_zeichner2d.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_zeichner2d.sss) and the game
-[`d/beispiel_snake.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_snake.sss), which draws into a window with Direct3D 12.
+Beispiele: [`d/beispiel_zeichner2d.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_zeichner2d.sss) und das Spiel
+[`d/beispiel_snake.sss`](https://github.com/Urquelle/sss/blob/master/d/beispiel_snake.sss), das mit Direct3D 12 in ein Fenster zeichnet.

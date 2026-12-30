@@ -1,12 +1,12 @@
 ---
-title: Generating code
-description: Build code with ordinary routines or #code and insert it with #einfügen.
+title: Code erzeugen
+description: Code mit gewöhnlichen Routinen oder #code bauen und mit #einfügen einsetzen.
 sidebar:
   order: 10
 ---
 
-`#einfügen` runs an expression at compile time and reads the `Text` or [`Code`](#code-as-a-value) it returns as code at
-that place.
+`#einfügen` führt zur Erstellungszeit einen Ausdruck aus und liest den `Text` oder [`Code`](#code-als-wert), den er
+ergibt, an dieser Stelle als Quelltext.
 
 ```sss
 #import "std/ea.sss".
@@ -34,7 +34,7 @@ BaueZeige || (s | *Selbst/Symbol) -> Text
     ergo BytesAlsText(ziel/Inhalt()).
 }
 
-#einfügen BaueZeige(Selbst/Info(Punkt)).    ## declares Zeige || (v | Punkt)
+#einfügen BaueZeige(Selbst/Info(Punkt)).    ## deklariert Zeige || (v | Punkt)
 
 Ausführen || ()
 {
@@ -43,20 +43,20 @@ Ausführen || ()
 }
 ```
 
-- It stands at file level, in routine bodies and in the member lists of `schablone`, `variante`, `impl` and
-  `fremd` blocks, but not in a `vertrag`. The text may contain any number of elements, also none. It also stands
-  [in expressions](#in-expressions).
-- The code means what it would mean if it had been typed there by hand: it sees local names, and what it declares
-  stays visible afterwards. A name clash is the ordinary error.
-- The operand follows the rules for the conditions of [`#wenn`](../conditional-compilation/): it needs no `#!`, must be
-  known at compile time and never reaches foreign code.
-- Inserted code may contain `#wenn`, `#lade`, `#import`, constants and further `#einfügen`, up to 16 levels deep.
-  Paths in it count from the file that contains the `#einfügen`.
-- `#parameter` and `#programmparameter` cannot be inserted.
+- Es steht auf Dateiebene, in den Rümpfen von Routinen und in den Mitgliederlisten von `schablone`, `variante`, `impl` und
+  `fremd`-Blöcken, aber nicht in einem `vertrag`. Der Text darf beliebig viele Elemente enthalten, auch keines. Es steht
+  auch [in Ausdrücken](#in-ausdrücken).
+- Der Code bedeutet, was er bedeuten würde, wäre er dort von Hand getippt: Er sieht lokale Namen, und was er deklariert,
+  bleibt danach sichtbar. Ein Namenskonflikt ist der gewöhnliche Fehler.
+- Für den Operanden gelten die Regeln der Bedingungen von [`#wenn`](../conditional-compilation/): Er braucht kein `#!`,
+  muss zur Erstellungszeit feststehen und erreicht nie fremden Code.
+- Eingefügter Code darf `#wenn`, `#lade`, `#import`, Konstanten und weitere `#einfügen` enthalten, bis zu 16 Ebenen tief.
+  Pfade darin zählen ab der Datei mit dem `#einfügen`.
+- `#parameter` und `#programmparameter` lassen sich nicht einfügen.
 
-### In expressions
+### In Ausdrücken
 
-Inside an expression the text must be exactly one expression, without a final period:
+In einem Ausdruck muss der Text genau ein Ausdruck sein, ohne Punkt am Ende:
 
 ```sss
 #import "std/ea.sss".
@@ -73,18 +73,18 @@ Ausführen || ()
 }
 ```
 
-- The result counts as if it stood in parentheses, so the first line computes `2 * (a + b)`. Its type is the type of the
-  inserted expression.
-- `#einfügen` takes everything to its right as its operand, like `#!`. If the expression goes on behind it, put it in
-  parentheses: `(#einfügen »a«) + 1`.
-- Where a statement can start, `#einfügen` is the list form and ends with a period.
-- It works in constants, default values, module parameters and the conditions of `#wenn` and `#annahme`, but not in the
-  place of a type.
+- Das Ergebnis zählt, als stünde es in Klammern, die erste Zeile rechnet also `2 * (a + b)`. Sein Typ ist der des
+  eingefügten Ausdrucks.
+- `#einfügen` nimmt wie `#!` alles rechts von sich als Operanden. Geht der Ausdruck dahinter weiter, gehört es in Klammern:
+  `(#einfügen »a«) + 1`.
+- Wo eine Anweisung beginnen kann, ist `#einfügen` die Form für Listen und endet mit einem Punkt.
+- Es geht in Konstanten, Standardwerten, Modulparametern und den Bedingungen von `#wenn` und `#annahme`, aber nicht an der
+  Stelle eines Typs.
 
-### Code as a value
+### Code als Wert
 
-`#code { … }` is a value of the built-in type `Code`. The gaps `#(…)` in it are filled where the `#code` stands, so a
-routine can build code without assembling text:
+`#code { … }` ist ein Wert des eingebauten Typs `Code`. Die Lücken `#(…)` darin werden dort gefüllt, wo das `#code` steht,
+eine Routine kann also Code bauen, ohne Text zusammenzusetzen:
 
 ```sss
 #import "std/ea.sss".
@@ -100,7 +100,7 @@ Setze || (feld | Text; anfang | Code) -> Code
 
 Anteil || (summe | G32; n | G32) -> G32
 {
-    #einfügen Schutz.                          ## finds the parameter `n`
+    #einfügen Schutz.                          ## findet den Parameter `n`
     ergo summe : n.
 }
 
@@ -112,24 +112,25 @@ Ausführen || ()
 }
 ```
 
-- Where it is written, only the syntax of the code is checked. Names and types count where `#einfügen` puts it.
-- The content is a list of statements, declarations or members. A single expression without a final period is an
-  expression and can also be inserted [in expressions](#in-expressions). A single type such as `#code { []G32 }` fits
-  into the place of a type.
-- A gap takes a `Text` or `Code`. The place decides what it stands for:
+- Wo der Code steht, wird nur seine Syntax geprüft. Namen und Typen zählen dort, wohin ihn `#einfügen` setzt.
+- Der Inhalt ist eine Liste von Anweisungen, Deklarationen oder Mitgliedern. Ein einzelner Ausdruck ohne Punkt am Ende ist
+  ein Ausdruck und lässt sich auch [in Ausdrücken](#in-ausdrücken) einfügen. Ein einzelner Typ wie `#code { []G32 }` passt
+  an die Stelle eines Typs.
+- Eine Lücke nimmt `Text` oder `Code`. Wofür er steht, entscheidet die Stelle:
 
-| Place | Value |
+| Stelle | Wert |
 |---|---|
-| expression: `x = #(e).` | counts as if it stood in parentheses |
-| name: `p/#(name)`, `#(name) \|\| …` | a single word |
-| type: `a \| #(art)`, `*#(art)` | any type, also `[]G32` |
-| alone, as a statement or member: `#(teile).` | any number of statements, declarations or members, also none |
+| Ausdruck: `x = #(e).` | zählt, als stünde er in Klammern |
+| Name: `p/#(name)`, `#(name) \|\| …` | ein einzelnes Wort |
+| Typ: `a \| #(art)`, `*#(art)` | ein beliebiger Typ, auch `[]G32` |
+| allein, als Anweisung oder Mitglied: `#(teile).` | beliebig viele Anweisungen, Deklarationen oder Mitglieder, auch keines |
 
-- An inner `#code` keeps its own gaps; they are filled when the inner code is built.
-- `Code` exists only at compile time. It can be passed, returned and stored in a `schablone` or an array there, but not
-  compared, and a value that would reach the finished program is an error. Outside `#code` a gap is an error.
+- Ein inneres `#code` behält seine eigenen Lücken; sie werden gefüllt, wenn der innere Code entsteht.
+- `Code` gibt es nur zur Erstellungszeit. Dort lässt er sich übergeben, zurückgeben und in einer `schablone` oder einem Feld
+  ablegen, aber nicht vergleichen, und ein Wert, der ins fertige Programm käme, ist ein Fehler. Außerhalb von `#code` ist
+  eine Lücke ein Fehler.
 
-A gap that stands alone collects code in a loop:
+Eine Lücke, die allein steht, sammelt in einer Schleife Code:
 
 ```sss
 #import "std/ea.sss".
@@ -154,23 +155,23 @@ Zeilen || (s | *Selbst/Symbol) -> Code
 Ausführen || ()
 {
     p | Punkt = { 1; 2 }.
-    #einfügen Zeilen(Selbst/Info(Punkt)).      ## 1 and 2
+    #einfügen Zeilen(Selbst/Info(Punkt)).      ## 1 und 2
 }
 ```
 
-Put a period behind such a gap. It is swallowed if the value already ends with one. Without the period
-`#(erg) *z = 1.` is a multiplication.
+Hinter eine solche Lücke gehört ein Punkt. Er wird verschluckt, wenn der Wert schon mit einem endet. Ohne den Punkt wäre
+`#(erg) *z = 1.` eine Multiplikation.
 
-### Reading code
+### Code lesen
 
-With `std/ersteller.sss` imported, `code/Knoten()` returns the syntax tree of a `Code` value as a
-[`Knotenkennung`](../workbench/), without a workbench. `knoten/Code()` turns any part of the tree back into code:
+Mit importiertem `std/ersteller.sss` gibt `code/Knoten()` den Syntaxbaum eines `Code`-Werts als
+[`Knotenkennung`](../workbench/) zurück, ohne Werkbank. `knoten/Code()` macht aus jedem Teil des Baums wieder Code:
 
 ```sss
 #import "std/ea.sss".
 #import "std/ersteller.sss".
 
-## The same statements in reverse order
+## Dieselben Anweisungen in umgekehrter Reihenfolge
 Rückwärts || (code | Code) -> Code
 {
     erg | Code = #code { }.
@@ -180,31 +181,31 @@ Rückwärts || (code | Code) -> Code
 
 Ausführen || ()
 {
-    #einfügen Rückwärts(#code { AusgabeZeile("1"). AusgabeZeile("2"). }).   ## 2 and 1
+    #einfügen Rückwärts(#code { AusgabeZeile("1"). AusgabeZeile("2"). }).   ## 2 und 1
 }
 ```
 
-- The root of a list is a `/Datei` whose children are the statements, declarations or members. A single expression or
-  type is the root itself.
-- `Art()`, `Name()`, `Text()`, `Spanne()`, `Eltern()` and `Kinder()` work as in a workbench; lines count from the start
-  of the code, and the file is called `<code>`. `Typ()` and `Bezug()` return `/Nichts`, because the code has not been
-  checked anywhere yet.
-- The tree is read-only: `Ersetze` and the other changes are errors. Build new code with `#code` and gaps instead.
-- `Code()` of a statement, declaration or member is a list with that one element, including its final period and a
-  `#lokal` or `#marke` in front of it. Expressions and types stay single.
-- `Code()` of a parameter is a field, `name | Typ.`, so the parameters of a routine can become the fields of a
-  `schablone`. The last branch `sonst { … }` gives its block. A routine of a `fremd` block comes with the block around
-  it.
-- Fields with `mit` or `#marke` can be read as well. An entry with fields, `Name | { … }.`, is a
-  `/DeklarationSchablone` with the name of the entry.
-- Code whose gaps made it unreadable, for example `x = #(t)` with the text `a b`, is an error of `Knoten()`.
+- Die Wurzel einer Liste ist eine `/Datei`, deren Kinder die Anweisungen, Deklarationen oder Mitglieder sind. Ein einzelner
+  Ausdruck oder Typ ist selbst die Wurzel.
+- `Art()`, `Name()`, `Text()`, `Spanne()`, `Eltern()` und `Kinder()` gehen wie in einer Werkbank; Zeilen zählen vom Anfang des
+  Codes, und die Datei heißt `<code>`. `Typ()` und `Bezug()` ergeben `/Nichts`, weil der Code noch nirgends geprüft ist.
+- Der Baum ist schreibgeschützt: `Ersetze` und die übrigen Änderungen sind Fehler. Neuen Code baut man mit `#code` und
+  Lücken.
+- `Code()` einer Anweisung, einer Deklaration oder eines Mitglieds ist eine Liste mit diesem einen Element, samt Punkt am
+  Ende und einem `#lokal` oder `#marke` davor. Ausdrücke und Typen bleiben einzeln.
+- `Code()` eines Parameters ist ein Feld, `name | Typ.`, aus den Parametern einer Routine lassen sich also die Felder einer
+  `schablone` machen. Der letzte Zweig `sonst { … }` ergibt seinen Block. Eine Routine aus einem `fremd`-Block kommt mit dem
+  Block darum.
+- Auch Felder mit `mit` oder `#marke` lassen sich lesen. Ein Eintrag mit Feldern, `Name | { … }.`, ist eine
+  `/DeklarationSchablone` mit dem Namen des Eintrags.
+- Code, den seine Lücken unlesbar gemacht haben, etwa `x = #(t)` mit dem Text `a b`, ist ein Fehler von `Knoten()`.
 
-`d/beispiel_code_knoten.sss` shows more.
+Mehr zeigt `d/beispiel_code_knoten.sss`.
 
-### Reading the body of a routine
+### Den Rumpf einer Routine lesen
 
-`Rumpf(Selbst/Info(f))` from `std/ersteller.sss` returns the body of a routine of your own program as an
-`Option[Knotenkennung]`. `Code()` makes it, or any part of it, insertable elsewhere:
+`Rumpf(Selbst/Info(f))` aus `std/ersteller.sss` gibt den Rumpf einer Routine des eigenen Programms als
+`Option[Knotenkennung]` zurück. Mit `Code()` lässt er sich, ganz oder in Teilen, anderswo einfügen:
 
 ```sss
 Ersteller || #import "std/ersteller.sss".
@@ -228,28 +229,30 @@ Zwilling || (a, b | G32) -> G32
 }
 ```
 
-- It works only while the program is being built: in constants, in the conditions of `#wenn` and `#annahme`, in `#!` and
-  behind `#einfügen`. A call that would end up in the finished program is an error. The source does not ship with it.
-- The node is the block `{ … }` as it stands in the source, including `#wenn` with all its branches, for every instance
-  of a generic routine alike. It is read-only and has no `Typ()` and `Bezug()`. `Spanne()` names the real file and line,
-  and `Eltern()` leads up to the declaration of the routine.
-- `/Nichts` comes back where no body is written: for types and modules, routines of `fremd` and `#eingebaut`, and
-  methods of a contract without a default.
-- Pass on the pointer that `Selbst/Info` returned. A copy of the symbol does not lead back to its routine and is an
-  error.
-- A body is read with the [extensions](../../reference/extensions/) of the file the routine stands in.
-- Symbols from a [workbench](../workbench/) work too, and return its nodes.
+- Das geht nur, solange das Programm gebaut wird: in Konstanten, in den Bedingungen von `#wenn` und `#annahme`, in `#!` und
+  hinter `#einfügen`. Ein Aufruf, der im fertigen Programm landen würde, ist ein Fehler. Der Quelltext wird nicht mit
+  ausgeliefert.
+- Der Knoten ist der Block `{ … }`, wie er im Quelltext steht, samt `#wenn` mit allen Zweigen, für jede Ausprägung einer
+  generischen Routine derselbe. Er ist schreibgeschützt und hat kein `Typ()` und `Bezug()`. `Spanne()` nennt die wirkliche
+  Datei und Zeile, und `Eltern()` führt hinauf zur Deklaration der Routine.
+- `/Nichts` kommt zurück, wo kein Rumpf dasteht: für Typen und Module, Routinen aus `fremd` und `#eingebaut` und Methoden
+  eines Vertrags ohne eigenen Rumpf.
+- Weitergeben muss man den Zeiger, den `Selbst/Info` geliefert hat. Eine Kopie des Symbols führt nicht zu ihrer Routine zurück
+  und ist ein Fehler.
+- Gelesen wird ein Rumpf mit den [Erweiterungen](../../reference/extensions/) der Datei, in der die Routine steht.
+- Auch Symbole aus einer [Werkbank](../workbench/) gehen und ergeben deren Knoten.
 
-`d/beispiel_routinen_rumpf.sss` adds a log to a copy of a routine and forbids nested loops in another one.
+`d/beispiel_routinen_rumpf.sss` ergänzt die Kopie einer Routine um ein Protokoll und verbietet einer anderen geschachtelte
+Schleifen.
 
-### Order
+### Reihenfolge
 
-The order in the file does not matter. An `#einfügen` that needs a name nobody has declared yet waits until another
-`#einfügen` has declared it. If all that are left wait for each other, the compiler reports the cycle.
+Die Reihenfolge in der Datei spielt keine Rolle. Ein `#einfügen`, das einen noch nicht deklarierten Namen braucht, wartet,
+bis ein anderes `#einfügen` ihn deklariert hat. Warten alle übrigen aufeinander, meldet der Ersteller den Zyklus.
 
 ### Generics
 
-If the text depends on a type parameter, it is built for every instance:
+Hängt der Text von einem Typparameter ab, entsteht er für jede Ausprägung:
 
 ```sss
 Rumpf || (größe | N64) -> Text
@@ -264,28 +267,29 @@ Beschreibe || (w | ?T) -> Text
 }
 ```
 
-`#lade` and `#import` are errors in such a text.
+`#lade` und `#import` sind in einem solchen Text Fehler.
 
-### Extensions
+### Erweiterungen
 
-Inserted text follows the [extensions](../../reference/extensions/) of the file in which the `#einfügen` stands, as if it
-had been typed there. Another file may build the text without naming the extension. For a generic routine the file of the
-routine counts, not that of the caller. The text cannot switch on an extension itself: `#erweiterung` in it is an error.
+Für eingefügten Text gelten die [Erweiterungen](../../reference/extensions/) der Datei, in der das `#einfügen` steht, als
+wäre er dort getippt. Bauen darf ihn auch eine andere Datei, die die Erweiterung nicht nennt. Bei einer generischen Routine
+zählt die Datei der Routine, nicht die des Rufers. Selbst einschalten kann der Text keine Erweiterung: `#erweiterung` darin
+ist ein Fehler.
 
-`code/Knoten()` reads code with syntax of an extension under the same rule. What counts is the file that contains the
-constant, the `#!` or the `#einfügen` that is being computed, not the file with the `#code` or the one that calls
-`Knoten()`. A node of an extension has the kind `/AusdruckErweiterung` or `/AnweisungErweiterung`; its children are the
-parts the extension has read, for `x hoch 3` the nodes `x` and `3`. `d/beispiel_code_eigene_syntax.sss` uses this to
-differentiate a polynomial.
+`code/Knoten()` liest Code mit der Syntax einer Erweiterung nach derselben Regel. Es zählt die Datei mit der Konstanten, dem
+`#!` oder dem `#einfügen`, das gerade berechnet wird, nicht die mit dem `#code` oder die, die `Knoten()` ruft. Ein Knoten
+einer Erweiterung hat die Art `/AusdruckErweiterung` oder `/AnweisungErweiterung`; seine Kinder sind die Teile, die die
+Erweiterung gelesen hat, für `x hoch 3` also die Knoten `x` und `3`. `d/beispiel_code_eigene_syntax.sss` leitet damit ein
+Polynom ab.
 
-### Reading the generated code
+### Den erzeugten Code lesen
 
-Every build, also `--check`, stores the inserted texts in the folder `.sss/` next to the main program, in a subfolder
-named after it: `.sss/haupt/haupt_12_1.sss` comes from line 12, column 1 of `haupt.sss`. Messages point into these
-files and also name the `#einfügen`. The next build overwrites changes and removes files that are no longer needed, so
-put `.sss/` on the ignore list of your version control.
+Jeder Bau, auch `--check`, legt die eingefügten Texte im Ordner `.sss/` neben dem Hauptprogramm ab, in einem Unterordner mit
+dessen Namen: `.sss/haupt/haupt_12_1.sss` stammt aus Zeile 12, Spalte 1 von `haupt.sss`. Meldungen zeigen in diese Dateien und
+nennen auch das `#einfügen`. Der nächste Bau überschreibt Änderungen und entfernt nicht mehr gebrauchte Dateien, `.sss/`
+gehört also auf die Ignorierliste der Versionsverwaltung.
 
-The editor, the REPL and the playground write no files. The editor shows a message at the `#einfügen`, together with
-the line of generated code.
+Editor, REPL und Playground schreiben keine Dateien. Der Editor zeigt eine Meldung am `#einfügen`, zusammen mit der Zeile
+des erzeugten Codes.
 
-`d/beispiel_einfuegen.sss` is the complete program, `d/beispiel_code.sss` the one for `#code`.
+`d/beispiel_einfuegen.sss` ist das vollständige Programm, `d/beispiel_code.sss` das für `#code`.

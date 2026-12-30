@@ -1,21 +1,21 @@
 ---
-title: Inspector
-description: Stop a program at breakpoints, step through it and look at its variables.
+title: Inspektor
+description: Ein Programm an Haltepunkten anhalten, Schritt für Schritt ausführen und seine Variablen ansehen.
 sidebar:
   order: 5
 ---
 
-The inspector runs a program in the VM and stops it: at breakpoints, after a step, and on run-time
-errors. `sss inspizieren` speaks the Debug Adapter Protocol (DAP) over stdio, so any editor with DAP
-support can use it.
+Der Inspektor führt ein Programm in der VM aus und hält es an: an Haltepunkten, nach einem Schritt und bei
+Laufzeitfehlern. `sss inspizieren` spricht das Debug Adapter Protocol (DAP) über stdio und passt damit zu jedem Editor,
+der DAP kennt.
 
 ## VS Code
 
-1. Install the [extension](../editors/#vs-code).
-2. Open a `.sss` file and click left of a line number to set a breakpoint.
-3. Press `F5`.
+1. Die [Erweiterung](../editors/#vs-code) installieren.
+2. Eine `.sss`-Datei öffnen und links neben eine Zeilennummer klicken, das setzt einen Haltepunkt.
+3. `F5` drücken.
 
-This works without a `launch.json`. To pass arguments or change other settings, add one:
+Das geht ohne `launch.json`. Für Argumente oder andere Einstellungen legt man eine an:
 
 ```json
 {
@@ -24,207 +24,201 @@ This works without a `launch.json`. To pass arguments or change other settings, 
         {
             "type": "sss",
             "request": "launch",
-            "name": "Inspect program",
-            "program": "${workspaceFolder}/program.sss",
-            "args": ["input.txt"]
+            "name": "Programm inspizieren",
+            "program": "${workspaceFolder}/programm.sss",
+            "args": ["eingabe.txt"]
         }
     ]
 }
 ```
 
-| Setting | Meaning |
+| Einstellung | Bedeutung |
 |---|---|
-| `program` | the file to run |
-| `args` | arguments for the program, see `Argumente()` in [Files, time and system](../../library/system/) |
-| `cwd` | working directory; default is the workspace folder |
-| `eingabe` | file the program reads as standard input, see [Standard input](#standard-input) |
-| `stopOnEntry` | stop before the first statement |
-| `start` | start routine, default `Ausführen` |
-| `modus` | `debug` (default), `sicher`, `schnell` or `klein`, see [Modes and backends](../../reference/modes-backends/) |
-| `ohneFremd` | never execute foreign code |
+| `program` | die Datei, die laufen soll |
+| `args` | Argumente für das Programm, siehe `Argumente()` in [Dateien, Zeit und System](../../library/system/) |
+| `cwd` | Arbeitsverzeichnis; Vorgabe ist der Ordner des Arbeitsbereichs |
+| `eingabe` | Datei, die das Programm als Standardeingabe liest, siehe [Standardeingabe](#standardeingabe) |
+| `stopOnEntry` | vor der ersten Anweisung anhalten |
+| `start` | Startroutine, Vorgabe `Ausführen` |
+| `modus` | `debug` (Vorgabe), `sicher`, `schnell` oder `klein`, siehe [Modi und Backends](../../reference/modes-backends/) |
+| `ohneFremd` | nie fremden Code ausführen |
 
-## Breakpoints
+## Haltepunkte
 
-A breakpoint on a line without a statement moves to the next line that has one. In a generic
-routine it applies to every instantiation. Breakpoints can have:
+Ein Haltepunkt auf einer Zeile ohne Anweisung rückt auf die nächste, die eine hat. In einer generischen Routine gilt er
+für jede Ausprägung. Haltepunkte können haben:
 
-- a **condition**, for example `i == 7`. If the condition cannot be evaluated, the program stops and
-  the debug console says why.
-- a **hit count**: stop from the n-th hit on
-- a **log message** instead of a stop. Expressions in braces are replaced: `total {sum}`
+- eine **Bedingung**, etwa `i == 7`. Lässt sie sich nicht auswerten, hält das Programm an, und die Debugging-Konsole
+  sagt, warum.
+- eine **Trefferzahl**: ab dem n-ten Treffer anhalten
+- eine **Meldung** statt eines Halts. Ausdrücke in Klammern werden ersetzt: `Summe {summe}`
 
-On a run-time error the program stops at the statement that caused it, with all variables still
-there. It cannot continue from there.
+Bei einem Laufzeitfehler hält das Programm an der Anweisung, die ihn ausgelöst hat, und alle Variablen sind noch da.
+Weiterlaufen kann es von dort nicht.
 
-## Variables and expressions
+## Variablen und Ausdrücke
 
-The variable view shows values the way you write them in SSS:
+Die Variablenansicht zeigt Werte so, wie man sie in SSS schreibt:
 
-| Type | Shown as |
+| Typ | Darstellung |
 |---|---|
 | `Text` | `»Brot«` |
 | `schablone` | `{ /name = »Brot«; /preis = 4 }` |
 | `variante` | `/Verschickt { /tage = 2 }` |
-| `Liste`, `Ring`, `Tabelle`, `Menge` | their elements; the internal fields are under `Aufbau` |
-| `*dyn` | the pointer and the type behind it |
+| `Liste`, `Ring`, `Tabelle`, `Menge` | ihre Elemente; die inneren Felder stehen unter `Aufbau` |
+| `*dyn` | der Zeiger und der Typ dahinter |
 
-Numbers, `Bool` and pointers can be changed while the program stands.
+Zahlen, `Bool` und Zeiger lassen sich ändern, solange das Programm steht.
 
-Watch expressions, hover, conditions and log messages accept:
+Überwachte Ausdrücke, Zeigen, Bedingungen und Meldungen verstehen:
 
-- variables, module variables, fields (`a/b`), `länge`, `[i]` (also for `Liste`, `Ring` and
-  `Tabelle`), `*p` and `&x`
-- arithmetic, comparisons, `∧`, `∨`, `¬`, and `x == /Case` for variants
+- Variablen, Variablen eines Moduls, Felder (`a/b`), `länge`, `[i]` (auch für `Liste`, `Ring` und `Tabelle`), `*p` und
+  `&x`
+- Rechnen, Vergleiche, `∧`, `∨`, `¬` und `x == /Fall` für Varianten
 
-- calls of routines and methods: `Summe(korb; 10)`, `lager/Enthält(»Brot«)`, `Teuerster(korb)/name`
+- Aufrufe von Routinen und Methoden: `Summe(korb; 10)`, `lager/Enthält(»Brot«)`, `Teuerster(korb)/name`
 
-### Calling routines
+### Routinen aufrufen
 
-A call works as it would in the program at that point: overloads are resolved, and generic routines
-are instantiated even if the program never uses that instantiation. The call really runs. Whatever
-it changes stays changed, and its output appears in the debug console. Hovering therefore never
-calls anything.
+Ein Aufruf wirkt wie im Programm an dieser Stelle: Überladungen werden aufgelöst, und generische Routinen werden
+ausgeprägt, auch wenn das Programm diese Ausprägung nie benutzt. Der Aufruf läuft wirklich. Was er ändert, bleibt
+geändert, und seine Ausgabe erscheint in der Debugging-Konsole. Bloßes Zeigen ruft deshalb nie etwas auf.
 
-The call is aborted with a message, and the program stays where it stopped, if:
+Der Aufruf bricht mit einer Meldung ab, und das Programm bleibt stehen, wo es stand, wenn:
 
-- a run-time error occurs in it
-- it reaches a breakpoint. Log messages inside the call are skipped.
-- it runs for longer than five seconds. Time spent inside foreign code cannot be interrupted.
-- it starts a thread or waits for one, since all threads are stopped
+- darin ein Laufzeitfehler auftritt
+- er einen Haltepunkt erreicht. Meldungen im Aufruf werden übergangen.
+- er länger als fünf Sekunden läuft. Zeit in fremdem Code lässt sich nicht unterbrechen.
+- er einen Faden startet oder auf einen wartet, denn alle Fäden stehen
 
-An aborted call does not undo what it already did, and its `final` blocks do not run. For example, a
-lock it took stays locked.
+Ein abgebrochener Aufruf macht nicht rückgängig, was er schon getan hat, und seine `final`-Blöcke laufen nicht. Eine
+Sperre, die er genommen hat, bleibt zum Beispiel gesperrt.
 
-The result is a copy: `&Summe(korb; 10)` is rejected. Memory the result owns, such as that of a
-returned `Liste`, is not freed and shows up in the leak report at the end. Of several return values
-you see the first.
+Das Ergebnis ist eine Kopie: `&Summe(korb; 10)` wird abgelehnt. Speicher, den das Ergebnis besitzt, etwa der einer
+zurückgegebenen `Liste`, wird nicht freigegeben und steht am Ende in der Leckmeldung. Von mehreren Rückgabewerten sieht
+man den ersten.
 
-## Standard input
+## Standardeingabe
 
-While the program runs, each line you enter in the debug console goes to its standard input. The
-console answers `→ Eingabe`. Once the program stops, the console evaluates expressions again.
+Solange das Programm läuft, geht jede Zeile, die man in der Debugging-Konsole eingibt, an seine Standardeingabe. Die
+Konsole antwortet mit `→ Eingabe`. Sobald das Programm steht, wertet die Konsole wieder Ausdrücke aus.
 
-To use the same input every time, name a file in the launch configuration. A relative path starts
-at `cwd`:
+Für jedes Mal dieselbe Eingabe nennt man in der Startkonfiguration eine Datei. Ein relativer Pfad beginnt bei `cwd`:
 
 ```json
-"eingabe": "numbers.txt"
+"eingabe": "zahlen.txt"
 ```
 
-A program that reads until the end of its input needs such a file, because the console cannot signal
-the end. Ending the session also ends the input.
+Ein Programm, das bis zum Ende seiner Eingabe liest, braucht eine solche Datei, weil die Konsole kein Ende melden kann.
+Mit der Sitzung endet auch die Eingabe.
 
-If a routine you call from the console reads input itself, wait a second before you type the line.
-Until then the console takes it as the next expression.
+Liest eine Routine, die man aus der Konsole ruft, selbst eine Eingabe, eine Sekunde warten, bevor man die Zeile tippt.
+Bis dahin hält die Konsole sie für den nächsten Ausdruck.
 
-## Threads and foreign code
+## Fäden und fremder Code
 
-When one thread stops, all threads stop. A step applies to the thread you step in; the others run
-meanwhile. Routines called back from C appear in the call stack below the C routine. The inspector
-does not see into foreign code: a program waiting in a foreign call, for example for input, stops only
-after it returns.
+Hält ein Faden an, halten alle an. Ein Schritt gilt für den Faden, in dem man ihn macht; die anderen laufen derweil.
+Routinen, die C zurückruft, stehen im Aufrufstapel unter der C-Routine. In fremden Code sieht der Inspektor nicht
+hinein: Ein Programm, das in einem fremden Aufruf wartet, etwa auf eine Eingabe, hält erst, wenn er zurückkehrt.
 
-## Good to know
+## Gut zu wissen
 
-- The program is compiled as with `--inspektion`: not optimized and without the JIT, so it runs
-  slower than usual.
-- The program's output appears in the debug console. It is not a terminal: a program that asks for one
-  does not find it.
-- Code run at compile time (`#!`) cannot be inspected.
-- Programs compiled with `--backend x64` need a native debugger, see below.
+- Das Programm wird wie mit `--inspektion` übersetzt: nicht optimiert und ohne JIT, es läuft also langsamer als sonst.
+- Die Ausgabe des Programms erscheint in der Debugging-Konsole. Sie ist kein Terminal: Ein Programm, das eines
+  verlangt, findet keines.
+- Code, der zur Erstellungszeit läuft (`#!`), lässt sich nicht inspizieren.
+- Programme, die mit `--backend x64` übersetzt sind, brauchen einen nativen Debugger, siehe unten.
 
-## Native programs
+## Native Programme
 
-`--inspektion` also works with the x64 backend. The program then carries line numbers, variables
-and types for native debuggers:
+`--inspektion` wirkt auch mit dem x64-Backend. Das Programm trägt dann Zeilennummern, Variablen und Typen für native
+Debugger:
 
 ```bash
-sss --backend x64 --inspektion -o prog program.sss
+sss --backend x64 --inspektion -o prog programm.sss
 ```
 
-- **Windows:** the linker writes `prog.pdb` next to the program. Open `prog.exe` in Visual Studio or
-  WinDbg, or use the types `cppvsdbg` (C/C++ extension) or `lldb` (CodeLLDB) in VS Code.
-- **Linux:** the program contains DWARF data for `gdb` and `lldb`.
+- **Windows:** Der Linker schreibt `prog.pdb` neben das Programm. `prog.exe` öffnet man in Visual Studio oder WinDbg,
+  in VS Code nimmt man den Typ `cppvsdbg` (Erweiterung C/C++) oder `lldb` (CodeLLDB).
+- **Linux:** Das Programm enthält DWARF-Daten für `gdb` und `lldb`.
 
 ```json
 {
     "type": "cppvsdbg",
     "request": "launch",
-    "name": "Inspect native program",
+    "name": "Natives Programm inspizieren",
     "program": "${workspaceFolder}/prog.exe",
     "cwd": "${workspaceFolder}"
 }
 ```
 
-If VS Code refuses to set breakpoints in `.sss` files, turn on `debug.allowBreakpointsEverywhere`.
+Weigert sich VS Code, Haltepunkte in `.sss`-Dateien zu setzen, `debug.allowBreakpointsEverywhere` einschalten.
 
-Native debuggers treat the program like C++, so write expressions that way: `korb[1].preis`, not
-`korb[1]/preis`. Some names look different:
+Native Debugger behandeln das Programm wie C++, Ausdrücke schreibt man also auch so: `korb[1].preis`, nicht
+`korb[1]/preis`. Einige Namen sehen anders aus:
 
 | SSS | Debugger |
 |---|---|
 | `Liste[G32]`, `[]N8` | `Liste<G32>`, `Sicht<N8>` |
 | `Liste[*Posten]` | `Liste<Posten*>` |
-| `*dyn Vertrag` | `dyn<Vertrag>` with `daten` and `methoden` |
-| `variante` with content | `art` says which case applies, `inhalt` has one field per case |
-| `Option[*T]` | `art` is `Nichts` or the address, `Etwas` is the pointer |
-| routine `Posten::Bewertbar::Betrag` | `Posten.Bewertbar.Betrag` |
+| `*dyn Vertrag` | `dyn<Vertrag>` mit `daten` und `methoden` |
+| `variante` mit Nutzdaten | `art` sagt, welcher Fall gilt, `inhalt` hat ein Feld je Fall |
+| `Option[*T]` | `art` ist `Nichts` oder die Adresse, `Etwas` ist der Zeiger |
+| Routine `Posten::Bewertbar::Betrag` | `Posten.Bewertbar.Betrag` |
 
-These names matter for expressions. The variable view shows the contents instead: `Text`, `Sicht`,
-`Liste`, `Ring`, `Tabelle` and `Menge` with their elements, and a `variante` with only the case that
-applies.
+Diese Namen zählen in Ausdrücken. Die Variablenansicht zeigt stattdessen den Inhalt: `Text`, `Sicht`, `Liste`, `Ring`,
+`Tabelle` und `Menge` mit ihren Elementen und eine `variante` nur mit dem Fall, der gilt.
 
-- **Visual Studio and `cppvsdbg`:** works without setup, the PDB describes it.
-- **WinDbg:** shows `variante` values this way. The others stay empty, because WinDbg accepts neither
-  umlauts in expressions (`länge`) nor `char8_t` pointers.
-- **gdb:** the program carries a Python script. gdb only runs it from directories you trust, so add
-  this to `~/.config/gdb/gdbinit`:
-
-  ```text
-  add-auto-load-safe-path /home/me/projects
-  ```
-- **lldb:** load the script from the `std` folder next to `sss`, for good in `~/.lldbinit`:
+- **Visual Studio und `cppvsdbg`:** geht ohne Einrichtung, die PDB beschreibt es.
+- **WinDbg:** zeigt Werte einer `variante` so. Die übrigen bleiben leer, weil WinDbg weder Umlaute in Ausdrücken
+  (`länge`) noch `char8_t`-Zeiger annimmt.
+- **gdb:** Das Programm bringt ein Python-Skript mit. gdb führt es nur aus Verzeichnissen aus, denen man vertraut, also
+  gehört in die `~/.config/gdb/gdbinit`:
 
   ```text
-  command script import /path/to/std/inspektion/darstellung.py
+  add-auto-load-safe-path /home/ich/projekte
+  ```
+- **lldb:** das Skript aus dem Ordner `std` neben `sss` laden, dauerhaft in der `~/.lldbinit`:
+
+  ```text
+  command script import /pfad/zu/std/inspektion/darstellung.py
   ```
 
-  With CodeLLDB in VS Code, put the same line into `"initCommands": ["…"]` of the launch
-  configuration.
+  Mit CodeLLDB in VS Code kommt dieselbe Zeile in `"initCommands": ["…"]` der Startkonfiguration.
 
-  If CodeLLDB reports `Could not initialize Python interpreter`, an old `pyreadline3` among your own
-  Python 3.12 packages may be the cause: lldb loads it and fails.
-  Update it (5.0.5 works) or keep your packages out in the VS Code settings:
+  Meldet CodeLLDB `Could not initialize Python interpreter`, kann ein altes `pyreadline3` unter den eigenen Paketen von
+  Python 3.12 die Ursache sein: lldb lädt es und scheitert daran.
+  Es zu aktualisieren hilft (5.0.5 geht), oder man hält die eigenen Pakete in den Einstellungen von VS Code fern:
 
   ```json
   "lldb.adapterEnv": { "PYTHONNOUSERSITE": "1" }
   ```
 
-  On Windows, lldb 22 and 23 (CodeLLDB 1.12.2 contains 22) can crash when an expression converts an
-  enumeration to a number, as in `expr (int)lieferung.art`. This happens with C++ programs too and
-  is fixed in LLVM 24. Until then, show the value once first, with `expr lieferung.art` or
-  `frame variable lieferung`. After that the conversion works.
+  Unter Windows können lldb 22 und 23 (CodeLLDB 1.12.2 enthält 22) abstürzen, wenn ein Ausdruck eine Aufzählung in eine
+  Zahl umwandelt, wie in `expr (int)lieferung.art`. Das geschieht auch mit C++-Programmen und ist in LLVM 24 behoben.
+  Bis dahin den Wert vorher einmal zeigen, mit `expr lieferung.art` oder `frame variable lieferung`. Danach geht die
+  Umwandlung.
 
-gdb then prints, for example:
+gdb gibt dann zum Beispiel aus:
 
 ```text
 lieferung = /Verschickt = {tage = 2, bote = »Jürgen«}
 preise = länge=2 = {[»Brot«] = 3, [»Käse«] = 9}
 ```
 
-In gdb, `print/r` shows the raw structure of a value, in lldb `frame variable --raw`.
+Den rohen Aufbau eines Werts zeigen `print/r` in gdb und `frame variable --raw` in lldb.
 
-Native programs always contain the data for call stacks, even without `--inspektion`.
+Die Daten für Aufrufstapel enthalten native Programme immer, auch ohne `--inspektion`.
 
-## Other editors
+## Andere Editoren
 
-Start `sss inspizieren` as a DAP adapter over stdio and send a `launch` request with the settings
-above. For Neovim with [nvim-dap](https://github.com/mfussenegger/nvim-dap):
+`sss inspizieren` als DAP-Adapter über stdio starten und eine `launch`-Anfrage mit den Einstellungen von oben senden. Für
+Neovim mit [nvim-dap](https://github.com/mfussenegger/nvim-dap):
 
 ```lua
 local dap = require('dap')
 dap.adapters.sss = { type = 'executable', command = 'sss', args = { 'inspizieren' } }
 dap.configurations.sss = {
-    { type = 'sss', request = 'launch', name = 'Inspect file', program = '${file}' },
+    { type = 'sss', request = 'launch', name = 'Datei inspizieren', program = '${file}' },
 }
 ```

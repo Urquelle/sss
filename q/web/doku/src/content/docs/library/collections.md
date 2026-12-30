@@ -1,12 +1,12 @@
 ---
-title: Collections
-description: Liste, Tabelle, Menge, Ring and the algorithms on views.
+title: Sammlungen
+description: Liste, Tabelle, Menge, Ring und die Algorithmen auf Sichten.
 sidebar:
   order: 5
 ---
 
-Each collection is a module of its own in `std/sammlung/`: `liste.sss`, `tabelle.sss`, `menge.sss` and `ring.sss`.
-Sorting and searching are in `algorithmen.sss`. Import the ones you use.
+Jede Sammlung ist ein eigenes Modul in `std/sammlung/`: `liste.sss`, `tabelle.sss`, `menge.sss` und `ring.sss`. Sortieren und Suchen
+stehen in `algorithmen.sss`. Man importiert die, die man benutzt.
 
 ```sss
 #import "std/sammlung/liste.sss".
@@ -15,7 +15,7 @@ Sorting and searching are in `algorithmen.sss`. Import the ones you use.
 
 Ausführen || () -> G32
 {
-    zahlen | Liste[G32].          ## zeroed: empty and ready
+    zahlen | Liste[G32].          ## genullt: leer und benutzbar
     final zahlen/Freigeben().
 
     zahlen/Anhängen(3).
@@ -39,24 +39,22 @@ Ausführen || () -> G32
 }
 ```
 
-## Ownership and memory
+## Besitz und Speicher
 
-- A collection owns its block of memory, not what its elements point to. `Freigeben()` returns the
-  block; afterwards the collection is empty and can be used again.
-- It takes `umgebung/speicherwirt` when it first allocates and keeps that allocator, also inside a
-  later `mit umgebung/speicherwirt = …`. `Neu(wirt)` chooses one up front.
-- The standard allocator calls the operating system. With `--ohne-fremd`,
-  give the collection a `Pufferwirt` or `Arenawirt`.
-- Copying the value copies only the header: both copies share the block. Use `Klone()` for an
-  independent copy (the elements themselves are copied flat).
-- Pointers and views into a collection (`Sicht()`, `HoleZeiger`, `&l[i]`, iterators) are valid
-  until it grows, removes entries or is freed.
+- Einer Sammlung gehört ihr Speicherblock, nicht das, worauf ihre Elemente zeigen. `Freigeben()` gibt den Block zurück; danach ist die
+  Sammlung leer und wieder benutzbar.
+- Beim ersten Anfordern nimmt sie `umgebung/speicherwirt` und behält diesen Speicherwirt, auch in einem späteren
+  `mit umgebung/speicherwirt = …`. `Neu(wirt)` wählt ihn vorab.
+- Der Standardwirt ruft das Betriebssystem. Mit `--ohne-fremd` braucht die Sammlung einen `Pufferwirt` oder `Arenawirt`.
+- Wer den Wert kopiert, kopiert nur den Kopf: Beide Kopien teilen sich den Block. Eine unabhängige Kopie macht `Klone()` (die Elemente
+  selbst werden flach kopiert).
+- Zeiger und Sichten in eine Sammlung (`Sicht()`, `HoleZeiger`, `&l[i]`, Schleifen) gelten, bis sie wächst, Einträge entfernt oder
+  freigegeben wird.
 
-## Running out of memory
+## Wenn der Speicher ausgeht
 
-Methods such as `Anhängen`, `Setze` and `Klone` stop the program with `Laufzeitfehler: Sammlung:
-kein Speicher`, in every mode. Where memory is limited, use the `Versuche…` form, which returns a
-`Fehler`:
+Methoden wie `Anhängen`, `Setze` und `Klone` halten das Programm in jedem Modus mit `Laufzeitfehler: Sammlung:
+kein Speicher` an. Wo Speicher knapp ist, gibt es die Form `Versuche…`, die einen `Fehler` zurückgibt:
 
 ```sss
 #import "std/sammlung/liste.sss".
@@ -75,26 +73,26 @@ Ausführen || () -> G32
 
 ## Liste
 
-`Liste[T]` is a contiguous growing array. `l[i]` reads and writes like a view (checked by
-`annahme`), and `für x | l` visits the elements.
+`Liste[T]` ist ein zusammenhängendes, wachsendes Feld. `l[i]` liest und schreibt wie eine Sicht (geprüft durch `annahme`), und
+`für x | l` geht über die Elemente.
 
-| Method | Meaning |
+| Methode | Bedeutung |
 |---|---|
-| `Neu(wirt)`, `MitKapazität(n; wirt)` | constructors |
-| `Anhängen(x)`, `AnhängenAlle(sicht)` | add at the end; the view may come from the list itself |
-| `Einfügen(i; x)`, `Entfernen(i)` | insert or remove, moving the elements behind |
-| `EntfernenTausch(i)` | remove by moving the last element into the gap |
+| `Neu(wirt)`, `MitKapazität(n; wirt)` | erzeugen |
+| `Anhängen(x)`, `AnhängenAlle(sicht)` | am Ende ergänzen; die Sicht darf aus der Liste selbst stammen |
+| `Einfügen(i; x)`, `Entfernen(i)` | einfügen oder entfernen, die Elemente dahinter rücken |
+| `EntfernenTausch(i)` | entfernen, indem das letzte Element in die Lücke rückt |
 | `Pop()`, `Hole(i)` | `Option[T]` |
 | `HoleZeiger(i)` | `Option[*T]` |
-| `Sicht()` | the elements as `[]T` |
+| `Sicht()` | die Elemente als `[]T` |
 | `Reserviere(n)`, `Leeren()`, `IstLeer()` | |
 
-The number of elements is the field `länge`.
+Die Zahl der Elemente ist das Feld `länge`.
 
-## Tabelle and Menge
+## Tabelle und Menge
 
-`Tabelle[K; W]` is a hash table, `Menge[T]` a hash set. Keys need the contracts `Gleich` and
-`MitStreuung`; numbers, `Bool` and `Text` have them already.
+`Tabelle[K; W]` ist eine Streutabelle, `Menge[T]` eine Menge auf derselben Grundlage. Schlüssel brauchen die Verträge `Gleich` und
+`MitStreuung`; Zahlen, `Bool` und `Text` haben sie schon.
 
 ```sss
 #import "std/sammlung/tabelle.sss".
@@ -126,32 +124,31 @@ Ausführen || () -> G32
 }
 ```
 
-`t[k]` adds a missing key with a zeroed value, which makes counting easy (`t[wort] += 1`). To look
-up without adding, use `Hole`, `HoleZeiger` or `Enthält`.
+`t[k]` ergänzt einen fehlenden Schlüssel mit einem genullten Wert, damit wird Zählen einfach (`t[wort] += 1`). Nachsehen, ohne zu
+ergänzen, geht mit `Hole`, `HoleZeiger` oder `Enthält`.
 
 | `Tabelle[K; W]` | `Menge[T]` |
 |---|---|
-| `Setze(k; w)`, `t[k]` | `Einfügen(x)` returns whether it was new |
+| `Setze(k; w)`, `t[k]` | `Einfügen(x)` sagt, ob es neu war |
 | `Hole(k)`, `HoleZeiger(k)`, `Enthält(k)` | `Enthält(x)` |
-| `Entfernen(k)` returns `Option[W]` | `Entfernen(x)` returns `Bool` |
+| `Entfernen(k)` ergibt `Option[W]` | `Entfernen(x)` ergibt `Bool` |
 | `für paar \| t`, `Schlüssel()`, `Werte()` | `für x \| m`, `Elemente()` |
-| `Leeren()`, `IstLeer()`, field `länge` | `Vereinigung`, `Schnitt`, `Differenz`, `Leeren()`, field `länge` |
+| `Leeren()`, `IstLeer()`, Feld `länge` | `Vereinigung`, `Schnitt`, `Differenz`, `Leeren()`, Feld `länge` |
 
-The order of iteration is not specified. Do not add or remove entries while iterating.
+Die Reihenfolge in einer Schleife ist nicht festgelegt. Währenddessen keine Einträge ergänzen oder entfernen.
 
 ## Ring
 
-`Ring[T]` is a double-ended queue: `SchiebeHinten`, `SchiebeVorne`, `NimmVorne()`, `NimmHinten()`.
-`r[0]` is the front.
+`Ring[T]` ist eine Schlange mit zwei Enden: `SchiebeHinten`, `SchiebeVorne`, `NimmVorne()`, `NimmHinten()`. `r[0]` ist vorn.
 
-## Algorithms
+## Algorithmen
 
-These work on any view `[]T`, so also on arrays and on `liste/Sicht()`.
+Sie arbeiten auf jeder Sicht `[]T`, also auch auf Feldern und auf `liste/Sicht()`.
 
-| Routine | Meaning |
+| Routine | Bedeutung |
 |---|---|
-| `Sortieren(s)` | ascending by `Ordnung` (not stable) |
-| `SortierenMit(s; vergleiche)` | by your own `(*T; *T) -> G32` |
-| `BinärSuche(s; x) -> (stelle; gefunden)` | in a sorted view; `stelle` is where `x` belongs |
-| `Finde(s; x) -> Option[N64]` | first equal element |
-| `Umkehren(s)` | reverse |
+| `Sortieren(s)` | aufsteigend nach `Ordnung` (nicht stabil) |
+| `SortierenMit(s; vergleiche)` | nach einer eigenen `(*T; *T) -> G32` |
+| `BinärSuche(s; x) -> (stelle; gefunden)` | in einer sortierten Sicht; `stelle` ist, wo `x` hingehört |
+| `Finde(s; x) -> Option[N64]` | das erste gleiche Element |
+| `Umkehren(s)` | umdrehen |

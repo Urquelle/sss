@@ -1,18 +1,17 @@
 ---
 title: JSON
-description: Parse JSON into a JsonWert tree and write it to any SchreiberQuelle.
+description: JSON in einen Baum aus JsonWert lesen und in jede SchreiberQuelle schreiben.
 sidebar:
   order: 10
 ---
 
-`Json || #import "std/json.sss".`. It builds on [collections](../collections/) and [text](../text/) and
-allocates through a `Speicherwirt`.
+`Json || #import "std/json.sss".`. Das Modul baut auf [Sammlungen](../collections/) und [Text](../text/) auf und fordert Speicher über
+einen `Speicherwirt` an.
 
-## Reading
+## Lesen
 
-`JsonLese(text; wirt)` reads exactly one value (RFC 8259: no comments, no trailing commas) and
-returns the tree, the error and the byte position where reading stopped. On an error the tree is
-`/Null` and nothing stays allocated.
+`JsonLese(text; wirt)` liest genau einen Wert (RFC 8259: keine Kommentare, kein Komma am Ende) und gibt den Baum, den Fehler und die
+Byteposition zurück, an der das Lesen aufhörte. Bei einem Fehler ist der Baum `/Null`, und nichts bleibt belegt.
 
 ```sss
 Json || #import "std/json.sss".
@@ -36,25 +35,25 @@ Ausführen || () -> G32
         }
         /Nichts => {}
     }
-    AusgabeZeile(»{}«; baum).          ## writes the tree as JSON
+    AusgabeZeile(»{}«; baum).          ## schreibt den Baum als JSON
     ergo 0.
 }
 ```
 
-A `JsonWert` is a variant: `Null`, `Wahrheit`, `Ganzzahl` (`G64`, a number without fraction and
-exponent), `Zahl` (`D64`), `Zeichenkette` (`Textwirt`), `Feld` (`Liste[JsonWert]`) and `Objekt`
-(`Tabelle[Textwirt; JsonWert]`). The tree owns its content; `Freigeben()` releases all of it.
+Ein `JsonWert` ist eine Variante: `Null`, `Wahrheit`, `Ganzzahl` (`G64`, eine Zahl ohne Nachkommastellen und Exponent), `Zahl` (`D64`),
+`Zeichenkette` (`Textwirt`), `Feld` (`Liste[JsonWert]`) und `Objekt` (`Tabelle[Textwirt; JsonWert]`). Dem Baum gehört sein Inhalt;
+`Freigeben()` gibt alles frei.
 
-| Call | Result |
+| Aufruf | Ergebnis |
 |---|---|
 | `baum/IstNull()` | `Bool` |
-| `baum/AlsWahrheit()`, `AlsGanzzahl()`, `AlsZahl()`, `AlsText()` | `Option`; `AlsZahl` also converts a `Ganzzahl` |
-| `baum/Länge()` | members of an array or object |
+| `baum/AlsWahrheit()`, `AlsGanzzahl()`, `AlsZahl()`, `AlsText()` | `Option`; `AlsZahl` wandelt auch eine `Ganzzahl` um |
+| `baum/Länge()` | Zahl der Glieder eines Feldes oder Objekts |
 | `baum/Element(i)`, `baum/Glied(name)` | `Option[*JsonWert]` |
 
-The members of an object are kept in a hash table: their order is not the order of the input, and
-for a duplicate name the last value wins. Arrays and objects may be nested 128 levels deep. The limit is
-the [module parameter](../../language/compile-time/#module-parameters) `JSON_TIEFE`:
+Die Glieder eines Objekts liegen in einer Streutabelle: Ihre Reihenfolge ist nicht die der Eingabe, und bei einem doppelten Namen
+gewinnt der letzte Wert. Felder und Objekte dürfen 128 Ebenen tief geschachtelt sein. Die Grenze ist der
+[Modulparameter](../../language/compile-time/#modulparameter) `JSON_TIEFE`:
 
 ```sss
 Json || #import "std/json.sss" { /JSON_TIEFE = 16 }.
@@ -68,11 +67,10 @@ Ausführen || () -> G32
 }
 ```
 
-## Writing
+## Schreiben
 
-`JsonSchreibe(ziel; &baum)` writes a tree without whitespace into a `SchreiberQuelle`.
-`JsonSchreiber` writes piece by piece without building a tree. The first error stays, later calls do
-nothing, and `Ergebnis()` reports it.
+`JsonSchreibe(ziel; &baum)` schreibt einen Baum ohne Leerraum in eine `SchreiberQuelle`. `JsonSchreiber` schreibt Stück für Stück, ohne
+einen Baum zu bauen. Der erste Fehler bleibt, spätere Aufrufe tun nichts mehr, und `Ergebnis()` meldet ihn.
 
 ```sss
 Json || #import "std/json.sss".
@@ -101,5 +99,5 @@ Ausführen || () -> G32
 }
 ```
 
-Numbers are always written with a decimal point, whatever `umgebung/lokalisierung` says. JSON has no
-NaN or infinity, so writing one is `UngültigesFormat`.
+Zahlen haben immer einen Dezimalpunkt, was auch immer in `umgebung/lokalisierung` steht. JSON kennt weder NaN noch Unendlich, so etwas
+zu schreiben ist deshalb `UngültigesFormat`.

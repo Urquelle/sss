@@ -2,23 +2,28 @@
 // Eine Komponente: laufend, beschrieben und mit dem Quelltext ihres Abschnitts
 import { Code } from '@astrojs/starlight/components';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import Galerievorschau from '../../components/Galerievorschau.astro';
-import { GALERIE, komponenten } from '../../galerie.mjs';
+import Galerievorschau from '../../../components/Galerievorschau.astro';
+import { GALERIE, SPRACHEN, komponenten } from '../../../galerie.mjs';
 
 export function getStaticPaths() {
-	return komponenten.map((k) => ({ params: { adresse: k.adresse }, props: { k } }));
+	return SPRACHEN.flatMap((sprache) => komponenten.map((k) => ({ params: { sprache, adresse: k.adresse }, props: { k } })));
 }
 
 const { k } = Astro.props;
-const basis = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { sprache } = Astro.params;
+const texte = sprache === 'en'
+	? { alle: 'All components', zusammen: 'Shown together with', beschreibung: 'Description', quelltext: 'Source', braucht: 'It uses:' }
+	: { alle: 'Alle Komponenten', zusammen: 'Gezeigt zusammen mit', beschreibung: 'Beschreibung', quelltext: 'Quelltext', braucht: 'Er braucht:' };
+const basis = import.meta.env.BASE_URL.replace(/\/$/, '') + (sprache ? `/${sprache}` : '');
 const quellen = 'https://github.com/Urquelle/sss/blob/master/';
 const abschnitt = komponenten.filter((a) => a.quelltext === k.quelltext);
 // `Code` in Kommentaren steht zwischen Akzenten
 const stücke = (text: string) => text.split('`');
 const klartext = k.beschreibung.find((b) => b.art === 'text')?.text.replaceAll('`', '') ?? '';
 const nachSeite = Map.groupBy(komponenten, (a) => a.seite);
+// Die Sprache setzt Starlight vor jeden Verweis der Seitenleiste
 const sidebar = [
-	{ label: 'All components', link: '/gallery/' },
+	{ label: texte.alle, link: '/gallery/' },
 	...[...nachSeite].map(([seite, liste]) =>
 		seite === k.seite
 			? { label: seite, items: liste.map((a) => ({ label: a.name, link: `/gallery/${a.adresse}/` })) }
@@ -26,8 +31,8 @@ const sidebar = [
 	),
 ];
 const headings = [
-	{ depth: 2, slug: 'description', text: 'Description' },
-	{ depth: 2, slug: 'source', text: 'Source' },
+	{ depth: 2, slug: texte.beschreibung.toLowerCase(), text: texte.beschreibung },
+	{ depth: 2, slug: texte.quelltext.toLowerCase(), text: texte.quelltext },
 ];
 ---
 
@@ -36,7 +41,7 @@ const headings = [
 	{
 		abschnitt.length > 1 && (
 			<p>
-				Shown together with{' '}
+				{texte.zusammen}{' '}
 				{abschnitt
 					.filter((a) => a !== k)
 					.map((a, i) => (
@@ -50,7 +55,7 @@ const headings = [
 		)
 	}
 
-	<h2 id="description">Description</h2>
+	<h2 id={texte.beschreibung.toLowerCase()}>{texte.beschreibung}</h2>
 	<Code code={k.kopf} lang="sss" />
 	<div lang="de">
 		{
@@ -65,17 +70,25 @@ const headings = [
 	</div>
 	<p><a href={quellen + k.ort}>{k.ort.replace(/#L.*/, '')}</a></p>
 
-	<h2 id="source">Source</h2>
-	<p>
-		The part of the gallery that draws the preview, from
-		<a href={`${quellen}${GALERIE}#L${k.zeile}`}>{GALERIE}</a>. <code>ui</code> is the <code>*Wieland</code>, <code>g</code> the
-		state of the program.
-	</p>
+	<h2 id={texte.quelltext.toLowerCase()}>{texte.quelltext}</h2>
+	{
+		sprache === 'en' ? (
+			<p>
+				The part of the gallery that draws the preview, from <a href={`${quellen}${GALERIE}#L${k.zeile}`}>{GALERIE}</a>.{' '}
+				<code>ui</code> is the <code>*Wieland</code>, <code>g</code> the state of the program.
+			</p>
+		) : (
+			<p>
+				Der Abschnitt der Galerie, der die Vorschau zeichnet, aus <a href={`${quellen}${GALERIE}#L${k.zeile}`}>{GALERIE}</a>.{' '}
+				<code>ui</code> ist der <code>*Wieland</code>, <code>g</code> der Zustand des Programms.
+			</p>
+		)
+	}
 	<Code code={k.quelltext} lang="sss" mark={[`/${k.routine}(`]} />
 	{
 		k.helfer.length > 0 && (
 			<>
-				<p>It uses:</p>
+				<p>{texte.braucht}</p>
 				<Code code={k.helfer.join('\n\n')} lang="sss" mark={[`/${k.routine}(`]} />
 			</>
 		)

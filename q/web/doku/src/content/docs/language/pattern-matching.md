@@ -1,13 +1,14 @@
 ---
-title: Pattern matching
-description: The exhaustive weiche statement and expression.
+title: Musterabgleich
+description: Die erschöpfende weiche als Anweisung und Ausdruck.
 sidebar:
   order: 3
 ---
 
-`weiche` is checked for exhaustiveness at compile time and works as a statement or an expression.
-It supports `wenn` guards, alternatives with `∨`, `als` bindings, integer ranges (`..`, `..=`) and
-block results through `wert`. A keyword can be [used as a name](../../reference/keywords/#keywords-as-names) by prefixing it with `@`.
+Der Ersteller prüft, dass eine `weiche` jeden Fall abdeckt; sie ist Anweisung oder Ausdruck. Sie kennt Bedingungen mit
+`wenn`, Alternativen mit `∨`, Namen für den ganzen Wert mit `als`, Bereiche von Ganzzahlen (`..`, `..=`) und Blöcke,
+die ihr Ergebnis mit `wert` liefern. Ein Schlüsselwort wird mit `@` davor
+[als Name benutzbar](../../reference/keywords/#schlüsselwörter-als-namen).
 
 ```sss
 Form || variante
@@ -46,11 +47,11 @@ Kategorie || (x | G32) -> Text
 }
 ```
 
-## Comparing variants
+## Varianten vergleichen
 
-A `variante` with payload can be compared with an entry that has none; only the tag is compared.
-Comparing two arbitrary values needs an `impl` of `Gleich` (ordering needs `Ordnung`),
-see [contracts and generics](../contracts-generics/).
+Eine `variante` mit Nutzdaten lässt sich mit einem Fall vergleichen, der keine hat; verglichen wird dann nur das
+Kennzeichen. Zwei beliebige Werte zu vergleichen verlangt ein `impl` von `Gleich` (für die Reihenfolge `Ordnung`),
+siehe [Verträge und Generics](../contracts-generics/).
 
 ```sss
 Farbe || variante
@@ -78,9 +79,9 @@ Selbe || (a | Farbe; b | Farbe) -> Bool
 }
 ```
 
-## Matching a single pattern
+## Ein einzelnes Muster
 
-`wenn` and `solange` also accept one pattern:
+Auch `wenn` und `solange` nehmen ein Muster:
 
 ```sss fragment
 wenn /Kreis(r) = form

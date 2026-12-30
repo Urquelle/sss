@@ -1,14 +1,14 @@
 ---
-title: Routines and errors
-description: Multiple return values, routine values, lambdas, closures, oder_ergo and final.
+title: Routinen und Fehler
+description: Mehrere Rückgabewerte, Routinenwerte, Lambdas, Closures, oder_ergo und final.
 sidebar:
   order: 4
 ---
 
-## Multiple return values
+## Mehrere Rückgabewerte
 
-A routine returns several values in registers, either by position or by name. A name is only
-documentation and the key for `ergo name = …`; it is not a variable inside the routine.
+Eine Routine gibt mehrere Werte in Registern zurück, nach Stellung oder nach Namen. Ein Name ist nur Dokumentation und
+der Schlüssel für `ergo name = …`; eine Variable in der Routine ist er nicht.
 
 ```sss
 FehlerOpt || variante
@@ -17,37 +17,36 @@ FehlerOpt || variante
     Etwas | G32.
 }
 
-## by position
+## nach Stellung
 Teile || (a | G64; b | G64) -> (G64; G64)
 {
     ergo a : b; a % b.
 }
 
-## by name; a result with a default may be left out by `ergo`
+## nach Namen; ein Ergebnis mit Standardwert darf `ergo` weglassen
 SicherTeilen || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = /Nichts)
 {
-    wenn b == 0 { ergo fehler = /Etwas(404). }    ## resultat is 0
-    ergo a : b.                                    ## fehler is /Nichts
+    wenn b == 0 { ergo fehler = /Etwas(404). }    ## resultat ist 0
+    ergo a : b.                                    ## fehler ist /Nichts
 }
 ```
 
-- A result may have a default after its type: `name | Typ = wert`. It must be known at
-  creation time, like a field default.
-- `ergo` may leave out a result only if it has a default. This holds for `ergo name = …`, for
-  `ergo a.` with the trailing results missing, and for a bare `ergo.`, which returns all defaults.
-  Leaving out any other result is an error.
-- A routine whose results all have defaults may end without `ergo`.
-- `ergo F().`, where `F` returns several values, passes all of them on, in order. The routine needs
-  at least as many results, with matching types, and defaults for any behind them. This also works
-  with `oder_ergo` (`ergo F() oder_ergo.` passes on the values without the error). A routine with a
-  single result takes the first value.
-- `oder_ergo` fills the remaining results of the routine it leaves with their defaults, otherwise
-  with null. If null is no valid value (for example `*T`), give the result a default.
+- Ein Ergebnis darf hinter seinem Typ einen Standardwert haben: `name | Typ = wert`. Er muss wie der eines Feldes zur
+  Erstellungszeit feststehen.
+- `ergo` darf ein Ergebnis nur weglassen, wenn es einen Standardwert hat. Das gilt für `ergo name = …`, für `ergo a.`
+  ohne die letzten Ergebnisse und für ein bloßes `ergo.`, das alle Standardwerte zurückgibt. Jedes andere Ergebnis
+  wegzulassen ist ein Fehler.
+- Eine Routine, deren Ergebnisse alle einen Standardwert haben, darf ohne `ergo` enden.
+- `ergo F().` reicht alle Werte weiter, wenn `F` mehrere zurückgibt, der Reihe nach. Die Routine braucht mindestens so
+  viele Ergebnisse mit passenden Typen und Standardwerte für die dahinter. Das geht auch mit `oder_ergo`
+  (`ergo F() oder_ergo.` reicht die Werte ohne den Fehler weiter). Eine Routine mit nur einem Ergebnis nimmt den ersten Wert.
+- `oder_ergo` füllt die übrigen Ergebnisse der verlassenen Routine mit ihren Standardwerten, sonst mit null. Wo null kein
+  gültiger Wert ist (etwa bei `*T`), braucht das Ergebnis einen Standardwert.
 
-### Assign and declare in one binding
+### Zuweisen und deklarieren in einem Zug
 
-The operator at the end holds for every target without a mark of its own: `|=` declares, `=` assigns.
-A target can carry its own mark, and `||=` decides by name.
+Der Operator am Ende gilt für jedes Ziel ohne eigenes Zeichen: `|=` deklariert, `=` weist zu. Ein Ziel kann sein eigenes
+Zeichen tragen, und `||=` entscheidet nach dem Namen.
 
 ```sss
 Teile || (a | G64; b | G64) -> (G64; G64)
@@ -57,26 +56,26 @@ Teile || (a | G64; b | G64) -> (G64; G64)
 
 Ausführen || () -> G32
 {
-    q; r |= Teile(17; 5).           ## declares both
-    q =; s |= Teile(29; 6).         ## assigns q, declares s
-    t |; q = Teile(29; 6).          ## declares t, assigns q
-    q; u | G64 = Teile(29; 6).      ## assigns q, declares u with a type
-    q; v ||= Teile(29; 6).          ## assigns q because it exists, declares v
+    q; r |= Teile(17; 5).           ## deklariert beide
+    q =; s |= Teile(29; 6).         ## weist q zu, deklariert s
+    t |; q = Teile(29; 6).          ## deklariert t, weist q zu
+    q; u | G64 = Teile(29; 6).      ## weist q zu, deklariert u mit Typ
+    q; v ||= Teile(29; 6).          ## weist q zu, weil es da ist, deklariert v
     ergo 0.
 }
 ```
 
-- `||=` also finds variables of outer blocks of the same routine, so it never shadows one silently.
-  (`:=` in Go does.) `|=` in an inner block still declares a new variable.
-- `||=` is error E0058 if every target already exists, or if a name belongs to a parameter, a `für`
-  element or a variable outside the routine. Write `x =` or `x |` to say what you mean.
-- At file level, new names are global variables like those of a single declaration: every routine sees
-  them, and they get their values before the program starts.
+- `||=` findet auch Variablen äußerer Blöcke derselben Routine und verdeckt also nie stillschweigend eine. (`:=` in Go
+  tut das.) `|=` deklariert in einem inneren Block weiterhin eine neue Variable.
+- `||=` ist der Fehler E0058, wenn es alle Ziele schon gibt oder ein Name zu einem Parameter, einem `für`-Element oder
+  einer Variablen außerhalb der Routine gehört. Mit `x =` oder `x |` steht dann da, was gemeint ist.
+- Auf Dateiebene sind neue Namen globale Variablen wie bei einer einzelnen Deklaration: Jede Routine sieht sie, und ihre
+  Werte bekommen sie, bevor das Programm beginnt.
 
-### Fields and elements as targets
+### Felder und Elemente als Ziele
 
-A target can also be a field, an element or `*pointer`. It already exists, so it is always assigned,
-even next to new variables under `|=`.
+Ein Ziel kann auch ein Feld, ein Element oder `*zeiger` sein. Es ist schon da, bekommt also immer einen Wert zugewiesen,
+auch neben neuen Variablen unter `|=`.
 
 ```sss
 Punkt || schablone { x | G64. y | G64. }
@@ -90,26 +89,26 @@ Ausführen || () -> G32
 {
     p | Punkt.
     f | [2]G64 = { 0; 0 }.
-    p/x; rest |= Teile(17; 5).      ## assigns p/x, declares rest
-    f[0]; f[1] = Teile(29; 6).      ## assigns two elements
+    p/x; rest |= Teile(17; 5).      ## weist p/x zu, deklariert rest
+    f[0]; f[1] = Teile(29; 6).      ## weist zwei Elemente zu
     #ausgabe p/x
     #ausgabe f[1]
     ergo 0.
 }
 ```
 
-- The targets, including their indices, are evaluated before the call and written after it. In
-  `i; f[i] = F().` the index is the old value of `i`.
-- `|=` and `||=` need at least one new variable; otherwise use `=` (error E0058).
+- Die Ziele samt ihren Indizes werden vor dem Aufruf ausgewertet und danach geschrieben. In `i; f[i] = F().` ist der
+  Index der alte Wert von `i`.
+- `|=` und `||=` brauchen mindestens eine neue Variable; sonst `=` nehmen (Fehler E0058).
 
-## Several names for one type
+## Mehrere Namen für einen Typ
 
-`a, b | T` declares one parameter per name, as it does for variables and fields. Type and default value hold
-for each of them, and a call passes one argument per name.
+`a, b | T` deklariert je Namen einen Parameter, wie bei Variablen und Feldern. Typ und Standardwert gelten für jeden, und
+ein Aufruf übergibt je Namen ein Argument.
 
 ```sss
 Fläche || (breite, höhe | G32 = 10) -> G32 { ergo breite * höhe. }
-Gleiche || (a, b | ?T) -> Bool { ergo a == b. }             ## the first argument determines T
+Gleiche || (a, b | ?T) -> Bool { ergo a == b. }             ## das erste Argument bestimmt T
 Rechne || (f | (a, b | G32) -> G32) -> G32 { ergo f(3; 4). }
 
 Ausführen || () -> G32
@@ -122,13 +121,13 @@ Ausführen || () -> G32
 }
 ```
 
-This also works in methods, lambdas and routine types. A variadic parameter (`..T`) and a parameter fixed at
-creation time (`?n | T`) take exactly one name.
+Das geht auch in Methoden, Lambdas und Routinentypen. Ein variadischer Parameter (`..T`) und ein Parameter, der zur
+Erstellungszeit feststeht (`?n | T`), nehmen genau einen Namen.
 
-## Default arguments
+## Standardwerte von Parametern
 
-A parameter may have a default after its type. A call that leaves the argument out evaluates the
-default at that call.
+Ein Parameter darf hinter seinem Typ einen Standardwert haben. Lässt ein Aufruf das Argument weg, wird der Standardwert
+bei diesem Aufruf ausgewertet.
 
 ```sss
 SCHRITT || 100.
@@ -141,19 +140,18 @@ Erhöhe || (x | G32; um | G32 = SCHRITT) -> G32
 Zähle || () -> G32
 {
     SCHRITT | G32 = 1.
-    ergo Erhöhe(SCHRITT).    ## 101: only the argument is the local, the default is the constant
+    ergo Erhöhe(SCHRITT).    ## 101: nur das Argument ist die lokale Variable, der Standardwert ist die Konstante
 }
 ```
 
-Names in a default mean what they mean where the routine is declared; variables of the caller are
-not visible to it. `umgebung` is the one in effect at the call, so
-`wirt | *dyn Speicherwirt = umgebung/speicherwirt` follows `mit umgebung/speicherwirt`
-(see [The context](../context/)).
+Namen in einem Standardwert bedeuten, was sie dort bedeuten, wo die Routine deklariert ist; Variablen des Rufers sieht er
+nicht. `umgebung` ist die beim Aufruf gültige, `wirt | *dyn Speicherwirt = umgebung/speicherwirt` folgt also
+`mit umgebung/speicherwirt` (siehe [Die implizite Umgebung](../context/)).
 
-## Overloading
+## Überladung
 
-Routines and methods with the same name may share a scope when their parameter lists differ. The
-call picks the one whose parameter types fit the arguments exactly.
+Routinen und Methoden gleichen Namens dürfen nebeneinanderstehen, wenn sich ihre Parameterlisten unterscheiden. Der Aufruf
+nimmt die, deren Parametertypen genau zu den Argumenten passen.
 
 ```sss
 Beschreibe || (x | G32) -> Text { ergo »Ganzzahl«. }
@@ -173,34 +171,33 @@ impl Vek
 
 Probe || () -> Text
 {
-    p | Vek = Vek/Neu(3,0).                   ## the one-parameter Neu
-    ergo Beschreibe(p/x).                     ## a D64, so the D64 overload: »Kommazahl«
+    p | Vek = Vek/Neu(3,0).                   ## das Neu mit einem Parameter
+    ergo Beschreibe(p/x).                     ## ein D64, also die Überladung für D64: »Kommazahl«
 }
 ```
 
-- Only the number and types of the **parameters** tell overloads apart, not the result and not the
-  parameter names. Two routines with the same parameter types are an error (E0015).
-- An argument of exactly the parameter type fits best. A number without a type of its own adapts to
-  any number parameter, but fits its natural type best: `1` is a `G32`, `1,5` a `D64`. So
-  `Beschreibe(1)` picks the `G32` overload. Values widen as everywhere else, so `klein | N8` also
-  fits `G32` and `D64`; with only those two overloads `Beschreibe(klein)` is ambiguous. A call that
-  has default values filled in fits worse than one that needs none, and a variadic routine fits
-  worse than a fixed one.
-- If several overloads fit equally well the call is ambiguous (an error that names them); if none
-  fits, the message names the argument types and the overloads there are.
-- An overloaded routine used as a value needs the expected type to pick one:
-  `f | (D64) -> Text = Beschreibe.` An unannotated `f |= Beschreibe.` is an error.
-- Methods with the same name are overloads across all `impl` blocks of a type, also those a module
-  adds. In `impl … für …` the contract fixes the signature, so there they do not apply. Foreign
-  (`fremd`) and `#export` routines are not overloaded.
-- Across modules: an `#import` without a name brings the overloads of the module along. Several
-  modules may use the same name, and your own file may add more. Only the same parameter types
-  twice, or a routine next to something else, is an error.
+- Überladungen unterscheiden sich nur in Zahl und Typen der **Parameter**, nicht im Ergebnis und nicht in den
+  Parameternamen. Zwei Routinen mit denselben Parametertypen sind ein Fehler (E0015).
+- Am besten passt ein Argument von genau dem Typ des Parameters. Eine Zahl ohne eigenen Typ passt sich jedem
+  Zahlparameter an, am besten aber ihrem natürlichen Typ: `1` ist ein `G32`, `1,5` ein `D64`. `Beschreibe(1)` nimmt also
+  die Überladung für `G32`. Werte werden breiter wie überall, `klein | N8` passt also auch zu `G32` und `D64`; gibt es nur
+  diese beiden, ist `Beschreibe(klein)` mehrdeutig. Ein Aufruf, der Standardwerte einsetzt, passt schlechter als einer,
+  der keine braucht, und eine variadische Routine schlechter als eine mit fester Zahl.
+- Passen mehrere Überladungen gleich gut, ist der Aufruf mehrdeutig (ein Fehler, der sie nennt); passt keine, nennt die
+  Meldung die Typen der Argumente und die vorhandenen Überladungen.
+- Eine überladene Routine als Wert braucht den erwarteten Typ, um eine auszuwählen: `f | (D64) -> Text = Beschreibe.`
+  `f |= Beschreibe.` ohne Typ ist ein Fehler.
+- Methoden gleichen Namens sind Überladungen über alle `impl`-Blöcke eines Typs hinweg, auch über die, die ein Modul
+  ergänzt. In `impl … für …` gibt der Vertrag die Signatur vor, dort gibt es sie also nicht. Fremde Routinen (`fremd`)
+  und `#export`-Routinen werden nicht überladen.
+- Über Module hinweg: Ein `#import` ohne Namen bringt die Überladungen des Moduls mit. Mehrere Module dürfen denselben
+  Namen benutzen, und die eigene Datei darf weitere ergänzen. Ein Fehler sind nur zweimal dieselben Parametertypen oder
+  eine Routine neben etwas anderem.
 
-### Generic overloads
+### Generische Überladungen
 
-Generic routines (`?T`) can be overloads too. If several fit equally well, the more specific one wins:
-`G32` before `[]?T` before `?T | Vertrag` before `?T`.
+Auch generische Routinen (`?T`) können Überladungen sein. Passen mehrere gleich gut, gewinnt die speziellere: `G32` vor
+`[]?T` vor `?T | Vertrag` vor `?T`.
 
 ```sss
 Art || (x | ?T) -> Text { ergo »irgendetwas«. }
@@ -210,21 +207,20 @@ Art || (x | G32) -> Text { ergo »eine Ganzzahl«. }
 Probe || () -> Text
 {
     feld | [3]G32 = { 1; 2; 3 }.
-    ergo Art(feld[..]).                       ## »eine Folge«; Art(wahr) is »irgendetwas«
+    ergo Art(feld[..]).                       ## »eine Folge«; Art(wahr) ist »irgendetwas«
 }
 ```
 
-- An exact fit counts more than a specific one: a value of type `N64` takes `Art(?T)`, not `Art(G32)`.
-- Two generic overloads that differ only in the names of their parameters are the same (E0015).
-  Different bounds make them different.
-- In the body of a generic routine, some overload must fit an unknown `T`. Each instance then picks
-  the best one for its own type.
+- Genau passend zählt mehr als speziell: Ein Wert vom Typ `N64` nimmt `Art(?T)`, nicht `Art(G32)`.
+- Zwei generische Überladungen, die sich nur in den Namen ihrer Parameter unterscheiden, sind dieselbe (E0015).
+  Verschiedene Schranken machen sie verschieden.
+- Im Rumpf einer generischen Routine muss eine Überladung zu einem unbekannten `T` passen. Jede Ausprägung nimmt dann die
+  beste für ihren eigenen Typ.
 
-## Routines as values
+## Routinen als Werte
 
-A routine name without a call is a value of a routine type such as `(G32) -> G32`. It fits in
-variables, parameters, fields and results, is one word wide and never empty; use
-`Option[(G32) -> G32]` if it may be missing.
+Der Name einer Routine ohne Aufruf ist ein Wert eines Routinentyps wie `(G32) -> G32`. Er passt in Variablen, Parameter,
+Felder und Ergebnisse, ist ein Wort breit und nie leer; darf er fehlen, heißt der Typ `Option[(G32) -> G32]`.
 
 ```sss
 #import "std/speicher.sss".
@@ -239,7 +235,7 @@ impl Vektor { Summe || (*ego) -> G32 { ergo ego/x + ego/y. } }
 Ausführen || () -> G32
 {
     f | (G32; G32) -> (q | G32; r | G32) = Teile.
-    q; r |= f(17; 5).                          ## 3 and 2
+    q; r |= f(17; 5).                          ## 3 und 2
 
     summe | ([]G32) -> G32 = Summe.
     zahlen | [3]G32 = { 1; 2; 3 }.
@@ -253,24 +249,22 @@ Ausführen || () -> G32
 }
 ```
 
-- **Several results** are part of the type; names in it only describe. Binding, `oder_ergo` and
-  `ergo f(…)` work as with a direct call.
-- **Methods:** `Typ/Methode` is a value whose first parameter is `ego`. This also holds for functions
-  without `ego`, for `(Typ als Vertrag)/Methode` and, inside a generic routine, for `T/Methode` if a bound of `T`
-  has the method. `v/Methode` without a call is an error, because a routine value is only an address; to bind
-  `v`, use a [closure](#closures).
-- **Generic** routines need an expected routine type that determines all their `?` names. An unannotated
-  `f |= Gleich.` is an error, and so is a `?T | typ` parameter, since types are not passed at run time;
-  `#prägen` fixes those.
-- **Variadic** routines take a sequence through the value, `..T` becomes `[]T`.
-- Defaults of parameters do not apply to calls through a value.
-- C-variadic routines and routines with a format text such as `Ausgabe` cannot be values: their arguments
-  are checked at the call. Wrap them in a lambda.
+- **Mehrere Ergebnisse** gehören zum Typ; Namen darin beschreiben nur. Zerlegen, `oder_ergo` und `ergo f(…)` gehen wie bei
+  einem direkten Aufruf.
+- **Methoden:** `Typ/Methode` ist ein Wert, dessen erster Parameter `ego` ist. Das gilt auch für Funktionen ohne `ego`, für
+  `(Typ als Vertrag)/Methode` und in einer generischen Routine für `T/Methode`, wenn eine Schranke von `T` die Methode
+  hat. `v/Methode` ohne Aufruf ist ein Fehler, denn ein Routinenwert ist nur eine Adresse; wer `v` mitnehmen will,
+  schreibt eine [Closure](#closures).
+- **Generische** Routinen brauchen einen erwarteten Routinentyp, der alle ihre `?`-Namen bestimmt. `f |= Gleich.` ohne Typ
+  ist ein Fehler, ein Parameter `?T | typ` ebenso, denn Typen werden zur Laufzeit nicht übergeben; `#prägen` legt sie fest.
+- **Variadische** Routinen nehmen über den Wert eine Folge, aus `..T` wird `[]T`.
+- Standardwerte von Parametern gelten bei Aufrufen über einen Wert nicht.
+- C-variadische Routinen und solche mit einem Formattext wie `Ausgabe` können keine Werte sein: Ihre Argumente prüft der
+  Ersteller am Aufruf. Hier hilft ein Lambda darum.
 
 ## Lambdas
 
-A lambda is a routine without a name, written as an expression. Its value is an ordinary routine
-value.
+Ein Lambda ist eine Routine ohne Namen, als Ausdruck geschrieben. Sein Wert ist ein gewöhnlicher Routinenwert.
 
 ```sss
 #import "std/speicher.sss".
@@ -280,37 +274,37 @@ Anwenden || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
 Ausführen || () -> G32
 {
     a |= Anwenden((x | G32) -> G32 { ergo x + 1. }; 3).    ## 4
-    b |= Anwenden((x | G32) { ergo x * x. }; 3).            ## 9: the result type comes from the parameter
+    b |= Anwenden((x | G32) { ergo x * x. }; 3).            ## 9: der Ergebnistyp kommt vom Parameter
     doppelt |= (x | G32) -> G32 { ergo x + x. }.
     #ausgabe a + b + doppelt(4)
     ergo 0.
 }
 ```
 
-- Without `->` the result type is that of the expected routine type. Where none is expected
-  (`f |= …`, or an argument at a `?` position of a generic routine) write it out.
-- A lambda sees the types, constants and type parameters of the routine around it, but **not its
-  local variables, parameters or `ego`**: it captures nothing. Pass the values as arguments, or let the
-  receiver take a contract and pass a [closure](#closures):
+- Ohne `->` gilt der Ergebnistyp des erwarteten Routinentyps. Wo keiner erwartet wird (`f |= …` oder ein Argument an einer
+  `?`-Stelle einer generischen Routine), schreibt man ihn hin.
+- Ein Lambda sieht Typen, Konstanten und Typparameter der umgebenden Routine, aber **nicht ihre lokalen Variablen,
+  Parameter oder `ego`**: Es fängt nichts ein. Die Werte übergibt man als Argumente, oder der Empfänger nimmt einen
+  Vertrag, und man übergibt eine [Closure](#closures):
 
 ```sss fehler
 Anwenden || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
 
 Verschiebe || (x | G32; um | G32) -> G32
 {
-    ergo Anwenden((y | G32) { ergo y + um. }; x).    ## error E0047: »um« belongs to the outer routine
+    ergo Anwenden((y | G32) { ergo y + um. }; x).    ## Fehler E0047: »um« gehört zur äußeren Routine
 }
 ```
 
-- Parameters of a lambda have no defaults, and a lambda is never generic or variadic. Several results are fine.
-- Named routines exist only at the top level. A lambda cannot call itself unless it is the value of a
-  global variable with a written type; use a named routine for recursion.
+- Parameter eines Lambdas haben keine Standardwerte, und ein Lambda ist nie generisch oder variadisch. Mehrere Ergebnisse
+  gehen.
+- Benannte Routinen gibt es nur auf der obersten Ebene. Ein Lambda kann sich nicht selbst aufrufen, außer es ist der Wert
+  einer globalen Variablen mit ausgeschriebenem Typ; für Rekursion eine benannte Routine nehmen.
 
 ## Closures
 
-A closure is a lambda that takes values of the routine around it along. It does not fit a routine type,
-which is only an address; it fulfils a **contract** with exactly one open method. `mit (…)` lists what it
-captures:
+Eine Closure ist ein Lambda, das Werte der umgebenden Routine mitnimmt. In einen Routinentyp, der nur eine Adresse ist,
+passt sie nicht; sie erfüllt einen **Vertrag** mit genau einer offenen Methode. `mit (…)` zählt auf, was sie einfängt:
 
 ```sss
 #import "std/speicher.sss".
@@ -341,37 +335,37 @@ Ausführen || () -> G32
 }
 ```
 
-| In `mit (…)` | In the body |
+| In `mit (…)` | Im Rumpf |
 |---|---|
-| `n` | a read-only copy, taken where the closure is written |
-| `&n` | `n` is a pointer to the variable: `*n += 1.` |
-| `ego` | the `ego` of the method around it |
-| `name = ausdruck` | the value of the expression, read-only |
+| `n` | eine schreibgeschützte Kopie, genommen, wo die Closure steht |
+| `&n` | `n` ist ein Zeiger auf die Variable: `*n += 1.` |
+| `ego` | das `ego` der umgebenden Methode |
+| `name = ausdruck` | der Wert des Ausdrucks, schreibgeschützt |
 
-- Everything you use has to be listed (E0047 otherwise), and a listed name that the body does not use is an
-  error too. A nested closure lists again what it needs.
-- The receiver takes `*dyn V`, `Option[*dyn V]`, `..*dyn V`, `*?F | V` or `?F | V`. The last two are resolved
-  statically, each closure gets its own instance. A bound such as `*?F | Reihung[T]` takes `T` from the other
-  arguments.
-- The contract may have more methods as long as all but one have a default body; methods of contracts above it
-  count as well. It must not ask for associated types or constants.
-- Parameters and result have to match the method exactly, without `ego`. Without `->` the result type is that
-  of the method. Several results are fine.
-- A lambda without `mit (…)` also fulfils a contract where one is expected.
-- Nothing is allocated. Behind a pointer the closure lives **in the frame of the routine that contains it**,
-  like a local variable, and must not outlive it; the compiler does not check that, just as with `&x`. Taken by
-  value (`?F | V`) it can be copied somewhere else, for example into an arena.
-- All rounds of a loop use the same place. Passing a capturing closure as `*dyn V` from inside a loop therefore
-  gives warning E0057: a receiver that keeps the pointers would see the last round everywhere. For a pool, store
-  one `schablone` per task instead. If the receiver only uses it during the call, put the closure into a
-  variable first (`f | *dyn V = …`), which silences the warning.
-- Global variables cannot hold a closure, and C callbacks, `Parallel/Starten` and other routine types accept
-  only lambdas that capture nothing.
+- Alles Benutzte muss dastehen (sonst E0047), und ein genannter Name, den der Rumpf nicht benutzt, ist ebenfalls ein
+  Fehler. Eine geschachtelte Closure zählt selbst wieder auf, was sie braucht.
+- Der Empfänger nimmt `*dyn V`, `Option[*dyn V]`, `..*dyn V`, `*?F | V` oder `?F | V`. Die letzten beiden werden statisch
+  aufgelöst, jede Closure bekommt ihre eigene Ausprägung. Eine Schranke wie `*?F | Reihung[T]` nimmt `T` aus den anderen
+  Argumenten.
+- Der Vertrag darf mehr Methoden haben, solange alle bis auf eine einen Rumpf mitbringen; Methoden seiner Oberverträge
+  zählen mit. Zugehörige Typen oder Konstanten darf er nicht verlangen.
+- Parameter und Ergebnis müssen, ohne `ego`, genau zur Methode passen. Ohne `->` gilt deren Ergebnistyp. Mehrere
+  Ergebnisse gehen.
+- Auch ein Lambda ohne `mit (…)` erfüllt einen Vertrag, wo einer erwartet wird.
+- Angefordert wird nichts. Hinter einem Zeiger liegt die Closure **im Rahmen der Routine, in der sie steht**, wie eine
+  lokale Variable, und darf sie nicht überleben; das prüft der Ersteller nicht, so wenig wie bei `&x`. Als Wert genommen
+  (`?F | V`) lässt sie sich woandershin kopieren, etwa in eine Arena.
+- Alle Durchläufe einer Schleife benutzen denselben Platz. Eine einfangende Closure aus einer Schleife heraus als `*dyn V`
+  zu übergeben, ergibt deshalb die Warnung E0057: Ein Empfänger, der die Zeiger behält, sähe überall den letzten
+  Durchlauf. Für einen Pool legt man stattdessen je Aufgabe eine `schablone` ab. Benutzt der Empfänger sie nur während des
+  Aufrufs, legt man die Closure vorher in eine Variable (`f | *dyn V = …`), dann schweigt die Warnung.
+- Globale Variablen können keine Closure halten, und Rückrufe aus C, `Parallel/Starten` und andere Routinentypen nehmen nur
+  Lambdas, die nichts einfangen.
 
-## Propagating errors and cleaning up
+## Fehler weiterreichen und aufräumen
 
-`oder_ergo` returns early when the last result is an error variant. `final` blocks run on every
-exit, last registered first. `*` discards a value.
+`oder_ergo` kehrt vorzeitig zurück, wenn das letzte Ergebnis ein Fehlerfall ist. `final`-Blöcke laufen auf jedem Weg
+hinaus, der zuletzt angemeldete zuerst. `*` verwirft einen Wert.
 
 ```sss fragment
 Rechne || (a | G32; b | G32) -> (ergebnis | G32; fehler | FehlerOpt = /Nichts)

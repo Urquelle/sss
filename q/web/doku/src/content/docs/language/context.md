@@ -1,23 +1,23 @@
 ---
-title: The implicit context
-description: umgebung, #umgebung and mit umgebung.
+title: Die implizite Umgebung
+description: umgebung, #umgebung und mit umgebung.
 sidebar:
   order: 7
 ---
 
-`umgebung` ("environment") is a context passed implicitly from caller to callee. It holds among
-other things `thread_index`, `speicherwirt` (allocator) and `temp_speicherwirt`.
+`umgebung` reicht der Rufer stillschweigend an den Gerufenen weiter. Darin stehen unter anderem `thread_index`,
+`speicherwirt` und `temp_speicherwirt`.
 
-With `#import "std/speicher.sss".` both allocators point to a [`Haldenwirt`](../../library/memory/)
-from program start on, also in global initializers, in a new `Umgebung` value (`{}`) and in new
-threads. A new thread never gets the creator's `temp_speicherwirt`.
+Mit `#import "std/speicher.sss".` zeigen beide Speicherwirte vom Programmstart an auf einen
+[`Haldenwirt`](../../library/memory/), auch in Anfangswerten globaler Variablen, in einem neuen `Umgebung`-Wert (`{}`)
+und in neuen Fäden. Ein neuer Faden bekommt nie den `temp_speicherwirt` dessen, der ihn erzeugt.
 
-In `--modus debug` (the default), `speicherwirt` is a [`Prüfwirt`](../../library/memory/) over that
-`Haldenwirt`. When `Ausführen` returns, the program warns on stderr about blocks that were not freed
-and about double frees.
+In `--modus debug` (der Vorgabe) ist `speicherwirt` ein [`Prüfwirt`](../../library/memory/) über diesem `Haldenwirt`.
+Kehrt `Ausführen` zurück, warnt das Programm auf stderr vor Blöcken, die niemand freigegeben hat, und vor doppelten
+Freigaben.
 
-Programs add fields with `#umgebung`. A value is replaced only lexically, with
-`mit umgebung/field = value { }` or `mit umgebung = new { }`, and restored on every way out
+Programme ergänzen Felder mit `#umgebung`. Ersetzt wird ein Wert nur für einen Block, mit
+`mit umgebung/feld = wert { }` oder `mit umgebung = neue { }`, und auf jedem Weg hinaus gilt wieder der alte
 (`ergo`, `raus`, `weiter`, `oder_ergo`).
 
 ```sss
@@ -35,16 +35,16 @@ Ausführen || () -> G32
     {
         annahme(ProtokollLesen() == 3).
     }
-    annahme(ProtokollLesen() == 1).      ## restored
+    annahme(ProtokollLesen() == 1).      ## wieder der alte Wert
     ergo 0.
 }
 ```
 
-## Logging: `umgebung/protokoll`
+## Protokoll: `umgebung/protokoll`
 
-`std/kern.sss`, and with it most of the standard library, adds `protokoll | *dyn Protokollierer`.
-The default writes one line `level: message` to stderr. The levels of `Protokollstufe` are `Ablauf`,
-`Hinweis`, `Warnung` and `Fehler`.
+`std/kern.sss` und damit fast die ganze Standardbibliothek ergänzt `protokoll | *dyn Protokollierer`. Die Vorgabe
+schreibt je Meldung eine Zeile `Stufe: Nachricht` auf stderr. Die Stufen von `Protokollstufe` heißen `Ablauf`,
+`Hinweis`, `Warnung` und `Fehler`.
 
 ```sss
 #import "std/ea.sss".
@@ -74,12 +74,13 @@ Ausführen || () -> G32
 }
 ```
 
-## Panics: `umgebung/panik_steuerung`
+## Paniken: `umgebung/panik_steuerung`
 
-`panik_steuerung | PanikSteuerung` is a routine `(nachricht | Text; ort | QuellOrt)`. It is empty by
-default, and a panic then prints `Laufzeitfehler: …`; the VM adds a line with file, line and column. A program that sets it gets the routine called
-**instead of** that line, for an index out of bounds, integer overflow, division by zero, a failed
-`annahme`, `unerreichbar` and `Panik(…)`. `QuellOrt` holds `datei`, `zeile` and `spalte`.
+`panik_steuerung | PanikSteuerung` ist eine Routine `(nachricht | Text; ort | QuellOrt)`. In der Vorgabe ist sie leer,
+und eine Panik gibt `Laufzeitfehler: …` aus; die VM fügt eine Zeile mit Datei, Zeile und Spalte hinzu. Setzt ein
+Programm das Feld, wird **statt** dieser Zeile seine Routine gerufen: bei einem Index außerhalb der Grenzen, einem
+Überlauf, einer Division durch null, einer gescheiterten `annahme`, bei `unerreichbar` und `Panik(…)`. `QuellOrt` enthält
+`datei`, `zeile` und `spalte`.
 
 ```sss
 #import "std/ea.sss".
@@ -96,21 +97,22 @@ Ausführen || () -> G32
     {
         werte | [3]G32 = { 1; 2; 3 }.
         i | N64 = 3.
-        ergo werte[i].      ## calls Melde, then the program ends with exit code 1
+        ergo werte[i].      ## ruft Melde, danach endet das Programm mit Rückgabewert 1
     }
 }
 ```
 
-- The program always ends with exit code 1 when the routine returns; a panic cannot be caught.
-- While the routine runs, the field is empty: a panic inside it is reported the usual way.
-- It applies to VM and native code. Errors of the runtime itself (out of memory in the stack arena,
-  misuse of threads, errors in foreign code) still print their message.
-- Programs that never mention `panik_steuerung` carry no extra code.
+- Kehrt die Routine zurück, endet das Programm immer mit Rückgabewert 1; abfangen lässt sich eine Panik nicht.
+- Solange die Routine läuft, ist das Feld leer: Eine Panik darin wird auf die gewöhnliche Weise gemeldet.
+- Das gilt für die VM und für nativen Code. Fehler der Laufzeit selbst (kein Speicher mehr in der Stapelarena, falscher
+  Umgang mit Fäden, Fehler in fremdem Code) geben weiter ihre eigene Meldung aus.
+- Programme, die `panik_steuerung` nie nennen, tragen keinen zusätzlichen Code.
 
-### Stack traces: `Stapelverlauf`
+### Der Weg zum Fehler: `Stapelverlauf`
 
-`Stapelverlauf(ziel | []Rufstelle) -> []Rufstelle` from `std/kern.sss` writes the running calls into memory you provide,
-innermost first, and returns the part it filled. A `Rufstelle` holds the name of the `routine` and its `ort`, a `QuellOrt`.
+`Stapelverlauf(ziel | []Rufstelle) -> []Rufstelle` aus `std/kern.sss` schreibt die laufenden Aufrufe in Speicher, den man
+mitbringt, den innersten zuerst, und gibt den gefüllten Teil zurück. Eine `Rufstelle` enthält den Namen der `routine` und
+ihren `ort`, einen `QuellOrt`.
 
 ```sss
 #import "std/ea.sss".
@@ -135,13 +137,13 @@ Ausführen || () -> G32
 }
 ```
 
-- Called while `panik_steuerung` runs, the trace starts at the place of the panic. Anywhere else it starts at the call of
-  `Stapelverlauf`.
-- If there are more calls than places, the outermost ones are missing.
-- It ends where C made the call: at the start of the program or of a thread, and at a callback.
-- VM and native code return the same trace, also with `--opt 2`: calls that the optimizer embedded are included.
-- It allocates nothing, and calls do not become slower. A native program that mentions `Stapelverlauf` gets a table with
-  its call sites; others do not.
-- In the REPL and in programs built with the example backend `d/erweiterungen/clang.c` the trace is empty.
+- Aus `panik_steuerung` gerufen, beginnt der Verlauf an der Stelle der Panik, sonst beim Aufruf von `Stapelverlauf`.
+- Gibt es mehr Aufrufe als Plätze, fehlen die äußersten.
+- Er endet, wo C gerufen hat: am Anfang des Programms oder eines Fadens und bei einem Rückruf.
+- VM und nativer Code liefern denselben Verlauf, auch mit `--opt 2`: Aufrufe, die der Optimierer eingesetzt hat, sind
+  dabei.
+- Er fordert keinen Speicher an, und Aufrufe werden nicht langsamer. Ein natives Programm, das `Stapelverlauf` nennt,
+  bekommt eine Tafel seiner Rufstellen, andere nicht.
+- In der REPL und in Programmen, die das Beispiel-Backend `d/erweiterungen/clang.c` gebaut hat, ist der Verlauf leer.
 
-`d/beispiel_stapelverlauf.sss` shows more.
+Mehr zeigt `d/beispiel_stapelverlauf.sss`.

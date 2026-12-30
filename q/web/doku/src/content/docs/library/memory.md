@@ -1,12 +1,12 @@
 ---
-title: Allocators
-description: Speicherwirt and the bundled allocators.
+title: Speicherwirte
+description: Der Vertrag Speicherwirt und die mitgelieferten Speicherwirte.
 sidebar:
   order: 2
 ---
 
-`std/speicher.sss` provides exchangeable allocators behind the contract `Speicherwirt`. A routine
-takes the allocator from `umgebung/speicherwirt` unless the caller passes another one.
+`std/speicher.sss` bietet austauschbare Speicherwirte hinter dem Vertrag `Speicherwirt`. Eine Routine nimmt den aus
+`umgebung/speicherwirt`, wenn der Rufer keinen anderen übergibt.
 
 ```sss
 #import "std/speicher.sss".
@@ -25,7 +25,7 @@ PufferSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwi
 
 Ausführen || () -> G32
 {
-    ## a buffer allocator, wrapped by a leak detector
+    ## ein Pufferwirt, darum ein Wirt, der Lecks findet
     speicher_roh | [256]N8.
     puffer_wirt |= Pufferwirt/Neu(speicher_roh).
     prüf_wirt |= Prüfwirt/Neu(&puffer_wirt).
@@ -40,11 +40,10 @@ Ausführen || () -> G32
 }
 ```
 
-## The standard allocator
+## Der Standardwirt
 
-`umgebung/speicherwirt` and `umgebung/temp_speicherwirt` start out as a `Haldenwirt`, which uses the
-heap of the operating system (`HeapAlloc` on Windows, `malloc` on Linux). So allocating works without
-setting anything up:
+`umgebung/speicherwirt` und `umgebung/temp_speicherwirt` sind anfangs ein `Haldenwirt`, der die Halde des Betriebssystems benutzt
+(`HeapAlloc` unter Windows, `malloc` unter Linux). Speicher anzufordern geht also, ohne etwas einzurichten:
 
 ```sss
 #import "std/speicher.sss".
@@ -59,10 +58,10 @@ Ausführen || () -> G32
 }
 ```
 
-## Pages from the operating system
+## Seiten vom Betriebssystem
 
-`Systemspeicherwirt` gets memory directly from the operating system. Each request takes
-at least one page (4 KiB) and costs a system call. It is thread-safe.
+`Systemspeicherwirt` holt Speicher direkt vom Betriebssystem. Jede Anforderung belegt mindestens eine Seite (4 KiB) und kostet einen
+Systemaufruf. Mehrere Fäden dürfen ihn zugleich benutzen.
 
 ```sss
 #import "std/speicher.sss".
@@ -73,30 +72,30 @@ Ausführen || () -> G32
     seiten | Systemspeicherwirt = { /belegt = 0 }.
     vorrat; fehler |= AnfordernBytes(65536; &seiten).
     annahme(fehler == Fehler/KeinFehler).
-    arena | Arenawirt = Arenawirt/Neu(vorrat).   ## divides the block
+    arena | Arenawirt = Arenawirt/Neu(vorrat).   ## teilt den Block auf
     FreigebenBytes(vorrat; &seiten).
     ergo 0.
 }
 ```
 
-In `--modus debug` (the default), `umgebung/speicherwirt` also counts requests. After the `final`
-statements of `Ausführen` the program writes a warning to stderr if blocks are still open:
+Mit `--modus debug` (der Vorgabe) zählt `umgebung/speicherwirt` außerdem die Anforderungen. Sind nach den `final`-Anweisungen von
+`Ausführen` noch Blöcke offen, schreibt das Programm eine Warnung nach stderr:
 
 ```text
 Warnung: Speicherleck, nicht freigegebene Blöcke aus umgebung/speicherwirt: 1
 ```
 
-Output and exit code stay the same, and `temp_speicherwirt` is not checked. `--modus sicher`,
-`schnell` and `klein` do not check.
+Ausgabe und Rückgabewert bleiben gleich, und `temp_speicherwirt` wird nicht geprüft. `--modus sicher`, `schnell` und `klein` prüfen
+nicht.
 
-## An arena that grows (Flexarenawirt)
+## Eine Arena, die wächst (Flexarenawirt)
 
-An `Arenawirt` has one fixed buffer and answers `KeinSpeicher` when it is full. When you cannot know the size
-up front, use a `Flexarenawirt`. It asks its base allocator for a new block when the current one is full (each
-block at least twice the last, at least `startgröße` and big enough for the request). Pointers into older blocks
-stay valid. It takes memory only on the first request, so `Neu` cannot fail. `Zurücksetzen` frees everything
-and keeps only the biggest block, so a program that needs about the same amount in every round (a frame of a
-GUI, a request of a server) stops asking the base allocator after a few rounds. `Freigeben` returns all blocks.
+Ein `Arenawirt` hat einen festen Puffer und antwortet `KeinSpeicher`, wenn er voll ist. Kennt man die Größe vorher nicht, nimmt man
+einen `Flexarenawirt`. Ist sein Block voll, holt er einen neuen vom Basiswirt (jeder mindestens doppelt so groß wie der letzte,
+mindestens `startgröße` und groß genug für die Anforderung). Zeiger in ältere Blöcke bleiben gültig. Speicher nimmt er erst mit der
+ersten Anforderung, `Neu` kann also nicht scheitern. `Zurücksetzen` gibt alles frei und behält nur den größten Block. Ein Programm, das
+in jeder Runde etwa gleich viel braucht (ein Einzelbild einer Oberfläche, eine Anfrage an einen Server), fragt den Basiswirt deshalb
+nach einigen Runden nicht mehr. `Freigeben` gibt alle Blöcke zurück.
 
 ```sss
 #import "std/sammlung/liste.sss".
@@ -115,46 +114,44 @@ Ausführen || () -> G32
 }
 ```
 
-For many small requests, put an arena in its place with `mit umgebung/speicherwirt = …`.
-`Haldenwirt` and `Systemspeicherwirt` call C. With `--ohne-fremd` a request to
-them stops the program, so use `Pufferwirt` or `Arenawirt` there. Both work in the playground.
+Für viele kleine Anforderungen setzt man mit `mit umgebung/speicherwirt = …` eine Arena an seine Stelle. `Haldenwirt` und
+`Systemspeicherwirt` rufen C. Mit `--ohne-fremd` hält eine Anforderung an sie das Programm an; dort nimmt man `Pufferwirt` oder
+`Arenawirt`. Im Playground gehen beide.
 
-## Reference
+## Nachschlagen
 
-`Speicherwirt` is a contract with four methods. It is declared in `std/kern.sss` and therefore the
-same contract in every module, so an allocator of your program also fits a bound like
-`W | Speicherwirt` in an imported module:
+`Speicherwirt` ist ein Vertrag mit vier Methoden. Er steht in `std/kern.sss` und ist deshalb in jedem Modul derselbe, ein eigener
+Speicherwirt passt also auch zu einer Schranke wie `W | Speicherwirt` in einem importierten Modul:
 
-| Method | Meaning |
+| Methode | Bedeutung |
 |---|---|
-| `Anfordern(anzahl; ausrichtung) -> Option[[*]N8]` | new block; `/Nichts` when memory is exhausted |
-| `Anpassen(alt; ausrichtung; neue_größe) -> Bool` | resize in place; `unwahr` if that is impossible |
-| `Umziehen(alt; ausrichtung; neue_größe) -> Option[[*]N8]` | resize, possibly moving |
-| `Freigeben(speicher; ausrichtung)` | give the block back |
+| `Anfordern(anzahl; ausrichtung) -> Option[[*]N8]` | neuer Block; `/Nichts`, wenn der Speicher erschöpft ist |
+| `Anpassen(alt; ausrichtung; neue_größe) -> Bool` | Größe an Ort und Stelle ändern; `unwahr`, wenn das nicht geht |
+| `Umziehen(alt; ausrichtung; neue_größe) -> Option[[*]N8]` | Größe ändern, der Block darf dabei umziehen |
+| `Freigeben(speicher; ausrichtung)` | den Block zurückgeben |
 
-Callers normally use the helpers instead. `wirt` defaults to `umgebung/speicherwirt`:
+Meist ruft man stattdessen die Helfer. `wirt` ist ohne Angabe `umgebung/speicherwirt`:
 
-| Helper | Result |
+| Helfer | Ergebnis |
 |---|---|
-| `AnfordernBytes(anzahl; wirt)`, `FreigebenBytes(speicher; wirt)` | a byte view `[]N8` |
-| `Anfordern(T; wirt)`, `Freigeben(zeiger; wirt)` | one zeroed value, `Option[*T]` |
-| `FeldAnfordern(T; anzahl; wirt)`, `FeldAnpassen(feld; anzahl; wirt)`, `FeldFreigeben(feld; wirt)` | a view `[]T`; new elements are zeroed |
-| `Dupliziere(sicht; wirt)` | an independent copy of a view |
-| `AlsBytes(sicht)` | the bytes behind a view, without a copy |
-| `LeseWert(T; bytes; stelle)` | a value of type `T` read from any byte position |
+| `AnfordernBytes(anzahl; wirt)`, `FreigebenBytes(speicher; wirt)` | eine Sicht auf Bytes `[]N8` |
+| `Anfordern(T; wirt)`, `Freigeben(zeiger; wirt)` | ein genullter Wert, `Option[*T]` |
+| `FeldAnfordern(T; anzahl; wirt)`, `FeldAnpassen(feld; anzahl; wirt)`, `FeldFreigeben(feld; wirt)` | eine Sicht `[]T`; neue Elemente sind genullt |
+| `Dupliziere(sicht; wirt)` | eine unabhängige Kopie einer Sicht |
+| `AlsBytes(sicht)` | die Bytes hinter einer Sicht, ohne Kopie |
+| `LeseWert(T; bytes; stelle)` | ein Wert vom Typ `T`, gelesen ab einer beliebigen Byteposition |
 
-Every helper that can fail also returns a `Fehler`. `Ausrichten(wert; ausrichtung)` rounds up to a
-multiple, `KopiereBytes(ziel; quelle; anzahl)` copies.
+Jeder Helfer, der scheitern kann, gibt außerdem einen `Fehler` zurück. `Ausrichten(wert; ausrichtung)` rundet auf ein Vielfaches auf,
+`KopiereBytes(ziel; quelle; anzahl)` kopiert.
 
-| Allocator | Methods | Behavior |
+| Speicherwirt | Methoden | Verhalten |
 |---|---|---|
-| `Haldenwirt` | | the heap of the operating system, thread-safe, the standard |
-| `Pufferwirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | serves from one fixed buffer; frees only the last block |
-| `Arenawirt` | `Neu(puffer)`, `Zurücksetzen()`, `Marke()`, `ZurückAuf(marke)`, `Belegt()` | bump allocation, everything is freed at once by `Zurücksetzen` or back to a mark; `Freigeben` takes back only the topmost block |
-| `Flexarenawirt` | `Neu(basis; startgröße)`, `Zurücksetzen()`, `Freigeben()`, `Belegt()` | a flexible arena that takes a new block from its base allocator when the current one is full; `Zurücksetzen` keeps only the biggest block; a single request is taken back only if it is the topmost of the current block |
-| `Prüfwirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | wraps another allocator and detects leaks and double frees; counters are atomic |
-| `Systemspeicherwirt` | | whole pages from the operating system, thread-safe |
+| `Haldenwirt` | | die Halde des Betriebssystems, für mehrere Fäden, der Standard |
+| `Pufferwirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | bedient aus einem festen Puffer; gibt nur den letzten Block frei |
+| `Arenawirt` | `Neu(puffer)`, `Zurücksetzen()`, `Marke()`, `ZurückAuf(marke)`, `Belegt()` | vergibt fortlaufend, alles wird auf einmal frei, mit `Zurücksetzen` oder zurück bis zu einer Marke; `Freigeben` nimmt nur den obersten Block zurück |
+| `Flexarenawirt` | `Neu(basis; startgröße)`, `Zurücksetzen()`, `Freigeben()`, `Belegt()` | eine wachsende Arena, die einen neuen Block vom Basiswirt nimmt, wenn der laufende voll ist; `Zurücksetzen` behält nur den größten Block; eine einzelne Anforderung nimmt sie nur zurück, wenn sie die oberste im laufenden Block ist |
+| `Prüfwirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | legt sich um einen anderen Speicherwirt und findet Lecks und doppelte Freigaben; die Zähler sind atomar |
+| `Systemspeicherwirt` | | ganze Seiten vom Betriebssystem, für mehrere Fäden |
 
-`Prüfen()` returns a `Prüfergebnis`: `InOrdnung`, `Speicherleck` or `DoppelteFreigabe`. `Fehler` and
-`Option[T]` (`Nichts`, `Etwas | T`) come from `std/kern.sss`, as does `Panik(meldung)`, which stops the
-program in every mode.
+`Prüfen()` gibt ein `Prüfergebnis` zurück: `InOrdnung`, `Speicherleck` oder `DoppelteFreigabe`. `Fehler` und `Option[T]` (`Nichts`,
+`Etwas | T`) stammen aus `std/kern.sss`, ebenso `Panik(meldung)`, das das Programm in jedem Modus anhält.

@@ -1,42 +1,42 @@
 ---
-title: Building the compiler
-description: Build SSS from source on Windows, Linux or macOS.
+title: Den Ersteller bauen
+description: SSS aus dem Quelltext bauen, unter Windows, Linux oder macOS.
 sidebar:
   order: 1
 ---
 
-The compiler is written in C17 and built with Clang. Prebuilt archives for Windows and Linux x64
-are attached to the [GitHub releases](https://github.com/Urquelle/sss/releases).
+Der Ersteller ist in C17 geschrieben und wird mit Clang gebaut. Fertige Archive für Windows und Linux x64
+hängen an den [Veröffentlichungen auf GitHub](https://github.com/Urquelle/sss/releases).
 
 ## Windows
 
-You need Clang and the MSVC SDK.
+Gebraucht werden Clang und das MSVC-SDK.
 
 ```bat
-s\c.bat                rem builds e\sss.exe and e\qs.exe and runs all tests
-s\c.bat asan           rem the same with AddressSanitizer and UBSan
-s\c.bat ohne-tests     rem build only
+s\c.bat                rem baut e\sss.exe und e\qs.exe und führt alle Prüfungen aus
+s\c.bat asan           rem dasselbe mit AddressSanitizer und UBSan
+s\c.bat ohne-tests     rem nur bauen
 ```
 
-## Linux and macOS
+## Linux und macOS
 
 ```bash
-bash s/c.sh            # builds e/sss and e/qs and runs all tests
-bash s/c.sh asan       # the same with AddressSanitizer and UBSan
-bash s/c.sh fuzz       # LibFuzzer harness and a short smoke test
-bash s/c.sh ohne-tests # build only
+bash s/c.sh            # baut e/sss und e/qs und führt alle Prüfungen aus
+bash s/c.sh asan       # dasselbe mit AddressSanitizer und UBSan
+bash s/c.sh fuzz       # LibFuzzer samt einer kurzen Probe
+bash s/c.sh ohne-tests # nur bauen
 ```
 
 ## WebAssembly
 
-The compiler and its VM also build as a `wasm32-wasi` module. This needs Zig 0.15, whose `zig cc`
-serves as the Clang compiler.
+Der Ersteller und seine VM lassen sich auch als Modul für `wasm32-wasi` bauen. Das braucht Zig 0.15, dessen
+`zig cc` als Clang dient.
 
 ```bash
 bash s/wasm.sh         # Windows: s\wasm.bat
 node s/wasm_lauf.mjs d/beispiel_wasm.sss
 ```
 
-The module has no threads and loads no libraries, and `#wenn` sees `/Web` as its target. Outside the
-[playground](../playground/) it has no windows either.
-Building the compiler again deletes `e/`, including the module.
+Das Modul hat keine Fäden und lädt keine Bibliotheken, und `#wenn` sieht `/Web` als Ziel. Außerhalb des
+[Playgrounds](../playground/) hat es auch keine Fenster.
+Ein neuer Bau des Erstellers löscht `e/` und damit auch das Modul.

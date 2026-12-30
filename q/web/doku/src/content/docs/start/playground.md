@@ -1,36 +1,37 @@
 ---
 title: Playground
-description: Run SSS in the browser.
+description: SSS im Browser ausführen.
 sidebar:
   order: 7
 ---
 
-The [playground](../../playground/) runs the compiler in your browser as WebAssembly. Nothing is
-uploaded. Examples with an **Open in playground** link in this documentation start there.
+Im [Playground](/sss/playground/) läuft der Ersteller als WebAssembly im Browser. Nichts wird hochgeladen.
+Beispiele dieser Dokumentation mit dem Verweis **Im Playground öffnen** starten dort.
 
-| Feature | How |
+| Funktion | Bedienung |
 |---|---|
-| Run | **Run** or `Ctrl+Enter`; **Stop** ends a long run |
-| Examples | the **Examples…** list loads one of the bundled programs |
-| Output, IR, Syntax tree | the tabs next to the output; IR and syntax tree come from `--ir` and `--asb` and are created when you open the tab |
-| Window | a program that opens a [window](../../library/window/) shows it in this tab, with mouse, keyboard, clipboard and resizing (drag the lower right corner). It runs until you close the window; **Run** starts it again |
-| Errors | compiler messages are listed above the output and underlined in the program; click one to jump to it. They update about half a second after you stop typing |
-| Hover | rest the mouse on a name to see its type or signature |
-| Completion | `Ctrl+Space`, or automatically after `/` and `#`; `Up` and `Down` choose, `Enter` or `Tab` inserts, `Escape` closes |
-| Special characters | the buttons above the editor, or `Alt+A` ∧, `Alt+O` ∨, `Alt+N` ¬, `Alt+.` », `Alt+,` « |
-| Share | **Share** copies a link that contains the program (in the part of the address after `#`, so it never reaches a server) |
-| Keyboard | `Tab` indents; press `Escape` first to leave the editor with `Tab` |
+| Ausführen | **Ausführen** oder `Strg+Eingabe`; **Anhalten** beendet einen langen Lauf |
+| Beispiele | die Liste **Beispiele …** lädt eines der mitgelieferten Programme |
+| Ausgabe, IR, Syntaxbaum | die Register über der Ausgabe; IR und Syntaxbaum stammen von `--ir` und `--asb` und entstehen, wenn man das Register öffnet |
+| Fenster | ein Programm, das ein [Fenster](../../library/window/) öffnet, zeigt es in diesem Register, mit Maus, Tastatur, Zwischenablage und änderbarer Größe (an der unteren rechten Ecke ziehen). Es läuft, bis man das Fenster schließt; **Ausführen** startet es neu |
+| Fehler | die Meldungen des Erstellers stehen über der Ausgabe und sind im Programm unterstrichen; ein Klick springt zur Stelle. Sie erneuern sich etwa eine halbe Sekunde nach der letzten Eingabe |
+| Zeigen | ruht die Maus auf einem Namen, erscheint sein Typ oder seine Signatur |
+| Vorschläge | `Strg+Leertaste`, oder von selbst nach `/` und `#`; `Hoch` und `Runter` wählen, `Eingabe` oder `Tab` fügt ein, `Escape` schließt |
+| Sonderzeichen | die Knöpfe über dem Editor, oder `Alt+A` ∧, `Alt+O` ∨, `Alt+N` ¬, `Alt+.` », `Alt+,` « |
+| Teilen | **Teilen** kopiert einen Link, der das Programm enthält (im Teil der Adresse nach `#`, es erreicht also nie einen Server) |
+| Tastatur | `Tab` rückt ein; nach `Escape` verlässt `Tab` den Editor |
+| Sprache | der Verweis oben rechts wechselt zwischen Deutsch und Englisch; das Programm kommt mit |
 
-Errors while typing, hover and completion come from the same language server as in
-[your editor](../editors/). It runs in the browser too: each request starts `sss --lsp` once with the
-whole program and reads the answers, which takes a few milliseconds, so the page needs no server and
-no special browser headers.
+Fehler beim Tippen, Typen beim Zeigen und Vorschläge kommen vom selben Language-Server wie im
+[eigenen Editor](../editors/). Auch er läuft im Browser: Jede Anfrage startet `sss --lsp` einmal mit dem ganzen
+Programm und liest die Antworten. Das dauert wenige Millisekunden, die Seite braucht also weder einen Server
+noch besondere Kopfzeilen.
 
-Programs are compiled for the target `/Web` (see [conditional compilation](../../language/conditional-compilation/)).
-The heap, the clock and windows work. A Wieland program takes a few seconds to compile before its window opens.
+Programme werden für das Ziel `/Web` übersetzt (siehe [Bedingte Übersetzung](../../language/conditional-compilation/)).
+Halde, Uhr und Fenster funktionieren. Ein Programm mit Wieland übersetzt einige Sekunden, bevor sich sein Fenster öffnet.
 
-Files live in a file system in memory that starts empty and is gone when the program ends. Files dropped on a
-window are copied there.
+Dateien liegen in einem Dateisystem im Speicher, das leer beginnt und mit dem Programm verschwindet. Dateien, die
+man auf ein Fenster zieht, werden dorthin kopiert.
 
-Limits: threads and your own foreign (C) calls are not available, there are no processes or environment
-variables, and the output of a run is capped at 200,000 bytes. Compiler messages are in German.
+Grenzen: Fäden und eigene fremde Routinen (C) gibt es nicht, ebenso wenig Prozesse und Umgebungsvariablen, und
+die Ausgabe eines Laufs ist auf 200 000 Bytes begrenzt.

@@ -1,17 +1,16 @@
 ---
-title: Math and random numbers
-description: Scalar functions, Vek2, Vek3, Vek4, Mat4, Quat and the deterministic generator Zufall.
+title: Mathematik und Zufallszahlen
+description: Funktionen für Zahlen, Vek2, Vek3, Vek4, Mat4, Quat und der deterministische Generator Zufall.
 sidebar:
   order: 8
 ---
 
-Neither module calls the operating system, so both also run in the
-[playground](../../start/playground/).
+Keines der Module ruft das Betriebssystem, beide laufen also auch im [Playground](../../start/playground/).
 
-## Scalar functions
+## Funktionen für Zahlen
 
-`Mathe || #import "std/mathe.sss".`, then `Mathe/Sin(x)`. The functions take `D32` or `D64` and return the same type.
-Angles are in radians.
+`Mathe || #import "std/mathe.sss".`, dann `Mathe/Sin(x)`. Die Funktionen nehmen `D32` oder `D64` und geben denselben Typ zurück.
+Winkel sind im Bogenmaß.
 
 ```sss
 Mathe || #import "std/mathe.sss".
@@ -26,27 +25,26 @@ Ausführen || () -> G32
 }
 ```
 
-| Calls | Meaning |
+| Aufrufe | Bedeutung |
 |---|---|
-| `Wurzel`, `Potenz(basis; exponent)`, `Exp` | square root, power, exponential |
-| `Log`, `Log2`, `Log10` | natural, base 2 and base 10 logarithm |
-| `Sin`, `Kos`, `Tan`, `Asin`, `Akos`, `Atan`, `Atan2(y; x)` | trigonometry |
-| `Abs`, `Boden`, `Decke`, `Runde` | absolute value, floor, ceiling, round half away from zero |
+| `Wurzel`, `Potenz(basis; exponent)`, `Exp` | Quadratwurzel, Potenz, Exponentialfunktion |
+| `Log`, `Log2`, `Log10` | Logarithmus zur Basis e, 2 und 10 |
+| `Sin`, `Kos`, `Tan`, `Asin`, `Akos`, `Atan`, `Atan2(y; x)` | Winkelfunktionen |
+| `Abs`, `Boden`, `Decke`, `Runde` | Betrag, abrunden, aufrunden, kaufmännisch runden (die Hälfte von null weg) |
 | `Mische(a; b; anteil)` | `a + (b - a) * anteil` |
-| `GanzePotenz(exponent; basis = 10)` | power with a whole exponent (`N32`) by multiplication, in `D64`; powers of ten are exact up to 10^22 |
-| `Gerundet(zahl; stellen)` | `zahl` rounded to `stellen` decimal places, in `D64` |
-| `Min(a; b)`, `Max(a; b)`, `Begrenze(wert; unter; ober)` | smaller and larger value, value kept in a range |
-| `PI`, `TAU`, `E` | constants |
+| `GanzePotenz(exponent; basis = 10)` | Potenz mit ganzem Exponenten (`N32`) durch Multiplizieren, in `D64`; Zehnerpotenzen sind bis 10^22 genau |
+| `Gerundet(zahl; stellen)` | `zahl` auf `stellen` Nachkommastellen gerundet, in `D64` |
+| `Min(a; b)`, `Max(a; b)`, `Begrenze(wert; unter; ober)` | der kleinere und der größere Wert, ein Wert in einem Bereich gehalten |
+| `PI`, `TAU`, `E` | Konstanten |
 
-`Min`, `Max` and `Begrenze` live in `std/kern.sss` and work for every number type, for `Text` and for
-every type with `Ordnung`; import that file to use them. The first argument
-determines the type, so a literal goes last: `Min(n; 1)`. If `ober` is below `unter`, `Begrenze` returns
-`unter`.
+`Min`, `Max` und `Begrenze` stehen in `std/kern.sss` und gehen für jeden Zahlentyp, für `Text` und für jeden Typ mit `Ordnung`; dafür
+diese Datei importieren. Das erste Argument bestimmt den Typ, ein Literal steht also hinten: `Min(n; 1)`. Liegt `ober` unter `unter`,
+ergibt `Begrenze` den Wert `unter`.
 
-## Rectangles
+## Rechtecke
 
-`std/mathe/rechteck.sss` has `Rechteck` (`x`, `y`, `breite`, `höhe` in `D32`), which `Zeichner2D` and Wieland
-share. (`x`; `y`) is the top left corner and `y` grows downwards. `std/mathe.sss` does not load it.
+`std/mathe/rechteck.sss` enthält `Rechteck` (`x`, `y`, `breite`, `höhe` in `D32`), das `Zeichner2D` und Wieland gemeinsam benutzen.
+(`x`; `y`) ist die Ecke oben links, `y` wächst nach unten. `std/mathe.sss` lädt es nicht.
 
 ```sss
 #import "std/mathe/rechteck.sss".
@@ -55,21 +53,20 @@ Ausführen || () -> G32
 {
     fenster | Rechteck = { /breite = 100; /höhe = 80 }.
     knopf | Rechteck = { /x = 90; /y = 10; /breite = 30; /höhe = 20 }.
-    #ausgabe fenster/Schnitt(knopf)      ## the common part
+    #ausgabe fenster/Schnitt(knopf)      ## der gemeinsame Teil
     #ausgabe knopf/Enthält(95; 15)       ## wahr
     ergo 0.
 }
 ```
 
-`Rechts` and `Unten` return the right and the bottom edge, `IstLeer` tells whether there is no area.
+`Rechts` und `Unten` geben die rechte und die untere Kante zurück, `IstLeer` sagt, ob es keine Fläche hat.
 
-## Vectors, matrices and quaternions
+## Vektoren, Matrizen und Quaternionen
 
-`Vek2`, `Vek3`, `Vek4`, `Mat4` and `Quat` compute in `D32`. All five support `+`, `-`, `*`, `==`
-and `!=`; `*` is component-wise for vectors, the matrix product for `Mat4` and the Hamilton product
-for `Quat`. All five can be multiplied by a `D32` on either side and divided by one: `2 * v`, `v * 0,5`,
-`v : 2`, `v *= 3`. Coordinates are right-handed and depth runs from 0 to 1. `Mat4` stores its columns one
-after the other (`m/werte[column * 4 + row]`), and in `a * b` the matrix `b` applies first.
+`Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` rechnen in `D32`. Alle fünf haben `+`, `-`, `*`, `==` und `!=`; `*` wirkt bei Vektoren je
+Komponente, bei `Mat4` ist es das Matrixprodukt und bei `Quat` das Hamilton-Produkt. Alle fünf lassen sich von beiden Seiten mit einem
+`D32` malnehmen und durch eines teilen: `2 * v`, `v * 0,5`, `v : 2`, `v *= 3`. Koordinaten sind rechtshändig, die Tiefe läuft von
+0 bis 1. `Mat4` legt ihre Spalten hintereinander ab (`m/werte[spalte * 4 + zeile]`), und in `a * b` wirkt die Matrix `b` zuerst.
 
 ```sss
 Mathe || #import "std/mathe.sss".
@@ -91,16 +88,16 @@ Ausführen || () -> G32
 }
 ```
 
-| Type | Methods |
+| Typ | Methoden |
 |---|---|
-| `Vek2`, `Vek3`, `Vek4` | constants `NULL`, `EINS`, `X`, `Y` (plus `Z` on `Vek3`/`Vek4`, `W` on `Vek4`); methods `Plus`, `Minus`, `Mal`, `Skaliere`, `Punkt`, `Länge`, `Normalisiert`, `Mischen`; `Abstand` (`Vek2`, `Vek3`), `Kreuz` and `AlsVek4` (`Vek3`), `Xyz` (`Vek4`) |
-| `Mat4` | `Identität`, `Skaliere` (every element), `Verschiebung`, `Skalierung`, `DrehungX/Y/Z`, `Perspektive`, `PerspektiveLinks`, `Orthogonal`, `BlickAuf`; `MalVek4`, `MalPunkt`, `MalRichtung`, `Projiziere`, `Transponiert`, `Invertiert` (`Option[Mat4]`) |
+| `Vek2`, `Vek3`, `Vek4` | Konstanten `NULL`, `EINS`, `X`, `Y` (dazu `Z` bei `Vek3`/`Vek4`, `W` bei `Vek4`); Methoden `Plus`, `Minus`, `Mal`, `Skaliere`, `Punkt`, `Länge`, `Normalisiert`, `Mischen`; `Abstand` (`Vek2`, `Vek3`), `Kreuz` und `AlsVek4` (`Vek3`), `Xyz` (`Vek4`) |
+| `Mat4` | `Identität`, `Skaliere` (jedes Element), `Verschiebung`, `Skalierung`, `DrehungX/Y/Z`, `Perspektive`, `PerspektiveLinks`, `Orthogonal`, `BlickAuf`; `MalVek4`, `MalPunkt`, `MalRichtung`, `Projiziere`, `Transponiert`, `Invertiert` (`Option[Mat4]`) |
 | `Quat` | `Identität`, `AusAchse(achse; winkel)`, `Drehe(v)`, `AlsMat4`, `Konjugiert`, `Normalisiert`, `Punkt`, `Kugelmische(ziel; anteil)` |
 
-## Random numbers
+## Zufallszahlen
 
-`Z || #import "std/zufall.sss".`. `Zufall` is xoshiro256++: the same seed gives the same sequence in the VM,
-in native programs and on every platform. It is not suitable for keys or other secrets.
+`Z || #import "std/zufall.sss".`. `Zufall` ist xoshiro256++: Dieselbe Saat ergibt dieselbe Folge, in der VM, in nativen Programmen und
+auf jeder Plattform. Für Schlüssel und andere Geheimnisse ist es nicht geeignet.
 
 ```sss
 Z || #import "std/zufall.sss".
@@ -108,7 +105,7 @@ Z || #import "std/zufall.sss".
 Ausführen || () -> G32
 {
     zufall | Z/Zufall = Z/Zufall/AusSaat(2026).
-    #ausgabe zufall/BereichG64(1; 7)        ## 1 to 6
+    #ausgabe zufall/BereichG64(1; 7)        ## 1 bis 6
     #ausgabe zufall/BereichD64(0,0; 1,0)
 
     karten | [5]G32 = { 1; 2; 3; 4; 5 }.
@@ -118,11 +115,11 @@ Ausführen || () -> G32
 }
 ```
 
-| Call | Result |
+| Aufruf | Ergebnis |
 |---|---|
-| `Zufall/AusSaat(saat)` | a generator; a zeroed `Zufall` only yields 0 |
-| `z/NächsteN64()` | 64 random bits |
-| `z/Unter(grenze)` | uniform in `0..grenze` |
-| `z/BereichG64(von; bis)` | uniform in `von..bis`; panics on an empty range |
-| `z/NächsteD64()`, `z/BereichD64(von; bis)` | uniform in `0..1` or `von..bis`, upper bound excluded |
-| `Mischen(&z; feld)` | shuffle an array or view |
+| `Zufall/AusSaat(saat)` | ein Generator; ein genullter `Zufall` liefert nur 0 |
+| `z/NächsteN64()` | 64 zufällige Bits |
+| `z/Unter(grenze)` | gleichverteilt in `0..grenze` |
+| `z/BereichG64(von; bis)` | gleichverteilt in `von..bis`; Panik bei leerem Bereich |
+| `z/NächsteD64()`, `z/BereichD64(von; bis)` | gleichverteilt in `0..1` oder `von..bis`, ohne die obere Grenze |
+| `Mischen(&z; feld)` | ein Feld oder eine Sicht mischen |

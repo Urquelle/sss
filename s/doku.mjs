@@ -12,6 +12,15 @@ const quelle = join(wurzel, 'q', 'web', 'doku');
 const ziel = join(wurzel, 'e', 'doku');
 const BASIS = '/sss/';
 
+// Jede Seite gibt es deutsch und englisch; sonst zeigte Starlight still die deutsche unter /en/
+const texte = join(quelle, 'src', 'content', 'docs');
+const namen = readdirSync(texte, { recursive: true }).filter((n) => /\.mdx?$/.test(n)).map((n) => n.replaceAll('\\', '/'));
+const einzeln = namen.filter((n) => !namen.includes(n.startsWith('en/') ? n.slice(3) : `en/${n}`));
+if (einzeln.length > 0) {
+    console.error(`Nur in einer Sprache vorhanden: ${einzeln.join(', ')}`);
+    process.exit(1);
+}
+
 const starte = (programm, argumente, optionen = {}) => new Promise((fertig) => {
     spawn(programm, argumente, { cwd: wurzel, stdio: 'inherit', ...optionen }).on('close', (code) => {
         if (code !== 0) process.exitCode = 1;

@@ -3,6 +3,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 export const GALERIE = 'd/beispiel_wieland_galerie.sss';
+// Die Fassungen der Seiten: Deutsch liegt an der Wurzel (ohne Kürzel), Englisch unter /en/
+export const SPRACHEN = [undefined, 'en'];
 // Astro bündelt dieses Modul in einen anderen Ordner unter q/web/doku; die Wurzel liegt immer darüber
 let wurzel = new URL('./', import.meta.url);
 while (!existsSync(new URL(GALERIE, wurzel))) {

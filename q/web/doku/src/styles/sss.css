@@ -5,7 +5,7 @@ pre,
     font-variant-ligatures: none;
 }
 
-/* »Open in playground« unter lauffähigen Beispielen */
+/* »Im Playground öffnen« unter lauffähigen Beispielen */
 a.sss-playground-link {
     display: inline-block;
     margin: -0.5rem 0 1rem;
