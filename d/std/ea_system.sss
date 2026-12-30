@@ -2,7 +2,7 @@
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
-    EaOs || fremd »kernel32«
+    EaBs || fremd »kernel32«
     {
         GetStdHandle        || (welche | N32) -> N64.
         ReadFile            || (kennung | N64; ziel | [*]N8; anzahl | N32; gelesen | *N32; überlappt | Option[*N8]) -> G32.
@@ -15,11 +15,11 @@
     }
 
     ## Die Konsole liefert nur über ReadConsoleW verlässlich Umlaute; hier landen sie als UTF-8
-    EaOsKonsoleFüllen || (ego | *StandardEingabe; kennung | N64) -> Fehler
+    EaBsKonsoleFüllen || (ego | *StandardEingabe; kennung | N64) -> Fehler
     {
         weit | [256]N16.
         gelesen | N32 = 0.
-        wenn EaOs/ReadConsoleW(kennung; weit/daten; 255; &gelesen; /Nichts) == 0 { ergo /LeseFehler. }
+        wenn EaBs/ReadConsoleW(kennung; weit/daten; 255; &gelesen; /Nichts) == 0 { ergo /LeseFehler. }
         ego/anfang = 0.
         ego/ende = 0.
         ## Strg+Z am Zeilenanfang beendet die Eingabe
@@ -30,26 +30,26 @@
         wenn letztes >= 55296 ∧ letztes < 56320
         {
             mehr | N32 = 0.
-            wenn EaOs/ReadConsoleW(kennung; weit/daten + gelesen; 1; &mehr; /Nichts) == 0 { ergo /LeseFehler. }
+            wenn EaBs/ReadConsoleW(kennung; weit/daten + gelesen; 1; &mehr; /Nichts) == 0 { ergo /LeseFehler. }
             gelesen += mehr.
         }
         ## CP_UTF8 = 65001
-        bytes |= EaOs/WideCharToMultiByte(65001; 0; weit/daten; gelesen; ego/rest/daten; 1024; /Nichts; /Nichts).
+        bytes |= EaBs/WideCharToMultiByte(65001; 0; weit/daten; gelesen; ego/rest/daten; 1024; /Nichts; /Nichts).
         wenn bytes <= 0 { ergo /LeseFehler. }
         ego/ende = N64(bytes).
         ergo /KeinFehler.
     }
 
-    EaOsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    EaBsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
-        kennung |= EaOs/GetStdHandle(4294967286).   ## STD_INPUT_HANDLE
+        kennung |= EaBs/GetStdHandle(4294967286).   ## STD_INPUT_HANDLE
         merkmale | N32 = 0.
-        wenn EaOs/GetConsoleMode(kennung; &merkmale) != 0
+        wenn EaBs/GetConsoleMode(kennung; &merkmale) != 0
         {
             wenn ego/anfang >= ego/ende
             {
-                status | Fehler = EaOsKonsoleFüllen(ego; kennung).
+                status | Fehler = EaBsKonsoleFüllen(ego; kennung).
                 wenn status/IstNio() { ergo 0; status. }
             }
             n | N64 = 0.
@@ -64,46 +64,46 @@
         wunsch | N32 = 1073741824.
         wenn ziel/länge < 1073741824 { wunsch = N32(ziel/länge). }
         gelesen | N32 = 0.
-        wenn EaOs/ReadFile(kennung; ziel/daten; wunsch; &gelesen; /Nichts) == 0
+        wenn EaBs/ReadFile(kennung; ziel/daten; wunsch; &gelesen; /Nichts) == 0
         {
             ## ERROR_BROKEN_PIPE: der Schreiber der Pipe ist fertig
-            wenn EaOs/GetLastError() == 109 { ergo 0; /KeinFehler. }
+            wenn EaBs/GetLastError() == 109 { ergo 0; /KeinFehler. }
             ergo 0; /LeseFehler.
         }
         ergo N64(gelesen); /KeinFehler.
     }
 
-    EaOsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    EaBsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wenn daten/länge == 0 { ergo 0; /KeinFehler. }
-        kennung |= EaOs/GetStdHandle(4294967284).   ## STD_ERROR_HANDLE
+        kennung |= EaBs/GetStdHandle(4294967284).   ## STD_ERROR_HANDLE
         wunsch | N32 = 1073741824.
         wenn daten/länge < 1073741824 { wunsch = N32(daten/länge). }
         geschrieben | N32 = 0.
-        wenn EaOs/WriteFile(kennung; daten/daten; wunsch; &geschrieben; /Nichts) == 0 { ergo 0; /SchreibFehler. }
+        wenn EaBs/WriteFile(kennung; daten/daten; wunsch; &geschrieben; /Nichts) == 0 { ergo 0; /SchreibFehler. }
         ergo N64(geschrieben); /KeinFehler.
     }
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 {
-    EaOs || fremd »c«
+    EaBs || fremd »c«
     {
         read  || (datei | G32; ziel | [*]N8; anzahl | N64) -> G64.
         write || (datei | G32; daten | [*]N8; anzahl | N64) -> G64.
     }
 
-    EaOsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    EaBsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
-        n |= EaOs/read(0; ziel/daten; ziel/länge).
+        n |= EaBs/read(0; ziel/daten; ziel/länge).
         wenn n < 0 { ergo 0; /LeseFehler. }
         ergo N64(n); /KeinFehler.
     }
 
-    EaOsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    EaBsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wenn daten/länge == 0 { ergo 0; /KeinFehler. }
-        n |= EaOs/write(2; daten/daten; daten/länge).
+        n |= EaBs/write(2; daten/daten; daten/länge).
         wenn n < 0 { ergo 0; /SchreibFehler. }
         ergo N64(n); /KeinFehler.
     }

@@ -173,7 +173,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
         ##* Faden danach in jedem Fall wieder. Ist sie nicht positiv, wartet er nicht.
         WartenBis  || (*ego; sperre | *Sperre; wartezeit | Zeitspanne) -> Bool
         {
-            ende | G64 = ZeitOsMonoton().
+            ende | G64 = ZeitBsMonoton().
             wenn wartezeit/nanos > G64/MAX - ende { ende = G64/MAX. }
             sonst wenn wartezeit/nanos > 0 { ende += wartezeit/nanos. }
             spanne | ZeitSpanne = { /sekunden = ende : 1000000000; /nanos = ende % 1000000000 }.

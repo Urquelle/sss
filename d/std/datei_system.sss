@@ -23,7 +23,7 @@ DATEI_NAME_PLATZ || 780.
         kurzname     | [14]N16.
     }
 
-    DateiOs || fremd »kernel32«
+    DateiBs || fremd »kernel32«
     {
         CreateFileW          || (name | [*]N16; zugriff | N32; teilen | N32; schutz | Option[*N8]; wie | N32;
                                  merkmale | N32; vorlage | N64) -> N64.
@@ -46,10 +46,10 @@ DATEI_NAME_PLATZ || 780.
         GetLastError         || () -> N32.
     }
 
-    DateiOsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
+    DateiBsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
     {
-        da |= DateiOs/GetLogicalDrives().
-        wenn da == 0 { ergo OsFehler(). }
+        da |= DateiBs/GetLogicalDrives().
+        wenn da == 0 { ergo BsFehler(). }
         bit | N32 = 1.
         für nr | 0..26
         {
@@ -57,7 +57,7 @@ DATEI_NAME_PLATZ || 780.
             bit = bit * 2.
             wenn ¬vorhanden { weiter. }
             wurzel | [4]N16 = { N16(65 + nr); 58; 92; 0 }.
-            art |= DateiOs/GetDriveTypeW(wurzel/daten).
+            art |= DateiBs/GetDriveTypeW(wurzel/daten).
             wenn art < 2 { weiter. }
             name | Textwirt = {}.
             final name/Freigeben().
@@ -65,9 +65,9 @@ DATEI_NAME_PLATZ || 780.
             wenn art == 3 ∨ art == 6
             {
                 weit | [261]N16 = {}.
-                wenn DateiOs/GetVolumeInformationW(wurzel/daten; /Etwas(weit/daten); 261; /Nichts; /Nichts; /Nichts; /Nichts; 0) != 0
+                wenn DateiBs/GetVolumeInformationW(wurzel/daten; /Etwas(weit/daten); 261; /Nichts; /Nichts; /Nichts; /Nichts; 0) != 0
                 {
-                    OsVonWeit(weit/daten; OsWeitLänge(weit/daten); &name) oder_ergo.
+                    BsVonWeit(weit/daten; BsWeitLänge(weit/daten); &name) oder_ergo.
                 }
             }
             wo | Laufwerksart = /Fest.
@@ -84,11 +84,11 @@ DATEI_NAME_PLATZ || 780.
     DATEI_KEINE_KENNUNG || () -> N64 { ergo N64/MAX. }
 
     ## art: 0 lesen, 1 neu schreiben, 2 anhängen, 3 lesen und schreiben, 4 neu lesen und schreiben
-    DateiOsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
+    DateiBsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        status | Fehler = OsWeit(pfad; &weit).
+        status | Fehler = BsWeit(pfad; &weit).
         wenn status/IstNio() { ergo 0; status. }
         name | []N16 = weit/Sicht().
         zugriff | N32 = 2147483648.   ## GENERIC_READ
@@ -98,58 +98,58 @@ DATEI_NAME_PLATZ || 780.
         wenn art == 3 { zugriff = 3221225472. }                     ## lesen und schreiben
         wenn art == 4 { zugriff = 3221225472. wie = 2. }
         ## Teilen: lesen, schreiben und löschen erlaubt, wie unter Linux; FILE_ATTRIBUTE_NORMAL
-        kennung |= DateiOs/CreateFileW(name/daten; zugriff; 7; /Nichts; wie; 128; 0).
-        wenn kennung == DATEI_KEINE_KENNUNG() { ergo 0; OsFehler(). }
+        kennung |= DateiBs/CreateFileW(name/daten; zugriff; 7; /Nichts; wie; 128; 0).
+        wenn kennung == DATEI_KEINE_KENNUNG() { ergo 0; BsFehler(). }
         ergo kennung; /KeinFehler.
     }
 
-    DateiOsSchließen || (kennung | N64) -> Fehler
+    DateiBsSchließen || (kennung | N64) -> Fehler
     {
-        wenn DateiOs/CloseHandle(kennung) == 0 { ergo OsFehler(). }
+        wenn DateiBs/CloseHandle(kennung) == 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    DateiBsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wunsch | N32 = 1073741824.
         wenn ziel/länge < 1073741824 { wunsch = N32(ziel/länge). }
         gelesen | N32 = 0.
-        wenn DateiOs/ReadFile(kennung; ziel/daten; wunsch; &gelesen; /Nichts) == 0
+        wenn DateiBs/ReadFile(kennung; ziel/daten; wunsch; &gelesen; /Nichts) == 0
         {
-            wenn DateiOs/GetLastError() == 109 { ergo 0; /KeinFehler. }   ## Pipe zu Ende
-            ergo 0; OsFehler().
+            wenn DateiBs/GetLastError() == 109 { ergo 0; /KeinFehler. }   ## Pipe zu Ende
+            ergo 0; BsFehler().
         }
         ergo N64(gelesen); /KeinFehler.
     }
 
-    DateiOsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    DateiBsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wunsch | N32 = 1073741824.
         wenn daten/länge < 1073741824 { wunsch = N32(daten/länge). }
         geschrieben | N32 = 0.
-        wenn DateiOs/WriteFile(kennung; daten/daten; wunsch; &geschrieben; /Nichts) == 0 { ergo 0; OsFehler(). }
+        wenn DateiBs/WriteFile(kennung; daten/daten; wunsch; &geschrieben; /Nichts) == 0 { ergo 0; BsFehler(). }
         ergo N64(geschrieben); /KeinFehler.
     }
 
     ## ab: 0 Anfang, 1 aktuell, 2 Ende
-    DateiOsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
+    DateiBsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
     {
         neu | G64 = 0.
-        wenn DateiOs/SetFilePointerEx(kennung; versatz; &neu; ab) == 0 { ergo 0; /UngültigePosition. }
+        wenn DateiBs/SetFilePointerEx(kennung; versatz; &neu; ab) == 0 { ergo 0; /UngültigePosition. }
         ergo N64(neu); /KeinFehler.
     }
 
     ## art: 0 Datei, 1 Verzeichnis, 2 sonstiges; geändert: Nanosekunden seit 1970
-    DateiOsInfo || (pfad | Text) -> (größe | N64; art | N8; geändert | G64; fehler | Fehler)
+    DateiBsInfo || (pfad | Text) -> (größe | N64; art | N8; geändert | G64; fehler | Fehler)
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        status | Fehler = OsWeit(pfad; &weit).
+        status | Fehler = BsWeit(pfad; &weit).
         wenn status/IstNio() { ergo 0; 0; 0; status. }
         name | []N16 = weit/Sicht().
         ## Die ersten 36 Bytes von WIN32_FIND_DATAW sind wie WIN32_FILE_ATTRIBUTE_DATA
         daten | DateiSuchdaten.
-        wenn DateiOs/GetFileAttributesExW(name/daten; 0; &daten) == 0 { ergo 0; 0; 0; OsFehler(). }
+        wenn DateiBs/GetFileAttributesExW(name/daten; 0; &daten) == 0 { ergo 0; 0; 0; BsFehler(). }
         größe | N64 = N64(daten/größe_hoch) * 4294967296 + N64(daten/größe_tief).
         art | N8 = 0.
         wenn (daten/merkmale : 16) % 2 == 1 { art = 1. größe = 0. }   ## FILE_ATTRIBUTE_DIRECTORY
@@ -158,48 +158,48 @@ DATEI_NAME_PLATZ || 780.
         ergo größe; art; (ticks - 116444736000000000) * 100; /KeinFehler.
     }
 
-    DateiOsLöschen || (pfad | Text) -> Fehler
+    DateiBsLöschen || (pfad | Text) -> Fehler
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        OsWeit(pfad; &weit) oder_ergo.
+        BsWeit(pfad; &weit) oder_ergo.
         name | []N16 = weit/Sicht().
-        wenn DateiOs/DeleteFileW(name/daten) == 0 { ergo OsFehler(). }
+        wenn DateiBs/DeleteFileW(name/daten) == 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsUmbenennen || (von | Text; nach | Text) -> Fehler
+    DateiBsUmbenennen || (von | Text; nach | Text) -> Fehler
     {
         a | Liste[N16] = {}.
         final a/Freigeben().
         b | Liste[N16] = {}.
         final b/Freigeben().
-        OsWeit(von; &a) oder_ergo.
-        OsWeit(nach; &b) oder_ergo.
+        BsWeit(von; &a) oder_ergo.
+        BsWeit(nach; &b) oder_ergo.
         x | []N16 = a/Sicht().
         y | []N16 = b/Sicht().
         ## MOVEFILE_REPLACE_EXISTING, wie rename unter Linux
-        wenn DateiOs/MoveFileExW(x/daten; y/daten; 1) == 0 { ergo OsFehler(). }
+        wenn DateiBs/MoveFileExW(x/daten; y/daten; 1) == 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsVerzeichnisAnlegen || (pfad | Text) -> Fehler
+    DateiBsVerzeichnisAnlegen || (pfad | Text) -> Fehler
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        OsWeit(pfad; &weit) oder_ergo.
+        BsWeit(pfad; &weit) oder_ergo.
         name | []N16 = weit/Sicht().
-        wenn DateiOs/CreateDirectoryW(name/daten; /Nichts) == 0 { ergo OsFehler(). }
+        wenn DateiBs/CreateDirectoryW(name/daten; /Nichts) == 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsVerzeichnisLöschen || (pfad | Text) -> Fehler
+    DateiBsVerzeichnisLöschen || (pfad | Text) -> Fehler
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        OsWeit(pfad; &weit) oder_ergo.
+        BsWeit(pfad; &weit) oder_ergo.
         name | []N16 = weit/Sicht().
-        wenn DateiOs/RemoveDirectoryW(name/daten) == 0 { ergo OsFehler(). }
+        wenn DateiBs/RemoveDirectoryW(name/daten) == 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
@@ -212,7 +212,7 @@ DATEI_NAME_PLATZ || 780.
         daten   | DateiSuchdaten.
     }
 
-    DateiOsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
+    DateiBsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
     {
         ## FindFirstFileW braucht ein Muster: pfad/*
         muster | Textwirt = {}.
@@ -222,40 +222,40 @@ DATEI_NAME_PLATZ || 780.
         muster/VersucheAnhängenText(»/*«) oder_ergo.
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        OsWeit(muster/AlsText(); &weit) oder_ergo.
+        BsWeit(muster/AlsText(); &weit) oder_ergo.
         name | []N16 = weit/Sicht().
-        kennung |= DateiOs/FindFirstFileW(name/daten; &suche/daten).
-        wenn kennung == DATEI_KEINE_KENNUNG() { ergo OsFehler(). }
+        kennung |= DateiBs/FindFirstFileW(name/daten; &suche/daten).
+        wenn kennung == DATEI_KEINE_KENNUNG() { ergo BsFehler(). }
         suche/kennung = kennung.
         suche/erster = wahr.
         ergo /KeinFehler.
     }
 
     ## Schreibt den nächsten Namen nach `ziel` und liefert seine Länge, 0 am Ende
-    DateiOsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
+    DateiBsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
     {
         wenn ¬suche/erster
         {
-            wenn DateiOs/FindNextFileW(suche/kennung; &suche/daten) == 0 { ergo 0; 0. }
+            wenn DateiBs/FindNextFileW(suche/kennung; &suche/daten) == 0 { ergo 0; 0. }
         }
         suche/erster = unwahr.
-        weit_länge | N64 = OsWeitLänge(suche/daten/name/daten).
-        n |= OsZeichen/WideCharToMultiByte(65001; 0; suche/daten/name/daten; G32(weit_länge);
+        weit_länge | N64 = BsWeitLänge(suche/daten/name/daten).
+        n |= BsZeichen/WideCharToMultiByte(65001; 0; suche/daten/name/daten; G32(weit_länge);
                                           /Etwas(ziel/daten); G32(ziel/länge); /Nichts; /Nichts).
         art | N8 = 0.
         wenn (suche/daten/merkmale : 16) % 2 == 1 { art = 1. }
         ergo N64(n); art.
     }
 
-    DateiOsSucheSchließen || (suche | *DateiSuche)
+    DateiBsSucheSchließen || (suche | *DateiSuche)
     {
-        DateiOs/FindClose(suche/kennung).
+        DateiBs/FindClose(suche/kennung).
     }
 }
 sonst
 {
     ## Die Wurzel und was unter /media, /run/media oder /mnt eingehängt ist; ohne /proc (Browser) nur die Wurzel
-    DateiOsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
+    DateiBsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
     {
         ziel/Hinzufügen(»/«; »«; /Fest) oder_ergo.
         tabelle; status |= Datei/LeseAlles(»/proc/self/mounts«).
@@ -295,7 +295,7 @@ sonst
         name    | [256]N8.
     }
 
-    DateiOs || fremd »c«
+    DateiBs || fremd »c«
     {
         open     || (name | [*]N8; merkmale | G32; args | ...) -> G32.
         close    || (datei | G32) -> G32.
@@ -312,11 +312,11 @@ sonst
         closedir || (verzeichnis | [*]N8) -> G32.
     }
 
-    DateiOsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
+    DateiBsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
-        status | Fehler = OsText(pfad; &c).
+        status | Fehler = BsText(pfad; &c).
         wenn status/IstNio() { ergo 0; status. }
         name | []N8 = c/Sicht().
         ## O_CLOEXEC, damit gestartete Prozesse die Datei nicht erben
@@ -326,47 +326,47 @@ sonst
         wenn art == 3 { merkmale += 2. }               ## O_RDWR
         wenn art == 4 { merkmale += 2 + 64 + 512. }
         modus | N32 = 438.                             ## 0666, die umask zieht ab
-        datei |= DateiOs/open(name/daten; merkmale; modus).
-        wenn datei < 0 { ergo 0; OsFehler(). }
+        datei |= DateiBs/open(name/daten; merkmale; modus).
+        wenn datei < 0 { ergo 0; BsFehler(). }
         ergo N64(datei); /KeinFehler.
     }
 
-    DateiOsSchließen || (kennung | N64) -> Fehler
+    DateiBsSchließen || (kennung | N64) -> Fehler
     {
-        wenn DateiOs/close(G32(kennung)) != 0 { ergo OsFehler(). }
+        wenn DateiBs/close(G32(kennung)) != 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    DateiBsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        n |= DateiOs/read(G32(kennung); ziel/daten; ziel/länge).
-        wenn n < 0 { ergo 0; OsFehler(). }
+        n |= DateiBs/read(G32(kennung); ziel/daten; ziel/länge).
+        wenn n < 0 { ergo 0; BsFehler(). }
         ergo N64(n); /KeinFehler.
     }
 
-    DateiOsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    DateiBsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        n |= DateiOs/write(G32(kennung); daten/daten; daten/länge).
-        wenn n < 0 { ergo 0; OsFehler(). }
+        n |= DateiBs/write(G32(kennung); daten/daten; daten/länge).
+        wenn n < 0 { ergo 0; BsFehler(). }
         ergo N64(n); /KeinFehler.
     }
 
-    DateiOsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
+    DateiBsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
     {
-        n |= DateiOs/lseek(G32(kennung); versatz; G32(ab)).
+        n |= DateiBs/lseek(G32(kennung); versatz; G32(ab)).
         wenn n < 0 { ergo 0; /UngültigePosition. }
         ergo N64(n); /KeinFehler.
     }
 
-    DateiOsInfo || (pfad | Text) -> (größe | N64; art | N8; geändert | G64; fehler | Fehler)
+    DateiBsInfo || (pfad | Text) -> (größe | N64; art | N8; geändert | G64; fehler | Fehler)
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
-        status | Fehler = OsText(pfad; &c).
+        status | Fehler = BsText(pfad; &c).
         wenn status/IstNio() { ergo 0; 0; 0; status. }
         name | []N8 = c/Sicht().
         s | DateiStat.
-        wenn DateiOs/stat(name/daten; &s) != 0 { ergo 0; 0; 0; OsFehler(). }
+        wenn DateiBs/stat(name/daten; &s) != 0 { ergo 0; 0; 0; BsFehler(). }
         ## S_IFMT 0170000: 0100000 Datei, 0040000 Verzeichnis
         typbits | N32 = (s/modus : 4096) % 16.
         art | N8 = 2.
@@ -376,47 +376,47 @@ sonst
         ergo größe; art; s/änderung[0] * 1000000000 + s/änderung[1]; /KeinFehler.
     }
 
-    DateiOsLöschen || (pfad | Text) -> Fehler
+    DateiBsLöschen || (pfad | Text) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
-        OsText(pfad; &c) oder_ergo.
+        BsText(pfad; &c) oder_ergo.
         name | []N8 = c/Sicht().
-        wenn DateiOs/unlink(name/daten) != 0 { ergo OsFehler(). }
+        wenn DateiBs/unlink(name/daten) != 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsUmbenennen || (von | Text; nach | Text) -> Fehler
+    DateiBsUmbenennen || (von | Text; nach | Text) -> Fehler
     {
         a | Liste[N8] = {}.
         final a/Freigeben().
         b | Liste[N8] = {}.
         final b/Freigeben().
-        OsText(von; &a) oder_ergo.
-        OsText(nach; &b) oder_ergo.
+        BsText(von; &a) oder_ergo.
+        BsText(nach; &b) oder_ergo.
         x | []N8 = a/Sicht().
         y | []N8 = b/Sicht().
-        wenn DateiOs/rename(x/daten; y/daten) != 0 { ergo OsFehler(). }
+        wenn DateiBs/rename(x/daten; y/daten) != 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiOsVerzeichnisAnlegen || (pfad | Text) -> Fehler
+    DateiBsVerzeichnisAnlegen || (pfad | Text) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
-        OsText(pfad; &c) oder_ergo.
+        BsText(pfad; &c) oder_ergo.
         name | []N8 = c/Sicht().
-        wenn DateiOs/mkdir(name/daten; 511) != 0 { ergo OsFehler(). }   ## 0777, die umask zieht ab
+        wenn DateiBs/mkdir(name/daten; 511) != 0 { ergo BsFehler(). }   ## 0777, die umask zieht ab
         ergo /KeinFehler.
     }
 
-    DateiOsVerzeichnisLöschen || (pfad | Text) -> Fehler
+    DateiBsVerzeichnisLöschen || (pfad | Text) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
-        OsText(pfad; &c) oder_ergo.
+        BsText(pfad; &c) oder_ergo.
         name | []N8 = c/Sicht().
-        wenn DateiOs/rmdir(name/daten) != 0 { ergo OsFehler(). }
+        wenn DateiBs/rmdir(name/daten) != 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
@@ -427,30 +427,30 @@ sonst
         kennung | Option[[*]N8].
     }
 
-    DateiOsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
+    DateiBsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
-        OsText(pfad; &c) oder_ergo.
+        BsText(pfad; &c) oder_ergo.
         name | []N8 = c/Sicht().
-        kennung |= DateiOs/opendir(name/daten).
+        kennung |= DateiBs/opendir(name/daten).
         weiche kennung
         {
             /Etwas(*) => {}
-            /Nichts   => { ergo OsFehler(). }
+            /Nichts   => { ergo BsFehler(). }
         }
         suche/kennung = kennung.
         ergo /KeinFehler.
     }
 
-    DateiOsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
+    DateiBsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
     {
         weiche suche/kennung
         {
             /Nichts     => { ergo 0; 0. }
             /Etwas(dir) =>
             {
-                weiche DateiOs/readdir(dir)
+                weiche DateiBs/readdir(dir)
                 {
                     /Nichts   => { ergo 0; 0. }
                     /Etwas(e) =>
@@ -471,11 +471,11 @@ sonst
         }
     }
 
-    DateiOsSucheSchließen || (suche | *DateiSuche)
+    DateiBsSucheSchließen || (suche | *DateiSuche)
     {
         weiche suche/kennung
         {
-            /Etwas(dir) => { DateiOs/closedir(dir). }
+            /Etwas(dir) => { DateiBs/closedir(dir). }
             /Nichts     => {}
         }
     }

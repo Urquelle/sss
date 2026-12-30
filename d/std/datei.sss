@@ -81,10 +81,10 @@ impl DateiOffen
     {
         weiche ego/suche
         {
-            /Nichts   => { ergo DateiOsSchließen(ego/kennung). }
+            /Nichts   => { ergo DateiBsSchließen(ego/kennung). }
             /Etwas(s) =>
             {
-                DateiOsSucheSchließen(s).
+                DateiBsSucheSchließen(s).
                 Freigeben(s; &datei_wirt).
                 ergo /KeinFehler.
             }
@@ -223,7 +223,7 @@ impl Datei
             /Anhängen       => { nummer = 2. }
             /LesenSchreiben => { nummer = 3. }
         }
-        bs; status |= DateiOsÖffnen(pfad; nummer).
+        bs; status |= DateiBsÖffnen(pfad; nummer).
         wenn status/IstNio() { ergo fehler = status. }
         kennung |= DateiAufnehmen({ /kennung = bs }) oder_ergo.
         ergo { /kennung = kennung }.
@@ -232,7 +232,7 @@ impl Datei
     ##* Legt die Datei neu an (oder leert sie), zum Lesen und Schreiben
     Erstellen || (pfad | Text) -> (datei | Ego = {}; fehler | Fehler = /KeinFehler)
     {
-        bs; status |= DateiOsÖffnen(pfad; 4).
+        bs; status |= DateiBsÖffnen(pfad; 4).
         wenn status/IstNio() { ergo fehler = status. }
         kennung |= DateiAufnehmen({ /kennung = bs }) oder_ergo.
         ergo { /kennung = kennung }.
@@ -302,7 +302,7 @@ impl Datei
     ##* Größe, Art und Änderungszeit; folgt Verknüpfungen
     Info || (pfad | Text) -> (info | Dateiinfo = {}; fehler | Fehler = /KeinFehler)
     {
-        größe; art; geändert; status |= DateiOsInfo(pfad).
+        größe; art; geändert; status |= DateiBsInfo(pfad).
         erg | Dateiinfo = {}.
         wenn status/IstNio() { ergo erg; status. }
         erg/größe = größe.
@@ -316,20 +316,20 @@ impl Datei
     ##* Gibt es unter dem Pfad eine Datei oder ein Verzeichnis?
     Existiert || (pfad | Text) -> Bool
     {
-        größe; art; geändert; status |= DateiOsInfo(pfad).
+        größe; art; geändert; status |= DateiBsInfo(pfad).
         ergo status/IstIo().
     }
 
     ##* Löscht eine Datei (Verzeichnisse: `Verzeichnis/Löschen`)
     Löschen || (pfad | Text) -> Fehler
     {
-        ergo DateiOsLöschen(pfad).
+        ergo DateiBsLöschen(pfad).
     }
 
     ##* Benennt um oder verschiebt auf demselben Laufwerk; eine vorhandene Zieldatei wird ersetzt
     Umbenennen || (von | Text; nach | Text) -> Fehler
     {
-        ergo DateiOsUmbenennen(von; nach).
+        ergo DateiBsUmbenennen(von; nach).
     }
 }
 
@@ -344,7 +344,7 @@ impl LeserQuelle für Datei
             {
                 final DateiVerlassen(ego/kennung).
                 wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
-                n; status |= DateiOsLies(bs/kennung; ziel).
+                n; status |= DateiBsLies(bs/kennung; ziel).
                 ergo n; status.
             }
         }
@@ -362,7 +362,7 @@ impl SchreiberQuelle für Datei
             {
                 final DateiVerlassen(ego/kennung).
                 wenn daten/länge == 0 { ergo 0; /KeinFehler. }
-                n; status |= DateiOsSchreibe(bs/kennung; daten).
+                n; status |= DateiBsSchreibe(bs/kennung; daten).
                 ergo n; status.
             }
         }
@@ -386,7 +386,7 @@ impl Suchbar für Datei
             /Etwas(bs) =>
             {
                 final DateiVerlassen(ego/kennung).
-                n; status |= DateiOsSpringe(bs/kennung; versatz; ab).
+                n; status |= DateiBsSpringe(bs/kennung; versatz; ab).
                 ergo n; status.
             }
         }
@@ -446,7 +446,7 @@ impl Verzeichnisinhalt
                     {
                         s/sperre/Sperren().
                         final s/sperre/Entsperren().
-                        länge; art |= DateiOsSucheWeiter(s; ego/name).
+                        länge; art |= DateiBsSucheWeiter(s; ego/name).
                         ergo länge; art.
                     }
                 }
@@ -514,13 +514,13 @@ impl Verzeichnis
     ##* Legt ein Verzeichnis an; das übergeordnete muss vorhanden sein
     Anlegen || (pfad | Text) -> Fehler
     {
-        ergo DateiOsVerzeichnisAnlegen(pfad).
+        ergo DateiBsVerzeichnisAnlegen(pfad).
     }
 
     ##* Löscht ein leeres Verzeichnis
     Löschen || (pfad | Text) -> Fehler
     {
-        ergo DateiOsVerzeichnisLöschen(pfad).
+        ergo DateiBsVerzeichnisLöschen(pfad).
     }
 
     ##* Öffnet das Verzeichnis zum Durchlaufen
@@ -532,7 +532,7 @@ impl Verzeichnis
             /Etwas(s) =>
             {
                 *s = {}.
-                status | Fehler = DateiOsSucheÖffnen(pfad; s).
+                status | Fehler = DateiBsSucheÖffnen(pfad; s).
                 wenn status/IstNio()
                 {
                     Freigeben(s; &datei_wirt).
@@ -549,7 +549,7 @@ impl Verzeichnis
     Laufwerke || () -> (laufwerke | Laufwerksliste = {}; fehler | Fehler = /KeinFehler)
     {
         neu | Laufwerksliste = {}.
-        status | Fehler = DateiOsLaufwerke(&neu).
+        status | Fehler = DateiBsLaufwerke(&neu).
         ergo neu; status.
     }
 }

@@ -28,7 +28,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         nummern | [2]N32.
     }
 
-    SystemOs || fremd »kernel32«
+    SystemBs || fremd »kernel32«
     {
         GetCommandLineW         || () -> [*]N16.
         LocalFree               || (speicher | [*][*]N16) -> N64.
@@ -54,20 +54,20 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
     }
 
     ## Jedes Argument als UTF-8 mit Nullbyte nach `block`
-    SystemOsArgumente || (block | *Textwirt) -> Fehler
+    SystemBsArgumente || (block | *Textwirt) -> Fehler
     {
         anzahl | G32 = 0.
-        liste |= SystemShell/CommandLineToArgvW(SystemOs/GetCommandLineW(); &anzahl).
+        liste |= SystemShell/CommandLineToArgvW(SystemBs/GetCommandLineW(); &anzahl).
         weiche liste
         {
-            /Nichts       => { ergo OsFehler(). }
+            /Nichts       => { ergo BsFehler(). }
             /Etwas(werte) =>
             {
-                final SystemOs/LocalFree(werte).
+                final SystemBs/LocalFree(werte).
                 für i | 0..N64(anzahl)
                 {
                     eintrag | [*]N16 = werte[i].
-                    OsVonWeit(eintrag; OsWeitLänge(eintrag); block) oder_ergo.
+                    BsVonWeit(eintrag; BsWeitLänge(eintrag); block) oder_ergo.
                     block/VersucheAnhängenZeichen(0) oder_ergo.
                 }
             }
@@ -75,11 +75,11 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         ergo /KeinFehler.
     }
 
-    SystemOsUmgebung || (name | Text; ziel | *Textwirt) -> Bool
+    SystemBsUmgebung || (name | Text; ziel | *Textwirt) -> Bool
     {
         weit_name | Liste[N16] = {}.
         final weit_name/Freigeben().
-        status | Fehler = OsWeit(name; &weit_name).
+        status | Fehler = BsWeit(name; &weit_name).
         wenn status/IstNio() { ergo unwahr. }
         n | []N16 = weit_name/Sicht().
         ## Die Größe kann sich zwischen den Aufrufen ändern: wiederholen
@@ -91,12 +91,12 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
             puffer/Leeren().
             für i | 0..platz { puffer/Anhängen(0). }
             sicht | []N16 = puffer/Sicht().
-            länge |= SystemOs/GetEnvironmentVariableW(n/daten; /Etwas(sicht/daten); N32(platz)).
+            länge |= SystemBs/GetEnvironmentVariableW(n/daten; /Etwas(sicht/daten); N32(platz)).
             ## ERROR_ENVVAR_NOT_FOUND; eine leere Variable liefert auch 0
-            wenn länge == 0 ∧ OsZeichen/GetLastError() == 203 { ergo unwahr. }
+            wenn länge == 0 ∧ BsZeichen/GetLastError() == 203 { ergo unwahr. }
             wenn N64(länge) < platz
             {
-                gewandelt | Fehler = OsVonWeit(sicht/daten; N64(länge); ziel).
+                gewandelt | Fehler = BsVonWeit(sicht/daten; N64(länge); ziel).
                 ergo gewandelt/IstIo().
             }
             platz = N64(länge) + 1.
@@ -104,7 +104,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         ergo unwahr.
     }
 
-    SystemOsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
+    SystemBsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
     {
         puffer | Liste[N16] = {}.
         final puffer/Freigeben().
@@ -114,15 +114,15 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
             puffer/Leeren().
             für i | 0..platz { puffer/Anhängen(0). }
             sicht | []N16 = puffer/Sicht().
-            länge |= SystemOs/GetCurrentDirectoryW(N32(platz); /Etwas(sicht/daten)).
-            wenn länge == 0 { ergo OsFehler(). }
-            wenn N64(länge) < platz { ergo OsVonWeit(sicht/daten; N64(länge); ziel). }
+            länge |= SystemBs/GetCurrentDirectoryW(N32(platz); /Etwas(sicht/daten)).
+            wenn länge == 0 { ergo BsFehler(). }
+            wenn N64(länge) < platz { ergo BsVonWeit(sicht/daten; N64(länge); ziel). }
             platz = N64(länge) + 1.
         }
         ergo /KeinFehler.
     }
 
-    SystemOsBeenden || (code | G32)
+    SystemBsBeenden || (code | G32)
     {
         SystemCLaufzeit/exit(code).
     }
@@ -162,7 +162,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         zeile/AnhängenZeichen(34).
     }
 
-    SystemOsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
+    SystemBsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
     {
         zeile | Textwirt = {}.
         final zeile/Freigeben().
@@ -173,7 +173,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         }
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        status | Fehler = OsWeit(zeile/AlsText(); &weit).
+        status | Fehler = BsWeit(zeile/AlsText(); &weit).
         wenn status/IstNio() { ergo 0; status. }
         sicht | []N16 = weit/Sicht().
         start | SystemStartdaten = {}.
@@ -181,24 +181,24 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         daten | SystemProzessdaten = {}.
         ## Die eigene gepufferte Ausgabe zuerst, sonst steht sie hinter der des neuen Prozesses
         SystemCLaufzeit/fflush(/Nichts).
-        gut |= SystemOs/CreateProcessW(/Nichts; sicht/daten; /Nichts; /Nichts; 1; 0; /Nichts; /Nichts; &start; &daten).
-        wenn gut == 0 { ergo 0; OsFehler(). }
-        SystemOs/CloseHandle(daten/faden).
+        gut |= SystemBs/CreateProcessW(/Nichts; sicht/daten; /Nichts; /Nichts; 1; 0; /Nichts; /Nichts; &start; &daten).
+        wenn gut == 0 { ergo 0; BsFehler(). }
+        SystemBs/CloseHandle(daten/faden).
         ergo daten/prozess; /KeinFehler.
     }
 
-    SystemOsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
+    SystemBsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
     {
-        wenn SystemOs/WaitForSingleObject(kennung; N32/MAX) != 0 { ergo 0; OsFehler(). }
+        wenn SystemBs/WaitForSingleObject(kennung; N32/MAX) != 0 { ergo 0; BsFehler(). }
         code | N32 = 0.
-        wenn SystemOs/GetExitCodeProcess(kennung; &code) == 0 { ergo 0; OsFehler(). }
-        SystemOs/CloseHandle(kennung).
+        wenn SystemBs/GetExitCodeProcess(kennung; &code) == 0 { ergo 0; BsFehler(). }
+        SystemBs/CloseHandle(kennung).
         ergo G32(code); /KeinFehler.
     }
 }
 sonst
 {
-    SystemOs || fremd »c«
+    SystemBs || fremd »c«
     {
         getenv       || (name | [*]N8) -> Option[[*]N8].
         getcwd       || (ziel | [*]N8; platz | N64) -> Option[[*]N8].
@@ -209,7 +209,7 @@ sonst
         waitpid      || (nummer | G32; zustand | *G32; merkmale | G32) -> G32.
     }
 
-    SystemOsArgumente || (block | *Textwirt) -> Fehler
+    SystemBsArgumente || (block | *Textwirt) -> Fehler
     {
         inhalt; status |= Datei/LeseAlles(»/proc/self/cmdline«).
         wenn status/IstNio() { ergo status. }
@@ -217,14 +217,14 @@ sonst
         ergo block/VersucheAnhängenBytes(inhalt/Sicht()).
     }
 
-    SystemOsUmgebung || (name | Text; ziel | *Textwirt) -> Bool
+    SystemBsUmgebung || (name | Text; ziel | *Textwirt) -> Bool
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
-        status | Fehler = OsText(name; &c).
+        status | Fehler = BsText(name; &c).
         wenn status/IstNio() { ergo unwahr. }
         n | []N8 = c/Sicht().
-        weiche SystemOs/getenv(n/daten)
+        weiche SystemBs/getenv(n/daten)
         {
             /Nichts       => { ergo unwahr. }
             /Etwas(z)     =>
@@ -238,12 +238,12 @@ sonst
         }
     }
 
-    SystemOsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
+    SystemBsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
     {
         puffer | [4096]N8.
-        weiche SystemOs/getcwd(puffer/daten; 4096)
+        weiche SystemBs/getcwd(puffer/daten; 4096)
         {
-            /Nichts   => { ergo OsFehler(). }
+            /Nichts   => { ergo BsFehler(). }
             /Etwas(*) => {}
         }
         länge | N64 = 0.
@@ -252,9 +252,9 @@ sonst
         ergo ziel/VersucheAnhängenBytes(bytes).
     }
 
-    SystemOsBeenden || (code | G32)
+    SystemBsBeenden || (code | G32)
     {
-        SystemOs/exit(code).
+        SystemBs/exit(code).
     }
 
     ## Zeiger auf die durch Nullbytes getrennten Texte in `block`, mit Nullzeiger am Ende
@@ -282,13 +282,13 @@ sonst
         ergo zeiger.
     }
 
-    SystemOsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
+    SystemBsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
     {
         block | Liste[N8] = {}.
         final block/Freigeben().
         für i | 0..argumente/länge
         {
-            status | Fehler = OsText(argumente[i]; &block).
+            status | Fehler = BsText(argumente[i]; &block).
             wenn status/IstNio() { ergo 0; status. }
         }
         variablen; u_status |= Datei/LeseAlles(»/proc/self/environ«).
@@ -303,21 +303,21 @@ sonst
         final FeldFreigeben(envp).
 
         ## Die eigene gepufferte Ausgabe zuerst, sonst steht sie hinter der des neuen Prozesses
-        SystemOs/fflush(/Nichts).
+        SystemBs/fflush(/Nichts).
         nummer | G32 = 0.
-        ergebnis |= SystemOs/posix_spawnp(&nummer; argv[0]; /Nichts; /Nichts; argv/daten; envp/daten).
-        wenn ergebnis != 0 { ergo 0; OsFehlerAus(ergebnis). }
+        ergebnis |= SystemBs/posix_spawnp(&nummer; argv[0]; /Nichts; /Nichts; argv/daten; envp/daten).
+        wenn ergebnis != 0 { ergo 0; BsFehlerAus(ergebnis). }
         ergo N64(nummer); /KeinFehler.
     }
 
-    SystemOsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
+    SystemBsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
     {
         zustand | G32 = 0.
         solange wahr
         {
-            wenn SystemOs/waitpid(G32(kennung); &zustand; 0) >= 0 { raus. }
+            wenn SystemBs/waitpid(G32(kennung); &zustand; 0) >= 0 { raus. }
             ## EINTR: noch einmal
-            wenn CFehlerkennung() != 4 { ergo 0; OsFehler(). }
+            wenn CFehlerkennung() != 4 { ergo 0; BsFehler(). }
         }
         signal | G32 = zustand % 128.
         ## Wie die Shell: 128 + Signalnummer, wenn ein Signal den Prozess beendet hat

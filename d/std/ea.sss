@@ -1163,7 +1163,7 @@ impl LeserQuelle für StandardEingabe
 {
     LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        n; status |= EaOsLies(ego; ziel).
+        n; status |= EaBsLies(ego; ziel).
         ergo n; status.
     }
 }
@@ -1175,7 +1175,7 @@ impl SchreiberQuelle für StandardFehler
 {
     SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        n; status |= EaOsFehlerAusgeben(daten).
+        n; status |= EaBsFehlerAusgeben(daten).
         ergo n; status.
     }
 }

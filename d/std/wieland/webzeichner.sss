@@ -22,7 +22,7 @@
     {
         weiche fenster/zustand
         {
-            /Etwas(z) => { ergo BrowserOs/fenster_grafik(BrowserNummer(z)). }
+            /Etwas(z) => { ergo BrowserBs/fenster_grafik(BrowserNummer(z)). }
             /Nichts => {}
         }
         ergo 0.
@@ -87,7 +87,7 @@
             {
                 t | *WebTextur = &ego/texturen[N64(i)].
                 wenn t/generation == 0 ∨ ego/einheit/texturen/Gilt(N32(i); t/generation) { weiter. }
-                BrowserOs/fenster_textur_weg(ego/Nummer(); N64(i)).
+                BrowserBs/fenster_textur_weg(ego/Nummer(); N64(i)).
                 t/generation = 0.
             }
             für i | 0..liste/befehle/länge
@@ -130,7 +130,7 @@
                 }
             }
             maße | [6]N64 = { t/breite; t/höhe; x0; y0; x1 - x0; y1 - y0 }.
-            BrowserOs/fenster_textur(ego/Nummer(); N64(textur/kennung); t/bild/Pixel()/daten; maße[..]/daten).
+            BrowserBs/fenster_textur(ego/Nummer(); N64(textur/kennung); t/bild/Pixel()/daten; maße[..]/daten).
             da/generation = textur/generation.
             da/stand = t/stand.
             ergo wahr.
@@ -159,7 +159,7 @@
             befehle | []N8 = AlsBytes(ego/befehle/Sicht()).
             grund | N64 = N64(hintergrund/r) * 65536 + N64(hintergrund/g) * 256 + N64(hintergrund/b).
             maße | [6]N64 = { breite; höhe; grund; ecken/länge; indizes/länge; befehle/länge }.
-            BrowserOs/fenster_zeichnen(ego/Nummer(); maße[..]/daten; ecken/daten; indizes/daten; befehle/daten).
+            BrowserBs/fenster_zeichnen(ego/Nummer(); maße[..]/daten; ecken/daten; indizes/daten; befehle/daten).
         }
 
         Nummer || (*ego) -> N64

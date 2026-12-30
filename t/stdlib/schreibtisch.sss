@@ -109,7 +109,7 @@ PrüfeMuster || ()
         PrüfeWahr(d/tabelle/GetFileName(d; &name) >= 0).
         weiche name
         {
-            /Etwas(w) => { PrüfeWahr(OsVonWeit(w; OsWeitLänge(w); ziel)/IstIo()). }
+            /Etwas(w) => { PrüfeWahr(BsVonWeit(w; BsWeitLänge(w); ziel)/IstIo()). }
             /Nichts   => {}
         }
         SchreibtischOle/CoTaskMemFree(name).

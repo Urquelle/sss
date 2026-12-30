@@ -34,7 +34,7 @@ parallel_prüfer_alle_prüfungen_ausführen(
     parallel_prüfer_prüfung_ausführen(
         schöpfer, prüfer,
         bis_text("OS-Threading, Sperren, RW-Lock & Worker-Pool"),
-        parallel_prüfer_os_threading_und_pool_prüfen, ausgabe);
+        parallel_prüfer_bs_threading_und_pool_prüfen, ausgabe);
     parallel_prüfer_prüfung_ausführen(
         schöpfer, prüfer,
         bis_text("Stufe 1: Paralleles Multi-Datei-Parsen & Determinismus"),
@@ -79,7 +79,7 @@ qs_pool_test_aufgabe(g32 idx, g32 arbeiter, void* kontext)
 }
 
 Prüfung_Ergebnis
-parallel_prüfer_os_threading_und_pool_prüfen(SPF_schöpfer_t* schöpfer, Parallel_Prüfer* prüfer)
+parallel_prüfer_bs_threading_und_pool_prüfen(SPF_schöpfer_t* schöpfer, Parallel_Prüfer* prüfer)
 {
     (void)schöpfer;
     (void)prüfer;

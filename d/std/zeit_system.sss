@@ -4,7 +4,7 @@
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
-    ZeitOs || fremd »kernel32«
+    ZeitBs || fremd »kernel32«
     {
         QueryPerformanceCounter   || (ziel | *G64) -> G32.
         QueryPerformanceFrequency || (ziel | *G64) -> G32.
@@ -12,22 +12,22 @@
     }
 
     ##* Nanosekunden einer Uhr, die nie zurückspringt
-    ZeitOsMonoton || () -> G64
+    ZeitBsMonoton || () -> G64
     {
         stand | G64 = 0.
         frequenz | G64 = 1.
-        ZeitOs/QueryPerformanceFrequency(&frequenz).
-        ZeitOs/QueryPerformanceCounter(&stand).
+        ZeitBs/QueryPerformanceFrequency(&frequenz).
+        ZeitBs/QueryPerformanceCounter(&stand).
         ## Getrennt rechnen, damit stand * 1e9 nicht überläuft
         ergo (stand : frequenz) * 1000000000 + (stand % frequenz) * 1000000000 : frequenz.
     }
 
     ##* Nanosekunden seit 1970-01-01 UTC
-    ZeitOsUnix || () -> G64
+    ZeitBsUnix || () -> G64
     {
         ## FILETIME: 100 ns seit 1601
         ticks | G64 = 0.
-        ZeitOs/GetSystemTimeAsFileTime(&ticks).
+        ZeitBs/GetSystemTimeAsFileTime(&ticks).
         ergo (ticks - 116444736000000000) * 100.
     }
 }
@@ -35,21 +35,21 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 {
     ZeitSpanne || schablone { sekunden | G64. nanos | G64. }
 
-    ZeitOs || fremd »c«
+    ZeitBs || fremd »c«
     {
         clock_gettime || (uhr | G32; ziel | *ZeitSpanne) -> G32.
     }
 
-    ZeitOsLesen || (uhr | G32) -> G64
+    ZeitBsLesen || (uhr | G32) -> G64
     {
         z | ZeitSpanne = {}.
-        fehler |= ZeitOs/clock_gettime(uhr; &z).
+        fehler |= ZeitBs/clock_gettime(uhr; &z).
         wenn fehler != 0 { ergo 0. }
         ergo z/sekunden * 1000000000 + z/nanos.
     }
 
-    ZeitOsMonoton || () -> G64 { ergo ZeitOsLesen(1). }   ## CLOCK_MONOTONIC
-    ZeitOsUnix    || () -> G64 { ergo ZeitOsLesen(0). }   ## CLOCK_REALTIME
+    ZeitBsMonoton || () -> G64 { ergo ZeitBsLesen(1). }   ## CLOCK_MONOTONIC
+    ZeitBsUnix    || () -> G64 { ergo ZeitBsLesen(0). }   ## CLOCK_REALTIME
 }
 sonst
 {
@@ -59,22 +59,22 @@ sonst
 ## Abstand der Ortszeit zur Weltzeit in Sekunden, Sommerzeit eingerechnet; 0, wenn das System ihn nicht nennt
 #wenn BETRIEBSSYSTEM == /Windows
 {
-    ZeitOsZone || fremd »kernel32«
+    ZeitBsZone || fremd »kernel32«
     {
         FileTimeToSystemTime           || (ticks | *G64; ziel | *[8]N16) -> G32.
         SystemTimeToTzSpecificLocalTime || (zone | Option[*N8]; welt | *[8]N16; ort | *[8]N16) -> G32.
         SystemTimeToFileTime           || (zeit | *[8]N16; ziel | *G64) -> G32.
     }
 
-    ZeitOsOrtsversatz || (sekunden | G64) -> G64
+    ZeitBsOrtsversatz || (sekunden | G64) -> G64
     {
         welt | [8]N16 = {}.
         ort | [8]N16 = {}.
         ticks | G64 = (sekunden + 11644473600) * 10000000.
         ziel | G64 = 0.
-        wenn ZeitOsZone/FileTimeToSystemTime(&ticks; &welt) == 0 { ergo 0. }
-        wenn ZeitOsZone/SystemTimeToTzSpecificLocalTime(/Nichts; &welt; &ort) == 0 { ergo 0. }
-        wenn ZeitOsZone/SystemTimeToFileTime(&ort; &ziel) == 0 { ergo 0. }
+        wenn ZeitBsZone/FileTimeToSystemTime(&ticks; &welt) == 0 { ergo 0. }
+        wenn ZeitBsZone/SystemTimeToTzSpecificLocalTime(/Nichts; &welt; &ort) == 0 { ergo 0. }
+        wenn ZeitBsZone/SystemTimeToFileTime(&ort; &ziel) == 0 { ergo 0. }
         ergo (ziel - ticks) : 10000000.
     }
 }
@@ -89,16 +89,16 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         zone    | N64.
     }
 
-    ZeitOsZone || fremd »c«
+    ZeitBsZone || fremd »c«
     {
         localtime_r || (zeit | *G64; ziel | *ZeitKalender) -> Option[*ZeitKalender].
     }
 
-    ZeitOsOrtsversatz || (sekunden | G64) -> G64
+    ZeitBsOrtsversatz || (sekunden | G64) -> G64
     {
         zeit | G64 = sekunden.
         k | ZeitKalender = {}.
-        weiche ZeitOsZone/localtime_r(&zeit; &k)
+        weiche ZeitBsZone/localtime_r(&zeit; &k)
         {
             /Etwas(*) => { ergo k/versatz. }
             /Nichts   => { ergo 0. }
@@ -108,7 +108,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 }
 sonst
 {
-    ZeitOsZone || fremd »browser« { ortsversatz || (sekunden | G64) -> G64. }
+    ZeitBsZone || fremd »browser« { ortsversatz || (sekunden | G64) -> G64. }
 
-    ZeitOsOrtsversatz || (sekunden | G64) -> G64 { ergo ZeitOsZone/ortsversatz(sekunden). }
+    ZeitBsOrtsversatz || (sekunden | G64) -> G64 { ergo ZeitBsZone/ortsversatz(sekunden). }
 }

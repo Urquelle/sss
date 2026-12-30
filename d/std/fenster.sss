@@ -458,7 +458,7 @@ impl Fenster
             ergo leer; /UngültigeGröße.
         }
         ## Ohne Backend nichts anfordern
-        wenn ¬FensterOsVorhanden() { ergo leer; /NichtUnterstützt. }
+        wenn ¬FensterBsVorhanden() { ergo leer; /NichtUnterstützt. }
         angefordert; status |= Anfordern(FensterZustand; wirt).
         weiche angefordert
         {
@@ -478,7 +478,7 @@ impl Fenster
                     /Nichts   => {}
                     /Etwas(l) => { wenn l/breite > 0 ∧ l/höhe > 0 ∧ l/breite <= BILD_SEITE_MAX ∧ l/höhe <= BILD_SEITE_MAX { z/wunschlage = lage. } }
                 }
-                geöffnet | Fehler = FensterOsÖffnen(z; titel; breite; höhe; sichtbarkeit).
+                geöffnet | Fehler = FensterBsÖffnen(z; titel; breite; höhe; sichtbarkeit).
                 wenn geöffnet/IstNio()
                 {
                     z/ereignisse/Freigeben().
@@ -525,7 +525,7 @@ impl Fenster
                 wenn z/ereignisse/IstLeer()
                 {
                     z/ablage/Leeren().
-                    FensterOsAbholen().
+                    FensterBsAbholen().
                 }
                 weiche z/ereignisse/NimmVorne()
                 {
@@ -576,7 +576,7 @@ impl Fenster
             weiche ego/zustand
             {
                 /Nichts   => { ergo unwahr. }
-                /Etwas(*) => { FensterOsWarten(). }
+                /Etwas(*) => { FensterBsWarten(). }
             }
         }
         ergo unwahr.
@@ -598,7 +598,7 @@ impl Fenster
             }
             rest | G64 = wartezeit/nanos - beginn/Vergangen()/nanos.
             wenn rest <= 0 { ergo unwahr. }
-            FensterOsWartenBis(rest).
+            FensterBsWartenBis(rest).
         }
         ergo unwahr.
     }
@@ -614,7 +614,7 @@ impl Fenster
             /Nichts   => { ergo 1,0. }
             /Etwas(z) =>
             {
-                wenn z/skalierung <= 0,0 { z/skalierung = FensterOsSkalierung(z). }
+                wenn z/skalierung <= 0,0 { z/skalierung = FensterBsSkalierung(z). }
                 wenn z/skalierung <= 0,0 { z/skalierung = 1,0. }
                 ergo z/skalierung.
             }
@@ -666,8 +666,8 @@ impl Fenster
                 l | Eingabelage = z/eingabelage.
                 z/eingabemethode = art.
                 z/eingabelage = lage.
-                wenn art != alt { FensterOsEingabemethode(z). }
-                wenn art != /Ohne ∧ (art != alt ∨ l/x != lage/x ∨ l/y != lage/y ∨ l/breite != lage/breite ∨ l/höhe != lage/höhe) { FensterOsEingabelage(z). }
+                wenn art != alt { FensterBsEingabemethode(z). }
+                wenn art != /Ohne ∧ (art != alt ∨ l/x != lage/x ∨ l/y != lage/y ∨ l/breite != lage/breite ∨ l/höhe != lage/höhe) { FensterBsEingabelage(z). }
             }
         }
     }
@@ -690,7 +690,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => {}
-            /Etwas(z) => { FensterOsEingabeVerwerfen(z). }
+            /Etwas(z) => { FensterBsEingabeVerwerfen(z). }
         }
     }
 
@@ -703,7 +703,7 @@ impl Fenster
             /Etwas(z) =>
             {
                 z/zeiger = form.
-                FensterOsSetzeZeiger(z).
+                FensterBsSetzeZeiger(z).
             }
         }
     }
@@ -721,7 +721,7 @@ impl Fenster
             /Etwas(z) =>
             {
                 ziel/Leeren().
-                ergo FensterOsZwischenablageLesen(z; ziel).
+                ergo FensterBsZwischenablageLesen(z; ziel).
             }
         }
         ergo /UngültigesArgument.
@@ -738,7 +738,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => { ergo /UngültigesArgument. }
-            /Etwas(z) => { ergo FensterOsZwischenablageSchreiben(z; text). }
+            /Etwas(z) => { ergo FensterBsZwischenablageSchreiben(z; text). }
         }
         ergo /UngültigesArgument.
     }
@@ -747,14 +747,14 @@ impl Fenster
     ##* System es nicht verrät. Unter X11 gilt die Einstellung von GTK (`GTK_THEME`, `settings.ini`).
     SystemFarbschema || () -> Farbschema
     {
-        ergo FensterOsFarbschema().
+        ergo FensterBsFarbschema().
     }
 
     ##* `wahr`, wenn der Benutzer im System Animationen abgeschaltet hat; dann bitte ohne
     ##* Übergänge und Bewegung zeichnen. Unter X11 gibt es keine solche Einstellung: immer `unwahr`.
     ReduzierteBewegung || () -> Bool
     {
-        ergo FensterOsReduzierteBewegung().
+        ergo FensterBsReduzierteBewegung().
     }
 
     ##* Doppelklickzeit, Radzeilen, Textfaktor und hoher Kontrast, wie der Benutzer sie eingestellt hat. Sie können sich
@@ -762,7 +762,7 @@ impl Fenster
     ##* X11 kennt die Doppelklickzeit und den Kontrast aus den Einstellungen von GTK, der Browser Textfaktor und Kontrast.
     Systemwerte || () -> Systemwerte
     {
-        ergo FensterOsSystemwerte().
+        ergo FensterBsSystemwerte().
     }
 
     ##* Ändert den Titel. Fehler: `UngültigesArgument` (kein Fenster oder ein Nullbyte im Titel), `UngültigesFormat`,
@@ -772,7 +772,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => { ergo /UngültigesArgument. }
-            /Etwas(z) => { ergo FensterOsSetzeTitel(z; titel). }
+            /Etwas(z) => { ergo FensterBsSetzeTitel(z; titel). }
         }
         ergo /UngültigesArgument.
     }
@@ -787,7 +787,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => { ergo /UngültigesArgument. }
-            /Etwas(z) => { ergo FensterOsSetzeSymbol(z; bild). }
+            /Etwas(z) => { ergo FensterBsSetzeSymbol(z; bild). }
         }
         ergo /UngültigesArgument.
     }
@@ -803,7 +803,7 @@ impl Fenster
             {
                 z/mindest_breite = Min(breite; BILD_SEITE_MAX).
                 z/mindest_höhe = Min(höhe; BILD_SEITE_MAX).
-                FensterOsMindestgröße(z).
+                FensterBsMindestgröße(z).
             }
         }
     }
@@ -812,7 +812,7 @@ impl Fenster
     ##* Windows; anderswo geschieht nichts.
     SetzeFarbschema || (*ego; schema | Farbschema)
     {
-        weiche ego/zustand { /Etwas(z) => { FensterOsFarbschema(z; schema). } /Nichts => {} }
+        weiche ego/zustand { /Etwas(z) => { FensterBsFarbschema(z; schema). } /Nichts => {} }
     }
 
     ##* Legt ein Material von Windows 11 hinter das Fenster. Zu sehen ist es, wo das Gezeigte durchsichtig ist, und das geht
@@ -828,7 +828,7 @@ impl Fenster
             /Etwas(z) =>
             {
                 wenn material == z/material { ergo /KeinFehler. }
-                status | Fehler = FensterOsMaterial(z; material).
+                status | Fehler = FensterBsMaterial(z; material).
                 wenn status/IstIo() { z/material = material. }
                 ergo status.
             }
@@ -857,9 +857,9 @@ impl Fenster
             /Etwas(z) =>
             {
                 wenn an == z/feste_größe { ergo. }
-                wenn an ∧ z/sichtbar ∧ ¬z/vollbild ∧ FensterOsIstMaximiert(z) { FensterOsWiederherstellen(z). }
+                wenn an ∧ z/sichtbar ∧ ¬z/vollbild ∧ FensterBsIstMaximiert(z) { FensterBsWiederherstellen(z). }
                 z/feste_größe = an.
-                FensterOsFesteGröße(z).
+                FensterBsFesteGröße(z).
             }
         }
     }
@@ -883,7 +883,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => { ergo {}. }
-            /Etwas(z) => { ergo FensterOsLage(z). }
+            /Etwas(z) => { ergo FensterBsLage(z). }
         }
         ergo {}.
     }
@@ -899,7 +899,7 @@ impl Fenster
             /Etwas(z) =>
             {
                 wenn z/vollbild ∨ lage/breite == 0 ∨ lage/höhe == 0 ∨ lage/breite > BILD_SEITE_MAX ∨ lage/höhe > BILD_SEITE_MAX { ergo. }
-                FensterOsSetzeLage(z; lage).
+                FensterBsSetzeLage(z; lage).
             }
         }
     }
@@ -940,7 +940,7 @@ impl Fenster
             {
                 wenn an == z/vollbild { ergo. }
                 z/vollbild = an.
-                FensterOsVollbild(z).
+                FensterBsVollbild(z).
             }
         }
     }
@@ -966,7 +966,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => { ergo /UngültigesArgument. }
-            /Etwas(z) => { ergo FensterOsTitelleiste(z; anbieter). }
+            /Etwas(z) => { ergo FensterBsTitelleiste(z; anbieter). }
         }
         ergo /UngültigesArgument.
     }
@@ -989,7 +989,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => {}
-            /Etwas(z) => { wenn z/sichtbar { FensterOsMinimieren(z). } }
+            /Etwas(z) => { wenn z/sichtbar { FensterBsMinimieren(z). } }
         }
     }
 
@@ -999,7 +999,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => {}
-            /Etwas(z) => { wenn z/sichtbar ∧ ¬z/vollbild ∧ ¬z/feste_größe { FensterOsMaximieren(z). } }
+            /Etwas(z) => { wenn z/sichtbar ∧ ¬z/vollbild ∧ ¬z/feste_größe { FensterBsMaximieren(z). } }
         }
     }
 
@@ -1009,7 +1009,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => {}
-            /Etwas(z) => { wenn z/sichtbar ∧ ¬z/vollbild { FensterOsWiederherstellen(z). } }
+            /Etwas(z) => { wenn z/sichtbar ∧ ¬z/vollbild { FensterBsWiederherstellen(z). } }
         }
     }
 
@@ -1019,7 +1019,7 @@ impl Fenster
         weiche ego/zustand
         {
             /Nichts   => { ergo unwahr. }
-            /Etwas(z) => { ergo FensterOsIstMaximiert(z). }
+            /Etwas(z) => { ergo FensterBsIstMaximiert(z). }
         }
         ergo unwahr.
     }
@@ -1091,17 +1091,17 @@ impl Fenster
                 wenn teil/breite == bild/breite
                 {
                     ab | N64 = teil/y * bild/breite.
-                    FensterOsKopieren(ziel/daten + ab; quelle/daten + ab; teil/breite * teil/höhe * 4).
+                    FensterBsKopieren(ziel/daten + ab; quelle/daten + ab; teil/breite * teil/höhe * 4).
                 }
                 sonst
                 {
                     für y | teil/y..teil/y + teil/höhe
                     {
                         ab | N64 = y * bild/breite + teil/x.
-                        FensterOsKopieren(ziel/daten + ab; quelle/daten + ab; teil/breite * 4).
+                        FensterBsKopieren(ziel/daten + ab; quelle/daten + ab; teil/breite * 4).
                     }
                 }
-                FensterOsZeichnen(z; teil).
+                FensterBsZeichnen(z; teil).
                 ergo /KeinFehler.
             }
         }
@@ -1129,7 +1129,7 @@ impl MitFreigabe für Fenster
             /Nichts   => {}
             /Etwas(z) =>
             {
-                FensterOsSchließen(z).
+                FensterBsSchließen(z).
                 z/ereignisse/Freigeben().
                 z/ablage/Freigeben().
                 z/bild/Freigeben().

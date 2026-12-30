@@ -253,11 +253,11 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
     {
         stelle/ende = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
-        wenn stelle/ende == 0 { ergo OsFehler(). }
+        wenn stelle/ende == 0 { ergo BsFehler(). }
         stelle/weck = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
         wenn stelle/weck == 0
         {
-            grund | Fehler = OsFehler().
+            grund | Fehler = BsFehler().
             NetzBsKern/CloseHandle(stelle/ende).
             ergo grund.
         }
@@ -480,7 +480,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         v/ereignis = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
         wenn v/ereignis == 0
         {
-            v/fehler = OsFehler().
+            v/fehler = BsFehler().
             NetzBsSchließen(sockel).
             ergo /Gescheitert.
         }
@@ -638,7 +638,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        OsWeit(name; &weit) oder_ergo.
+        BsWeit(name; &weit) oder_ergo.
         roh | []N16 = weit/Sicht().
         wunsch | NetzBsNamensantwort = { /familie = NetzWert/AF_UNSPEC; /art = NetzWert/SOCK_STREAM }.
         antwort | Option[*NetzBsNamensantwort] = /Nichts.
@@ -766,7 +766,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             NetzWert/EADDRINUSE => { ergo /AdresseBelegt. }
             NetzWert/ETIMEDOUT => { ergo /Zeitüberschreitung. }
             NetzWert/ENOMEM => { ergo /KeinSpeicher. }
-            sonst => { ergo OsFehlerAus(code). }
+            sonst => { ergo BsFehlerAus(code). }
         }
     }
 
@@ -1029,7 +1029,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
-        OsText(name; &c) oder_ergo.
+        BsText(name; &c) oder_ergo.
         roh | []N8 = c/Sicht().
         wunsch | NetzBsNamensantwort = { /familie = NetzWert/AF_UNSPEC; /art = NetzWert/SOCK_STREAM }.
         antwort | Option[*NetzBsNamensantwort] = /Nichts.

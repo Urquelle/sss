@@ -12,7 +12,7 @@
 #import "std/text.sss".
 #import "std/datei.sss".
 
-BrowserOs || fremd »browser«
+BrowserBs || fremd »browser«
 {
     vorhanden                || () -> G32.
     ##* Liefert die Nummer des Fensters, 0 bei einem Fehler
@@ -37,7 +37,7 @@ BrowserOs || fremd »browser«
     abholen                  || ().
     ##* Wartet auf ein Ereignis, höchstens `nanos`; negativ: beliebig lange
     warten                   || (nanos | G64).
-    ##* Holt das nächste Ereignis in acht Zahlen (siehe `FensterOsAbholen`), 0 ohne
+    ##* Holt das nächste Ereignis in acht Zahlen (siehe `FensterBsAbholen`), 0 ohne
     ereignis                 || (ziel | [*]G64) -> G32.
     ##* Länge des Textes in Bytes, -1 ohne Text; `zwischenablage_holen` kopiert ihn dann
     zwischenablage_lesen     || () -> G64.
@@ -75,32 +75,32 @@ BrowserNummer || (z | *FensterZustand) -> N64
     ergo 0.
 }
 
-FensterOsVorhanden || () -> Bool { ergo BrowserOs/vorhanden() != 0. }
+FensterBsVorhanden || () -> Bool { ergo BrowserBs/vorhanden() != 0. }
 
 ## Ist die Seite schmaler oder feiner aufgelöst, bekommt das Fenster eine andere Größe als gewünscht, wie bei einem
 ## Fensterverwalter, der sie vorgibt: sie steht gleich nach dem Öffnen in `Größe()`
-FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
+FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
 {
     ## Ein Nullbyte im Titel ist überall ein Fehler
     name | Liste[N8] = {}.
     final name/Freigeben().
-    OsText(titel; &name) oder_ergo.
+    BsText(titel; &name) oder_ergo.
     sicht | G32 = 0.
     wenn sichtbarkeit == /Sichtbar { sicht = 1. }
-    nummer |= BrowserOs/fenster_öffnen(titel/daten; titel/länge; breite; höhe; sicht).
+    nummer |= BrowserBs/fenster_öffnen(titel/daten; titel/länge; breite; höhe; sicht).
     wenn nummer == 0 { ergo /NichtUnterstützt. }
     z/kennung = /Web { /fenster = nummer }.
-    z/breite = BrowserOs/fenster_breite(nummer).
-    z/höhe = BrowserOs/fenster_höhe(nummer).
-    z/skalierung = D32(BrowserOs/fenster_skalierung(nummer)) : 1000,0.
+    z/breite = BrowserBs/fenster_breite(nummer).
+    z/höhe = BrowserBs/fenster_höhe(nummer).
+    z/skalierung = D32(BrowserBs/fenster_skalierung(nummer)) : 1000,0.
     z/nächstes = fenster_erstes.
     fenster_erstes = /Etwas(z).
     ergo /KeinFehler.
 }
 
-FensterOsSchließen || (z | *FensterZustand)
+FensterBsSchließen || (z | *FensterZustand)
 {
-    BrowserOs/fenster_schließen(BrowserNummer(z)).
+    BrowserBs/fenster_schließen(BrowserNummer(z)).
     FensterAushängen(z).
 }
 
@@ -137,12 +137,12 @@ BrowserKnopf || (nummer | G64) -> Mausknopf
 BrowserAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
 {
     ## ein Byte mehr, damit auch eine leere Datei einen Block hat
-    block; voll |= FeldAnfordern(N8; BrowserOs/ablage_größe(nummer) + 1).
+    block; voll |= FeldAnfordern(N8; BrowserBs/ablage_größe(nummer) + 1).
     wenn voll/IstNio() { ergo voll. }
     final FeldFreigeben(block).
     name | [1024]N8 = {}.
-    länge |= BrowserOs/ablage_name(nummer; name/daten; 1024).
-    BrowserOs/ablage_holen(nummer; block/daten; block/länge - 1).
+    länge |= BrowserBs/ablage_name(nummer; name/daten; 1024).
+    BrowserBs/ablage_holen(nummer; block/daten; block/länge - 1).
     wenn länge == 0 ∨ länge > 1024 { ergo /UngültigesArgument. }
 
     pfad | Textwirt = {}.
@@ -229,11 +229,11 @@ BrowserMelde || (z | *FensterZustand; w | *[8]G64)
     }
 }
 
-FensterOsAbholen || ()
+FensterBsAbholen || ()
 {
-    BrowserOs/abholen().
+    BrowserBs/abholen().
     w | [8]G64 = {}.
-    solange BrowserOs/ereignis(w/daten) != 0
+    solange BrowserBs/ereignis(w/daten) != 0
     {
         lauf | Option[*FensterZustand] = fenster_erstes.
         solange wahr
@@ -255,22 +255,22 @@ FensterOsAbholen || ()
     }
 }
 
-FensterOsWarten || () { BrowserOs/warten(-1). }
+FensterBsWarten || () { BrowserBs/warten(-1). }
 
-FensterOsWartenBis || (nanos | G64)
+FensterBsWartenBis || (nanos | G64)
 {
-    wenn nanos > 0 { BrowserOs/warten(nanos). }
+    wenn nanos > 0 { BrowserBs/warten(nanos). }
 }
 
 ## Die Seite bekommt immer das ganze Bild und streckt es selbst auf die Fläche
-FensterOsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
+FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
 {
     wenn z/bild_breite == 0 { ergo. }
     pixel | []Farbe = z/bild/Sicht().
-    BrowserOs/fenster_zeigen(BrowserNummer(z); pixel/daten; z/bild_breite; z/bild_höhe).
+    BrowserBs/fenster_zeigen(BrowserNummer(z); pixel/daten; z/bild_breite; z/bild_höhe).
 }
 
-FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
+FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 {
     zu | []Farbe = { /daten = ziel; /länge = bytes : 4 }.
     von | []Farbe = { /daten = quelle; /länge = bytes : 4 }.
@@ -279,12 +279,12 @@ FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
     SpeicherKopieren(zu_bytes/daten; von_bytes/daten; bytes).
 }
 
-FensterOsSkalierung || (z | *FensterZustand) -> D32
+FensterBsSkalierung || (z | *FensterZustand) -> D32
 {
-    ergo D32(BrowserOs/fenster_skalierung(BrowserNummer(z))) : 1000,0.
+    ergo D32(BrowserBs/fenster_skalierung(BrowserNummer(z))) : 1000,0.
 }
 
-FensterOsSetzeZeiger || (z | *FensterZustand)
+FensterBsSetzeZeiger || (z | *FensterZustand)
 {
     form | G32 = weiche z/zeiger
     {
@@ -298,35 +298,35 @@ FensterOsSetzeZeiger || (z | *FensterZustand)
         /Kreuz => 7.
         /Verboten => 8.
     }.
-    BrowserOs/fenster_zeiger(BrowserNummer(z); form).
+    BrowserBs/fenster_zeiger(BrowserNummer(z); form).
 }
 
-FensterOsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
+FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
 {
-    länge |= BrowserOs/zwischenablage_lesen().
+    länge |= BrowserBs/zwischenablage_lesen().
     wenn länge < 0 { ergo /NichtGefunden. }
     wenn länge == 0 { ergo /KeinFehler. }
     bytes | Liste[N8] = {}.
     final bytes/Freigeben().
     für i | 0..N64(länge) { bytes/VersucheAnhängen(0) oder_ergo. }
     block | []N8 = bytes/Sicht().
-    BrowserOs/zwischenablage_holen(block/daten; block/länge).
+    BrowserBs/zwischenablage_holen(block/daten; block/länge).
     ergo ziel/VersucheAnhängenBytes(block).
 }
 
-FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
+FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
 {
     für i | 0..text/länge
     {
         wenn text/daten[i] == 0 { ergo /UngültigesArgument. }
     }
-    BrowserOs/zwischenablage_schreiben(text/daten; text/länge).
+    BrowserBs/zwischenablage_schreiben(text/daten; text/länge).
     ergo /KeinFehler.
 }
 
-FensterOsFarbschema || () -> Farbschema
+FensterBsFarbschema || () -> Farbschema
 {
-    weiche BrowserOs/farbschema()
+    weiche BrowserBs/farbschema()
     {
         1 => { ergo /Hell. }
         2 => { ergo /Dunkel. }
@@ -336,63 +336,63 @@ FensterOsFarbschema || () -> Farbschema
 }
 
 ## Wird sie eingeschaltet, folgt gleich die Lage
-FensterOsEingabemethode || (z | *FensterZustand)
+FensterBsEingabemethode || (z | *FensterZustand)
 {
-    wenn z/eingabemethode == /Ohne { BrowserOs/fenster_eingabe(BrowserNummer(z); 0; 0; 0; 0). }
+    wenn z/eingabemethode == /Ohne { BrowserBs/fenster_eingabe(BrowserNummer(z); 0; 0; 0; 0). }
 }
 
-FensterOsEingabelage || (z | *FensterZustand)
+FensterBsEingabelage || (z | *FensterZustand)
 {
     l | Eingabelage = z/eingabelage.
-    BrowserOs/fenster_eingabe(BrowserNummer(z); 1; G64(l/x); G64(l/y); G64(l/höhe)).
+    BrowserBs/fenster_eingabe(BrowserNummer(z); 1; G64(l/x); G64(l/y); G64(l/höhe)).
 }
 
-FensterOsEingabeVerwerfen || (z | *FensterZustand) {}
-FensterOsReduzierteBewegung || () -> Bool { ergo BrowserOs/reduzierte_bewegung() != 0. }
+FensterBsEingabeVerwerfen || (z | *FensterZustand) {}
+FensterBsReduzierteBewegung || () -> Bool { ergo BrowserBs/reduzierte_bewegung() != 0. }
 
-FensterOsSystemwerte || () -> Systemwerte
+FensterBsSystemwerte || () -> Systemwerte
 {
     erg | Systemwerte = {}.
-    erg/textfaktor = Begrenze(D32(BrowserOs/textfaktor()) : 1000,0; 1,0; 2,25).
-    erg/hoher_kontrast = BrowserOs/hoher_kontrast() != 0.
+    erg/textfaktor = Begrenze(D32(BrowserBs/textfaktor()) : 1000,0; 1,0; 2,25).
+    erg/hoher_kontrast = BrowserBs/hoher_kontrast() != 0.
     ergo erg.
 }
 
-FensterOsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
+FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
 {
     name | Liste[N8] = {}.
     final name/Freigeben().
-    OsText(titel; &name) oder_ergo.
-    BrowserOs/fenster_titel(BrowserNummer(z); titel/daten; titel/länge).
+    BsText(titel; &name) oder_ergo.
+    BrowserBs/fenster_titel(BrowserNummer(z); titel/daten; titel/länge).
     ergo /KeinFehler.
 }
 
-FensterOsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
+FensterBsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
 {
     pixel | []Farbe = bild/Pixel().
-    BrowserOs/fenster_symbol(BrowserNummer(z); pixel/daten; bild/breite; bild/höhe).
+    BrowserBs/fenster_symbol(BrowserNummer(z); pixel/daten; bild/breite; bild/höhe).
     ergo /KeinFehler.
 }
 
-FensterOsMindestgröße || (z | *FensterZustand) {}
+FensterBsMindestgröße || (z | *FensterZustand) {}
 
-FensterOsVollbild || (z | *FensterZustand)
+FensterBsVollbild || (z | *FensterZustand)
 {
     an | G32 = 0.
     wenn z/vollbild { an = 1. }
-    BrowserOs/fenster_vollbild(BrowserNummer(z); an).
+    BrowserBs/fenster_vollbild(BrowserNummer(z); an).
 }
 
 ## Die Titelleiste gehört hier dem System (`Fenster/SetzeTitelleiste`)
-FensterOsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
-FensterOsMinimieren || (z | *FensterZustand) {}
-FensterOsMaximieren || (z | *FensterZustand) {}
-FensterOsWiederherstellen || (z | *FensterZustand) {}
-FensterOsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }
+FensterBsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
+FensterBsMinimieren || (z | *FensterZustand) {}
+FensterBsMaximieren || (z | *FensterZustand) {}
+FensterBsWiederherstellen || (z | *FensterZustand) {}
+FensterBsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }
 
 ## Wo und wie groß die Fläche ist, bestimmt die Seite
-FensterOsFesteGröße || (z | *FensterZustand) {}
-FensterOsLage || (z | *FensterZustand) -> Fensterlage { ergo { /breite = z/breite; /höhe = z/höhe; /skalierung = z/skalierung }. }
-FensterOsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
-FensterOsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
-FensterOsSetzeLage || (z | *FensterZustand; lage | Fensterlage) {}
+FensterBsFesteGröße || (z | *FensterZustand) {}
+FensterBsLage || (z | *FensterZustand) -> Fensterlage { ergo { /breite = z/breite; /höhe = z/höhe; /skalierung = z/skalierung }. }
+FensterBsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
+FensterBsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
+FensterBsSetzeLage || (z | *FensterZustand; lage | Fensterlage) {}

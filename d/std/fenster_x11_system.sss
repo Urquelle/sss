@@ -3,7 +3,7 @@
 ## `libX11.so.6` wird erst zur Laufzeit geladen: ein Programm braucht zum Bauen kein X11 und startet
 ## auch auf einem Rechner ohne. Ohne Bibliothek oder X-Server liefert `Öffnen` `NichtUnterstützt`.
 ##
-## Alles, was Xlib ruft, liegt hinter dem Vertrag `X11Treiber`, dessen VTable erst `FensterOsÖffnen`
+## Alles, was Xlib ruft, liegt hinter dem Vertrag `X11Treiber`, dessen VTable erst `FensterBsÖffnen`
 ## anlegt. So erreicht nur ein Programm, das Fenster öffnet, fremden Code – die Softwaregrafikeinheit
 ## allein läuft auch in WebAssembly.
 
@@ -1792,7 +1792,7 @@ impl X11Treiber für X11Sitzung
 ## Die Seite von »std/fenster.sss«
 ## ---------------------------------------------------------------------------
 
-FensterOsVorhanden || () -> Bool
+FensterBsVorhanden || () -> Bool
 {
     weiche X11Verbinden()
     {
@@ -1802,13 +1802,13 @@ FensterOsVorhanden || () -> Bool
     ergo unwahr.
 }
 
-FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
+FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
 {
     ## Koordinaten haben in X11 16 Bit mit Vorzeichen
     wenn breite > N64(G16/MAX) ∨ höhe > N64(G16/MAX) { ergo /UngültigeGröße. }
     name | Liste[N8] = {}.
     final name/Freigeben().
-    OsText(titel; &name) oder_ergo.
+    BsText(titel; &name) oder_ergo.
     n | []N8 = name/Sicht().
 
     weiche X11Verbinden()
@@ -1890,7 +1890,7 @@ FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
     ergo /NichtUnterstützt.
 }
 
-FensterOsSchließen || (z | *FensterZustand)
+FensterBsSchließen || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -1899,7 +1899,7 @@ FensterOsSchließen || (z | *FensterZustand)
     }
 }
 
-FensterOsAbholen || ()
+FensterBsAbholen || ()
 {
     weiche x11
     {
@@ -1908,7 +1908,7 @@ FensterOsAbholen || ()
     }
 }
 
-FensterOsWarten || ()
+FensterBsWarten || ()
 {
     weiche x11
     {
@@ -1917,7 +1917,7 @@ FensterOsWarten || ()
     }
 }
 
-FensterOsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
+FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
 {
     weiche x11
     {
@@ -1926,7 +1926,7 @@ FensterOsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
     }
 }
 
-FensterOsWartenBis || (nanos | G64)
+FensterBsWartenBis || (nanos | G64)
 {
     weiche x11
     {
@@ -1935,7 +1935,7 @@ FensterOsWartenBis || (nanos | G64)
     }
 }
 
-FensterOsSkalierung || (z | *FensterZustand) -> D32
+FensterBsSkalierung || (z | *FensterZustand) -> D32
 {
     weiche x11
     {
@@ -1945,7 +1945,7 @@ FensterOsSkalierung || (z | *FensterZustand) -> D32
     ergo 1,0.
 }
 
-FensterOsSetzeZeiger || (z | *FensterZustand)
+FensterBsSetzeZeiger || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -1954,7 +1954,7 @@ FensterOsSetzeZeiger || (z | *FensterZustand)
     }
 }
 
-FensterOsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
+FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
 {
     weiche x11
     {
@@ -1964,7 +1964,7 @@ FensterOsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehle
     ergo /NichtUnterstützt.
 }
 
-FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
+FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
 {
     weiche x11
     {
@@ -1974,11 +1974,11 @@ FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
     ergo /NichtUnterstützt.
 }
 
-FensterOsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
+FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
 {
     name | Liste[N8] = {}.
     final name/Freigeben().
-    OsText(titel; &name) oder_ergo.
+    BsText(titel; &name) oder_ergo.
     weiche x11
     {
         /Etwas(t) => { t/Titel(z; name/Sicht()). ergo /KeinFehler. }
@@ -1987,7 +1987,7 @@ FensterOsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
     ergo /NichtUnterstützt.
 }
 
-FensterOsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
+FensterBsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
 {
     weiche x11
     {
@@ -1997,7 +1997,7 @@ FensterOsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
     ergo /NichtUnterstützt.
 }
 
-FensterOsMindestgröße || (z | *FensterZustand)
+FensterBsMindestgröße || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -2006,7 +2006,7 @@ FensterOsMindestgröße || (z | *FensterZustand)
     }
 }
 
-FensterOsVollbild || (z | *FensterZustand)
+FensterBsVollbild || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -2018,16 +2018,16 @@ FensterOsVollbild || (z | *FensterZustand)
 ## Der Ordner der Einstellungen: `XDG_CONFIG_HOME` oder `~/.config`
 X11Einstellungsordner || (basis | *Textwirt) -> Bool
 {
-    wenn SystemOsUmgebung(»XDG_CONFIG_HOME«; basis) ∧ ¬basis/IstLeer() { ergo wahr. }
+    wenn SystemBsUmgebung(»XDG_CONFIG_HOME«; basis) ∧ ¬basis/IstLeer() { ergo wahr. }
     haus | Textwirt = {}.
     final haus/Freigeben().
-    wenn ¬(SystemOsUmgebung(»HOME«; &haus) ∧ ¬haus/IstLeer()) { ergo unwahr. }
+    wenn ¬(SystemBsUmgebung(»HOME«; &haus) ∧ ¬haus/IstLeer()) { ergo unwahr. }
     basis/Leeren().
     ergo basis/VersucheAnhängenText(haus/AlsText())/IstIo() ∧ basis/VersucheAnhängenText(»/.config«)/IstIo().
 }
 
 ## Textfaktor und Radzeilen gibt es unter X11 nicht: GNOME rechnet die Textgröße in `Xft.dpi` ein (`Skalierung`)
-FensterOsSystemwerte || () -> Systemwerte
+FensterBsSystemwerte || () -> Systemwerte
 {
     erg | Systemwerte = {}.
     basis | Textwirt = {}.
@@ -2039,7 +2039,7 @@ FensterOsSystemwerte || () -> Systemwerte
     }
     thema | Textwirt = {}.
     final thema/Freigeben().
-    wenn SystemOsUmgebung(»GTK_THEME«; &thema) ∧ ¬thema/IstLeer()
+    wenn SystemBsUmgebung(»GTK_THEME«; &thema) ∧ ¬thema/IstLeer()
     {
         erg/hoher_kontrast = X11Enthält(thema/AlsText(); »highcontrast«).
     }
@@ -2047,11 +2047,11 @@ FensterOsSystemwerte || () -> Systemwerte
 }
 
 ## GTK sagt es mit `GTK_THEME` oder in `settings.ini`; sonst weiß man es nicht
-FensterOsFarbschema || () -> Farbschema
+FensterBsFarbschema || () -> Farbschema
 {
     thema | Textwirt = {}.
     final thema/Freigeben().
-    wenn SystemOsUmgebung(»GTK_THEME«; &thema) ∧ ¬thema/IstLeer()
+    wenn SystemBsUmgebung(»GTK_THEME«; &thema) ∧ ¬thema/IstLeer()
     {
         wenn X11Dunkel(thema/AlsText()) { ergo /Dunkel. }
         ergo /Hell.
@@ -2065,17 +2065,17 @@ FensterOsFarbschema || () -> Farbschema
 }
 
 ## Die Eingabemethode zeigt entstehenden Text im eigenen Fenster (`XIMPreeditNothing`)
-FensterOsEingabemethode || (z | *FensterZustand) {}
-FensterOsEingabelage || (z | *FensterZustand) {}
-FensterOsEingabeVerwerfen || (z | *FensterZustand) {}
+FensterBsEingabemethode || (z | *FensterZustand) {}
+FensterBsEingabelage || (z | *FensterZustand) {}
+FensterBsEingabeVerwerfen || (z | *FensterZustand) {}
 
 ## X11 kennt keine Einstellung dafür
-FensterOsReduzierteBewegung || () -> Bool
+FensterBsReduzierteBewegung || () -> Bool
 {
     ergo unwahr.
 }
 
-FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
+FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 {
     zu | []Farbe = { /daten = ziel; /länge = bytes : 4 }.
     von | []Farbe = { /daten = quelle; /länge = bytes : 4 }.
@@ -2085,20 +2085,20 @@ FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 }
 
 ## Die Titelleiste gehört hier dem System (`Fenster/SetzeTitelleiste`)
-FensterOsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
+FensterBsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
 
-FensterOsMinimieren || (z | *FensterZustand)
+FensterBsMinimieren || (z | *FensterZustand)
 {
     weiche x11 { /Etwas(t) => { t/Minimiere(z). } /Nichts => {} }
 }
 
-FensterOsMaximieren || (z | *FensterZustand)
+FensterBsMaximieren || (z | *FensterZustand)
 {
     weiche x11 { /Etwas(t) => { t/Maximiere(z; /Maximiert). } /Nichts => {} }
 }
 
 ## Aus der Taskleiste kommt das Fenster zurück, wie es war; sonst hört es auf, maximiert zu sein
-FensterOsWiederherstellen || (z | *FensterZustand)
+FensterBsWiederherstellen || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -2111,26 +2111,26 @@ FensterOsWiederherstellen || (z | *FensterZustand)
     }
 }
 
-FensterOsIstMaximiert || (z | *FensterZustand) -> Bool
+FensterBsIstMaximiert || (z | *FensterZustand) -> Bool
 {
     weiche x11 { /Etwas(t) => { ergo t/Stand(z)/maximiert. } /Nichts => {} }
     ergo unwahr.
 }
 
-FensterOsFesteGröße || (z | *FensterZustand) { FensterOsMindestgröße(z). }
+FensterBsFesteGröße || (z | *FensterZustand) { FensterBsMindestgröße(z). }
 
-FensterOsLage || (z | *FensterZustand) -> Fensterlage
+FensterBsLage || (z | *FensterZustand) -> Fensterlage
 {
     ## Was beim letzten Abholen noch nicht feststand
     weiche x11 { /Etwas(t) => { t/LagenMerken(). } /Nichts => {} }
     erg | Fensterlage = z/normal.
-    erg/maximiert = FensterOsIstMaximiert(z) ∨ (z/vollbild ∧ z/normal/maximiert).
+    erg/maximiert = FensterBsIstMaximiert(z) ∨ (z/vollbild ∧ z/normal/maximiert).
     ergo erg.
 }
 
-FensterOsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
-FensterOsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
-FensterOsSetzeLage || (z | *FensterZustand; lage | Fensterlage)
+FensterBsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
+FensterBsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
+FensterBsSetzeLage || (z | *FensterZustand; lage | Fensterlage)
 {
     l | Fensterlage = lage.
     weiche x11 { /Etwas(t) => { t/Stelle(z; &l). } /Nichts => {} }

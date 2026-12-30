@@ -170,7 +170,7 @@
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        wenn OsWeit(text; &weit)/IstNio() { ergo 0. }
+        wenn BsWeit(text; &weit)/IstNio() { ergo 0. }
         b | []N16 = weit/Sicht().
         ergo UiaAuto/SysAllocString(b/daten).
     }
@@ -927,7 +927,7 @@
         solange text[länge] != 0 { länge += 1. }
         neu | Textwirt = {}.
         final neu/Freigeben().
-        wenn OsVonWeit(text; länge; &neu)/IstNio() { ergo UIA_GESPERRT. }
+        wenn BsVonWeit(text; länge; &neu)/IstNio() { ergo UIA_GESPERRT. }
         weiche UiaBrücke(f)/ui
         {
             /Etwas(ui) => { ui/WünscheText(f/kennung; neu/AlsText()). }
@@ -1228,14 +1228,14 @@ sonst #wenn BETRIEBSSYSTEM == /Web
                 a | *Ansage = &ui/ansagen[N64(i)].
                 dringend | G32 = 0.
                 wenn a/art == /Dringend { dringend = 1. }
-                BrowserOs/fenster_ansage(nummer; a/text/daten; a/text/länge; dringend).
+                BrowserBs/fenster_ansage(nummer; a/text/daten; a/text/länge; dringend).
             }
             stand | N64 = WebStreuwert(ui).
             wenn stand == ego/gezeigt { ergo. }
             ego/gezeigt = stand.
             ego/Beschreibe(ui).
             text | Text = ego/baum/AlsText().
-            BrowserOs/fenster_zugang(nummer; text/daten; text/länge).
+            BrowserBs/fenster_zugang(nummer; text/daten; text/länge).
         }
 
         ## Der erste Satz nennt das Element mit dem Fokus und den Eintrag, der in einer offenen Liste hervorgehoben ist (sonst

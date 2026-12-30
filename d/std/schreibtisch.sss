@@ -112,7 +112,7 @@ impl Dateiauswahl
 Dateidialog || (stil | Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster] = /Nichts) -> Fehler
 {
     ziel/Leeren().
-    status | Fehler = SchreibtischOsDialog(&stil; ziel; fenster).
+    status | Fehler = SchreibtischBsDialog(&stil; ziel; fenster).
     wenn status/IstNio() { ziel/Leeren(). }
     ergo status.
 }
@@ -140,5 +140,5 @@ IstUnbedenklich || (adresse | Text) -> Bool
 ÖffneAdresse || (adresse | Text) -> Fehler
 {
     wenn ¬IstUnbedenklich(adresse) { ergo /UngültigesArgument. }
-    ergo SchreibtischOsAdresse(adresse).
+    ergo SchreibtischBsAdresse(adresse).
 }

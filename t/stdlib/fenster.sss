@@ -806,7 +806,7 @@ PrüfeUriListe || ()
             wenn pfade[i]/länge == 0 { weiter. }
             weit | Liste[N16] = {}.
             final weit/Freigeben().
-            PrüfeWahr(OsWeit(pfade[i]; &weit)/IstIo()).
+            PrüfeWahr(BsWeit(pfade[i]; &weit)/IstIo()).
             sicht | []N16 = weit/Sicht().
             für k | 0..sicht/länge { einheiten/Anhängen(sicht[k]). }
         }
@@ -887,7 +887,7 @@ PrüfeUriListe || ()
         Leeren(f).
         name | Liste[N16] = {}.
         final name/Freigeben().
-        PrüfeWahr(OsWeit(»OleDropTargetInterface«; &name)/IstIo()).
+        PrüfeWahr(BsWeit(»OleDropTargetInterface«; &name)/IstIo()).
         einheiten | []N16 = name/Sicht().
         weiche Zielfrage/GetPropW(hwnd; einheiten/daten)
         {
@@ -1070,7 +1070,7 @@ PrüfeUriListe || ()
             {
                 leer | [*]N8 = Zeichnung/CreateCompatibleBitmap(schirm; G32(breite); G32(höhe)).
                 Zeichnung/SelectObject(dc; leer).
-                FensterOsZeichneIn(z; hwnd; dc; /Etwas({ /x = 50; /y = 30; /breite = 20; /höhe = 15 })).
+                FensterBsZeichneIn(z; hwnd; dc; /Etwas({ /x = 50; /y = 30; /breite = 20; /höhe = 15 })).
                 PrüfeGleich(Zeichnung/GetPixel(dc; 60; 40); 5 + 6 * 256 + 7 * 65536).
                 PrüfeGleich(Zeichnung/GetPixel(dc; 50; 30); 1 + 2 * 256 + 3 * 65536).
                 PrüfeGleich(Zeichnung/GetPixel(dc; 69; 44); 1 + 2 * 256 + 3 * 65536).

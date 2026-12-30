@@ -142,7 +142,7 @@
         PrüfeWahr(UiaMuster(t; 10000; &ziel) == UIA_OK ∧ ziel == /Nichts; »lässt sich nicht auslösen«).
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        PrüfeWahr(¬OsWeit(»Zoë 😀«; &weit)/IstNio(); »UTF-16«).
+        PrüfeWahr(¬BsWeit(»Zoë 😀«; &weit)/IstNio(); »UTF-16«).
         w | []N16 = weit/Sicht().
         PrüfeWahr(UiaSchreibe(t; w/daten) == UIA_OK; »schreiben«).
         Bild(&ui; &d).

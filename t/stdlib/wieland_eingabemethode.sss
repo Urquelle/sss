@@ -203,7 +203,7 @@ Felder || (satz | *Schriftsatz)
             {
                 weit | Liste[N16] = {}.
                 final weit/Freigeben().
-                PrüfeWahr(¬OsWeit(»a😀b«; &weit)/IstNio(); »UTF-16«).
+                PrüfeWahr(¬BsWeit(»a😀b«; &weit)/IstNio(); »UTF-16«).
                 w | []N16 = weit/Sicht()[0..4].
                 ## der Cursor steht nie mitten im Ersatzpaar
                 FensterEntsteht(z; w; 2).
@@ -271,7 +271,7 @@ Felder || (satz | *Schriftsatz)
         PrüfeWahr(fz/eingabemethode == /System; »so beginnt ein Fenster«).
         weit | Liste[N16] = {}.
         final weit/Freigeben().
-        PrüfeWahr(¬OsWeit(»かな«; &weit)/IstNio(); »UTF-16«).
+        PrüfeWahr(¬BsWeit(»かな«; &weit)/IstNio(); »UTF-16«).
         für i | 0..7
         {
             ui/WeckeNach(0,0).

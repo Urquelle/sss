@@ -29,7 +29,7 @@ void parallel_prüfer_alle_prüfungen_ausführen(
     Parallel_Prüfer* prüfer,
     FILE* ausgabe);
 
-Prüfung_Ergebnis parallel_prüfer_os_threading_und_pool_prüfen(SPF_schöpfer_t* schöpfer, Parallel_Prüfer* prüfer);
+Prüfung_Ergebnis parallel_prüfer_bs_threading_und_pool_prüfen(SPF_schöpfer_t* schöpfer, Parallel_Prüfer* prüfer);
 Prüfung_Ergebnis parallel_prüfer_stufe1_multi_datei_determinismus_prüfen(SPF_schöpfer_t* schöpfer, Parallel_Prüfer* prüfer);
 Prüfung_Ergebnis parallel_prüfer_stufe2_ir_opt_determinismus_prüfen(SPF_schöpfer_t* schöpfer, Parallel_Prüfer* prüfer);
 Prüfung_Ergebnis parallel_prüfer_json_parser_und_schreiber_prüfen(SPF_schöpfer_t* schöpfer, Parallel_Prüfer* prüfer);

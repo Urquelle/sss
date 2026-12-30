@@ -158,17 +158,17 @@
         final weit/Freigeben().
         wenn stil/titel/länge > 0
         {
-            OsWeit(stil/titel; &weit) oder_ergo.
+            BsWeit(stil/titel; &weit) oder_ergo.
             d/tabelle/SetTitle(d; weit/Sicht()/daten).
         }
         wenn stil/name/länge > 0
         {
-            OsWeit(stil/name; &weit) oder_ergo.
+            BsWeit(stil/name; &weit) oder_ergo.
             d/tabelle/SetFileName(d; weit/Sicht()/daten).
         }
         wenn stil/ordner/länge > 0
         {
-            OsWeit(stil/ordner; &weit) oder_ergo.
+            BsWeit(stil/ordner; &weit) oder_ergo.
             ## Shell-Pfade kennen nur den Rückstrich
             zeichen | []N16 = weit/Sicht().
             für i | 0..zeichen/länge { wenn zeichen[i] == 47 { zeichen[i] = 92. } }
@@ -210,7 +210,7 @@
                     SchreibtischMuster(f/endungen; »;«; &muster) oder_ergo.
                     t = muster/AlsText().
                 }
-                OsWeit(t; &weit) oder_ergo.
+                BsWeit(t; &weit) oder_ergo.
                 stellen/VersucheAnhängen(alle/länge) oder_ergo.
                 alle/VersucheAnhängenAlle(weit/Sicht()) oder_ergo.
             }
@@ -231,7 +231,7 @@
         endung | Text = SchreibtischErsteEndung(stil/filter[0]/endungen).
         wenn stil/art == /Speichern ∧ endung/länge > 0
         {
-            OsWeit(endung; &weit) oder_ergo.
+            BsWeit(endung; &weit) oder_ergo.
             d/tabelle/SetDefaultExtension(d; weit/Sicht()/daten).
         }
         ergo /KeinFehler.
@@ -248,7 +248,7 @@
         weiche name
         {
             /Nichts   => {}
-            /Etwas(t) => { fehler = OsVonWeit(t; OsWeitLänge(t); &ziel/text). }
+            /Etwas(t) => { fehler = BsVonWeit(t; BsWeitLänge(t); &ziel/text). }
         }
         SchreibtischOle/CoTaskMemFree(name).
         fehler oder_ergo.
@@ -306,7 +306,7 @@
         ergo /KeinFehler.
     }
 
-    SchreibtischOsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
+    SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
     {
         besitzer | Option[[*]N8] = /Nichts.
         weiche fenster
@@ -342,13 +342,13 @@
         ergo fehler.
     }
 
-    SchreibtischOsAdresse || (adresse | Text) -> Fehler
+    SchreibtischBsAdresse || (adresse | Text) -> Fehler
     {
         tat, ziel | Liste[N16] = {}.
         final tat/Freigeben().
         final ziel/Freigeben().
-        OsWeit(»open«; &tat) oder_ergo.
-        OsWeit(adresse; &ziel) oder_ergo.
+        BsWeit(»open«; &tat) oder_ergo.
+        BsWeit(adresse; &ziel) oder_ergo.
         ## SW_SHOWNORMAL; bis 32 sind es Fehlernummern
         wenn SchreibtischSchale/ShellExecuteW(/Nichts; tat/Sicht()/daten; ziel/Sicht()/daten; /Nichts; /Nichts; 1) > 32 { ergo /KeinFehler. }
         ergo /NichtUnterstützt.
@@ -369,9 +369,9 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         zeile, lesen | Liste[N8] = {}.
         final zeile/Freigeben().
         final lesen/Freigeben().
-        status | Fehler = OsText(befehl; &zeile).
+        status | Fehler = BsText(befehl; &zeile).
         wenn status/IstNio() { ergo -1; status. }
-        status = OsText(»r«; &lesen).
+        status = BsText(»r«; &lesen).
         wenn status/IstNio() { ergo -1; status. }
         weiche SchreibtischC/popen(zeile/Sicht()/daten; lesen/Sicht()/daten)
         {
@@ -533,7 +533,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo /KeinFehler.
     }
 
-    SchreibtischOsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
+    SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
     {
         zeile, ausgabe | Textwirt = {}.
         final zeile/Freigeben().
@@ -549,7 +549,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo SchreibtischZeilen(ausgabe/AlsText(); ziel).
     }
 
-    SchreibtischOsAdresse || (adresse | Text) -> Fehler
+    SchreibtischBsAdresse || (adresse | Text) -> Fehler
     {
         wenn ¬SchreibtischHat(»xdg-open«) { ergo /NichtUnterstützt. }
         zeile, leer | Textwirt = {}.
@@ -575,9 +575,9 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     }
 
     ## Der Browser gibt Programmen keine Pfade
-    SchreibtischOsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
+    SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
 
-    SchreibtischOsAdresse || (adresse | Text) -> Fehler
+    SchreibtischBsAdresse || (adresse | Text) -> Fehler
     {
         wenn SchreibtischSeite/vorhanden() == 0 { ergo /NichtUnterstützt. }
         SchreibtischSeite/adresse_öffnen(adresse/daten; adresse/länge).
@@ -586,8 +586,8 @@ sonst #wenn BETRIEBSSYSTEM == /Web
 }
 sonst
 {
-    SchreibtischOsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
-    SchreibtischOsAdresse || (adresse | Text) -> Fehler { ergo /NichtUnterstützt. }
+    SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
+    SchreibtischBsAdresse || (adresse | Text) -> Fehler { ergo /NichtUnterstützt. }
 }
 
 ## »png;jpg« wird zu `*.png;*.jpg`; `*` und leer nehmen alles

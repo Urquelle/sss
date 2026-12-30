@@ -30,7 +30,7 @@ SystemArgumenteLesen || ()
     }
     sonst
     {
-        status | Fehler = SystemOsArgumente(&system_block).
+        status | Fehler = SystemBsArgumente(&system_block).
         SammlungPrüfe(status).
     }
     alles | Text = system_block/AlsText().
@@ -60,7 +60,7 @@ Argumente || () -> []Text
 Umgebungsvariable || (name | Text) -> Option[Textwirt]
 {
     erg | Textwirt = {}.
-    wenn SystemOsUmgebung(name; &erg) { ergo /Etwas(erg). }
+    wenn SystemBsUmgebung(name; &erg) { ergo /Etwas(erg). }
     erg/Freigeben().
     ergo /Nichts.
 }
@@ -69,14 +69,14 @@ Umgebungsvariable || (name | Text) -> Option[Textwirt]
 Arbeitsverzeichnis || () -> (pfad | Textwirt = {}; fehler | Fehler = /KeinFehler)
 {
     erg | Textwirt = {}.
-    status | Fehler = SystemOsArbeitsverzeichnis(&erg).
+    status | Fehler = SystemBsArbeitsverzeichnis(&erg).
     ergo erg; status.
 }
 
 ##* Beendet das Programm sofort mit dem Rückgabewert; `final` läuft nicht mehr
 Beenden || (code | G32)
 {
-    SystemOsBeenden(code).
+    SystemBsBeenden(code).
 }
 
 ##* Ein gestarteter Prozess; auf jeden genau einmal warten
@@ -93,7 +93,7 @@ ProzessStarten || (argumente | []Text) -> (prozess | Prozess = {}; fehler | Fehl
 {
     erg | Prozess = {}.
     wenn argumente/länge == 0 { ergo erg; /UngültigesArgument. }
-    kennung; status |= SystemOsStarten(argumente).
+    kennung; status |= SystemBsStarten(argumente).
     wenn status/IstNio() { ergo erg; status. }
     erg/kennung = kennung.
     erg/läuft = wahr.
@@ -107,7 +107,7 @@ impl Prozess
     {
         wenn ¬ego/läuft { ergo 0; /UngültigesArgument. }
         ego/läuft = unwahr.
-        code; status |= SystemOsWarten(ego/kennung).
+        code; status |= SystemBsWarten(ego/kennung).
         ergo code; status.
     }
 }
