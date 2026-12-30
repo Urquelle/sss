@@ -17,6 +17,8 @@ Ausführen || ()
     antwort; fehler2 |= auftraggeber/Hole(»http://127.0.0.1/«; frist).
     PrüfeFehler(fehler2; /NichtUnterstützt; »Hole«).
     antwort/Freigeben().
+    *; auch_tls |= auftraggeber/Hole(»https://127.0.0.1/«; frist).
+    PrüfeFehler(auch_tls; /NichtUnterstützt; »Hole mit https«).
     anfrage | HttpAnfrage = HttpAnfrage/Neu(/POST; »http://localhost/«).
     anfrage/SetzeRumpf(»Hallo«).
     *; fehler3 |= auftraggeber/Sende(&anfrage; frist).

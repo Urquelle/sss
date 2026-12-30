@@ -4,7 +4,7 @@
 ##
 ##     auftraggeber |= Http/HttpAuftraggeber/Neu() oder_ergo.
 ##     final auftraggeber/Freigeben().
-##     antwort |= auftraggeber/Hole(»http://example.org/daten.json«; Frist/In(Zeitspanne/AusSekunden(30))) oder_ergo.
+##     antwort |= auftraggeber/Hole(»https://example.org/daten.json«; Frist/In(Zeitspanne/AusSekunden(30))) oder_ergo.
 ##     final antwort/Freigeben().
 ##     wenn antwort/IstErfolg() { inhalt |= antwort/LeseAlles(1048576) oder_ergo. … }
 ##
@@ -28,7 +28,10 @@
 ## `umgebung/temp_speicherwirt` die Arena des Auftrags, freigeben muss sie daraus nichts. Was eine Verbindung höchstens kosten
 ## darf, steht in `HttpGrenzen`; was gegen das Protokoll verstößt, lehnt die Bibliothek ab, bevor die Steuerung es sieht.
 ##
-## Noch nicht: https, Umlaute im Rechnernamen. Im Erkunder meldet jeder Aufruf `NichtUnterstützt`.
+## `https` geht über std/tls: Das Zertifikat wird immer geprüft (`ZertifikatAbgelehnt`), eigene Wurzeln nimmt
+## `HttpAuftraggeber/Neu({ /wurzeln = pem })`. Eine Weiterleitung von `https` nach `http` ist ein Fehler.
+##
+## Noch nicht: https beim Auftragnehmer, Umlaute im Rechnernamen. Im Erkunder meldet jeder Aufruf `NichtUnterstützt`.
 
 #import "std/datum.sss".
 #import "std/ea.sss".
@@ -38,6 +41,7 @@
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 #import "std/text.sss".
+#import "std/tls.sss".
 #import "std/zeit.sss".
 #import "std/zlib.sss".
 
@@ -278,7 +282,7 @@ impl Webadresse
 {
     ##* Zerlegt `http://rechner:port/pfad?abfrage#abschnitt`. Es wird nichts geraten: Leerzeichen, Steuerzeichen, `\`, ein `%`
     ##* ohne zwei Hexadezimalziffern und `name:passwort@` sind `UngültigesFormat`. Umlaute dürfen in Pfad und Abfrage stehen,
-    ##* beim Senden werden sie kodiert. Im Rechnernamen sind sie `NichtUnterstützt`, ebenso jedes Schema außer `http`.
+    ##* beim Senden werden sie kodiert. Im Rechnernamen sind sie `NichtUnterstützt`, ebenso jedes Schema außer `http` und `https`.
     Lese || (t | Text) -> (adresse | Webadresse = {}; fehler | Fehler = /KeinFehler)
     {
         bytes | []N8 = Textbytes(t).
@@ -289,13 +293,14 @@ impl Webadresse
         wenn ¬HttpProzenteGelten(bytes) { ergo fehler = /UngültigesFormat. }
         schema_bis |= HttpSchemaLänge(bytes).
         wenn schema_bis == 0 { ergo fehler = /UngültigesFormat. }
-        wenn ¬HttpGleich(t/Teiltext(0; schema_bis); »http«) { ergo fehler = /NichtUnterstützt. }
+        erg | Webadresse = { /schema = /Http }.
+        wenn HttpGleich(t/Teiltext(0; schema_bis); »https«) { erg/schema = /Https. }
+        sonst wenn ¬HttpGleich(t/Teiltext(0; schema_bis); »http«) { ergo fehler = /NichtUnterstützt. }
         wenn ¬t/Teiltext(schema_bis; t/länge)/StartetMit(»://«) { ergo fehler = /UngültigesFormat. }
 
         von | N64 = schema_bis + »://«/länge.
         ziel_von |= HttpSucheEines(bytes; von; »/?#«).
         wenn HttpSucheEines(bytes[..ziel_von]; von; »@«) < ziel_von { ergo fehler = /UngültigesFormat. }
-        erg | Webadresse = { /schema = /Http }.
         rechner_bis | N64 = 0.
         wenn von < ziel_von ∧ bytes[von] == HttpZeichen/KLAMMER_AUF
         {
@@ -1374,8 +1379,9 @@ HttpFreie || schablone
 ## Die freien Verbindungen eines Auftraggebers, die älteste zuerst
 HttpVorrat || schablone
 {
-    sperre | NetzSperre.
-    freie  | Liste[HttpFreie].
+    sperre  | NetzSperre.
+    freie   | Liste[HttpFreie].
+    wurzeln | Textwirt. ##* aus den `TlsEinstellungen`; ändert sich nie
 }
 
 impl HttpVorrat
@@ -1454,6 +1460,7 @@ impl HttpVorrat
     {
         solange ego/freie/länge > 0 { ego/Schließe(ego/freie/länge - 1). }
         ego/freie/Freigeben().
+        ego/wurzeln/Freigeben().
     }
 }
 
@@ -1599,6 +1606,27 @@ impl HttpAustausch
         }
     }
 
+    ## Der Handschlag für `https`. Ein Abbruch schließt die Verbindung und beendet ihn damit.
+    Verschlüsseln || (*ego; v | TcpVerbindung; rechner | Text) -> Fehler
+    {
+        ego/VerbindungSetzen(v) oder_ergo.
+        weiche http_vorräte/Betreten(ego/auftraggeber)
+        {
+            /Nichts        => { ergo /Geschlossen. }
+            /Etwas(vorrat) =>
+            {
+                ## Kopiert, damit `Freigeben` nicht auf den Handschlag warten muss
+                wurzeln | Textwirt = Textwirt/Neu(&http_wirt).
+                final wurzeln/Freigeben().
+                kopiert | Fehler = wurzeln/VersucheAnhängenText(vorrat/wurzeln/AlsText()).
+                http_vorräte/Verlassen(ego/auftraggeber).
+                wenn kopiert/IstNio() { ergo kopiert. }
+                einstellungen | TlsEinstellungen = { /wurzeln = wurzeln/AlsText() }.
+                ergo TlsVerschlüsseln(v/kennung; rechner; ego/frist; &einstellungen).
+            }
+        }
+    }
+
     VerbindungBesorgen || (*ego; nur_neue | Bool) -> (gebraucht | Bool = unwahr; fehler | Fehler = /KeinFehler)
     {
         gebraucht | Bool = unwahr.
@@ -1621,6 +1649,15 @@ impl HttpAustausch
             zeichen | Option[*NetzAbbruch] = weiche ego/abbruch { /Etwas(b) => /Etwas(&b/zeichen). /Nichts => /Nichts. }.
             kennung |= NetzVerbinde(a/rechner; a/port; ego/frist; zeichen) oder_ergo.
             v/kennung = kennung.
+            wenn a/schema == /Https
+            {
+                status | Fehler = ego/Verschlüsseln(v; a/rechner).
+                wenn status/IstNio()
+                {
+                    v/Schließen().
+                    ergo fehler = status.
+                }
+            }
         }
         v/SetzeFrist(ego/frist).
         ego/VerbindungSetzen(v) oder_ergo.
@@ -1731,7 +1768,7 @@ impl HttpAustausch
         solange wahr
         {
             startzeile; status |= ego/kopf/Lies(&ego/eingang; &rest).
-            wenn status == /EndeDerDatei { ergo /VerbindungGetrennt. }
+            wenn status == /EndeDerDatei ∨ status == /UnerwartetesEnde { ergo /VerbindungGetrennt. }
             wenn status/IstNio() { ergo status. }
             zeile |= HttpStatuszeileLesen(startzeile) oder_ergo.
             ego/status = zeile/status.
@@ -1829,6 +1866,8 @@ impl HttpAustausch
         final ganz/Freigeben().
         HttpVerweisAuflösen(ego/adresse/AlsText(); ort; &ganz) oder_ergo.
         a |= Webadresse/Lese(ganz/AlsText()) oder_ergo.
+        ## Was bisher niemand mitlesen konnte, soll es auch weiterhin niemand
+        wenn a/schema == /Http ∧ ego/adresse/AlsText()/StartetMit(»https://«) { ergo fehler = /Nachricht(»Weiterleitung von https nach http«). }
         nächste | Textwirt = Textwirt/Neu(&http_wirt).
         status | Fehler = HttpNormieren(&a; &nächste).
         wenn status/IstNio()
@@ -1990,17 +2029,28 @@ HttpAntwort || schablone
 
 impl HttpAuftraggeber
 {
-    Neu || () -> (auftraggeber | HttpAuftraggeber = {}; fehler | Fehler = /KeinFehler)
+    ##* `tls` gilt für alle seine Verbindungen mit `https`. Ist `tls/wurzeln` kein PEM, meldet er `UngültigesFormat`.
+    Neu || (tls | TlsEinstellungen = {}) -> (auftraggeber | HttpAuftraggeber = {}; fehler | Fehler = /KeinFehler)
     {
+        TlsEinstellungenPrüfen(&tls) oder_ergo.
         neu |= Anfordern(HttpVorrat; &http_wirt) oder_ergo.
         weiche neu
         {
             /Nichts        => { ergo fehler = /KeinSpeicher. }
             /Etwas(vorrat) =>
             {
-                kennung; status |= http_vorräte/Aufnehmen(vorrat).
+                vorrat/wurzeln = Textwirt/Neu(&http_wirt).
+                kennung | HttpKennung = {}.
+                status | Fehler = vorrat/wurzeln/VersucheAnhängenText(tls/wurzeln).
+                wenn status/IstIo()
+                {
+                    neue; voll |= http_vorräte/Aufnehmen(vorrat).
+                    kennung = neue.
+                    status = voll.
+                }
                 wenn status/IstNio()
                 {
+                    vorrat/wurzeln/Freigeben().
                     Freigeben(vorrat; &http_wirt).
                     ergo fehler = status.
                 }
@@ -2776,7 +2826,8 @@ impl HttpAuftrag
         {
             ## `http://rechner/pfad`, wie an einen Vermittler; das muss jeder verstehen
             a; status |= Webadresse/Lese(ego/ziel).
-            wenn status/IstNio() { ergo /UngültigesFormat. }
+            ## `https` ist hier niemand: Die Verbindung ist nicht verschlüsselt
+            wenn status/IstNio() ∨ a/schema != /Http { ergo /UngültigesFormat. }
             rest = a/ziel.
             vorn | N64 = HttpSchemaLänge(Textbytes(ego/ziel)) + »://«/länge.
             ego/rechner = ego/ziel/Teiltext(vorn; ego/ziel/länge - rest/länge).

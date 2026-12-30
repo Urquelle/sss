@@ -529,7 +529,7 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
         "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "http", "json", "kern",
         "mathe", "mathe/rechteck", "netz", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
-        "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "zeit", "zeitplan", "zlib", "zufall",
+        "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "tls", "zeit", "zeitplan", "zlib", "zufall",
         "grafik/bild", "grafik/bilddatei", "grafik/jpeg", "grafik/png", "grafik/d3d12", "grafik/einheit", "grafik/hlsl", "grafik/kennungsliste", "grafik/schrift",
         "grafik/software", "grafik/zeichner2d",
     };
@@ -675,6 +675,30 @@ stdlib_prüfer_http_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
     (void)schöpfer;
     (void)prüfer;
     return qs_stdlib_programm_prüfen("t/stdlib/http_warten.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_https_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/https.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_tls_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/tls.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_tls_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/tls_warten.sss");
 }
 
 Prüfung_Ergebnis
@@ -2108,6 +2132,9 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/netz: Fristen, Schließen, mehrere Fäden"), stdlib_prüfer_netz_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Adressen, strenges Lesen, Weiterleitungen, gzip"), stdlib_prüfer_http_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Fristen, Abbrechen, mehrere Fäden"), stdlib_prüfer_http_warten_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: https"), stdlib_prüfer_https_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/tls: Zertifikate, Daten, kaputte Gegenseiten"), stdlib_prüfer_tls_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/tls: Fristen, Schließen, mehrere Fäden"), stdlib_prüfer_tls_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, strenges Lesen, Antworten, Grenzen"), stdlib_prüfer_http_auftragnehmer_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, Zeiten, Schließen, mehrere Fäden"), stdlib_prüfer_http_auftragnehmer_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Aufruf über eine Schranke bei gleichen Namen"), stdlib_prüfer_schranken_methoden_prüfen, ausgabe);

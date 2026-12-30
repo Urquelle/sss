@@ -1,0 +1,277 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): https mit std/http und std/tls (sss-knhy.3): Zertifikate, wiederbenutzte Verbindungen,
+## Weiterleitungen zwischen http und https, abgeschnittene Antworten, Abbrechen im Handschlag. Nur Loopback, Port 0.
+
+#import "http_gegenseite.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/tls.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+
+KURZ   || 60.     ##* Millisekunden
+GRENZE || 100000. ##* mehr liest hier niemand
+
+DA        || »HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nda«.
+BIS_ENDE  || »HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nda«.
+ZU_KURZ   || »HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nda«.
+HALB      || »HTTP/1.1 200 OK\r\nConte«.
+
+FASSUNGEN | [2]Fassung = { /Nur12; /Nur13 }.
+
+## Verschlüsselt, was `Gegenseite` angenommen hat
+Tls_davor || schablone
+{
+    ausweis      | *Ausweis.
+    gescheitert  | N64.
+    kein_tls13   | Bool.
+}
+
+impl Vorspann für Tls_davor
+{
+    Vorbereiten || (*ego; v | *TcpVerbindung) -> Bool
+    {
+        fehler; * |= Verschlüssle(v; ego/ausweis).
+        wenn fehler/IstIo() { ergo wahr. }
+        ego/gescheitert += 1.
+        ego/kein_tls13 = KeinTls13(fehler).
+        ergo unwahr.
+    }
+
+    ReißeAb || (*ego; v | *TcpVerbindung) { Abreißen(v). }
+}
+
+MitWurzel || () -> HttpAuftraggeber
+{
+    a; fehler |= HttpAuftraggeber/Neu({ /wurzeln = Wurzel() }).
+    PrüfeFehler(fehler; /KeinFehler; »Neu mit Wurzel«).
+    ergo a.
+}
+
+HoleDa || (a | *HttpAuftraggeber; adresse | Text; name | Text)
+{
+    antwort; fehler |= a/Hole(adresse; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; name).
+    text; status |= antwort/LeseAlles(GRENZE).
+    PrüfeFehler(status; /KeinFehler; name).
+    PrüfeGleich(BytesAlsText(text/Sicht()); »da«; name).
+    text/Freigeben().
+    antwort/Freigeben().
+}
+
+## Mehrere Anfragen, eine Verbindung; und eine neue, sobald die Gegenseite sie zumacht, ob mit Abschied oder ohne
+Wiederbenutzen || (ausweis | *Ausweis) -> Bool
+{
+    schritte | [5]Schritt = { { /antwort = DA }; { /antwort = DA; /schließt = wahr }; { /antwort = DA; /reißt_ab = wahr }; { /antwort = DA }; { /antwort = DA } }.
+    davor | Tls_davor = { /ausweis = ausweis }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte; /Etwas(&davor)).
+    final g/Freigeben().
+    a | HttpAuftraggeber = MitWurzel().
+    adresse | Textwirt = g/Adresse(»/x«).
+    final adresse/Freigeben().
+
+    erste; fehler |= a/Hole(adresse/AlsText(); Bald()).
+    wenn fehler/IstNio() ∧ davor/kein_tls13
+    {
+        #ausgabe »Windows nimmt hier kein TLS 1.3 an, nur TLS 1.2 geprüft«.
+        a/Freigeben().
+        ergo unwahr.
+    }
+    PrüfeFehler(fehler; /KeinFehler; »erste Anfrage«).
+    PrüfeWahr(erste/Adresse()/StartetMit(»https://127.0.0.1:«); »Adresse der Antwort«).
+    text; * |= erste/LeseAlles(GRENZE).
+    PrüfeGleich(BytesAlsText(text/Sicht()); »da«; »erste Antwort«).
+    text/Freigeben().
+    erste/Freigeben().
+
+    HoleDa(&a; adresse/AlsText(); »zweite über dieselbe«).
+    g/gegangen/Nehmen().
+    HoleDa(&a; adresse/AlsText(); »nach dem Schließen«).
+    g/gegangen/Nehmen().
+    HoleDa(&a; adresse/AlsText(); »nach dem Abreißen«).
+    HoleDa(&a; adresse/AlsText(); »fünfte über dieselbe«).
+    a/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/annahmen; N64(3); »Verbindungen«).
+    PrüfeWahr(g/Anfrage(0)/StartetMit(»GET /x HTTP/1.1\r\n«); »Anfrage«).
+    ergo wahr.
+}
+
+## Wer eine Antwort ohne Länge abschneidet, soll nicht als vollständig durchgehen
+Rumpffall || (ausweis | *Ausweis; schritt | Schritt; erwartet | Fehler; name | Text)
+{
+    schritte | [1]Schritt = { schritt }.
+    davor | Tls_davor = { /ausweis = ausweis }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte; /Etwas(&davor)).
+    final g/Freigeben().
+    a | HttpAuftraggeber = MitWurzel().
+    adresse | Textwirt = g/Adresse(»/«).
+    final adresse/Freigeben().
+    antwort; fehler |= a/Hole(adresse/AlsText(); Bald()).
+    wenn fehler/IstIo()
+    {
+        text; status |= antwort/LeseAlles(GRENZE).
+        PrüfeFehler(status; erwartet; name).
+        text/Freigeben().
+    }
+    sonst { PrüfeFehler(fehler; erwartet; name). }
+    antwort/Freigeben().
+    a/Freigeben().
+}
+
+Abgelehnt || (ausweis | *Ausweis; tls | TlsEinstellungen; erwartet | Fehler; name | Text)
+{
+    schritte | [1]Schritt = { { /antwort = DA } }.
+    davor | Tls_davor = { /ausweis = ausweis }.
+    g | Gegenseite = {}.
+    g/Beginne(schritte; /Etwas(&davor)).
+    final g/Freigeben().
+    a; * |= HttpAuftraggeber/Neu(tls).
+    adresse | Textwirt = g/Adresse(»/geheim«).
+    final adresse/Freigeben().
+    antwort; fehler |= a/Hole(adresse/AlsText(); Bald()).
+    PrüfeFehler(fehler; erwartet; name).
+    antwort/Freigeben().
+    a/Freigeben().
+    g/Ende().
+    PrüfeGleich(g/erledigt; N64(0); »die Anfrage ging nicht hinaus«).
+}
+
+Richtung || variante(N8)
+{
+    NachHttp.
+    NachHttps.
+}
+
+## Von https nach http oder umgekehrt
+Weitergeleitet || (ausweis | *Ausweis; richtung | Richtung)
+{
+    davor | Tls_davor = { /ausweis = ausweis }.
+    ziel_schritte | [1]Schritt = { { /antwort = DA } }.
+    ziel | Gegenseite = {}.
+    start | Gegenseite = {}.
+    start_davor | Option[*dyn Vorspann] = /Nichts.
+    ziel_davor | Option[*dyn Vorspann] = /Nichts.
+    weiche richtung
+    {
+        /NachHttp  => { start_davor = /Etwas(&davor). }
+        /NachHttps => { ziel_davor = /Etwas(&davor). }
+    }
+    ziel/Beginne(ziel_schritte; ziel_davor).
+    final ziel/Freigeben().
+    wohin | Textwirt = ziel/Adresse(»/da«).
+    final wohin/Freigeben().
+    um | Textwirt = FormatiereText(»HTTP/1.1 302 Um\r\nLocation: {}\r\nContent-Length: 0\r\n\r\n«; wohin/AlsText()).
+    final um/Freigeben().
+    start_schritte | [1]Schritt = { { /antwort = um/AlsText() } }.
+    start/Beginne(start_schritte; start_davor).
+    final start/Freigeben().
+
+    a | HttpAuftraggeber = MitWurzel().
+    adresse | Textwirt = start/Adresse(»/«).
+    final adresse/Freigeben().
+    erwartet | N64 = 0.
+    weiche richtung
+    {
+        /NachHttp  =>
+        {
+            antwort; fehler |= a/Hole(adresse/AlsText(); Bald()).
+            PrüfeFehler(fehler; /Nachricht(»Weiterleitung von https nach http«); »https nach http«).
+            antwort/Freigeben().
+        }
+        /NachHttps =>
+        {
+            HoleDa(&a; adresse/AlsText(); »http nach https«).
+            erwartet = 1.
+        }
+    }
+    a/Freigeben().
+    ziel/Ende().
+    start/Ende().
+    PrüfeGleich(ziel/erledigt; erwartet; »Anfragen am Ziel«).
+}
+
+Laufende || schablone
+{
+    a       | *HttpAuftraggeber.
+    anfrage | *HttpAnfrage.
+    fehler  | Fehler.
+}
+
+SendeLaufend || (l | *Laufende)
+{
+    antwort; fehler |= l/a/Sende(l/anfrage; Bald()).
+    l/fehler = fehler.
+    antwort/Freigeben().
+}
+
+## Der Lauscher nimmt nie an: Die TCP-Verbindung steht, der Handschlag bleibt stecken
+Im_Handschlag || ()
+{
+    lauscher; * |= TcpLauscher/Lauschen(0).
+    final lauscher/Freigeben().
+    adresse | Textwirt = FormatiereText(»https://{}/«; lauscher/Adresse()).
+    final adresse/Freigeben().
+    a | HttpAuftraggeber = MitWurzel().
+    *; spät |= a/Hole(adresse/AlsText(); Frist/In(Zeitspanne/AusMillisekunden(KURZ))).
+    PrüfeFehler(spät; /Zeitüberschreitung; »Frist im Handschlag«).
+
+    anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
+    l | Laufende = { /a = &a; /anfrage = &anfrage }.
+    faden; * |= Starten(SendeLaufend; &l).
+    Schlafen(KURZ).
+    anfrage/Abbrechen().
+    Warten(&faden).
+    PrüfeFehler(l/fehler; /Geschlossen; »Abbrechen im Handschlag«).
+    anfrage/Freigeben().
+    a/Freigeben().
+}
+
+Ausführen || ()
+{
+    *; kein_pem |= HttpAuftraggeber/Neu({ /wurzeln = »kein PEM« }).
+    PrüfeFehler(kein_pem; /UngültigesFormat; »Neu ohne PEM«).
+    wenn ¬TlsVorhanden()
+    {
+        a; * |= HttpAuftraggeber/Neu().
+        lauscher; * |= TcpLauscher/Lauschen(0).
+        adresse | Textwirt = FormatiereText(»https://{}/«; lauscher/Adresse()).
+        *; fehler |= a/Hole(adresse/AlsText(); Bald()).
+        PrüfeFehler(fehler; /NichtUnterstützt; »ohne OpenSSL«).
+        adresse/Freigeben().
+        lauscher/Freigeben().
+        a/Freigeben().
+        Nichts_übrig().
+        #ausgabe »ohne OpenSSL, TLS nicht geprüft«.
+        #ausgabe 1618.
+        ergo.
+    }
+    für f | FASSUNGEN
+    {
+        gut | Ausweis = {}.
+        gut/Öffne(GUT; f).
+        final gut/Schließe().
+        wenn ¬Wiederbenutzen(&gut) { weiter. }
+        Rumpffall(&gut; { /antwort = BIS_ENDE; /schließt = wahr }; /KeinFehler; »bis zum Abschied«).
+        Rumpffall(&gut; { /antwort = BIS_ENDE; /reißt_ab = wahr }; /UnerwartetesEnde; »abgeschnitten«).
+        Rumpffall(&gut; { /antwort = ZU_KURZ; /schließt = wahr }; /UnerwartetesEnde; »zu kurz«).
+        Rumpffall(&gut; { /antwort = HALB; /reißt_ab = wahr }; /VerbindungGetrennt; »abgerissen in den Kopfzeilen«).
+        Abgelehnt(&gut; {}; /ZertifikatAbgelehnt(/UnbekannterAussteller); »ohne Wurzel«).
+        fremder | Ausweis = {}.
+        fremder/Öffne(FREMDER_NAME; f).
+        Abgelehnt(&fremder; { /wurzeln = Wurzel() }; /ZertifikatAbgelehnt(/FalscherName); »fremder Name«).
+        fremder/Schließe().
+        Weitergeleitet(&gut; /NachHttp).
+        Weitergeleitet(&gut; /NachHttps).
+    }
+    Im_Handschlag().
+    Nichts_übrig().
+    #ausgabe 1618.
+}

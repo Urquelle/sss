@@ -1,0 +1,355 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/tls (sss-knhy.3), Warten mit Fristen und mehreren Fäden. Nur Loopback, Port 0.
+## Dieselben Zusagen wie in netz_warten.sss, nur verschlüsselt.
+
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+#import "std/tls.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+
+GEDULD      || 20.     ##* Sekunden, die ein Schritt höchstens dauern darf
+KURZ        || 60.     ##* Millisekunden: so lange wird gewartet, bevor etwas abläuft oder ein anderer Faden eingreift
+LANG        || 200.    ##* Millisekunden: sicher länger als `KURZ`
+BLOCK       || 50000.  ##* Bytes je Schreibaufruf, mehrere Sätze
+BLÖCKE      || 12.
+## Wer in »Gleichzeitig« schreibt; jeder füllt seine Blöcke mit seiner Nummer
+SCHREIBER   || 3.
+ERSTER      || 1.
+ZWEITER     || 2.
+GEGENÜBER   || 3.
+GROSS       || 1048576.
+KLEIN       || 16.
+STÜCK       || 3.
+HÖCHSTENS   || 256.    ##* so oft `GROSS`, dann müsste jeder Puffer des Systems voll sein
+
+gross | [GROSS]N8.
+
+FASSUNGEN | [2]Fassung = { /Nur12; /Nur13 }.
+
+Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
+Gleich_vorbei || () -> Frist { ergo Frist/In(Zeitspanne/AusMillisekunden(KURZ)). }
+
+## Verschlüsselt über Loopback, ohne Frist
+Zwei || schablone
+{
+    hier    | TlsVerbindung.
+    dort    | TcpVerbindung. ##* die annehmende Seite, siehe tls_gegenseite.sss
+    sitzung | Option[*TlsSitzung].
+}
+
+Annehmender || schablone
+{
+    verbindung | TcpVerbindung.
+    ausweis    | *Ausweis.
+    fehler     | Fehler.
+    sitzung    | Option[*TlsSitzung].
+}
+
+NimmAn || (a | *Annehmender)
+{
+    fehler; sitzung |= Verschlüssle(&a/verbindung; a/ausweis).
+    a/fehler = fehler.
+    a/sitzung = sitzung.
+}
+
+TcpPaar || () -> (hier | TcpVerbindung; dort | TcpVerbindung)
+{
+    lauscher; fehler |= TcpLauscher/Lauschen(0).
+    final lauscher/Freigeben().
+    PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
+    hier; fehler2 |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+    dort; fehler3 |= lauscher/Annehmen().
+    PrüfeWahr(fehler2/IstIo() ∧ fehler3/IstIo(); »Verbinden«).
+    ergo hier; dort.
+}
+
+##* `/Nichts`, wenn Windows hier kein TLS 1.3 annimmt
+VersucheVerbunden || (ausweis | *Ausweis) -> Option[Zwei]
+{
+    hier; dort |= TcpPaar().
+    a | Annehmender = { /verbindung = dort; /ausweis = ausweis }.
+    faden; status |= Starten(NimmAn; &a).
+    PrüfeFehler(status; /KeinFehler; »Starten«).
+    v; fehler |= TlsVerbindung/Über(hier; »localhost«; Bald(); { /wurzeln = Wurzel() }).
+    Warten(&faden).
+    wenn KeinTls13(a/fehler) { ergo /Nichts. }
+    PrüfeFehler(fehler; /KeinFehler; »Handschlag«).
+    PrüfeFehler(a/fehler; /KeinFehler; »Handschlag, andere Seite«).
+    ergo /Etwas({ /hier = v; /dort = dort; /sitzung = a/sitzung }).
+}
+
+Verbunden || (ausweis | *Ausweis) -> Zwei
+{
+    weiche VersucheVerbunden(ausweis) { /Etwas(z) => { ergo z. } /Nichts => { unerreichbar. } }
+}
+
+Wartender || schablone
+{
+    verbindung | TlsVerbindung.
+    tcp        | TcpVerbindung.
+    fehler     | Fehler.
+    anzahl     | N64.
+}
+
+LeseWartend || (w | *Wartender)
+{
+    puffer | [KLEIN]N8 = {}.
+    n; fehler |= w/verbindung/LeseRoh(puffer).
+    w/anzahl = n.
+    w/fehler = fehler.
+}
+
+SchreibeWartend || (w | *Wartender)
+{
+    solange w/fehler/IstIo()
+    {
+        n; fehler |= w/verbindung/SchreibeRoh(gross).
+        w/anzahl += n.
+        w/fehler = fehler.
+    }
+}
+
+HandschlagWartend || (w | *Wartender)
+{
+    v; fehler |= TlsVerbindung/Über(w/tcp; »localhost«; Bald(); { /wurzeln = Wurzel() }).
+    w/verbindung = v.
+    w/fehler = fehler.
+}
+
+Beginne || (routine | (*Wartender); w | *Wartender) -> Faden
+{
+    faden; fehler |= Starten(routine; w).
+    PrüfeWahr(fehler/IstIo(); »Starten«).
+    Schlafen(KURZ).
+    ergo faden.
+}
+
+Fristen || (ausweis | *Ausweis)
+{
+    zwei | Zwei = Verbunden(ausweis).
+    puffer | [KLEIN]N8 = {}.
+    ## Die Frist des Handschlags gilt danach nicht weiter; diese hier schon
+    zwei/hier/SetzeFrist(Gleich_vorbei()).
+    n; fehler |= zwei/hier/LeseRoh(puffer).
+    PrüfeWahr(n == 0 ∧ fehler == Fehler/Zeitüberschreitung; »Lesefrist«).
+    zwei/dort/SchreibeRoh(puffer[..STÜCK]).
+    n2; fehler2 |= zwei/hier/LeseRoh(puffer).
+    PrüfeWahr(n2 == 0 ∧ fehler2 == Fehler/Zeitüberschreitung; »Frist bleibt abgelaufen«).
+    n3; fehler3 |= zwei/hier/SchreibeRoh(puffer).
+    PrüfeWahr(n3 == 0 ∧ fehler3 == Fehler/Zeitüberschreitung; »Schreibfrist«).
+    ## Mit einer neuen geht es weiter, und nichts ist verloren
+    zwei/hier/SetzeFrist(Bald()).
+    n4; fehler4 |= zwei/hier/LeseRoh(puffer).
+    PrüfeWahr(n4 == STÜCK ∧ fehler4/IstIo(); »neue Frist«).
+    n5; fehler5 |= zwei/hier/SchreibeRoh(puffer).
+    PrüfeWahr(n5 == puffer/länge ∧ fehler5/IstIo(); »Schreiben mit neuer Frist«).
+
+    ## Aus einem anderen Faden, während der Aufruf wartet
+    w | Wartender = { /verbindung = zwei/hier }.
+    faden | Faden = Beginne(LeseWartend; &w).
+    zwei/hier/SetzeLesefrist(Frist/In(Zeitspanne/NULL)).
+    Warten(&faden).
+    PrüfeWahr(w/fehler == Fehler/Zeitüberschreitung; »Frist trifft Wartenden«).
+    zwei/hier/Freigeben().
+    zwei/dort/Freigeben().
+}
+
+Schließen_weckt || (ausweis | *Ausweis)
+{
+    zwei | Zwei = Verbunden(ausweis).
+    w | Wartender = { /verbindung = zwei/hier }.
+    lesend | Faden = Beginne(LeseWartend; &w).
+    zwei/hier/Schließen().
+    Warten(&lesend).
+    PrüfeWahr(w/fehler == Fehler/Geschlossen ∧ w/anzahl == 0; »LeseRoh geweckt«).
+    ## Trotz des Wartenden sieht die Gegenseite ein ordentliches Ende
+    puffer | [KLEIN]N8 = {}.
+    zwei/dort/SetzeFrist(Bald()).
+    n; fehler |= zwei/dort/LeseRoh(puffer).
+    PrüfeWahr(n == 0 ∧ fehler/IstIo(); »Abschied trotz Wartendem«).
+    zwei/dort/Freigeben().
+
+    ## Ein Schreiber, dem niemand etwas abnimmt. Der Abschied käme nie an; `Schließen` wartet nicht auf ihn.
+    voll | Zwei = Verbunden(ausweis).
+    s | Wartender = { /verbindung = voll/hier }.
+    schreibend | Faden = Beginne(SchreibeWartend; &s).
+    voll/hier/Schließen().
+    Warten(&schreibend).
+    PrüfeWahr(s/fehler == Fehler/Geschlossen; »SchreibeRoh geweckt«).
+    voll/dort/Freigeben().
+
+    ## Mitten im Handschlag
+    hier; dort |= TcpPaar().
+    h | Wartender = { /tcp = hier }.
+    schüttelnd | Faden = Beginne(HandschlagWartend; &h).
+    hier/Schließen().
+    Warten(&schüttelnd).
+    PrüfeWahr(h/fehler == Fehler/Geschlossen; »Handschlag geweckt«).
+    dort/Freigeben().
+}
+
+LiesBisEnde || (w | *Wartender)
+{
+    puffer | [BLOCK]N8 = {}.
+    solange wahr
+    {
+        n; fehler |= w/tcp/LeseRoh(puffer).
+        w/anzahl += n.
+        w/fehler = fehler.
+        wenn n == 0 { raus. }
+    }
+}
+
+## Läuft beim Schreiben die Frist ab, steckt ein Satz halb in der Leitung. Der nächste Aufruf muss genau dort weitermachen.
+Halb_geschrieben || (ausweis | *Ausweis)
+{
+    zwei | Zwei = Verbunden(ausweis).
+    zwei/hier/SetzeSchreibfrist(Frist/In(Zeitspanne/AusMillisekunden(LANG))).
+    geschrieben | N64 = 0.
+    grund | Fehler = /KeinFehler.
+    für i | 0..HÖCHSTENS
+    {
+        n; fehler |= zwei/hier/SchreibeRoh(gross).
+        geschrieben += n.
+        grund = fehler.
+        wenn fehler/IstNio() { raus. }
+    }
+    PrüfeWahr(grund == Fehler/Zeitüberschreitung; »Schreiben läuft voll«).
+    w | Wartender = { /tcp = zwei/dort }.
+    faden; * |= Starten(LiesBisEnde; &w).
+    zwei/hier/SetzeFrist(Bald()).
+    n; fehler |= zwei/hier/SchreibeRoh(gross[..BLOCK]).
+    PrüfeWahr(n == BLOCK ∧ fehler/IstIo(); »nach voller Leitung«).
+    zwei/hier/SchreibenBeenden().
+    Warten(&faden).
+    PrüfeGleich(w/anzahl; geschrieben + BLOCK).
+    PrüfeWahr(w/fehler/IstIo(); »Ende nach voller Leitung«).
+    zwei/hier/Freigeben().
+    zwei/dort/Freigeben().
+}
+
+Schreiber_mit_Nummer || schablone
+{
+    verbindung | TcpVerbindung.
+    nummer     | N8.
+    fehler     | Fehler.
+}
+
+SchreibeBlöcke || (s | *Schreiber_mit_Nummer)
+{
+    block | [BLOCK]N8 = {}.
+    für i | 0..BLOCK { block[i] = s/nummer. }
+    für i | 0..BLÖCKE
+    {
+        *; fehler |= s/verbindung/SchreibeRoh(block).
+        wenn fehler/IstNio() { s/fehler = fehler. }
+    }
+}
+
+LiesGenau || (v | *TcpVerbindung; ziel | []N8)
+{
+    da | N64 = 0.
+    solange da < ziel/länge
+    {
+        n; fehler |= v/LeseRoh(ziel[da..]).
+        PrüfeWahr(n > 0 ∧ fehler/IstIo(); »LiesGenau«).
+        da += n.
+    }
+}
+
+## Verlangt mitten im Betrieb neue Schlüssel; antworten muss der Leser, während andere Fäden schreiben
+WechsleSchlüssel || (zwei | *Zwei)
+{
+    weiche zwei/sitzung
+    {
+        /Nichts   => { unerreichbar. }
+        /Etwas(s) =>
+        {
+            s/rechnen/Sperren().
+            gut |= AnnahmeNeuerSchlüssel(&s/bs).
+            s/rechnen/Entsperren().
+            PrüfeWahr(gut; »neuer Schlüssel«).
+        }
+    }
+}
+
+## Zwei Fäden schreiben in dieselbe Verbindung, die Gegenseite schreibt gleichzeitig zurück. Kein Aufruf verschränkt sich
+Gleichzeitig || (ausweis | *Ausweis; fassung | Fassung)
+{
+    zwei | Zwei = Verbunden(ausweis).
+    zwei/hier/SetzeFrist(Bald()).
+    zwei/dort/SetzeFrist(Bald()).
+    hier | TcpVerbindung = { /kennung = zwei/hier/kennung }.
+    schreiber | [SCHREIBER]Schreiber_mit_Nummer = {
+        { /verbindung = hier; /nummer = ERSTER }; { /verbindung = hier; /nummer = ZWEITER }; { /verbindung = zwei/dort; /nummer = GEGENÜBER }
+    }.
+    fäden | [SCHREIBER]Faden = {}.
+    für i | 0..SCHREIBER
+    {
+        faden; fehler |= Starten(SchreibeBlöcke; &schreiber[i]).
+        PrüfeWahr(fehler/IstIo(); »Starten«).
+        fäden[i] = faden.
+    }
+    blöcke | [SCHREIBER + 1]N64 = {}.
+    block | [BLOCK]N8 = {}.
+    für i | 0..BLÖCKE * 2
+    {
+        LiesGenau(&zwei/dort; block).
+        nummer | N8 = block[0].
+        ## Gleicht er sich selbst, um eins verschoben, sind alle Bytes gleich
+        rest | []N8 = block[1..].
+        PrüfeWahr(SpeicherVergleichen(block/daten; rest/daten; BLOCK - 1) == 0; »Schreiber verschränkt«).
+        blöcke[N64(nummer)] += 1.
+        wenn i < BLÖCKE
+        {
+            wenn KANN_NEUEN_SCHLÜSSEL ∧ fassung == /Nur13 { WechsleSchlüssel(&zwei). }
+            LiesGenau(&hier; block).
+            PrüfeWahr(block[0] == GEGENÜBER ∧ block[BLOCK - 1] == GEGENÜBER; »Gegenrichtung«).
+        }
+    }
+    für i | 0..SCHREIBER
+    {
+        Warten(&fäden[i]).
+        PrüfeWahr(schreiber[i]/fehler/IstIo(); »Schreiber«).
+    }
+    PrüfeWahr(blöcke[ERSTER] == BLÖCKE ∧ blöcke[ZWEITER] == BLÖCKE; »alle Blöcke da«).
+    zwei/hier/Freigeben().
+    zwei/dort/Freigeben().
+}
+
+Ausführen || ()
+{
+    wenn ¬TlsVorhanden()
+    {
+        #ausgabe »ohne OpenSSL, TLS nicht geprüft«.
+        #ausgabe 1618.
+        ergo.
+    }
+    für f | FASSUNGEN
+    {
+        ausweis | Ausweis = {}.
+        ausweis/Öffne(GUT; f).
+        final ausweis/Schließe().
+        weiche VersucheVerbunden(&ausweis)
+        {
+            /Nichts   =>
+            {
+                #ausgabe »Windows nimmt hier kein TLS 1.3 an, nur TLS 1.2 geprüft«.
+                weiter.
+            }
+            /Etwas(z) =>
+            {
+                z/hier/Freigeben().
+                z/dort/Freigeben().
+            }
+        }
+        Fristen(&ausweis).
+        Schließen_weckt(&ausweis).
+        Halb_geschrieben(&ausweis).
+        Gleichzeitig(&ausweis; f).
+    }
+    #ausgabe 1618.
+}

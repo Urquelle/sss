@@ -61,6 +61,10 @@ Adressen || ()
     AdresseGut(»http://[2001:DB8::1]:81/x«; »2001:DB8::1«; 81; »/x«; »«; »«; »http://[2001:db8::1]:81/x«).
     AdresseGut(»http://[::1]«; »::1«; 80; »«; »«; »«; »http://[::1]/«).
     AdresseGut(»http://a_b-c.example.«; »a_b-c.example.«; 80; »«; »«; »«; »http://a_b-c.example./«).
+    AdresseGut(»HTTPS://example.org«; »example.org«; 443; »«; »«; »«; »https://example.org/«).
+    AdresseGut(»https://example.org:443/a«; »example.org«; 443; »/a«; »«; »«; »https://example.org/a«).
+    AdresseGut(»https://example.org:80/a«; »example.org«; 80; »/a«; »«; »«; »https://example.org:80/a«).
+    AdresseGut(»http://example.org:443/a«; »example.org«; 443; »/a«; »«; »«; »http://example.org:443/a«).
     ## Was schon kodiert ist, bleibt; der Rest wird es
     AdresseGut(»http://x.de/Köln%20Süd/%c3%a4?ort=Fürth&a[]=1«; »x.de«; 80; »/Köln%20Süd/%c3%a4«; »ort=Fürth&a[]=1«; »«;
         »http://x.de/K%C3%B6ln%20S%C3%BCd/%c3%a4?ort=F%C3%BCrth&a%5B%5D=1«).
@@ -103,7 +107,6 @@ Adressen || ()
     AdresseSchlecht(»http://[fe80::1%253]/«).
     AdresseSchlecht(»http://::1/«).
     AdresseSchlecht(»http://müller.de/«; /NichtUnterstützt).
-    AdresseSchlecht(»https://example.org/«; /NichtUnterstützt).
     AdresseSchlecht(»ftp://example.org/«; /NichtUnterstützt).
     AdresseSchlecht(»mailto:a@example.org«; /NichtUnterstützt).
 
@@ -874,7 +877,6 @@ Weiterleitungen || ()
     Weiterleitungsfall(»HTTP/1.1 302 Um\r\nContent-Length: 0\r\n\r\n«; /Nichts; /KeinFehler; 302; 1).
     Weiterleitungsfall(»HTTP/1.1 302 Um\r\nLocation: /a\r\nLocation: /b\r\nContent-Length: 0\r\n\r\n«; /Nichts; /UngültigesFormat; 0; 1).
     Weiterleitungsfall(»HTTP/1.1 302 Um\r\nLocation: http://x y/\r\nContent-Length: 0\r\n\r\n«; /Nichts; /UngültigesFormat; 0; 1).
-    Weiterleitungsfall(»HTTP/1.1 302 Um\r\nLocation: https://example.org/\r\nContent-Length: 0\r\n\r\n«; /Nichts; /NichtUnterstützt; 0; 1).
     Weiterleitungsfall(»HTTP/1.1 302 Um\r\nLocation: file:///etc/passwd\r\nContent-Length: 0\r\n\r\n«; /Nichts; /NichtUnterstützt; 0; 1).
 }
 

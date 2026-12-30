@@ -1,0 +1,91 @@
+## Beispielprogramm: eine verschlüsselte Verbindung mit std/tls
+## Fragt einen Rechner auf Port 443 nach seiner Startseite und zeigt die Kopfzeilen:
+##     e/sss d/beispiel_tls.sss -- example.org
+## Mit einer eigenen Wurzel (PEM), etwa für einen Rechner im eigenen Netz:
+##     e/sss d/beispiel_tls.sss -- rechner.intern wurzel.pem
+## Ganze Seiten holt bequemer std/http, siehe d/beispiel_http.sss.
+
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+Tls || #import "std/tls.sss".
+
+HTTPS  || 443.
+GEDULD || 10.    ## Sekunden für alles zusammen
+PUFFER || 4096.
+
+Frage || (rechner | Text; einstellungen | Tls/TlsEinstellungen) -> Fehler
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(GEDULD)).
+    ## Danach ist sicher, dass dort wirklich `rechner` antwortet und niemand mitliest
+    v |= Tls/TlsVerbindung/Verbinden(rechner; HTTPS; frist; einstellungen) oder_ergo.
+    final v/Freigeben().
+    v/SetzeFrist(frist).
+    AusgabeZeile(»Verschlüsselt verbunden mit {}«; v/Gegenstelle()).
+
+    ## Ab hier ist es eine `Verbindung` wie über TCP
+    anfrage | Textwirt = FormatiereText(»HEAD / HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n«; rechner).
+    final anfrage/Freigeben().
+    v/SchreibeRoh(Textbytes(anfrage/AlsText())) oder_ergo.
+    puffer | [PUFFER]N8 = {}.
+    solange wahr
+    {
+        n |= v/LeseRoh(puffer) oder_ergo.
+        wenn n == 0 { ergo /KeinFehler. }
+        Ausgabe(»{}«; BytesAlsText(puffer[..n])).
+    }
+    unerreichbar.
+}
+
+Erkläre || (fehler | Fehler)
+{
+    weiche fehler
+    {
+        /KeinFehler                => {}
+        /ZertifikatAbgelehnt(warum) =>
+        {
+            grund | Text = weiche warum
+            {
+                /Abgelaufen           => »es gilt nicht mehr oder noch nicht«.
+                /FalscherName         => »es gehört zu einem anderen Rechner«.
+                /UnbekannterAussteller => »diesem Aussteller vertraut der Rechner nicht«.
+                /Sonstiges            => »es ist nicht dafür gedacht«.
+            }.
+            AusgabeZeile(»Zertifikat abgelehnt: {}«; grund).
+        }
+        /UngültigesFormat          => { AusgabeZeile(»Dort spricht niemand TLS ab 1.2, oder die Wurzel ist kein PEM.«). }
+        /NichtGefunden             => { AusgabeZeile(»Diesen Rechner gibt es nicht.«). }
+        /Zeitüberschreitung        => { AusgabeZeile(»Keine Antwort.«). }
+        /UnerwartetesEnde          => { AusgabeZeile(»Abgeschnitten: Die Gegenseite hat sich nicht verabschiedet.«). }
+        /NichtUnterstützt          => { AusgabeZeile(»Hier gibt es kein TLS. Unter Linux fehlt OpenSSL.«). }
+        sonst                      => { AusgabeZeile(»Fehler {}«; fehler/Kennung()). }
+    }
+}
+
+Ausführen || ()
+{
+    ## An Stelle 0 steht der Programmname
+    argumente | []Text = Argumente()[1..].
+    wenn argumente/länge == 0
+    {
+        AusgabeZeile(»Aufruf: e/sss d/beispiel_tls.sss -- example.org [wurzel.pem]«).
+        ergo.
+    }
+    wurzeln | Liste[N8] = {}.
+    final wurzeln/Freigeben().
+    wenn argumente/länge > 1
+    {
+        inhalt; fehler |= Datei/LeseAlles(argumente[1]).
+        wenn fehler/IstNio()
+        {
+            AusgabeZeile(»{} lässt sich nicht lesen.«; argumente[1]).
+            ergo.
+        }
+        wurzeln = inhalt.
+    }
+    Erkläre(Frage(argumente[0]; { /wurzeln = BytesAlsText(wurzeln/Sicht()) })).
+}

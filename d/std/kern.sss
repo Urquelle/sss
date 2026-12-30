@@ -138,6 +138,15 @@ Vergleich || variante(G8)
     Größer  = 1.
 }
 
+##* Warum `ZertifikatAbgelehnt` gemeldet wurde. Treffen mehrere Gründe zu, steht hier einer davon.
+Zertifikatmangel || variante(N8)
+{
+    Sonstiges.             ##* etwa eine kaputte Unterschrift oder ein Zertifikat für einen anderen Zweck
+    Abgelaufen.            ##* oder noch nicht gültig
+    FalscherName.          ##* ausgestellt für einen anderen Rechner
+    UnbekannterAussteller. ##* führt zu keiner Wurzel, der dieser Rechner oder das Programm vertraut
+}
+
 ##* Einheitliche Standard-Fehlervariante aller Standardmodule (Tag 0 = /KeinFehler, passend zu oder_ergo)
 Fehler || variante
 {
@@ -164,6 +173,7 @@ Fehler || variante
     NichtErreichbar.     ##* kein Weg zum Rechner oder zum Namensdienst
     AdresseBelegt.       ##* der Port ist beim Lauschen schon vergeben
     Geschlossen.         ##* vom Programm selbst geschlossen, auch von einem anderen Faden
+    ZertifikatAbgelehnt | Zertifikatmangel. ##* die Gegenseite hat nicht bewiesen, dass sie die gewünschte ist (std/tls)
     System    | G64.
     Nachricht | Text.
 }
@@ -213,6 +223,7 @@ impl Fehler
             /NichtErreichbar    => { ergo 22. }
             /AdresseBelegt      => { ergo 23. }
             /Geschlossen        => { ergo 24. }
+            /ZertifikatAbgelehnt(*) => { ergo 25. }
         }
     }
 }
@@ -241,6 +252,14 @@ impl Gleich für Fehler
                 {
                     /Nachricht(b) => { ergo a == b. }
                     sonst         => { ergo unwahr. }
+                }
+            }
+            /ZertifikatAbgelehnt(a) =>
+            {
+                weiche *andere
+                {
+                    /ZertifikatAbgelehnt(b) => { ergo a == b. }
+                    sonst                   => { ergo unwahr. }
                 }
             }
             sonst => { ergo wahr. }

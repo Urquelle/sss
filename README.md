@@ -616,18 +616,31 @@ v/SchreibeZeile(»Hallo«) oder_ergo.
 anzahl |= v/LeseRoh(puffer) oder_ergo.            ## 0: Die Gegenseite ist fertig
 ```
 
-Beispiel mit Auftragnehmer und Auftraggeber: [`d/beispiel_netz.sss`](d/beispiel_netz.sss). Im Erkunder melden alle Aufrufe `NichtUnterstützt`; TLS gibt es noch nicht.
+Beispiel mit Auftragnehmer und Auftraggeber: [`d/beispiel_netz.sss`](d/beispiel_netz.sss). Im Erkunder melden alle Aufrufe `NichtUnterstützt`.
+
+#### Verschlüsselt (`std/tls.sss`)
+
+Eine `TlsVerbindung` benutzt man wie eine `TcpVerbindung`. Das Zertifikat der Gegenseite wird immer geprüft, bevor etwas hinausgeht:
+
+```sss
+Tls || #import "std/tls.sss".
+
+v |= Tls/TlsVerbindung/Verbinden(»example.org«; 443; frist) oder_ergo.   ## sonst z. B. ZertifikatAbgelehnt(/Abgelaufen)
+final v/Freigeben().
+```
+
+TLS 1.2 und 1.3 kommen aus dem System: SChannel unter Windows, OpenSSL unter Linux, erst beim ersten Verbinden geladen. Eigene Wurzeln nimmt `{ /wurzeln = pem }`. Ob ein Zertifikat widerrufen wurde, wird nicht geprüft. Beispiel: [`d/beispiel_tls.sss`](d/beispiel_tls.sss).
 
 #### HTTP (`std/http.sss`)
 
-Der `HttpAuftraggeber` holt Seiten und schickt Anfragen über HTTP/1.1. Er benutzt freie Verbindungen wieder, folgt Weiterleitungen und entpackt gzip von selbst. Die Frist gilt für alles zusammen, `anfrage/Abbrechen()` wirkt aus jedem anderen Faden:
+Der `HttpAuftraggeber` holt Seiten und schickt Anfragen über HTTP/1.1, mit `http` und `https`. Er benutzt freie Verbindungen wieder, folgt Weiterleitungen und entpackt gzip von selbst. Die Frist gilt für alles zusammen, `anfrage/Abbrechen()` wirkt aus jedem anderen Faden:
 
 ```sss
 Http || #import "std/http.sss".
 
 auftraggeber |= Http/HttpAuftraggeber/Neu() oder_ergo.
 final auftraggeber/Freigeben().
-antwort |= auftraggeber/Hole(»http://example.org/daten.json«; Frist/In(Zeitspanne/AusSekunden(30))) oder_ergo.
+antwort |= auftraggeber/Hole(»https://example.org/daten.json«; Frist/In(Zeitspanne/AusSekunden(30))) oder_ergo.
 final antwort/Freigeben().
 wenn antwort/IstErfolg()                          ## 404 ist kein Fehler, sondern ein Status
 {
@@ -651,7 +664,7 @@ auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag)          ## bis zu Schließe
 
 Wie lang Kopfzeilen sein dürfen und wie lange der Auftragnehmer wartet, begrenzt `HttpGrenzen` mit sicheren Vorgaben. Was gegen das Protokoll verstößt, lehnt er selbst ab.
 
-Beispiele: [`d/beispiel_http.sss`](d/beispiel_http.sss) und [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss). `https` gibt es noch nicht.
+Beispiele: [`d/beispiel_http.sss`](d/beispiel_http.sss) und [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss). `https` nimmt der Auftragnehmer noch nicht an.
 
 ### 9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)
 
@@ -1286,6 +1299,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_parameter_namen.sss`](d/beispiel_parameter_namen.sss) | Mehrere Namen je Parameter: `(a, b \| G32 = 10)`, auch bei `?T` & in Routinentypen | `e/sss d/beispiel_parameter_namen.sss` |
 | [`d/beispiel_closures.sss`](d/beispiel_closures.sss) | Closures: Lambdas mit `mit (n; &m; name = …)` für Verträge, dynamisch, statisch & als Wert | `e/sss d/beispiel_closures.sss` |
 | [`d/beispiel_netz.sss`](d/beispiel_netz.sss) | `std/netz.sss`: Echo mit Auftragnehmer und Auftraggeber, ein Faden je Verbindung, Fristen | `e/sss d/beispiel_netz.sss` |
+| [`d/beispiel_tls.sss`](d/beispiel_tls.sss) | `std/tls.sss`: verschlüsselt verbinden, abgelehnte Zertifikate erklären, eigene Wurzel | `e/sss d/beispiel_tls.sss -- example.org` |
 | [`d/beispiel_http.sss`](d/beispiel_http.sss) | `std/http.sss`: Adressen holen, Anfrage mit Rumpf, Weiterleitung, Fehler erklären | `e/sss d/beispiel_http.sss` |
 | [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss) | `std/http.sss`: Anfragen beantworten, Rumpf lesen, Antwort als Strom, gemeinsame Daten mit Sperre, sauber beenden | `e/sss d/beispiel_http_auftragnehmer.sss` |
 | [`d/beispiel_entpacken.sss`](d/beispiel_entpacken.sss) | `std/zlib.sss`: gzip stückweise entpacken, Zeile für Zeile oder von Datei zu Datei | `e/sss d/beispiel_entpacken.sss` |

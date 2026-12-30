@@ -1,4 +1,4 @@
-## Prüfmodul für http.sss und http_warten.sss: ein Auftragnehmer, der vorbereitete Antworten schickt, auch kaputte. Er läuft
+## Prüfmodul für http.sss, http_warten.sss und https.sss: ein Auftragnehmer, der vorbereitete Antworten schickt, auch kaputte. Er läuft
 ## in einem eigenen Faden, über Loopback und Port 0, und merkt sich jede Anfrage.
 
 #import "std/ea.sss".
@@ -24,18 +24,27 @@ Schritt || schablone
     anhang   | []N8.  ##* geht hinter `antwort` hinaus
     schließt | Bool.  ##* danach; sonst kommt die nächste Anfrage über dieselbe Verbindung oder eine neue
     rumpf    | N64.   ##* so viele Bytes hat der Rumpf der Anfrage
+    reißt_ab | Bool.  ##* `schließt` ohne Abschied; nur mit einem Vorspann
+}
+
+##* Was eine angenommene Verbindung erst können muss, bevor Anfragen kommen: https.sss verschlüsselt hier
+Vorspann || vertrag
+{
+    Vorbereiten || (*ego; v | *TcpVerbindung) -> Bool.
+    ReißeAb     || (*ego; v | *TcpVerbindung).
 }
 
 Gegenseite || schablone
 {
     schritte | []Schritt.
+    vorspann | Option[*dyn Vorspann].
     lauscher | TcpLauscher.
     faden    | Faden.
     beendet  | Bool.
     annahmen | N64.    ##* so viele Verbindungen gab es
     erledigt | N64.    ##* so viele Schritte sind getan
     anfragen | [SCHRITTE]Textwirt.
-    gegangen | Semaphor. ##* ein Platz je Verbindung, die nach einem Schritt mit `schließt` zu ist
+    gegangen | Semaphor. ##* ein Platz je Verbindung, die nach einem Schritt mit `schließt` oder `reißt_ab` zu ist
 }
 
 ## Lebt länger als der Speicherwirt des Fadens, der sie startet
@@ -43,20 +52,24 @@ gegenseite_wirt | Haldenwirt.
 
 impl Gegenseite
 {
-    Beginne || (*ego; schritte | []Schritt)
+    Beginne || (*ego; schritte | []Schritt; vorspann | Option[*dyn Vorspann] = /Nichts)
     {
         PrüfeWahr(schritte/länge <= SCHRITTE; »zu viele Schritte«).
         lauscher; fehler |= TcpLauscher/Lauschen(0).
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
-        *ego = { /schritte = schritte; /lauscher = lauscher; /gegangen = Semaphor/Neu(0) }.
+        *ego = { /schritte = schritte; /vorspann = vorspann; /lauscher = lauscher; /gegangen = Semaphor/Neu(0) }.
         für i | 0..SCHRITTE { ego/anfragen[i] = Textwirt/Neu(&gegenseite_wirt). }
         faden; status |= Starten(Bedienen; ego).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         ego/faden = faden.
     }
 
-    ##* `http://127.0.0.1:port` und dahinter `pfad`; gehört dem Aufrufer
-    Adresse || (*ego; pfad | Text) -> Textwirt { ergo FormatiereText(»http://{}{}«; ego/lauscher/Adresse(); pfad). }
+    ##* `http://127.0.0.1:port` und dahinter `pfad`, mit einem Vorspann `https`; gehört dem Aufrufer
+    Adresse || (*ego; pfad | Text) -> Textwirt
+    {
+        schema | Text = weiche ego/vorspann { /Etwas(*) => »https«. /Nichts => »http«. }.
+        ergo FormatiereText(»{}://{}{}«; schema; ego/lauscher/Adresse(); pfad).
+    }
 
     ##* Wartet, bis der Faden fertig ist; erst danach lässt sich lesen, was er mitgeschrieben hat. Vorher muss der
     ##* Auftraggeber freigegeben sein, sonst wartet er noch auf ihn. Mehrfach ist harmlos.
@@ -109,6 +122,18 @@ Bedienen || (g | *Gegenseite)
             g/annahmen += 1.
             v = neu.
             v/SetzeFrist(Bald()).
+            weiche g/vorspann
+            {
+                /Etwas(davor) =>
+                {
+                    wenn ¬davor/Vorbereiten(&v)
+                    {
+                        v/Freigeben().
+                        weiter.
+                    }
+                }
+                /Nichts       => {}
+            }
             verbunden = wahr.
         }
         s | *Schritt = &g/schritte[g/erledigt].
@@ -121,8 +146,9 @@ Bedienen || (g | *Gegenseite)
         g/erledigt += 1.
         v/SchreibeRoh(Textbytes(s/antwort)).
         v/SchreibeRoh(s/anhang).
-        wenn s/schließt
+        wenn s/schließt ∨ s/reißt_ab
         {
+            weiche g/vorspann { /Etwas(davor) => { wenn s/reißt_ab { davor/ReißeAb(&v). } } /Nichts => {} }
             v/Freigeben().
             verbunden = unwahr.
             g/gegangen/Abgeben().

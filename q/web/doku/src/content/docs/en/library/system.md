@@ -271,9 +271,65 @@ writers do not interleave.
 
 **Errors.** `VerbindungAbgelehnt` (refused), `VerbindungGetrennt` (reset), `NichtErreichbar` (unreachable), `AdresseBelegt` (address in use),
 `Geschlossen` (closed), plus `Zeitüberschreitung` and `NichtGefunden` for an unknown name. In the browser every call reports
-`NichtUnterstützt`. There is no encryption (TLS) yet.
+`NichtUnterstützt`.
 
 Example with both sides: `d/beispiel_netz.sss`.
+
+### Encrypted (TLS)
+
+`Tls || #import "std/tls.sss".`. A `TlsVerbindung` is used like a `TcpVerbindung`, with the same promises about deadlines, copies and
+`Schließen` (close); but nobody can read along or change anything, and the host at the other end really is the one you named:
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zeit.sss".
+Tls || #import "std/tls.sss".
+
+Frage || (rechner | Text) -> Fehler
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(10)).
+    v |= Tls/TlsVerbindung/Verbinden(rechner; 443; frist) oder_ergo.
+    final v/Freigeben().
+    v/SetzeFrist(frist).
+    v/SchreibeRoh(Textbytes(»HEAD / HTTP/1.0\r\n\r\n«)) oder_ergo.
+    puffer | [512]N8 = {}.
+    n |= v/LeseRoh(puffer) oder_ergo.
+    AusgabeZeile(»{}«; BytesAlsText(puffer[..n])).
+    ergo /KeinFehler.
+}
+
+Ausführen || ()
+{
+    weiche Frage(»localhost«)
+    {
+        /KeinFehler                 => {}
+        /ZertifikatAbgelehnt(warum) => { wenn warum == /Abgelaufen { AusgabeZeile(»Expired.«). } sonst { AusgabeZeile(»Rejected.«). } }
+        sonst                       => { AusgabeZeile(»No connection.«). }
+    }
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `TlsVerbindung/Verbinden(name; port; frist; einstellungen)` | connects and checks the certificate for `name`; the deadline covers everything |
+| `TlsVerbindung/Über(tcp; name; frist; einstellungen)` | encrypts a connection that already exists, for example after `STARTTLS`; `tcp` then belongs to it |
+| `{ /wurzeln = pem }` | `TlsEinstellungen` (settings): further root certificates as PEM text, in addition to those of the system |
+
+**Certificates.** They are always checked, before the first byte of the program goes out; this cannot be switched off. `ZertifikatAbgelehnt`
+(certificate rejected) names the reason: `/Abgelaufen` (expired, or not valid yet), `/FalscherName` (wrong name), `/UnbekannterAussteller`
+(unknown issuer) or `/Sonstiges` (other). To reach hosts with certificates of your own, pass their root. Whether a certificate has been
+revoked is not checked.
+
+**End.** If the other side closes the connection without saying goodbye, `LeseRoh` reports `UnerwartetesEnde`: the rest might have been cut
+off. Some hosts on the internet always do this anyway.
+
+**Requirements.** TLS 1.2 and 1.3 are supported. On Windows it comes with the system (from Windows 10 1809, TLS 1.3 from Windows 11), on Linux
+from OpenSSL (1.1.1 or later), which is loaded only when the first connection is made; if it is missing, you get `NichtUnterstützt`.
+`UngültigesFormat` means that the other side does not speak TLS 1.2 or later, or that `wurzeln` is not PEM. Accepting TLS connections and
+certificates for the connecting side do not exist yet.
+
+Example: `d/beispiel_tls.sss`.
 
 ## HTTP
 
@@ -353,11 +409,15 @@ everything stays as it was. `Authorization`, `Cookie`, `Proxy-Authorization` and
 **Retrying.** If a kept connection breaks before anything of the answer has arrived, the request is tried once more, but not for `POST`
 and `PATCH`: the other side may already have acted.
 
-**Errors.** In addition to those of `std/netz` there are `UngültigesFormat` (the address is invalid, or the other side breaks the
+**https.** Works without further ado; the certificate is always checked, as in [std/tls](#encrypted-tls). Your own roots hold for all
+connections of one Auftraggeber: `HttpAuftraggeber/Neu({ /wurzeln = pem })`. A redirect from `https` to `http` is an error (`Nachricht`),
+the other direction is followed.
+
+**Errors.** In addition to those of `std/netz` and `std/tls` there are `UngültigesFormat` (the address is invalid, or the other side breaks the
 protocol), `UnerwartetesEnde` (the content is too short) and `PufferVoll`. Errors while building a request are reported by `Sende`, or
 earlier by `q/Ergebnis()`.
 
-Not included yet: `https` and non-ASCII host names. In the browser every request reports
+Not included yet: non-ASCII host names. In the browser every request reports
 `NichtUnterstützt`.
 
 Example: `d/beispiel_http.sss`.

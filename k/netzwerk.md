@@ -1,7 +1,7 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13); implemented are `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`), still missing is IDNA (`sss-knhy.7`). Stages 3 and 4 still have to be grilled.  
-**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13); implemented are `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`), still missing is IDNA (`sss-knhy.7`). Stage 3 implemented (section 14: `d/std/tls.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https.sss`), except TLS for the Auftragnehmer (`sss-knhy.8`). Stage 4 still has to be grilled.  
+**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 14), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
 ---
@@ -156,6 +156,8 @@ Five new cases in `Kern/Fehler`, only those a program reacts to differently:
 | `AdresseBelegt` | the port is already taken when listening |
 | `Geschlossen` | closed by the program itself, also from another thread |
 
+Stage 3 adds `ZertifikatAbgelehnt` (section 14.3).
+
 An unknown name is `NichtGefunden`, an expired deadline `Zeitüberschreitung`, everything rare `System(number)`. The error does not carry operation and address like Go's `OpError`; the caller knows them.
 
 ---
@@ -261,7 +263,7 @@ At most 10 are followed, the eleventh is an error. `anfrage/SetzeWeiterleitungen
 | 307, 308 | method and body stay; with a stream as the body the 3xx answer is returned |
 | 300, 304, others | not followed |
 
-If scheme, host or port change, `Authorization`, `Cookie`, `Proxy-Authorization` and an overridden `Host` are not sent along. A redirect from `https` to `http` is an error (from stage 3 on).
+If scheme, host or port change, `Authorization`, `Cookie`, `Proxy-Authorization` and an overridden `Host` are not sent along. A redirect from `https` to `http` is an error.
 
 ### 10.6 Compression
 
@@ -281,7 +283,7 @@ If scheme, host or port change, `Authorization`, `Cookie`, `Proxy-Authorization`
 | space, control character, `\`, `name:password@` | `UngültigesFormat` |
 | `#fragment` | read, never sent |
 | non-ASCII in the host name | `NichtUnterstützt` until IDNA exists |
-| `https` | `NichtUnterstützt` until stage 3, other schemes always |
+| schemes other than `http` and `https` | `NichtUnterstützt` |
 
 `ErgänzeAbfrage(name; wert)` encodes both completely. Rejected: forgiving like a browser (programs that read the same address differently are a security problem); strict without umlauts.
 
@@ -392,3 +394,60 @@ Chunk extensions and headers after the body are read and dropped, within the lim
 | `sss-knhy.7` | umlauts in host names (IDNA, Punycode) | `sss-knhy.2` |
 
 Tests use the loopback interface and port 0 only, and pass on Windows and Linux, natively and in the VM. The `HttpAuftraggeber` is tested against prepared answers from a `TcpLauscher`, also broken ones, which our own `HttpAuftragnehmer` never sends; likewise the `HttpAuftragnehmer` against prepared requests over a `TcpVerbindung`. Afterwards both are tested against each other.
+
+---
+
+## 14. TLS (`std/tls`, `https`)
+
+### 14.1 Interface
+
+```sss
+v |= TlsVerbindung/Verbinden("example.org"; 443; frist) oder_ergo.
+v |= TlsVerbindung/Über(tcp; "example.org"; frist; { /wurzeln = pem }) oder_ergo.
+auftraggeber |= HttpAuftraggeber/Neu({ /wurzeln = pem }) oder_ergo.
+```
+
+- `TlsVerbindung` implements `Verbindung`. Deadlines, copies, closing from another thread, one reader beside one writer: everything as in section 2 and 3.
+- The deadline covers resolving, connecting and the handshake. Afterwards the connection has none.
+- `Über` encrypts an existing connection (`STARTTLS`). The TCP connection then belongs to it: its copies read and write encrypted, and closing one closes all. If the handshake fails, it is closed. A second `Über` is `BereitsVorhanden`.
+- TLS 1.2 and 1.3. No client certificates, no ALPN (comes with HTTP/2 in stage 4).
+
+### 14.2 Where it comes from
+
+| System | Library | Missing |
+|---|---|---|
+| Windows | SChannel, from Windows 10 1809; TLS 1.3 from Windows 11 | |
+| Linux | OpenSSL 1.1.1 or 3 and later, loaded with `dlopen` on first use | `NichtUnterstützt` |
+| browser | none | `NichtUnterstützt` |
+
+Rejected: linking OpenSSL (every program with `std/http` would need it to start, and version 1.1 and 3 have different names); an implementation of our own; shipping a library.
+
+### 14.3 Certificates
+
+- Always checked before the first byte of the program goes out: validity, chain to a trusted root, name or IP address, purpose. **There is no way to switch it off.** Whoever has certificates of their own passes the root as PEM, per connection or per `HttpAuftraggeber`, in addition to the roots of the system. A self-signed certificate may be passed itself.
+- `ZertifikatAbgelehnt | Zertifikatmangel` in `Kern/Fehler` with `Abgelaufen` (also: not valid yet), `FalscherName`, `UnbekannterAussteller`, `Sonstiges`.
+- **Revocation (CRL, OCSP) is not checked**, as in Go. It would need further connections, and what to do when they fail has no good answer.
+
+Rejected: a switch to skip the check (stays in programs after testing); one error without a reason; a callback that decides (every program would decide differently, mostly wrong).
+
+### 14.4 End of the connection
+
+`Schließen` and `SchreibenBeenden` say goodbye (`close_notify`). `Schließen` spends at most 100 ms on it and skips it if a writer is stuck. If the other side ends without it, `LeseRoh` reports `UnerwartetesEnde`, because an attacker may have cut the rest off. For HTTP this matters only for bodies without a length; with `Content-Length` or `chunked` the end is known.
+
+### 14.5 Inside
+
+- TLS is a layer (`NetzAufsatz`) on the slot of the TCP connection, not a type around it. That is why handles, deadlines and waking exist only once, and `std/http` keeps using `TcpVerbindung`.
+- The system libraries work in memory only; `std/netz` sends and receives. One lock guards the library's session, never while waiting.
+- What is encrypted counts as written. If the deadline expires while it is being sent, the rest stays and the next call sends it first; otherwise the other side could not decrypt anything any more.
+- Reading can produce something to send (new keys in TLS 1.3). The reader sends it if nobody is writing, otherwise the writer takes it along.
+
+### 14.6 Tests
+
+Loopback and port 0 only, against an accepting side that exists only in the tests (`t/stdlib/tls_gegenseite.sss`), with both versions. `s/tls_zertifikate.sh` creates the certificates in `t/stdlib/tls`, valid until 2099. Without OpenSSL, and for TLS 1.3 on a Windows that cannot accept it, the tests say so and skip that part.
+
+### 14.7 Issues
+
+| Issue | Content |
+|---|---|
+| `sss-knhy.3` | `std/tls`, `https` in the `HttpAuftraggeber` (implemented) |
+| `sss-knhy.8` | TLS for the `HttpAuftragnehmer` (still to be grilled) |

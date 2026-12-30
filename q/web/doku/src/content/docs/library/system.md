@@ -266,10 +266,63 @@ hebt sie auf. `SetzeFrist`, `SetzeLesefrist` und `SetzeSchreibfrist` gelten auch
 während ein anderer schreibt, und zwei Schreiber verschränken sich nicht.
 
 **Fehler.** `VerbindungAbgelehnt`, `VerbindungGetrennt`, `NichtErreichbar`, `AdresseBelegt`, `Geschlossen`, dazu `Zeitüberschreitung` und
-`NichtGefunden` für einen unbekannten Namen. Im Erkunder melden alle Aufrufe `NichtUnterstützt`. Verschlüsselung
-(TLS) gibt es noch nicht.
+`NichtGefunden` für einen unbekannten Namen. Im Erkunder melden alle Aufrufe `NichtUnterstützt`.
 
 Beispiel mit Auftragnehmer (er lauscht und antwortet) und Auftraggeber (er fragt): `d/beispiel_netz.sss`.
+
+### Verschlüsselt (TLS)
+
+`Tls || #import "std/tls.sss".`. Eine `TlsVerbindung` benutzt man wie eine `TcpVerbindung`, mit denselben Zusagen zu Fristen, Kopien
+und `Schließen`; nur kann niemand mitlesen oder etwas verändern, und am anderen Ende steht wirklich der genannte Rechner:
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zeit.sss".
+Tls || #import "std/tls.sss".
+
+Frage || (rechner | Text) -> Fehler
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(10)).
+    v |= Tls/TlsVerbindung/Verbinden(rechner; 443; frist) oder_ergo.
+    final v/Freigeben().
+    v/SetzeFrist(frist).
+    v/SchreibeRoh(Textbytes(»HEAD / HTTP/1.0\r\n\r\n«)) oder_ergo.
+    puffer | [512]N8 = {}.
+    n |= v/LeseRoh(puffer) oder_ergo.
+    AusgabeZeile(»{}«; BytesAlsText(puffer[..n])).
+    ergo /KeinFehler.
+}
+
+Ausführen || ()
+{
+    weiche Frage(»localhost«)
+    {
+        /KeinFehler                 => {}
+        /ZertifikatAbgelehnt(warum) => { wenn warum == /Abgelaufen { AusgabeZeile(»Abgelaufen.«). } sonst { AusgabeZeile(»Abgelehnt.«). } }
+        sonst                       => { AusgabeZeile(»Keine Verbindung.«). }
+    }
+}
+```
+
+| Aufruf | Bedeutung |
+|---|---|
+| `TlsVerbindung/Verbinden(name; port; frist; einstellungen)` | verbindet und prüft das Zertifikat für `name`; die Frist deckt alles ab |
+| `TlsVerbindung/Über(tcp; name; frist; einstellungen)` | verschlüsselt eine Verbindung, die schon steht, etwa nach `STARTTLS`; `tcp` gehört danach dazu |
+| `{ /wurzeln = pem }` | `TlsEinstellungen`: weitere Wurzelzertifikate als PEM-Text, zusätzlich zu denen des Systems |
+
+**Zertifikate.** Geprüft wird immer und bevor das erste Byte des Programms hinausgeht; abschalten lässt sich das nicht. `ZertifikatAbgelehnt`
+nennt den Grund: `/Abgelaufen` (oder noch nicht gültig), `/FalscherName`, `/UnbekannterAussteller` oder `/Sonstiges`. Wer Rechner mit eigenen
+Zertifikaten erreichen will, gibt deren Wurzel an. Ob ein Zertifikat widerrufen wurde, wird nicht geprüft.
+
+**Ende.** Verabschiedet sich die Gegenseite nicht, bevor sie die Verbindung schließt, meldet `LeseRoh` `UnerwartetesEnde`: Der Rest könnte
+abgeschnitten sein. Manche Rechner im Internet tun das trotzdem immer.
+
+**Voraussetzungen.** Es gilt TLS 1.2 und 1.3. Unter Windows kommt es vom System (ab Windows 10 1809, TLS 1.3 ab Windows 11), unter Linux aus
+OpenSSL (ab 1.1.1), das erst beim ersten Verbinden geladen wird; fehlt es, ist das `NichtUnterstützt`. `UngültigesFormat` heißt: Die Gegenseite
+spricht kein TLS ab 1.2, oder `wurzeln` ist kein PEM. TLS annehmen und Zertifikate für den Auftraggeber gibt es noch nicht.
+
+Beispiel: `d/beispiel_tls.sss`.
 
 ## HTTP
 
@@ -349,11 +402,15 @@ alles, wie es war. Zu einem anderen Rechner oder Port gehen `Authorization`, `Co
 **Wiederholen.** Bricht eine aufgehobene Verbindung weg, bevor etwas von der Antwort da ist, versucht er es einmal neu, aber nicht bei
 `POST` und `PATCH`: Die Gegenseite könnte schon gehandelt haben.
 
-**Fehler.** Zu denen von `std/netz` kommen `UngültigesFormat` (die Adresse gilt nicht, oder die Gegenseite hält sich nicht an das
+**https.** Geht ohne weiteres Zutun; das Zertifikat wird immer geprüft, wie bei [std/tls](#verschlüsselt-tls). Eigene Wurzeln gelten für alle
+Verbindungen eines Auftraggebers: `HttpAuftraggeber/Neu({ /wurzeln = pem })`. Eine Weiterleitung von `https` nach `http` ist ein Fehler
+(`Nachricht`), umgekehrt folgt er.
+
+**Fehler.** Zu denen von `std/netz` und `std/tls` kommen `UngültigesFormat` (die Adresse gilt nicht, oder die Gegenseite hält sich nicht an das
 Protokoll), `UnerwartetesEnde` (der Inhalt ist zu kurz) und `PufferVoll`. Fehler beim Aufbau einer Anfrage meldet `Sende`, vorher
 `q/Ergebnis()`.
 
-Noch nicht dabei: `https` und Umlaute im Rechnernamen. Im Erkunder meldet jede Anfrage
+Noch nicht dabei: Umlaute im Rechnernamen. Im Erkunder meldet jede Anfrage
 `NichtUnterstützt`.
 
 Beispiel: `d/beispiel_http.sss`.
@@ -438,7 +495,7 @@ gibt es dafür kein Zeichen.
 | `ruhe` | 60 s ohne Auftrag | die Verbindung wird geschlossen |
 
 Verstößt eine Anfrage gegen das Protokoll oder ließe sie sich verschieden verstehen, bekommt sie 400 (oder 417, 501, 505), und die
-Steuerung sieht sie nie. Im Erkunder meldet `Lauschen` `NichtUnterstützt`. `https` gibt es noch nicht.
+Steuerung sieht sie nie. Im Erkunder meldet `Lauschen` `NichtUnterstützt`. `https` nimmt er noch nicht an.
 
 Beispiel: `d/beispiel_http_auftragnehmer.sss`.
 

@@ -1,6 +1,6 @@
 ## Beispielprogramm: Webseiten und Daten holen mit std/http
 ## Alles in einem Programm, ohne Internet:  e/sss d/beispiel_http.sss
-## Eine Adresse holen:                      e/sss d/beispiel_http.sss -- http://example.org/
+## Eine Adresse holen:                      e/sss d/beispiel_http.sss -- https://example.org/
 
 #import "std/ea.sss".
 #import "std/kern.sss".
@@ -60,7 +60,8 @@ Erkläre || (fehler | Fehler)
         /VerbindungAbgelehnt => { AusgabeZeile(»Dort lauscht niemand.«). }
         /Zeitüberschreitung  => { AusgabeZeile(»Keine Antwort.«). }
         /PufferVoll          => { AusgabeZeile(»Mehr, als erlaubt ist.«). }
-        /NichtUnterstützt    => { AusgabeZeile(»Nur http://, https gibt es noch nicht.«). }
+        /NichtUnterstützt    => { AusgabeZeile(»Nur http:// und https://; unter Linux braucht https OpenSSL.«). }
+        /ZertifikatAbgelehnt(*) => { AusgabeZeile(»Das Zertifikat gilt nicht, siehe d/beispiel_tls.sss.«). }
         /UngültigesFormat    => { AusgabeZeile(»Die Adresse oder die Antwort ist ungültig.«). }
         sonst                => { AusgabeZeile(»Fehler {}«; fehler/Kennung()). }
     }

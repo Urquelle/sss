@@ -1,9 +1,10 @@
-## Prüfprogramm (s/wasm_prüfen.mjs): Im Erkunder gibt es keine Sockel. std/netz übersetzt trotzdem, jeder Aufruf meldet
+## Prüfprogramm (s/wasm_prüfen.mjs): Im Erkunder gibt es keine Sockel. std/netz und std/tls übersetzen trotzdem, jeder Aufruf meldet
 ## `NichtUnterstützt`, und was ohne Sockel geht, geht auch dort.
 
 #import "std/kern.sss".
 #import "std/netz.sss".
 #import "std/prüf.sss".
+#import "std/tls.sss".
 #import "std/zeit.sss".
 
 GEDULD || 5.  ##* Sekunden
@@ -23,6 +24,9 @@ Ausführen || ()
     PrüfeWahr(fehler4 == Fehler/NichtUnterstützt; »Öffnen«).
     keine; fehler5 |= Auflösen(»localhost«; frist).
     PrüfeWahr(fehler5 == Fehler/NichtUnterstützt ∧ keine/länge == 0; »Auflösen«).
+
+    *; fehler6 |= TlsVerbindung/Verbinden(»localhost«; PORT; frist).
+    PrüfeWahr(fehler6 == Fehler/NichtUnterstützt; »TLS«).
 
     eine; gut |= Auflösen(»127.0.0.1«; frist).
     PrüfeWahr(gut/IstIo() ∧ eine/länge == 1 ∧ eine[0] == IpAdresse/LOKAL; »IP als Name«).

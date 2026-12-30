@@ -432,6 +432,21 @@ NetzStelle || schablone
     nächste  | Option[*NetzStelle].
 }
 
+##* Was sich zwischen das Programm und den Sockel legt, etwa Verschlüsselung (std/tls.sss). Er bekommt jeden Aufruf der
+##* Verbindung, gleich über welche Kopie der Kennung er kommt, und reicht mit `NetzEmpfange` und `NetzSende` weiter.
+##* `Schreibe` und `Verabschiede` ruft immer nur ein Faden zugleich, `Lese` dagegen auch mehrere und neben den beiden.
+NetzAufsatz || vertrag
+{
+    Lese         || (*ego; p | *NetzPlatz; ziel | []N8) -> (anzahl | N64; fehler | Fehler).
+    Schreibe     || (*ego; p | *NetzPlatz; daten | []N8) -> (anzahl | N64; fehler | Fehler).
+    ##* Sagt der Gegenseite, dass nichts mehr kommt
+    Verabschiede || (*ego; p | *NetzPlatz) -> Fehler.
+    ##* Liegt nichts mehr da, was schon angekommen, aber nicht gelesen ist?
+    IstLeer      || (*ego) -> Bool.
+    ##* Der letzte Aufruf; niemand benutzt ihn mehr
+    Freigeben    || (*ego).
+}
+
 NetzPlatz || schablone
 {
     sperre       | NetzSperre.
@@ -440,8 +455,10 @@ NetzPlatz || schablone
     nummer       | N32.
     generation   | N32.
     offen        | Bool.
+    schließt     | Bool.      ##* nur der Aufsatz verabschiedet sich noch, für alle anderen ist schon geschlossen
     schreibt     | Bool.      ##* ein Aufruf schreibt gerade, damit sich zwei nicht verschränken
     ausgeschrieben | Bool.    ##* SchreibenBeenden
+    aufsatz      | Option[*dyn NetzAufsatz].
     laufend      | N64.       ##* Aufrufe, die den Sockel benutzen
     sockel       | N64.
     familie      | G32.
@@ -479,6 +496,7 @@ NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung |
             p/generation = p/generation +% 1.
             wenn p/generation == 0 { p/generation = 1. }
             p/offen = wahr.
+            p/schließt = unwahr.
             p/schreibt = unwahr.
             p/ausgeschrieben = unwahr.
             p/sockel = sockel.
@@ -545,6 +563,12 @@ NetzPlatzZu || (kennung | NetzKennung) -> Option[*NetzPlatz]
     ergo /Etwas(netz_plätze[N64(kennung/nummer)]).
 }
 
+## Nur unter der Sperre des Platzes
+NetzGilt || (p | *NetzPlatz; kennung | NetzKennung) -> Bool
+{
+    ergo p/offen ∧ ¬p/schließt ∧ p/generation == kennung/generation.
+}
+
 ## Beginnt einen Aufruf, zu dem genau ein `NetzVerlassen` gehört; `/Nichts`: geschlossen
 NetzBetreten || (kennung | NetzKennung) -> Option[*NetzPlatz]
 {
@@ -555,7 +579,7 @@ NetzBetreten || (kennung | NetzKennung) -> Option[*NetzPlatz]
         {
             p/sperre/Sperren().
             final p/sperre/Entsperren().
-            wenn ¬p/offen ∨ p/generation != kennung/generation { ergo /Nichts. }
+            wenn ¬NetzGilt(p; kennung) { ergo /Nichts. }
             p/laufend += 1.
             ergo /Etwas(p).
         }
@@ -589,6 +613,36 @@ NetzWecken || (p | *NetzPlatz; richtung | NetzRichtung)
     wenn richtung == /Schreiben { p/schreiber/AlleWecken(). }
 }
 
+## So lange, in Millisekunden, darf der Abschied eines Aufsatzes höchstens dauern. Er passt in jeden Puffer, der nicht voll
+## ist; ist er voll, liest die Gegenseite ohnehin nicht.
+NETZ_ABSCHIED || 100.
+
+## Unter der Sperre des Platzes gerufen, die währenddessen frei ist. Schreibt gerade jemand, entfällt der Abschied: Er stünde
+## mitten in dessen Daten.
+NetzVerabschieden || (p | *NetzPlatz)
+{
+    weiche p/aufsatz
+    {
+        /Nichts   => {}
+        /Etwas(a) =>
+        {
+            wenn p/schreibt ∨ p/ausgeschrieben { ergo. }
+            p/schließt = wahr.
+            p/schreibt = wahr.
+            p/schreibfrist = Frist/In(Zeitspanne/AusMillisekunden(NETZ_ABSCHIED)).
+            p/laufend += 1.
+            NetzWecken(p; /Lesen).
+            NetzWecken(p; /Schreiben).
+            p/sperre/Entsperren().
+            a/Verabschiede(p).
+            p/sperre/Sperren().
+            p/schreibt = unwahr.
+            p/laufend -= 1.
+            wenn p/laufend == 0 { p/leer/AlleWecken(). }
+        }
+    }
+}
+
 ## Weckt die Wartenden, wartet, bis der letzte gegangen ist, und schließt dann. Danach ist auch der Port wieder frei.
 NetzSchließen || (kennung | NetzKennung)
 {
@@ -598,6 +652,8 @@ NetzSchließen || (kennung | NetzKennung)
         /Etwas(p) =>
         {
             p/sperre/Sperren().
+            wenn NetzGilt(p; kennung) { NetzVerabschieden(p). }
+            ## Auch danach: Inzwischen kann ein anderer Faden fertig geschlossen haben
             wenn ¬p/offen ∨ p/generation != kennung/generation
             {
                 p/sperre/Entsperren().
@@ -611,8 +667,11 @@ NetzSchließen || (kennung | NetzKennung)
             p/sockel = NETZ_KEIN_SOCKEL.
             vorrat | Option[*NetzStelle] = p/vorrat.
             p/vorrat = /Nichts.
+            aufsatz | Option[*dyn NetzAufsatz] = p/aufsatz.
+            p/aufsatz = /Nichts.
             p/sperre/Entsperren().
 
+            weiche aufsatz { /Etwas(a) => { a/Freigeben(). } /Nichts => {} }
             NetzVorratFreigeben(vorrat).
             netz_sperre/Sperren().
             netz_freie/Anhängen(p/nummer).
@@ -648,7 +707,7 @@ NetzSetzeFrist || (kennung | NetzKennung; richtung | NetzRichtung; frist | Frist
         {
             p/sperre/Sperren().
             final p/sperre/Entsperren().
-            wenn ¬p/offen ∨ p/generation != kennung/generation { ergo /Geschlossen. }
+            wenn ¬NetzGilt(p; kennung) { ergo /Geschlossen. }
             wenn richtung == /Lesen { p/lesefrist = frist. }
             sonst { p/schreibfrist = frist. }
             NetzWecken(p; richtung).
@@ -702,7 +761,7 @@ NetzFristVon || (p | *NetzPlatz; richtung | NetzRichtung) -> Frist
 ## Nur unter der Sperre des Platzes: Was spricht gerade dagegen, weiterzumachen?
 NetzHindernis || (p | *NetzPlatz; richtung | NetzRichtung) -> Fehler
 {
-    wenn ¬p/offen { ergo /Geschlossen. }
+    wenn ¬p/offen ∨ (p/schließt ∧ richtung == /Lesen) { ergo /Geschlossen. }
     frist | Frist = NetzFristVon(p; richtung).
     wenn frist/IstAbgelaufen() { ergo /Zeitüberschreitung. }
     ergo /KeinFehler.
@@ -841,12 +900,44 @@ NetzLese || (kennung | NetzKennung; ziel | []N8) -> (anzahl | N64; fehler | Fehl
         {
             final NetzVerlassen(p).
             wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
-            v | NetzVorgang = { /auftrag = /Empfangen; /sockel = p/sockel; /puffer = ziel[..Min(ziel/länge; NETZ_STÜCK)] }.
-            status | Fehler = NetzErledige(p; &v; /Lesen).
-            wenn status/IstNio() { ergo 0; status. }
-            ergo v/anzahl; /KeinFehler.
+            weiche NetzAufsatzVon(p)
+            {
+                /Nichts   => { n; status |= NetzEmpfange(p; ziel). ergo n; status. }
+                /Etwas(a) => { n; status |= a/Lese(p; ziel). ergo n; status. }
+            }
         }
     }
+}
+
+NetzAufsatzVon || (p | *NetzPlatz) -> Option[*dyn NetzAufsatz]
+{
+    p/sperre/Sperren().
+    final p/sperre/Entsperren().
+    ergo p/aufsatz.
+}
+
+## Direkt vom Sockel, am Aufsatz vorbei; nur zwischen `NetzBetreten` und `NetzVerlassen`
+NetzEmpfange || (p | *NetzPlatz; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+{
+    v | NetzVorgang = { /auftrag = /Empfangen; /sockel = p/sockel; /puffer = ziel[..Min(ziel/länge; NETZ_STÜCK)] }.
+    status | Fehler = NetzErledige(p; &v; /Lesen).
+    wenn status/IstNio() { ergo 0; status. }
+    ergo v/anzahl; /KeinFehler.
+}
+
+## Direkt in den Sockel, am Aufsatz vorbei; nur zwischen `NetzSchreibenBeginnen` und `NetzSchreibenAufhören`
+NetzSende || (p | *NetzPlatz; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+{
+    fertig | N64 = 0.
+    solange fertig < daten/länge
+    {
+        bis | N64 = Min(daten/länge; fertig + NETZ_STÜCK).
+        v | NetzVorgang = { /auftrag = /Senden; /sockel = p/sockel; /puffer = daten[fertig..bis] }.
+        status | Fehler = NetzErledige(p; &v; /Schreiben).
+        fertig += v/anzahl.
+        wenn status/IstNio() { ergo fertig; status. }
+    }
+    ergo fertig; /KeinFehler.
 }
 
 ## Wartet, bis kein anderer Aufruf mehr schreibt
@@ -856,9 +947,9 @@ NetzSchreibenBeginnen || (p | *NetzPlatz) -> Fehler
     final p/sperre/Entsperren().
     solange wahr
     {
+        wenn p/ausgeschrieben ∨ p/schließt { ergo /Geschlossen. }
         hindernis | Fehler = NetzHindernis(p; /Schreiben).
         wenn hindernis/IstNio() { ergo hindernis. }
-        wenn p/ausgeschrieben { ergo /Geschlossen. }
         wenn ¬p/schreibt { raus. }
         weiche p/schreibfrist/Rest()
         {
@@ -889,16 +980,34 @@ NetzSchreibe || (kennung | NetzKennung; daten | []N8) -> (anzahl | N64; fehler |
             darf | Fehler = NetzSchreibenBeginnen(p).
             wenn darf/IstNio() { ergo 0; darf. }
             final NetzSchreibenAufhören(p).
-            fertig | N64 = 0.
-            solange fertig < daten/länge
+            weiche NetzAufsatzVon(p)
             {
-                bis | N64 = Min(daten/länge; fertig + NETZ_STÜCK).
-                v | NetzVorgang = { /auftrag = /Senden; /sockel = p/sockel; /puffer = daten[fertig..bis] }.
-                status | Fehler = NetzErledige(p; &v; /Schreiben).
-                fertig += v/anzahl.
-                wenn status/IstNio() { ergo fertig; status. }
+                /Nichts   => { n; status |= NetzSende(p; daten). ergo n; status. }
+                /Etwas(a) => { n; status |= a/Schreibe(p; daten). ergo n; status. }
             }
-            ergo fertig; /KeinFehler.
+        }
+    }
+}
+
+## Beendet nur die eigene Richtung. Ein Aufsatz sagt es der Gegenseite selbst, der Sockel bleibt dann offen.
+NetzSchreibenBeenden || (kennung | NetzKennung) -> Fehler
+{
+    weiche NetzBetreten(kennung)
+    {
+        /Nichts   => { ergo /Geschlossen. }
+        /Etwas(p) =>
+        {
+            final NetzVerlassen(p).
+            NetzSchreibenBeginnen(p) oder_ergo.
+            final NetzSchreibenAufhören(p).
+            p/sperre/Sperren().
+            p/ausgeschrieben = wahr.
+            p/sperre/Entsperren().
+            weiche NetzAufsatzVon(p)
+            {
+                /Nichts   => { ergo NetzBsSchreibenBeenden(p/sockel). }
+                /Etwas(a) => { ergo a/Verabschiede(p). }
+            }
         }
     }
 }
@@ -913,6 +1022,7 @@ NetzIstStill || (kennung | NetzKennung) -> Bool
         /Etwas(p) =>
         {
             final NetzVerlassen(p).
+            weiche NetzAufsatzVon(p) { /Etwas(a) => { wenn ¬a/IstLeer() { ergo unwahr. } } /Nichts => {} }
             genommen; status |= NetzStelleNehmen(p; /Lesen).
             wenn status/IstNio() { ergo unwahr. }
             weiche genommen
@@ -1385,23 +1495,7 @@ impl Verbindung für TcpVerbindung
     SetzeSchreibfrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/kennung; /Schreiben; frist). }
 
     ## Wartet, bis ein Aufruf in einem anderen Faden zu Ende geschrieben hat
-    SchreibenBeenden || (*ego) -> Fehler
-    {
-        weiche NetzBetreten(ego/kennung)
-        {
-            /Nichts   => { ergo /Geschlossen. }
-            /Etwas(p) =>
-            {
-                final NetzVerlassen(p).
-                NetzSchreibenBeginnen(p) oder_ergo.
-                final NetzSchreibenAufhören(p).
-                p/sperre/Sperren().
-                p/ausgeschrieben = wahr.
-                p/sperre/Entsperren().
-                ergo NetzBsSchreibenBeenden(p/sockel).
-            }
-        }
-    }
+    SchreibenBeenden || (*ego) -> Fehler { ergo NetzSchreibenBeenden(ego/kennung). }
 
     Schließen   || (*ego) { NetzSchließen(ego/kennung). }
     Adresse     || (*ego) -> Netzadresse { ergo NetzLokal(ego/kennung). }

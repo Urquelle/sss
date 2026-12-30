@@ -1,0 +1,450 @@
+## Standardmodul: verschlüsselte Verbindungen mit TLS 1.2 und 1.3 (k/netzwerk.md Abschnitt 14)
+##
+## Einbinden mit:  Tls || #import "std/tls.sss".
+##
+##     v; fehler |= Tls/TlsVerbindung/Verbinden(»example.org«; 443; Frist/In(Zeitspanne/AusSekunden(10))).
+##     final v/Freigeben().
+##     v/SchreibeZeile(»Hallo {}«; name) oder_ergo.
+##
+## Eine `TlsVerbindung` ist eine `Verbindung` wie `TcpVerbindung` (std/netz.sss): Fristen, Schließen aus einem anderen Faden
+## und Kopien verhalten sich gleich.
+##
+## Bevor das erste Byte hinausgeht, ist geprüft, dass das Zertifikat der Gegenseite gilt, auf den gewünschten Namen
+## ausgestellt ist und zu einer Wurzel führt, der dieser Rechner vertraut. Sonst kommt `ZertifikatAbgelehnt` mit dem Grund.
+## Abschalten lässt sich das nicht; eine eigene Wurzel gibt man als `TlsEinstellungen/wurzeln` an. Ob ein Zertifikat
+## widerrufen wurde, wird nicht geprüft.
+##
+## Die Arbeit macht das Betriebssystem: SChannel unter Windows (ab Windows 10 1809; TLS 1.3 ab Windows 11), OpenSSL unter
+## Linux. OpenSSL wird erst beim ersten Verbinden geladen; fehlt es, ist das `NichtUnterstützt`, wie jeder Aufruf im Erkunder.
+
+#lade "tls_system.sss"
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+##* Was sich an einer TLS-Verbindung einstellen lässt
+TlsEinstellungen || schablone
+{
+    ##* Weitere Wurzelzertifikate im Format PEM, eines oder mehrere hintereinander. Sie gelten zusätzlich zu denen des
+    ##* Systems. Auch ein selbst ausgestelltes Zertifikat einer Gegenseite darf hier stehen.
+    wurzeln | Text.
+}
+
+## ---------------------------------------------------------------------------
+## PEM
+## ---------------------------------------------------------------------------
+
+TLS_PEM_VON || »-----BEGIN CERTIFICATE-----«.
+TLS_PEM_BIS || »-----END CERTIFICATE-----«.
+
+TlsLeerraum || schablone { }
+impl TlsLeerraum
+{
+    TAB           | N8 = 9.
+    ZEILENENDE    | N8 = 10.
+    WAGENRÜCKLAUF | N8 = 13.
+    LEERZEICHEN   | N8 = 32.
+}
+
+## Base64 (RFC 4648 4): Die Stelle eines Zeichens ist seine Ziffer
+TLS_ZIFFERN     || »ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/«.
+TLS_BASIS       || 64.
+TLS_BYTE        || 256.
+TLS_AUFFÜLLUNG  || »=«.
+
+## Hängt an `ziel` an, was der Text zwischen den Rahmen bedeutet. Nur Leerraum darf dazwischenstehen.
+TlsBase64Lesen || (t | Text; ziel | *Liste[N8]) -> Fehler
+{
+    ziffern | []N8 = Textbytes(TLS_ZIFFERN).
+    füllung | N8 = Textbytes(TLS_AUFFÜLLUNG)[0].
+    rest | N32 = 0.
+    stufe | N32 = 1. ##* kleiner als das ist `rest`
+    zu_ende | Bool = unwahr.
+    für b | Textbytes(t)
+    {
+        wenn b == TlsLeerraum/LEERZEICHEN ∨ b == TlsLeerraum/TAB ∨ b == TlsLeerraum/ZEILENENDE ∨ b == TlsLeerraum/WAGENRÜCKLAUF { weiter. }
+        wenn b == füllung
+        {
+            zu_ende = wahr.
+            weiter.
+        }
+        ziffer |= TextBytestelle(ziffern; b; 0).
+        wenn zu_ende ∨ ziffer == ziffern/länge { ergo /UngültigesFormat. }
+        rest = rest * TLS_BASIS + N32(ziffer).
+        stufe *= TLS_BASIS.
+        wenn stufe >= TLS_BYTE
+        {
+            stufe = stufe : TLS_BYTE.
+            ziel/VersucheAnhängen(N8(rest : stufe)) oder_ergo.
+            rest = rest % stufe.
+        }
+    }
+    ergo /KeinFehler.
+}
+
+## Text vor, zwischen und nach den Zertifikaten zählt als Kommentar, wie in den Dateien der Systeme üblich
+TlsPemLesen || (t | Text; ziel | *TlsWurzeln) -> Fehler
+{
+    rest | Text = t.
+    solange wahr
+    {
+        weiche rest/Finde(TLS_PEM_VON)
+        {
+            /Nichts      => { raus. }
+            /Etwas(vorn) => { rest = rest/Teiltext(vorn + TLS_PEM_VON/länge; rest/länge). }
+        }
+        weiche rest/Finde(TLS_PEM_BIS)
+        {
+            /Nichts     => { ergo /UngültigesFormat. }
+            /Etwas(bis) =>
+            {
+                vorher | N64 = ziel/bytes/länge.
+                TlsBase64Lesen(rest/Teiltext(0; bis); &ziel/bytes) oder_ergo.
+                wenn ziel/bytes/länge == vorher { ergo /UngültigesFormat. }
+                ziel/enden/VersucheAnhängen(ziel/bytes/länge) oder_ergo.
+                rest = rest/Teiltext(bis + TLS_PEM_BIS/länge; rest/länge).
+            }
+        }
+    }
+    ## Ein Text ohne ein einziges Zertifikat ist wohl die falsche Datei
+    wenn t/länge > 0 ∧ ziel/IstLeer() { ergo /UngültigesFormat. }
+    ergo /KeinFehler.
+}
+
+## Lassen sich die Einstellungen lesen? Ob Windows oder OpenSSL jedes Zertifikat darin versteht, zeigt erst das Verbinden.
+TlsEinstellungenPrüfen || (einstellungen | *TlsEinstellungen) -> Fehler
+{
+    wenn einstellungen/wurzeln/länge == 0 { ergo /KeinFehler. }
+    wurzeln | TlsWurzeln = TlsWurzeln/Neu().
+    final wurzeln/Freigeben().
+    ergo TlsPemLesen(einstellungen/wurzeln; &wurzeln).
+}
+
+## ---------------------------------------------------------------------------
+## Sitzung
+## ---------------------------------------------------------------------------
+
+## Der Aufsatz einer verschlüsselten Verbindung; gehört ihrem Platz in std/netz
+TlsSitzung || schablone
+{
+    bs            | TlsBsSitzung.
+    rechnen       | NetzSperre.  ##* für `bs`; gewartet wird darunter nie
+    lesen         | NetzSperre.  ##* ein Leser nach dem anderen
+    zu_ende       | Bool.        ##* mehr kommt nicht; warum, steht in `lesestand`
+    lesestand     | Fehler.
+    unterwegs     | Liste[N8].   ##* verschlüsselt und noch nicht ganz verschickt; gehört dem, der gerade schreibt
+    unterwegs_von | N64.
+}
+
+impl TlsSitzung
+{
+    ## Schickt alles, was hinaus soll. Läuft die Frist mittendrin ab, geht es beim nächsten Mal genau dort weiter, sonst
+    ## könnte die Gegenseite nichts mehr entschlüsseln.
+    Spüle || (*ego; p | *NetzPlatz) -> Fehler
+    {
+        solange wahr
+        {
+            wenn ego/unterwegs_von < ego/unterwegs/länge
+            {
+                n; status |= NetzSende(p; ego/unterwegs/Sicht()[ego/unterwegs_von..]).
+                ego/unterwegs_von += n.
+                wenn status/IstNio() { ergo status. }
+            }
+            ego/unterwegs/Leeren().
+            ego/unterwegs_von = 0.
+            ego/rechnen/Sperren().
+            neu | Liste[N8] = ego/bs/ausgang.
+            ego/bs/ausgang = ego/unterwegs.
+            ego/rechnen/Entsperren().
+            ego/unterwegs = neu.
+            wenn neu/länge == 0 { ergo /KeinFehler. }
+        }
+        unerreichbar.
+    }
+
+    ## Beim Lesen kann etwas für die Gegenseite anfallen, etwa ein neuer Schlüssel. Schreibt gerade jemand, nimmt er es mit.
+    NebenherSpülen || (*ego; p | *NetzPlatz)
+    {
+        ego/rechnen/Sperren().
+        etwas | Bool = ego/bs/ausgang/länge > 0.
+        ego/rechnen/Entsperren().
+        wenn ¬etwas { ergo. }
+        p/sperre/Sperren().
+        frei | Bool = p/offen ∧ ¬p/schließt ∧ ¬p/schreibt ∧ ¬p/ausgeschrieben.
+        wenn frei { p/schreibt = wahr. }
+        p/sperre/Entsperren().
+        wenn ¬frei { ergo. }
+        ## Scheitert es, merkt das der nächste, der schreibt
+        ego/Spüle(p).
+        NetzSchreibenAufhören(p).
+    }
+
+    ## Wartet auf Bytes von der Gegenseite. `UnerwartetesEnde`: Sie ist weg, ohne sich zu verabschieden
+    Nachschub || (*ego; p | *NetzPlatz) -> Fehler
+    {
+        platz |= ego/bs/eingang/Platz() oder_ergo.
+        n |= NetzEmpfange(p; platz) oder_ergo.
+        wenn n == 0 { ergo /UnerwartetesEnde. }
+        ego/bs/eingang/bis += n.
+        ergo /KeinFehler.
+    }
+
+    Handschlag || (*ego; p | *NetzPlatz; wurzeln | *TlsWurzeln; frist | Frist) -> Fehler
+    {
+        solange wahr
+        {
+            schritt; status |= TlsBsHandschlag(&ego/bs).
+            ## Scheitert er, steht im Ausgang, warum
+            gesendet | Fehler = ego/Spüle(p).
+            wenn status/IstNio() { ergo status. }
+            wenn gesendet/IstNio() { ergo gesendet. }
+            wenn schritt == /Fertig { ergo TlsBsPrüfe(&ego/bs; wurzeln; frist). }
+            da | Fehler = ego/Nachschub(p).
+            wenn da == /UnerwartetesEnde { ergo /VerbindungGetrennt. }
+            wenn da/IstNio() { ergo da. }
+        }
+        unerreichbar.
+    }
+}
+
+impl NetzAufsatz für TlsSitzung
+{
+    Lese || (*ego; p | *NetzPlatz; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        ego/lesen/Sperren().
+        final ego/lesen/Entsperren().
+        solange wahr
+        {
+            p/sperre/Sperren().
+            hindernis | Fehler = NetzHindernis(p; /Lesen).
+            p/sperre/Entsperren().
+            wenn hindernis/IstNio() { ergo 0; hindernis. }
+            wenn ego/zu_ende { ergo 0; ego/lesestand. }
+
+            ego/rechnen/Sperren().
+            n; schritt; status |= TlsBsLese(&ego/bs; ziel).
+            ego/rechnen/Entsperren().
+            ego/NebenherSpülen(p).
+            weiche schritt
+            {
+                /Fertig => { ergo n; /KeinFehler. }
+                /Wartet =>
+                {
+                    status = ego/Nachschub(p).
+                    ## Eine abgelaufene Frist ist kein Ende
+                    wenn status == /UnerwartetesEnde ∨ status == /UngültigesFormat { ego/zu_ende = wahr. }
+                }
+                /Ende ∨ /Gescheitert => { ego/zu_ende = wahr. }
+            }
+            wenn ego/zu_ende { ego/lesestand = status. }
+            sonst wenn status/IstNio() { ergo 0; status. }
+        }
+        unerreichbar.
+    }
+
+    ## Was verschlüsselt ist, gilt als geschrieben, auch wenn die Frist abläuft, bevor es ganz draußen ist: Der nächste
+    ## Aufruf schickt zuerst den Rest.
+    Schreibe || (*ego; p | *NetzPlatz; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        alt | Fehler = ego/Spüle(p).
+        wenn alt/IstNio() { ergo 0; alt. }
+        fertig | N64 = 0.
+        solange fertig < daten/länge
+        {
+            bis | N64 = Min(daten/länge; fertig + TLS_SATZ).
+            ego/rechnen/Sperren().
+            status | Fehler = TlsBsSchreibe(&ego/bs; daten[fertig..bis]).
+            ego/rechnen/Entsperren().
+            wenn status/IstNio() { ergo fertig; status. }
+            fertig = bis.
+            status = ego/Spüle(p).
+            wenn status/IstNio() { ergo fertig; status. }
+        }
+        ergo fertig; /KeinFehler.
+    }
+
+    Verabschiede || (*ego; p | *NetzPlatz) -> Fehler
+    {
+        ego/rechnen/Sperren().
+        status | Fehler = TlsBsVerabschiede(&ego/bs).
+        ego/rechnen/Entsperren().
+        wenn status/IstNio() { ergo status. }
+        ergo ego/Spüle(p).
+    }
+
+    IstLeer || (*ego) -> Bool { ergo ¬ego/zu_ende ∧ TlsBsIstLeer(&ego/bs). }
+
+    Freigeben || (*ego)
+    {
+        TlsBsFreigeben(&ego/bs).
+        ego/unterwegs/Freigeben().
+        Freigeben(ego; &netz_wirt).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Verbinden
+## ---------------------------------------------------------------------------
+
+## Für das, was alle Verbindungen gemeinsam haben
+tls_sperre | NetzSperre.
+
+## Der Name, wie er im Zertifikat steht: IP-Adressen in üblicher Schreibweise, sonst ohne den Punkt der Wurzel am Ende
+TlsName || (name | Text; ziel | *Textwirt) -> (ist_adresse | Bool = unwahr; fehler | Fehler = /KeinFehler)
+{
+    ip; keine |= IpAdresse/Lese(name).
+    wenn keine/IstIo()
+    {
+        ip/zone = 0.
+        ziel/FormatiereIn(»{}«; ip) oder_ergo.
+        ergo wahr.
+    }
+    bis | N64 = name/länge.
+    wenn name/EndetMit(».«) { bis -= 1. }
+    wenn bis == 0 { ergo fehler = /UngültigesArgument. }
+    ziel/VersucheAnhängenText(name/Teiltext(0; bis)) oder_ergo.
+    ergo unwahr.
+}
+
+TlsBeginne || (s | *TlsSitzung; name | Text; wurzeln | *TlsWurzeln) -> Fehler
+{
+    ganz | Textwirt = Textwirt/Neu(&netz_wirt).
+    final ganz/Freigeben().
+    ist_adresse |= TlsName(name; &ganz) oder_ergo.
+    tls_sperre/Sperren().
+    final tls_sperre/Entsperren().
+    TlsBsBereitmachen() oder_ergo.
+    ergo TlsBsBeginne(&s/bs; ganz/AlsText(); ist_adresse; wurzeln).
+}
+
+## Der Handschlag auf einem Platz, den der Aufrufer betreten hat
+TlsAufsetzen || (p | *NetzPlatz; name | Text; frist | Frist; einstellungen | *TlsEinstellungen) -> Fehler
+{
+    weiche NetzAufsatzVon(p) { /Etwas(*) => { ergo /BereitsVorhanden. } /Nichts => {} }
+    wurzeln | TlsWurzeln = TlsWurzeln/Neu().
+    final wurzeln/Freigeben().
+    TlsPemLesen(einstellungen/wurzeln; &wurzeln) oder_ergo.
+    neu |= Anfordern(TlsSitzung; &netz_wirt) oder_ergo.
+    weiche neu
+    {
+        /Nichts   => { ergo /KeinSpeicher. }
+        /Etwas(s) =>
+        {
+            s/unterwegs = Liste[N8]/Neu(&netz_wirt).
+            status | Fehler = TlsBeginne(s; name; &wurzeln).
+            wenn status/IstIo() { status = NetzSchreibenBeginnen(p). }
+            wenn status/IstIo()
+            {
+                status = s/Handschlag(p; &wurzeln; frist).
+                NetzSchreibenAufhören(p).
+            }
+            wenn status/IstNio()
+            {
+                s/Freigeben().
+                ergo status.
+            }
+            p/sperre/Sperren().
+            p/aufsatz = /Etwas(s).
+            p/sperre/Entsperren().
+            ergo /KeinFehler.
+        }
+    }
+}
+
+## Macht aus einer stehenden TCP-Verbindung eine verschlüsselte. Scheitert es, ist sie geschlossen.
+TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstellungen | *TlsEinstellungen) -> Fehler
+{
+    status | Fehler = NetzSetzeBeideFristen(kennung; frist).
+    wenn status/IstIo()
+    {
+        weiche NetzBetreten(kennung)
+        {
+            /Nichts   => { status = /Geschlossen. }
+            /Etwas(p) =>
+            {
+                status = TlsAufsetzen(p; name; frist; einstellungen).
+                NetzVerlassen(p).
+            }
+        }
+    }
+    ## Die Frist galt nur dem Verbinden
+    wenn status/IstIo() { status = NetzSetzeBeideFristen(kennung; /Nie). }
+    wenn status/IstNio() { NetzSchließen(kennung). }
+    ergo status.
+}
+
+##* Eine verschlüsselte Verbindung aus `Verbinden` oder `Über`. Kopien meinen dieselbe Verbindung.
+##*
+##* `LeseRoh` meldet `UnerwartetesEnde`, wenn die Gegenseite wegbricht, ohne sich zu verabschieden: Dann kann jemand den
+##* Rest abgeschnitten haben. Passt das Angekommene nicht zum Schlüssel, ist das `UngültigesFormat`.
+TlsVerbindung || schablone
+{
+    kennung | NetzKennung.
+}
+
+impl TlsVerbindung
+{
+    ##* Verbindet mit `name` (Rechnername oder IP-Adresse) und `port` und prüft, dass die Gegenseite ein gültiges Zertifikat für
+    ##* `name` hat. Die Frist deckt Auflösen, Verbinden und den Handschlag ab. `ZertifikatAbgelehnt` nennt den Grund;
+    ##* `UngültigesFormat` heißt, dass die Gegenseite kein TLS spricht oder keine Fassung ab 1.2, oder dass
+    ##* `einstellungen/wurzeln` kein PEM ist.
+    Verbinden || (name | Text; port | N16; frist | Frist = /Nie; einstellungen | TlsEinstellungen = {})
+        -> (verbindung | TlsVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        kennung |= NetzVerbinde(name; port; frist; /Nichts) oder_ergo.
+        TlsVerschlüsseln(kennung; name; frist; &einstellungen) oder_ergo.
+        ergo { /kennung = kennung }.
+    }
+
+    ##* Verschlüsselt eine Verbindung, die schon steht, etwa nach `STARTTLS`; `name` muss im Zertifikat stehen. Danach gilt
+    ##* sie ohne Frist, und auch Kopien von `tcp` lesen und schreiben verschlüsselt. Gelesen worden sein darf nur, was vor
+    ##* dem Handschlag kommt. Scheitert es, ist `tcp` geschlossen.
+    Über || (tcp | TcpVerbindung; name | Text; frist | Frist = /Nie; einstellungen | TlsEinstellungen = {})
+        -> (verbindung | TlsVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        TlsVerschlüsseln(tcp/kennung; name; frist; &einstellungen) oder_ergo.
+        ergo { /kennung = tcp/kennung }.
+    }
+}
+
+impl LeserQuelle für TlsVerbindung
+{
+    LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        n; status |= NetzLese(ego/kennung; ziel).
+        ergo n; status.
+    }
+}
+
+impl SchreiberQuelle für TlsVerbindung
+{
+    SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    {
+        n; status |= NetzSchreibe(ego/kennung; daten).
+        ergo n; status.
+    }
+}
+
+impl Verbindung für TlsVerbindung
+{
+    SetzeFrist        || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeBeideFristen(ego/kennung; frist). }
+    SetzeLesefrist    || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/kennung; /Lesen; frist). }
+    SetzeSchreibfrist || (*ego; frist | Frist) -> Fehler { ergo NetzSetzeFrist(ego/kennung; /Schreiben; frist). }
+
+    ## Die TCP-Verbindung darunter bleibt offen, der Abschied steht in TLS
+    SchreibenBeenden || (*ego) -> Fehler { ergo NetzSchreibenBeenden(ego/kennung). }
+
+    ## Verabschiedet sich, wenn das sofort geht
+    Schließen   || (*ego) { NetzSchließen(ego/kennung). }
+    Adresse     || (*ego) -> Netzadresse { ergo NetzLokal(ego/kennung). }
+    Gegenstelle || (*ego) -> Netzadresse { ergo NetzFern(ego/kennung). }
+}
+
+impl MitFreigabe für TlsVerbindung
+{
+    Freigeben || (*ego) { NetzSchließen(ego/kennung). }
+}
