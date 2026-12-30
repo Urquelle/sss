@@ -390,6 +390,8 @@ Geprüft in `t/stdlib/wieland_sperren.sss`.
   - `d/beispiel_wieland_post.sss`: E-Mail-Programm mit Ordnern, Suche, Filter, Tastatur (Hoch, Runter, Entf, Strg+N), Antworten, Weiterleiten und Entwürfen.
   - `d/beispiel_wieland_git.sss`: Git-Client mit Vormerken, Diff, Commit (Strg+Enter), Commitgraph, Zweigen, Holen, Ziehen, Übertragen und Zusammenführen (spulen oder Commit mit zwei Eltern).
   - `d/beispiel_wieland_handel.sss`: Handelsplatz mit Funkenlinien, Kerzendiagramm samt Durchschnitten, Orderbuch, Markt- und Limitaufträgen, Positionen und Verlauf.
+  - `d/beispiel_wieland_rest.sss`: Anfragen an Webdienste, ähnlich wie Postman (`sss-o6ou`). Öffnet und speichert `.http`-Dateien im Format des REST Client für VS Code: Variablen aus Datei, Umgebung, Rückfrage und früheren Antworten, Formulare, GraphQL, curl. Anders als die übrigen braucht es Netz und Fäden: Gesendet wird in einem eigenen Faden, die Oberfläche fragt mit `ui/WeckeNach` nach. Den Dienst zum Ausprobieren bringt es mit. Format, Senden, Dienst und Oberfläche liegen in `d/rest/`.
+    - **Was Wieland dafür fehlt:** `std/syntax` kennt das Format `.http` nicht (die Anwendung behilft sich mit `Textmarke`), der `Codeeditor` hat keinen Knopf an einer Zeile, ein `Textfeld` kann keine Stellen hervorheben, und `AdresseMitParametern` kodiert auch die Klammern von `{{name}}`.
 
 ### 6.4 Im Erkunder (`sss-nlc.17`)
 

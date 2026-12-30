@@ -1118,6 +1118,7 @@ Speicher:
 | `d/beispiel_wieland_agent.sss` | eine Umgebung für programmierende Agenten: mehrere Sitzungen zugleich, Werkzeugaufrufe, die um Erlaubnis fragen, Plan, Unterschiede und Terminal. Sie folgt festen Skripten, kein Modell antwortet |
 | `d/beispiel_wieland_post.sss` | ein Mailprogramm: Ordner mit ungelesenen Nachrichten, Suche, Markieren, Archivieren, Antworten und Entwürfe |
 | `d/beispiel_wieland_git.sss` | ein Git-Programm: Vormerken, Unterschiede, Commits, Zweige, Zusammenführen und der Commitgraph eines erfundenen Repositorys |
+| `d/beispiel_wieland_rest.sss` | Anfragen an Webdienste, ähnlich wie Postman: `.http`-Dateien im Format des REST Client für VS Code, Variablen, Umgebungen und ein eingebauter Probedienst; braucht Netz und Fäden, läuft also nicht im Playground |
 | `d/beispiel_wieland_handel.sss` | eine Handelsansicht: Beobachtungsliste, Kerzendiagramm, Auftragsbuch, Markt- und Limitaufträge auf simulierten Kursen |
 
 `d/beispiel_wieland_galerie.sss` zeigt die Komponenten auf 22 Seiten, jede mit dem Wert, den sie meldet. Einen Namen in die Suche über der Seitenleiste tippen

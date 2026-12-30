@@ -40,6 +40,7 @@ const ohneWasm = {
     sperren: fäden,
     standardwirt: fäden,
     websocket: fäden,
+    wieland_rest: fäden,
 };
 // Diese laufen, verhalten sich ohne Seite und Dateisystem aber anders als nativ. Fenster prüft
 // s/playground_prüfen.mjs.

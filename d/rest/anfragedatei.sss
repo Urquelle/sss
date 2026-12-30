@@ -1,0 +1,1860 @@
+## Dateien mit HTTP-Anfragen (.http, .rest) lesen, ändern und zum Senden vorbereiten
+##
+## Teil von d/beispiel_wieland_rest.sss; kennt weder Oberfläche noch Netz. Das Format ist das des »REST Client« für VS Code
+## (https://github.com/Huachao/vscode-restclient):
+##
+##     @adresse = https://example.org
+##
+##     ### Anmelden
+##     # @name anmelden
+##     POST {{adresse}}/anmelden
+##     Content-Type: application/json
+##
+##     { "name": "mia" }
+##
+##     ### Orte
+##     GET {{adresse}}/orte
+##         ?seite=2
+##     Authorization: Bearer {{anmelden.response.body.$.token}}
+##
+## `Anfragedatei` hält den Text und merkt sich nur Stellen darin. Der Text bleibt so die einzige Wahrheit: Wer über
+## `SetzeAdresse`, `SetzeKöpfe` oder `SetzeRumpf` etwas ändert, ändert genau diese Stelle, alles andere bleibt, wie es ist.
+## `Bereite_vor` setzt die Variablen ein und liefert, was über die Leitung geht.
+##
+## Nicht dabei: XPath, Digest, AWS, Azure und Zertifikate des Auftraggebers. Von JSONPath gehen Namen, Stellen und `*`.
+
+#import "std/datei.sss".
+#import "std/datum.sss".
+#import "std/ea.sss".
+Json || #import "std/json.sss".
+#import "std/kern.sss".
+#import "std/pfad.sss".
+#import "std/sammlung/liste.sss".
+System || #import "std/system.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+#import "std/zufall.sss".
+
+## So tief dürfen Variablen aufeinander verweisen; danach ist es ein Kreis
+VERWEIS_TIEFE || 16.
+## So viele Ordner nach oben wird nach den Umgebungen gesucht
+ORDNER_TIEFE || 32.
+
+## ---------------------------------------------------------------------------
+## Stellen im Text
+## ---------------------------------------------------------------------------
+
+##* Ein Stück des Texts, `bis` gehört nicht mehr dazu
+Spanne || schablone
+{
+    von, bis | N64.
+}
+
+impl Spanne
+{
+    IstLeer || (ego) -> Bool { ergo ego/von >= ego/bis. }
+}
+
+##* Name und Inhalt: eine Kopfzeile oder eine Variable
+Paar || schablone
+{
+    name, inhalt | Text.
+}
+
+##* Der Inhalt zum letzten Paar dieses Namens
+PaarFinden || (paare | []Paar; name | Text; vergleich | Textvergleich) -> Option[Text]
+{
+    erg | Option[Text] = /Nichts.
+    für p | paare { wenn p/name/Gleich(name; vergleich) { erg = /Etwas(p/inhalt). } }
+    ergo erg.
+}
+
+## Die Zeile ab `ab` ohne ihr Ende, und wo die nächste beginnt (hinter dem Text: es gibt keine)
+ZeileAb || (t | Text; ab | N64) -> (zeile | Spanne; danach | N64)
+{
+    ende | N64 = weiche t/Teiltext(ab; t/länge)/Finde(»\n«) { /Etwas(n) => ab + n. /Nichts => t/länge. }.
+    bis | N64 = ende.
+    wenn t/Teiltext(ab; ende)/EndetMit(»\r«) { bis -= 1. }
+    ergo { /von = ab; /bis = bis }; ende + 1.
+}
+
+## Dieselbe Spanne ohne Leerraum an den Rändern
+Beschneide || (t | Text; s | Spanne) -> Spanne
+{
+    erg | Spanne = s.
+    solange erg/von < erg/bis ∧ IstLeerraum(t/daten[erg/von]) { erg/von += 1. }
+    solange erg/bis > erg/von ∧ IstLeerraum(t/daten[erg/bis - 1]) { erg/bis -= 1. }
+    ergo erg.
+}
+
+## Wo in `t` der erste Leerraum steht; ohne einen die Länge
+BisLeerraum || (t | Text) -> N64
+{
+    i | N64 = 0.
+    solange i < t/länge ∧ ¬IstLeerraum(t/daten[i]) { i += 1. }
+    ergo i.
+}
+
+##* Zeilen, die mit `#` oder `//` beginnen, gehen nie über die Leitung
+IstKommentar || (zeile | Text) -> Bool
+{
+    t | Text = zeile/ZuschneidenLinks().
+    ergo t/StartetMit(»#«) ∨ t/StartetMit(»//«).
+}
+
+## ---------------------------------------------------------------------------
+## Die Datei
+## ---------------------------------------------------------------------------
+
+##* Eine Kopfzeile. `aus`: Sie steht als Kommentar da und wird nicht geschickt.
+Kopfstelle || schablone
+{
+    name, inhalt | Spanne.
+    aus | Bool.
+}
+
+##* `# @prompt name beschreibung`: vor dem Senden zu erfragen
+Rückfrage || schablone
+{
+    name, beschreibung | Spanne.
+}
+
+##* `@name = inhalt`
+Dateivariable || schablone
+{
+    name, inhalt | Spanne.
+}
+
+##* Eine Anfrage der Datei
+Anfrageblock || schablone
+{
+    ##* Von der Trennzeile `###` bis zur nächsten
+    block | Spanne.
+    ##* Was hinter `###` steht, und der Name aus `# @name`
+    titel, name | Spanne.
+    ##* Leer: Die Methode fehlt, das heißt GET
+    methode | Spanne.
+    adresse | Spanne.
+    ##* Vom Ende der Adresse bis zum Ende der Folgezeilen mit `?` und `&`
+    folgezeilen | Spanne.
+    ##* Vom Ende der Anfragezeilen bis zum Ende der letzten Kopfzeile
+    kopfbereich | Spanne.
+    rumpf | Spanne.
+    ##* Der ganze Befehl, wenn die Anfrage als `curl …` dasteht
+    curl | Spanne.
+    ##* Welche Einträge von `köpfe` und `rückfragen` der Datei dazugehören
+    köpfe, rückfragen | Spanne.
+    ##* `# @note`: vor dem Senden nachfragen
+    bestätigen | Bool.
+    ##* `# @no-redirect`
+    ohne_weiterleitung | Bool.
+    ##* Zeile der Adresse, ab 1
+    zeile | N32.
+    ##* Zeilen des ganzen Blocks, ab 1
+    erste_zeile, letzte_zeile | N32.
+}
+
+impl Anfrageblock
+{
+    IstCurl || (*ego) -> Bool { ergo ¬ego/curl/IstLeer(). }
+}
+
+## Was die nächste Zeile eines Blocks sein kann
+Blockteil || variante(N8)
+{
+    ## Kommentare, Variablen und leere Zeilen vor der Anfrage
+    Davor.
+    Folgezeilen.
+    Kopf.
+    Rumpf.
+    Curl.
+    ## Eine gespeicherte Antwort; sie gehört zu keiner Anfrage
+    Antwort.
+}
+
+Anfragedatei || schablone
+{
+    text | Textwirt.
+    blöcke | Liste[Anfrageblock].
+    köpfe | Liste[Kopfstelle].
+    rückfragen | Liste[Rückfrage].
+    variablen | Liste[Dateivariable].
+}
+
+##* Eine Kopfzeile, wie `SetzeKöpfe` sie schreibt
+Kopfangabe || schablone
+{
+    name, inhalt | Text.
+    aus | Bool.
+}
+
+## Lässt sich diese Adresse ohne Methode davor als Adresse erkennen?
+StehtAllein || (adresse | Text) -> Bool
+{
+    ergo adresse/StartetMit(»http«) ∨ adresse/StartetMit(»{{«).
+}
+
+## Namen, die am Zeilenanfang etwas anderes bedeuteten: Kommentar, Folgezeile, Variable
+IstKopfname || (name | Text) -> Bool
+{
+    für vorn | KEINE_KOPFNAMEN { wenn name/StartetMit(vorn) { ergo unwahr. } }
+    ergo name/länge > 0 ∧ ¬name/Enthält(»:«).
+}
+
+KEINE_KOPFNAMEN | [5]Text = { »#«; »/«; »?«; »&«; »@« }.
+
+## Ohne die leeren Zeilen und Kommentare am Ende
+OhneAnhang || (t | Text) -> Text
+{
+    erg | Text = t/ZuschneidenRechts().
+    solange erg/länge > 0
+    {
+        anfang | N64 = erg/länge.
+        solange anfang > 0 ∧ erg/Teiltext(anfang - 1; anfang) != »\n« { anfang -= 1. }
+        wenn ¬IstKommentar(erg/Teiltext(anfang; erg/länge)) { raus. }
+        erg = erg/Teiltext(0; anfang)/ZuschneidenRechts().
+    }
+    ergo erg.
+}
+
+METHODEN | [19]Text = {
+    »GET«; »POST«; »PUT«; »PATCH«; »DELETE«; »HEAD«; »OPTIONS«; »CONNECT«; »TRACE«; »LOCK«; »UNLOCK«; »PROPFIND«; »PROPPATCH«;
+    »COPY«; »MOVE«; »MKCOL«; »MKCALENDAR«; »ACL«; »SEARCH«
+}.
+
+IstMethode || (wort | Text) -> Bool
+{
+    für m | METHODEN { wenn m/Gleich(wort; /GroßKleinschreibungIgnorieren) { ergo wahr. } }
+    ergo unwahr.
+}
+
+## Wo ` HTTP/1.1` am Ende der Adresse beginnt; ohne die Angabe die Länge
+BisFassung || (t | Text) -> N64
+{
+    weiche t/Finde(» HTTP/«; /GroßKleinschreibungIgnorieren)
+    {
+        /Etwas(n) => { ergo t/Teiltext(0; n)/ZuschneidenRechts()/länge. }
+        /Nichts   => { ergo t/länge. }
+    }
+}
+
+impl Anfragedatei
+{
+    Neu || (inhalt | Text) -> Anfragedatei
+    {
+        erg | Anfragedatei = {
+            /text = Textwirt/Neu(); /blöcke = Liste[Anfrageblock]/Neu(); /köpfe = Liste[Kopfstelle]/Neu();
+            /rückfragen = Liste[Rückfrage]/Neu(); /variablen = Liste[Dateivariable]/Neu()
+        }.
+        erg/text/AnhängenText(inhalt).
+        erg/Lies().
+        ergo erg.
+    }
+
+    ##* Das Stück an dieser Stelle; gilt, bis sich der Text ändert
+    Stück || (*ego; s | Spanne) -> Text { ergo ego/text/AlsText()/Teiltext(s/von; s/bis). }
+
+    ##* Wie die Anfrage in einer Liste heißt: ihr Titel, sonst ihr Name, sonst ihre Adresse
+    Anzeigename || (*ego; nr | N64) -> Text
+    {
+        b | *Anfrageblock = &ego/blöcke[nr].
+        wenn ¬b/titel/IstLeer() { ergo ego/Stück(b/titel). }
+        wenn ¬b/name/IstLeer() { ergo ego/Stück(b/name). }
+        ergo ego/Stück(b/adresse).
+    }
+
+    Methode || (*ego; nr | N64) -> Text
+    {
+        b | *Anfrageblock = &ego/blöcke[nr].
+        wenn b/IstCurl() { ergo »curl«. }
+        wenn b/methode/IstLeer() { ergo »GET«. }
+        ergo ego/Stück(b/methode).
+    }
+
+    ##* Hängt die Adresse mit ihren Folgezeilen an `ziel` an, in einer Zeile und noch mit den Variablen
+    Adresse || (*ego; nr | N64; ziel | *Textwirt)
+    {
+        b | *Anfrageblock = &ego/blöcke[nr].
+        ziel/AnhängenText(ego/Stück(b/adresse)).
+        folge | Text = ego/Stück(b/folgezeilen).
+        ## Hinter der ersten Zeile darf noch ` HTTP/1.1` stehen
+        weiche folge/Finde(»\n«)
+        {
+            /Nichts   => {}
+            /Etwas(n) =>
+            {
+                für zeile | folge/Teiltext(n + 1; folge/länge)/Zeilen()
+                {
+                    t | Text = zeile/Zuschneiden().
+                    wenn ¬IstKommentar(t) { ziel/AnhängenText(t/Teiltext(0; BisFassung(t))). }
+                }
+            }
+        }
+    }
+
+    Köpfe || (*ego; nr | N64) -> []Kopfstelle
+    {
+        s | Spanne = ego/blöcke[nr]/köpfe.
+        ergo ego/köpfe/Sicht()[s/von..s/bis].
+    }
+
+    Rückfragen || (*ego; nr | N64) -> []Rückfrage
+    {
+        s | Spanne = ego/blöcke[nr]/rückfragen.
+        ergo ego/rückfragen/Sicht()[s/von..s/bis].
+    }
+
+    ##* Die Anfrage, zu der eine Zeile (ab 1) gehört
+    BlockZurZeile || (*ego; zeile | N32) -> Option[N64]
+    {
+        für i | N64(0)..ego/blöcke/länge
+        {
+            b | *Anfrageblock = &ego/blöcke[i].
+            wenn zeile >= b/erste_zeile ∧ zeile <= b/letzte_zeile { ergo /Etwas(i). }
+        }
+        ergo /Nichts.
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Lesen
+    ## ---------------------------------------------------------------------------
+
+    ##* Sucht alle Stellen neu; nötig, wenn jemand `text` selbst geändert hat
+    Lies || (*ego)
+    {
+        ego/blöcke/Leeren().
+        ego/köpfe/Leeren().
+        ego/rückfragen/Leeren().
+        ego/variablen/Leeren().
+        t | Text = ego/text/AlsText().
+        b | Anfrageblock = { /erste_zeile = 1 }.
+        teil | Blockteil = /Davor.
+        nr | N32 = 0.
+        stelle | N64 = 0.
+        solange stelle <= t/länge
+        {
+            s; danach |= ZeileAb(t; stelle).
+            nr += 1.
+            zeile | Text = ego/Stück(s).
+            wenn zeile/StartetMit(»###«)
+            {
+                ego/BlockFertig(&b; s/von; nr - 1).
+                titel | Spanne = s.
+                solange titel/von < s/bis ∧ ego/Stück(titel)/StartetMit(»#«) { titel/von += 1. }
+                b = {
+                    /block = { /von = s/von; /bis = s/von }; /titel = Beschneide(t; titel); /erste_zeile = nr;
+                    /köpfe = { /von = ego/köpfe/länge }; /rückfragen = { /von = ego/rückfragen/länge }
+                }.
+                teil = /Davor.
+            }
+            sonst
+            {
+                ## Variablen gelten für die ganze Datei, wo auch immer sie stehen
+                ist_variable | Bool = ego/VariableLesen(s).
+                wenn teil != /Davor ∨ ¬ist_variable { teil = ego/ZeileLesen(&b; teil; s; nr). }
+            }
+            stelle = danach.
+        }
+        ego/BlockFertig(&b; t/länge; nr).
+    }
+
+    BlockFertig || (*ego; b | *Anfrageblock; ende | N64; letzte_zeile | N32)
+    {
+        b/block/bis = ende.
+        b/letzte_zeile = letzte_zeile.
+        b/köpfe/bis = ego/köpfe/länge.
+        b/rückfragen/bis = ego/rückfragen/länge.
+        wenn b/zeile > 0 { ego/blöcke/Anhängen(*b). }
+    }
+
+    ## `@name = inhalt`
+    VariableLesen || (*ego; s | Spanne) -> Bool
+    {
+        t | Text = ego/text/AlsText().
+        innen | Spanne = Beschneide(t; s).
+        wenn ¬ego/Stück(innen)/StartetMit(»@«) { ergo unwahr. }
+        weiche ego/Stück(innen)/Finde(»=«)
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(n) =>
+            {
+                name | Spanne = Beschneide(t; { /von = innen/von + 1; /bis = innen/von + n }).
+                wenn name/IstLeer() ∨ BisLeerraum(ego/Stück(name)) < ego/Stück(name)/länge { ergo unwahr. }
+                ego/variablen/Anhängen({ /name = name; /inhalt = Beschneide(t; { /von = innen/von + n + 1; /bis = innen/bis }) }).
+                ergo wahr.
+            }
+        }
+    }
+
+    ## Eine Zeile eines Blocks; liefert, was danach kommen kann
+    ZeileLesen || (*ego; b | *Anfrageblock; teil | Blockteil; s | Spanne; nr | N32) -> Blockteil
+    {
+        t | Text = ego/text/AlsText().
+        innen | Spanne = Beschneide(t; s).
+        inhalt | Text = ego/Stück(innen).
+        kommentar | Bool = IstKommentar(inhalt).
+        weiche teil
+        {
+            /Davor =>
+            {
+                wenn innen/IstLeer() { ergo teil. }
+                wenn kommentar
+                {
+                    ego/MerkmalLesen(b; innen).
+                    ergo teil.
+                }
+                wenn inhalt/StartetMit(»HTTP/«) { ergo /Antwort. }
+                b/zeile = nr.
+                wenn inhalt/StartetMit(»curl «)
+                {
+                    b/curl = innen.
+                    b/adresse = { /von = innen/von + »curl «/länge; /bis = innen/bis }.
+                    ergo /Curl.
+                }
+                ego/AnfragezeileLesen(b; innen).
+                b/folgezeilen = { /von = b/adresse/bis; /bis = b/adresse/bis }.
+                b/kopfbereich = { /von = s/bis; /bis = s/bis }.
+                ergo /Folgezeilen.
+            }
+            /Folgezeilen ∨ /Kopf =>
+            {
+                wenn innen/IstLeer()
+                {
+                    *; danach |= ZeileAb(t; s/von).
+                    anfang | N64 = Min(danach; t/länge).
+                    b/rumpf = { /von = anfang; /bis = anfang }.
+                    ergo /Rumpf.
+                }
+                wenn teil == /Folgezeilen ∧ (inhalt/StartetMit(»?«) ∨ inhalt/StartetMit(»&«))
+                {
+                    b/folgezeilen/bis = s/bis.
+                    b/kopfbereich = { /von = s/bis; /bis = s/bis }.
+                    ergo teil.
+                }
+                b/kopfbereich/bis = s/bis.
+                ego/KopfLesen(innen; kommentar).
+                ## Kommentare zählen nicht: Dahinter dürfen noch Folgezeilen kommen
+                wenn kommentar { ergo teil. }
+                ergo /Kopf.
+            }
+            /Rumpf =>
+            {
+                ## Leere Zeilen und Kommentare am Ende gehören nicht mehr dazu
+                wenn ¬innen/IstLeer() ∧ ¬kommentar { b/rumpf/bis = s/bis. }
+                ergo teil.
+            }
+            /Curl =>
+            {
+                wenn ¬innen/IstLeer() ∧ ¬kommentar { b/curl/bis = innen/bis. }
+                ergo teil.
+            }
+            /Antwort => { ergo teil. }
+        }
+    }
+
+    ## `# @name …` und die anderen Angaben zu einer Anfrage
+    MerkmalLesen || (*ego; b | *Anfrageblock; s | Spanne)
+    {
+        t | Text = ego/text/AlsText().
+        rest | Spanne = s.
+        solange ego/Stück(rest)/StartetMit(»#«) ∨ ego/Stück(rest)/StartetMit(»/«) { rest/von += 1. }
+        rest = Beschneide(t; rest).
+        wenn ¬ego/Stück(rest)/StartetMit(»@«) { ergo. }
+        rest/von += 1.
+        wort | Text = ego/Stück(rest)/Teiltext(0; BisLeerraum(ego/Stück(rest))).
+        inhalt | Spanne = Beschneide(t; { /von = rest/von + wort/länge; /bis = rest/bis }).
+        wenn wort == »name« { b/name = inhalt. }
+        sonst wenn wort == »note« { b/bestätigen = wahr. }
+        sonst wenn wort == »no-redirect« { b/ohne_weiterleitung = wahr. }
+        sonst wenn wort == »prompt« ∧ ¬inhalt/IstLeer()
+        {
+            ende | N64 = inhalt/von + BisLeerraum(ego/Stück(inhalt)).
+            ego/rückfragen/Anhängen({
+                /name = { /von = inhalt/von; /bis = ende }; /beschreibung = Beschneide(t; { /von = ende; /bis = inhalt/bis })
+            }).
+        }
+    }
+
+    AnfragezeileLesen || (*ego; b | *Anfrageblock; s | Spanne)
+    {
+        t | Text = ego/text/AlsText().
+        adresse | Spanne = s.
+        wort | N64 = BisLeerraum(ego/Stück(s)).
+        wenn IstMethode(ego/Stück(s)/Teiltext(0; wort))
+        {
+            b/methode = { /von = s/von; /bis = s/von + wort }.
+            adresse = Beschneide(t; { /von = s/von + wort; /bis = s/bis }).
+        }
+        adresse/bis = adresse/von + BisFassung(ego/Stück(adresse)).
+        b/adresse = adresse.
+    }
+
+    ## `Name: Inhalt`; als Kommentar ist es eine ausgeschaltete Kopfzeile, wenn es sonst eine wäre
+    KopfLesen || (*ego; s | Spanne; kommentar | Bool)
+    {
+        t | Text = ego/text/AlsText().
+        rest | Spanne = s.
+        wenn kommentar
+        {
+            solange ego/Stück(rest)/StartetMit(»#«) ∨ ego/Stück(rest)/StartetMit(»/«) { rest/von += 1. }
+            rest = Beschneide(t; rest).
+        }
+        weiche ego/Stück(rest)/Finde(»:«)
+        {
+            /Nichts   => { wenn ¬kommentar { ego/köpfe/Anhängen({ /name = rest; /inhalt = { /von = rest/bis; /bis = rest/bis } }). } }
+            /Etwas(n) =>
+            {
+                name | Spanne = Beschneide(t; { /von = rest/von; /bis = rest/von + n }).
+                inhalt | Spanne = Beschneide(t; { /von = rest/von + n + 1; /bis = rest/bis }).
+                ein_wort | Bool = ¬name/IstLeer() ∧ BisLeerraum(ego/Stück(name)) == ego/Stück(name)/länge.
+                wenn kommentar ∧ (¬ein_wort ∨ ego/Stück(name)/StartetMit(»@«) ∨ ego/Stück(inhalt)/StartetMit(»//«)) { ergo. }
+                ego/köpfe/Anhängen({ /name = name; /inhalt = inhalt; /aus = kommentar }).
+            }
+        }
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Ändern
+    ## ---------------------------------------------------------------------------
+
+    ##* Setzt `neu` an die Stelle von `s`, liest aber noch nicht neu
+    Ersetze || (*ego; s | Spanne; neu | Text)
+    {
+        t | Text = ego/text/AlsText().
+        erg | Textwirt = Textwirt/Neu().
+        erg/AnhängenText(t/Teiltext(0; s/von)).
+        erg/AnhängenText(neu).
+        erg/AnhängenText(t/Teiltext(s/bis; t/länge)).
+        ego/text/Freigeben().
+        ego/text = erg.
+    }
+
+    ##* Folgezeilen der Adresse gehen dabei in einer Zeile auf
+    SetzeAdresse || (*ego; nr | N64; methode | Text; adresse | Text)
+    {
+        b | Anfrageblock = ego/blöcke[nr].
+        wenn b/IstCurl() { ergo. }
+        s | Spanne = { /von = b/adresse/von; /bis = b/folgezeilen/bis }.
+        mit_methode | Bool = ¬b/methode/IstLeer() ∨ methode != »GET« ∨ ¬StehtAllein(adresse/Zuschneiden()).
+        wenn ¬b/methode/IstLeer() { s/von = b/methode/von. }
+        neu | Textwirt = Textwirt/Neu().
+        final neu/Freigeben().
+        wenn mit_methode { neu/FormatiereIn(»{} «; methode). }
+        neu/AnhängenText(adresse/Zuschneiden()).
+        ego/Ersetze(s; neu/AlsText()).
+        ego/Lies().
+    }
+
+    ##* Kommentare zwischen den Kopfzeilen, die keine ausgeschalteten sind, stehen danach davor
+    SetzeKöpfe || (*ego; nr | N64; angaben | []Kopfangabe)
+    {
+        b | Anfrageblock = ego/blöcke[nr].
+        wenn b/IstCurl() { ergo. }
+        neu | Textwirt = Textwirt/Neu().
+        final neu/Freigeben().
+        für zeile | ego/Stück(b/kopfbereich)/Zeilen()
+        {
+            wenn IstKommentar(zeile) ∧ ¬ego/IstAusgeschaltet(nr; zeile) { neu/FormatiereIn(»\n{}«; zeile). }
+        }
+        für a | angaben
+        {
+            wenn ¬IstKopfname(a/name/Zuschneiden()) { weiter. }
+            vorn | Text = »«.
+            wenn a/aus { vorn = »# «. }
+            neu/FormatiereIn(»\n{}{}: {}«; vorn; a/name/Zuschneiden(); a/inhalt/Zuschneiden()).
+        }
+        ego/Ersetze(b/kopfbereich; neu/AlsText()).
+        ego/Lies().
+    }
+
+    ## Steht in diesem Kommentar eine der ausgeschalteten Kopfzeilen?
+    IstAusgeschaltet || (*ego; nr | N64; zeile | Text) -> Bool
+    {
+        t | Text = zeile/Zuschneiden().
+        für k | ego/Köpfe(nr)
+        {
+            wenn ¬k/aus { weiter. }
+            wenn t/EndetMit(ego/Stück({ /von = k/name/von; /bis = Max(k/inhalt/bis; k/name/bis) })/Zuschneiden()) ∨
+                 t/EndetMit(ego/Stück({ /von = k/name/von; /bis = k/name/bis + 1 })) { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ##* `unwahr`: Eine Zeile beginnt mit `###`, das wäre schon die nächste Anfrage. Leere Zeilen und Kommentare am Ende fallen
+    ##* weg, sie gehören zu keinem Rumpf.
+    SetzeRumpf || (*ego; nr | N64; rumpf | Text) -> Bool
+    {
+        b | Anfrageblock = ego/blöcke[nr].
+        wenn b/IstCurl() ∨ rumpf/StartetMit(»###«) ∨ rumpf/Enthält(»\n###«) { ergo unwahr. }
+        inhalt | Text = OhneAnhang(rumpf).
+        ## Die leere Zeile davor gehört zum Rumpf; ohne einen gehört sie schon zur nächsten Anfrage
+        s | Spanne = { /von = b/kopfbereich/bis; /bis = b/kopfbereich/bis }.
+        wenn ¬b/rumpf/IstLeer() { s/bis = b/rumpf/bis. }
+        neu | Textwirt = Textwirt/Neu().
+        final neu/Freigeben().
+        wenn inhalt/länge > 0 { neu/FormatiereIn(»\n\n{}«; inhalt). }
+        ego/Ersetze(s; neu/AlsText()).
+        ego/Lies().
+        ergo wahr.
+    }
+
+    ##* Hängt eine Anfrage an und liefert ihre Nummer
+    FügeAn || (*ego; titel | Text; methode | Text; adresse | Text) -> N64
+    {
+        t | Text = ego/text/AlsText()/ZuschneidenRechts().
+        ego/text/länge = t/länge.
+        wenn t/länge > 0 { ego/text/AnhängenText(»\n\n«). }
+        ego/text/FormatiereIn(»### {}\n{} {}\n«; titel; methode; adresse).
+        ego/Lies().
+        ergo ego/blöcke/länge - 1.
+    }
+
+    ##* Nimmt eine Anfrage samt ihren Kommentaren und Variablen heraus
+    Entferne || (*ego; nr | N64)
+    {
+        ego/Ersetze(ego/blöcke[nr]/block; »«).
+        ego/Lies().
+    }
+}
+
+impl MitFreigabe für Anfragedatei
+{
+    Freigeben || (*ego)
+    {
+        ego/text/Freigeben().
+        ego/blöcke/Freigeben().
+        ego/köpfe/Freigeben().
+        ego/rückfragen/Freigeben().
+        ego/variablen/Freigeben().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Umgebungen
+## ---------------------------------------------------------------------------
+
+##* Ein Satz Variablen, etwa für den Rechner zum Ausprobieren und den echten
+Variablensatz || schablone
+{
+    name | Text.
+    paare | Liste[Paar].
+}
+
+##* Diese Umgebung gilt immer, auch neben der gewählten
+GEMEINSAME || »$shared«.
+
+## Lässt Kommentare und Kommas vor einer schließenden Klammer weg: VS Code erlaubt beides
+OhneKommentare || (t | Text; ziel | *Textwirt)
+{
+    i | N64 = 0.
+    solange i < t/länge
+    {
+        rest | Text = t/Teiltext(i; t/länge).
+        wenn rest/StartetMit(»"«)
+        {
+            ende | N64 = 1.
+            solange ende < rest/länge ∧ ¬rest/Teiltext(ende; rest/länge)/StartetMit(»"«)
+            {
+                wenn rest/Teiltext(ende; rest/länge)/StartetMit(»\\«) { ende += 1. }
+                ende += 1.
+            }
+            ende = Min(ende + 1; rest/länge).
+            ziel/AnhängenText(rest/Teiltext(0; ende)).
+            i += ende.
+        }
+        sonst wenn rest/StartetMit(»//«)
+        {
+            i += weiche rest/Finde(»\n«) { /Etwas(n) => n. /Nichts => rest/länge. }.
+        }
+        sonst wenn rest/StartetMit(»/*«)
+        {
+            i += weiche rest/Finde(»*/«) { /Etwas(n) => n + »*/«/länge. /Nichts => rest/länge. }.
+        }
+        sonst
+        {
+            wenn rest/StartetMit(»}«) ∨ rest/StartetMit(»]«)
+            {
+                bisher | Text = ziel/AlsText()/ZuschneidenRechts().
+                wenn bisher/EndetMit(»,«) { ziel/länge = bisher/länge - 1. }
+            }
+            ziel/AnhängenText(rest/Teiltext(0; 1)).
+            i += 1.
+        }
+    }
+}
+
+Kopiere || (t | Text; wirt | *dyn Speicherwirt) -> Text
+{
+    erg | Textwirt = Textwirt/Neu(wirt).
+    erg/AnhängenText(t).
+    ergo erg/AlsText().
+}
+
+## Ein Wert als Text: Zeichenketten ohne Anführungszeichen, alles andere als JSON
+JsonAlsText || (w | *Json/JsonWert; wirt | *dyn Speicherwirt) -> Text
+{
+    weiche w/AlsText()
+    {
+        /Etwas(t) => { ergo Kopiere(t; wirt). }
+        /Nichts   =>
+        {
+            erg | Textwirt = Textwirt/Neu(wirt).
+            erg/FormatiereIn(»{}«; *w).
+            ergo erg/AlsText().
+        }
+    }
+}
+
+##* Liest die Umgebungen aus `rest-client.environmentVariables` einer `settings.json`, oder aus einer Datei, die nur sie
+##* enthält. Alles liegt in `wirt`, am besten einer Arena.
+UmgebungenAusJson || (t | Text; ziel | *Liste[Variablensatz]; wirt | *dyn Speicherwirt) -> Fehler
+{
+    klar | Textwirt = Textwirt/Neu(wirt).
+    OhneKommentare(t; &klar).
+    baum; fehler; * |= Json/JsonLese(klar/AlsText(); wirt).
+    wenn fehler/IstNio() { ergo fehler. }
+    alle | Json/JsonWert = baum.
+    weiche baum/Glied(»rest-client.environmentVariables«) { /Etwas(g) => { alle = *g. } /Nichts => {} }
+    weiche alle
+    {
+        /Objekt(o) =>
+        {
+            für eintrag | o/Einträge()
+            {
+                name | Textwirt = eintrag/schlüssel.
+                neu | Variablensatz = { /name = name/AlsText(); /paare = Liste[Paar]/Neu(wirt) }.
+                weiche eintrag/wert
+                {
+                    /Objekt(innen) =>
+                    {
+                        für v | innen/Einträge()
+                        {
+                            schlüssel | Textwirt = v/schlüssel.
+                            w | Json/JsonWert = v/wert.
+                            neu/paare/Anhängen({ /name = schlüssel/AlsText(); /inhalt = JsonAlsText(&w; wirt) }).
+                        }
+                    }
+                    ## Andere Einstellungen von VS Code
+                    sonst => { weiter. }
+                }
+                ## Die Tabelle kennt keine Reihenfolge, also nach dem Namen
+                stelle | N64 = 0.
+                solange stelle < ziel/länge ∧ TextVergleichen((*ziel)[stelle]/name; neu/name) < 0 { stelle += 1. }
+                ziel/Einfügen(stelle; neu).
+            }
+        }
+        sonst => { ergo /UngültigesFormat. }
+    }
+    ergo /KeinFehler.
+}
+
+## Kleiner als 0, 0 oder größer als 0, nach den Bytes
+TextVergleichen || (a | Text; b | Text) -> G32
+{
+    für i | 0..Min(a/länge; b/länge) { wenn a/daten[i] != b/daten[i] { ergo G32(a/daten[i]) - G32(b/daten[i]). } }
+    wenn a/länge == b/länge { ergo 0. }
+    wenn a/länge < b/länge { ergo -1. }
+    ergo 1.
+}
+
+UMGEBUNGSDATEIEN | [2]Text = { »http-client.env.json«; ».vscode/settings.json« }.
+
+##* Sucht die Umgebungen im Ordner der Anfragedatei und darüber: `http-client.env.json` oder `.vscode/settings.json`.
+##* Liefert die gefundene Datei; ohne eine ist sie leer.
+UmgebungenSuchen || (ordner | Text; ziel | *Liste[Variablensatz]; wirt | *dyn Speicherwirt) -> (datei | Text = »«; fehler | Fehler = /KeinFehler)
+{
+    stelle | Text = ordner.
+    für 0..ORDNER_TIEFE
+    {
+        für name | UMGEBUNGSDATEIEN
+        {
+            pfad | Textwirt = Pfad/Verbinde(stelle; name).
+            final pfad/Freigeben().
+            inhalt; status |= Datei/LeseAlles(pfad/AlsText()).
+            final inhalt/Freigeben().
+            wenn status/IstNio() { weiter. }
+            gelesen | Fehler = UmgebungenAusJson(BytesAlsText(inhalt/Sicht()); ziel; wirt).
+            ## Eine settings.json ohne Umgebungen ist keine
+            wenn gelesen/IstNio() ∨ ziel/länge > 0 { ergo Kopiere(pfad/AlsText(); wirt); gelesen. }
+        }
+        oben | Text = Pfad/Elternverzeichnis(stelle).
+        wenn oben/länge == 0 ∨ oben/länge >= stelle/länge { raus. }
+        stelle = oben.
+    }
+    ergo.
+}
+
+## ---------------------------------------------------------------------------
+## Variablen einsetzen
+## ---------------------------------------------------------------------------
+
+##* Was aus einer Anfrage mit `# @name` zuletzt geworden ist
+Benannte || schablone
+{
+    name | Text.
+    anfrage_köpfe, antwort_köpfe | []Paar.
+    anfrage_rumpf, antwort_rumpf | Text.
+}
+
+##* Woher Variablen kommen, die nicht in der Datei stehen
+Umfeld || schablone
+{
+    umgebung, gemeinsame | []Paar.
+    ##* Was der Benutzer auf `# @prompt` geantwortet hat; geht allem anderen vor
+    antworten | []Paar.
+    benannte | []Benannte.
+    ##* Der Ordner der Anfragedatei, für `< ./datei` und `$dotenv`
+    ordner | Text.
+}
+
+##* Ein Schritt eines JSONPath
+PfadSchritt || variante
+{
+    Name | Text.
+    Stelle | N64.
+    ##* `*`: das Erste, was da ist
+    Beliebig.
+}
+
+## Nimmt den nächsten Schritt von `rest`; `/Nichts`, wenn es keiner ist
+SchrittNehmen || (rest | *Text) -> Option[PfadSchritt]
+{
+    t | Text = *rest.
+    wenn t/StartetMit(»[«)
+    {
+        weiche t/Finde(»]«)
+        {
+            /Nichts     => { ergo /Nichts. }
+            /Etwas(zu) =>
+            {
+                innen | Text = t/Teiltext(1; zu)/Zuschneiden().
+                *rest = t/Teiltext(zu + 1; t/länge).
+                wenn innen == »*« { ergo /Etwas(/Beliebig). }
+                wenn innen/länge >= 2 ∧ (innen/StartetMit(»'«) ∨ innen/StartetMit(»"«))
+                {
+                    ergo /Etwas(/Name(innen/Teiltext(1; innen/länge - 1))).
+                }
+                zahl; falsch |= LeseN64(innen).
+                wenn falsch/IstNio() { ergo /Nichts. }
+                ergo /Etwas(/Stelle(zahl)).
+            }
+        }
+    }
+    wenn t/StartetMit(».«) { t = t/Teiltext(1; t/länge). }
+    ende | N64 = 0.
+    solange ende < t/länge ∧ ¬t/Teiltext(ende; ende + 1)/Gleich(».«) ∧ ¬t/Teiltext(ende; ende + 1)/Gleich(»[«) { ende += 1. }
+    wenn ende == 0 { ergo /Nichts. }
+    name | Text = t/Teiltext(0; ende).
+    *rest = t/Teiltext(ende; t/länge).
+    wenn name == »*« { ergo /Etwas(/Beliebig). }
+    ergo /Etwas(/Name(name)).
+}
+
+##* Der Wert an `pfad` (`$.orte[0].name`, das `$` darf fehlen) in einem JSON-Text
+JsonStelleLesen || (json | Text; pfad | Text; wirt | *dyn Speicherwirt) -> Option[Text]
+{
+    baum; fehler; * |= Json/JsonLese(json; wirt).
+    wenn fehler/IstNio() { ergo /Nichts. }
+    w | *Json/JsonWert = &baum.
+    rest | Text = pfad/Zuschneiden().
+    wenn rest/StartetMit(»$«) { rest = rest/Teiltext(1; rest/länge). }
+    solange rest/länge > 0
+    {
+        nächster | Option[*Json/JsonWert] = weiche SchrittNehmen(&rest)
+        {
+            /Etwas(schritt) => weiche schritt
+            {
+                /Name(n)   => w/Glied(n).
+                /Stelle(i) => w/Element(i).
+                /Beliebig  => w/Element(0).
+            }.
+            /Nichts => /Nichts.
+        }.
+        weiche nächster { /Etwas(n) => { w = n. } /Nichts => { ergo /Nichts. } }
+    }
+    ergo /Etwas(JsonAlsText(w; wirt)).
+}
+
+##* Hängt `text` an und kodiert dabei, was in einer Adresse oder einem Formular nicht stehen darf; fertige `%XX` bleiben
+KodiereSanft || (text | Text; ziel | *Textwirt)
+{
+    für i | N64(0)..text/länge
+    {
+        b | N8 = text/daten[i].
+        zeichen | Text = text/Teiltext(i; i + 1).
+        sichtbar | Bool = b > N8(Zeichencode/LEERZEICHEN) ∧ b < N8(Zeichencode/LÖSCHEN).
+        wenn sichtbar ∧ ¬»\"<>\\^`{|}«/Enthält(zeichen) { ziel/AnhängenText(zeichen). } sonst { ziel/FormatiereIn(»%{:02X}«; b). }
+    }
+}
+
+Zeichencode || schablone { }
+
+impl Zeichencode
+{
+    LEERZEICHEN | N32 = 32.
+    LÖSCHEN     | N32 = 127.
+    ## So viele Bytes haben in UTF-8 denselben Wert wie in Latin-1
+    ASCII       | N32 = 128.
+}
+
+## Prozentkodierung für `{{%name}}`: alles außer Buchstaben, Ziffern und `-._~!*'()`
+KodiereGanz || (text | Text; ziel | *Textwirt)
+{
+    für i | N64(0)..text/länge
+    {
+        b | N8 = text/daten[i].
+        zeichen | Text = text/Teiltext(i; i + 1).
+        frei | Bool = N32(b) < Zeichencode/ASCII ∧ »ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!*'()«/Enthält(zeichen).
+        wenn frei { ziel/AnhängenText(zeichen). } sonst { ziel/FormatiereIn(»%{:02X}«; b). }
+    }
+}
+
+BASE64_ZIFFERN || »ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/«.
+BASE64_BASIS || 64.
+BYTE_WERTE || 256.
+## Aus drei Bytes werden vier Ziffern
+BASE64_BYTES || 3.
+BASE64_GRUPPE || 4.
+
+KodiereBase64 || (daten | []N8; ziel | *Textwirt)
+{
+    i | N64 = 0.
+    solange i < daten/länge
+    {
+        da | N64 = Min(daten/länge - i; BASE64_BYTES).
+        zahl | N64 = 0.
+        für k | N64(0)..BASE64_BYTES
+        {
+            zahl *= BYTE_WERTE.
+            wenn k < da { zahl += N64(daten[i + k]). }
+        }
+        ziffern | [BASE64_GRUPPE]N64 = {}.
+        für k | N64(0)..BASE64_GRUPPE
+        {
+            ziffern[BASE64_GRUPPE - 1 - k] = zahl % BASE64_BASIS.
+            zahl = zahl : BASE64_BASIS.
+        }
+        für k | N64(0)..BASE64_GRUPPE
+        {
+            wenn k > da { ziel/AnhängenText(»=«). } sonst { ziel/AnhängenText(BASE64_ZIFFERN/Teiltext(ziffern[k]; ziffern[k] + 1)). }
+        }
+        i += BASE64_BYTES.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Zeitangaben
+## ---------------------------------------------------------------------------
+
+MILLISEKUNDEN || 1000.
+SEKUNDEN_JE_MINUTE || 60.
+SEKUNDEN_JE_STUNDE || 3600.
+SEKUNDEN_JE_TAG || 86400.
+TAGE_JE_WOCHE || 7.
+NANOSEKUNDEN_JE_MILLISEKUNDE || 1000000.
+JAHR_KURZ || 100.
+
+WOCHENTAGE_ENGLISCH | [7]Text = { »Mon«; »Tue«; »Wed«; »Thu«; »Fri«; »Sat«; »Sun« }.
+MONATE_ENGLISCH | [12]Text = { »Jan«; »Feb«; »Mar«; »Apr«; »May«; »Jun«; »Jul«; »Aug«; »Sep«; »Oct«; »Nov«; »Dec« }.
+
+## Teilt so, dass der Rest nie negativ ist
+TeileAb || (a | G64; b | G64) -> (ganze | G64; rest | G64)
+{
+    rest | G64 = ((a % b) + b) % b.
+    ergo (a - rest) : b; rest.
+}
+
+## Verschiebt einen Augenblick (Millisekunden seit 1970) um `n` Einheiten; `/Nichts` bei einer unbekannten Einheit
+Verschoben || (augenblick | G64; n | G64; einheit | Text) -> Option[G64]
+{
+    wenn einheit == »ms« { ergo /Etwas(augenblick + n). }
+    sekunden | G64 = 0.
+    wenn einheit == »s« { sekunden = 1. }
+    wenn einheit == »m« { sekunden = SEKUNDEN_JE_MINUTE. }
+    wenn einheit == »h« { sekunden = SEKUNDEN_JE_STUNDE. }
+    wenn einheit == »d« { sekunden = SEKUNDEN_JE_TAG. }
+    wenn einheit == »w« { sekunden = SEKUNDEN_JE_TAG * TAGE_JE_WOCHE. }
+    wenn sekunden > 0 { ergo /Etwas(augenblick + n * sekunden * MILLISEKUNDEN). }
+    wenn einheit != »y« ∧ einheit != »M« { ergo /Nichts. }
+    tage; im_tag |= TeileAb(augenblick; SEKUNDEN_JE_TAG * MILLISEKUNDEN).
+    spanne | Kalenderspanne = {}.
+    wenn einheit == »y« { spanne/jahre = G32(n). } sonst { spanne/monate = G32(n). }
+    tag | Datum = DatumAusTagnummer(tage) + spanne.
+    ergo /Etwas(DatumTagnummer(tag) * SEKUNDEN_JE_TAG * MILLISEKUNDEN + im_tag).
+}
+
+## `+01:00` oder mit leerem `trenner` `+0100`
+VersatzSchreiben || (versatz | G64; trenner | Text; ziel | *Textwirt)
+{
+    betrag | G64 = versatz.
+    zeichen | Text = »+«.
+    wenn versatz < 0 { betrag = -versatz. zeichen = »-«. }
+    ziel/FormatiereIn(»{}{:02}{}{:02}«; zeichen; betrag : SEKUNDEN_JE_STUNDE; trenner; betrag % SEKUNDEN_JE_STUNDE : SEKUNDEN_JE_MINUTE).
+}
+
+ZEITMUSTER | [15]Text = {
+    »YYYY«; »YY«; »MMM«; »MM«; »M«; »DD«; »D«; »HH«; »H«; »mm«; »m«; »SSS«; »ss«; »s«; »Z«
+}.
+
+##* Schreibt einen Augenblick nach einem Muster wie `YYYY-MM-DD HH:mm:ss`; `versatz` ist der Abstand zur Weltzeit in Sekunden
+ZeitSchreiben || (augenblick | G64; muster | Text; versatz | G64; ziel | *Textwirt)
+{
+    tage; im_tag |= TeileAb(augenblick + versatz * MILLISEKUNDEN; SEKUNDEN_JE_TAG * MILLISEKUNDEN).
+    tag | Datum = DatumAusTagnummer(tage).
+    sekunden | G64 = im_tag : MILLISEKUNDEN.
+    stunde | G64 = sekunden : SEKUNDEN_JE_STUNDE.
+    minute | G64 = sekunden % SEKUNDEN_JE_STUNDE : SEKUNDEN_JE_MINUTE.
+    sekunde | G64 = sekunden % SEKUNDEN_JE_MINUTE.
+    rest | Text = muster.
+    solange rest/länge > 0
+    {
+        treffer | Text = »«.
+        für m | ZEITMUSTER { wenn treffer/länge == 0 ∧ rest/StartetMit(m) { treffer = m. } }
+        weiche treffer
+        {
+            »YYYY« => { ziel/FormatiereIn(»{:04}«; tag/jahr). }
+            »YY«   => { ziel/FormatiereIn(»{:02}«; tag/jahr % JAHR_KURZ). }
+            »MMM«  => { ziel/AnhängenText(MONATE_ENGLISCH[N64(tag/monat - 1)]). }
+            »MM«   => { ziel/FormatiereIn(»{:02}«; tag/monat). }
+            »M«    => { ziel/FormatiereIn(»{}«; tag/monat). }
+            »DD«   => { ziel/FormatiereIn(»{:02}«; tag/tag). }
+            »D«    => { ziel/FormatiereIn(»{}«; tag/tag). }
+            »HH«   => { ziel/FormatiereIn(»{:02}«; stunde). }
+            »H«    => { ziel/FormatiereIn(»{}«; stunde). }
+            »mm«   => { ziel/FormatiereIn(»{:02}«; minute). }
+            »m«    => { ziel/FormatiereIn(»{}«; minute). }
+            »ss«   => { ziel/FormatiereIn(»{:02}«; sekunde). }
+            »s«    => { ziel/FormatiereIn(»{}«; sekunde). }
+            »SSS«  => { ziel/FormatiereIn(»{:03}«; im_tag % MILLISEKUNDEN). }
+            »Z«    => { VersatzSchreiben(versatz; »:«; ziel). }
+            sonst  =>
+            {
+                ## Alles andere steht so da; ein Zeichen kann mehrere Bytes haben
+                treffer = rest/Teiltext(0; rest/ZeichenDanach(0)).
+                ziel/AnhängenText(treffer).
+            }
+        }
+        rest = rest/Teiltext(treffer/länge; rest/länge).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Der Auflöser
+## ---------------------------------------------------------------------------
+
+##* Setzt Variablen ein. Was er nicht findet, bleibt stehen und kommt nach `ungelöst`. Alle Texte liegen in `wirt`.
+Auflöser || schablone
+{
+    datei | *Anfragedatei.
+    umfeld | *Umfeld.
+    wirt | *dyn Speicherwirt.
+    zufall | Zufall.
+    ungelöst | Liste[Text].
+}
+
+ANFÜHRUNGEN | [2]Text = { »"«; »'« }.
+
+## Ein Wort oder etwas in Anführungszeichen; der Rest beginnt dahinter
+WortNehmen || (rest | *Text) -> Text
+{
+    t | Text = rest/Zuschneiden().
+    für zeichen | ANFÜHRUNGEN
+    {
+        wenn ¬t/StartetMit(zeichen) { weiter. }
+        innen | Text = t/Teiltext(1; t/länge).
+        weiche innen/Finde(zeichen)
+        {
+            /Etwas(n) => { *rest = innen/Teiltext(n + 1; innen/länge). ergo innen/Teiltext(0; n). }
+            /Nichts   => {}
+        }
+    }
+    ende | N64 = BisLeerraum(t).
+    *rest = t/Teiltext(ende; t/länge).
+    ergo t/Teiltext(0; ende).
+}
+
+impl Auflöser
+{
+    Neu || (datei | *Anfragedatei; umfeld | *Umfeld; wirt | *dyn Speicherwirt) -> Auflöser
+    {
+        ergo {
+            /datei = datei; /umfeld = umfeld; /wirt = wirt; /ungelöst = Liste[Text]/Neu(wirt);
+            /zufall = Zufall/AusSaat(N64(Zeitpunkt/Jetzt()/UnixNanosekunden()))
+        }.
+    }
+
+    ##* `t` mit eingesetzten Variablen, immer eine Kopie: Die Datei darf sich ändern, während die Anfrage unterwegs ist
+    Löse || (*ego; t | Text; tiefe | N64 = 0) -> Text
+    {
+        erg | Textwirt = Textwirt/Neu(ego/wirt).
+        rest | Text = t.
+        solange wahr
+        {
+            auf | N64 = weiche rest/Finde(»{{«) { /Etwas(n) => n. /Nichts => rest/länge. }.
+            erg/AnhängenText(rest/Teiltext(0; auf)).
+            wenn auf == rest/länge { raus. }
+            innen | Text = rest/Teiltext(auf + »{{«/länge; rest/länge).
+            zu | N64 = weiche innen/Finde(»}}«) { /Etwas(n) => n. /Nichts => innen/länge. }.
+            wenn zu == innen/länge
+            {
+                erg/AnhängenText(rest/Teiltext(auf; rest/länge)).
+                raus.
+            }
+            name | Text = innen/Teiltext(0; zu)/Zuschneiden().
+            weiche ego/Inhalt(name; tiefe)
+            {
+                /Etwas(inhalt) => { erg/AnhängenText(inhalt). }
+                /Nichts        =>
+                {
+                    erg/AnhängenText(rest/Teiltext(auf; auf + »{{«/länge + zu + »}}«/länge)).
+                    ego/MerkeUngelöst(name).
+                }
+            }
+            rest = innen/Teiltext(zu + »}}«/länge; innen/länge).
+        }
+        ergo erg/AlsText().
+    }
+
+    MerkeUngelöst || (*ego; name | Text)
+    {
+        für n | ego/ungelöst { wenn n == name { ergo. } }
+        ego/ungelöst/Anhängen(Kopiere(name; ego/wirt)).
+    }
+
+    ##* Was für `name` einzusetzen ist: Antworten des Benutzers vor benannten Anfragen vor der Datei vor der Umgebung
+    Inhalt || (*ego; name | Text; tiefe | N64) -> Option[Text]
+    {
+        wenn tiefe >= VERWEIS_TIEFE { ergo /Nichts. }
+        wenn name/StartetMit(»%«)
+        {
+            weiche ego/Inhalt(name/Teiltext(1; name/länge)/Zuschneiden(); tiefe)
+            {
+                /Nichts   => { ergo /Nichts. }
+                /Etwas(t) =>
+                {
+                    erg | Textwirt = Textwirt/Neu(ego/wirt).
+                    KodiereGanz(t; &erg).
+                    ergo /Etwas(erg/AlsText()).
+                }
+            }
+        }
+        wenn name/StartetMit(»$«) { ergo ego/Systemvariable(name/Teiltext(1; name/länge); tiefe). }
+        genau | Textvergleich = /GroßKleinschreibungBeachten.
+        weiche PaarFinden(ego/umfeld/antworten; name; genau) { /Etwas(t) => { ergo /Etwas(t). } /Nichts => {} }
+        weiche ego/AusBenannter(name) { /Etwas(t) => { ergo /Etwas(t). } /Nichts => {} }
+        ## Die letzte Festlegung gilt
+        nr | N64 = ego/datei/variablen/länge.
+        solange nr > 0
+        {
+            nr -= 1.
+            v | Dateivariable = ego/datei/variablen[nr].
+            wenn ego/datei/Stück(v/name) == name { ergo /Etwas(ego/Entfalten(ego/Löse(ego/datei/Stück(v/inhalt); tiefe + 1))). }
+        }
+        weiche PaarFinden(ego/umfeld/umgebung; name; genau) { /Etwas(t) => { ergo /Etwas(ego/Löse(t; tiefe + 1)). } /Nichts => {} }
+        weiche PaarFinden(ego/umfeld/gemeinsame; name; genau) { /Etwas(t) => { ergo /Etwas(ego/Löse(t; tiefe + 1)). } /Nichts => {} }
+        ergo /Nichts.
+    }
+
+    ## `\n`, `\r`, `\t` und `\\` in einer Dateivariable
+    Entfalten || (*ego; t | Text) -> Text
+    {
+        wenn ¬t/Enthält(»\\«) { ergo t. }
+        erg | Textwirt = Textwirt/Neu(ego/wirt).
+        i | N64 = 0.
+        solange i < t/länge
+        {
+            zwei | Text = t/Teiltext(i; Min(i + 2; t/länge)).
+            schritt | N64 = 2.
+            wenn zwei == »\\n« { erg/AnhängenText(»\n«). }
+            sonst wenn zwei == »\\r« { erg/AnhängenText(»\r«). }
+            sonst wenn zwei == »\\t« { erg/AnhängenText(»\t«). }
+            sonst wenn zwei == »\\\\« { erg/AnhängenText(»\\«). }
+            sonst
+            {
+                erg/AnhängenText(t/Teiltext(i; i + 1)).
+                schritt = 1.
+            }
+            i += schritt.
+        }
+        ergo erg/AlsText().
+    }
+
+    ## `anmelden.response.body.$.token`, `anmelden.request.headers.Accept`
+    AusBenannter || (*ego; pfad | Text) -> Option[Text]
+    {
+        name; rest |= TeileAmPunkt(pfad).
+        seite; danach |= TeileAmPunkt(rest).
+        teil; stelle |= TeileAmPunkt(danach).
+        antwort | Bool = seite == »response«.
+        wenn ¬antwort ∧ seite != »request« { ergo /Nichts. }
+        für b | ego/umfeld/benannte
+        {
+            wenn b/name != name { weiter. }
+            köpfe | []Paar = b/anfrage_köpfe.
+            rumpf | Text = b/anfrage_rumpf.
+            wenn antwort { köpfe = b/antwort_köpfe. rumpf = b/antwort_rumpf. }
+            wenn teil == »headers« { ergo PaarFinden(köpfe; stelle; /GroßKleinschreibungIgnorieren). }
+            wenn teil != »body« { ergo /Nichts. }
+            wenn stelle/länge == 0 ∨ stelle == »*« { ergo /Etwas(rumpf). }
+            wenn stelle/StartetMit(»asJson.«) { stelle = stelle/Teiltext(»asJson.«/länge; stelle/länge). }
+            ergo JsonStelleLesen(rumpf; stelle; ego/wirt).
+        }
+        ergo /Nichts.
+    }
+
+    Systemvariable || (*ego; angabe | Text; tiefe | N64) -> Option[Text]
+    {
+        rest | Text = angabe.
+        art | Text = WortNehmen(&rest).
+        erg | Textwirt = Textwirt/Neu(ego/wirt).
+        weiche art
+        {
+            »shared« => { ergo PaarFinden(ego/umfeld/gemeinsame; rest/Zuschneiden(); /GroßKleinschreibungBeachten). }
+            »guid« ∨ »uuid« => { ego/KennungSchreiben(&erg). }
+            »randomInt« =>
+            {
+                von; falsch |= LeseG64(WortNehmen(&rest)).
+                bis; auch_falsch |= LeseG64(WortNehmen(&rest)).
+                wenn falsch/IstNio() ∨ auch_falsch/IstNio() ∨ bis <= von { ergo /Nichts. }
+                erg/FormatiereIn(»{}«; von + G64(ego/zufall/Unter(N64(bis - von)))).
+            }
+            »timestamp« =>
+            {
+                weiche ego/Augenblick(rest) { /Etwas(a) => { erg/FormatiereIn(»{}«; a : MILLISEKUNDEN). } /Nichts => { ergo /Nichts. } }
+            }
+            »datetime« ∨ »localDatetime« =>
+            {
+                muster | Text = WortNehmen(&rest).
+                weiche ego/Augenblick(rest)
+                {
+                    /Nichts   => { ergo /Nichts. }
+                    /Etwas(a) => { wenn muster/länge == 0 { ergo /Nichts. } ego/ZeitEinsetzen(a; muster; art == »localDatetime«; &erg). }
+                }
+            }
+            »processEnv« ∨ »dotenv« =>
+            {
+                name | Text = rest/Zuschneiden().
+                wenn name/StartetMit(»%«)
+                {
+                    ## Der Name selbst steht in einer Variable
+                    weiche ego/Inhalt(name/Teiltext(1; name/länge); tiefe + 1) { /Etwas(n) => { name = n. } /Nichts => { ergo /Nichts. } }
+                }
+                wenn art == »dotenv« { ergo ego/AusPunktEnv(name). }
+                weiche System/Umgebungsvariable(name)
+                {
+                    /Nichts   => { ergo /Nichts. }
+                    /Etwas(w) =>
+                    {
+                        gelesen | Textwirt = w.
+                        erg/AnhängenText(gelesen/AlsText()).
+                        gelesen/Freigeben().
+                    }
+                }
+            }
+            sonst => { ergo /Nichts. }
+        }
+        ergo /Etwas(erg/AlsText()).
+    }
+
+    ## Jetzt, verschoben um das, was in `angabe` steht (`-3 h`), in Millisekunden
+    Augenblick || (*ego; angabe | Text) -> Option[G64]
+    {
+        jetzt | G64 = Zeitpunkt/Jetzt()/UnixNanosekunden() : NANOSEKUNDEN_JE_MILLISEKUNDE.
+        rest | Text = angabe.
+        zahl | Text = WortNehmen(&rest).
+        wenn zahl/länge == 0 { ergo /Etwas(jetzt). }
+        n; falsch |= LeseG64(zahl).
+        wenn falsch/IstNio() { ergo /Nichts. }
+        ergo Verschoben(jetzt; n; WortNehmen(&rest)).
+    }
+
+    ZeitEinsetzen || (*ego; augenblick | G64; muster | Text; am_ort | Bool; ziel | *Textwirt)
+    {
+        versatz | G64 = 0.
+        wenn am_ort { versatz = Zeitpunkt/AusUnixSekunden(augenblick : MILLISEKUNDEN)/Ortsversatz(). }
+        wenn muster == »iso8601«
+        {
+            ZeitSchreiben(augenblick; »YYYY-MM-DDTHH:mm:ss.SSS«; versatz; ziel).
+            wenn am_ort { VersatzSchreiben(versatz; »:«; ziel). } sonst { ziel/AnhängenText(»Z«). }
+        }
+        sonst wenn muster == »rfc1123«
+        {
+            tage; * |= TeileAb(augenblick + versatz * MILLISEKUNDEN; SEKUNDEN_JE_TAG * MILLISEKUNDEN).
+            ## Der 1. Januar 1970 war ein Donnerstag
+            *; wochentag |= TeileAb(tage + 3; TAGE_JE_WOCHE).
+            ziel/FormatiereIn(»{}, «; WOCHENTAGE_ENGLISCH[N64(wochentag)]).
+            ZeitSchreiben(augenblick; »DD MMM YYYY HH:mm:ss «; versatz; ziel).
+            wenn am_ort { VersatzSchreiben(versatz; »«; ziel). } sonst { ziel/AnhängenText(»GMT«). }
+        }
+        sonst { ZeitSchreiben(augenblick; muster; versatz; ziel). }
+    }
+
+    ## Eine zufällige UUID (Fassung 4)
+    KennungSchreiben || (*ego; ziel | *Textwirt)
+    {
+        ziffern | Text = »0123456789abcdef«.
+        ## `x`: irgendeine Ziffer, `y`: eine von 8, 9, a und b
+        muster | Text = »xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx«.
+        für i | N64(0)..muster/länge
+        {
+            z | Text = muster/Teiltext(i; i + 1).
+            wenn z == »x« { ziel/AnhängenText(ego/EineAus(ziffern)). }
+            sonst wenn z == »y« { ziel/AnhängenText(ego/EineAus(»89ab«)). }
+            sonst { ziel/AnhängenText(z). }
+        }
+    }
+
+    EineAus || (*ego; ziffern | Text) -> Text
+    {
+        stelle | N64 = ego/zufall/Unter(ziffern/länge).
+        ergo ziffern/Teiltext(stelle; stelle + 1).
+    }
+
+    ## Eine Zeile `NAME=inhalt` der Datei `.env` neben der Anfragedatei
+    AusPunktEnv || (*ego; name | Text) -> Option[Text]
+    {
+        pfad | Textwirt = Pfad/Verbinde(ego/umfeld/ordner; ».env«).
+        final pfad/Freigeben().
+        inhalt; status |= Datei/LeseAlles(pfad/AlsText()).
+        final inhalt/Freigeben().
+        wenn status/IstNio() { ergo /Nichts. }
+        für zeile | BytesAlsText(inhalt/Sicht())/Zeilen()
+        {
+            t | Text = zeile/Zuschneiden().
+            wenn t/StartetMit(»#«) { weiter. }
+            weiche t/Finde(»=«)
+            {
+                /Nichts   => {}
+                /Etwas(n) =>
+                {
+                    wenn t/Teiltext(0; n)/Zuschneiden() != name { weiter. }
+                    rechts | Text = t/Teiltext(n + 1; t/länge)/Zuschneiden().
+                    wenn rechts/StartetMit(»"«) ∨ rechts/StartetMit(»'«) { rechts = WortNehmen(&rechts). }
+                    ergo /Etwas(Kopiere(rechts; ego/wirt)).
+                }
+            }
+        }
+        ergo /Nichts.
+    }
+}
+
+## `a.b.c` in `a` und `b.c`
+TeileAmPunkt || (t | Text) -> (vorn | Text; rest | Text)
+{
+    n | N64 = weiche t/Finde(».«) { /Etwas(s) => s. /Nichts => t/länge. }.
+    ergo t/Teiltext(0; n); t/Teiltext(Min(n + 1; t/länge); t/länge).
+}
+
+## ---------------------------------------------------------------------------
+## Zum Senden vorbereiten
+## ---------------------------------------------------------------------------
+
+##* Ob Antworten mit 3xx weiterführen
+Weiterleitung || variante(N8)
+{
+    Folgen.
+    Zeigen.
+}
+
+##* Was über die Leitung geht; alle Texte liegen im Speicher, den `Bereite_vor` bekam
+Fertige || schablone
+{
+    methode, adresse | Text.
+    köpfe | Liste[Paar].
+    ##* Beliebige Bytes
+    rumpf | Text.
+    weiterleitung | Weiterleitung.
+    ##* Variablen, die niemand kennt; sie stehen unverändert da
+    ungelöst | Liste[Text].
+    ##* Warum sich die Anfrage nicht senden lässt; leer: sie lässt sich senden
+    mangel | Text.
+}
+
+impl Fertige
+{
+    Kopf || (*ego; name | Text) -> Text
+    {
+        ergo weiche PaarFinden(ego/köpfe/Sicht(); name; /GroßKleinschreibungIgnorieren) { /Etwas(t) => t. /Nichts => »«. }.
+    }
+
+    EntferneKopf || (*ego; name | Text)
+    {
+        i | N64 = 0.
+        solange i < ego/köpfe/länge
+        {
+            wenn ego/köpfe[i]/name/Gleich(name; /GroßKleinschreibungIgnorieren) { ego/köpfe/Entfernen(i). } sonst { i += 1. }
+        }
+    }
+
+    SetzeKopf || (*ego; name | Text; inhalt | Text)
+    {
+        ego/EntferneKopf(name).
+        ego/köpfe/Anhängen({ /name = name; /inhalt = inhalt }).
+    }
+
+    ##* Als Befehl für curl in einer Unix-Shell
+    AlsCurl || (*ego; ziel | *Textwirt)
+    {
+        ziel/FormatiereIn(»curl -X {} «; ego/methode).
+        InHochkommas(ego/adresse; ziel).
+        für k | ego/köpfe
+        {
+            ziel/AnhängenText(» \\\n  -H «).
+            zeile | Textwirt = FormatiereText(»{}: {}«; k/name; k/inhalt).
+            InHochkommas(zeile/AlsText(); ziel).
+            zeile/Freigeben().
+        }
+        wenn ego/rumpf/länge > 0
+        {
+            ziel/AnhängenText(» \\\n  --data-binary «).
+            InHochkommas(ego/rumpf; ziel).
+        }
+    }
+}
+
+InHochkommas || (t | Text; ziel | *Textwirt)
+{
+    sicher | Textwirt = Ersetze(t; »'«; »'\\''«).
+    ziel/FormatiereIn(»'{}'«; sicher).
+    sicher/Freigeben().
+}
+
+STANDARD_KENNUNG || »sss-wieland-rest«.
+KÖPFE_DER_LEITUNG | [4]Text = { »Content-Length«; »Transfer-Encoding«; »Connection«; »Accept-Encoding« }.
+FREMDE_ANMELDUNGEN | [3]Text = { »Digest«; »AWS«; »COGNITO« }.
+
+##* Setzt die Variablen der Anfrage `nr` ein und baut sie zusammen
+Bereite_vor || (datei | *Anfragedatei; nr | N64; umfeld | *Umfeld; wirt | *dyn Speicherwirt) -> Fertige
+{
+    b | *Anfrageblock = &datei/blöcke[nr].
+    a | Auflöser = Auflöser/Neu(datei; umfeld; wirt).
+    f | Fertige = { /köpfe = Liste[Paar]/Neu(wirt) }.
+    wenn b/ohne_weiterleitung { f/weiterleitung = /Zeigen. }
+    wenn b/IstCurl() { CurlLesen(&f; a/Löse(datei/Stück(b/curl)); &a). }
+    sonst
+    {
+        f/methode = GroßGeschrieben(datei/Methode(nr); wirt).
+        roh | Textwirt = Textwirt/Neu(wirt).
+        datei/Adresse(nr; &roh).
+        f/adresse = a/Löse(roh/AlsText())/Zuschneiden().
+        für k | datei/Köpfe(nr)
+        {
+            wenn k/aus { weiter. }
+            f/köpfe/Anhängen({ /name = a/Löse(datei/Stück(k/name)); /inhalt = a/Löse(datei/Stück(k/inhalt)) }).
+        }
+        RumpfBauen(&f; datei/Stück(b/rumpf); &a).
+    }
+    rechner | Text = f/Kopf(»Host«).
+    wenn f/adresse/StartetMit(»/«) ∧ rechner/länge > 0
+    {
+        schema | Text = »http«.
+        wenn rechner/EndetMit(»:443«) ∨ rechner/EndetMit(»:8443«) { schema = »https«. }
+        ganz | Textwirt = Textwirt/Neu(wirt).
+        ganz/FormatiereIn(»{}://{}{}«; schema; rechner; f/adresse).
+        f/adresse = ganz/AlsText().
+    }
+    AnmeldungBauen(&f; wirt).
+    ## Wo eine Nachricht endet und ob sie gepackt ist, regelt std/http
+    für name | KÖPFE_DER_LEITUNG { f/EntferneKopf(name). }
+    wenn f/Kopf(»User-Agent«)/länge == 0 { f/SetzeKopf(»User-Agent«; STANDARD_KENNUNG). }
+    f/ungelöst = a/ungelöst.
+    wenn f/mangel/länge == 0
+    {
+        wenn f/adresse/länge == 0 { f/mangel = »Die Adresse fehlt.«. }
+        sonst wenn f/adresse/Enthält(»{{«) { f/mangel = »In der Adresse steht noch eine Variable ohne Inhalt.«. }
+    }
+    ergo f.
+}
+
+GroßGeschrieben || (t | Text; wirt | *dyn Speicherwirt) -> Text
+{
+    für m | METHODEN { wenn m/Gleich(t; /GroßKleinschreibungIgnorieren) { ergo m. } }
+    ergo Kopiere(t; wirt).
+}
+
+## `Basic name kennwort` und `Basic name:kennwort` werden zu Base64, was schon so aussieht, bleibt
+AnmeldungBauen || (f | *Fertige; wirt | *dyn Speicherwirt)
+{
+    rest | Text = f/Kopf(»Authorization«).
+    art | Text = WortNehmen(&rest).
+    v | Textvergleich = /GroßKleinschreibungIgnorieren.
+    für fremde | FREMDE_ANMELDUNGEN
+    {
+        wenn art/Gleich(fremde; v) { f/mangel = »Diese Art der Anmeldung (Digest, AWS, Cognito) gibt es hier nicht.«. }
+    }
+    wenn ¬art/Gleich(»Basic«; v) { ergo. }
+    rest = rest/Zuschneiden().
+    klar | Textwirt = Textwirt/Neu(wirt).
+    wenn rest/Enthält(»:«) { klar/AnhängenText(rest). }
+    sonst wenn rest/Enthält(» «)
+    {
+        name | Text = WortNehmen(&rest).
+        klar/FormatiereIn(»{}:{}«; name; rest/Zuschneiden()).
+    }
+    sonst { ergo. }
+    inhalt | Textwirt = Textwirt/Neu(wirt).
+    inhalt/AnhängenText(»Basic «).
+    KodiereBase64(Textbytes(klar/AlsText()); &inhalt).
+    f/SetzeKopf(»Authorization«; inhalt/AlsText()).
+}
+
+## ---------------------------------------------------------------------------
+## Der Rumpf
+## ---------------------------------------------------------------------------
+
+## Welche Datei eine Zeile `< pfad`, `<@ pfad` oder `<@latin1 pfad` meint
+Dateiverweis || schablone
+{
+    pfad | Text.
+    mit_variablen | Bool.
+    kodierung | Text.
+}
+
+VerweisLesen || (zeile | Text) -> Option[Dateiverweis]
+{
+    wenn ¬zeile/StartetMit(»<«) { ergo /Nichts. }
+    rest | Text = zeile/Teiltext(1; zeile/länge).
+    v | Dateiverweis = {}.
+    wenn rest/StartetMit(»@«)
+    {
+        v/mit_variablen = wahr.
+        v/kodierung = rest/Teiltext(1; Max(BisLeerraum(rest); 1)).
+        rest = rest/Teiltext(BisLeerraum(rest); rest/länge).
+    }
+    v/pfad = rest/Zuschneiden().
+    ## `<name>` ist XML: Hinter dem Zeichen muss Leerraum stehen
+    wenn v/pfad/länge == 0 ∨ ¬IstLeerraum(rest/daten[0]) { ergo /Nichts. }
+    ergo /Etwas(v).
+}
+
+DateiEinsetzen || (f | *Fertige; v | *Dateiverweis; a | *Auflöser; ziel | *Textwirt)
+{
+    pfad | Text = v/pfad.
+    ganz | Textwirt = Pfad/Verbinde(a/umfeld/ordner; pfad).
+    final ganz/Freigeben().
+    inhalt; status |= Datei/LeseAlles(ganz/AlsText()).
+    final inhalt/Freigeben().
+    wenn status/IstNio()
+    {
+        grund | Textwirt = Textwirt/Neu(a/wirt).
+        grund/FormatiereIn(»Die Datei {} lässt sich nicht lesen.«; pfad).
+        f/mangel = grund/AlsText().
+        ergo.
+    }
+    wenn ¬v/mit_variablen
+    {
+        ziel/AnhängenText(BytesAlsText(inhalt/Sicht())).
+        ergo.
+    }
+    klar | Textwirt = Textwirt/Neu(a/wirt).
+    wenn v/kodierung == »latin1« { für b | inhalt { klar/AnhängenZeichen(Zeichen(b)). } }
+    sonst { klar/AnhängenText(BytesAlsText(inhalt/Sicht())). }
+    wenn v/kodierung/länge > 0 ∧ v/kodierung != »latin1« ∧ v/kodierung != »utf8«
+    {
+        f/mangel = »Dateien gehen nur in utf8 und latin1.«.
+    }
+    ziel/AnhängenText(a/Löse(klar/AlsText())).
+}
+
+RumpfBauen || (f | *Fertige; roh | Text; a | *Auflöser)
+{
+    wenn roh/länge == 0 { ergo. }
+    ohne | Textwirt = Textwirt/Neu(a/wirt).
+    für zeile | roh/Zeilen() { wenn ¬IstKommentar(zeile) { ohne/FormatiereIn(»{}\n«; zeile). } }
+    wenn ohne/länge == 0 { ergo. }
+    ohne/länge -= 1.
+    v | Textvergleich = /GroßKleinschreibungIgnorieren.
+    t | Text = a/Löse(ohne/AlsText()).
+    wenn f/Kopf(»X-Request-Type«)/Gleich(»GraphQL«; v)
+    {
+        f/EntferneKopf(»X-Request-Type«).
+        GraphqlBauen(f; t; a).
+        ergo.
+    }
+
+    inhaltstyp | Text = f/Kopf(»Content-Type«).
+    formular | Bool = inhaltstyp/Enthält(»application/x-www-form-urlencoded«; v).
+    mehrteilig | Bool = inhaltstyp/Enthält(»multipart/form-data«; v).
+    ende | Text = »\n«.
+    wenn mehrteilig { ende = »\r\n«. }
+    erg | Textwirt = Textwirt/Neu(a/wirt).
+    mit_datei | Bool = unwahr.
+    erste | Bool = wahr.
+    für zeile | t/Zeilen()
+    {
+        wenn ¬erste ∧ ¬(formular ∧ zeile/StartetMit(»&«)) { erg/AnhängenText(ende). }
+        erste = unwahr.
+        weiche VerweisLesen(zeile)
+        {
+            /Etwas(verweis) =>
+            {
+                d | Dateiverweis = verweis.
+                DateiEinsetzen(f; &d; a; &erg).
+                mit_datei = wahr.
+            }
+            /Nichts => { erg/AnhängenText(zeile). }
+        }
+    }
+    wenn (mehrteilig ∧ mit_datei) ∨ inhaltstyp/Enthält(»application/x-ndjson«; v) { erg/AnhängenText(ende). }
+    f/rumpf = erg/AlsText().
+    wenn formular ∧ ¬mit_datei
+    {
+        kodiert | Textwirt = Textwirt/Neu(a/wirt).
+        KodiereSanft(f/rumpf; &kodiert).
+        f/rumpf = kodiert/AlsText().
+    }
+}
+
+## Abfrage und, nach einer leeren Zeile, ihre Variablen als JSON
+GraphqlBauen || (f | *Fertige; t | Text; a | *Auflöser)
+{
+    abfrage | Textwirt = Textwirt/Neu(a/wirt).
+    variablen | Textwirt = Textwirt/Neu(a/wirt).
+    dahinter | Bool = unwahr.
+    für zeile | t/Zeilen()
+    {
+        wenn ¬dahinter ∧ zeile/Zuschneiden()/länge == 0 { dahinter = wahr. }
+        sonst wenn dahinter { variablen/FormatiereIn(»{}\n«; zeile). }
+        sonst { abfrage/FormatiereIn(»{}\n«; zeile). }
+    }
+    erg | Textwirt = Textwirt/Neu(a/wirt).
+    s | Json/JsonSchreiber = Json/JsonSchreiber/Neu(&erg).
+    s/ObjektAnfang().
+    s/Schlüssel(»query«).
+    s/Zeichenkette(abfrage/AlsText()/ZuschneidenRechts()).
+    ## `query Name(…)`: Der Name gehört dazu
+    rest | Text = abfrage/AlsText().
+    wenn WortNehmen(&rest)/Gleich(»query«; /GroßKleinschreibungIgnorieren)
+    {
+        name | Text = rest/Zuschneiden().
+        ende | N64 = 0.
+        solange ende < name/länge ∧ ¬» \t\r\n@{(«/Enthält(name/Teiltext(ende; ende + 1)) { ende += 1. }
+        wenn ende > 0
+        {
+            s/Schlüssel(»operationName«).
+            s/Zeichenkette(name/Teiltext(0; ende)).
+        }
+    }
+    s/Schlüssel(»variables«).
+    wenn variablen/AlsText()/Zuschneiden()/länge == 0
+    {
+        s/ObjektAnfang().
+        s/ObjektEnde().
+    }
+    sonst
+    {
+        baum; falsch; * |= Json/JsonLese(variablen/AlsText(); a/wirt).
+        wenn falsch/IstNio()
+        {
+            f/mangel = »Die Variablen der GraphQL-Abfrage sind kein gültiges JSON.«.
+            ergo.
+        }
+        s/Wert(&baum).
+    }
+    s/ObjektEnde().
+    f/rumpf = erg/AlsText().
+}
+
+## ---------------------------------------------------------------------------
+## curl
+## ---------------------------------------------------------------------------
+
+## Zerlegt einen Befehl in Wörter wie eine Unix-Shell: Anführungszeichen, Hochkommas und `\` am Zeilenende
+BefehlZerlegen || (t | Text; ziel | *Liste[Text]; wirt | *dyn Speicherwirt)
+{
+    wort | Textwirt = Textwirt/Neu(wirt).
+    offen | Bool = unwahr.
+    in | Text = »«.
+    i | N64 = 0.
+    solange i < t/länge
+    {
+        z | Text = t/Teiltext(i; i + 1).
+        i += 1.
+        wenn z == »\\« ∧ in != »'« ∧ i < t/länge
+        {
+            nächstes | Text = t/Teiltext(i; i + 1).
+            i += 1.
+            ## Ein Zeilenende unter Windows hat zwei Zeichen
+            wenn nächstes == »\r« ∧ t/Teiltext(i; t/länge)/StartetMit(»\n«) { i += 1. weiter. }
+            wenn nächstes == »\n« { weiter. }
+            ## In Anführungszeichen bleibt der Strich vor allem stehen, was er nicht schützen muss
+            wenn in == »"« ∧ ¬»\"\\$`«/Enthält(nächstes) { wort/AnhängenText(z). }
+            wort/AnhängenText(nächstes).
+            offen = wahr.
+        }
+        sonst wenn in/länge > 0
+        {
+            wenn z == in { in = »«. } sonst { wort/AnhängenText(z). }
+        }
+        sonst wenn z == »'« ∨ z == »"«
+        {
+            in = z.
+            offen = wahr.
+        }
+        sonst wenn IstLeerraum(z/daten[0])
+        {
+            wenn offen { ziel/Anhängen(Kopiere(wort/AlsText(); wirt)). }
+            wort/Leeren().
+            offen = unwahr.
+        }
+        sonst
+        {
+            wort/AnhängenText(z).
+            offen = wahr.
+        }
+    }
+    wenn offen { ziel/Anhängen(Kopiere(wort/AlsText(); wirt)). }
+}
+
+CURL_DATEN | [8]Text = { »-d«; »--data«; »--data-ascii«; »--data-binary«; »--data-raw«; »--json«; »--data-urlencode«; »-F« }.
+## Schalter ohne eigenen Wert, die hier nichts ändern
+CURL_OHNE_WERT | [12]Text = {
+    »-s«; »--silent«; »-S«; »--show-error«; »-v«; »--verbose«; »-i«; »--include«; »-k«; »--insecure«; »--compressed«; »-L«
+}.
+
+IstEinerVon || (t | Text; liste | []Text) -> Bool
+{
+    für e | liste { wenn e == t { ergo wahr. } }
+    ergo unwahr.
+}
+
+CurlLesen || (f | *Fertige; befehl | Text; a | *Auflöser)
+{
+    worte | Liste[Text] = Liste[Text]/Neu(a/wirt).
+    BefehlZerlegen(befehl; &worte; a/wirt).
+    rumpf | Textwirt = Textwirt/Neu(a/wirt).
+    mit_rumpf | Bool = unwahr.
+    i | N64 = 1.
+    solange i < worte/länge
+    {
+        wort | Text = worte[i].
+        i += 1.
+        wenn wort == »-I« ∨ wort == »--head« { f/methode = »HEAD«. weiter. }
+        wenn ¬wort/StartetMit(»-«) { f/adresse = wort. weiter. }
+        wenn IstEinerVon(wort; CURL_OHNE_WERT) ∨ wort == »--location« { weiter. }
+        ## `-XPOST` ist `-X POST`, `--request=POST` ist `--request POST`
+        folgt | Text = »«.
+        wenn wort/StartetMit(»--«) ∧ wort/Enthält(»=«)
+        {
+            n | N64 = weiche wort/Finde(»=«) { /Etwas(s) => s. /Nichts => wort/länge. }.
+            folgt = wort/Teiltext(n + 1; wort/länge).
+            wort = wort/Teiltext(0; n).
+        }
+        sonst wenn ¬wort/StartetMit(»--«) ∧ wort/länge > 2
+        {
+            folgt = wort/Teiltext(2; wort/länge).
+            wort = wort/Teiltext(0; 2).
+        }
+        sonst wenn i < worte/länge
+        {
+            folgt = worte[i].
+            i += 1.
+        }
+        wenn wort == »-X« ∨ wort == »--request« { f/methode = GroßGeschrieben(folgt; a/wirt). }
+        sonst wenn wort == »--url« { f/adresse = folgt. }
+        sonst wenn wort == »-H« ∨ wort == »--header«
+        {
+            n | N64 = weiche folgt/Finde(»:«) { /Etwas(s) => s. /Nichts => folgt/länge. }.
+            f/köpfe/Anhängen({
+                /name = folgt/Teiltext(0; n)/Zuschneiden(); /inhalt = folgt/Teiltext(Min(n + 1; folgt/länge); folgt/länge)/Zuschneiden()
+            }).
+        }
+        sonst wenn wort == »-b« ∨ wort == »--cookie« { f/SetzeKopf(»Cookie«; folgt). }
+        sonst wenn wort == »-A« ∨ wort == »--user-agent« { f/SetzeKopf(»User-Agent«; folgt). }
+        sonst wenn wort == »-u« ∨ wort == »--user«
+        {
+            inhalt | Textwirt = Textwirt/Neu(a/wirt).
+            inhalt/FormatiereIn(»Basic {}«; folgt).
+            f/SetzeKopf(»Authorization«; inhalt/AlsText()).
+        }
+        sonst wenn IstEinerVon(wort; CURL_DATEN) ∧ wort != »-F« ∧ wort != »--data-urlencode«
+        {
+            wenn mit_rumpf { rumpf/AnhängenText(»&«). }
+            mit_rumpf = wahr.
+            wenn folgt/StartetMit(»@«) ∧ wort != »--data-raw«
+            {
+                verweis | Dateiverweis = { /pfad = folgt/Teiltext(1; folgt/länge) }.
+                DateiEinsetzen(f; &verweis; a; &rumpf).
+            }
+            sonst { rumpf/AnhängenText(folgt). }
+            wenn wort == »--json« ∧ f/Kopf(»Content-Type«)/länge == 0 { f/SetzeKopf(»Content-Type«; »application/json«). }
+        }
+        sonst
+        {
+            grund | Textwirt = Textwirt/Neu(a/wirt).
+            grund/FormatiereIn(»Den Schalter {} von curl gibt es hier nicht.«; wort).
+            f/mangel = grund/AlsText().
+        }
+    }
+    f/rumpf = rumpf/AlsText().
+    wenn mit_rumpf ∧ f/Kopf(»Content-Type«)/länge == 0 { f/SetzeKopf(»Content-Type«; »application/x-www-form-urlencoded«). }
+    wenn f/methode/länge == 0
+    {
+        f/methode = »GET«.
+        wenn mit_rumpf { f/methode = »POST«. }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Antworten lesbar machen
+## ---------------------------------------------------------------------------
+
+EINZUG || »  «.
+
+##* Rückt JSON ein, ohne Reihenfolge, Zahlen oder Zeichenketten anzufassen. Was kein JSON ist, kommt eingerückt heraus, so
+##* gut es geht; prüfen muss das der Aufrufer.
+JsonEinrücken || (t | Text; ziel | *Textwirt)
+{
+    tiefe | N64 = 0.
+    i | N64 = 0.
+    solange i < t/länge
+    {
+        z | Text = t/Teiltext(i; i + 1).
+        i += 1.
+        wenn z == »"«
+        {
+            von | N64 = i - 1.
+            solange i < t/länge ∧ t/Teiltext(i; i + 1) != »"«
+            {
+                wenn t/Teiltext(i; i + 1) == »\\« { i += 1. }
+                i += 1.
+            }
+            i = Min(i + 1; t/länge).
+            ziel/AnhängenText(t/Teiltext(von; i)).
+        }
+        sonst wenn z == »{« ∨ z == »[«
+        {
+            ziel/AnhängenText(z).
+            rest | Text = t/Teiltext(i; t/länge)/ZuschneidenLinks().
+            wenn rest/StartetMit(»}«) ∨ rest/StartetMit(»]«)
+            {
+                ziel/AnhängenText(rest/Teiltext(0; 1)).
+                i = t/länge - rest/länge + 1.
+            }
+            sonst
+            {
+                tiefe += 1.
+                NeueZeile(tiefe; ziel).
+            }
+        }
+        sonst wenn z == »}« ∨ z == »]«
+        {
+            wenn tiefe > 0 { tiefe -= 1. }
+            NeueZeile(tiefe; ziel).
+            ziel/AnhängenText(z).
+        }
+        sonst wenn z == »,«
+        {
+            ziel/AnhängenText(z).
+            NeueZeile(tiefe; ziel).
+        }
+        sonst wenn z == »:« { ziel/AnhängenText(»: «). }
+        sonst wenn ¬IstLeerraum(z/daten[0]) { ziel/AnhängenText(z). }
+    }
+}
+
+NeueZeile || (tiefe | N64; ziel | *Textwirt)
+{
+    ziel/AnhängenText(»\n«).
+    für 0..tiefe { ziel/AnhängenText(EINZUG). }
+}

@@ -1,0 +1,74 @@
+## Beispielprogramm: std/wieland — Anfragen an Webdienste senden, aus .http-Dateien
+## Aufruf: e/sss d/beispiel_wieland_rest.sss
+##         e/sss d/beispiel_wieland_rest.sss -- meine.http
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_rest.exe d/beispiel_wieland_rest.sss
+##
+## Liest und schreibt das Format des »REST Client« für VS Code (https://github.com/Huachao/vscode-restclient): Trennzeilen
+## mit `###`, Variablen `{{name}}` aus Datei, Umgebung, Rückfrage und früheren Antworten, dazu `{{$guid}}`, `{{$datetime …}}`
+## und die anderen eingebauten, Dateien als Inhalt, Formulare, GraphQL und curl-Befehle. Umgebungen kommen aus
+## `http-client.env.json` oder `.vscode/settings.json` neben der Datei oder darüber.
+##
+## Ohne Angabe öffnet es d/rest/beispiel.http. Den Dienst dazu bringt das Programm mit; er lauscht nur auf diesem Rechner
+## (Port 8787), das Internet braucht niemand. Erst »Anmelden« senden, dann »Ort anlegen«: Das Token kommt aus der Antwort.
+##
+## Teile: d/rest/anfragedatei.sss (Format), leitung.sss (Senden im eigenen Faden), oberfläche.sss, probedienst.sss.
+## Fenster und Netz zugleich gibt es unter Windows und Linux, nicht im Playground.
+
+#import "std/wieland.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "rest/oberfläche.sss".
+#import "rest/probedienst.sss".
+
+BEISPIEL_PFAD || »d/rest/beispiel.http«.
+## Für ein Programm, das ohne das Projekt daneben läuft
+BEISPIEL_INHALT || #einbetten »rest/beispiel.http«.
+BEISPIEL_UMGEBUNGEN || #einbetten »rest/http-client.env.json«.
+
+Eröffne || (p | *Prüfstand)
+{
+    argumente | []Text = Argumente()[1..].
+    wenn argumente/länge > 0
+    {
+        wenn p/Lade(argumente[0])/IstNio() { AusgabeZeile(»{} lässt sich nicht lesen.«; argumente[0]). }
+        ergo.
+    }
+    wenn p/Lade(BEISPIEL_PFAD)/IstIo() { ergo. }
+    p/Zeige(»«; BytesAlsText(BEISPIEL_INHALT)).
+    p/NimmUmgebungen(BytesAlsText(BEISPIEL_UMGEBUNGEN)).
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Anfragen«; /breite = 1400; /höhe = 860; /mit_schließwunsch = wahr }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    ui/palette/SetzeAkzent(/Blau).
+
+    dienst | Probedienst = Probedienst/Neu().
+    final dienst/Beende().
+    dienst_fehlt | Bool = dienst/Starte(PROBE_PORT)/IstNio().
+
+    p | Prüfstand = Prüfstand/Neu().
+    final p/Freigeben().
+    Eröffne(&p).
+    solange app/NächstesEinzelbild()
+    {
+        wenn dienst_fehlt
+        {
+            dienst_fehlt = unwahr.
+            ui/Meldung(»Port 8787 ist belegt, der Probedienst läuft nicht.«; /Warnung).
+        }
+        wenn app/Schließwunsch() { p/Verlasse(/Beenden). }
+        Bauen(ui; &p).
+        wenn p/beenden { app/Beenden(). }
+    }
+    ergo 0.
+}

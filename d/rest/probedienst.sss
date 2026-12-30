@@ -1,0 +1,325 @@
+## Ein kleiner Dienst zum Ausprobieren, damit die Vorführung ohne Internet auskommt
+##
+## Teil von d/beispiel_wieland_rest.sss, passend zu d/rest/beispiel.http. Er lauscht nur auf diesem Rechner.
+##
+##     POST   /anmelden        { "name", "kennwort": "geheim" } -> { "token" }
+##     GET    /orte            ?seite=1&größe=3
+##     POST   /orte            { "name", "land" }, nur mit dem Token
+##     DELETE /orte/<nummer>   nur mit dem Token
+##     *      /echo            was ankam, als JSON
+##     GET    /langsam         antwortet nach ?sekunden=5
+##     GET    /umgezogen       leitet auf /orte weiter
+##     GET    /seite           HTML
+
+Atomar || #import "std/atomar.sss".
+Http || #import "std/http.sss".
+Json || #import "std/json.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/parallel.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+
+PROBE_PORT || 8787.
+PROBE_KENNWORT || »geheim«.
+PROBE_TOKEN || »t0k3n-aus-der-probe«.
+PROBE_ANMELDUNG || »Bearer t0k3n-aus-der-probe«.
+PROBE_VERBINDUNGEN || 16.
+PROBE_GRENZE || 1048576.
+PROBE_JSON || »application/json; charset=utf-8«.
+PROBE_HTML || »text/html; charset=utf-8«.
+PROBE_SEITE || »<!doctype html>
+<html lang="de">
+  <head><title>Probe</title></head>
+  <body>
+    <h1>Guten Tag</h1>
+    <p>Diese Seite kommt aus dem Probedienst.</p>
+  </body>
+</html>
+«.
+STANDARD_GRÖẞE || 3.
+STANDARD_SEKUNDEN || 5.
+HÖCHSTENS_SEKUNDEN || 20.
+SCHLAF_MS || 50.
+MS_JE_SEKUNDE || 1000.
+ENDE_SEKUNDEN || 2.
+DIENST_ENDET || 1.
+
+ProbeOrt || schablone
+{
+    nummer | G64.
+    name, land | Textwirt.
+}
+
+##* Darf nach `Starte` nicht mehr verschoben werden
+Probedienst || schablone
+{
+    läuft         | Bool.
+    auftragnehmer | Http/HttpAuftragnehmer.
+    faden         | Faden.
+    ##* `DIENST_ENDET`: Langsame Antworten hören auf zu trödeln
+    ende          | N32.
+    sperre        | Sperre.
+    orte          | Liste[ProbeOrt].
+    nächste       | G64.
+}
+
+ProbeFaden || (d | *Probedienst)
+{
+    d/auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag) mit (d) { ergo d/Beantworte(auftrag). }).
+}
+
+impl Probedienst
+{
+    Neu || () -> Probedienst
+    {
+        erg | Probedienst = { /orte = Liste[ProbeOrt]/Neu(); /nächste = 1 }.
+        erg/Trage(»Köln«; »Deutschland«).
+        erg/Trage(»Bern«; »Schweiz«).
+        erg/Trage(»Graz«; »Österreich«).
+        erg/Trage(»Kiel«; »Deutschland«).
+        erg/Trage(»Linz«; »Österreich«).
+        ergo erg.
+    }
+
+    Trage || (*ego; name | Text; land | Text) -> G64
+    {
+        o | ProbeOrt = { /nummer = ego/nächste; /name = Textwirt/Neu(); /land = Textwirt/Neu() }.
+        o/name/AnhängenText(name).
+        o/land/AnhängenText(land).
+        ego/orte/Anhängen(o).
+        ego/nächste += 1.
+        ergo o/nummer.
+    }
+
+    ##* Schlägt fehl, wenn der Port schon vergeben ist, etwa weil das Programm zweimal läuft
+    Starte || (*ego; port | N16) -> Fehler
+    {
+        a |= Http/HttpAuftragnehmer/Lauschen(port; /NurHier; { /verbindungen = PROBE_VERBINDUNGEN }) oder_ergo.
+        ego/auftragnehmer = a.
+        faden; status |= Starten(ProbeFaden; ego).
+        wenn status/IstNio()
+        {
+            ego/auftragnehmer/Freigeben().
+            ergo status.
+        }
+        ego/faden = faden.
+        ego/läuft = wahr.
+        ergo /KeinFehler.
+    }
+
+    Beende || (*ego)
+    {
+        wenn ego/läuft
+        {
+            Atomar/Speichern(&ego/ende; DIENST_ENDET).
+            ego/auftragnehmer/Beenden(Frist/In(Zeitspanne/AusSekunden(ENDE_SEKUNDEN))).
+            Warten(&ego/faden).
+            ego/auftragnehmer/Freigeben().
+            ego/läuft = unwahr.
+        }
+        für i | N64(0)..ego/orte/länge
+        {
+            ego/orte[i]/name/Freigeben().
+            ego/orte[i]/land/Freigeben().
+        }
+        ego/orte/Freigeben().
+    }
+
+    ## Läuft in mehreren Fäden zugleich
+    Beantworte || (*ego; auftrag | *Http/HttpAuftrag) -> Fehler
+    {
+        pfad | Text = auftrag/Pfad().
+        methode | Http/HttpMethode = auftrag/Methode().
+        wenn pfad == »/anmelden« ∧ methode == /POST { ergo ego/Anmelden(auftrag). }
+        wenn pfad == »/orte« ∧ methode == /GET { ergo ego/OrteZeigen(auftrag). }
+        wenn pfad == »/orte« ∧ methode == /POST { ergo ego/OrtAnlegen(auftrag). }
+        wenn pfad/StartetMit(»/orte/«) ∧ methode == /DELETE { ergo ego/OrtLöschen(auftrag). }
+        wenn pfad == »/echo« { ergo ego/Echo(auftrag). }
+        wenn pfad == »/langsam« { ergo ego/Trödeln(auftrag). }
+        wenn pfad == »/seite« { ergo auftrag/Antworte(200; PROBE_HTML; PROBE_SEITE). }
+        wenn pfad == »/umgezogen«
+        {
+            auftrag/SetzeAntwortkopf(»Location«; »/orte«).
+            ergo auftrag/Antworte(302).
+        }
+        ergo Mangelhaft(auftrag; 404; »Das gibt es hier nicht.«).
+    }
+
+    Anmelden || (*ego; auftrag | *Http/HttpAuftrag) -> Fehler
+    {
+        rumpf |= auftrag/LeseAlles(PROBE_GRENZE; umgebung/temp_speicherwirt) oder_ergo.
+        baum; falsch; * |= Json/JsonLese(BytesAlsText(rumpf/Sicht()); umgebung/temp_speicherwirt).
+        wenn falsch/IstNio() { ergo Mangelhaft(auftrag; 400; »Das ist kein JSON.«). }
+        wenn Gliedtext(&baum; »kennwort«) != PROBE_KENNWORT { ergo Mangelhaft(auftrag; 401; »Name oder Kennwort stimmt nicht.«). }
+        t | Textwirt = Textwirt/Neu(umgebung/temp_speicherwirt).
+        s | Json/JsonSchreiber = Json/JsonSchreiber/Neu(&t).
+        s/ObjektAnfang().
+        s/Schlüssel(»name«).
+        s/Zeichenkette(Gliedtext(&baum; »name«)).
+        s/Schlüssel(»token«).
+        s/Zeichenkette(PROBE_TOKEN).
+        s/ObjektEnde().
+        ergo auftrag/Antworte(200; PROBE_JSON; t/AlsText()).
+    }
+
+    OrteZeigen || (*ego; auftrag | *Http/HttpAuftrag) -> Fehler
+    {
+        seite | N64 = Max(Abfragezahl(auftrag; »seite«; 1); 1).
+        größe | N64 = Abfragezahl(auftrag; »größe«; STANDARD_GRÖẞE).
+        t | Textwirt = Textwirt/Neu(umgebung/temp_speicherwirt).
+        ego/OrteSchreiben(seite; größe; &t).
+        ergo auftrag/Antworte(200; PROBE_JSON; t/AlsText()).
+    }
+
+    OrteSchreiben || (*ego; seite | N64; größe | N64; t | *Textwirt)
+    {
+        s | Json/JsonSchreiber = Json/JsonSchreiber/Neu(t).
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        s/ObjektAnfang().
+        s/Schlüssel(»seite«).
+        s/Ganzzahl(G64(seite)).
+        s/Schlüssel(»gesamt«).
+        s/Ganzzahl(G64(ego/orte/länge)).
+        s/Schlüssel(»orte«).
+        s/FeldAnfang().
+        für i | N64(0)..ego/orte/länge
+        {
+            wenn i : Max(größe; 1) + 1 != seite { weiter. }
+            o | *ProbeOrt = &ego/orte[i].
+            s/ObjektAnfang().
+            s/Schlüssel(»nummer«).
+            s/Ganzzahl(o/nummer).
+            s/Schlüssel(»name«).
+            s/Zeichenkette(o/name/AlsText()).
+            s/Schlüssel(»land«).
+            s/Zeichenkette(o/land/AlsText()).
+            s/ObjektEnde().
+        }
+        s/FeldEnde().
+        s/ObjektEnde().
+    }
+
+    OrtAnlegen || (*ego; auftrag | *Http/HttpAuftrag) -> Fehler
+    {
+        wenn ¬Angemeldet(auftrag) { ergo Mangelhaft(auftrag; 401; »Erst anmelden.«). }
+        rumpf |= auftrag/LeseAlles(PROBE_GRENZE; umgebung/temp_speicherwirt) oder_ergo.
+        baum; falsch; * |= Json/JsonLese(BytesAlsText(rumpf/Sicht()); umgebung/temp_speicherwirt).
+        name | Text = Gliedtext(&baum; »name«).
+        wenn falsch/IstNio() ∨ name/länge == 0 { ergo Mangelhaft(auftrag; 422; »Der Name des Orts fehlt.«). }
+        nummer | G64 = 0.
+        {
+            ego/sperre/Sperren().
+            final ego/sperre/Entsperren().
+            nummer = ego/Trage(name; Gliedtext(&baum; »land«)).
+        }
+        ort | Textwirt = Textwirt/Neu(umgebung/temp_speicherwirt).
+        ort/FormatiereIn(»/orte/{}«; nummer).
+        auftrag/SetzeAntwortkopf(»Location«; ort/AlsText()).
+        t | Textwirt = Textwirt/Neu(umgebung/temp_speicherwirt).
+        t/FormatiereIn(»{{"nummer":{}}}«; nummer).
+        ergo auftrag/Antworte(201; PROBE_JSON; t/AlsText()).
+    }
+
+    OrtLöschen || (*ego; auftrag | *Http/HttpAuftrag) -> Fehler
+    {
+        wenn ¬Angemeldet(auftrag) { ergo Mangelhaft(auftrag; 401; »Erst anmelden.«). }
+        pfad | Text = auftrag/Pfad().
+        nummer; falsch |= LeseG64(pfad/Teiltext(»/orte/«/länge; pfad/länge)).
+        gelöscht | Bool = unwahr.
+        wenn falsch/IstIo()
+        {
+            ego/sperre/Sperren().
+            final ego/sperre/Entsperren().
+            für i | N64(0)..ego/orte/länge
+            {
+                wenn ego/orte[i]/nummer != nummer { weiter. }
+                o | ProbeOrt = ego/orte/Entfernen(i).
+                o/name/Freigeben().
+                o/land/Freigeben().
+                gelöscht = wahr.
+                raus.
+            }
+        }
+        wenn gelöscht { ergo auftrag/Antworte(204). }
+        ergo Mangelhaft(auftrag; 404; »Diesen Ort gibt es nicht.«).
+    }
+
+    Echo || (*ego; auftrag | *Http/HttpAuftrag) -> Fehler
+    {
+        rumpf |= auftrag/LeseAlles(PROBE_GRENZE; umgebung/temp_speicherwirt) oder_ergo.
+        t | Textwirt = Textwirt/Neu(umgebung/temp_speicherwirt).
+        s | Json/JsonSchreiber = Json/JsonSchreiber/Neu(&t).
+        methode | Http/HttpMethode = auftrag/Methode().
+        s/ObjektAnfang().
+        s/Schlüssel(»methode«).
+        s/Zeichenkette(methode/Name()).
+        s/Schlüssel(»ziel«).
+        s/Zeichenkette(auftrag/Ziel()).
+        s/Schlüssel(»köpfe«).
+        s/ObjektAnfang().
+        für k | auftrag/Kopfzeilen()
+        {
+            s/Schlüssel(k/name).
+            s/Zeichenkette(k/wert).
+        }
+        s/ObjektEnde().
+        s/Schlüssel(»rumpf«).
+        s/Zeichenkette(BytesAlsText(rumpf/Sicht())).
+        s/ObjektEnde().
+        ergo auftrag/Antworte(200; PROBE_JSON; t/AlsText()).
+    }
+
+    Trödeln || (*ego; auftrag | *Http/HttpAuftrag) -> Fehler
+    {
+        sekunden | N64 = Min(Abfragezahl(auftrag; »sekunden«; STANDARD_SEKUNDEN); HÖCHSTENS_SEKUNDEN).
+        für 0..sekunden * MS_JE_SEKUNDE : SCHLAF_MS
+        {
+            wenn Atomar/Laden(&ego/ende) == DIENST_ENDET { raus. }
+            Schlafen(SCHLAF_MS).
+        }
+        ergo auftrag/Antworte(200; PROBE_JSON; »{"ausgeschlafen":true}«).
+    }
+}
+
+Angemeldet || (auftrag | *Http/HttpAuftrag) -> Bool
+{
+    ergo weiche auftrag/Kopf(»Authorization«) { /Etwas(k) => k == PROBE_ANMELDUNG. /Nichts => unwahr. }.
+}
+
+Abfragezahl || (auftrag | *Http/HttpAuftrag; name | Text; sonst_so | N64) -> N64
+{
+    weiche auftrag/Abfrage(name)
+    {
+        /Etwas(t) =>
+        {
+            zahl; falsch |= LeseN64(t).
+            wenn falsch/IstIo() { ergo zahl. }
+            ergo sonst_so.
+        }
+        /Nichts => { ergo sonst_so. }
+    }
+}
+
+Gliedtext || (baum | *Json/JsonWert; name | Text) -> Text
+{
+    weiche baum/Glied(name)
+    {
+        /Etwas(g) => { ergo weiche g/AlsText() { /Etwas(t) => t. /Nichts => »«. }. }
+        /Nichts   => { ergo »«. }
+    }
+}
+
+Mangelhaft || (auftrag | *Http/HttpAuftrag; status | G32; grund | Text) -> Fehler
+{
+    t | Textwirt = Textwirt/Neu(umgebung/temp_speicherwirt).
+    s | Json/JsonSchreiber = Json/JsonSchreiber/Neu(&t).
+    s/ObjektAnfang().
+    s/Schlüssel(»fehler«).
+    s/Zeichenkette(grund).
+    s/ObjektEnde().
+    ergo auftrag/Antworte(status; PROBE_JSON; t/AlsText()).
+}

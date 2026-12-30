@@ -1,0 +1,85 @@
+# Vorführung für d/beispiel_wieland_rest.sss: Der Dienst dazu steckt im Programm und lauscht nur auf diesem Rechner.
+# Name und Kennwort kommen aus der Umgebung (oben rechts wählbar), siehe http-client.env.json.
+
+@adresse = http://127.0.0.1:8787
+@je_seite = 3
+
+### Anmelden
+# Das Token aus der Antwort nehmen die Anfragen weiter unten.
+# @name anmelden
+POST {{adresse}}/anmelden
+Content-Type: application/json
+
+{
+  "name": "{{name}}",
+  "kennwort": "{{kennwort}}"
+}
+
+### Orte auflisten
+GET {{adresse}}/orte
+    ?seite=1
+    &größe={{je_seite}}
+Accept: application/json
+
+### Ort anlegen
+# @prompt ort Name des neuen Orts
+POST {{adresse}}/orte
+Authorization: Bearer {{anmelden.response.body.$.token}}
+Content-Type: application/json
+# X-Ausgeschaltet: ein Kopf, der gerade nicht mitgeht
+
+{
+  "name": "{{ort}}",
+  "land": "Deutschland"
+}
+
+### Ort löschen
+# @note
+DELETE {{adresse}}/orte/2
+Authorization: Bearer {{anmelden.response.body.$.token}}
+
+### Eingebaute Variablen
+POST {{adresse}}/echo
+Content-Type: application/json
+X-Vorgang: {{$guid}}
+
+{
+  "jetzt": "{{$datetime iso8601}}",
+  "gestern": "{{$localDatetime 'DD.MM.YYYY HH:mm' -1 d}}",
+  "würfel": {{$randomInt 1 7}}
+}
+
+### Formular
+POST {{adresse}}/echo
+Content-Type: application/x-www-form-urlencoded
+
+name=Mia Müller
+&ort=Köln
+&bemerkung=mit Leerzeichen
+
+### GraphQL
+POST {{adresse}}/echo
+Content-Type: application/json
+X-Request-Type: GraphQL
+
+query Orte($land: String!) {
+  orte(land: $land) { name }
+}
+
+{ "land": "Schweiz" }
+
+### Umleitung ansehen
+# @no-redirect
+GET {{adresse}}/umgezogen
+
+### Langsame Antwort (zum Abbrechen)
+GET {{adresse}}/langsam?sekunden=8
+
+### Seite
+GET {{adresse}}/seite
+
+### Als curl
+curl -X PUT {{adresse}}/echo \
+  -H 'Content-Type: text/plain' \
+  -u mia:geheim \
+  --data-raw 'geht auch'

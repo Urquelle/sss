@@ -1134,6 +1134,7 @@ put together; their data lives in memory:
 | `d/beispiel_wieland_agent.sss` | A coding agent harness: several sessions running at once, tool calls that ask for permission, plan, diffs and terminal. It follows fixed scripts, no model answers |
 | `d/beispiel_wieland_post.sss` | An e-mail client: folders with unread counts, search, flagging, archiving, replies and drafts |
 | `d/beispiel_wieland_git.sss` | A git client: staging, diffs, commits, branches, merging and the commit graph of an invented repository |
+| `d/beispiel_wieland_rest.sss` | A Postman-like API client: `.http` files in the format of the REST Client for VS Code, variables, environments and a built-in service to try it on; needs network and threads, so it does not run in the playground |
 | `d/beispiel_wieland_handel.sss` | A trading view: watch list, candlestick chart, order book, market and limit orders on simulated prices |
 
 `d/beispiel_wieland_galerie.sss` shows the components on 22 pages, each with the value it reports. Type a name into the

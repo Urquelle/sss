@@ -1,0 +1,195 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): d/rest/oberfläche — Anfragen aus einer .http-Datei bedienen und senden (sss-o6ou)
+## Ohne Fenster, gegen den eigenen Probedienst auf einem freien Port: Senden, Token weiterreichen, Rückfrage, Abbrechen, und
+## dass jede Eingabe in einem Feld im Text der Datei landet.
+
+#import "std/wieland.sss".
+#import "std/ea.sss".
+#import "std/fenster.sss".
+#import "std/grafik/software.sss".
+#import "std/kern.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+#import "../../d/rest/anfragedatei.sss".
+#import "../../d/rest/leitung.sss".
+#import "../../d/rest/oberfläche.sss".
+#import "../../d/rest/probedienst.sss".
+
+DATEI || »### Anmelden
+# @name anmelden
+POST {{adresse}}/anmelden
+Content-Type: application/json
+
+{ "name": "mia", "kennwort": "{{kennwort}}" }
+
+### Anlegen
+# @prompt ort Name des Orts
+POST {{adresse}}/orte
+Authorization: Bearer {{anmelden.response.body.$.token}}
+
+{ "name": "{{ort}}" }
+
+### Langsam
+GET {{adresse}}/langsam?sekunden=20
+«.
+
+Bild || (ui | *Wieland; p | *Prüfstand)
+{
+    mit ui/Einzelbild(1200,0; 700,0; 1,0; 0,05) { Bauen(ui; p). }
+}
+
+KlickAuf || (ui | *Wieland; p | *Prüfstand; id | Kennung)
+{
+    r | Rechteck = weiche ui/Vorbild(id) { /Etwas(v) => v. /Nichts => {}. }.
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+    Bild(ui; p).
+    Bild(ui; p).
+}
+
+Tippe || (ui | *Wieland; p | *Prüfstand; text | Text)
+{
+    für z | text/Zeichen() { ui/TextEingabe(z). }
+    Bild(ui; p).
+}
+
+##* Wartet auf die Antwort und liefert ihren Status
+Status || (ui | *Wieland; p | *Prüfstand) -> N32
+{
+    solange p/laufend != /Nichts
+    {
+        Schlafen(2).
+        p/Prüfe(ui).
+    }
+    Bild(ui; p).
+    ergo p/verlauf[p/verlauf/länge - 1]/status.
+}
+
+Enthält || (p | *Prüfstand; text | Text)
+{
+    PrüfeWahr(p/datei/text/AlsText()/Enthält(text); text).
+}
+
+Bediene || (ui | *Wieland; p | *Prüfstand)
+{
+    Bild(ui; p).
+    Bild(ui; p).
+    PrüfeWahr(p/HatAuswahl() ∧ p/datei/blöcke/länge == 3; »drei Anfragen«).
+
+    ## Strg+Eingabe sendet
+    ui/TasteGedrückt({ /taste = /Eingabe; /strg = wahr }).
+    Bild(ui; p).
+    PrüfeWahr(Status(ui; p) == 200; »angemeldet«).
+    PrüfeWahr(p/antwort/AlsText()/Enthält(»  "token": "«); »eingerücktes JSON«).
+
+    ## Die zweite fragt erst nach dem Ort und schickt dann das Token mit
+    p/Wähle(1).
+    p/Sende().
+    Bild(ui; p).
+    Bild(ui; p).
+    PrüfeWahr(p/fragt_vorher ∧ p/laufend == /Nichts; »fragt nach«).
+    p/Antwort(»ort«)/inhalt/AnhängenText(»Ulm«).
+    p/fragt_vorher = unwahr.
+    p/Schicke().
+    PrüfeWahr(Status(ui; p) == 201; »angelegt«).
+    p/BaueVorschau().
+    PrüfeWahr(p/vorschau/AlsText()/Enthält(PROBE_ANMELDUNG) ∧ p/vorschau/AlsText()/Enthält(»"Ulm"«); »Vorschau«).
+
+    ## Abbrechen
+    p/Wähle(2).
+    p/Sende().
+    Bild(ui; p).
+    BrichAb(p).
+    PrüfeWahr(Status(ui; p) == 0; »abgebrochen«).
+    PrüfeWahr(p/verlauf[2]/Mangel() == »Abgebrochen«; »sagt es auch«).
+
+    ## Die Adresse
+    PrüfeWahr(¬p/ungespeichert; »noch unverändert«).
+    p/adresse/AnhängenText(»&x=1«).
+    p/AdresseGeändert().
+    Enthält(p; »GET {{adresse}}/langsam?sekunden=20&x=1\n«).
+    PrüfeWahr(p/ungespeichert; »geändert«).
+
+    ## Parameter: Variablen bleiben, wie sie sind, alles andere wird kodiert
+    ParameterAusAdresse(p/adresse/AlsText(); &p/parameter).
+    p/parameter/FügeEin(»a b«; »{{wert}}&ü«).
+    p/ParameterGeändert().
+    Enthält(p; »/langsam?sekunden=20&x=1&a%20b={{wert}}%26ü\n«).
+
+    ## Kopfzeilen, eine davon ausgeschaltet
+    p/köpfe/FügeEin(»X-Eins«; »1«).
+    p/köpfe/FügeEin(»X-Zwei«; »2«)/aus = wahr.
+    p/KöpfeGeändert().
+    Enthält(p; »\nX-Eins: 1\n# X-Zwei: 2«).
+
+    ## Im Rumpf tippen, im Text der Datei löschen
+    p/Wähle(0).
+    p/reiter = 2.
+    Bild(ui; p).
+    Bild(ui; p).
+    rumpf | Kennung = 0.
+    mit ui/Kennungsbereich(TextFormat(ui; »felder{}«; p/füllung)) { rumpf = ui/KennungAus(ui/Kennung(RUMPF_EDITOR); »zeilen«). }
+    KlickAuf(ui; p; rumpf).
+    ui/TasteGedrückt({ /taste = /Ende; /strg = wahr }).
+    Bild(ui; p).
+    Tippe(ui; p; »!«).
+    Enthält(p; » }!\n\n### Anlegen«).
+
+    ## In der Dateiansicht wählt der Cursor die Anfrage
+    p/reiter = 4.
+    p/springe = wahr.
+    Bild(ui; p).
+    Bild(ui; p).
+    ui/TasteGedrückt({ /taste = /Ende; /strg = wahr }).
+    Bild(ui; p).
+    Bild(ui; p).
+    PrüfeWahr(p/gewählt == 2; »letzte Anfrage gewählt«).
+    p/LöscheGewählte().
+    Bild(ui; p).
+    PrüfeWahr(p/datei/blöcke/länge == 2 ∧ p/gewählt == 1; »gelöscht«).
+
+    ## Wer gehen will, wird erst gefragt
+    p/Verlasse(/Beenden).
+    Bild(ui; p).
+    PrüfeWahr(p/fragt_verwerfen ∧ ¬p/beenden; »fragt nach dem Speichern«).
+    p/fragt_verwerfen = unwahr.
+    Bild(ui; p).
+    PrüfeWahr(p/danach == /Nichts_weiter; »bleibt doch«).
+    p/ungespeichert = unwahr.
+    p/Verlasse(/Beenden).
+    PrüfeWahr(p/beenden; »darf gehen«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f/IstIo(); »Schriften«).
+    final satz/Freigeben().
+    satz/seitengröße = 32.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g/IstIo(); »Wieland«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    dienst | Probedienst = Probedienst/Neu().
+    final dienst/Beende().
+    PrüfeWahr(dienst/Starte(0)/IstIo(); »Dienst«).
+
+    p | Prüfstand = Prüfstand/Neu().
+    final p/Freigeben().
+    p/Zeige(»«; DATEI).
+    satz_text | Textwirt = FormatiereText(»{{"eins":{{"adresse":"http://{}","kennwort":"geheim"}}}}«; dienst/auftragnehmer/Adresse()).
+    final satz_text/Freigeben().
+    PrüfeWahr(p/NimmUmgebungen(satz_text/AlsText())/IstIo(); »Umgebungen«).
+    Bediene(&ui; &p).
+    #ausgabe 1618
+    ergo 0.
+}

@@ -1,0 +1,162 @@
+## Anfragen in einem eigenen Faden senden, damit die Oberfläche weiterläuft
+##
+## Teil von d/beispiel_wieland_rest.sss. Eine `Sendung` gehört dem Faden der Oberfläche; der Faden des Netzes schreibt sein
+## Ergebnis hinein und meldet sich mit `fertig`. Vorher darf niemand sonst das Ergebnis lesen.
+
+Atomar || #import "std/atomar.sss".
+Http || #import "std/http.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+#import "anfragedatei.sss".
+
+GEDULD_SEKUNDEN || 60.
+##* Mehr Bytes nimmt eine Antwort nicht an
+ANTWORT_GRENZE || 33554432.
+SENDUNG_FERTIG || 1.
+
+Sendung || schablone
+{
+    ##* Alles, was zur Sendung gehört, liegt darin
+    arena        | Flexarenawirt.
+    ##* `# @name` und wie die Anfrage in der Liste heißt
+    name, titel  | Text.
+    ##* Die wievielte Sendung des Programms; unterscheidet ihre Felder in der Oberfläche
+    nummer       | N64.
+    fertige      | Fertige.
+    auftraggeber | Http/HttpAuftraggeber.
+    anfrage      | Http/HttpAnfrage.
+    faden        | Faden.
+    ##* Auf den Faden ist schon gewartet
+    beendet      | Bool.
+    abgebrochen  | Bool.
+    ## Ab hier schreibt der Faden des Netzes
+    fertig       | N32.
+    fehler       | Fehler.
+    status       | N32.
+    sekunden     | D64.
+    adresse      | Text.
+    köpfe        | Liste[Paar].
+    rumpf        | Text.
+}
+
+MethodeAusText || (name | Text) -> Http/HttpMethode
+{
+    für m | Http/HTTP_METHODEN { wenn m/Name() == name { ergo m. } }
+    ergo /Andere(name).
+}
+
+## Der Faden des Netzes
+Übertrage || (s | *Sendung)
+{
+    uhr | Uhr = Uhr/Starten().
+    s/fehler = Austausch(s).
+    s/sekunden = uhr/Vergangen()/AlsSekunden().
+    Atomar/Speichern(&s/fertig; SENDUNG_FERTIG).
+}
+
+Austausch || (s | *Sendung) -> Fehler
+{
+    antwort |= s/auftraggeber/Sende(&s/anfrage; Frist/In(Zeitspanne/AusSekunden(GEDULD_SEKUNDEN))) oder_ergo.
+    final antwort/Freigeben().
+    s/status = N32(antwort/Status()).
+    s/adresse = Kopiere(antwort/Adresse(); &s/arena).
+    für zeile | antwort/Kopfzeilen()
+    {
+        s/köpfe/Anhängen({ /name = Kopiere(zeile/name; &s/arena); /inhalt = Kopiere(zeile/wert; &s/arena) }).
+    }
+    inhalt |= antwort/LeseAlles(ANTWORT_GRENZE; &s/arena) oder_ergo.
+    s/rumpf = BytesAlsText(inhalt/Sicht()).
+    ergo /KeinFehler.
+}
+
+impl Sendung
+{
+    ##* Eine leere Sendung; `fertige` gehört in ihre Arena
+    Neu || () -> *Sendung
+    {
+        s; * |= Anfordern(Sendung).
+        erg | *Sendung = weiche s { /Etwas(z) => z. /Nichts => { Panik(»Kein Speicher für die Sendung«). } }.
+        *erg = { /arena = Flexarenawirt/Neu() }.
+        erg/köpfe = Liste[Paar]/Neu(&erg/arena).
+        ergo erg.
+    }
+
+    ##* Schickt `fertige` ab; geht das nicht, steht der Grund danach in `fehler`
+    Starte || (*ego; auftraggeber | *Http/HttpAuftraggeber)
+    {
+        f | *Fertige = &ego/fertige.
+        ego/auftraggeber = *auftraggeber.
+        ego/anfrage = Http/HttpAnfrage/Neu(MethodeAusText(f/methode); f/adresse; &ego/arena).
+        für k | f/köpfe { ego/anfrage/ErgänzeKopf(k/name; k/inhalt). }
+        wenn f/rumpf/länge > 0 { ego/anfrage/SetzeRumpf(f/rumpf). }
+        wenn f/weiterleitung == /Zeigen { ego/anfrage/SetzeWeiterleitungen(0). }
+        ego/fehler = ego/anfrage/Ergebnis().
+        wenn ego/fehler/IstIo()
+        {
+            faden; status |= Starten(Übertrage; ego).
+            wenn status/IstIo()
+            {
+                ego/faden = faden.
+                ergo.
+            }
+            ego/fehler = status.
+        }
+        ego/fertig = SENDUNG_FERTIG.
+        ego/beendet = wahr.
+    }
+
+    ##* Fragt nach, ohne zu warten; danach gehört das Ergebnis dem Aufrufer
+    IstFertig || (*ego) -> Bool
+    {
+        wenn ego/beendet { ergo wahr. }
+        wenn Atomar/Laden(&ego/fertig) != SENDUNG_FERTIG { ergo unwahr. }
+        Warten(&ego/faden).
+        ego/beendet = wahr.
+        ergo wahr.
+    }
+
+    Abbrechen || (*ego)
+    {
+        wenn ego/beendet { ergo. }
+        ego/abgebrochen = wahr.
+        ego/anfrage/Abbrechen().
+    }
+
+    ##* Was schiefging, für Menschen; leer, wenn eine Antwort kam
+    Mangel || (*ego) -> Text
+    {
+        wenn ego/fertige/mangel/länge > 0 { ergo ego/fertige/mangel. }
+        wenn ego/abgebrochen ∧ ego/fehler/IstNio() { ergo »Abgebrochen«. }
+        weiche ego/fehler
+        {
+            /KeinFehler             => { ergo »«. }
+            /NichtGefunden          => { ergo »Diesen Rechner gibt es nicht.«. }
+            /VerbindungAbgelehnt    => { ergo »Dort lauscht niemand.«. }
+            /VerbindungGetrennt     => { ergo »Die Gegenseite hat aufgelegt.«. }
+            /NichtErreichbar        => { ergo »Kein Weg zu diesem Rechner.«. }
+            /Zeitüberschreitung     => { ergo »Keine Antwort in 60 Sekunden.«. }
+            /PufferVoll             => { ergo »Die Antwort ist größer als 32 MB.«. }
+            /NichtUnterstützt       => { ergo »Das geht hier nicht, möglich sind http:// und https://.«. }
+            /ZertifikatAbgelehnt(*) => { ergo »Das Zertifikat der Gegenseite gilt nicht.«. }
+            /UngültigesFormat       => { ergo »Die Adresse oder die Antwort ist ungültig.«. }
+            /UngültigesArgument     => { ergo »Methode, Adresse oder eine Kopfzeile ist ungültig.«. }
+            sonst                   => { ergo »Die Übertragung ist gescheitert.«. }
+        }
+    }
+
+    ##* Bricht ab, wartet auf den Faden und gibt auch die Sendung selbst frei
+    Auflösen || (*ego)
+    {
+        ego/Abbrechen().
+        wenn ¬ego/beendet { Warten(&ego/faden). }
+        ego/anfrage/Freigeben().
+        ego/arena/Freigeben().
+        Freigeben(ego).
+    }
+}

@@ -1,0 +1,297 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): d/rest/anfragedatei — .http-Dateien lesen, ändern und vorbereiten (sss-o6ou)
+## Trennzeilen, Folgezeilen, Kommentare, Variablen aller Art, Rümpfe, curl und das Zurückschreiben; ohne Netz.
+
+#import "../../d/rest/anfragedatei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+
+DATEI || »@adresse = http://localhost:8787
+@ganz = {{adresse}}/api
+@zeilen = a\\nb
+
+### Anmelden
+# @name anmelden
+# @prompt kennwort Das Kennwort
+POST {{ganz}}/anmelden HTTP/1.1
+Content-Type: application/json
+# X-Aus: nicht dabei
+# nur eine Bemerkung
+Content-Length: 12
+
+{
+  "name": "mia",
+  // fällt weg
+  "kennwort": "{{kennwort}}"
+}
+
+###
+
+// @note
+// @no-redirect
+DELETE {{ganz}}/orte
+    ?seite=2
+    # &aus=1
+    &größe={{anzahl}}
+authorization: Bearer {{anmelden.response.body.$.zugang.marken[1]}}
+Accept: {{anmelden.response.headers.content-type}}
+
+### nur Bemerkungen
+# hier steht nichts
+
+### ohne Methode
+https://example.org/{{unbekannt}}?q={{%suche}}
+
+### gespeichert
+HTTP/1.1 200 OK
+Content-Type: text/plain
+
+GET /das/zählt/nicht
+«.
+
+PrüfeText || (ist | Text; soll | Text)
+{
+    wenn ist != soll { #ausgabe ist }
+    PrüfeWahr(ist == soll; soll).
+}
+
+##* Bereitet die einzige Anfrage von `t` vor
+Eine || (t | Text; wirt | *dyn Speicherwirt) -> Fertige
+{
+    d | Anfragedatei = Anfragedatei/Neu(t).
+    final d/Freigeben().
+    umfeld | Umfeld = { /ordner = »t/stdlib« }.
+    PrüfeWahr(d/blöcke/länge == 1; »eine Anfrage«).
+    f | Fertige = Bereite_vor(&d; 0; &umfeld; wirt).
+    ## Texte ohne Variablen zeigen noch in die Datei
+    f/adresse = Kopiere(f/adresse; wirt).
+    f/rumpf = Kopiere(f/rumpf; wirt).
+    für i | N64(0)..f/köpfe/länge
+    {
+        f/köpfe[i] = { /name = Kopiere(f/köpfe[i]/name; wirt); /inhalt = Kopiere(f/köpfe[i]/inhalt; wirt) }.
+    }
+    ergo f.
+}
+
+Lesen || (wirt | *dyn Speicherwirt)
+{
+    d | Anfragedatei = Anfragedatei/Neu(DATEI).
+    final d/Freigeben().
+    PrüfeWahr(d/blöcke/länge == 3; »drei Anfragen«).
+    PrüfeWahr(d/variablen/länge == 3; »drei Variablen«).
+    PrüfeText(d/Anzeigename(0); »Anmelden«).
+    PrüfeText(d/Anzeigename(1); »{{ganz}}/orte«).
+    PrüfeText(d/Methode(1); »DELETE«).
+    PrüfeText(d/Methode(2); »GET«).
+    PrüfeWahr(d/blöcke[0]/zeile == 8; »Zeile der Adresse«).
+    PrüfeWahr(d/blöcke[1]/bestätigen ∧ d/blöcke[1]/ohne_weiterleitung; »note und no-redirect«).
+    PrüfeWahr(d/Rückfragen(0)/länge == 1; »eine Rückfrage«).
+    PrüfeText(d/Stück(d/Rückfragen(0)[0]/beschreibung); »Das Kennwort«).
+    köpfe | []Kopfstelle = d/Köpfe(0).
+    PrüfeWahr(köpfe/länge == 3; »drei Kopfzeilen«).
+    PrüfeWahr(köpfe[1]/aus ∧ ¬köpfe[0]/aus; »eine ausgeschaltet«).
+    weiche d/BlockZurZeile(16) { /Etwas(n) => { PrüfeWahr(n == 0; »Zeile 16«). } /Nichts => { PrüfeWahr(unwahr; »Zeile 16«). } }
+
+    umfeld | Umfeld = { /ordner = »t/stdlib« }.
+    antworten | [1]Paar = { { /name = »kennwort«; /inhalt = »geheim« } }.
+    gewählte | [2]Paar = { { /name = »anzahl«; /inhalt = »{{$shared je_seite}}« }; { /name = »suche«; /inhalt = »a b&c« } }.
+    gemeinsame | [1]Paar = { { /name = »je_seite«; /inhalt = »25« } }.
+    kopf | [1]Paar = { { /name = »Content-Type«; /inhalt = »text/csv« } }.
+    benannte | [1]Benannte = {
+        { /name = »anmelden«; /antwort_köpfe = kopf; /antwort_rumpf = »{"zugang":{"marken":["x","t0k3n"]}}« }
+    }.
+    umfeld/antworten = antworten.
+    umfeld/umgebung = gewählte.
+    umfeld/gemeinsame = gemeinsame.
+    umfeld/benannte = benannte.
+
+    f | Fertige = Bereite_vor(&d; 0; &umfeld; wirt).
+    PrüfeText(f/methode; »POST«).
+    PrüfeText(f/adresse; »http://localhost:8787/api/anmelden«).
+    PrüfeText(f/rumpf; »{\n  "name": "mia",\n  "kennwort": "geheim"\n}«).
+    PrüfeText(f/Kopf(»content-length«); »«).
+    PrüfeText(f/Kopf(»X-Aus«); »«).
+    PrüfeWahr(f/ungelöst/länge == 0; »alles gelöst«).
+
+    g | Fertige = Bereite_vor(&d; 1; &umfeld; wirt).
+    PrüfeText(g/adresse; »http://localhost:8787/api/orte?seite=2&größe=25«).
+    PrüfeText(g/Kopf(»Authorization«); »Bearer t0k3n«).
+    PrüfeText(g/Kopf(»Accept«); »text/csv«).
+
+    h | Fertige = Bereite_vor(&d; 2; &umfeld; wirt).
+    PrüfeText(h/adresse; »https://example.org/{{unbekannt}}?q=a%20b%26c«).
+    PrüfeWahr(h/ungelöst/länge == 1 ∧ h/mangel/länge > 0; »unbekannt«).
+}
+
+Ändern || ()
+{
+    d | Anfragedatei = Anfragedatei/Neu(DATEI).
+    final d/Freigeben().
+    d/SetzeAdresse(1; »PUT«; »{{ganz}}/neu?a=1«).
+    PrüfeText(d/Methode(1); »PUT«).
+    PrüfeText(d/Stück(d/blöcke[1]/adresse); »{{ganz}}/neu?a=1«).
+    PrüfeWahr(d/Köpfe(1)/länge == 2; »Kopfzeilen bleiben«).
+
+    neu | [2]Kopfangabe = { { /name = »A«; /inhalt = »1« }; { /name = »B«; /inhalt = »2«; /aus = wahr } }.
+    d/SetzeKöpfe(0; neu).
+    PrüfeText(d/Stück(d/blöcke[0]/kopfbereich); »\n# nur eine Bemerkung\nA: 1\n# B: 2«).
+    PrüfeWahr(d/Köpfe(0)/länge == 2; »zwei Kopfzeilen«).
+    d/SetzeRumpf(0; »neu\nzweite«).
+    PrüfeText(d/Stück(d/blöcke[0]/rumpf); »neu\nzweite«).
+    d/SetzeRumpf(0; »«).
+    PrüfeText(d/Stück(d/blöcke[0]/rumpf); »«).
+    d/SetzeRumpf(0; »wieder da«).
+    PrüfeText(d/Stück(d/blöcke[0]/rumpf); »wieder da«).
+    PrüfeText(d/Anzeigename(1); »{{ganz}}/neu?a=1«).
+    ## Mehrmals dasselbe zu schreiben, ändert nichts mehr
+    PrüfeWahr(d/SetzeRumpf(0; »eins\n\n# weg\n\n«); »Rumpf mit Anhang«).
+    länge | N64 = d/text/länge.
+    PrüfeWahr(d/SetzeRumpf(0; »eins\n\n# weg\n\n«); »noch einmal«).
+    PrüfeWahr(d/text/länge == länge; »gleich lang«).
+    PrüfeText(d/Stück(d/blöcke[0]/rumpf); »eins«).
+    PrüfeWahr(¬d/SetzeRumpf(0; »a\n### b«); »keine Trennzeile im Rumpf«).
+    ## Was wie ein Kommentar aussieht, bleibt eine Adresse
+    d/SetzeAdresse(2; »GET«; »# x«).
+    PrüfeWahr(d/blöcke/länge == 3; »Adresse mit Raute«).
+    d/SetzeAdresse(2; »GET«; »«).
+    PrüfeWahr(d/blöcke/länge == 3; »leere Adresse«).
+
+    nr | N64 = d/FügeAn(»Neu«; »GET«; »http://x«).
+    PrüfeWahr(nr == 3; »angehängt«).
+    PrüfeText(d/Anzeigename(nr); »Neu«).
+    d/Entferne(nr).
+    d/Entferne(0).
+    PrüfeWahr(d/blöcke/länge == 2; »entfernt«).
+
+    leer | Anfragedatei = Anfragedatei/Neu(»«).
+    final leer/Freigeben().
+    PrüfeWahr(leer/blöcke/länge == 0; »leere Datei«).
+    PrüfeWahr(leer/FügeAn(»Erste«; »GET«; »http://x«) == 0; »erste Anfrage«).
+    ohne | Anfragedatei = Anfragedatei/Neu(»GET http://x\r\nA: 1\r\n\r\nzwei\r\n«).
+    final ohne/Freigeben().
+    PrüfeText(ohne/Stück(ohne/blöcke[0]/rumpf); »zwei«).
+    PrüfeText(ohne/Stück(ohne/blöcke[0]/adresse); »http://x«).
+}
+
+Rümpfe || (wirt | *dyn Speicherwirt)
+{
+    f | Fertige = Eine(»POST http://x\nContent-Type: application/x-www-form-urlencoded\n\nname=mia müller\n&ort=köln\n&x=1%2B1«; wirt).
+    PrüfeText(f/rumpf; »name=mia%20m%C3%BCller&ort=k%C3%B6ln&x=1%2B1«).
+    f = Eine(»POST /pfad\nHost: example.org:443\nAuthorization: Basic mia geheim\n\n<name>\n  <a/>\n</name>«; wirt).
+    PrüfeText(f/adresse; »https://example.org:443/pfad«).
+    PrüfeText(f/Kopf(»Authorization«); »Basic bWlhOmdlaGVpbQ==«).
+    PrüfeText(f/rumpf; »<name>\n  <a/>\n</name>«).
+    f = Eine(»POST http://x\nX-Request-Type: GraphQL\n\nquery Orte($n: Int) {\n  orte(n: $n)\n}\n\n{ "n": 3 }«; wirt).
+    PrüfeText(f/rumpf; »{"query":"query Orte($n: Int) {\\n  orte(n: $n)\\n}","operationName":"Orte","variables":{"n":3}}«).
+    PrüfeText(f/Kopf(»X-Request-Type«); »«).
+    f = Eine(»POST http://x\n\n< ./gibt_es_nicht.json«; wirt).
+    PrüfeWahr(f/mangel/länge > 0; »fehlende Datei«).
+    f = Eine(»GET http://x\nAuthorization: Digest a b«; wirt).
+    PrüfeWahr(f/mangel/länge > 0; »Digest«).
+    f = Eine(»@a = {{b}}\n@b = {{a}}\nGET http://x/{{a}}«; wirt).
+    PrüfeWahr(f/ungelöst/länge > 0; »Kreis«).
+}
+
+Curl || (wirt | *dyn Speicherwirt)
+{
+    f | Fertige = Eine(»curl -X PUT 'http://x/a b' \\\n  -H 'Accept: */*' \\\n  -u mia:geheim -d "a=\\"1\\"" -d b=2 --compressed«; wirt).
+    PrüfeText(f/methode; »PUT«).
+    PrüfeText(f/adresse; »http://x/a b«).
+    PrüfeText(f/Kopf(»accept«); »*/*«).
+    PrüfeText(f/Kopf(»Authorization«); »Basic bWlhOmdlaGVpbQ==«).
+    PrüfeText(f/rumpf; »a="1"&b=2«).
+    f = Eine(»curl http://x --data-raw '@x'«; wirt).
+    PrüfeText(f/methode; »POST«).
+    PrüfeText(f/rumpf; »@x«).
+    f = Eine(»curl -I http://x«; wirt).
+    PrüfeText(f/methode; »HEAD«).
+    f = Eine(»curl http://x -F a=b«; wirt).
+    PrüfeWahr(f/mangel/länge > 0; »-F fehlt«).
+
+    g | Fertige = Eine(»POST http://x\nA: b\n\nit's«; wirt).
+    befehl | Textwirt = Textwirt/Neu(wirt).
+    g/AlsCurl(&befehl).
+    PrüfeText(befehl/AlsText(); »curl -X POST 'http://x' \\\n  -H 'A: b' \\\n  -H 'User-Agent: sss-wieland-rest' \\\n  --data-binary 'it'\\''s'«).
+}
+
+Zeiten || (wirt | *dyn Speicherwirt)
+{
+    d | Anfragedatei = Anfragedatei/Neu(»«).
+    final d/Freigeben().
+    umfeld | Umfeld = {}.
+    a | Auflöser = Auflöser/Neu(&d; &umfeld; wirt).
+    ## Freitag, 27. Februar 2026, 12:34:56,789 Uhr
+    z | G64 = 1772195696789.
+    t | Textwirt = Textwirt/Neu(wirt).
+    a/ZeitEinsetzen(z; »iso8601«; unwahr; &t).
+    PrüfeText(t/AlsText(); »2026-02-27T12:34:56.789Z«).
+    t/Leeren().
+    a/ZeitEinsetzen(z; »rfc1123«; unwahr; &t).
+    PrüfeText(t/AlsText(); »Fri, 27 Feb 2026 12:34:56 GMT«).
+    t/Leeren().
+    ZeitSchreiben(z; »D.M.YY H:mm Z«; -5400; &t).
+    PrüfeText(t/AlsText(); »27.2.26 11:04 -01:30«).
+    weiche Verschoben(z; 2; »d«) { /Etwas(s) => { PrüfeWahr(s == z + 172800000; »zwei Tage«). } /Nichts => { PrüfeWahr(unwahr; »d«). } }
+    t/Leeren().
+    weiche Verschoben(z; -1; »M«) { /Etwas(s) => { a/ZeitEinsetzen(s; »YYYY-MM-DD«; unwahr; &t). } /Nichts => {} }
+    PrüfeText(t/AlsText(); »2026-01-27«).
+
+    PrüfeWahr(a/Löse(»{{$guid}}«)/länge == 36; »guid«).
+    zahl; falsch |= LeseG64(a/Löse(»{{$randomInt 5 8}}«)).
+    PrüfeWahr(falsch/IstIo() ∧ zahl >= 5 ∧ zahl < 8; »randomInt«).
+    stempel; auch |= LeseG64(a/Löse(»{{$timestamp -1 h}}«)).
+    PrüfeWahr(auch/IstIo() ∧ stempel > 1700000000; »timestamp«).
+    PrüfeText(a/Löse(»{{$gibtesnicht}} {{offen«); »{{$gibtesnicht}} {{offen«).
+}
+
+Sonstiges || (wirt | *dyn Speicherwirt)
+{
+    umgebungen | Liste[Variablensatz] = Liste[Variablensatz]/Neu(wirt).
+    status | Fehler = UmgebungenAusJson(»{
+        // VS Code erlaubt Kommentare
+        "editor.fontSize": 14,
+        "rest-client.environmentVariables": {
+            "$shared": { "fassung": "v1" },
+            "lokal": { "adresse": "http://localhost", "port": 8787, }, /* und Kommas */
+        },
+    }«; &umgebungen; wirt).
+    PrüfeWahr(status/IstIo() ∧ umgebungen/länge == 2; »zwei Umgebungen«).
+    PrüfeText(umgebungen[0]/name; »$shared«).
+    weiche PaarFinden(umgebungen[1]/paare/Sicht(); »port«; /GroßKleinschreibungBeachten)
+    {
+        /Etwas(p) => { PrüfeText(p; »8787«). }
+        /Nichts   => { PrüfeWahr(unwahr; »port«). }
+    }
+
+    t | Textwirt = Textwirt/Neu(wirt).
+    JsonEinrücken(»{"b":[1,2],"a":{},"t":"x,{y}\\""}«; &t).
+    PrüfeText(t/AlsText(); »{\n  "b": [\n    1,\n    2\n  ],\n  "a": {},\n  "t": "x,{y}\\""\n}«).
+    weiche JsonStelleLesen(»{"a":[{"b c":true}]}«; »$.a[*]['b c']«; wirt)
+    {
+        /Etwas(w) => { PrüfeText(w; »true«). }
+        /Nichts   => { PrüfeWahr(unwahr; »JSONPath«). }
+    }
+    weiche JsonStelleLesen(»{"a":1}«; »$.b«; wirt) { /Etwas(w) => { PrüfeWahr(unwahr; w). } /Nichts => {} }
+}
+
+Ausführen || () -> G32
+{
+    prüf | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüf
+    {
+        arena | Flexarenawirt = Flexarenawirt/Neu(&prüf).
+        Lesen(&arena).
+        Ändern().
+        Rümpfe(&arena).
+        Curl(&arena).
+        Zeiten(&arena).
+        Sonstiges(&arena).
+        arena/Freigeben().
+    }
+    PrüfeWahr(prüf/aktive_anforderungen == 0; »keine Lecks«).
+    #ausgabe 1618
+    ergo 0.
+}

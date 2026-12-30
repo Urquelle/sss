@@ -1685,6 +1685,22 @@ stdlib_prüfer_wieland_anfragen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüf
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_anfragedatei_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/anfragedatei.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_rest_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_rest.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_betrieb_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2306,6 +2322,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Ausbaustufe 8"), stdlib_prüfer_wieland_lecks_gespräch_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Problemliste, Stapelspur, Abdeckung, Herkunft"), stdlib_prüfer_wieland_befunde_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Schlüsselwerte, Anfrageleiste, Schnittstellen, Funktionsschalter"), stdlib_prüfer_wieland_anfragen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("d/rest/anfragedatei: .http-Dateien lesen, ändern, vorbereiten"), stdlib_prüfer_anfragedatei_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("d/rest/oberfläche: Anfragen bedienen und senden"), stdlib_prüfer_wieland_rest_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeitplanwähler, Tastenbelegung, Verfügbarkeit, Zeithistogramm"), stdlib_prüfer_wieland_betrieb_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: jede Rechnung jeder Bahnart gegen einzelne Zahlen"), stdlib_prüfer_bündel_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: 32 Byte wie zweimal 16, nativ mit AVX2"), stdlib_prüfer_bündel_breit_prüfen, ausgabe);

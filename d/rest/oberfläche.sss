@@ -1,0 +1,1076 @@
+## Die Oberfläche des Anfragenprüfers, ohne Fenster: So lässt sie sich auch prüfen (t/stdlib/wieland_rest.sss)
+##
+## Teil von d/beispiel_wieland_rest.sss. Links die Anfragen der Datei, in der Mitte die gewählte zum Bearbeiten, daneben die
+## Antwort. Der Text der Datei ist die Wahrheit: Jede Eingabe in einem Feld landet sofort darin (Register »Datei«), und wer
+## dort schreibt, sieht es in den Feldern.
+
+#import "std/wieland.sss".
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+#import "std/pfad.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+System || #import "std/system.sss".
+#import "std/text.sss".
+Http || #import "std/http.sss".
+#import "anfragedatei.sss".
+#import "leitung.sss".
+
+VERLAUF_HÖCHSTENS || 50.
+## So oft fragt die Oberfläche nach, ob die Antwort da ist
+NACHFRAGEN_SEKUNDEN || 0,05.
+## Mehr zeigt der Betrachter nicht; »Kopieren« nimmt immer alles
+ZEIGE_HÖCHSTENS || 524288.
+BAUM_HÖCHSTENS || 131072.
+ZEILE_HOCH || 32,0.
+SCHRIFT_KLEIN || 11,0.
+SCHRIFT_ZEILE || 12,5.
+RAND || 12,0.
+SPALT || 8,0.
+METHODE_BREIT || 58,0.
+KOPFNAME_BREIT || 190,0.
+NEUE_DATEI || »neu.http«.
+
+DATEI_EDITOR || »###datei«.
+RUMPF_EDITOR || »###rumpf«.
+
+ANFRAGE_REITER | [5]Text = { »Parameter«; »Kopfzeilen«; »Inhalt«; »Vorschau«; »Datei« }.
+ANTWORT_REITER | [4]Text = { »Inhalt«; »Baum«; »Kopfzeilen«; »Verlauf« }.
+REITER_VORSCHAU || 3.
+REITER_DATEI || 4.
+REITER_VERLAUF || 3.
+
+##* Was der Benutzer auf `# @prompt` geantwortet hat; gilt weiter als Vorschlag
+Rückantwort || schablone
+{
+    name, inhalt | Textwirt.
+}
+
+##* Was mit einer geänderten Datei geschehen soll, sobald sie gespeichert oder verworfen ist
+Danach || variante(N8)
+{
+    Nichts_weiter.
+    Öffnen.
+    Beenden.
+}
+
+##* Was die Formatierung einer Antwort ergab
+Antwortart || variante(N8)
+{
+    Klartext.
+    Json.
+    Auszeichnung.
+    Binär.
+}
+
+Prüfstand || schablone
+{
+    datei          | Anfragedatei.
+    ##* Leer: Die Datei gibt es noch nicht
+    pfad           | Textwirt.
+    ungespeichert  | Bool.
+    gewählt        | N64.
+    suche          | Textwirt.
+
+    ## Die gewählte Anfrage zum Bearbeiten
+    methode        | G32.
+    adresse        | Textwirt.
+    parameter      | Schlüsselwerte.
+    köpfe          | Schlüsselwerte.
+    rumpf          | Textwirt.
+    rumpf_trennt   | Bool.
+    ##* Zählt, wie oft die Felder neu gefüllt und wie viele Dateien gezeigt wurden: Rückgängig in einem Feld darf nie den Text
+    ##* einer anderen Anfrage oder Datei zurückholen
+    füllung, dateien | N64.
+    reiter         | G32.
+    datei_zeile    | N32.
+    springe        | Bool.
+    vorschau       | Textwirt.
+    vorschau_alt   | Bool.
+
+    sätze          | Liste[Variablensatz].
+    satz_wirt      | Flexarenawirt.
+    umgebung_nr    | G32.
+
+    auftraggeber   | Http/HttpAuftraggeber.
+    laufend        | Option[*Sendung].
+    ##* Die neueste zuletzt
+    verlauf        | Liste[*Sendung].
+    gezeigt        | N64.
+    ##* So viele Anfragen gingen schon hinaus
+    gesendet       | N64.
+    antwort_reiter | G32.
+    antwort        | Textwirt.
+    antwort_art    | Antwortart.
+
+    antworten      | Liste[Rückantwort].
+    fragt_vorher   | Bool.
+    fragt_verwerfen | Bool.
+    fragt_löschen  | Bool.
+    öffnet         | Bool.
+    speichert      | Bool.
+    danach         | Danach.
+    ##* Das Fenster darf zu
+    beenden        | Bool.
+    ordner, ziel   | Textwirt.
+}
+
+Setze || (ziel | *Textwirt; inhalt | Text)
+{
+    ziel/Leeren().
+    ziel/AnhängenText(inhalt).
+}
+
+## ---------------------------------------------------------------------------
+## Der Stand
+## ---------------------------------------------------------------------------
+
+impl Prüfstand
+{
+    ##* `satz_wirt` darf danach nicht mehr verschoben werden, deshalb erst `Neu`, dann `Lade`
+    Neu || () -> Prüfstand
+    {
+        auftraggeber; fehler |= Http/HttpAuftraggeber/Neu().
+        wenn fehler/IstNio() { Panik(»Der Auftraggeber für HTTP lässt sich nicht anlegen«). }
+        ergo {
+            /datei = Anfragedatei/Neu(»«); /pfad = Textwirt/Neu(); /suche = Textwirt/Neu(); /adresse = Textwirt/Neu();
+            /parameter = Schlüsselwerte/Neu(); /köpfe = Schlüsselwerte/Neu(); /rumpf = Textwirt/Neu(); /vorschau = Textwirt/Neu();
+            /sätze = Liste[Variablensatz]/Neu(); /satz_wirt = Flexarenawirt/Neu(); /auftraggeber = auftraggeber;
+            /verlauf = Liste[*Sendung]/Neu(); /antwort = Textwirt/Neu(); /antworten = Liste[Rückantwort]/Neu();
+            /ordner = Textwirt/Neu(); /ziel = Textwirt/Neu(); /reiter = 2
+        }.
+    }
+
+    Freigeben || (*ego)
+    {
+        weiche ego/laufend { /Etwas(s) => { s/Auflösen(). } /Nichts => {} }
+        für s | ego/verlauf { s/Auflösen(). }
+        ego/verlauf/Freigeben().
+        ego/auftraggeber/Freigeben().
+        ego/datei/Freigeben().
+        ego/parameter/Freigeben().
+        ego/köpfe/Freigeben().
+        ego/sätze/Freigeben().
+        ego/satz_wirt/Freigeben().
+        für i | N64(0)..ego/antworten/länge
+        {
+            ego/antworten[i]/name/Freigeben().
+            ego/antworten[i]/inhalt/Freigeben().
+        }
+        ego/antworten/Freigeben().
+        ego/pfad/Freigeben().
+        ego/suche/Freigeben().
+        ego/adresse/Freigeben().
+        ego/rumpf/Freigeben().
+        ego/vorschau/Freigeben().
+        ego/antwort/Freigeben().
+        ego/ordner/Freigeben().
+        ego/ziel/Freigeben().
+    }
+
+    Dateiname || (*ego) -> Text
+    {
+        wenn ego/pfad/länge == 0 { ergo NEUE_DATEI. }
+        ergo Pfad/Dateiname(ego/pfad/AlsText()).
+    }
+
+    ##* Zeigt `inhalt`; `pfad` ist leer, wenn es die Datei noch nicht gibt
+    Zeige || (*ego; pfad | Text; inhalt | Text)
+    {
+        Setze(&ego/pfad; pfad).
+        ego/datei/Freigeben().
+        ego/datei = Anfragedatei/Neu(inhalt).
+        ego/ungespeichert = unwahr.
+        ego/dateien += 1.
+        ego/Wähle(0).
+        ego/sätze/Leeren().
+        ego/satz_wirt/Zurücksetzen().
+        ego/umgebung_nr = 0.
+        wenn pfad/länge > 0
+        {
+            ego/SetzeOrdner(Pfad/Elternverzeichnis(pfad)).
+            *; * |= UmgebungenSuchen(ego/ordner/AlsText(); &ego/sätze; &ego/satz_wirt).
+        }
+    }
+
+    ##* Immer vollständig, denn von dort geht es im Dialog und bei der Suche nach Umgebungen weiter nach oben
+    SetzeOrdner || (*ego; ordner | Text)
+    {
+        wenn Pfad/IstAbsolut(ordner)
+        {
+            Setze(&ego/ordner; ordner).
+            ergo.
+        }
+        hier; fehler |= System/Arbeitsverzeichnis().
+        final hier/Freigeben().
+        ganz | Textwirt = Pfad/Verbinde(hier/AlsText(); ordner).
+        final ganz/Freigeben().
+        Setze(&ego/ordner; ganz/AlsText()).
+    }
+
+    Lade || (*ego; pfad | Text) -> Fehler
+    {
+        inhalt; fehler |= Datei/LeseAlles(pfad).
+        final inhalt/Freigeben().
+        wenn fehler/IstNio() { ergo fehler. }
+        ## `pfad` kann aus `ego/pfad` stammen
+        eigener | Textwirt = FormatiereText(»{}«; pfad).
+        final eigener/Freigeben().
+        ego/Zeige(eigener/AlsText(); BytesAlsText(inhalt/Sicht())).
+        ergo /KeinFehler.
+    }
+
+    Sichere || (*ego; pfad | Text) -> Fehler
+    {
+        fehler | Fehler = Datei/SchreibeAlles(pfad; Textbytes(ego/datei/text/AlsText())).
+        wenn fehler/IstNio() { ergo fehler. }
+        ego/ungespeichert = unwahr.
+        wenn pfad != ego/pfad/AlsText() { Setze(&ego/pfad; pfad). }
+        ergo /KeinFehler.
+    }
+
+    ##* Nimmt die Umgebungen aus diesem JSON, wenn keine Datei daneben liegt
+    NimmUmgebungen || (*ego; json | Text) -> Fehler
+    {
+        ego/vorschau_alt = wahr.
+        ergo UmgebungenAusJson(json; &ego/sätze; &ego/satz_wirt).
+    }
+
+    HatDialog || (*ego) -> Bool { ergo ego/fragt_vorher ∨ ego/fragt_verwerfen ∨ ego/fragt_löschen ∨ ego/öffnet ∨ ego/speichert. }
+
+    HatAuswahl || (*ego) -> Bool { ergo ego/gewählt < ego/datei/blöcke/länge. }
+
+    ##* Zeigt Anfrage `nr` in den Feldern
+    Wähle || (*ego; nr | N64)
+    {
+        ego/gewählt = Min(nr; Max(ego/datei/blöcke/länge; 1) - 1).
+        ego/Übernimm().
+        ego/springe = wahr.
+    }
+
+    ##* Füllt die Felder aus dem Text der Datei
+    Übernimm || (*ego)
+    {
+        ego/vorschau_alt = wahr.
+        ego/rumpf_trennt = unwahr.
+        ego/füllung += 1.
+        ego/adresse/Leeren().
+        ego/rumpf/Leeren().
+        ego/köpfe/Leeren().
+        ego/parameter/Leeren().
+        wenn ¬ego/HatAuswahl() { ergo. }
+        nr | N64 = ego/gewählt.
+        ego/methode = 0.
+        für i | N64(0)..METHODEN/länge
+        {
+            wenn METHODEN[i]/Gleich(ego/datei/Methode(nr); /GroßKleinschreibungIgnorieren) { ego/methode = G32(i). }
+        }
+        ego/datei/Adresse(nr; &ego/adresse).
+        ParameterAusAdresse(ego/adresse/AlsText(); &ego/parameter).
+        ego/rumpf/AnhängenText(ego/datei/Stück(ego/datei/blöcke[nr]/rumpf)).
+        für k | ego/datei/Köpfe(nr)
+        {
+            p | *Schlüsselwert = ego/köpfe/FügeEin(ego/datei/Stück(k/name); ego/datei/Stück(k/inhalt)).
+            p/aus = k/aus.
+        }
+    }
+
+    Geändert || (*ego)
+    {
+        ego/ungespeichert = wahr.
+        ego/vorschau_alt = wahr.
+    }
+
+    AdresseGeändert || (*ego)
+    {
+        ego/datei/SetzeAdresse(ego/gewählt; METHODEN[N64(ego/methode)]; ego/adresse/AlsText()).
+        ego/Geändert().
+    }
+
+    KöpfeGeändert || (*ego)
+    {
+        angaben | Liste[Kopfangabe] = Liste[Kopfangabe]/Neu().
+        final angaben/Freigeben().
+        für i | N64(0)..ego/köpfe/paare/länge
+        {
+            p | *Schlüsselwert = &ego/köpfe/paare[i].
+            angaben/Anhängen({ /name = p/schlüssel/AlsText(); /inhalt = p/inhalt/AlsText(); /aus = p/aus }).
+        }
+        ego/datei/SetzeKöpfe(ego/gewählt; angaben/Sicht()).
+        ego/Geändert().
+    }
+
+    ##* Setzt die Adresse aus den Parametern neu zusammen. `AdresseMitParametern` kodierte auch die Klammern von `{{name}}`.
+    ParameterGeändert || (*ego)
+    {
+        neu | Textwirt = Textwirt/Neu().
+        alt | Text = ego/adresse/AlsText().
+        frage | N64 = weiche alt/Finde(»?«) { /Etwas(n) => n. /Nichts => alt/länge. }.
+        raute | N64 = weiche alt/Finde(»#«) { /Etwas(n) => n. /Nichts => alt/länge. }.
+        neu/AnhängenText(alt/Teiltext(0; Min(frage; raute))).
+        trenner | Text = »?«.
+        für i | N64(0)..ego/parameter/paare/länge
+        {
+            p | *Schlüsselwert = &ego/parameter/paare[i].
+            wenn p/aus ∨ p/schlüssel/länge == 0 { weiter. }
+            neu/AnhängenText(trenner).
+            trenner = »&«.
+            KodiereParameter(p/schlüssel/AlsText(); &neu).
+            wenn p/inhalt/länge > 0
+            {
+                neu/AnhängenText(»=«).
+                KodiereParameter(p/inhalt/AlsText(); &neu).
+            }
+        }
+        neu/AnhängenText(alt/Teiltext(raute; alt/länge)).
+        ego/adresse/Freigeben().
+        ego/adresse = neu.
+        ego/AdresseGeändert().
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Senden
+    ## ---------------------------------------------------------------------------
+
+    ##* Baut die gewählte Anfrage mit allen Variablen zusammen
+    Baue || (*ego; wirt | *dyn Speicherwirt) -> Fertige
+    {
+        ## `ego/ordner` gehört dem Dateidialog und wandert mit
+        umfeld | Umfeld = { /ordner = Pfad/Elternverzeichnis(ego/pfad/AlsText()) }.
+        für i | N64(0)..ego/sätze/länge
+        {
+            wenn ego/sätze[i]/name == GEMEINSAME { umfeld/gemeinsame = ego/sätze[i]/paare/Sicht(). }
+        }
+        weiche ego/Satz() { /Etwas(n) => { umfeld/umgebung = ego/sätze[n]/paare/Sicht(). } /Nichts => {} }
+
+        antworten | Liste[Paar] = Liste[Paar]/Neu(wirt).
+        für frage | ego/datei/Rückfragen(ego/gewählt)
+        {
+            a | *Rückantwort = ego/Antwort(ego/datei/Stück(frage/name)).
+            antworten/Anhängen({ /name = a/name/AlsText(); /inhalt = a/inhalt/AlsText() }).
+        }
+        umfeld/antworten = antworten/Sicht().
+
+        ## Die neueste zuerst: Wer zweimal fragt, meint die letzte Antwort
+        benannte | Liste[Benannte] = Liste[Benannte]/Neu(wirt).
+        nr | N64 = ego/verlauf/länge.
+        solange nr > 0
+        {
+            nr -= 1.
+            s | *Sendung = ego/verlauf[nr].
+            wenn s/name/länge == 0 ∨ s/status == 0 { weiter. }
+            benannte/Anhängen({
+                /name = s/name; /anfrage_köpfe = s/fertige/köpfe/Sicht(); /anfrage_rumpf = s/fertige/rumpf;
+                /antwort_köpfe = s/köpfe/Sicht(); /antwort_rumpf = s/rumpf
+            }).
+        }
+        umfeld/benannte = benannte/Sicht().
+        ergo Bereite_vor(&ego/datei; ego/gewählt; &umfeld; wirt).
+    }
+
+    ##* Der gewählte Variablensatz; `$shared` steht nicht zur Wahl
+    Satz || (*ego) -> Option[N64]
+    {
+        rest | G32 = ego/umgebung_nr.
+        für i | N64(0)..ego/sätze/länge
+        {
+            wenn ego/sätze[i]/name == GEMEINSAME { weiter. }
+            wenn rest == 0 { ergo /Etwas(i). }
+            rest -= 1.
+        }
+        ergo /Nichts.
+    }
+
+    ##* Die letzte Antwort auf diese Rückfrage, am Anfang eine leere. Der Zeiger gilt bis zur nächsten neuen.
+    Antwort || (*ego; name | Text) -> *Rückantwort
+    {
+        für i | N64(0)..ego/antworten/länge { wenn ego/antworten[i]/name/AlsText() == name { ergo &ego/antworten[i]. } }
+        a | Rückantwort = { /name = Textwirt/Neu(); /inhalt = Textwirt/Neu() }.
+        a/name/AnhängenText(name).
+        ego/antworten/Anhängen(a).
+        ergo &ego/antworten[ego/antworten/länge - 1].
+    }
+
+    ##* Sendet die gewählte Anfrage oder fragt vorher, wenn sie es verlangt
+    Sende || (*ego)
+    {
+        wenn ¬ego/HatAuswahl() ∨ ego/laufend != /Nichts { ergo. }
+        wenn ego/datei/Rückfragen(ego/gewählt)/länge > 0 ∨ ego/datei/blöcke[ego/gewählt]/bestätigen { ego/fragt_vorher = wahr. }
+        sonst { ego/Schicke(). }
+    }
+
+    Schicke || (*ego)
+    {
+        s | *Sendung = Sendung/Neu().
+        ego/gesendet += 1.
+        s/nummer = ego/gesendet.
+        s/name = Kopiere(ego/datei/Stück(ego/datei/blöcke[ego/gewählt]/name); &s/arena).
+        s/titel = Kopiere(ego/datei/Anzeigename(ego/gewählt); &s/arena).
+        s/fertige = ego/Baue(&s/arena).
+        wenn s/fertige/mangel/länge > 0
+        {
+            s/beendet = wahr.
+            ego/Ablegen(s).
+            ergo.
+        }
+        s/Starte(&ego/auftraggeber).
+        ego/laufend = /Etwas(s).
+    }
+
+    ##* Sieht nach, ob die Antwort da ist; einmal je Einzelbild
+    Prüfe || (*ego; ui | *Wieland)
+    {
+        weiche ego/laufend
+        {
+            /Nichts   => {}
+            /Etwas(s) =>
+            {
+                wenn s/IstFertig()
+                {
+                    ego/laufend = /Nichts.
+                    ego/Ablegen(s).
+                }
+                sonst { ui/WeckeNach(NACHFRAGEN_SEKUNDEN). }
+            }
+        }
+    }
+
+    Ablegen || (*ego; s | *Sendung)
+    {
+        wenn ego/verlauf/länge >= VERLAUF_HÖCHSTENS
+        {
+            alte | *Sendung = ego/verlauf/Entfernen(0).
+            alte/Auflösen().
+        }
+        ego/verlauf/Anhängen(s).
+        ego/ZeigeAntwort(ego/verlauf/länge - 1).
+        ## Andere Anfragen können sich auf diese Antwort beziehen
+        ego/vorschau_alt = wahr.
+    }
+
+    ZeigeAntwort || (*ego; nr | N64)
+    {
+        ego/gezeigt = nr.
+        wenn ego/antwort_reiter == REITER_VERLAUF { ego/antwort_reiter = 0. }
+        s | *Sendung = ego/verlauf[nr].
+        ego/antwort/Leeren().
+        ego/antwort_art = AntwortartBestimmen(s).
+        weiche ego/antwort_art
+        {
+            /Json  => { JsonEinrücken(s/rumpf; &ego/antwort). }
+            /Binär => { ego/antwort/FormatiereIn(»{} Bytes, kein Text«; s/rumpf/länge). }
+            sonst  => { ego/antwort/AnhängenText(s/rumpf). }
+        }
+        wenn ego/antwort/länge > ZEIGE_HÖCHSTENS
+        {
+            ## nicht mitten in einem Zeichen
+            ende | N64 = ZEIGE_HÖCHSTENS.
+            solange ende > 0 ∧ IstUtf8Folgebyte(ego/antwort/AlsText()/daten[ende]) { ende -= 1. }
+            ego/antwort/länge = ende.
+            ego/antwort/AnhängenText(»\n… gekürzt, beim Kopieren kommt alles mit«).
+        }
+    }
+
+    BaueVorschau || (*ego)
+    {
+        ego/vorschau_alt = unwahr.
+        ego/vorschau/Leeren().
+        wenn ¬ego/HatAuswahl() { ergo. }
+        arena | Flexarenawirt = Flexarenawirt/Neu().
+        final arena/Freigeben().
+        f | Fertige = ego/Baue(&arena).
+        ego/vorschau/FormatiereIn(»{} {}\n«; f/methode; f/adresse).
+        für k | f/köpfe { ego/vorschau/FormatiereIn(»{}: {}\n«; k/name; k/inhalt). }
+        wenn f/rumpf/länge > 0 { ego/vorschau/FormatiereIn(»\n{}\n«; f/rumpf). }
+        wenn f/mangel/länge > 0 { ego/vorschau/FormatiereIn(»\n# Lässt sich nicht senden: {}\n«; f/mangel). }
+        wenn f/ungelöst/länge > 0 { ego/vorschau/AnhängenText(»\n«). }
+        für name | f/ungelöst { ego/vorschau/FormatiereIn(»# Unbekannt: {}\n«; name). }
+    }
+
+    FügeAn || (*ego)
+    {
+        nr | N64 = ego/datei/FügeAn(»Neue Anfrage«; »GET«; »https://«).
+        ego/Geändert().
+        ego/Wähle(nr).
+    }
+
+    LöscheGewählte || (*ego)
+    {
+        wenn ¬ego/HatAuswahl() { ergo. }
+        ego/datei/Entferne(ego/gewählt).
+        ego/Geändert().
+        ego/Wähle(ego/gewählt).
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Dateien
+    ## ---------------------------------------------------------------------------
+
+    Speichere || (*ego; ui | *Wieland)
+    {
+        wenn ego/pfad/länge == 0
+        {
+            ego/speichert = wahr.
+            ergo.
+        }
+        ego/SpeichereNach(ui; ego/pfad/AlsText()).
+    }
+
+    SpeichereNach || (*ego; ui | *Wieland; pfad | Text)
+    {
+        wenn ego/Sichere(pfad)/IstNio()
+        {
+            ego/danach = /Nichts_weiter.
+            ui/Meldung(»Die Datei lässt sich nicht schreiben.«; /Gefahr).
+            ergo.
+        }
+        ui/Meldung(TextFormat(ui; »{} gespeichert«; ego/Dateiname()); /Erfolg).
+        ego/MacheWeiter().
+    }
+
+    ##* Fragt nach ungespeicherten Änderungen, bevor `danach` geschieht
+    Verlasse || (*ego; danach | Danach)
+    {
+        ego/danach = danach.
+        wenn ego/ungespeichert { ego/fragt_verwerfen = wahr. } sonst { ego/MacheWeiter(). }
+    }
+
+    MacheWeiter || (*ego)
+    {
+        weiche ego/danach
+        {
+            /Nichts_weiter => {}
+            /Öffnen        => { ego/öffnet = wahr. }
+            /Beenden       => { ego/beenden = wahr. }
+        }
+        ego/danach = /Nichts_weiter.
+    }
+}
+
+## Hängt einen Teil eines Parameters an; `{{name}}` bleibt stehen, denn eingesetzt wird erst beim Senden
+KodiereParameter || (t | Text; ziel | *Textwirt)
+{
+    rest | Text = t.
+    solange rest/länge > 0
+    {
+        auf | N64 = weiche rest/Finde(»{{«) { /Etwas(n) => n. /Nichts => rest/länge. }.
+        für i | N64(0)..auf
+        {
+            zeichen | Text = rest/Teiltext(i; i + 1).
+            wenn IstLeerraum(rest/daten[i]) ∨ »%&+#=«/Enthält(zeichen) { ziel/FormatiereIn(»%{:02X}«; rest/daten[i]). }
+            sonst { ziel/AnhängenText(zeichen). }
+        }
+        rest = rest/Teiltext(auf; rest/länge).
+        zu | N64 = weiche rest/Finde(»}}«) { /Etwas(n) => n + »}}«/länge. /Nichts => rest/länge. }.
+        ziel/AnhängenText(rest/Teiltext(0; zu)).
+        rest = rest/Teiltext(zu; rest/länge).
+    }
+}
+
+AntwortartBestimmen || (s | *Sendung) -> Antwortart
+{
+    typ_text | Text = weiche PaarFinden(s/köpfe/Sicht(); »Content-Type«; /GroßKleinschreibungIgnorieren) { /Etwas(t) => t. /Nichts => »«. }.
+    v | Textvergleich = /GroßKleinschreibungIgnorieren.
+    ## Ein Nullbyte kommt in keinem Text vor
+    für b | Textbytes(s/rumpf) { wenn b == 0 { ergo /Binär. } }
+    wenn typ_text/Enthält(»json«; v) { ergo /Json. }
+    wenn typ_text/Enthält(»html«; v) ∨ typ_text/Enthält(»xml«; v) { ergo /Auszeichnung. }
+    anfang | Text = s/rumpf/ZuschneidenLinks().
+    wenn typ_text/länge == 0 ∧ (anfang/StartetMit(»{«) ∨ anfang/StartetMit(»[«)) { ergo /Json. }
+    ergo /Klartext.
+}
+
+## ---------------------------------------------------------------------------
+## Links: die Anfragen der Datei
+## ---------------------------------------------------------------------------
+
+Anfragezeile || (ui | *Wieland; schlüssel | Text; methode | Text; titel | Text; rechts | Text; gewählt | Bool) -> Bool
+{
+    id | Kennung = ui/Kennung(schlüssel).
+    i | Interaktion = ui/Bediene(id).
+    füllung | Farbe = MitAlpha(ui/Farbe(/Schweben); ui/Schweben(id; i/schwebt)).
+    wenn gewählt { füllung = ui/Farbe(/AkzentLeise). }
+    k | Kastenstil = {
+        /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(ZEILE_HOCH); /abstand = SPALT;
+        /innen = { /anfang = SPALT; /ende = SPALT }; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+        /dekor = { /füllung = füllung; /radius = 6,0 }
+    }.
+    wenn i/fokus_sichtbar { k/dekor/ring = /Innen. }
+    mit ui/Kasten(k)
+    {
+        ui/Textblatt(methode; { /rolle = /Festbreite; /größe = SCHRIFT_KLEIN; /ellipsis = wahr }; ui/Farbe(MethodenFarbe(methode)); { /breite = /Punkt(METHODE_BREIT) }).
+        ui/Textblatt(titel; { /größe = SCHRIFT_ZEILE; /ellipsis = wahr }; ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+        wenn rechts/länge > 0 { ui/Textblatt(rechts; { /größe = SCHRIFT_KLEIN }; ui/Farbe(/TextGedämpft)). }
+    }
+    ui/MeldeZugang(id; /Listeneintrag; TextFormat(ui; »{} {}«; methode; titel)).
+    ergo i/geklickt.
+}
+
+Anfragenliste || (ui | *Wieland; p | *Prüfstand)
+{
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /innenabstand = RAND; /abstand = SPALT })
+    {
+        namen | []Text = BildFeld(ui; Text; p/sätze/länge).
+        anzahl | N64 = 0.
+        für i | N64(0)..p/sätze/länge
+        {
+            wenn p/sätze[i]/name == GEMEINSAME { weiter. }
+            namen[anzahl] = p/sätze[i]/name.
+            anzahl += 1.
+        }
+        wenn anzahl > 0
+        {
+            mit ui/Formularfeld(»Umgebung«)
+            {
+                wenn ui/Auswahlfeld(»Umgebung##umgebung«; namen[..anzahl]; &p/umgebung_nr; { /breite = /Füllen }) { p/vorschau_alt = wahr. }
+            }
+        }
+        ui/Textfeld(»Suchen##suche«; &p/suche; { /symbol = /Etwas(/Suche); /platzhalter = »Anfragen filtern« }).
+        mit ui/Blätterbereich(ui/Kennung(»anfragen«); { /breite = /Füllen; /quer = /Dehnen; /abstand = 2,0 })
+        {
+            neu | Option[N64] = /Nichts.
+            für nr | N64(0)..p/datei/blöcke/länge
+            {
+                titel | Text = p/datei/Anzeigename(nr).
+                wenn p/suche/länge > 0
+                {
+                    v | Textvergleich = /GroßKleinschreibungIgnorieren.
+                    adresse | Text = p/datei/Stück(p/datei/blöcke[nr]/adresse).
+                    wenn ¬titel/Enthält(p/suche/AlsText(); v) ∧ ¬adresse/Enthält(p/suche/AlsText(); v) { weiter. }
+                }
+                wenn Anfragezeile(ui; TextFormat(ui; »anfrage{}«; nr); p/datei/Methode(nr); titel; »«; nr == p/gewählt) { neu = /Etwas(nr). }
+            }
+            weiche neu { /Etwas(nr) => { p/Wähle(nr). } /Nichts => {} }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Mitte: die gewählte Anfrage
+## ---------------------------------------------------------------------------
+
+Anfrageteil || (ui | *Wieland; p | *Prüfstand)
+{
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /innenabstand = RAND; /abstand = SPALT })
+    {
+        läuft | Bool = p/laufend != /Nichts.
+        ist_curl | Bool = p/HatAuswahl().
+        wenn ist_curl { ist_curl = p/datei/blöcke[p/gewählt]/IstCurl(). }
+        wenn p/HatAuswahl() ∧ ¬ist_curl
+        {
+            methode | G32 = p/methode.
+            e | AnfrageErgebnis = ui/Anfrageleiste(»anfrage«; &p/methode; &p/adresse; {
+                /methoden = METHODEN; /lädt = läuft; /platzhalter = »{{adresse}}/pfad«
+            }).
+            wenn e/geändert
+            {
+                wenn methode == p/methode { ParameterAusAdresse(p/adresse/AlsText(); &p/parameter). }
+                p/AdresseGeändert().
+            }
+            wenn e/senden { p/Sende(). }
+            wenn e/abbrechen { BrichAb(p). }
+        }
+        wenn ist_curl { CurlLeiste(ui; p; läuft). }
+
+        an | N64 = 0.
+        für i | N64(0)..p/köpfe/paare/länge { wenn ¬p/köpfe/paare[i]/aus { an += 1. } }
+        abzeichen | [2]Abzeichenangabe = { ui/Anzahlabzeichen(p/parameter/paare/länge); ui/Anzahlabzeichen(an) }.
+        wenn ui/Register(»anfrageteile«; ANFRAGE_REITER; &p/reiter; { /abzeichen = KopiereFeld(ui; abzeichen) }) { p/springe = wahr. }
+        wenn p/reiter == REITER_DATEI { Dateiansicht(ui; p). }
+        sonst wenn ¬p/HatAuswahl()
+        {
+            wenn ui/Leerzustand(/Senden; »Keine Anfrage«; »Die Datei enthält noch keine Anfrage.«; »Neue Anfrage«) { p/FügeAn(). }
+        }
+        sonst wenn p/reiter == REITER_VORSCHAU
+        {
+            wenn p/vorschau_alt { p/BaueVorschau(). }
+            ui/Codeeditor(»###vorschau«; &p/vorschau; { /höhe = /Füllen; /schreibgeschützt = wahr; /ohne_zeilennummern = wahr }).
+        }
+        sonst wenn ist_curl { ui/Nebentext(»Diese Anfrage steht als curl in der Datei, bearbeiten lässt sie sich im Register Datei.«). }
+        sonst { Anfragefelder(ui; p). }
+    }
+}
+
+BrichAb || (p | *Prüfstand)
+{
+    weiche p/laufend { /Etwas(s) => { s/Abbrechen(). } /Nichts => {} }
+}
+
+CurlLeiste || (ui | *Wieland; p | *Prüfstand; läuft | Bool)
+{
+    mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = SPALT })
+    {
+        ui/Textblatt(p/datei/Stück(p/datei/blöcke[p/gewählt]/adresse); { /rolle = /Festbreite; /größe = SCHRIFT_ZEILE; /ellipsis = wahr };
+                     ui/Farbe(/TextSekundär); { /breite = /Füllen }).
+        wenn läuft { wenn ui/Knopf(»Abbrechen«; { /symbol = /Etwas(/Kreuz) }) { BrichAb(p). } }
+        sonst { wenn ui/Knopf(»Senden«; { /art = /Primär; /symbol = /Etwas(/Senden) }) { p/Sende(). } }
+    }
+}
+
+Anfragefelder || (ui | *Wieland; p | *Prüfstand)
+{
+    mit ui/Kennungsbereich(TextFormat(ui; »felder{}«; p/füllung))
+    {
+        wenn p/reiter == 0
+        {
+            mit ui/Blätterbereich(ui/Kennung(»parameter«); { /breite = /Füllen; /quer = /Dehnen })
+            {
+                wenn ui/Schlüsselwerteditor(»werte##parameter«; &p/parameter; { /ohne_schloss = wahr; /schlüssel_platzhalter = »Parameter« }) { p/ParameterGeändert(). }
+            }
+        }
+        sonst wenn p/reiter == 1
+        {
+            mit ui/Blätterbereich(ui/Kennung(»köpfe«); { /breite = /Füllen; /quer = /Dehnen })
+            {
+                wenn ui/Schlüsselwerteditor(»werte##köpfe«; &p/köpfe; { /schlüssel_platzhalter = »Kopfzeile« }) { p/KöpfeGeändert(). }
+            }
+        }
+        sonst
+        {
+            wenn p/rumpf_trennt { ui/Nebentext(»Eine Zeile beginnt mit ###, das trennt Anfragen. Der Inhalt wird so nicht übernommen.«). }
+            e | CodeeditorErgebnis = ui/Codeeditor(RUMPF_EDITOR; &p/rumpf; {
+                /höhe = /Füllen; /sprache = Rumpfsprache(p); /marken = VariablenMarken(ui; p/rumpf/AlsText()); /platzhalter = »Kein Inhalt«
+            }).
+            wenn e/geändert
+            {
+                p/rumpf_trennt = ¬p/datei/SetzeRumpf(p/gewählt; p/rumpf/AlsText()).
+                p/Geändert().
+            }
+        }
+    }
+}
+
+Rumpfsprache || (p | *Prüfstand) -> Text
+{
+    v | Textvergleich = /GroßKleinschreibungIgnorieren.
+    für i | N64(0)..p/köpfe/paare/länge
+    {
+        k | *Schlüsselwert = &p/köpfe/paare[i].
+        wenn k/aus ∨ ¬k/schlüssel/AlsText()/Gleich(»Content-Type«; v) { weiter. }
+        wenn k/inhalt/AlsText()/Enthält(»json«; v) { ergo »json«. }
+        wenn k/inhalt/AlsText()/Enthält(»xml«; v) { ergo »xml«. }
+    }
+    ergo »text«.
+}
+
+Dateiansicht || (ui | *Wieland; p | *Prüfstand)
+{
+    gesprungen | Bool = p/springe.
+    p/springe = unwahr.
+    e | CodeeditorErgebnis = {}.
+    mit ui/Kennungsbereich(TextFormat(ui; »datei{}«; p/dateien))
+    {
+        wenn gesprungen ∧ p/HatAuswahl()
+        {
+            p/datei_zeile = p/datei/blöcke[p/gewählt]/zeile.
+            ui/CodeeditorGeheZu(DATEI_EDITOR; p/datei_zeile).
+        }
+        e = ui/Codeeditor(DATEI_EDITOR; &p/datei/text; { /höhe = /Füllen; /sprache = »text«; /marken = DateiMarken(ui; p) }).
+    }
+    wenn e/geändert
+    {
+        p/datei/Lies().
+        p/Geändert().
+    }
+    ## Der Cursor wählt die Anfrage, in der er steht
+    wenn e/geändert ∨ (¬gesprungen ∧ e/zeile != p/datei_zeile)
+    {
+        p/datei_zeile = e/zeile.
+        weiche p/datei/BlockZurZeile(e/zeile) { /Etwas(nr) => { p/gewählt = nr. } /Nichts => {} }
+        p/gewählt = Min(p/gewählt; Max(p/datei/blöcke/länge; 1) - 1).
+        p/Übernimm().
+    }
+}
+
+## Die Stellen aller `{{name}}` in `t`, um `versatz` verschoben
+VariablenAnfügen || (t | Text; versatz | N64; ziel | *Liste[Textmarke])
+{
+    stelle | N64 = 0.
+    solange wahr
+    {
+        auf | N64 = weiche t/Teiltext(stelle; t/länge)/Finde(»{{«) { /Etwas(n) => stelle + n. /Nichts => t/länge. }.
+        zu | N64 = weiche t/Teiltext(auf; t/länge)/Finde(»}}«) { /Etwas(n) => auf + n + »}}«/länge. /Nichts => t/länge. }.
+        wenn auf == t/länge ∨ ¬t/Teiltext(auf; zu)/EndetMit(»}}«) { ergo. }
+        ziel/Anhängen({ /von = versatz + auf; /bis = versatz + zu; /farbe = /Akzent }).
+        stelle = zu.
+    }
+}
+
+VariablenMarken || (ui | *Wieland; t | Text) -> []Textmarke
+{
+    erg | Liste[Textmarke] = Liste[Textmarke]/Neu(&ui/arena).
+    VariablenAnfügen(t; 0; &erg).
+    ergo erg/Sicht().
+}
+
+## `std/syntax` kennt das Format nicht: Trennzeilen, Methoden, Angaben und Variablen hebt das Programm selbst hervor
+DateiMarken || (ui | *Wieland; p | *Prüfstand) -> []Textmarke
+{
+    erg | Liste[Textmarke] = Liste[Textmarke]/Neu(&ui/arena).
+    für nr | N64(0)..p/datei/blöcke/länge
+    {
+        b | *Anfrageblock = &p/datei/blöcke[nr].
+        wenn ¬b/titel/IstLeer() { erg/Anhängen({ /von = b/block/von; /bis = b/titel/bis; /farbe = /Hinweis }). }
+        wenn ¬b/methode/IstLeer() { erg/Anhängen({ /von = b/methode/von; /bis = b/methode/bis; /farbe = /Erfolg }). }
+        wenn ¬b/name/IstLeer() { erg/Anhängen({ /von = b/name/von; /bis = b/name/bis; /farbe = /Warnung }). }
+    }
+    für v | p/datei/variablen { erg/Anhängen({ /von = v/name/von; /bis = v/name/bis; /farbe = /Warnung }). }
+    VariablenAnfügen(p/datei/text/AlsText(); 0; &erg).
+    ergo erg/Sicht().
+}
+
+## ---------------------------------------------------------------------------
+## Rechts: die Antwort
+## ---------------------------------------------------------------------------
+
+Antwortteil || (ui | *Wieland; p | *Prüfstand)
+{
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /innenabstand = RAND; /abstand = SPALT })
+    {
+        wenn p/laufend != /Nichts
+        {
+            mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /haupt = /Mitte; /quer = /Mitte; /abstand = RAND })
+            {
+                ui/Ladekreis().
+                ui/Nebentext(»Wartet auf die Antwort«).
+            }
+            ergo.
+        }
+        wenn p/verlauf/länge == 0
+        {
+            ui/Leerzustand(/Eingang; »Noch keine Antwort«; »Strg+Eingabe sendet die gewählte Anfrage.«).
+            ergo.
+        }
+        s | *Sendung = p/verlauf[p/gezeigt].
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Punkt(ZEILE_HOCH); /quer = /Mitte; /abstand = SPALT })
+        {
+            ui/Antwortzeile(s/status; s/sekunden; s/rumpf/länge; s/Mangel()).
+            ui/Dehner().
+            wenn ui/Symbolknopf(»Antwort kopieren«; /Kopieren; { /art = /Geist; /deaktiviert = s/rumpf/länge == 0 })
+            {
+                ui/SchreibeZwischenablage(s/rumpf).
+                ui/Meldung(»Antwort kopiert«; /Erfolg).
+            }
+        }
+        abzeichen | [4]Abzeichenangabe = { {}; {}; ui/Anzahlabzeichen(s/köpfe/länge); ui/Anzahlabzeichen(p/verlauf/länge) }.
+        ui/Register(»antwortteile«; ANTWORT_REITER; &p/antwort_reiter; { /abzeichen = KopiereFeld(ui; abzeichen) }).
+        wenn p/antwort_reiter == REITER_VERLAUF { Verlaufsliste(ui; p). ergo. }
+        ## Jede Antwort beginnt wieder oben
+        mit ui/Kennungsbereich(TextFormat(ui; »antwort{}«; s/nummer))
+        {
+            wenn s/rumpf/länge == 0 ∧ p/antwort_reiter < 2 { ui/Nebentext(»Die Antwort hat keinen Inhalt.«). }
+            sonst wenn p/antwort_reiter == 0
+            {
+                sprache | Text = weiche p/antwort_art { /Json => »json«. /Auszeichnung => »html«. sonst => »text«. }.
+                ui/Codeeditor(»###antwort«; &p/antwort; { /höhe = /Füllen; /sprache = sprache; /schreibgeschützt = wahr }).
+            }
+            sonst wenn p/antwort_reiter == 1 { Baumansicht(ui; p; s). }
+            sonst { Kopfliste(ui; s). }
+        }
+    }
+}
+
+Baumansicht || (ui | *Wieland; p | *Prüfstand; s | *Sendung)
+{
+    wenn p/antwort_art != /Json { ui/Nebentext(»Nur JSON lässt sich als Baum zeigen.«). ergo. }
+    wenn s/rumpf/länge > BAUM_HÖCHSTENS { ui/Nebentext(»Für den Baum ist die Antwort zu groß.«). ergo. }
+    mit ui/Blätterbereich(ui/Kennung(»baum«); { /breite = /Füllen; /quer = /Dehnen; /abstand = SPALT })
+    {
+        e | JsonAnsichtErgebnis = ui/JsonAnsicht(»###json«; s/rumpf; { /schlicht = wahr; /erweitert_tiefe = 3 }).
+        ## Der Pfad gehört hinter `name.response.body.`, das ist mühsam zu tippen
+        wenn e/gewählt ∧ s/name/länge > 0
+        {
+            verweis | Text = TextFormat(ui; »{{{{{}.response.body.$.{}}}}}«; s/name; e/pfad).
+            wenn ui/Knopf(TextFormat(ui; »{} kopieren##verweis«; verweis); { /größe = /Klein; /symbol = /Etwas(/Kopieren) }) { ui/SchreibeZwischenablage(verweis). }
+        }
+    }
+}
+
+Kopfliste || (ui | *Wieland; s | *Sendung)
+{
+    mit ui/Blätterbereich(ui/Kennung(»köpfe«); { /breite = /Füllen; /quer = /Dehnen; /abstand = 6,0 })
+    {
+        für k | s/köpfe
+        {
+            mit ui/Zeile({ /breite = /Füllen; /abstand = SPALT })
+            {
+                ui/Textblatt(k/name; { /größe = SCHRIFT_ZEILE; /ellipsis = wahr }; ui/Farbe(/TextSekundär); { /breite = /Punkt(KOPFNAME_BREIT) }).
+                ui/Textblatt(k/inhalt; { /rolle = /Festbreite; /größe = SCHRIFT_ZEILE; /umbruch = wahr }; ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+            }
+        }
+    }
+}
+
+Verlaufsliste || (ui | *Wieland; p | *Prüfstand)
+{
+    mit ui/Blätterbereich(ui/Kennung(»verlauf«); { /breite = /Füllen; /quer = /Dehnen; /abstand = 2,0 })
+    {
+        neu | Option[N64] = /Nichts.
+        nr | N64 = p/verlauf/länge.
+        solange nr > 0
+        {
+            nr -= 1.
+            s | *Sendung = p/verlauf[nr].
+            rechts | Text = »keine Antwort«.
+            wenn s/status > 0 { rechts = TextFormat(ui; »{}, {}«; s/status; DauerText(ui; s/sekunden)). }
+            wenn Anfragezeile(ui; TextFormat(ui; »sendung{}«; nr); s/fertige/methode; s/titel; rechts; nr == p/gezeigt) { neu = /Etwas(nr). }
+        }
+        weiche neu { /Etwas(n) => { p/ZeigeAntwort(n). } /Nichts => {} }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Leiste und Dialoge
+## ---------------------------------------------------------------------------
+
+Leiste || (ui | *Wieland; p | *Prüfstand)
+{
+    mit l |= ui/Werkzeugleiste(»werkzeuge«)
+    {
+        wenn l/Knopf(»Öffnen«; /OrdnerOffen; { /beschriftet = wahr; /kürzel = { /taste = /O; /strg = wahr } }) { p/Verlasse(/Öffnen). }
+        wenn l/Knopf(»Speichern«; /Speichern; { /beschriftet = wahr; /kürzel = { /taste = /S; /strg = wahr }; /deaktiviert = ¬p/ungespeichert ∧ p/pfad/länge > 0 }) { p/Speichere(ui). }
+        l/Trenner().
+        wenn l/Knopf(»Neue Anfrage«; /Plus; { /beschriftet = wahr; /kürzel = { /taste = /N; /strg = wahr } }) { p/FügeAn(). }
+        wenn l/Knopf(»Anfrage löschen«; /Papierkorb; { /deaktiviert = ¬p/HatAuswahl() }) { p/fragt_löschen = wahr. }
+        l/Trenner().
+        wenn l/Knopf(»Als curl kopieren«; /Terminal; { /beschriftet = wahr; /deaktiviert = ¬p/HatAuswahl() })
+        {
+            befehl | Textwirt = Textwirt/Neu(&ui/arena).
+            f | Fertige = p/Baue(&ui/arena).
+            f/AlsCurl(&befehl).
+            ui/SchreibeZwischenablage(befehl/AlsText()).
+            ui/Meldung(»Befehl für curl kopiert«; /Erfolg).
+        }
+        l/Dehner().
+        dunkel | Bool = ui/palette/modus == /Dunkel.
+        symbol | SymbolArt = /Mond.
+        wenn dunkel { symbol = /Sonne. }
+        wenn l/Knopf(»Hell und dunkel«; symbol)
+        {
+            wenn dunkel { ui/palette/SetzeModus(/Hell). } sonst { ui/palette/SetzeModus(/Dunkel). }
+        }
+    }
+}
+
+## Namen von Rückfragen, deren Antwort niemand mitlesen soll
+IstKennwort || (name | Text) -> Bool
+{
+    für k | KENNWORT_NAMEN { wenn name/Gleich(k; /GroßKleinschreibungIgnorieren) { ergo wahr. } }
+    ergo unwahr.
+}
+
+KENNWORT_NAMEN | [6]Text = { »password«; »passwd«; »pass«; »passwort«; »kennwort«; »secret« }.
+
+Rückfragen || (ui | *Wieland; p | *Prüfstand)
+{
+    mit d |= ui/Dialog(»Anfrage senden##vorher«; &p/fragt_vorher)
+    {
+        wenn ¬p/HatAuswahl() { p/fragt_vorher = unwahr. ergo. }
+        wenn p/datei/blöcke[p/gewählt]/bestätigen
+        {
+            ui/Text(TextFormat(ui; »{} wirklich senden?«; p/datei/Anzeigename(p/gewählt)); { /umbruch = wahr }).
+        }
+        für frage | p/datei/Rückfragen(p/gewählt)
+        {
+            name | Text = p/datei/Stück(frage/name).
+            text | Text = p/datei/Stück(frage/beschreibung).
+            wenn text/länge == 0 { text = name. }
+            a | *Rückantwort = p/Antwort(name).
+            mit ui/Formularfeld(text)
+            {
+                ui/Textfeld(TextFormat(ui; »{}##antwort-{}«; text; name); &a/inhalt; { /passwort = IstKennwort(name) }).
+            }
+        }
+        mit d/Fuß()
+        {
+            wenn ui/Knopf(»Abbrechen##nicht«) { p/fragt_vorher = unwahr. }
+            wenn ui/Knopf(»Senden##doch«; { /art = /Primär; /standard = wahr })
+            {
+                p/fragt_vorher = unwahr.
+                p/Schicke().
+            }
+        }
+    }
+}
+
+Dialoge || (ui | *Wieland; p | *Prüfstand)
+{
+    Rückfragen(ui; p).
+    mit d |= ui/Dialog(»Änderungen speichern?##verwerfen«; &p/fragt_verwerfen)
+    {
+        ui/Text(TextFormat(ui; »{} hat Änderungen, die noch nicht gespeichert sind.«; p/Dateiname()); { /umbruch = wahr }).
+        mit d/Fuß()
+        {
+            wenn ui/Knopf(»Verwerfen«; { /art = /Gefahr })
+            {
+                p/fragt_verwerfen = unwahr.
+                p/ungespeichert = unwahr.
+                p/MacheWeiter().
+            }
+            wenn ui/Knopf(»Speichern##sichern«; { /art = /Primär; /standard = wahr })
+            {
+                p/fragt_verwerfen = unwahr.
+                p/Speichere(ui).
+            }
+        }
+    }
+    mit d |= ui/Dialog(»Anfrage löschen?##löschen«; &p/fragt_löschen)
+    {
+        wenn ¬p/HatAuswahl() { p/fragt_löschen = unwahr. ergo. }
+        ui/Text(TextFormat(ui; »{} verschwindet aus der Datei, mit Kommentaren und Variablen darin.«; p/datei/Anzeigename(p/gewählt)); { /umbruch = wahr }).
+        mit d/Fuß()
+        {
+            wenn ui/Knopf(»Behalten«) { p/fragt_löschen = unwahr. }
+            wenn ui/Knopf(»Löschen##ja«; { /art = /Gefahr })
+            {
+                p/fragt_löschen = unwahr.
+                p/LöscheGewählte().
+            }
+        }
+    }
+    wenn ui/Dateidialog(»Anfragen öffnen##öffnen«; &p/öffnet; &p/ordner; &p/ziel; { /art = /Öffnen; /filter = »*.http;*.rest« })
+    {
+        wenn p/Lade(p/ziel/AlsText())/IstNio() { ui/Meldung(»Die Datei lässt sich nicht lesen.«; /Gefahr). }
+    }
+    wenn ui/Dateidialog(»Anfragen speichern##speichern«; &p/speichert; &p/ordner; &p/ziel; { /art = /Speichern; /name = p/Dateiname() })
+    {
+        p/SpeichereNach(ui; p/ziel/AlsText()).
+    }
+    ## Wer einen der Dialoge abbricht, will auch nicht mehr weg
+    wenn ¬p/fragt_verwerfen ∧ ¬p/speichert { p/danach = /Nichts_weiter. }
+}
+
+##* Ein Einzelbild
+Bauen || (ui | *Wieland; p | *Prüfstand)
+{
+    p/Prüfe(ui).
+    wenn ¬p/HatDialog() { wenn ui/NimmKürzel({ /taste = /Eingabe; /strg = wahr }) { p/Sende(). } }
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /dekor = { /füllung = ui/Farbe(/Hintergrund) } })
+    {
+        Leiste(ui; p).
+        mit links |= ui/Teiler(ui/Kennung(»links«); { /anteil = 0,2; /min_erster = 180,0; /min_zweiter = 480,0 })
+        {
+            Anfragenliste(ui; p).
+            links/Nächster().
+            mit mitte |= ui/Teiler(ui/Kennung(»mitte«); { /anteil = 0,52; /min_erster = 260,0; /min_zweiter = 220,0 })
+            {
+                Anfrageteil(ui; p).
+                mitte/Nächster().
+                Antwortteil(ui; p).
+            }
+        }
+        mit s |= ui/Statusleiste(»status«)
+        {
+            stand | Text = p/Dateiname().
+            wenn p/ungespeichert { stand = TextFormat(ui; »{} (geändert)«; stand). }
+            s/Text(stand; { /symbol = /Etwas(/Datei) }).
+            s/Text(TextFormat(ui; »{} Anfragen«; p/datei/blöcke/länge)).
+            s/Dehner().
+            wenn p/sätze/länge == 0 { s/Text(»keine Umgebungen gefunden«). }
+        }
+    }
+    Dialoge(ui; p).
+}
