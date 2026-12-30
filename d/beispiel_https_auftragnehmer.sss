@@ -1,0 +1,135 @@
+## Beispielprogramm: https anbieten mit std/http und std/tls
+##     e/sss d/beispiel_https_auftragnehmer.sss -- 8443 kette.pem schlüssel.pem
+## und dann im Erkunder https://localhost:8443/ öffnen. Ein Zertifikat zum Ausprobieren:
+##     openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost
+##         -keyout schlüssel.pem -out kette.pem
+## Ihm vertraut niemand von selbst: Der Erkunder warnt, curl nimmt es mit --cacert kette.pem als Wurzel.
+##
+## Weitere Paare aus Kette und Schlüssel dürfen folgen, dann entscheidet der Rechnername. Die Eingabetaste liest die Dateien neu,
+## etwa nachdem ein Zertifikat verlängert wurde, »ende« hört auf.
+
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/parallel.sss".
+#import "std/sammlung/liste.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+Http || #import "std/http.sss".
+Tls  || #import "std/tls.sss".
+
+GEDULD   || 10. ## Sekunden
+PUFFER   || 256.
+JE_PAAR  || 2.  ## Kette und Schlüssel
+
+LiesAusweis || (kette | Text; schlüssel | Text) -> (ausweis | Tls/TlsAusweis = {}; fehler | Fehler = /KeinFehler)
+{
+    k |= Datei/LeseAlles(kette) oder_ergo.
+    final k/Freigeben().
+    s |= Datei/LeseAlles(schlüssel) oder_ergo.
+    final s/Freigeben().
+    ausweis |= Tls/TlsAusweis/Neu(BytesAlsText(k/Sicht()); BytesAlsText(s/Sicht())) oder_ergo.
+    ergo ausweis.
+}
+
+FreigebenAlle || (ausweise | *Liste[Tls/TlsAusweis])
+{
+    für a | ausweise/Sicht()
+    {
+        ausweis | Tls/TlsAusweis = a.
+        ausweis/Freigeben().
+    }
+    ausweise/Freigeben().
+}
+
+## Einer je Paar von Dateien; ohne Fehler gehören sie dem Aufrufer
+LiesAlle || (dateien | []Text; ziel | *Liste[Tls/TlsAusweis]) -> Bool
+{
+    für i | 0..dateien/länge : JE_PAAR
+    {
+        kette | Text = dateien[i * JE_PAAR].
+        ausweis; fehler |= LiesAusweis(kette; dateien[i * JE_PAAR + 1]).
+        wenn fehler/IstNio()
+        {
+            Erkläre(kette; fehler).
+            FreigebenAlle(ziel).
+            ergo unwahr.
+        }
+        ziel/Anhängen(ausweis).
+    }
+    ergo wahr.
+}
+
+Erkläre || (kette | Text; fehler | Fehler)
+{
+    grund | Text = weiche fehler
+    {
+        /NichtGefunden      => »die Datei oder ihr Schlüssel fehlt«.
+        /UngültigesFormat   => »Zertifikat oder Schlüssel ist kein PEM«.
+        /UngültigesArgument => »der Schlüssel gehört nicht zu diesem Zertifikat«.
+        /NichtUnterstützt   => »der Schlüssel hat ein Passwort, oder hier gibt es kein TLS«.
+        sonst               => »sie lässt sich nicht lesen«.
+    }.
+    AusgabeZeile(»{}: {}«; kette; grund).
+}
+
+Bearbeite || (auftrag | *Http/HttpAuftrag) -> Fehler
+{
+    wenn auftrag/Pfad() != »/« { ergo auftrag/Antworte(404). }
+    ergo auftrag/Antworte(200; »text/plain; charset=utf-8«; FormatiereTemp(»Hallo {}, niemand liest mit.\n«; auftrag/Gegenstelle())).
+}
+
+Bediene || (auftragnehmer | *Http/HttpAuftragnehmer)
+{
+    fehler | Fehler = auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag) { ergo Bearbeite(auftrag). }).
+    wenn fehler/IstNio() { AusgabeZeile(»Bediene: Fehler {}«; fehler/Kennung()). }
+}
+
+Ausführen || () -> G32
+{
+    argumente | []Text = Argumente()[1..].
+    wenn argumente/länge < 1 + JE_PAAR ∨ argumente/länge % JE_PAAR != 1
+    {
+        AusgabeZeile(»Aufruf: e/sss d/beispiel_https_auftragnehmer.sss -- 8443 kette.pem schlüssel.pem [weitere Paare]«).
+        ergo 0.
+    }
+    port; falsch |= LeseN64(argumente[0]).
+    wenn falsch/IstNio() ∨ port > N64(N16/MAX)
+    {
+        AusgabeZeile(»Das ist kein Port: {}«; argumente[0]).
+        ergo 1.
+    }
+    dateien | []Text = argumente[1..].
+    ausweise | Liste[Tls/TlsAusweis] = {}.
+    wenn ¬LiesAlle(dateien; &ausweise) { ergo 1. }
+    auftragnehmer; fehler |= Http/HttpAuftragnehmer/Lauschen(N16(port); /NurHier; {}; ausweise/Sicht()).
+    ## Der Auftragnehmer hält sie selbst fest
+    FreigebenAlle(&ausweise).
+    wenn fehler/IstNio()
+    {
+        AusgabeZeile(»Lauschen: Fehler {}«; fehler/Kennung()).
+        ergo 1.
+    }
+    final auftragnehmer/Freigeben().
+    faden; status |= Starten(Bediene; &auftragnehmer).
+    wenn status/IstNio() { ergo 1. }
+    AusgabeZeile(»https://localhost:{}/ (Eingabetaste: Zertifikate neu lesen, ende: aufhören)«; port).
+
+    puffer | [PUFFER]N8 = {}.
+    eingabe | StandardEingabe = {}.
+    solange wahr
+    {
+        n; gelesen |= eingabe/LeseRoh(puffer).
+        wenn n == 0 ∨ gelesen/IstNio() ∨ BytesAlsText(puffer[..n])/Zuschneiden() == »ende« { raus. }
+        neue | Liste[Tls/TlsAusweis] = {}.
+        wenn ¬LiesAlle(dateien; &neue) { weiter. }
+        ## Wer schon verbunden ist, bleibt es
+        getauscht | Fehler = auftragnehmer/SetzeAusweise(neue/Sicht()).
+        FreigebenAlle(&neue).
+        wenn getauscht/IstIo() { AusgabeZeile(»Neue Verbindungen bekommen jetzt die neuen Zertifikate.«). }
+    }
+    auftragnehmer/Beenden(Frist/In(Zeitspanne/AusSekunden(GEDULD))).
+    Warten(&faden).
+    ergo 0.
+}

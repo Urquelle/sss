@@ -8,6 +8,7 @@
 #import "std/parallel.sss".
 #import "std/prüf.sss".
 #import "std/text.sss".
+#import "std/tls.sss".
 #import "std/zeit.sss".
 
 GEDULD || 20.   ##* Sekunden, die ein Schritt höchstens dauern darf
@@ -20,6 +21,7 @@ Dienst || schablone
     auftragnehmer | HttpAuftragnehmer.
     steuerung     | Option[*dyn HttpSteuerung].
     adresse       | Netzadresse.
+    schema        | Text.
     faden         | Faden.
     ergebnis      | Fehler. ##* von `Bediene`, nach `Ende`
     beendet       | Bool.
@@ -32,11 +34,12 @@ DienstBedienen || (d | *Dienst)
 
 impl Dienst
 {
-    Beginne || (*ego; steuerung | *dyn HttpSteuerung; grenzen | HttpGrenzen = {})
+    Beginne || (*ego; steuerung | *dyn HttpSteuerung; grenzen | HttpGrenzen = {}; ausweise | []TlsAusweis = {})
     {
-        auftragnehmer; fehler |= HttpAuftragnehmer/Lauschen(0; /NurHier; grenzen).
+        auftragnehmer; fehler |= HttpAuftragnehmer/Lauschen(0; /NurHier; grenzen; ausweise).
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
-        *ego = { /auftragnehmer = auftragnehmer; /steuerung = /Etwas(steuerung); /adresse = auftragnehmer/Adresse() }.
+        *ego = { /auftragnehmer = auftragnehmer; /steuerung = /Etwas(steuerung); /adresse = auftragnehmer/Adresse(); /schema = »http« }.
+        wenn ausweise/länge > 0 { ego/schema = »https«. }
         faden; status |= Starten(DienstBedienen; ego).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         ego/faden = faden.
@@ -61,8 +64,8 @@ impl Dienst
         ergo v.
     }
 
-    ##* `http://127.0.0.1:port` und dahinter `pfad`; gehört dem Aufrufer
-    Adresse || (*ego; pfad | Text) -> Textwirt { ergo FormatiereText(»http://{}{}«; ego/adresse; pfad). }
+    ##* `http://127.0.0.1:port`, mit Ausweisen `https`, und dahinter `pfad`; gehört dem Aufrufer
+    Adresse || (*ego; pfad | Text) -> Textwirt { ergo FormatiereText(»{}://{}{}«; ego/schema; ego/adresse; pfad). }
 
     ##* Schickt `anfrage` über eine neue Verbindung und liest, bis der Auftragnehmer sie beendet
     Rede || (*ego; anfrage | Text; soll | Text)

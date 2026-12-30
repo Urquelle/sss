@@ -31,6 +31,7 @@ const ohneWasm = {
     netz: fäden,
     http: fäden,
     http_auftragnehmer: fäden,
+    https_auftragnehmer: fäden,
     fremd_zeiger: fremd,
     kanal: fäden,
     losloesen: fäden,

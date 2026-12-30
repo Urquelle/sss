@@ -1,4 +1,5 @@
-## Prüfprogramm (t/stdlib_prüfungen.c): std/tls (sss-knhy.3), Zertifikate, Daten in beide Richtungen und kaputte Gegenseiten.
+## Prüfprogramm (t/stdlib_prüfungen.c): std/tls (sss-knhy.3, sss-knhy.8), Zertifikate, Daten in beide Richtungen, kaputte
+## Gegenseiten und Ausweise.
 ## Nur Loopback, Port 0; die Zertifikate stehen in t/stdlib/tls.
 
 #import "std/ea.sss".
@@ -8,6 +9,7 @@
 #import "std/prüf.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
+#import "std/system_gemeinsam.sss".
 #import "std/text.sss".
 #import "std/tls.sss".
 #import "std/zeit.sss".
@@ -20,8 +22,6 @@ MUSTER  || 251.     ##* teilt keine Satzlänge, ein verlorener oder doppelter Sa
 PUFFER  || 4096.
 KLEIN   || 7.       ##* ein Puffer, in den kein Satz passt
 KRUMM   || 16385.   ##* ein Byte mehr, als in einen Satz passt
-
-FASSUNGEN | [2]Fassung = { /Nur12; /Nur13 }.
 
 Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
 
@@ -45,7 +45,7 @@ Gegner || schablone
     lauscher  | TcpLauscher.
     faden     | Faden.
     rolle  | Rolle.
-    ausweis   | *Ausweis.
+    ausweis   | TlsAusweis.
     fertig    | Semaphor. ##* der Auftraggeber ist fertig
     handschlag | Fehler.
     gelesen   | N64.      ##* so viele Bytes des Programms kamen an
@@ -137,7 +137,7 @@ Bedienen || (g | *Gegner)
 
 impl Gegner
 {
-    Beginne || (*ego; rolle | Rolle; ausweis | *Ausweis)
+    Beginne || (*ego; rolle | Rolle; ausweis | TlsAusweis)
     {
         lauscher; fehler |= TcpLauscher/Lauschen(0).
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
@@ -170,7 +170,7 @@ impl Gegner
 
 Pemfall || (t | Text; erwartet | Fehler; anzahl | N64)
 {
-    w | TlsWurzeln = TlsWurzeln/Neu().
+    w | TlsStücke = TlsStücke/Neu().
     final w/Freigeben().
     PrüfeFehler(TlsPemLesen(t; &w); erwartet; t).
     wenn erwartet/IstIo() { PrüfeGleich(w/enden/länge; anzahl; t). }
@@ -208,12 +208,11 @@ Pem || ()
 ## Daten
 ## ---------------------------------------------------------------------------
 
-Hin_und_her || (fassung | Fassung)
+Hin_und_her || (fassung | TlsFassungen)
 {
-    ausweis | Ausweis = {}.
-    ausweis/Öffne(GUT; fassung).
-    g | Gegner = { /ausweis = &ausweis }.
-    g/Beginne(/Spiegel; &ausweis).
+    ausweis | TlsAusweis = LiesAusweis(GUT; fassung).
+    g | Gegner = { /ausweis = ausweis }.
+    g/Beginne(/Spiegel; ausweis).
     v; fehler |= TlsVerbindung/Verbinden(»127.0.0.1«; g/lauscher/Adresse()/port; Bald(); { /wurzeln = Wurzel() }).
     PrüfeFehler(fehler; /KeinFehler; »Handschlag«).
     v/SetzeFrist(Bald()).
@@ -266,11 +265,11 @@ Hin_und_her || (fassung | Fassung)
     PrüfeFehler(g/handschlag; /KeinFehler; »Handschlag, andere Seite«).
     PrüfeWahr(g/muster ∧ g/gelesen == MENGE; »Daten, andere Seite«).
     PrüfeFehler(g/fehler; /KeinFehler; »Ende, andere Seite«).
-    ausweis/Schließe().
+    ausweis/Freigeben().
 }
 
 ## Schließen allein genügt, damit die andere Seite ein ordentliches Ende sieht. Kopien der TCP-Verbindung gehen mit.
-Kopien || (ausweis | *Ausweis)
+Kopien || (ausweis | TlsAusweis)
 {
     g | Gegner = { /ausweis = ausweis }.
     g/Beginne(/Schweigen; ausweis).
@@ -299,7 +298,7 @@ Kopien || (ausweis | *Ausweis)
 ## Zertifikate
 ## ---------------------------------------------------------------------------
 
-Fall || (ausweis | *Ausweis; name | Text; wurzeln | Text; erwartet | Fehler)
+Fall || (ausweis | TlsAusweis; name | Text; wurzeln | Text; erwartet | Fehler)
 {
     g | Gegner = { /ausweis = ausweis }.
     g/Beginne(/Schweigen; ausweis).
@@ -319,7 +318,7 @@ Fall || (ausweis | *Ausweis; name | Text; wurzeln | Text; erwartet | Fehler)
     PrüfeGleich(g/gelesen; N64(0); »vor der Prüfung geht nichts hinaus«).
 }
 
-Zertifikate || (gut | *Ausweis)
+Zertifikate || (gut | TlsAusweis)
 {
     w | Text = Wurzel().
     Fall(gut; »localhost«; w; /KeinFehler).
@@ -341,33 +340,32 @@ Zertifikate || (gut | *Ausweis)
     Fall(gut; »localhost«; beide/AlsText(); /KeinFehler).
     beide/Freigeben().
 
-    a | Ausweis = {}.
-    a/Öffne(ABGELAUFEN).
-    Fall(&a; »localhost«; w; /ZertifikatAbgelehnt(/Abgelaufen)).
-    a/Schließe().
-    a/Öffne(ZU_FRÜH).
-    Fall(&a; »localhost«; w; /ZertifikatAbgelehnt(/Abgelaufen)).
-    a/Schließe().
-    a/Öffne(FREMDER_NAME).
-    Fall(&a; »localhost«; w; /ZertifikatAbgelehnt(/FalscherName)).
-    Fall(&a; »anderswo.example«; w; /KeinFehler).
-    a/Schließe().
-    a/Öffne(FALSCHER_ZWECK).
-    Fall(&a; »localhost«; w; /ZertifikatAbgelehnt(/Sonstiges)).
-    a/Schließe().
-    a/Öffne(SELBST).
-    Fall(&a; »localhost«; »«; /ZertifikatAbgelehnt(/UnbekannterAussteller)).
-    Fall(&a; »localhost«; w; /ZertifikatAbgelehnt(/UnbekannterAussteller)).
-    Fall(&a; »localhost«; SelbstWurzel(); /KeinFehler).
-    Fall(&a; »anderswo.example«; SelbstWurzel(); /ZertifikatAbgelehnt(/FalscherName)).
-    a/Schließe().
+    a | TlsAusweis = LiesAusweis(ABGELAUFEN).
+    Fall(a; »localhost«; w; /ZertifikatAbgelehnt(/Abgelaufen)).
+    a/Freigeben().
+    a = LiesAusweis(ZU_FRÜH).
+    Fall(a; »localhost«; w; /ZertifikatAbgelehnt(/Abgelaufen)).
+    a/Freigeben().
+    a = LiesAusweis(FREMDER_NAME).
+    Fall(a; »localhost«; w; /ZertifikatAbgelehnt(/FalscherName)).
+    Fall(a; »anderswo.example«; w; /KeinFehler).
+    a/Freigeben().
+    a = LiesAusweis(FALSCHER_ZWECK).
+    Fall(a; »localhost«; w; /ZertifikatAbgelehnt(/Sonstiges)).
+    a/Freigeben().
+    a = LiesAusweis(SELBST).
+    Fall(a; »localhost«; »«; /ZertifikatAbgelehnt(/UnbekannterAussteller)).
+    Fall(a; »localhost«; w; /ZertifikatAbgelehnt(/UnbekannterAussteller)).
+    Fall(a; »localhost«; SelbstWurzel(); /KeinFehler).
+    Fall(a; »anderswo.example«; SelbstWurzel(); /ZertifikatAbgelehnt(/FalscherName)).
+    a/Freigeben().
 }
 
 ## ---------------------------------------------------------------------------
 ## Kaputte Gegenseiten
 ## ---------------------------------------------------------------------------
 
-Handschlagfall || (rolle | Rolle; ausweis | *Ausweis; frist | Frist; erwartet | Fehler; name | Text)
+Handschlagfall || (rolle | Rolle; ausweis | TlsAusweis; frist | Frist; erwartet | Fehler; name | Text)
 {
     g | Gegner = { /ausweis = ausweis }.
     g/Beginne(rolle; ausweis).
@@ -376,7 +374,7 @@ Handschlagfall || (rolle | Rolle; ausweis | *Ausweis; frist | Frist; erwartet | 
     g/Ende().
 }
 
-Lesefall || (rolle | Rolle; ausweis | *Ausweis; erwartet | Fehler; name | Text)
+Lesefall || (rolle | Rolle; ausweis | TlsAusweis; erwartet | Fehler; name | Text)
 {
     g | Gegner = { /ausweis = ausweis }.
     g/Beginne(rolle; ausweis).
@@ -398,7 +396,7 @@ Lesefall || (rolle | Rolle; ausweis | *Ausweis; erwartet | Fehler; name | Text)
     g/Ende().
 }
 
-Kaputte || (gut | *Ausweis)
+Kaputte || (gut | TlsAusweis)
 {
     Handschlagfall(/Klartext; gut; Bald(); /UngültigesFormat; »spricht kein TLS«).
     Handschlagfall(/Auflegen; gut; Bald(); /VerbindungGetrennt; »legt auf«).
@@ -407,47 +405,341 @@ Kaputte || (gut | *Ausweis)
     Lesefall(/Unsinn; gut; /UngültigesFormat; »verfälscht«).
 }
 
-##* Kann die Gegenseite diese Fassung auf diesem Rechner?
-FassungVorhanden || (fassung | Fassung) -> Bool
+## ---------------------------------------------------------------------------
+## Ausweise
+## ---------------------------------------------------------------------------
+
+Teil_ab || (pem | []N8; marke | Text) -> Text
 {
-    ausweis | Ausweis = {}.
-    ausweis/Öffne(GUT; fassung).
-    final ausweis/Schließe().
-    g | Gegner = { /ausweis = &ausweis }.
-    g/Beginne(/Schweigen; &ausweis).
-    v; * |= TlsVerbindung/Über(g/Tcp(); »localhost«; Bald(); { /wurzeln = Wurzel() }).
+    t | Text = BytesAlsText(pem).
+    ergo weiche t/Finde(marke) { /Etwas(stelle) => t/Teiltext(stelle; t/länge). /Nichts => »«. }.
+}
+
+Ausweisfall || (kette | Text; schlüssel | Text; erwartet | Fehler; name | Text)
+{
+    ausweis; fehler |= TlsAusweis/Neu(kette; schlüssel).
+    PrüfeFehler(fehler; erwartet; name).
+    ausweis/Freigeben().
+    ausweis/Freigeben().
+}
+
+Ausweise || ()
+{
+    gut | Text = BytesAlsText(GUT).
+    ## Schlüssel in allen Formen
+    Ausweisfall(gut; gut; /KeinFehler; »EC PRIVATE KEY«).
+    Ausweisfall(gut; Teil_ab(GUT; »-----BEGIN EC«); /KeinFehler; »Schlüssel für sich«).
+    Ausweisfall(BytesAlsText(PLATZHALTER); BytesAlsText(PLATZHALTER); /KeinFehler; »PRIVATE KEY, RSA«).
+    Ausweisfall(BytesAlsText(FREMDER_NAME); BytesAlsText(FREMDER_NAME); /KeinFehler; »PRIVATE KEY, ECDSA«).
+    Ausweisfall(BytesAlsText(KETTE); BytesAlsText(KETTE); /KeinFehler; »RSA PRIVATE KEY«).
+
+    Ausweisfall(»«; gut; /UngültigesFormat; »kein Zertifikat«).
+    Ausweisfall(Teil_ab(GUT; »-----BEGIN EC«); gut; /UngültigesFormat; »nur der Schlüssel«).
+    Ausweisfall(gut; »«; /UngültigesFormat; »kein Schlüssel«).
+    Ausweisfall(gut; Wurzel(); /UngültigesFormat; »nur Zertifikate«).
+    Ausweisfall(gut; BytesAlsText(SELBST); /UngültigesArgument; »Schlüssel eines anderen«).
+    Ausweisfall(gut; BytesAlsText(PLATZHALTER); /UngültigesArgument; »Schlüssel eines anderen Verfahrens«).
+    Ausweisfall(PEM_A; gut; /UngültigesFormat; »Zertifikat aus drei Bytes«).
+    Ausweisfall(gut; »-----BEGIN EC PRIVATE KEY-----\nAQID\n-----END EC PRIVATE KEY-----\n«; /UngültigesFormat; »EC aus drei Bytes«).
+    Ausweisfall(gut; »-----BEGIN PRIVATE KEY-----\nMAMCAQA=\n-----END PRIVATE KEY-----\n«; /UngültigesFormat; »PKCS#8 ohne Schlüssel«).
+    Ausweisfall(gut; »-----BEGIN RSA PRIVATE KEY-----\nMAMCAQA=\n-----END RSA PRIVATE KEY-----\n«; /UngültigesFormat; »RSA ohne Zahlen«).
+    Ausweisfall(gut; »-----BEGIN PRIVATE KEY-----\nMAMCAQA=\n«; /UngültigesFormat; »abgeschnitten«).
+    Ausweisfall(gut; »-----BEGIN ENCRYPTED PRIVATE KEY-----\nAQID\n-----END ENCRYPTED PRIVATE KEY-----\n«; /NichtUnterstützt; »mit Passwort«).
+    Ausweisfall(gut; »-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\nAQID\n-----END RSA PRIVATE KEY-----\n«;
+        /NichtUnterstützt; »mit Passwort, ältere Form«).
+}
+
+Namenfall || (pem | []N8; erwartet | Text)
+{
+    stücke, namen | TlsStücke = TlsStücke/Neu().
+    final stücke/Freigeben().
+    final namen/Freigeben().
+    PrüfeFehler(TlsPemLesen(BytesAlsText(pem); &stücke); /KeinFehler; erwartet).
+    zertifikat | []N8 = stücke/Eine(0).
+    PrüfeFehler(TlsNamenLesen(zertifikat; &namen); /KeinFehler; erwartet).
+    alle | Textwirt = {}.
+    final alle/Freigeben().
+    für i | 0..namen/enden/länge { alle/FormatiereIn(»{};«; BytesAlsText(namen/Eine(i))). }
+    PrüfeGleich(alle/AlsText(); erwartet; »Namen im Zertifikat«).
+    ## Abgeschnitten darf es scheitern, aber nie danebengreifen
+    für bis | 0..zertifikat/länge { PrüfeFehler(TlsNamenLesen(zertifikat[..bis]; &namen); /UngültigesFormat; »abgeschnitten«). }
+}
+
+Namen || ()
+{
+    Namenfall(GUT; »localhost;«).
+    Namenfall(PLATZHALTER; »*.viele.example;viele.example;«).
+    Namenfall(FREMDER_NAME; »anderswo.example;«).
+    ## In der Wurzel steht gar keiner
+    Namenfall(WURZEL_BYTES; »«).
+
+    PrüfeWahr(TlsNamePasst(»a.example«; »A.Example«); »Großschreibung«).
+    PrüfeWahr(¬TlsNamePasst(»a.example«; »b.a.example«); »ohne Platzhalter«).
+    PrüfeWahr(TlsNamePasst(»*.example«; »A.EXAMPLE«); »Platzhalter«).
+    PrüfeWahr(¬TlsNamePasst(»*.example«; »a.b.example«); »Platzhalter für zwei Teile«).
+    PrüfeWahr(¬TlsNamePasst(»*.example«; »example«); »Platzhalter für nichts«).
+    PrüfeWahr(¬TlsNamePasst(»*.example«; ».example«); »Platzhalter für einen leeren Teil«).
+    PrüfeWahr(¬TlsNamePasst(»*.example«; »«); »kein Name«).
+}
+
+## ClientHello mit dem Namen »ab.example.org«, davor eine andere Erweiterung
+GRUSS | [74]N8 = {
+    1; 0; 0; 70; 3; 3;
+    0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0;
+    0; 0; 2; 19; 1; 1; 0;
+    0; 27;
+    0; 23; 0; 0;
+    0; 0; 0; 19; 0; 17; 0; 0; 14; 97; 98; 46; 101; 120; 97; 109; 112; 108; 101; 46; 111; 114; 103
+}.
+
+## Verteilt `GRUSS` auf Sätze mit höchstens `stück` Bytes
+Grußsätze || (stück | N64; ziel | *Liste[N8])
+{
+    von | N64 = 0.
+    solange von < GRUSS/länge
+    {
+        n | N64 = Min(stück; GRUSS/länge - von).
+        kopf | [5]N8 = { 22; 3; 1; 0; 0 }.
+        kopf[4] = N8(n).
+        ziel/VersucheAnhängenAlle(kopf).
+        ziel/VersucheAnhängenAlle(GRUSS[von..von + n]).
+        von += n.
+    }
+}
+
+Gruß || ()
+{
+    speicher | Liste[N8] = {}.
+    final speicher/Freigeben().
+    für stück | 1..GRUSS/länge + 1
+    {
+        sätze | Liste[N8] = {}.
+        Grußsätze(stück; &sätze).
+        bytes | []N8 = sätze/Sicht().
+        fertig; name; fehler |= TlsGrußLesen(bytes; &speicher).
+        PrüfeWahr(fertig ∧ fehler/IstIo(); »Begrüßung ganz«).
+        PrüfeGleich(name; »ab.example.org«; »gewünschter Name«).
+        für bis | 0..bytes/länge
+        {
+            halb; *; * |= TlsGrußLesen(bytes[..bis]; &speicher).
+            PrüfeWahr(¬halb; »Begrüßung halb«).
+        }
+        sätze/Freigeben().
+    }
+    ## Was keine Begrüßung ist, überlässt es dem Handschlag
+    fertig; name; * |= TlsGrußLesen(Textbytes(»GET / HTTP/1.1\r\n\r\n«); &speicher).
+    PrüfeWahr(fertig ∧ name == »«; »Klartext«).
+    ## Eine kaputte Länge an jeder Stelle: Hauptsache, es greift nichts daneben
+    für i | 0..GRUSS/länge
+    {
+        sätze | Liste[N8] = {}.
+        Grußsätze(GRUSS/länge; &sätze).
+        sätze[5 + i] = N8/MAX.
+        TlsGrußLesen(sätze/Sicht(); &speicher).
+        sätze/Freigeben().
+    }
+}
+
+## Mehrere Ausweise an einem Lauscher
+Annehmer || schablone
+{
+    lauscher | TcpLauscher.
+    ausweise | []TlsAusweis.
+    fehler   | Fehler.
+}
+
+NimmAn || (a | *Annehmer)
+{
+    tcp; * |= a/lauscher/Annehmen().
+    v; fehler |= TlsVerbindung/Annehmen(tcp; a/ausweise; Bald()).
+    a/fehler = fehler.
+    wenn fehler/IstNio()
+    {
+        *; zu |= tcp/SchreibeRoh(Textbytes(»x«)).
+        PrüfeFehler(zu; /Geschlossen; »nach gescheitertem Annehmen«).
+    }
+    v/SchreibeRoh(Textbytes(»da«)).
+    v/Freigeben().
+}
+
+Wahlfall || (ausweise | []TlsAusweis; name | Text; erwartet | Fehler)
+{
+    lauscher; * |= TcpLauscher/Lauschen(0).
+    a | Annehmer = { /lauscher = lauscher; /ausweise = ausweise }.
+    faden; status |= Starten(NimmAn; &a).
+    PrüfeFehler(status; /KeinFehler; »Starten«).
+    tcp; * |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+    v; fehler |= TlsVerbindung/Über(tcp; name; Bald(); { /wurzeln = Wurzel() }).
+    PrüfeFehler(fehler; erwartet; name).
+    wenn fehler/IstIo()
+    {
+        v/SetzeFrist(Bald()).
+        puffer | [KLEIN]N8 = {}.
+        n; * |= v/LeseRoh(puffer).
+        PrüfeGleich(BytesAlsText(puffer[..n]); »da«; name).
+        n2; ende |= v/LeseRoh(puffer).
+        PrüfeWahr(n2 == 0 ∧ ende/IstIo(); »ordentliches Ende«).
+    }
+    v/Freigeben().
+    Warten(&faden).
+    wenn erwartet/IstIo() { PrüfeFehler(a/fehler; /KeinFehler; name). }
+    lauscher/Freigeben().
+}
+
+Wahl || (f | TlsFassungen)
+{
+    alle | [4]TlsAusweis = { LiesAusweis(GUT; f); LiesAusweis(PLATZHALTER; f); LiesAusweis(FREMDER_NAME; f); LiesAusweis(KETTE; f) }.
+    falsch | Fehler = /ZertifikatAbgelehnt(/FalscherName).
+    Wahlfall(alle; »localhost«; /KeinFehler).
+    Wahlfall(alle; »a.viele.example«; /KeinFehler).
+    Wahlfall(alle; »viele.example«; /KeinFehler).
+    Wahlfall(alle; »ANDERSWO.example«; /KeinFehler).
+    ## Diese Namen hat keiner, und eine Adresse wird gar nicht erst genannt: beide Male das erste
+    Wahlfall(alle; »a.b.viele.example«; falsch).
+    Wahlfall(alle; »127.0.0.1«; /KeinFehler).
+    Wahlfall(alle[1..3]; »127.0.0.1«; falsch).
+    ## Nur mit dem Zertifikat der Zwischenstelle führt ein Weg zur Wurzel
+    Wahlfall(alle[3..]; »localhost«; /KeinFehler).
+
+    keine | [1]TlsAusweis = {}.
+    lauscher; * |= TcpLauscher/Lauschen(0).
+    final lauscher/Freigeben().
+    für i | 0..2
+    {
+        tcp; * |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+        *; fehler |= TlsVerbindung/Annehmen(tcp; keine[..i]).
+        wenn i == 0 { PrüfeFehler(fehler; /UngültigesArgument; »ohne Ausweis«). }
+        sonst { PrüfeFehler(fehler; /Geschlossen; »genullter Ausweis«). }
+        *; zu |= tcp/SchreibeRoh(Textbytes(»x«)).
+        PrüfeFehler(zu; /Geschlossen; »danach«).
+    }
+    für i | 0..alle/länge { alle[i]/Freigeben(). }
+    tcp; * |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+    *; fehler |= TlsVerbindung/Annehmen(tcp; alle).
+    PrüfeFehler(fehler; /Geschlossen; »freigegebener Ausweis«).
+}
+
+## Wer einen Ausweis freigibt, beendet damit keine Verbindung
+Freigegeben || (f | TlsFassungen)
+{
+    ausweis | TlsAusweis = LiesAusweis(GUT; f).
+    kopie | TlsAusweis = ausweis.
+    lauscher; * |= TcpLauscher/Lauschen(0).
+    final lauscher/Freigeben().
+    g | Gegner = {}.
+    g/Beginne(/Schweigen; ausweis).
+    v; fehler |= TlsVerbindung/Über(g/Tcp(); »localhost«; Bald(); { /wurzeln = Wurzel() }).
+    PrüfeFehler(fehler; /KeinFehler; »Handschlag«).
+    ausweis/Freigeben().
+    kopie/Freigeben().
+    anzahl; status |= v/SchreibeRoh(Textbytes(»noch da«)).
+    PrüfeWahr(status/IstIo() ∧ anzahl == »noch da«/länge; »nach dem Freigeben«).
     v/Freigeben().
     g/Ende().
-    wenn KeinTls13(g/handschlag)
-    {
-        #ausgabe »Windows nimmt hier kein TLS 1.3 an, nur TLS 1.2 geprüft«.
-        ergo unwahr.
-    }
-    ergo wahr.
+    PrüfeWahr(g/gelesen == »noch da«/länge; »nach dem Freigeben, andere Seite«).
+    PrüfeFehler(g/fehler; /KeinFehler; »Abschied ohne Ausweis«).
 }
+
+## ---------------------------------------------------------------------------
+## Was abgestürzte Programme zurücklassen
+## ---------------------------------------------------------------------------
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ## Diese Nummer vergibt Windows nie: Sie ist nicht durch 4 teilbar
+    KEIN_PROZESS || 4000000001.
+
+    Verwaist || (anfang | Text; muster | Text; erwartet | Bool)
+    {
+        name | Textwirt = FormatiereText(»{}{}«; anfang; muster).
+        PrüfeWahr(TlsBsIstVerwaist(name/AlsText(); anfang) == erwartet; muster).
+        name/Freigeben().
+    }
+
+    Aufräumen || ()
+    {
+        anfang | Textwirt = {}.
+        final anfang/Freigeben().
+        PrüfeFehler(TlsBsNamensanfang(&anfang); /KeinFehler; »Namensanfang«).
+        a | Text = anfang/AlsText().
+        ich |= TlsBsProzess/GetCurrentProcessId().
+        beginn |= TlsBsBeginn(TlsBsProzess/GetCurrentProcess()).
+        eigen | Textwirt = FormatiereText(»{}-{}-1«; ich; beginn).
+        früher | Textwirt = FormatiereText(»{}-{}-1«; ich; beginn - 1).
+        tot | Textwirt = FormatiereText(»{}-{}-1«; KEIN_PROZESS; beginn).
+        Verwaist(a; eigen/AlsText(); unwahr).
+        Verwaist(a; früher/AlsText(); wahr).
+        Verwaist(a; tot/AlsText(); wahr).
+        ## Was anders aussieht, gehört uns nicht
+        Verwaist(a; »«; unwahr).
+        Verwaist(a; »x-1-1«; unwahr).
+        Verwaist(a; »4000000001«; unwahr).
+        Verwaist(a; »4000000001-x«; unwahr).
+        Verwaist(a; »99999999999-1-1«; unwahr).
+        PrüfeWahr(¬TlsBsIstVerwaist(»SSS-TLS-«; a) ∧ ¬TlsBsIstVerwaist(»tls-schluessel«; a); »fremde Namen«).
+
+        ## Und wirklich, mit einem Schlüssel auf der Platte
+        pkcs8 | Liste[N8] = {}.
+        PrüfeFehler(TlsSchlüsselLesen(BytesAlsText(GUT); &pkcs8); /KeinFehler; »Schlüssel«).
+        paket, name | Liste[N16] = {}.
+        BsWeit(TLS_SCHLÜSSELPAKET; &paket).
+        anbieter | []N16 = paket/Sicht().
+        halter | TlsBsAusweis = {}.
+        PrüfeGleich(TlsBsNcrypt/NCryptOpenStorageProvider(&halter/anbieter; anbieter/daten; 0); N32(0); »NCryptOpenStorageProvider«).
+        verwaist | Textwirt = FormatiereText(»{}{}-{}-«; a; ich; beginn - 1).
+        PrüfeFehler(TlsBsSchlüsselAblegen(&halter; pkcs8/Sicht(); verwaist/AlsText(); &name); /KeinFehler; »Ablegen«).
+        TlsBsNcrypt/NCryptFreeObject(halter/schlüssel).
+        ganz | Textwirt = {}.
+        weit | []N16 = name/Sicht().
+        BsVonWeit(weit/daten; BsWeitLänge(weit/daten); &ganz).
+        PrüfeWahr(ganz/AlsText()/StartetMit(verwaist/AlsText()); »Name des Schlüssels«).
+        bleibt | TlsAusweis = LiesAusweis(GUT).
+        TlsBsAufräumen(halter/anbieter; a).
+        PrüfeWahr(¬SchlüsselDa(ganz/AlsText()); »verwaister Schlüssel gelöscht«).
+        ganz/Freigeben().
+        PrüfeGleich(EigeneSchlüssel(); N64(1); »benutzter Schlüssel noch da«).
+        bleibt/Freigeben().
+        TlsBsNcrypt/NCryptFreeObject(halter/anbieter).
+        verwaist/Freigeben().
+        paket/Freigeben().
+        name/Freigeben().
+        pkcs8/Freigeben().
+        eigen/Freigeben().
+        früher/Freigeben().
+        tot/Freigeben().
+    }
+}
+sonst { Aufräumen || () { } }
 
 Ausführen || ()
 {
+    EigeneNummern().
     Pem().
+    Namen().
+    Gruß().
     wenn ¬TlsVorhanden()
     {
         ## Linux ohne OpenSSL
         *; fehler |= TlsVerbindung/Über({}; »localhost«).
         PrüfeFehler(fehler; /Geschlossen; »ohne OpenSSL«).
+        Ausweisfall(BytesAlsText(GUT); BytesAlsText(GUT); /NichtUnterstützt; »ohne OpenSSL«).
         #ausgabe »ohne OpenSSL, TLS nicht geprüft«.
         #ausgabe 1618.
         ergo.
     }
     für f | FASSUNGEN
     {
-        wenn ¬FassungVorhanden(f) { weiter. }
         Hin_und_her(f).
-        gut | Ausweis = {}.
-        gut/Öffne(GUT; f).
-        Kopien(&gut).
-        Zertifikate(&gut).
-        Kaputte(&gut).
-        gut/Schließe().
+        gut | TlsAusweis = LiesAusweis(GUT; f).
+        Kopien(gut).
+        Zertifikate(gut).
+        Kaputte(gut).
+        gut/Freigeben().
+        Wahl(f).
+        Freigegeben(f).
     }
+    Ausweise().
+    Aufräumen().
+    Keine_Ausweise_übrig().
     #ausgabe 1618.
 }

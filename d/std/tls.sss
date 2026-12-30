@@ -14,10 +14,16 @@
 ## Abschalten lässt sich das nicht; eine eigene Wurzel gibt man als `TlsEinstellungen/wurzeln` an. Ob ein Zertifikat
 ## widerrufen wurde, wird nicht geprüft.
 ##
+## Wer Verbindungen annimmt, weist sich mit einem `TlsAusweis` aus (Abschnitt 15):
+##
+##     ausweis; fehler |= Tls/TlsAusweis/Neu(kette; schlüssel).      ## beides als PEM-Text
+##     v; fehler |= Tls/TlsVerbindung/Annehmen(tcp; ausweise; frist).
+##
 ## Die Arbeit macht das Betriebssystem: SChannel unter Windows (ab Windows 10 1809; TLS 1.3 ab Windows 11), OpenSSL unter
-## Linux. OpenSSL wird erst beim ersten Verbinden geladen; fehlt es, ist das `NichtUnterstützt`, wie jeder Aufruf im Erkunder.
+## Linux. OpenSSL wird erst beim ersten Gebrauch geladen; fehlt es, ist das `NichtUnterstützt`, wie jeder Aufruf im Erkunder.
 
 #lade "tls_system.sss"
+#lade "tls_ausweis.sss"
 #import "std/ea.sss".
 #import "std/kern.sss".
 #import "std/netz.sss".
@@ -87,7 +93,7 @@ TlsBase64Lesen || (t | Text; ziel | *Liste[N8]) -> Fehler
 }
 
 ## Text vor, zwischen und nach den Zertifikaten zählt als Kommentar, wie in den Dateien der Systeme üblich
-TlsPemLesen || (t | Text; ziel | *TlsWurzeln) -> Fehler
+TlsPemLesen || (t | Text; ziel | *TlsStücke) -> Fehler
 {
     rest | Text = t.
     solange wahr
@@ -119,7 +125,7 @@ TlsPemLesen || (t | Text; ziel | *TlsWurzeln) -> Fehler
 TlsEinstellungenPrüfen || (einstellungen | *TlsEinstellungen) -> Fehler
 {
     wenn einstellungen/wurzeln/länge == 0 { ergo /KeinFehler. }
-    wurzeln | TlsWurzeln = TlsWurzeln/Neu().
+    wurzeln | TlsStücke = TlsStücke/Neu().
     final wurzeln/Freigeben().
     ergo TlsPemLesen(einstellungen/wurzeln; &wurzeln).
 }
@@ -138,6 +144,7 @@ TlsSitzung || schablone
     lesestand     | Fehler.
     unterwegs     | Liste[N8].   ##* verschlüsselt und noch nicht ganz verschickt; gehört dem, der gerade schreibt
     unterwegs_von | N64.
+    urkunde       | Option[*TlsUrkunde]. ##* mit der sie angenommen wurde
 }
 
 impl TlsSitzung
@@ -193,7 +200,15 @@ impl TlsSitzung
         ergo /KeinFehler.
     }
 
-    Handschlag || (*ego; p | *NetzPlatz; wurzeln | *TlsWurzeln; frist | Frist) -> Fehler
+    ## Wie `Nachschub`, solange der Handschlag nicht fertig ist
+    MehrHandschlag || (*ego; p | *NetzPlatz) -> Fehler
+    {
+        da | Fehler = ego/Nachschub(p).
+        wenn da == /UnerwartetesEnde { ergo /VerbindungGetrennt. }
+        ergo da.
+    }
+
+    Handschlag || (*ego; p | *NetzPlatz) -> Fehler
     {
         solange wahr
         {
@@ -202,12 +217,35 @@ impl TlsSitzung
             gesendet | Fehler = ego/Spüle(p).
             wenn status/IstNio() { ergo status. }
             wenn gesendet/IstNio() { ergo gesendet. }
-            wenn schritt == /Fertig { ergo TlsBsPrüfe(&ego/bs; wurzeln; frist). }
-            da | Fehler = ego/Nachschub(p).
-            wenn da == /UnerwartetesEnde { ergo /VerbindungGetrennt. }
-            wenn da/IstNio() { ergo da. }
+            wenn schritt == /Fertig { ergo /KeinFehler. }
+            ego/MehrHandschlag(p) oder_ergo.
         }
         unerreichbar.
+    }
+
+    ## Welche der Urkunden passt zu dem Namen, den die Gegenseite nennt? Die Bytes bleiben für den Handschlag liegen.
+    Wählen || (*ego; p | *NetzPlatz; urkunden | []*TlsUrkunde) -> (stelle | N64 = 0; fehler | Fehler = /KeinFehler)
+    {
+        wenn urkunden/länge == 1 { ergo 0. }
+        gruß | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
+        final gruß/Freigeben().
+        solange wahr
+        {
+            fertig; name |= TlsGrußLesen(ego/bs/eingang/Offen(); &gruß) oder_ergo.
+            wenn fertig { ergo TlsUrkundeFür(urkunden; name). }
+            ego/MehrHandschlag(p) oder_ergo.
+        }
+        unerreichbar.
+    }
+
+    Annehmen || (*ego; p | *NetzPlatz; urkunden | []*TlsUrkunde) -> Fehler
+    {
+        stelle |= ego/Wählen(p; urkunden) oder_ergo.
+        urkunde | *TlsUrkunde = urkunden[stelle].
+        TlsUrkundeHalten(urkunde).
+        ego/urkunde = /Etwas(urkunde).
+        TlsBsBeginneAnnehmen(&ego/bs; &urkunde/bs) oder_ergo.
+        ergo ego/Handschlag(p).
     }
 }
 
@@ -281,6 +319,7 @@ impl NetzAufsatz für TlsSitzung
     Freigeben || (*ego)
     {
         TlsBsFreigeben(&ego/bs).
+        weiche ego/urkunde { /Etwas(u) => { TlsUrkundeLoslassen(u). } /Nichts => {} }
         ego/unterwegs/Freigeben().
         Freigeben(ego; &netz_wirt).
     }
@@ -310,7 +349,7 @@ TlsName || (name | Text; ziel | *Textwirt) -> (ist_adresse | Bool = unwahr; fehl
     ergo unwahr.
 }
 
-TlsBeginne || (s | *TlsSitzung; name | Text; wurzeln | *TlsWurzeln) -> Fehler
+TlsBeginne || (s | *TlsSitzung; name | Text; wurzeln | *TlsStücke) -> Fehler
 {
     ganz | Textwirt = Textwirt/Neu(&netz_wirt).
     final ganz/Freigeben().
@@ -321,13 +360,47 @@ TlsBeginne || (s | *TlsSitzung; name | Text; wurzeln | *TlsWurzeln) -> Fehler
     ergo TlsBsBeginne(&s/bs; ganz/AlsText(); ist_adresse; wurzeln).
 }
 
+## Was die beiden Seiten eines Handschlags unterscheidet
+TlsRolle || vertrag
+{
+    ##* Führt den Handschlag; `s` ist leer bis auf `unterwegs`
+    Durchführen || (*ego; s | *TlsSitzung; p | *NetzPlatz) -> Fehler.
+}
+
+TlsAuftraggeber || schablone
+{
+    name          | Text.
+    einstellungen | *TlsEinstellungen.
+    frist         | Frist.
+}
+
+impl TlsRolle für TlsAuftraggeber
+{
+    Durchführen || (*ego; s | *TlsSitzung; p | *NetzPlatz) -> Fehler
+    {
+        wurzeln | TlsStücke = TlsStücke/Neu().
+        final wurzeln/Freigeben().
+        TlsPemLesen(ego/einstellungen/wurzeln; &wurzeln) oder_ergo.
+        TlsBeginne(s; ego/name; &wurzeln) oder_ergo.
+        s/Handschlag(p) oder_ergo.
+        ergo TlsBsPrüfe(&s/bs; &wurzeln; ego/frist).
+    }
+}
+
+TlsAuftragnehmer || schablone
+{
+    urkunden | []*TlsUrkunde. ##* mindestens eine
+}
+
+impl TlsRolle für TlsAuftragnehmer
+{
+    Durchführen || (*ego; s | *TlsSitzung; p | *NetzPlatz) -> Fehler { ergo s/Annehmen(p; ego/urkunden). }
+}
+
 ## Der Handschlag auf einem Platz, den der Aufrufer betreten hat
-TlsAufsetzen || (p | *NetzPlatz; name | Text; frist | Frist; einstellungen | *TlsEinstellungen) -> Fehler
+TlsAufsetzen || (p | *NetzPlatz; rolle | *dyn TlsRolle) -> Fehler
 {
     weiche NetzAufsatzVon(p) { /Etwas(*) => { ergo /BereitsVorhanden. } /Nichts => {} }
-    wurzeln | TlsWurzeln = TlsWurzeln/Neu().
-    final wurzeln/Freigeben().
-    TlsPemLesen(einstellungen/wurzeln; &wurzeln) oder_ergo.
     neu |= Anfordern(TlsSitzung; &netz_wirt) oder_ergo.
     weiche neu
     {
@@ -335,11 +408,10 @@ TlsAufsetzen || (p | *NetzPlatz; name | Text; frist | Frist; einstellungen | *Tl
         /Etwas(s) =>
         {
             s/unterwegs = Liste[N8]/Neu(&netz_wirt).
-            status | Fehler = TlsBeginne(s; name; &wurzeln).
-            wenn status/IstIo() { status = NetzSchreibenBeginnen(p). }
+            status | Fehler = NetzSchreibenBeginnen(p).
             wenn status/IstIo()
             {
-                status = s/Handschlag(p; &wurzeln; frist).
+                status = rolle/Durchführen(s; p).
                 NetzSchreibenAufhören(p).
             }
             wenn status/IstNio()
@@ -356,7 +428,7 @@ TlsAufsetzen || (p | *NetzPlatz; name | Text; frist | Frist; einstellungen | *Tl
 }
 
 ## Macht aus einer stehenden TCP-Verbindung eine verschlüsselte. Scheitert es, ist sie geschlossen.
-TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstellungen | *TlsEinstellungen) -> Fehler
+TlsVerschlüsselnAls || (kennung | NetzKennung; rolle | *dyn TlsRolle; frist | Frist) -> Fehler
 {
     status | Fehler = NetzSetzeBeideFristen(kennung; frist).
     wenn status/IstIo()
@@ -366,7 +438,7 @@ TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstel
             /Nichts   => { status = /Geschlossen. }
             /Etwas(p) =>
             {
-                status = TlsAufsetzen(p; name; frist; einstellungen).
+                status = TlsAufsetzen(p; rolle).
                 NetzVerlassen(p).
             }
         }
@@ -377,7 +449,20 @@ TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstel
     ergo status.
 }
 
-##* Eine verschlüsselte Verbindung aus `Verbinden` oder `Über`. Kopien meinen dieselbe Verbindung.
+TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstellungen | *TlsEinstellungen) -> Fehler
+{
+    rolle | TlsAuftraggeber = { /name = name; /einstellungen = einstellungen; /frist = frist }.
+    ergo TlsVerschlüsselnAls(kennung; &rolle; frist).
+}
+
+## `urkunden` muss der Aufrufer so lange halten
+TlsAnnehmen || (kennung | NetzKennung; urkunden | []*TlsUrkunde; frist | Frist) -> Fehler
+{
+    rolle | TlsAuftragnehmer = { /urkunden = urkunden }.
+    ergo TlsVerschlüsselnAls(kennung; &rolle; frist).
+}
+
+##* Eine verschlüsselte Verbindung aus `Verbinden`, `Über` oder `Annehmen`. Kopien meinen dieselbe Verbindung.
 ##*
 ##* `LeseRoh` meldet `UnerwartetesEnde`, wenn die Gegenseite wegbricht, ohne sich zu verabschieden: Dann kann jemand den
 ##* Rest abgeschnitten haben. Passt das Angekommene nicht zum Schlüssel, ist das `UngültigesFormat`.
@@ -407,6 +492,25 @@ impl TlsVerbindung
         -> (verbindung | TlsVerbindung = {}; fehler | Fehler = /KeinFehler)
     {
         TlsVerschlüsseln(tcp/kennung; name; frist; &einstellungen) oder_ergo.
+        ergo { /kennung = tcp/kennung }.
+    }
+
+    ##* Das Gegenstück zu `Über` für eine Verbindung, die ein `TcpLauscher` angenommen hat. Der Handschlag dauert so lange, wie
+    ##* die Gegenseite will, höchstens bis `frist`; er gehört deshalb in den Faden der Verbindung, nicht in den, der annimmt.
+    ##* Gibt es mehrere Ausweise, bekommt sie den, der auf den Namen passt, den sie nennt, sonst den ersten.
+    ##* `UngültigesFormat` heißt, dass sie kein TLS spricht oder keine Fassung ab 1.2, oder dass sie das Zertifikat ablehnt.
+    ##* Scheitert es, ist `tcp` geschlossen.
+    Annehmen || (tcp | TcpVerbindung; ausweise | []TlsAusweis; frist | Frist = /Nie) -> (verbindung | TlsVerbindung = {}; fehler | Fehler = /KeinFehler)
+    {
+        urkunden | Liste[*TlsUrkunde] = Liste[*TlsUrkunde]/Neu(&netz_wirt).
+        status | Fehler = TlsUrkundenHalten(ausweise; &urkunden).
+        wenn status/IstIo() { status = TlsAnnehmen(tcp/kennung; urkunden/Sicht(); frist). }
+        TlsUrkundenLoslassen(&urkunden).
+        wenn status/IstNio()
+        {
+            NetzSchließen(tcp/kennung).
+            ergo fehler = status.
+        }
         ergo { /kennung = tcp/kennung }.
     }
 }

@@ -22,14 +22,11 @@ BIS_ENDE  || »HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nda«.
 ZU_KURZ   || »HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nda«.
 HALB      || »HTTP/1.1 200 OK\r\nConte«.
 
-FASSUNGEN | [2]Fassung = { /Nur12; /Nur13 }.
-
 ## Verschlüsselt, was `Gegenseite` angenommen hat
 Tls_davor || schablone
 {
-    ausweis      | *Ausweis.
+    ausweis      | TlsAusweis.
     gescheitert  | N64.
-    kein_tls13   | Bool.
 }
 
 impl Vorspann für Tls_davor
@@ -39,7 +36,6 @@ impl Vorspann für Tls_davor
         fehler; * |= Verschlüssle(v; ego/ausweis).
         wenn fehler/IstIo() { ergo wahr. }
         ego/gescheitert += 1.
-        ego/kein_tls13 = KeinTls13(fehler).
         ergo unwahr.
     }
 
@@ -65,7 +61,7 @@ HoleDa || (a | *HttpAuftraggeber; adresse | Text; name | Text)
 }
 
 ## Mehrere Anfragen, eine Verbindung; und eine neue, sobald die Gegenseite sie zumacht, ob mit Abschied oder ohne
-Wiederbenutzen || (ausweis | *Ausweis) -> Bool
+Wiederbenutzen || (ausweis | TlsAusweis)
 {
     schritte | [5]Schritt = { { /antwort = DA }; { /antwort = DA; /schließt = wahr }; { /antwort = DA; /reißt_ab = wahr }; { /antwort = DA }; { /antwort = DA } }.
     davor | Tls_davor = { /ausweis = ausweis }.
@@ -77,12 +73,6 @@ Wiederbenutzen || (ausweis | *Ausweis) -> Bool
     final adresse/Freigeben().
 
     erste; fehler |= a/Hole(adresse/AlsText(); Bald()).
-    wenn fehler/IstNio() ∧ davor/kein_tls13
-    {
-        #ausgabe »Windows nimmt hier kein TLS 1.3 an, nur TLS 1.2 geprüft«.
-        a/Freigeben().
-        ergo unwahr.
-    }
     PrüfeFehler(fehler; /KeinFehler; »erste Anfrage«).
     PrüfeWahr(erste/Adresse()/StartetMit(»https://127.0.0.1:«); »Adresse der Antwort«).
     text; * |= erste/LeseAlles(GRENZE).
@@ -100,11 +90,10 @@ Wiederbenutzen || (ausweis | *Ausweis) -> Bool
     g/Ende().
     PrüfeGleich(g/annahmen; N64(3); »Verbindungen«).
     PrüfeWahr(g/Anfrage(0)/StartetMit(»GET /x HTTP/1.1\r\n«); »Anfrage«).
-    ergo wahr.
 }
 
 ## Wer eine Antwort ohne Länge abschneidet, soll nicht als vollständig durchgehen
-Rumpffall || (ausweis | *Ausweis; schritt | Schritt; erwartet | Fehler; name | Text)
+Rumpffall || (ausweis | TlsAusweis; schritt | Schritt; erwartet | Fehler; name | Text)
 {
     schritte | [1]Schritt = { schritt }.
     davor | Tls_davor = { /ausweis = ausweis }.
@@ -126,7 +115,7 @@ Rumpffall || (ausweis | *Ausweis; schritt | Schritt; erwartet | Fehler; name | T
     a/Freigeben().
 }
 
-Abgelehnt || (ausweis | *Ausweis; tls | TlsEinstellungen; erwartet | Fehler; name | Text)
+Abgelehnt || (ausweis | TlsAusweis; tls | TlsEinstellungen; erwartet | Fehler; name | Text)
 {
     schritte | [1]Schritt = { { /antwort = DA } }.
     davor | Tls_davor = { /ausweis = ausweis }.
@@ -151,7 +140,7 @@ Richtung || variante(N8)
 }
 
 ## Von https nach http oder umgekehrt
-Weitergeleitet || (ausweis | *Ausweis; richtung | Richtung)
+Weitergeleitet || (ausweis | TlsAusweis; richtung | Richtung)
 {
     davor | Tls_davor = { /ausweis = ausweis }.
     ziel_schritte | [1]Schritt = { { /antwort = DA } }.
@@ -236,6 +225,7 @@ Im_Handschlag || ()
 
 Ausführen || ()
 {
+    EigeneNummern().
     *; kein_pem |= HttpAuftraggeber/Neu({ /wurzeln = »kein PEM« }).
     PrüfeFehler(kein_pem; /UngültigesFormat; »Neu ohne PEM«).
     wenn ¬TlsVorhanden()
@@ -255,23 +245,22 @@ Ausführen || ()
     }
     für f | FASSUNGEN
     {
-        gut | Ausweis = {}.
-        gut/Öffne(GUT; f).
-        final gut/Schließe().
-        wenn ¬Wiederbenutzen(&gut) { weiter. }
-        Rumpffall(&gut; { /antwort = BIS_ENDE; /schließt = wahr }; /KeinFehler; »bis zum Abschied«).
-        Rumpffall(&gut; { /antwort = BIS_ENDE; /reißt_ab = wahr }; /UnerwartetesEnde; »abgeschnitten«).
-        Rumpffall(&gut; { /antwort = ZU_KURZ; /schließt = wahr }; /UnerwartetesEnde; »zu kurz«).
-        Rumpffall(&gut; { /antwort = HALB; /reißt_ab = wahr }; /VerbindungGetrennt; »abgerissen in den Kopfzeilen«).
-        Abgelehnt(&gut; {}; /ZertifikatAbgelehnt(/UnbekannterAussteller); »ohne Wurzel«).
-        fremder | Ausweis = {}.
-        fremder/Öffne(FREMDER_NAME; f).
-        Abgelehnt(&fremder; { /wurzeln = Wurzel() }; /ZertifikatAbgelehnt(/FalscherName); »fremder Name«).
-        fremder/Schließe().
-        Weitergeleitet(&gut; /NachHttp).
-        Weitergeleitet(&gut; /NachHttps).
+        gut | TlsAusweis = LiesAusweis(GUT; f).
+        final gut/Freigeben().
+        Wiederbenutzen(gut).
+        Rumpffall(gut; { /antwort = BIS_ENDE; /schließt = wahr }; /KeinFehler; »bis zum Abschied«).
+        Rumpffall(gut; { /antwort = BIS_ENDE; /reißt_ab = wahr }; /UnerwartetesEnde; »abgeschnitten«).
+        Rumpffall(gut; { /antwort = ZU_KURZ; /schließt = wahr }; /UnerwartetesEnde; »zu kurz«).
+        Rumpffall(gut; { /antwort = HALB; /reißt_ab = wahr }; /VerbindungGetrennt; »abgerissen in den Kopfzeilen«).
+        Abgelehnt(gut; {}; /ZertifikatAbgelehnt(/UnbekannterAussteller); »ohne Wurzel«).
+        fremder | TlsAusweis = LiesAusweis(FREMDER_NAME; f).
+        Abgelehnt(fremder; { /wurzeln = Wurzel() }; /ZertifikatAbgelehnt(/FalscherName); »fremder Name«).
+        fremder/Freigeben().
+        Weitergeleitet(gut; /NachHttp).
+        Weitergeleitet(gut; /NachHttps).
     }
     Im_Handschlag().
+    Keine_Ausweise_übrig().
     Nichts_übrig().
     #ausgabe 1618.
 }

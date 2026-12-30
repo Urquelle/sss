@@ -1,7 +1,5 @@
-## Prüfmodul für tls.sss, tls_warten.sss und https.sss: die Seite, die eine TLS-Verbindung annimmt. In std/tls gibt es sie noch
-## nicht (sss-knhy.8). Schlüssel und Zertifikate stehen in t/stdlib/tls (s/tls_zertifikate.sh).
-##
-## Nach `Annehmen` ist eine `TcpVerbindung` verschlüsselt; gelesen und geschrieben wird wie sonst auch.
+## Prüfmodul für die Prüfungen von std/tls und https: Ausweise aus t/stdlib/tls (s/tls_zertifikate.sh), eine annehmende Seite, an
+## deren Sitzung man herankommt, und Gegenseiten, die sich nicht benehmen.
 
 #import "std/ea.sss".
 #import "std/kern.sss".
@@ -12,445 +10,157 @@
 #import "std/system_gemeinsam.sss".
 #import "std/text.sss".
 #import "std/tls.sss".
+#import "std/zeit.sss".
 
-AUSWEIS_PASSWORT || »sss«.
-
-GUT            || #einbetten »tls/gut.p12«.
-ABGELAUFEN     || #einbetten »tls/abgelaufen.p12«.
-ZU_FRÜH        || #einbetten »tls/zu_frueh.p12«.
-FREMDER_NAME   || #einbetten »tls/fremder_name.p12«.
-FALSCHER_ZWECK || #einbetten »tls/falscher_zweck.p12«.
-SELBST         || #einbetten »tls/selbst.p12«.
-WURZEL_BYTES       || #einbetten »tls/wurzel.pem«.
-SELBST_BYTES       || #einbetten »tls/selbst.pem«.
+## Jede Datei enthält das Zertifikat und dahinter seinen Schlüssel
+GUT            || #einbetten »tls/gut.pem«.
+ABGELAUFEN     || #einbetten »tls/abgelaufen.pem«.
+ZU_FRÜH        || #einbetten »tls/zu_frueh.pem«.
+FREMDER_NAME   || #einbetten »tls/fremder_name.pem«.
+FALSCHER_ZWECK || #einbetten »tls/falscher_zweck.pem«.
+PLATZHALTER    || #einbetten »tls/platzhalter.pem«. ##* `*.viele.example` und `viele.example`
+KETTE          || #einbetten »tls/kette.pem«.       ##* wie `GUT`, aber von einer Zwischenstelle, die dabei ist
+SELBST         || #einbetten »tls/selbst.pem«.
+WURZEL_BYTES   || #einbetten »tls/wurzel.pem«.
 
 ##* Die Wurzel, die alle ausgestellt hat, nur `SELBST` nicht
 Wurzel       || () -> Text { ergo BytesAlsText(WURZEL_BYTES). }
-SelbstWurzel || () -> Text { ergo BytesAlsText(SELBST_BYTES). }
+SelbstWurzel || () -> Text { ergo BytesAlsText(SELBST). }
 
-##* Welche Fassungen der Auftragnehmer spricht
-Fassung || variante(N8)
+LiesAusweis || (pem | []N8; fassungen | TlsFassungen = /Alle) -> TlsAusweis
 {
-    Beide.
-    Nur12.
-    Nur13.
+    ausweis; fehler |= TlsAusweisAnlegen(BytesAlsText(pem); BytesAlsText(pem); fassungen).
+    PrüfeFehler(fehler; /KeinFehler; »Ausweis«).
+    ergo ausweis.
 }
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
-    AusweisWert || schablone { }
-    impl AusweisWert
+    ##* Liegt ein Schlüssel mit diesem Namen im Schlüsselspeicher? Aufzählen taugt dafür nicht: Legen andere Programme gerade
+    ##* welche an oder löschen sie, nennt Windows manche doppelt.
+    SchlüsselDa || (name | Text) -> Bool
     {
-        CRYPT_USER_KEYSET                 | N32 = 4096.
-        PKCS12_ALWAYS_CNG_KSP             | N32 = 512.
-        CERT_FIND_HAS_PRIVATE_KEY         | N32 = 1376256.
-        CRYPT_ACQUIRE_SILENT_FLAG         | N32 = 64.
-        CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG | N32 = 262144.
-        SP_PROT_TLS1_2_SERVER             | N32 = 1024.
-        SP_PROT_TLS1_3_SERVER             | N32 = 4096.
-        ASC_REQ_REPLAY_DETECT             | N32 = 4.
-        ASC_REQ_SEQUENCE_DETECT           | N32 = 8.
-        ASC_REQ_CONFIDENTIALITY           | N32 = 16.
-        ASC_REQ_ALLOCATE_MEMORY           | N32 = 256.
-        ASC_REQ_STREAM                    | N32 = 65536.
+        paket, weit | Liste[N16] = {}.
+        final paket/Freigeben().
+        final weit/Freigeben().
+        BsWeit(TLS_SCHLÜSSELPAKET; &paket).
+        BsWeit(name; &weit).
+        paketname | []N16 = paket/Sicht().
+        schlüsselname | []N16 = weit/Sicht().
+        anbieter, schlüssel | N64 = 0.
+        PrüfeGleich(TlsBsNcrypt/NCryptOpenStorageProvider(&anbieter; paketname/daten; 0); N32(0); »NCryptOpenStorageProvider«).
+        final TlsBsNcrypt/NCryptFreeObject(anbieter).
+        wenn TlsBsNcrypt/NCryptOpenKey(anbieter; &schlüssel; schlüsselname/daten; 0; TlsSchlüsselwert/NCRYPT_SILENT_FLAG) != 0 { ergo unwahr. }
+        TlsBsNcrypt/NCryptFreeObject(schlüssel).
+        ergo wahr.
     }
 
-    ## CRYPT_DATA_BLOB
-    AusweisDaten || schablone
+    ##* `qs` führt mehrere Prüfprogramme im selben Prozess aus. Damit keins die Schlüssel eines anderen mitzählt, beginnt jedes
+    ##* mit einer eigenen Nummer.
+    erste_nummer | N64.
+
+    EigeneNummern || ()
     {
-        länge | N32.
-        daten | [*]N8.
+        tls_bs_schlüsselzahl = N64(Zeitpunkt/Jetzt()/UnixNanosekunden()).
+        erste_nummer = tls_bs_schlüsselzahl + 1.
     }
 
-    AusweisSecur || fremd »secur32«
+    ##* Wie viele Schlüssel dieses Programm noch im Schlüsselspeicher hat
+    EigeneSchlüssel || () -> N64
     {
-        AcceptSecurityContext || (berechtigung | *TlsBsKennung; alt | Option[*TlsBsKennung]; ein | *TlsBsPufferliste; wunsch | N32;
-                                  darstellung | N32; neu | Option[*TlsBsKennung]; aus | *TlsBsPufferliste; merkmale | *N32; bis | *G64) -> N32.
-        FreeCredentialsHandle || (berechtigung | *TlsBsKennung) -> N32.
-    }
-
-    AusweisCrypt || fremd »crypt32«
-    {
-        PFXImportCertStore                || (daten | *AusweisDaten; passwort | [*]N16; merkmale | N32) -> N64.
-        CertFindCertificateInStore        || (beutel | N64; kodierung | N32; merkmale | N32; art | N32; wonach | Option[*N8]; nach | Option[*N8]) -> N64.
-        CertFreeCertificateContext        || (zertifikat | N64) -> G32.
-        CryptAcquireCertificatePrivateKey || (zertifikat | N64; merkmale | N32; zusatz | Option[*N8]; ziel | *N64; art | *N32; frei | *G32) -> G32.
-    }
-
-    AusweisNcrypt || fremd »ncrypt«
-    {
-        NCryptDeleteKey || (schlüssel | N64; merkmale | N32) -> N32.
-    }
-
-    ##* Zertifikat und Schlüssel eines Auftragnehmers
-    Ausweis || schablone
-    {
-        beutel       | N64.
-        zertifikat   | N64.
-        berechtigung | TlsBsKennung.
-    }
-
-    impl Ausweis
-    {
-        Öffne || (*ego; p12 | []N8; fassung | Fassung = /Beide)
+        anfang, eigener | Textwirt = {}.
+        final anfang/Freigeben().
+        final eigener/Freigeben().
+        PrüfeFehler(TlsBsNamensanfang(&anfang); /KeinFehler; »Namensanfang«).
+        PrüfeFehler(TlsBsEigenerAnfang(anfang/AlsText(); &eigener); /KeinFehler; »eigener Anfang«).
+        anzahl | N64 = 0.
+        für nummer | erste_nummer..tls_bs_schlüsselzahl + 1
         {
-            passwort | Liste[N16] = {}.
-            final passwort/Freigeben().
-            PrüfeFehler(BsWeit(AUSWEIS_PASSWORT; &passwort); /KeinFehler; »Passwort«).
-            weit | []N16 = passwort/Sicht().
-            daten | AusweisDaten = { /länge = N32(p12/länge); /daten = p12/daten }.
-            ## SChannel rechnet in einem anderen Prozess und braucht den Schlüssel deshalb auf der Platte; `Schließe` löscht ihn
-            ego/beutel = AusweisCrypt/PFXImportCertStore(&daten; weit/daten; AusweisWert/CRYPT_USER_KEYSET + AusweisWert/PKCS12_ALWAYS_CNG_KSP).
-            PrüfeWahr(ego/beutel != 0; »PFXImportCertStore«).
-            ego/zertifikat = AusweisCrypt/CertFindCertificateInStore(ego/beutel; TlsZertifikatwert/X509_ASN_ENCODING; 0;
-                AusweisWert/CERT_FIND_HAS_PRIVATE_KEY; /Nichts; /Nichts).
-            PrüfeWahr(ego/zertifikat != 0; »CertFindCertificateInStore«).
-
-            paket | Liste[N16] = {}.
-            final paket/Freigeben().
-            BsWeit(TLS_PAKET; &paket).
-            name | []N16 = paket/Sicht().
-            verboten | N32 = weiche fassung
-            {
-                /Beide => 0.
-                /Nur12 => AusweisWert/SP_PROT_TLS1_3_SERVER.
-                /Nur13 => AusweisWert/SP_PROT_TLS1_2_SERVER.
-            }.
-            fassungen | TlsBsFassungen = { /verboten = verboten }.
-            angaben | TlsBsAngaben = {
-                /fassung = TlsWert/SCH_CREDENTIALS_VERSION; /anzahl = 1; /zertifikate = /Etwas(&ego/zertifikat);
-                /merkmale = TlsWert/SCH_USE_STRONG_CRYPTO; /fassungsanzahl = 1; /fassungen = /Etwas(&fassungen)
-            }.
-            bis | G64 = 0.
-            code |= TlsBsSecur/AcquireCredentialsHandleW(/Nichts; name/daten; TlsWert/SECPKG_CRED_INBOUND; /Nichts; &angaben; /Nichts;
-                /Nichts; &ego/berechtigung; &bis).
-            PrüfeGleich(code; TlsWert/SEC_E_OK; »AcquireCredentialsHandleW«).
+            name | Textwirt = FormatiereText(»{}{}«; eigener/AlsText(); nummer).
+            wenn SchlüsselDa(name/AlsText()) { anzahl += 1. }
+            name/Freigeben().
         }
-
-        Schließe || (*ego)
-        {
-            AusweisSecur/FreeCredentialsHandle(&ego/berechtigung).
-            schlüssel | N64 = 0.
-            art | N32 = 0.
-            frei | G32 = 0.
-            gut |= AusweisCrypt/CryptAcquireCertificatePrivateKey(ego/zertifikat;
-                AusweisWert/CRYPT_ACQUIRE_SILENT_FLAG + AusweisWert/CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG; /Nichts; &schlüssel; &art; &frei).
-            PrüfeWahr(gut != 0; »Schlüssel«).
-            PrüfeGleich(AusweisNcrypt/NCryptDeleteKey(schlüssel; 0); N32(0); »NCryptDeleteKey«).
-            AusweisCrypt/CertFreeCertificateContext(ego/zertifikat).
-            TlsBsCrypt/CertCloseStore(ego/beutel; 0).
-        }
-    }
-
-    ##* Scheitert der Handschlag daran, dass dieses Windows TLS 1.3 nur verbinden, aber nicht annehmen kann?
-    ##* (.NET kann es auf so einem Rechner auch nicht)
-    SEC_E_ALGORITHM_MISMATCH || 2148074289.
-    KeinTls13 || (fehler | Fehler) -> Bool
-    {
-        weiche fehler { /System(code) => { ergo code == SEC_E_ALGORITHM_MISMATCH. } sonst => { ergo unwahr. } }
-    }
-
-    AnnahmeBeginne || (s | *TlsBsSitzung; a | *Ausweis) -> Fehler
-    {
-        s/ausgang = Liste[N8]/Neu(&netz_wirt).
-        s/verhandelt = wahr.
-        ergo /KeinFehler.
-    }
-
-    ## Wie `TlsBsHandschlag`, nur mit AcceptSecurityContext
-    AnnahmeHandschlag || (s | *TlsBsSitzung; a | *Ausweis) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
-    {
-        solange wahr
-        {
-            wenn s/eingang/IstLeer() { ergo /Wartet. }
-            offen | []N8 = s/eingang/Offen().
-            ein | [2]TlsBsPuffer = { { /länge = N32(offen/länge); /art = TlsWert/SECBUFFER_TOKEN; /daten = /Etwas(offen/daten) }; {} }.
-            ein_liste | TlsBsPufferliste = { /anzahl = N32(ein/länge); /puffer = ein/daten }.
-            aus | [2]TlsBsPuffer = { { /art = TlsWert/SECBUFFER_TOKEN }; {} }.
-            aus_liste | TlsBsPufferliste = { /anzahl = N32(aus/länge); /puffer = aus/daten }.
-            wunsch | N32 = AusweisWert/ASC_REQ_REPLAY_DETECT + AusweisWert/ASC_REQ_SEQUENCE_DETECT + AusweisWert/ASC_REQ_CONFIDENTIALITY
-                + AusweisWert/ASC_REQ_ALLOCATE_MEMORY + AusweisWert/ASC_REQ_STREAM.
-            alt | Option[*TlsBsKennung] = /Nichts.
-            neu | Option[*TlsBsKennung] = /Etwas(&s/kontext).
-            wenn s/hat_kontext
-            {
-                alt = neu.
-                neu = /Nichts.
-            }
-            merkmale | N32 = 0.
-            bis | G64 = 0.
-            code |= AusweisSecur/AcceptSecurityContext(&a/berechtigung; alt; &ein_liste; wunsch; 0; neu; &aus_liste; &merkmale; &bis).
-            weiche aus[0]/daten
-            {
-                /Nichts   => {}
-                /Etwas(d) =>
-                {
-                    s/ausgang/VersucheAnhängenAlle({ /daten = d; /länge = N64(aus[0]/länge) }).
-                    TlsBsSecur/FreeContextBuffer(d).
-                }
-            }
-            weiche code
-            {
-                TlsWert/SEC_E_INCOMPLETE_MESSAGE => { ergo /Wartet. }
-                TlsWert/SEC_I_CONTINUE_NEEDED    =>
-                {
-                    s/hat_kontext = wahr.
-                    TlsBsRest(s; ein).
-                }
-                TlsWert/SEC_E_OK                 =>
-                {
-                    s/hat_kontext = wahr.
-                    TlsBsRest(s; ein).
-                    s/verhandelt = unwahr.
-                    PrüfeGleich(TlsBsSecur/FrageGrößen(&s/kontext; TlsWert/SECPKG_ATTR_STREAM_SIZES; &s/größen); TlsWert/SEC_E_OK; »Größen«).
-                    ergo /Fertig.
-                }
-                sonst => { ergo fehler = /System(G64(code)). }
-            }
-        }
-        unerreichbar.
-    }
-
-    AnnahmeVerabschiede || (s | *TlsBsSitzung; a | *Ausweis) -> Fehler
-    {
-        was | N32 = TlsWert/SCHANNEL_SHUTDOWN.
-        roh | []N8 = ObjektAlsBytes(&was).
-        ein | [1]TlsBsPuffer = { { /länge = N32(roh/länge); /art = TlsWert/SECBUFFER_TOKEN; /daten = /Etwas(roh/daten) } }.
-        ein_liste | TlsBsPufferliste = { /anzahl = N32(ein/länge); /puffer = ein/daten }.
-        TlsBsFehlerAus(TlsBsSecur/ApplyControlToken(&s/kontext; &ein_liste)) oder_ergo.
-        leer | TlsBsPufferliste = { /anzahl = 0; /puffer = ein/daten }.
-        aus | [1]TlsBsPuffer = { { /art = TlsWert/SECBUFFER_TOKEN } }.
-        aus_liste | TlsBsPufferliste = { /anzahl = N32(aus/länge); /puffer = aus/daten }.
-        merkmale | N32 = 0.
-        bis | G64 = 0.
-        AusweisSecur/AcceptSecurityContext(&a/berechtigung; /Etwas(&s/kontext); &leer; AusweisWert/ASC_REQ_ALLOCATE_MEMORY + AusweisWert/ASC_REQ_STREAM;
-            0; /Nichts; &aus_liste; &merkmale; &bis).
-        weiche aus[0]/daten
-        {
-            /Nichts   => { ergo /NichtUnterstützt. }
-            /Etwas(d) =>
-            {
-                s/ausgang/VersucheAnhängenAlle({ /daten = d; /länge = N64(aus[0]/länge) }).
-                TlsBsSecur/FreeContextBuffer(d).
-            }
-        }
-        ergo /KeinFehler.
+        ergo anzahl.
     }
 
     ##* SChannel bietet das nicht an
     KANN_NEUEN_SCHLÜSSEL || unwahr.
-    AnnahmeNeuerSchlüssel || (s | *TlsBsSitzung) -> Bool { ergo unwahr. }
+    NeuerSchlüssel || (s | *TlsBsSitzung) -> Bool { ergo unwahr. }
 }
 sonst
 {
-    AusweisWert || schablone { }
-    impl AusweisWert
+    EigeneNummern   || () { }
+    EigeneSchlüssel || () -> N64 { ergo 0. }
+
+    SSL_KEY_UPDATE_REQUESTED | G32 = #! 1.
+    KANN_NEUEN_SCHLÜSSEL || wahr.
+
+    Schlüsselwechsel || schablone
     {
-        SSL_CTRL_SET_MAX_PROTO_VERSION | G32 = 124.
-        TLS1_3_VERSION                 | G64 = 772.
-        SSL_KEY_UPDATE_REQUESTED       | G32 = 1.
+        neuer_schlüssel | fremd (N64; G32) -> G32.
     }
 
-    AusweisFunktionen || schablone
+    ##* Wechselt den eigenen Schlüssel und verlangt dasselbe von der Gegenseite (nur TLS 1.3)
+    NeuerSchlüssel || (s | *TlsBsSitzung) -> Bool
     {
-        verfahren         | fremd () -> N64.
-        setze_zertifikat  | fremd (N64; N64) -> G32.
-        setze_schlüssel   | fremd (N64; N64) -> G32.
-        als_auftragnehmer | fremd (N64).
-        p12_lesen         | fremd (Option[*N64]; *[*]N8; G64) -> N64.
-        p12_öffnen        | fremd (N64; [*]N8; *N64; *N64; Option[*N64]) -> G32.
-        p12_frei          | fremd (N64).
-        schlüssel_frei    | fremd (N64).
-        neuer_schlüssel   | fremd (N64; G32) -> G32.
-    }
-
-    ausweis_f | Option[*AusweisFunktionen].
-
-    AusweisF || () -> *AusweisFunktionen
-    {
-        weiche ausweis_f { /Etwas(f) => { ergo f. } /Nichts => {} }
-        PrüfeFehler(TlsBsBereitmachen(); /KeinFehler; »OpenSSL«).
-        neu; * |= Anfordern(AusweisFunktionen; &netz_wirt).
-        weiche neu
+        neu; * |= Anfordern(Schlüsselwechsel; &netz_wirt).
+        w | *Schlüsselwechsel = weiche neu { /Etwas(x) => x. /Nichts => { unerreichbar. } }.
+        final Freigeben(w; &netz_wirt).
+        für name | TLS_BIBLIOTHEKEN
         {
-            /Nichts   => { unerreichbar. }
-            /Etwas(f) =>
+            weiche TlsLader/dlopen(name/daten; TlsWert/RTLD_NOW)
             {
-                für name | TLS_BIBLIOTHEKEN
+                /Nichts   => {}
+                /Etwas(b) =>
                 {
-                    weiche TlsLader/dlopen(name/daten; TlsWert/RTLD_NOW)
-                    {
-                        /Nichts   => {}
-                        /Etwas(b) =>
-                        {
-                            gut | Bool = TlsBsBinde(b; »TLS_server_method«; ObjektAlsBytes(&f/verfahren))
-                                ∧ TlsBsBinde(b; »SSL_CTX_use_certificate«; ObjektAlsBytes(&f/setze_zertifikat))
-                                ∧ TlsBsBinde(b; »SSL_CTX_use_PrivateKey«; ObjektAlsBytes(&f/setze_schlüssel))
-                                ∧ TlsBsBinde(b; »SSL_set_accept_state«; ObjektAlsBytes(&f/als_auftragnehmer))
-                                ∧ TlsBsBinde(b; »d2i_PKCS12«; ObjektAlsBytes(&f/p12_lesen))
-                                ∧ TlsBsBinde(b; »PKCS12_parse«; ObjektAlsBytes(&f/p12_öffnen))
-                                ∧ TlsBsBinde(b; »PKCS12_free«; ObjektAlsBytes(&f/p12_frei))
-                                ∧ TlsBsBinde(b; »EVP_PKEY_free«; ObjektAlsBytes(&f/schlüssel_frei))
-                                ∧ TlsBsBinde(b; »SSL_key_update«; ObjektAlsBytes(&f/neuer_schlüssel)).
-                            PrüfeWahr(gut; »Funktionen von OpenSSL«).
-                            raus.
-                        }
-                    }
+                    PrüfeWahr(TlsBsBinde(b; »SSL_key_update«; ObjektAlsBytes(&w/neuer_schlüssel)); »SSL_key_update«).
+                    raus.
                 }
-                ausweis_f = neu.
-                ergo f.
             }
         }
-    }
-
-    KeinTls13 || (fehler | Fehler) -> Bool { ergo unwahr. }
-
-    ##* Zertifikat und Schlüssel eines Auftragnehmers
-    Ausweis || schablone
-    {
-        ctx | N64.
-    }
-
-    impl Ausweis
-    {
-        Öffne || (*ego; p12 | []N8; fassung | Fassung = /Beide)
-        {
-            a | *AusweisFunktionen = AusweisF().
-            f | *TlsBsFunktionen = TlsBsF().
-            stelle | [*]N8 = p12/daten.
-            kiste |= a/p12_lesen(/Nichts; &stelle; G64(p12/länge)).
-            PrüfeWahr(kiste != 0; »d2i_PKCS12«).
-            schlüssel | N64 = 0.
-            zertifikat | N64 = 0.
-            PrüfeGleich(a/p12_öffnen(kiste; AUSWEIS_PASSWORT/daten; &schlüssel; &zertifikat; /Nichts); G32(1); »PKCS12_parse«).
-            a/p12_frei(kiste).
-            ego/ctx = f/umfeld_neu(a/verfahren()).
-            PrüfeWahr(a/setze_zertifikat(ego/ctx; zertifikat) == 1 ∧ a/setze_schlüssel(ego/ctx; schlüssel) == 1; »Schlüssel«).
-            f/zertifikat_frei(zertifikat).
-            a/schlüssel_frei(schlüssel).
-            wenn fassung == /Nur12 { f/umfeld_ctrl(ego/ctx; AusweisWert/SSL_CTRL_SET_MAX_PROTO_VERSION; TlsWert/TLS1_2_VERSION; /Nichts). }
-            wenn fassung == /Nur13 { f/umfeld_ctrl(ego/ctx; TlsWert/SSL_CTRL_SET_MIN_PROTO_VERSION; AusweisWert/TLS1_3_VERSION; /Nichts). }
-        }
-
-        Schließe || (*ego) { TlsBsF()/umfeld_frei(ego/ctx). }
-    }
-
-    AnnahmeBeginne || (s | *TlsBsSitzung; a | *Ausweis) -> Fehler
-    {
-        f | *TlsBsFunktionen = TlsBsF().
-        s/ausgang = Liste[N8]/Neu(&netz_wirt).
-        s/ssl = f/neu(a/ctx).
-        s/ein = f/bio_neu(f/speicher_bio()).
-        s/aus = f/bio_neu(f/speicher_bio()).
-        f/setze_bio(s/ssl; s/ein; s/aus).
-        AusweisF()/als_auftragnehmer(s/ssl).
-        ergo /KeinFehler.
-    }
-
-    AnnahmeHandschlag || (s | *TlsBsSitzung; a | *Ausweis) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
-    {
-        schritt; status |= TlsBsHandschlag(s).
-        ergo schritt; status.
-    }
-
-    AnnahmeVerabschiede || (s | *TlsBsSitzung; a | *Ausweis) -> Fehler { ergo TlsBsVerabschiede(s). }
-
-    KANN_NEUEN_SCHLÜSSEL || wahr.
-    ##* Wechselt den eigenen Schlüssel und verlangt dasselbe von der Gegenseite (nur TLS 1.3)
-    AnnahmeNeuerSchlüssel || (s | *TlsBsSitzung) -> Bool
-    {
-        wenn AusweisF()/neuer_schlüssel(s/ssl; AusweisWert/SSL_KEY_UPDATE_REQUESTED) != 1 { ergo unwahr. }
+        wenn w/neuer_schlüssel(s/ssl; SSL_KEY_UPDATE_REQUESTED) != 1 { ergo unwahr. }
         ergo TlsBsF()/handschlag(s/ssl) == 1 ∧ TlsBsAbholen(s)/IstIo().
     }
 }
 
-## Der Aufsatz der annehmenden Seite: Nur der Abschied ist anders als in std/tls
-Annahme || schablone
+##* Die neuere zuerst: War eine Verbindung zu demselben Namen mit TLS 1.2 verschlüsselt, will SChannel sie fortsetzen und bietet
+##* beim nächsten Mal nur noch TLS 1.2 an. Eine Gegenseite, die ausschließlich TLS 1.3 spricht, lehnt das ab.
+FASSUNGEN | [2]TlsFassungen = { /Nur13; /Nur12 }.
+
+## Merkt sich die Sitzung, an die ein Programm nicht herankommt
+Mitschrift || schablone
 {
-    innen   | *TlsSitzung.
-    ausweis | *Ausweis.
+    innen   | TlsAuftragnehmer.
+    sitzung | Option[*TlsSitzung].
 }
 
-impl NetzAufsatz für Annahme
+impl TlsRolle für Mitschrift
 {
-    Lese     || (*ego; p | *NetzPlatz; ziel | []N8) -> (anzahl | N64; fehler | Fehler) { n; status |= ego/innen/Lese(p; ziel). ergo n; status. }
-    Schreibe || (*ego; p | *NetzPlatz; daten | []N8) -> (anzahl | N64; fehler | Fehler) { n; status |= ego/innen/Schreibe(p; daten). ergo n; status. }
-    Verabschiede || (*ego; p | *NetzPlatz) -> Fehler
+    Durchführen || (*ego; s | *TlsSitzung; p | *NetzPlatz) -> Fehler
     {
-        ego/innen/rechnen/Sperren().
-        status | Fehler = AnnahmeVerabschiede(&ego/innen/bs; ego/ausweis).
-        ego/innen/rechnen/Entsperren().
-        wenn status/IstNio() { ergo status. }
-        ergo ego/innen/Spüle(p).
-    }
-    IstLeer   || (*ego) -> Bool { ergo ego/innen/IstLeer(). }
-    Freigeben || (*ego)
-    {
-        ego/innen/Freigeben().
-        Freigeben(ego; &netz_wirt).
+        ego/sitzung = /Etwas(s).
+        ergo ego/innen/Durchführen(s; p).
     }
 }
 
-AnnahmeDurchführen || (s | *TlsSitzung; p | *NetzPlatz; ausweis | *Ausweis) -> Fehler
+##* Wie `TlsVerbindung/Annehmen`; danach ist `v` selbst verschlüsselt. Scheitert es, ist sie geschlossen.
+Verschlüssle || (v | *TcpVerbindung; ausweis | TlsAusweis) -> (fehler | Fehler = /KeinFehler; sitzung | Option[*TlsSitzung] = /Nichts)
 {
-    AnnahmeBeginne(&s/bs; ausweis) oder_ergo.
-    solange wahr
-    {
-        schritt; status |= AnnahmeHandschlag(&s/bs; ausweis).
-        s/Spüle(p).
-        wenn status/IstNio() { ergo status. }
-        wenn schritt == /Fertig { ergo /KeinFehler. }
-        s/Nachschub(p) oder_ergo.
-    }
-    unerreichbar.
+    ausweise | [1]TlsAusweis = { ausweis }.
+    urkunden | Liste[*TlsUrkunde] = {}.
+    final TlsUrkundenLoslassen(&urkunden).
+    PrüfeFehler(TlsUrkundenHalten(ausweise; &urkunden); /KeinFehler; »Halten«).
+    rolle | Mitschrift = { /innen = { /urkunden = urkunden/Sicht() } }.
+    ## Die Gegenseiten setzen ihre Fristen selbst
+    status | Fehler = TlsVerschlüsselnAls(v/kennung; &rolle; /Nie).
+    ergo status; rolle/sitzung.
 }
 
-##* Der Handschlag aus Sicht dessen, der angenommen hat. Danach ist `v` verschlüsselt; scheitert er, ist sie geschlossen.
-Verschlüssle || (v | *TcpVerbindung; ausweis | *Ausweis) -> (fehler | Fehler = /KeinFehler; sitzung | Option[*TlsSitzung] = /Nichts)
+##* Am Ende, wenn alles freigegeben ist, und nur nach `EigeneNummern` am Anfang: kein Ausweis mehr auf der Tafel, kein Schlüssel mehr auf der Platte
+Keine_Ausweise_übrig || ()
 {
-    sitzung; * |= Anfordern(TlsSitzung; &netz_wirt).
-    schale; * |= Anfordern(Annahme; &netz_wirt).
-    weiche NetzBetreten(v/kennung)
-    {
-        /Nichts   => { ergo /Geschlossen. }
-        /Etwas(p) =>
-        {
-            weiche sitzung
-            {
-                /Nichts   => { unerreichbar. }
-                /Etwas(s) =>
-                {
-                    s/unterwegs = Liste[N8]/Neu(&netz_wirt).
-                    status | Fehler = NetzSchreibenBeginnen(p).
-                    wenn status/IstIo()
-                    {
-                        status = AnnahmeDurchführen(s; p; ausweis).
-                        NetzSchreibenAufhören(p).
-                    }
-                    weiche schale
-                    {
-                        /Nichts   => { unerreichbar. }
-                        /Etwas(a) =>
-                        {
-                            *a = { /innen = s; /ausweis = ausweis }.
-                            wenn status/IstNio()
-                            {
-                                a/Freigeben().
-                                NetzVerlassen(p).
-                                v/Schließen().
-                                ergo status.
-                            }
-                            p/sperre/Sperren().
-                            p/aufsatz = /Etwas(a).
-                            p/sperre/Entsperren().
-                        }
-                    }
-                }
-            }
-            NetzVerlassen(p).
-        }
-    }
-    ergo /KeinFehler; sitzung.
+    PrüfeGleich(tls_ausweis_freie/länge; tls_ausweise/länge; »Ausweise alle zurückgegeben«).
+    PrüfeGleich(EigeneSchlüssel(); N64(0); »Schlüssel alle gelöscht«).
 }
 
 ##* Schließt, ohne sich zu verabschieden, wie ein abgestürztes Programm

@@ -309,6 +309,7 @@ Ausführen || ()
 |---|---|
 | `TlsVerbindung/Verbinden(name; port; frist; einstellungen)` | verbindet und prüft das Zertifikat für `name`; die Frist deckt alles ab |
 | `TlsVerbindung/Über(tcp; name; frist; einstellungen)` | verschlüsselt eine Verbindung, die schon steht, etwa nach `STARTTLS`; `tcp` gehört danach dazu |
+| `TlsVerbindung/Annehmen(tcp; ausweise; frist)` | die andere Seite: verschlüsselt, was ein `TcpLauscher` angenommen hat, siehe [unten](#tls-annehmen) |
 | `{ /wurzeln = pem }` | `TlsEinstellungen`: weitere Wurzelzertifikate als PEM-Text, zusätzlich zu denen des Systems |
 
 **Zertifikate.** Geprüft wird immer und bevor das erste Byte des Programms hinausgeht; abschalten lässt sich das nicht. `ZertifikatAbgelehnt`
@@ -320,9 +321,54 @@ abgeschnitten sein. Manche Rechner im Internet tun das trotzdem immer.
 
 **Voraussetzungen.** Es gilt TLS 1.2 und 1.3. Unter Windows kommt es vom System (ab Windows 10 1809, TLS 1.3 ab Windows 11), unter Linux aus
 OpenSSL (ab 1.1.1), das erst beim ersten Verbinden geladen wird; fehlt es, ist das `NichtUnterstützt`. `UngültigesFormat` heißt: Die Gegenseite
-spricht kein TLS ab 1.2, oder `wurzeln` ist kein PEM. TLS annehmen und Zertifikate für den Auftraggeber gibt es noch nicht.
+spricht kein TLS ab 1.2, oder `wurzeln` ist kein PEM. Zertifikate für den Auftraggeber gibt es noch nicht.
 
 Beispiel: `d/beispiel_tls.sss`.
+
+#### TLS annehmen
+
+Wer Verbindungen annimmt, weist sich mit einem `TlsAusweis` aus: Zertifikat und privater Schlüssel als PEM-Text.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/zeit.sss".
+Tls || #import "std/tls.sss".
+
+## Läuft in dem Faden, der die Verbindung bedient
+Begrüße || (tcp | TcpVerbindung; ausweise | []Tls/TlsAusweis) -> Fehler
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(10)).
+    v |= Tls/TlsVerbindung/Annehmen(tcp; ausweise; frist) oder_ergo.
+    final v/Freigeben().
+    v/SetzeFrist(frist).
+    ergo v/Schreibe(»Willkommen!«).
+}
+
+Ausführen || ()
+{
+    ## Beide Texte kommen sonst aus Dateien
+    ausweis; fehler |= Tls/TlsAusweis/Neu(»kein PEM«; »kein PEM«).
+    wenn fehler == /UngültigesFormat { AusgabeZeile(»Das ist kein PEM.«). }
+    ausweis/Freigeben().
+}
+```
+
+| Aufruf | Bedeutung |
+|---|---|
+| `TlsAusweis/Neu(kette; schlüssel)` | `kette` beginnt mit dem eigenen Zertifikat, dahinter die der Zwischenstellen; `schlüssel` ohne Passwort, RSA oder ECDSA; beides darf in einem Text stehen |
+| `ausweis/Freigeben()` | bestehende Verbindungen laufen weiter |
+
+**Mehrere Rechnernamen.** Gibt es mehrere Ausweise, bekommt jeder den, dessen Zertifikat für den gewünschten Namen gilt, auch mit
+Platzhalter (`*.example.org`). Nennt er keinen oder einen unbekannten, bekommt er den ersten.
+
+**Fehler von `Neu`.** `UngültigesFormat`: Zertifikat oder Schlüssel ist nicht zu lesen. `UngültigesArgument`: Sie gehören nicht zusammen.
+`NichtUnterstützt`: Der Schlüssel hat ein Passwort oder ein Verfahren, das dieses System nicht kennt.
+
+**Wo der Schlüssel liegt.** Unter Linux bleibt er im Speicher des Programms. Windows findet ihn nur im Schlüsselspeicher des Benutzers;
+dort liegt er unter einem Namen, der mit `SSS-TLS-` beginnt, bis der Ausweis und seine letzte Verbindung freigegeben sind. Stürzt das
+Programm vorher ab, löscht ihn das nächste, das auf diesem Rechner unter demselben Benutzer einen Ausweis anlegt.
 
 ## HTTP
 
@@ -463,12 +509,14 @@ Ausführen || () -> G32
 
 | Aufruf | Bedeutung |
 |---|---|
-| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen)` | ohne `/Überall` erreicht ihn nur dieser Rechner; Port 0 nimmt einen freien, `Adresse()` nennt ihn |
+| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen; ausweise)` | ohne `/Überall` erreicht ihn nur dieser Rechner; Port 0 nimmt einen freien, `Adresse()` nennt ihn; mit `ausweise` spricht er `https` |
+| `n/SetzeAusweise(ausweise)` | neue Verbindungen bekommen diese, bestehende behalten ihren |
 | `n/Bediene(steuerung)` | bedient, bis jemand `Schließen` oder `Beenden` aufruft, und wartet dann, bis keine Steuerung mehr läuft |
 | `n/Beenden(frist)` | nimmt nichts Neues an und lässt laufende Aufträge bis zur Frist fertig werden |
 | `n/Schließen()` | trennt sofort alles; geht auch aus der Steuerung |
 | `a/Methode()`, `a/Pfad()`, `a/Abfrage(name)` | Pfad und Abfrage sind schon entschlüsselt |
 | `a/Kopf(name)`, `a/Kopfzeilen()`, `a/Gegenstelle()` | gelten, bis die Steuerung zurückkehrt |
+| `a/IstVerschlüsselt()` | ob der Auftrag über `https` kam |
 | `a/LeseAlles(grenze)`, `a/LeseRoh(puffer)` | der Rumpf; `HttpAuftrag` ist eine `LeserQuelle` |
 | `a/SetzeAntwortkopf(name; inhalt)`, `a/ErgänzeAntwortkopf` | Kopfzeilen, vor der Antwort |
 | `a/Antworte(status)`, `a/Antworte(status; inhaltstyp; daten)` | die ganze Antwort, `[]N8` oder `Text` |
@@ -483,6 +531,11 @@ brauchen eine Sperre. `umgebung/temp_speicherwirt` ist darin eine Arena, die nac
 einer Antwort aus `Beginne`, wird die Verbindung ohne Schlussmarke getrennt; der Auftraggeber sieht, dass etwas fehlt. Bei HTTP/1.0
 gibt es dafür kein Zeichen.
 
+**https.** `Lauschen(8443; /Überall; {}; ausweise)` nimmt Verbindungen nur verschlüsselt an, mit einem oder mehreren
+[`TlsAusweis`](#tls-annehmen). Freigeben darf man sie gleich danach. Läuft ein Zertifikat bald ab, liest das Programm das neue ein und
+tauscht es mit `SetzeAusweise` aus, ohne dass jemand getrennt wird. Wer dort unverschlüsselt anklopft, wird getrennt. Für `http` und
+`https` zugleich braucht es zwei Auftragnehmer.
+
 **Grenzen.** `HttpGrenzen` hat sichere Vorgaben, `{ /verbindungen = 64 }` ändert nur dieses Feld.
 
 | Feld | Vorgabe | Darüber |
@@ -490,14 +543,14 @@ gibt es dafür kein Zeichen.
 | `verbindungen` | 256 | ruhende werden geschlossen, sonst warten neue |
 | `anfragezeile` | 8 KiB | 414 |
 | `kopfbytes`, `kopfzeilen` | 64 KiB, 100 | 431 |
-| `kopfzeit` | 10 s bis zum Ende der Kopfzeilen | 408 |
+| `kopfzeit` | 10 s bis zum Ende der Kopfzeilen; bei `https` davor noch einmal so viel für den Handschlag | 408, im Handschlag nur getrennt |
 | `stillstand` | 30 s, in denen beim Lesen oder Schreiben nichts vorangeht | `Zeitüberschreitung` in der Steuerung |
 | `ruhe` | 60 s ohne Auftrag | die Verbindung wird geschlossen |
 
 Verstößt eine Anfrage gegen das Protokoll oder ließe sie sich verschieden verstehen, bekommt sie 400 (oder 417, 501, 505), und die
-Steuerung sieht sie nie. Im Erkunder meldet `Lauschen` `NichtUnterstützt`. `https` nimmt er noch nicht an.
+Steuerung sieht sie nie. Im Erkunder meldet `Lauschen` `NichtUnterstützt`.
 
-Beispiel: `d/beispiel_http_auftragnehmer.sss`.
+Beispiele: `d/beispiel_http_auftragnehmer.sss` und `d/beispiel_https_auftragnehmer.sss`.
 
 ## Programm und Prozesse
 

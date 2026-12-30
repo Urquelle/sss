@@ -1,7 +1,7 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13); implemented are `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`), still missing is IDNA (`sss-knhy.7`). Stage 3 implemented (section 14: `d/std/tls.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https.sss`), except TLS for the Auftragnehmer (`sss-knhy.8`). Stage 4 still has to be grilled.  
-**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 14), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 decided (sections 9 to 13); implemented are `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`), still missing is IDNA (`sss-knhy.7`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4 still has to be grilled.  
+**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 15), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
 ---
@@ -443,11 +443,48 @@ Rejected: a switch to skip the check (stays in programs after testing); one erro
 
 ### 14.6 Tests
 
-Loopback and port 0 only, against an accepting side that exists only in the tests (`t/stdlib/tls_gegenseite.sss`), with both versions. `s/tls_zertifikate.sh` creates the certificates in `t/stdlib/tls`, valid until 2099. Without OpenSSL, and for TLS 1.3 on a Windows that cannot accept it, the tests say so and skip that part.
+Loopback and port 0 only, against the accepting side of section 15, with both versions. `t/stdlib/tls_gegenseite.sss` adds what a program cannot do: break off without a goodbye, send garbage, demand new keys. `s/tls_zertifikate.sh` creates the certificates and keys in `t/stdlib/tls`, valid until 2099. Without OpenSSL the tests say so and skip that part.
+
+The tests take TLS 1.3 first: SChannel resumes a session with the same name and then offers only the version of last time, so a side that suddenly speaks nothing but 1.3 rejects it.
 
 ### 14.7 Issues
 
 | Issue | Content |
 |---|---|
 | `sss-knhy.3` | `std/tls`, `https` in the `HttpAuftraggeber` (implemented) |
-| `sss-knhy.8` | TLS for the `HttpAuftragnehmer` (still to be grilled) |
+| `sss-knhy.8` | the accepting side, `https` in the `HttpAuftragnehmer` (implemented, section 15) |
+
+## 15. TLS for the accepting side
+
+### 15.1 Interface
+
+```sss
+ausweis |= TlsAusweis/Neu(kette; schlüssel) oder_ergo.             ## two PEM texts
+v |= TlsVerbindung/Annehmen(tcp; ausweise; frist) oder_ergo.       ## in the thread of the connection
+auftragnehmer |= HttpAuftragnehmer/Lauschen(8443; /Überall; {}; ausweise) oder_ergo.
+auftragnehmer/SetzeAusweise(neue) oder_ergo.
+```
+
+- `kette` starts with the own certificate, followed by the intermediate ones. `schlüssel` is PKCS#8, PKCS#1 or SEC 1, RSA or ECDSA, without a password. Both may be the same text.
+- `UngültigesFormat`: not readable; `UngültigesArgument`: key and certificate do not belong together; `NichtUnterstützt`: password or unknown algorithm.
+- `TlsAusweis` is a handle. Freeing it does not end connections, each of them holds what it needs. The Auftragnehmer holds its own reference as well.
+- `SetzeAusweise` exchanges all of them at once. If it fails, the old ones stay. The program decides when to read new files.
+- The handshake runs in the thread of the connection and takes at most `kopfzeit`. Whoever connects without encryption is disconnected. `auftrag/IstVerschlüsselt()` tells the Steuerung; an absolute target must have the matching scheme.
+
+Rejected: PKCS#12 (nobody gets their certificate that way outside Windows); watching the files (the library cannot know when both have been written); a `TlsLauscher` (the handshake would block accepting, or it would need threads of its own).
+
+### 15.2 Several certificates
+
+The names come from the certificates themselves (`subjectAltName`, not `CN`). An exact name goes before a wildcard, a wildcard stands for exactly one label. Without a name, or with one that nobody has, the first certificate is used, as in Go and nginx.
+
+`std/tls` reads the name from the ClientHello itself and only then starts the engine. SChannel offers no callback for this, and so both systems behave the same. Whatever is malformed there is left to the engine, which rejects it.
+
+### 15.3 The key on Windows
+
+SChannel does its work in another process and only finds keys in the key store, so one in memory is refused (`SEC_E_NO_CREDENTIALS`). Therefore:
+
+- `Neu` stores the key for the user as `SSS-TLS-<computer>-<process>-<start of the process>-<number>`, and freeing deletes it.
+- The first `TlsAusweis` of a process deletes the keys of processes that are gone. Process number and start time together are unique; when in doubt, and for other computers (roaming profiles), the key stays.
+- Intermediate certificates lie in a store in memory next to the own one and are sent along with `SCH_CRED_MEMORY_STORE_CERT`. Nothing is written to the certificate stores of the user.
+
+On Linux everything stays in memory.

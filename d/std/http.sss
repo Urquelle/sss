@@ -31,7 +31,9 @@
 ## `https` geht über std/tls: Das Zertifikat wird immer geprüft (`ZertifikatAbgelehnt`), eigene Wurzeln nimmt
 ## `HttpAuftraggeber/Neu({ /wurzeln = pem })`. Eine Weiterleitung von `https` nach `http` ist ein Fehler.
 ##
-## Noch nicht: https beim Auftragnehmer, Umlaute im Rechnernamen. Im Erkunder meldet jeder Aufruf `NichtUnterstützt`.
+## Mit einem `TlsAusweis` (std/tls) spricht auch der Auftragnehmer `https`: `Lauschen(8443; /Überall; {}; ausweise)`.
+##
+## Noch nicht: Umlaute im Rechnernamen. Im Erkunder meldet jeder Aufruf `NichtUnterstützt`.
 
 #import "std/datum.sss".
 #import "std/ea.sss".
@@ -2275,7 +2277,8 @@ HttpGrenzen || schablone
     anfragezeile | N64 = 8192.             ##* Bytes, darüber 414
     kopfbytes    | N64 = HTTP_KOPF_BYTES.  ##* alle Kopfzeilen zusammen, darüber 431
     kopfzeilen   | N64 = HTTP_KOPF_ZEILEN. ##* ihre Anzahl, darüber 431
-    kopfzeit     | Zeitspanne = #! Zeitspanne/AusSekunden(10). ##* bis zum Ende der Kopfzeilen, danach 408
+    ##* Bis zum Ende der Kopfzeilen, danach 408. Bei `https` darf der Handschlag davor noch einmal so lange dauern.
+    kopfzeit     | Zeitspanne = #! Zeitspanne/AusSekunden(10).
     ##* So lange darf beim Lesen des Rumpfs und beim Schreiben der Antwort gar nichts vorangehen, danach `Zeitüberschreitung`
     stillstand   | Zeitspanne = #! Zeitspanne/AusSekunden(30).
     ruhe         | Zeitspanne = #! Zeitspanne/AusSekunden(60). ##* so lange bleibt eine Verbindung ohne Auftrag offen
@@ -2324,6 +2327,7 @@ HttpBetrieb || schablone
     bedient     | Bool.
     bedienungen | Liste[*HttpBedienung].
     vertrieben  | N64.           ##* so viele davon sind geschlossen, um Platz zu machen, und enden gleich
+    urkunden    | Liste[*TlsUrkunde]. ##* leer: unverschlüsselt; nur unter der Sperre
     ruhende     | N64.           ##* zählt mit, wie oft eine Verbindung zu ruhen begann
 }
 
@@ -2363,6 +2367,26 @@ impl HttpBetrieb
         ego/sperre/Sperren().
         final ego/sperre/Entsperren().
         ergo ego/schluss == /Offen.
+    }
+
+    SetzeAusweise || (*ego; ausweise | []TlsAusweis) -> Fehler
+    {
+        neue | Liste[*TlsUrkunde] = Liste[*TlsUrkunde]/Neu(&http_wirt).
+        status | Fehler = TlsUrkundenHalten(ausweise; &neue).
+        wenn status/IstIo()
+        {
+            ego/sperre/Sperren().
+            wenn ego/urkunden/länge == 0 { status = /UngültigesArgument. }
+            sonst
+            {
+                alte | Liste[*TlsUrkunde] = ego/urkunden.
+                ego/urkunden = neue.
+                neue = alte.
+            }
+            ego/sperre/Entsperren().
+        }
+        TlsUrkundenLoslassen(&neue).
+        ergo status.
     }
 
     ## Beendet das Annehmen und schließt bei `/Zu` jede Verbindung, bei `/Auslaufend` nur die ruhenden. Wartet auf keine
@@ -2519,6 +2543,23 @@ impl HttpBetrieb
 
 impl HttpBedienung
 {
+    ## Der Handschlag, wenn der Auftragnehmer Ausweise hat; `unwahr`: Er ist gescheitert und die Verbindung zu
+    Verschlüsseln || (*ego) -> Bool
+    {
+        b | *HttpBetrieb = ego/betrieb.
+        urkunden | Liste[*TlsUrkunde] = Liste[*TlsUrkunde]/Neu(&http_wirt).
+        final TlsUrkundenLoslassen(&urkunden).
+        b/sperre/Sperren().
+        verschlüsselt | Bool = b/urkunden/länge > 0.
+        status | Fehler = urkunden/VersucheAnhängenAlle(b/urkunden/Sicht()).
+        für u | urkunden/Sicht() { TlsUrkundeHalten(u). }
+        b/sperre/Entsperren().
+        wenn status/IstNio() { ergo unwahr. }
+        wenn ¬verschlüsselt { ergo wahr. }
+        ego/auftrag/verschlüsselt = wahr.
+        ergo TlsAnnehmen(ego/auftrag/verbindung/kennung; urkunden/Sicht(); Frist/In(b/grenzen/kopfzeit))/IstIo().
+    }
+
     ## Wartet zwischen zwei Aufträgen auf das erste Byte des nächsten; `unwahr`: Es kommt keiner mehr
     Ruhen || (*ego) -> Bool
     {
@@ -2552,7 +2593,7 @@ HttpBedienen || (b | *HttpBedienung)
 {
     a | *HttpAuftrag = &b/auftrag.
     arena | Flexarenawirt = Flexarenawirt/Neu(&http_wirt; HTTP_ARENA_START).
-    bleibt | Bool = a/Lies().
+    bleibt | Bool = b/Verschlüsseln() ∧ a/Lies().
     solange bleibt
     {
         fehler | Fehler = /KeinFehler.
@@ -2640,6 +2681,7 @@ HttpAuftrag || schablone
     verbindung    | TcpVerbindung.
     behalten      | Bool.          ##* nach dieser Antwort darf ein weiterer Auftrag kommen
     klingt_aus    | Bool.          ##* die letzte Antwort ist unterwegs, siehe HTTP_AUSKLANG
+    verschlüsselt | Bool.
 
     anfragezeile  | Textwirt.
     methode       | HttpMethode.
@@ -2826,8 +2868,9 @@ impl HttpAuftrag
         {
             ## `http://rechner/pfad`, wie an einen Vermittler; das muss jeder verstehen
             a; status |= Webadresse/Lese(ego/ziel).
-            ## `https` ist hier niemand: Die Verbindung ist nicht verschlüsselt
-            wenn status/IstNio() ∨ a/schema != /Http { ergo /UngültigesFormat. }
+            schema | Webschema = /Http.
+            wenn ego/verschlüsselt { schema = /Https. }
+            wenn status/IstNio() ∨ a/schema != schema { ergo /UngültigesFormat. }
             rest = a/ziel.
             vorn | N64 = HttpSchemaLänge(Textbytes(ego/ziel)) + »://«/länge.
             ego/rechner = ego/ziel/Teiltext(vorn; ego/ziel/länge - rest/länge).
@@ -2963,6 +3006,9 @@ impl HttpAuftrag
 
     ##* Wer fragt. Steht ein Vermittler dazwischen, ist es dessen Adresse.
     Gegenstelle || (*ego) -> Netzadresse { ergo ego/verbindung/Gegenstelle(). }
+
+    ##* Ob der Auftrag über `https` kam. Verschlüsselt ein Vermittler davor, sieht der Auftragnehmer davon nichts.
+    IstVerschlüsselt || (*ego) -> Bool { ergo ego/verschlüsselt. }
 
     ##* Der ganze übrige Rumpf, höchstens `grenze` Bytes; ist er länger, `PufferVoll`, bei passendem `Content-Length` sofort.
     ##* Die Liste gehört dem Aufrufer. Mit `umgebung/temp_speicherwirt` als `wirt` verschwindet sie nach dem Auftrag von
@@ -3263,7 +3309,7 @@ HttpAuftragnehmer || schablone
 
 http_betriebe | HttpTafel[HttpBetrieb].
 
-HttpAuftragnehmerNeu || (lauscher | TcpLauscher; grenzen | HttpGrenzen)
+HttpAuftragnehmerNeu || (lauscher | TcpLauscher; grenzen | HttpGrenzen; ausweise | []TlsAusweis)
     -> (auftragnehmer | HttpAuftragnehmer = {}; fehler | Fehler = /KeinFehler)
 {
     neu |= Anfordern(HttpBetrieb; &http_wirt) oder_ergo.
@@ -3275,9 +3321,19 @@ HttpAuftragnehmerNeu || (lauscher | TcpLauscher; grenzen | HttpGrenzen)
             b/lauscher = lauscher.
             b/grenzen = grenzen.
             b/bedienungen = Liste[*HttpBedienung]/Neu(&http_wirt).
-            kennung; status |= http_betriebe/Aufnehmen(b).
+            b/urkunden = Liste[*TlsUrkunde]/Neu(&http_wirt).
+            kennung | HttpKennung = {}.
+            status | Fehler = /KeinFehler.
+            wenn ausweise/länge > 0 { status = TlsUrkundenHalten(ausweise; &b/urkunden). }
+            wenn status/IstIo()
+            {
+                neue; voll |= http_betriebe/Aufnehmen(b).
+                kennung = neue.
+                status = voll.
+            }
             wenn status/IstNio()
             {
+                TlsUrkundenLoslassen(&b/urkunden).
                 Freigeben(b; &http_wirt).
                 ergo fehler = status.
             }
@@ -3290,23 +3346,26 @@ impl HttpAuftragnehmer
 {
     ##* Lauscht an `port`; 0 nimmt einen freien, `Adresse` nennt ihn. Ohne weitere Angabe erreicht ihn nur dieser Rechner, für
     ##* andere, auch aus einem Container heraus, braucht es `/Überall`. Angenommen wird erst mit `Bediene`.
-    Lauschen || (port | N16; reichweite | Reichweite = /NurHier; grenzen | HttpGrenzen = {})
+    ##*
+    ##* Mit `ausweise` spricht er nur `https`. Sind es mehrere, bekommt jeder den, der auf den gewünschten Rechnernamen passt,
+    ##* sonst den ersten. Freigeben darf man sie gleich danach.
+    Lauschen || (port | N16; reichweite | Reichweite = /NurHier; grenzen | HttpGrenzen = {}; ausweise | []TlsAusweis = {})
         -> (auftragnehmer | HttpAuftragnehmer = {}; fehler | Fehler = /KeinFehler)
     {
         wenn grenzen/verbindungen == 0 { ergo fehler = /UngültigesArgument. }
         lauscher |= TcpLauscher/Lauschen(port; reichweite) oder_ergo.
-        neu; status |= HttpAuftragnehmerNeu(lauscher; grenzen).
+        neu; status |= HttpAuftragnehmerNeu(lauscher; grenzen; ausweise).
         wenn status/IstNio() { lauscher/Freigeben(). }
         ergo neu; status.
     }
 
     ##* Lauscht an genau dieser Adresse
-    Lauschen || (adresse | Netzadresse; grenzen | HttpGrenzen = {})
+    Lauschen || (adresse | Netzadresse; grenzen | HttpGrenzen = {}; ausweise | []TlsAusweis = {})
         -> (auftragnehmer | HttpAuftragnehmer = {}; fehler | Fehler = /KeinFehler)
     {
         wenn grenzen/verbindungen == 0 { ergo fehler = /UngültigesArgument. }
         lauscher |= TcpLauscher/Lauschen(adresse) oder_ergo.
-        neu; status |= HttpAuftragnehmerNeu(lauscher; grenzen).
+        neu; status |= HttpAuftragnehmerNeu(lauscher; grenzen; ausweise).
         wenn status/IstNio() { lauscher/Freigeben(). }
         ergo neu; status.
     }
@@ -3321,6 +3380,22 @@ impl HttpAuftragnehmer
             {
                 final http_betriebe/Verlassen(ego/kennung).
                 ergo b/lauscher/Adresse().
+            }
+        }
+    }
+
+    ##* Tauscht die Ausweise aus, etwa weil ein Zertifikat bald abläuft. Neue Verbindungen bekommen die neuen, bestehende
+    ##* behalten ihren. Nach einem Fehler gelten die alten weiter. `UngültigesArgument`, wenn es keine sind oder er ohne
+    ##* Ausweis lauscht.
+    SetzeAusweise || (*ego; ausweise | []TlsAusweis) -> Fehler
+    {
+        weiche http_betriebe/Betreten(ego/kennung)
+        {
+            /Nichts   => { ergo /Geschlossen. }
+            /Etwas(b) =>
+            {
+                final http_betriebe/Verlassen(ego/kennung).
+                ergo b/SetzeAusweise(ausweise).
             }
         }
     }
@@ -3389,6 +3464,7 @@ impl MitFreigabe für HttpAuftragnehmer
                 b/Enden(/Zu).
                 http_betriebe/Abwarten(ego/kennung).
                 b/bedienungen/Freigeben().
+                TlsUrkundenLoslassen(&b/urkunden).
                 Freigeben(b; &http_wirt).
             }
         }

@@ -686,6 +686,14 @@ stdlib_prüfer_https_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_https_auftragnehmer_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/https_auftragnehmer.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_tls_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2133,6 +2141,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Adressen, strenges Lesen, Weiterleitungen, gzip"), stdlib_prüfer_http_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Fristen, Abbrechen, mehrere Fäden"), stdlib_prüfer_http_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: https"), stdlib_prüfer_https_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: https im Auftragnehmer"), stdlib_prüfer_https_auftragnehmer_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/tls: Zertifikate, Daten, kaputte Gegenseiten"), stdlib_prüfer_tls_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/tls: Fristen, Schließen, mehrere Fäden"), stdlib_prüfer_tls_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, strenges Lesen, Antworten, Grenzen"), stdlib_prüfer_http_auftragnehmer_prüfen, ausgabe);

@@ -52,7 +52,7 @@ for every one of them.
 | `std/datum.sss` | `#import` | `Datum`, `Uhrzeit`, `Kalenderspanne`: compare, add and subtract days, months and years | [Files, time and system](../system/#dates) |
 | `std/zeitplan.sss` | `#import` | `Zeitplan`: read cron expressions, find the next run, describe the schedule | [Files, time and system](../system/#schedules) |
 | `std/netz.sss` | `#import` | `TcpVerbindung`, `TcpLauscher`, `UdpSockel`, `Auflösen`, `IpAdresse`, `Netzadresse` | [Files, time and system](../system/#networking) |
-| `std/tls.sss` | `Tls \|\| #import` | `TlsVerbindung`, `TlsEinstellungen`: encrypted connections with a checked certificate | [Files, time and system](../system/#encrypted-tls) |
+| `std/tls.sss` | `Tls \|\| #import` | `TlsVerbindung`, `TlsEinstellungen`, `TlsAusweis`: open and accept encrypted connections, with a checked certificate | [Files, time and system](../system/#encrypted-tls) |
 | `std/http.sss` | `Http \|\| #import` | `HttpAuftraggeber`, `HttpAnfrage`, `HttpAntwort`, `HttpAuftragnehmer`, `HttpAuftrag`, `Webadresse`, `KodiereProzent`: fetch a page, send and answer requests, split and encode addresses | [Files, time and system](../system/#http) |
 | `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Files, time and system](../system/) |
 | `std/bündel.sss` | `#import` | `Bündel[T; N]` and `Maske[T; N]`: several numbers per instruction, `D32x4`, `N8x16`, … | [Bundles (SIMD)](../bundles/) |

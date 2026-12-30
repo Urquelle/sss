@@ -314,6 +314,7 @@ Ausführen || ()
 |---|---|
 | `TlsVerbindung/Verbinden(name; port; frist; einstellungen)` | connects and checks the certificate for `name`; the deadline covers everything |
 | `TlsVerbindung/Über(tcp; name; frist; einstellungen)` | encrypts a connection that already exists, for example after `STARTTLS`; `tcp` then belongs to it |
+| `TlsVerbindung/Annehmen(tcp; ausweise; frist)` | the other side: encrypts what a `TcpLauscher` has accepted, see [below](#accepting-tls) |
 | `{ /wurzeln = pem }` | `TlsEinstellungen` (settings): further root certificates as PEM text, in addition to those of the system |
 
 **Certificates.** They are always checked, before the first byte of the program goes out; this cannot be switched off. `ZertifikatAbgelehnt`
@@ -326,10 +327,55 @@ off. Some hosts on the internet always do this anyway.
 
 **Requirements.** TLS 1.2 and 1.3 are supported. On Windows it comes with the system (from Windows 10 1809, TLS 1.3 from Windows 11), on Linux
 from OpenSSL (1.1.1 or later), which is loaded only when the first connection is made; if it is missing, you get `NichtUnterstützt`.
-`UngültigesFormat` means that the other side does not speak TLS 1.2 or later, or that `wurzeln` is not PEM. Accepting TLS connections and
-certificates for the connecting side do not exist yet.
+`UngültigesFormat` means that the other side does not speak TLS 1.2 or later, or that `wurzeln` is not PEM. Certificates for
+the connecting side do not exist yet.
 
 Example: `d/beispiel_tls.sss`.
+
+#### Accepting TLS
+
+The side that accepts connections identifies itself with a `TlsAusweis` (credential): certificate and private key as PEM text.
+
+```sss
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/zeit.sss".
+Tls || #import "std/tls.sss".
+
+## Runs in the thread that serves the connection
+Begrüße || (tcp | TcpVerbindung; ausweise | []Tls/TlsAusweis) -> Fehler
+{
+    frist | Frist = Frist/In(Zeitspanne/AusSekunden(10)).
+    v |= Tls/TlsVerbindung/Annehmen(tcp; ausweise; frist) oder_ergo.
+    final v/Freigeben().
+    v/SetzeFrist(frist).
+    ergo v/Schreibe(»Willkommen!«).
+}
+
+Ausführen || ()
+{
+    ## Normally both texts come from files
+    ausweis; fehler |= Tls/TlsAusweis/Neu(»kein PEM«; »kein PEM«).
+    wenn fehler == /UngültigesFormat { AusgabeZeile(»Das ist kein PEM.«). }
+    ausweis/Freigeben().
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `TlsAusweis/Neu(kette; schlüssel)` | `kette` (chain) starts with your own certificate, followed by those of the intermediate authorities; `schlüssel` (key) without a password, RSA or ECDSA; one text may hold both |
+| `ausweis/Freigeben()` | existing connections go on |
+
+**Several host names.** With several credentials, everyone gets the one whose certificate is valid for the name they ask for, wildcards
+(`*.example.org`) included. Whoever names no host or an unknown one gets the first.
+
+**Errors of `Neu`.** `UngültigesFormat`: the certificate or the key cannot be read. `UngültigesArgument`: they do not belong together.
+`NichtUnterstützt`: the key has a password, or uses an algorithm this system does not know.
+
+**Where the key is kept.** On Linux it stays in the memory of the program. Windows only finds it in the key store of the user; there it
+is kept under a name that starts with `SSS-TLS-` until the credential and its last connection have been freed. If the program crashes
+before that, the next one that creates a credential on this computer as the same user deletes it.
 
 ## HTTP
 
@@ -470,12 +516,14 @@ Ausführen || () -> G32
 
 | Call | Meaning |
 |---|---|
-| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen)` | without `/Überall` only this computer can connect; port 0 takes a free one, `Adresse()` tells which |
+| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen; ausweise)` | without `/Überall` only this computer can connect; port 0 takes a free one, `Adresse()` tells which; with `ausweise` (credentials) it speaks `https` |
+| `n/SetzeAusweise(ausweise)` | new connections get these, existing ones keep theirs |
 | `n/Bediene(steuerung)` | serves until someone calls `Schließen` or `Beenden`, then waits until no handler is running any more |
 | `n/Beenden(frist)` | accepts nothing new and lets running requests finish until the deadline |
 | `n/Schließen()` | disconnects everything at once; the handler may call it too |
 | `a/Methode()`, `a/Pfad()`, `a/Abfrage(name)` | method, path and query; path and query are already decoded |
 | `a/Kopf(name)`, `a/Kopfzeilen()`, `a/Gegenstelle()` | headers and the address of the other side, valid until the handler returns |
+| `a/IstVerschlüsselt()` | whether the request came over `https` |
 | `a/LeseAlles(grenze)`, `a/LeseRoh(puffer)` | the body; `HttpAuftrag` is a `LeserQuelle` |
 | `a/SetzeAntwortkopf(name; inhalt)`, `a/ErgänzeAntwortkopf` | set and add headers, before the answer |
 | `a/Antworte(status)`, `a/Antworte(status; inhaltstyp; daten)` | the whole answer, `[]N8` or `Text` |
@@ -490,6 +538,11 @@ Inside it `umgebung/temp_speicherwirt` is an arena that is emptied after every r
 the middle of an answer from `Beginne`, the connection is cut without the final chunk, so the other side sees that something is missing.
 HTTP/1.0 has no sign for that.
 
+**https.** `Lauschen(8443; /Überall; {}; ausweise)` accepts encrypted connections only, with one or more
+[`TlsAusweis`](#accepting-tls). You may free them right afterwards. When a certificate is about to expire, the program reads the new one
+and swaps it in with `SetzeAusweise`, without disconnecting anybody. Whoever connects without encryption is disconnected. To offer
+`http` and `https` at the same time, use two Auftragnehmer.
+
 **Limits.** `HttpGrenzen` has safe defaults, `{ /verbindungen = 64 }` changes only this field.
 
 | Field | Default | Beyond it |
@@ -497,14 +550,14 @@ HTTP/1.0 has no sign for that.
 | `verbindungen` | 256 connections | idle ones are closed, otherwise new ones wait |
 | `anfragezeile` | 8 KiB for the request line | 414 |
 | `kopfbytes`, `kopfzeilen` | 64 KiB, 100 headers | 431 |
-| `kopfzeit` | 10 s until the end of the headers | 408 |
+| `kopfzeit` | 10 s until the end of the headers; with `https` the same again before that for the handshake | 408, during the handshake just disconnected |
 | `stillstand` | 30 s without progress while reading or writing | `Zeitüberschreitung` in the handler |
 | `ruhe` | 60 s without a request | the connection is closed |
 
 A request that breaks the protocol or could be read in two ways gets 400 (or 417, 501, 505), and the handler never sees it. In the
-browser `Lauschen` reports `NichtUnterstützt`. There is no `https` yet.
+browser `Lauschen` reports `NichtUnterstützt`.
 
-Example: `d/beispiel_http_auftragnehmer.sss`.
+Examples: `d/beispiel_http_auftragnehmer.sss` and `d/beispiel_https_auftragnehmer.sss`.
 
 ## Program and processes
 

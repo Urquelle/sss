@@ -1,0 +1,283 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): https im HttpAuftragnehmer (sss-knhy.8): mehrere Ausweise, Austausch im Betrieb, wer kein TLS
+## spricht oder schweigt, Schließen im Handschlag. Nur Loopback, Port 0.
+
+#import "http_dienst.sss".
+#import "std/atomar.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/tls.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+
+KURZ   || 60.     ##* Millisekunden
+GRENZE || 100000. ##* mehr liest hier niemand
+EWIG   || 600.    ##* Sekunden: Darauf wartet hier niemand
+
+HOLE        || »GET /x HTTP/1.1\r\nHost: a\r\n\r\n«.
+HOLE_LETZTE || »GET /x HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n«.
+JA_LETZTES  || »HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nja«.
+
+## Sagt, ob der Auftrag verschlüsselt kam
+Auskunft || schablone
+{
+    aufträge | N64. ##* nur atomar: Jede Verbindung hat ihren Faden
+}
+
+impl HttpSteuerung für Auskunft
+{
+    Bearbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        Addieren(&ego/aufträge; 1).
+        antwort | Text = »nein«.
+        wenn a/IstVerschlüsselt() { antwort = »ja«. }
+        ergo a/Antworte(200; »text/plain«; antwort).
+    }
+}
+
+## Über TLS an den Dienst, mit dem Namen, den das Zertifikat haben soll
+Verbinde_tls || (d | *Dienst; name | Text; erwartet | Fehler = /KeinFehler) -> TlsVerbindung
+{
+    v; fehler |= TlsVerbindung/Über(d/Verbinde(); name; Bald(); { /wurzeln = Wurzel() }).
+    PrüfeFehler(fehler; erwartet; name).
+    v/SetzeFrist(Bald()).
+    ergo v.
+}
+
+Als_tcp || (v | TlsVerbindung) -> TcpVerbindung { ergo { /kennung = v/kennung }. }
+
+HoleText || (a | *HttpAuftraggeber; adresse | Text; soll | Text)
+{
+    antwort; fehler |= a/Hole(adresse; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; adresse).
+    text; status |= antwort/LeseAlles(GRENZE).
+    PrüfeFehler(status; /KeinFehler; adresse).
+    PrüfeGleich(BytesAlsText(text/Sicht()); soll; adresse).
+    text/Freigeben().
+    antwort/Freigeben().
+}
+
+## Beide Seiten von std/http miteinander, und ein Name je Ausweis
+Mehrere || ()
+{
+    ausweise | [2]TlsAusweis = { LiesAusweis(GUT); LiesAusweis(PLATZHALTER) }.
+    auskunft | Auskunft = {}.
+    d | Dienst = {}.
+    d/Beginne(&auskunft; {}; ausweise).
+    ## Er hält sie selbst fest
+    für i | 0..ausweise/länge { ausweise[i]/Freigeben(). }
+
+    a; fehler |= HttpAuftraggeber/Neu({ /wurzeln = Wurzel() }).
+    PrüfeFehler(fehler; /KeinFehler; »Neu«).
+    adresse | Textwirt = d/Adresse(»/x«).
+    für 0..3 { HoleText(&a; adresse/AlsText(); »ja«). }
+    adresse/Freigeben().
+    a/Freigeben().
+
+    v | TlsVerbindung = Verbinde_tls(&d; »a.viele.example«).
+    v/SchreibeRoh(Textbytes(HOLE_LETZTE)).
+    tcp | TcpVerbindung = Als_tcp(v).
+    HöreBisEnde(&tcp; JA_LETZTES; »letzte«).
+    v/Freigeben().
+
+    ## Das ganze Ziel muss zur Verschlüsselung passen
+    für i | 0..2
+    {
+        w | TlsVerbindung = Verbinde_tls(&d; »localhost«).
+        tcp2 | TcpVerbindung = Als_tcp(w).
+        wenn i == 0
+        {
+            w/SchreibeRoh(Textbytes(»GET https://a/x HTTP/1.1\r\nHost: a\r\n\r\n«)).
+            HöreBis(&tcp2; »\r\n\r\nja«; »https im Ziel«).
+        }
+        sonst
+        {
+            w/SchreibeRoh(Textbytes(»GET http://a/x HTTP/1.1\r\nHost: a\r\n\r\n«)).
+            alles | Textwirt = {}.
+            solange HöreMehr(&tcp2; &alles) {}
+            PrüfeWahr(alles/AlsText()/StartetMit(»HTTP/1.1 400 «); »http im Ziel«).
+            alles/Freigeben().
+        }
+        w/Freigeben().
+    }
+    d/Ende().
+    PrüfeGleich(auskunft/aufträge; N64(5); »Aufträge«).
+}
+
+Austausch || ()
+{
+    gut | TlsAusweis = LiesAusweis(GUT).
+    anderer | TlsAusweis = LiesAusweis(FREMDER_NAME).
+    einer | [1]TlsAusweis = { gut }.
+    auskunft | Auskunft = {}.
+    d | Dienst = {}.
+    d/Beginne(&auskunft; {}; einer).
+    alt | TlsVerbindung = Verbinde_tls(&d; »localhost«).
+    alt_tcp | TcpVerbindung = Als_tcp(alt).
+    alt/SchreibeRoh(Textbytes(HOLE)).
+    HöreBis(&alt_tcp; »\r\n\r\nja«; »vor dem Austausch«).
+
+    ## Was scheitert, ändert nichts
+    PrüfeFehler(d/auftragnehmer/SetzeAusweise({}); /UngültigesArgument; »keine«).
+    leer | [2]TlsAusweis = { anderer; {} }.
+    PrüfeFehler(d/auftragnehmer/SetzeAusweise(leer); /Geschlossen; »genullter«).
+    noch | TlsVerbindung = Verbinde_tls(&d; »localhost«).
+    noch/Freigeben().
+
+    einer[0] = anderer.
+    PrüfeFehler(d/auftragnehmer/SetzeAusweise(einer); /KeinFehler; »Austausch«).
+    gut/Freigeben().
+    anderer/Freigeben().
+    neu | TlsVerbindung = Verbinde_tls(&d; »anderswo.example«).
+    neu/Freigeben().
+    abgelehnt | TlsVerbindung = Verbinde_tls(&d; »localhost«; /ZertifikatAbgelehnt(/FalscherName)).
+    abgelehnt/Freigeben().
+    ## Die bestehende läuft mit dem alten weiter
+    alt/SchreibeRoh(Textbytes(HOLE)).
+    HöreBis(&alt_tcp; »\r\n\r\nja«; »nach dem Austausch«).
+    alt/Freigeben().
+    d/Ende().
+    PrüfeFehler(d/auftragnehmer/SetzeAusweise(einer); /Geschlossen; »nach dem Ende«).
+}
+
+## Wer dort unverschlüsselt anklopft oder gar nichts sagt, bekommt keine Antwort und hält niemanden auf
+Unverschlüsselt || ()
+{
+    ausweise | [1]TlsAusweis = { LiesAusweis(GUT) }.
+    auskunft | Auskunft = {}.
+    d | Dienst = {}.
+    d/Beginne(&auskunft; {}; ausweise).
+    v | TcpVerbindung = d/Verbinde().
+    v/SchreibeRoh(Textbytes(HOLE)).
+    alles | Textwirt = {}.
+    solange HöreMehr(&v; &alles) {}
+    PrüfeWahr(¬alles/AlsText()/Enthält(»HTTP«); »keine Antwort im Klartext«).
+    alles/Freigeben().
+    v/Freigeben().
+    d/Ende().
+    PrüfeGleich(auskunft/aufträge; N64(0); »kein Auftrag«).
+
+    knapp | Dienst = {}.
+    knapp/Beginne(&auskunft; { /kopfzeit = Zeitspanne/AusMillisekunden(KURZ) }; ausweise).
+    stumm | TcpVerbindung = knapp/Verbinde().
+    puffer | [KLEIN]N8 = {}.
+    n; fehler |= stumm/LeseRoh(puffer).
+    PrüfeWahr(n == 0 ∧ fehler != /Zeitüberschreitung; »Schweigen im Handschlag«).
+    stumm/Freigeben().
+    knapp/Ende().
+
+    ## `Schließen` wartet nicht auf einen Handschlag, der nie endet
+    lang | Dienst = {}.
+    lang/Beginne(&auskunft; { /kopfzeit = Zeitspanne/AusSekunden(EWIG) }; ausweise).
+    hängt | TcpVerbindung = lang/Verbinde().
+    Schlafen(KURZ).
+    uhr | Frist = Bald().
+    lang/Ende().
+    PrüfeWahr(¬uhr/IstAbgelaufen(); »Schließen im Handschlag«).
+    hängt/Freigeben().
+    ausweise[0]/Freigeben().
+
+    *; tot |= HttpAuftragnehmer/Lauschen(0; /NurHier; {}; ausweise).
+    PrüfeFehler(tot; /Geschlossen; »freigegebener Ausweis«).
+}
+
+KLEIN || 16.
+
+Ohne_ausweis || ()
+{
+    auskunft | Auskunft = {}.
+    d | Dienst = {}.
+    d/Beginne(&auskunft).
+    a; * |= HttpAuftraggeber/Neu().
+    adresse | Textwirt = d/Adresse(»/x«).
+    HoleText(&a; adresse/AlsText(); »nein«).
+    adresse/Freigeben().
+    a/Freigeben().
+    wenn TlsVorhanden()
+    {
+        ausweise | [1]TlsAusweis = { LiesAusweis(GUT) }.
+        PrüfeFehler(d/auftragnehmer/SetzeAusweise(ausweise); /UngültigesArgument; »Ausweise ohne https«).
+        ausweise[0]/Freigeben().
+    }
+    d/Ende().
+}
+
+## Viele auf einmal, während die Ausweise wechseln
+VIELE || 8.
+RUNDEN || 6.
+
+Rufer || schablone
+{
+    dienst   | *Dienst.
+    gelungen | N64.
+}
+
+Rufen || (r | *Rufer)
+{
+    für 0..RUNDEN
+    {
+        v | TlsVerbindung = Verbinde_tls(r/dienst; »localhost«).
+        v/SchreibeRoh(Textbytes(HOLE)).
+        tcp | TcpVerbindung = Als_tcp(v).
+        HöreBis(&tcp; »\r\n\r\nja«; »einer von vielen«).
+        v/Freigeben().
+        r/gelungen += 1.
+    }
+}
+
+Gedränge || ()
+{
+    auskunft | Auskunft = {}.
+    ausweise | [2]TlsAusweis = { LiesAusweis(GUT); LiesAusweis(KETTE) }.
+    d | Dienst = {}.
+    d/Beginne(&auskunft; {}; ausweise[..1]).
+    liste | Liste[Rufer] = {}.
+    für 0..VIELE { liste/Anhängen({ /dienst = &d }). }
+    rufer | []Rufer = liste/Sicht().
+    fäden | [VIELE]Faden = {}.
+    für i | 0..VIELE
+    {
+        faden; fehler |= Starten(Rufen; &rufer[i]).
+        PrüfeFehler(fehler; /KeinFehler; »Starten«).
+        fäden[i] = faden.
+    }
+    für i | 0..RUNDEN
+    {
+        PrüfeFehler(d/auftragnehmer/SetzeAusweise(ausweise[1 - i % 2..2 - i % 2]); /KeinFehler; »Austausch im Gedränge«).
+        Schlafen(KURZ : 4).
+    }
+    für i | 0..VIELE
+    {
+        Warten(&fäden[i]).
+        PrüfeGleich(rufer[i]/gelungen; N64(RUNDEN); »alle gelungen«).
+    }
+    liste/Freigeben().
+    d/Ende().
+    für i | 0..ausweise/länge { ausweise[i]/Freigeben(). }
+}
+
+Ausführen || ()
+{
+    EigeneNummern().
+    Ohne_ausweis().
+    wenn ¬TlsVorhanden()
+    {
+        Nichts_übrig().
+        #ausgabe »ohne OpenSSL, TLS nicht geprüft«.
+        #ausgabe 1618.
+        ergo.
+    }
+    Mehrere().
+    Austausch().
+    Unverschlüsselt().
+    Gedränge().
+    Nichts_übrig().
+    Keine_Ausweise_übrig().
+    #ausgabe 1618.
+}

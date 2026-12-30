@@ -629,7 +629,7 @@ v |= Tls/TlsVerbindung/Verbinden(»example.org«; 443; frist) oder_ergo.   ## so
 final v/Freigeben().
 ```
 
-TLS 1.2 und 1.3 kommen aus dem System: SChannel unter Windows, OpenSSL unter Linux, erst beim ersten Verbinden geladen. Eigene Wurzeln nimmt `{ /wurzeln = pem }`. Ob ein Zertifikat widerrufen wurde, wird nicht geprüft. Beispiel: [`d/beispiel_tls.sss`](d/beispiel_tls.sss).
+TLS 1.2 und 1.3 kommen aus dem System: SChannel unter Windows, OpenSSL unter Linux, erst beim ersten Verbinden geladen. Eigene Wurzeln nimmt `{ /wurzeln = pem }`. Ob ein Zertifikat widerrufen wurde, wird nicht geprüft. Die annehmende Seite ist `TlsVerbindung/Annehmen` mit einem `TlsAusweis`. Beispiel: [`d/beispiel_tls.sss`](d/beispiel_tls.sss).
 
 #### HTTP (`std/http.sss`)
 
@@ -664,7 +664,17 @@ auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag)          ## bis zu Schließe
 
 Wie lang Kopfzeilen sein dürfen und wie lange der Auftragnehmer wartet, begrenzt `HttpGrenzen` mit sicheren Vorgaben. Was gegen das Protokoll verstößt, lehnt er selbst ab.
 
-Beispiele: [`d/beispiel_http.sss`](d/beispiel_http.sss) und [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss). `https` nimmt der Auftragnehmer noch nicht an.
+Mit einem Zertifikat spricht er `https`; bei mehreren entscheidet der Rechnername, und austauschen lassen sie sich im laufenden Betrieb:
+
+```sss
+ausweis |= Tls/TlsAusweis/Neu(kette; schlüssel) oder_ergo.   ## zwei Texte im Format PEM
+ausweise | [1]Tls/TlsAusweis = { ausweis }.
+auftragnehmer |= Http/HttpAuftragnehmer/Lauschen(8443; /Überall; {}; ausweise) oder_ergo.
+```
+
+Unter Windows liegt der Schlüssel dabei im Schlüsselspeicher des Benutzers, bis der Ausweis freigegeben ist; nach einem Absturz räumt ihn das nächste Programm weg, das einen Ausweis anlegt.
+
+Beispiele: [`d/beispiel_http.sss`](d/beispiel_http.sss), [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss) und [`d/beispiel_https_auftragnehmer.sss`](d/beispiel_https_auftragnehmer.sss).
 
 ### 9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)
 
@@ -1302,6 +1312,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_tls.sss`](d/beispiel_tls.sss) | `std/tls.sss`: verschlüsselt verbinden, abgelehnte Zertifikate erklären, eigene Wurzel | `e/sss d/beispiel_tls.sss -- example.org` |
 | [`d/beispiel_http.sss`](d/beispiel_http.sss) | `std/http.sss`: Adressen holen, Anfrage mit Rumpf, Weiterleitung, Fehler erklären | `e/sss d/beispiel_http.sss` |
 | [`d/beispiel_http_auftragnehmer.sss`](d/beispiel_http_auftragnehmer.sss) | `std/http.sss`: Anfragen beantworten, Rumpf lesen, Antwort als Strom, gemeinsame Daten mit Sperre, sauber beenden | `e/sss d/beispiel_http_auftragnehmer.sss` |
+| [`d/beispiel_https_auftragnehmer.sss`](d/beispiel_https_auftragnehmer.sss) | `std/http.sss` und `std/tls.sss`: `https` anbieten, Zertifikate im laufenden Betrieb austauschen | `e/sss d/beispiel_https_auftragnehmer.sss -- 8443 kette.pem schlüssel.pem` |
 | [`d/beispiel_entpacken.sss`](d/beispiel_entpacken.sss) | `std/zlib.sss`: gzip stückweise entpacken, Zeile für Zeile oder von Datei zu Datei | `e/sss d/beispiel_entpacken.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |

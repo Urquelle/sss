@@ -1,0 +1,566 @@
+## Standardmodul: Zertifikat und Schlüssel einer Seite, die TLS-Verbindungen annimmt (Teil von »std/tls.sss«, k/netzwerk.md
+## Abschnitt 15). Hier wird gelesen, was in beiden Systemen gleich ist: PEM, die Namen im Zertifikat und der gewünschte Name
+## im ersten Satz der Gegenseite.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+
+## ---------------------------------------------------------------------------
+## DER (X.690)
+## ---------------------------------------------------------------------------
+
+TlsDerArt || schablone { }
+impl TlsDerArt
+{
+    GANZZAHL       | N8 = 2.
+    BYTEFOLGE      | N8 = 4.
+    KENNZEICHEN    | N8 = 6.   ##* OBJECT IDENTIFIER
+    FOLGE          | N8 = 48.
+    DNS_NAME       | N8 = 130. ##* in GeneralName
+    KURVE          | N8 = 160. ##* in ECPrivateKey
+    ERWEITERUNGEN  | N8 = 163. ##* in TBSCertificate
+}
+
+##* Ab hier steht in einem Byte nicht die Länge, sondern wie viele Bytes sie hat
+TLS_DER_LANG || 128.
+##* So viele sind es höchstens
+TLS_DER_LÄNGENBYTES || 4.
+
+##* Liest Zahlen und Blöcke hintereinander. Reicht es nicht, bleibt `gut` unwahr, und alles Weitere ist leer.
+TlsLeser || schablone
+{
+    bytes | []N8.
+    von   | N64.
+    kaputt | Bool.
+}
+
+impl TlsLeser
+{
+    ZuEnde || (*ego) -> Bool { ergo ego/kaputt ∨ ego/von == ego/bytes/länge. }
+
+    Block || (*ego; länge | N64) -> []N8
+    {
+        wenn ego/kaputt ∨ länge > ego/bytes/länge - ego/von
+        {
+            ego/kaputt = wahr.
+            ergo {}.
+        }
+        ego/von += länge.
+        ergo ego/bytes[ego/von - länge..ego/von].
+    }
+
+    ##* Eine Zahl aus `stellen` Bytes, das höchste zuerst
+    Zahl || (*ego; stellen | N64) -> N64
+    {
+        zahl | N64 = 0.
+        für b | ego/Block(stellen) { zahl = zahl * TLS_BYTE + N64(b). }
+        ergo zahl.
+    }
+
+    ##* Ein Block, vor dem seine Länge steht
+    Gemessen || (*ego; stellen | N64) -> []N8 { ergo ego/Block(ego/Zahl(stellen)). }
+
+    ##* Das nächste Element im Format DER; `ganz` samt Art und Länge
+    Element || (*ego) -> (art | N8 = 0; inhalt | []N8 = {}; ganz | []N8 = {})
+    {
+        anfang | N64 = ego/von.
+        art | N8 = N8(ego/Zahl(1)).
+        länge | N64 = ego/Zahl(1).
+        wenn länge >= TLS_DER_LANG
+        {
+            stellen | N64 = länge - TLS_DER_LANG.
+            wenn stellen == 0 ∨ stellen > TLS_DER_LÄNGENBYTES { ego/kaputt = wahr. }
+            länge = ego/Zahl(stellen).
+        }
+        inhalt | []N8 = ego/Block(länge).
+        wenn ego/kaputt { ergo. }
+        ergo art; inhalt; ego/bytes[anfang..ego/von].
+    }
+
+    ##* Der Inhalt des nächsten Elements, wenn es von dieser Art ist
+    Erwarte || (*ego; erwartet | N8) -> []N8
+    {
+        art; inhalt; * |= ego/Element().
+        wenn art != erwartet { ego/kaputt = wahr. }
+        wenn ego/kaputt { ergo {}. }
+        ergo inhalt.
+    }
+}
+
+TlsGleicheBytes || (a | []N8; b | []N8) -> Bool
+{
+    ergo a/länge == b/länge ∧ (a/länge == 0 ∨ SpeicherVergleichen(a/daten; b/daten; a/länge) == 0).
+}
+
+## Art und Länge vor einem Inhalt
+TlsDerKopf || (ziel | *Liste[N8]; art | N8; länge | N64) -> Fehler
+{
+    ziel/VersucheAnhängen(art) oder_ergo.
+    wenn länge < TLS_DER_LANG { ergo ziel/VersucheAnhängen(N8(länge)). }
+    stellen | N64 = 1.
+    teiler | N64 = 1.
+    solange länge : teiler >= TLS_BYTE
+    {
+        teiler *= TLS_BYTE.
+        stellen += 1.
+    }
+    ziel/VersucheAnhängen(N8(TLS_DER_LANG + stellen)) oder_ergo.
+    solange teiler > 0
+    {
+        ziel/VersucheAnhängen(N8(länge : teiler % TLS_BYTE)) oder_ergo.
+        teiler = teiler : TLS_BYTE.
+    }
+    ergo /KeinFehler.
+}
+
+## ---------------------------------------------------------------------------
+## Schlüssel
+## ---------------------------------------------------------------------------
+
+TlsSchlüsselform || variante(N8)
+{
+    Pkcs8.          ##* RFC 5208, der Schlüssel samt Verfahren
+    Rsa.            ##* RFC 8017 (PKCS#1)
+    Ec.             ##* RFC 5915 (SEC 1)
+    Verschlüsselt.  ##* mit einem Passwort
+}
+
+TlsSchlüsselrahmen || schablone
+{
+    form | TlsSchlüsselform.
+    von  | Text.
+    bis  | Text.
+}
+
+TLS_SCHLÜSSELRAHMEN | [4]TlsSchlüsselrahmen = {
+    { /Pkcs8; »-----BEGIN PRIVATE KEY-----«; »-----END PRIVATE KEY-----« };
+    { /Rsa; »-----BEGIN RSA PRIVATE KEY-----«; »-----END RSA PRIVATE KEY-----« };
+    { /Ec; »-----BEGIN EC PRIVATE KEY-----«; »-----END EC PRIVATE KEY-----« };
+    { /Verschlüsselt; »-----BEGIN ENCRYPTED PRIVATE KEY-----«; »-----END ENCRYPTED PRIVATE KEY-----« }
+}.
+
+##* Steht in den beiden älteren Formen vor einem Schlüssel mit Passwort (RFC 1421)
+TLS_MIT_PASSWORT || »Proc-Type:«.
+
+## Als ganze DER-Elemente: Fassung 0, rsaEncryption samt NULL, id-ecPublicKey
+TLS_PKCS8_FASSUNG | [3]N8 = { 2; 1; 0 }.
+TLS_RSA_VERFAHREN | [13]N8 = { 6; 9; 42; 134; 72; 134; 247; 13; 1; 1; 1; 5; 0 }.
+TLS_EC_VERFAHREN  | [9]N8 = { 6; 7; 42; 134; 72; 206; 61; 2; 1 }.
+
+## Verpackt einen der beiden älteren Schlüssel als PKCS#8
+TlsPkcs8Schreiben || (verfahren | []N8; zusatz | []N8; schlüssel | []N8; ziel | *Liste[N8]) -> Fehler
+{
+    rest | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
+    final TlsVergessen(&rest).
+    rest/VersucheAnhängenAlle(TLS_PKCS8_FASSUNG) oder_ergo.
+    TlsDerKopf(&rest; TlsDerArt/FOLGE; verfahren/länge + zusatz/länge) oder_ergo.
+    rest/VersucheAnhängenAlle(verfahren) oder_ergo.
+    rest/VersucheAnhängenAlle(zusatz) oder_ergo.
+    TlsDerKopf(&rest; TlsDerArt/BYTEFOLGE; schlüssel/länge) oder_ergo.
+    rest/VersucheAnhängenAlle(schlüssel) oder_ergo.
+    TlsDerKopf(ziel; TlsDerArt/FOLGE; rest/länge) oder_ergo.
+    ergo ziel/VersucheAnhängenAlle(rest/Sicht()).
+}
+
+## Die Kurve steht im Schlüssel selbst, in PKCS#8 gehört sie zum Verfahren
+TlsKurve || (schlüssel | []N8) -> []N8
+{
+    außen | TlsLeser = { /bytes = schlüssel }.
+    innen | TlsLeser = { /bytes = außen/Erwarte(TlsDerArt/FOLGE) }.
+    innen/Erwarte(TlsDerArt/GANZZAHL).
+    innen/Erwarte(TlsDerArt/BYTEFOLGE).
+    ergo innen/Erwarte(TlsDerArt/KURVE).
+}
+
+## Überschreibt den Inhalt, bevor der Speicher frei wird
+TlsVergessen || (l | *Liste[N8])
+{
+    block | []N8 = l/Block().
+    für i | 0..block/länge { block[i] = 0. }
+    l/Freigeben().
+}
+
+##* Der erste private Schlüssel im Text, als PKCS#8. Der Text darf auch Zertifikate enthalten.
+TlsSchlüsselLesen || (t | Text; ziel | *Liste[N8]) -> Fehler
+{
+    für r | TLS_SCHLÜSSELRAHMEN
+    {
+        weiche t/Finde(r/von)
+        {
+            /Nichts      => {}
+            /Etwas(vorn) =>
+            {
+                wenn r/form == /Verschlüsselt { ergo /NichtUnterstützt. }
+                rest | Text = t/Teiltext(vorn + r/von/länge; t/länge).
+                weiche rest/Finde(r/bis)
+                {
+                    /Nichts     => { ergo /UngültigesFormat. }
+                    /Etwas(bis) => { ergo TlsSchlüsselAus(rest/Teiltext(0; bis); r/form; ziel). }
+                }
+            }
+        }
+    }
+    ergo /UngültigesFormat.
+}
+
+TlsSchlüsselAus || (t | Text; form | TlsSchlüsselform; ziel | *Liste[N8]) -> Fehler
+{
+    wenn t/Enthält(TLS_MIT_PASSWORT) { ergo /NichtUnterstützt. }
+    roh | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
+    final TlsVergessen(&roh).
+    TlsBase64Lesen(t; &roh) oder_ergo.
+    bytes | []N8 = roh/Sicht().
+    leser | TlsLeser = { /bytes = bytes }.
+    leser/Erwarte(TlsDerArt/FOLGE).
+    wenn leser/kaputt ∨ ¬leser/ZuEnde() { ergo /UngültigesFormat. }
+    weiche form
+    {
+        /Rsa => { ergo TlsPkcs8Schreiben(TLS_RSA_VERFAHREN; {}; bytes; ziel). }
+        /Ec  =>
+        {
+            kurve | []N8 = TlsKurve(bytes).
+            wenn kurve/länge == 0 { ergo /UngültigesFormat. }
+            ergo TlsPkcs8Schreiben(TLS_EC_VERFAHREN; kurve; bytes; ziel).
+        }
+        sonst => { ergo ziel/VersucheAnhängenAlle(bytes). }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Namen
+## ---------------------------------------------------------------------------
+
+## subjectAltName, 2.5.29.17
+TLS_NAMEN_KENNZEICHEN | [3]N8 = { 85; 29; 17 }.
+TLS_PLATZHALTER || »*.«.
+
+##* Die Rechnernamen, für die ein Zertifikat gilt (RFC 5280 4.2.1.6). Der alte Platz dafür, `CN`, zählt nicht mehr.
+TlsNamenLesen || (zertifikat | []N8; ziel | *TlsStücke) -> Fehler
+{
+    ganz | TlsLeser = { /bytes = zertifikat }.
+    außen | TlsLeser = { /bytes = ganz/Erwarte(TlsDerArt/FOLGE) }.
+    innen | TlsLeser = { /bytes = außen/Erwarte(TlsDerArt/FOLGE) }.
+    solange ¬innen/ZuEnde()
+    {
+        art; inhalt; * |= innen/Element().
+        wenn art != TlsDerArt/ERWEITERUNGEN { weiter. }
+        umschlag | TlsLeser = { /bytes = inhalt }.
+        liste | TlsLeser = { /bytes = umschlag/Erwarte(TlsDerArt/FOLGE) }.
+        solange ¬liste/ZuEnde()
+        {
+            eine | TlsLeser = { /bytes = liste/Erwarte(TlsDerArt/FOLGE) }.
+            wenn ¬TlsGleicheBytes(eine/Erwarte(TlsDerArt/KENNZEICHEN); TLS_NAMEN_KENNZEICHEN) { weiter. }
+            ## Dazwischen kann stehen, ob sie zwingend ist
+            solange ¬eine/ZuEnde()
+            {
+                art2; inhalt2; * |= eine/Element().
+                wenn art2 != TlsDerArt/BYTEFOLGE { weiter. }
+                hülle | TlsLeser = { /bytes = inhalt2 }.
+                namen | TlsLeser = { /bytes = hülle/Erwarte(TlsDerArt/FOLGE) }.
+                solange ¬namen/ZuEnde()
+                {
+                    art3; name; * |= namen/Element().
+                    wenn art3 != TlsDerArt/DNS_NAME ∨ name/länge == 0 { weiter. }
+                    ziel/bytes/VersucheAnhängenAlle(name) oder_ergo.
+                    ziel/enden/VersucheAnhängen(ziel/bytes/länge) oder_ergo.
+                }
+            }
+        }
+    }
+    wenn ganz/kaputt ∨ außen/kaputt ∨ innen/kaputt { ergo /UngültigesFormat. }
+    ergo /KeinFehler.
+}
+
+##* Gilt ein Eintrag wie `example.org` oder `*.example.org` für `name`? Der Platzhalter steht für genau einen Teil.
+TlsNamePasst || (eintrag | Text; name | Text) -> Bool
+{
+    wenn ¬eintrag/StartetMit(TLS_PLATZHALTER) { ergo eintrag/Gleich(name; /GroßKleinschreibungIgnorieren). }
+    weiche name/Finde(».«)
+    {
+        /Nichts       => { ergo unwahr. }
+        /Etwas(punkt) =>
+        {
+            ergo punkt > 0 ∧ eintrag/Teiltext(1; eintrag/länge)/Gleich(name/Teiltext(punkt; name/länge); /GroßKleinschreibungIgnorieren).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Der Name, den die Gegenseite nennt
+## ---------------------------------------------------------------------------
+
+TlsGruß || schablone { }
+impl TlsGruß
+{
+    HANDSCHLAG    | N64 = 22. ##* Art eines Satzes (RFC 8446 5.1)
+    CLIENT_HELLO  | N64 = 1.
+    SERVER_NAME   | N64 = 0.  ##* Art einer Erweiterung (RFC 6066)
+    HOST_NAME     | N64 = 0.
+    SATZKOPF      | N64 = 5.
+    NACHRICHTKOPF | N64 = 4.
+    FASSUNG_UND_ZUFALL | N64 = 34.
+    HÖCHSTENS     | N64 = 65536. ##* länger ist keine ernst gemeinte Begrüßung
+}
+
+##* Sucht im ersten Satz der Gegenseite den Rechnernamen, den sie erreichen will. `fertig` ist unwahr, solange die Begrüßung nicht
+##* ganz da ist. Leer ist der Name, wenn sie keinen nennt, und auch, wenn sie Unsinn schickt: Den lehnt der Handschlag ab.
+##* `speicher` hält, worauf `name` zeigt.
+TlsGrußLesen || (bytes | []N8; speicher | *Liste[N8]) -> (fertig | Bool = wahr; name | Text = »«; fehler | Fehler = /KeinFehler)
+{
+    speicher/Leeren().
+    sätze | TlsLeser = { /bytes = bytes }.
+    solange wahr
+    {
+        wenn bytes/länge - sätze/von < TlsGruß/SATZKOPF { ergo unwahr. }
+        art | N64 = sätze/Zahl(1).
+        sätze/Block(2).
+        länge | N64 = sätze/Zahl(2).
+        wenn art != TlsGruß/HANDSCHLAG ∨ länge == 0 ∨ länge > TLS_EINGANG { ergo wahr. }
+        wenn bytes/länge - sätze/von < länge { ergo unwahr. }
+        ## Eine Begrüßung darf auf mehrere Sätze verteilt sein
+        speicher/VersucheAnhängenAlle(sätze/Block(länge)) oder_ergo.
+        wenn speicher/länge < TlsGruß/NACHRICHTKOPF { weiter. }
+        nachricht | TlsLeser = { /bytes = speicher/Sicht() }.
+        wenn nachricht/Zahl(1) != TlsGruß/CLIENT_HELLO { ergo wahr. }
+        nötig | N64 = nachricht/Zahl(3).
+        wenn nötig > TlsGruß/HÖCHSTENS { ergo wahr. }
+        wenn speicher/länge < TlsGruß/NACHRICHTKOPF + nötig { weiter. }
+        ergo wahr; TlsGrußName(nachricht/Block(nötig)).
+    }
+    unerreichbar.
+}
+
+## Aus dem Inhalt von ClientHello (RFC 8446 4.1.2)
+TlsGrußName || (inhalt | []N8) -> Text
+{
+    l | TlsLeser = { /bytes = inhalt }.
+    l/Block(TlsGruß/FASSUNG_UND_ZUFALL).
+    l/Gemessen(1). ## Kennung der Sitzung
+    l/Gemessen(2). ## Verfahren
+    l/Gemessen(1). ## Kompression
+    erweiterungen | TlsLeser = { /bytes = l/Gemessen(2) }.
+    solange ¬erweiterungen/ZuEnde()
+    {
+        art | N64 = erweiterungen/Zahl(2).
+        eine | TlsLeser = { /bytes = erweiterungen/Gemessen(2) }.
+        wenn art != TlsGruß/SERVER_NAME { weiter. }
+        namen | TlsLeser = { /bytes = eine/Gemessen(2) }.
+        solange ¬namen/ZuEnde()
+        {
+            sorte | N64 = namen/Zahl(1).
+            name | []N8 = namen/Gemessen(2).
+            wenn sorte == TlsGruß/HOST_NAME ∧ ¬namen/kaputt { ergo BytesAlsText(name). }
+        }
+    }
+    ergo »«.
+}
+
+## ---------------------------------------------------------------------------
+## Ausweise
+## ---------------------------------------------------------------------------
+
+## Was hinter einem `TlsAusweis` steht. Jede Verbindung, die damit angenommen wurde, hält sie bis zu ihrem Ende.
+TlsUrkunde || schablone
+{
+    bs       | TlsBsAusweis.
+    namen    | TlsStücke.
+    verweise | N64. ##* nur unter `tls_ausweis_sperre`
+}
+
+TlsAusweisPlatz || schablone
+{
+    generation | N32.
+    urkunde    | Option[*TlsUrkunde].
+}
+
+## Schützt die Tafel und die Verweise; gerechnet wird darunter nie
+tls_ausweis_sperre | NetzSperre.
+tls_ausweise       | Liste[TlsAusweisPlatz].
+tls_ausweis_freie  | Liste[N32].
+
+TlsUrkundeHalten || (u | *TlsUrkunde)
+{
+    tls_ausweis_sperre/Sperren().
+    u/verweise += 1.
+    tls_ausweis_sperre/Entsperren().
+}
+
+TlsUrkundeLoslassen || (u | *TlsUrkunde)
+{
+    tls_ausweis_sperre/Sperren().
+    u/verweise -= 1.
+    letzter | Bool = u/verweise == 0.
+    tls_ausweis_sperre/Entsperren().
+    wenn ¬letzter { ergo. }
+    TlsBsAusweisFrei(&u/bs).
+    u/namen/Freigeben().
+    Freigeben(u; &netz_wirt).
+}
+
+##* Hält die Urkunden aller Ausweise; `Geschlossen`, wenn einer davon freigegeben ist, `UngültigesArgument`, wenn es keine gibt. Auch
+##* nach einem Fehler gehört `TlsUrkundenLoslassen` dazu.
+TlsUrkundenHalten || (ausweise | []TlsAusweis; ziel | *Liste[*TlsUrkunde]) -> Fehler
+{
+    wenn ausweise/länge == 0 { ergo /UngültigesArgument. }
+    ziel/VersucheReserviere(ausweise/länge) oder_ergo.
+    tls_ausweis_sperre/Sperren().
+    final tls_ausweis_sperre/Entsperren().
+    für a | ausweise
+    {
+        wenn a/generation == 0 ∨ N64(a/nummer) >= tls_ausweise/länge { ergo /Geschlossen. }
+        platz | *TlsAusweisPlatz = &tls_ausweise[N64(a/nummer)].
+        wenn platz/generation != a/generation { ergo /Geschlossen. }
+        weiche platz/urkunde
+        {
+            /Nichts   => { ergo /Geschlossen. }
+            /Etwas(u) =>
+            {
+                ziel/VersucheAnhängen(u) oder_ergo.
+                u/verweise += 1.
+            }
+        }
+    }
+    ergo /KeinFehler.
+}
+
+TlsUrkundenLoslassen || (urkunden | *Liste[*TlsUrkunde])
+{
+    für u | urkunden/Sicht() { TlsUrkundeLoslassen(u). }
+    urkunden/Freigeben().
+}
+
+## An welcher Stelle die passende steht. Ein genauer Name geht vor einem mit Platzhalter; passt keiner, die erste
+TlsUrkundeFür || (urkunden | []*TlsUrkunde; name | Text) -> N64
+{
+    mit_platzhalter | N64 = 0.
+    gefunden | Bool = unwahr.
+    für stelle | 0..urkunden/länge
+    {
+        u | *TlsUrkunde = urkunden[stelle].
+        für i | 0..u/namen/enden/länge
+        {
+            eintrag | Text = BytesAlsText(u/namen/Eine(i)).
+            wenn ¬TlsNamePasst(eintrag; name) { weiter. }
+            wenn ¬eintrag/StartetMit(TLS_PLATZHALTER) { ergo stelle. }
+            wenn ¬gefunden { mit_platzhalter = stelle. }
+            gefunden = wahr.
+        }
+    }
+    ergo mit_platzhalter.
+}
+
+## `fassungen` gibt es nur für die Prüfungen
+TlsAusweisAnlegen || (kette | Text; schlüssel | Text; fassungen | TlsFassungen) -> (ausweis | TlsAusweis = {}; fehler | Fehler = /KeinFehler)
+{
+    zertifikate | TlsStücke = TlsStücke/Neu().
+    final zertifikate/Freigeben().
+    TlsPemLesen(kette; &zertifikate) oder_ergo.
+    wenn zertifikate/IstLeer() { ergo fehler = /UngültigesFormat. }
+    pkcs8 | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
+    final TlsVergessen(&pkcs8).
+    TlsSchlüsselLesen(schlüssel; &pkcs8) oder_ergo.
+    neu |= Anfordern(TlsUrkunde; &netz_wirt) oder_ergo.
+    weiche neu
+    {
+        /Nichts   => { ergo fehler = /KeinSpeicher. }
+        /Etwas(u) =>
+        {
+            u/verweise = 1.
+            u/namen = TlsStücke/Neu().
+            status | Fehler = TlsNamenLesen(zertifikate/Eine(0); &u/namen).
+            wenn status/IstIo()
+            {
+                tls_sperre/Sperren().
+                status = TlsBsBereitmachen().
+                wenn status/IstIo() { status = TlsBsAusweisNeu(&u/bs; &zertifikate; pkcs8/Sicht(); fassungen). }
+                tls_sperre/Entsperren().
+            }
+            ausweis | TlsAusweis = {}.
+            wenn status/IstIo()
+            {
+                aufgenommen; voll |= TlsAusweisAufnehmen(u).
+                ausweis = aufgenommen.
+                status = voll.
+            }
+            wenn status/IstNio()
+            {
+                TlsUrkundeLoslassen(u).
+                ergo fehler = status.
+            }
+            ergo ausweis.
+        }
+    }
+}
+
+TlsAusweisAufnehmen || (u | *TlsUrkunde) -> (ausweis | TlsAusweis = {}; fehler | Fehler = /KeinFehler)
+{
+    tls_ausweis_sperre/Sperren().
+    final tls_ausweis_sperre/Entsperren().
+    tls_ausweise/wirt = /Etwas(&netz_wirt).
+    tls_ausweis_freie/wirt = /Etwas(&netz_wirt).
+    wenn tls_ausweis_freie/IstLeer()
+    {
+        ## So viel, dass das Zurückgeben nie an Speicher scheitert
+        tls_ausweis_freie/VersucheReserviere(tls_ausweise/länge + 1) oder_ergo.
+        tls_ausweise/VersucheAnhängen({}) oder_ergo.
+        tls_ausweis_freie/VersucheAnhängen(N32(tls_ausweise/länge - 1)) oder_ergo.
+    }
+    nummer | N32 = weiche tls_ausweis_freie/Pop() { /Etwas(n) => n. /Nichts => 0. }.
+    platz | *TlsAusweisPlatz = &tls_ausweise[N64(nummer)].
+    platz/generation = platz/generation +% 1.
+    wenn platz/generation == 0 { platz/generation = 1. }
+    platz/urkunde = /Etwas(u).
+    ergo { /nummer = nummer; /generation = platz/generation }.
+}
+
+##* Zertifikat und privater Schlüssel, mit denen sich ein Auftragnehmer ausweist, für `TlsVerbindung/Annehmen` und den
+##* `HttpAuftragnehmer`. Kopien meinen denselben Ausweis.
+##*
+##* Unter Windows liegt der Schlüssel bis zum Freigeben im Schlüsselspeicher des Benutzers, denn nur dort findet ihn das System.
+##* Stürzt das Programm vorher ab, löscht ihn das nächste Programm, das auf diesem Rechner einen Ausweis anlegt.
+TlsAusweis || schablone
+{
+    nummer, generation | N32.
+}
+
+impl TlsAusweis
+{
+    ##* Beides im Format PEM: `kette` beginnt mit dem eigenen Zertifikat, dahinter stehen die der Zwischenstellen; `schlüssel` ist
+    ##* ein privater Schlüssel ohne Passwort, RSA oder ECDSA. Beides darf in einem Text stehen. Für welche Rechnernamen der
+    ##* Ausweis gilt, steht im Zertifikat.
+    ##*
+    ##* `UngültigesFormat`: Eins von beiden ist nicht zu lesen; `UngültigesArgument`: Sie gehören nicht zusammen;
+    ##* `NichtUnterstützt`: Der Schlüssel hat ein Passwort oder ein Verfahren, das dieses System nicht kennt, oder es gibt hier
+    ##* kein TLS.
+    Neu || (kette | Text; schlüssel | Text) -> (ausweis | TlsAusweis = {}; fehler | Fehler = /KeinFehler)
+    {
+        ausweis; status |= TlsAusweisAnlegen(kette; schlüssel; /Alle).
+        ergo ausweis; status.
+    }
+}
+
+impl MitFreigabe für TlsAusweis
+{
+    ##* Verbindungen, die er noch ausweist, laufen weiter. Mehrfach ist harmlos.
+    Freigeben || (*ego)
+    {
+        gefunden | Option[*TlsUrkunde] = /Nichts.
+        tls_ausweis_sperre/Sperren().
+        wenn ego/generation != 0 ∧ N64(ego/nummer) < tls_ausweise/länge
+        {
+            platz | *TlsAusweisPlatz = &tls_ausweise[N64(ego/nummer)].
+            wenn platz/generation == ego/generation
+            {
+                gefunden = platz/urkunde.
+                platz/urkunde = /Nichts.
+                weiche gefunden { /Etwas(*) => { tls_ausweis_freie/Anhängen(ego/nummer). } /Nichts => {} }
+            }
+        }
+        tls_ausweis_sperre/Entsperren().
+        weiche gefunden { /Etwas(u) => { TlsUrkundeLoslassen(u). } /Nichts => {} }
+    }
+}

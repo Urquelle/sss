@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Erzeugt die Zertifikate für t/stdlib/tls*.sss neu (sss-knhy.3). Nutzung: bash s/tls_zertifikate.sh
-# Sie gelten nur für Prüfungen: Schlüssel und Passwort (»sss«) liegen offen im Projekt. Gültig bis 2099, damit keine
+# Sie gelten nur für Prüfungen: Die Schlüssel liegen offen im Projekt. Gültig bis 2099, damit keine
 # Prüfung eines Tages von selbst scheitert.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -32,7 +32,15 @@ copy_extensions = none
 commonName = supplied
 CNF
 
-schlüssel() { openssl ecparam -name prime256v1 -genkey -noout -out "$1.key"; }
+# Jede Form, in der Schlüssel üblich sind, kommt einmal vor
+schlüssel() {
+    case "$1" in
+        platzhalter) openssl genrsa -out "$1.key" 2048 2>/dev/null ;;                # PRIVATE KEY (PKCS#8), RSA
+        kette) openssl genrsa -traditional -out "$1.key" 2048 2>/dev/null ;;         # RSA PRIVATE KEY
+        fremder_name) openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out "$1.key" ;; # PRIVATE KEY, ECDSA
+        *) openssl ecparam -name prime256v1 -genkey -noout -out "$1.key" ;;          # EC PRIVATE KEY
+    esac
+}
 
 # zertifikat <Datei> <CN> <von> <bis> <Erweiterungen> [-selfsign | -cert … -keyfile …]
 zertifikat() {
@@ -57,10 +65,16 @@ zertifikat abgelaufen   localhost 20010101000000Z 20020101000000Z  "$(blatt serv
 zertifikat zu_frueh     localhost 20980101000000Z $BIS             "$(blatt serverAuth "$LOKAL")" "${VON_WURZEL[@]}"
 zertifikat fremder_name localhost $AB             $BIS             "$(blatt serverAuth DNS:anderswo.example)" "${VON_WURZEL[@]}"
 zertifikat falscher_zweck localhost $AB           $BIS             "$(blatt clientAuth "$LOKAL")" "${VON_WURZEL[@]}"
+zertifikat platzhalter  viele     $AB             $BIS             "$(blatt serverAuth "DNS:*.viele.example,DNS:viele.example")" "${VON_WURZEL[@]}"
+zertifikat zwischen "SSS Zwischenstelle" $AB $BIS "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n" \
+    "${VON_WURZEL[@]}"
+zertifikat kette        localhost $AB             $BIS             "$(blatt serverAuth "$LOKAL")" -cert zwischen.pem -keyfile zwischen.key
 zertifikat selbst       localhost $AB             $BIS             "$(blatt serverAuth "$LOKAL")" -selfsign -keyfile selbst.key
 
-for n in gut abgelaufen zu_frueh fremder_name falscher_zweck selbst; do
-    openssl pkcs12 -export -keysig -inkey $n.key -in $n.pem -passout pass:sss -out $n.p12
+# Zertifikat und Schlüssel in einer Datei
+for n in gut abgelaufen zu_frueh fremder_name falscher_zweck platzhalter selbst; do
+    cat $n.pem $n.key > "$ZIEL/$n.pem"
 done
-cp ./*.p12 wurzel.pem selbst.pem "$ZIEL/"
+cat kette.pem zwischen.pem kette.key > "$ZIEL/kette.pem"
+cp wurzel.pem "$ZIEL/"
 ls -l "$ZIEL"
