@@ -406,6 +406,23 @@ bau_übersetzen_quellen(
     {
         return bau_fehler(schöpfer, "%s", backend_meldung.daten);
     }
+    if (e->profil != NULL)
+    {
+        *e->profil = (SPF_profil_t){0};
+        if (backend.liefert != BAU_LIEFERT_LAUF)
+        {
+            return bau_fehler(schöpfer, "Ein Profil gibt es nur für die VM, nicht mit dem Backend »%s«.", e->backend);
+        }
+        if (e->datenrennen)
+        {
+            return bau_fehler(schöpfer, "Ein Profil geht nicht zusammen mit der Suche nach Datenrennen: "
+                "Sie bremst jeden Zugriff und verfälscht die Zeiten.");
+        }
+        if (!bis_bs_hat_fäden())
+        {
+            return bau_fehler(schöpfer, "Ein Profil gibt es auf dieser Plattform (WebAssembly) nicht.");
+        }
+    }
     SPF_erweiterung_t** durchläufe = schöpfer->pspeicher->Anfordern(
         schöpfer->pspeicher, ((g64)e->durchläufe_anzahl + 1) * (g64)sizeof(SPF_erweiterung_t*));
     for (g32 i = 0; i < e->durchläufe_anzahl; ++i)
@@ -691,6 +708,10 @@ bau_übersetzen_quellen(
             return bau_gescheitert();
         }
     }
+    if (modul != NULL && e->profil != NULL && !e->nur_prüfen)
+    {
+        spf_ir_profil_vorbereiten(schöpfer->pspeicher, modul);
+    }
     if (modul == NULL || !spf_opt_modul_ausführen(schöpfer->pspeicher, schöpfer, modul, opt_stufe, diag, NULL))
     {
         return bau_abbruch(e, diag);
@@ -837,6 +858,7 @@ spf_bau_ausführen(
         .argumente = e->argumente,
         .ohne_jit = e->ohne_jit,
         .datenrennen = e->datenrennen,
+        .profil = e->profil,
         .anhaltbar = beende_prozess,
         .inspektion = e->zuschauer,
     };

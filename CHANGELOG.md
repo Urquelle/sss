@@ -7,6 +7,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Profil: Wo verbringt ein Programm seine Zeit? (`sss-bth`):** `sss --profil programm.sss` gibt nach dem Lauf in der VM die 20 Routinen mit der längsten Ausführungszeit aus, mit Eigen- und Gesamtzeit. Der JIT bleibt an, das Programm läuft höchstens rund 4 % langsamer. Eingebettete Routinen stehen unter ihrem eigenen Namen, C-Routinen und Fäden sind dabei. Beispiel: `d/beispiel_ersteller_profil.sss`.
+  - **In der Werkbank (`std/ersteller.sss`):** Mit `einstellungen/profil` kommt nach dem Lauf je Routine ein Ereignis `RoutineAusgeführt`. `std/ersteller_statistik.sss` macht daraus eine Rangliste, auch einzeln mit `stat/GibLauf()`.
 - **Sammlungen rückwärts durchlaufen (`std/sammlung`, `sss-huoz`):** `für x | liste/Rückwärts()` geht vom letzten Element zum ersten, ohne die Sammlung zu ändern. `Liste` und `Ring` erfüllen dafür den neuen Vertrag `MitRückwärtsIteration` aus `std/kern.sss`; für Sichten und Felder gibt es `Rückwärts(sicht)` in `std/sammlung/algorithmen.sss`.
 - **`knoten/Zeichen()` nennt den Operator (`std/ersteller.sss`, `sss-0jkp`):** `+`, `¬`, `+=` und alle übrigen als Text, für Knoten aus `Code` und aus einer Werkbank. Bisher ließen sich `a + b` und `a * b` nur am Text zwischen den Kindern unterscheiden. `d/beispiel_code_knoten.sss` leitet damit eine Formel ab.
 - **Warnungen für `weiche` (`sss-k8jl`):** Ein bloßer Name im Muster bindet eine Variable und passt auf alles. Heißt eine sichtbare Konstante so (`weiche art { EINS => … }`), warnt der Ersteller jetzt mit E0067, auch bei `wenn` und `solange` mit Muster. E0068 meldet den Zweig hinter einem, der schon alles trifft. Beispiel: `d/beispiel_muster_konstanten.sss`.

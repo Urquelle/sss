@@ -131,6 +131,28 @@ struct SPF_vm_inspektion_t
     w32 verschachtelt;
 };
 
+// Eine Routine im Profil eines Laufs. Eingebettete stehen unter ihrem eigenen Namen
+typedef struct SPF_profil_eintrag_t
+{
+    g32 nummer;       // Routine in der IR
+    BIS_text_t name;  // wie in der IR
+    BIS_text_t datei; // leer ohne Quellstelle
+    g32 zeile;
+    w32 ist_fremd;
+    n64 eigen_ns;     // in ihr selbst
+    n64 gesamt_ns;    // auch in allem, was sie ruft
+    n64 proben;       // so oft stand sie dabei zuoberst
+} SPF_profil_eintrag_t;
+
+// Ausführungszeit je Routine, durch Abtasten gemessen (spf/vm_profil.c); längste Eigenzeit zuerst
+typedef struct SPF_profil_t
+{
+    SPF_profil_eintrag_t* einträge;
+    g32 anzahl;
+    n64 gemessen_ns; // über alle Fäden
+    n64 proben;
+} SPF_profil_t;
+
 // Für `max_schritte`: keine Grenze (gewöhnlicher Programmlauf)
 #define SPF_VM_OHNE_SCHRITTGRENZE UINT64_MAX
 
@@ -163,6 +185,10 @@ struct SPF_backend_optionen_t
     // NULL (Standard): niemand sieht zu. Sonst interpretiert die VM alles
     SPF_vm_inspektion_t* inspektion;
     struct SPF_vm_ebene_t* ebene; // setzt die VM selbst: der Eintritt, aus dem ein Callback kommt
+    // NULL (Standard): nicht messen. Sonst kommt hierher, wo der Lauf seine Zeit verbringt; das Modul muss
+    // `spf_ir_profil_vorbereiten` hinter sich haben. Braucht Fäden, nicht zusammen mit `inspektion`
+    SPF_profil_t* profil;
+    struct SPF_vm_profil_faden_t* profil_faden; // setzt die VM selbst: Lauf ohne Fäden
     // Für `code/Knoten()` und `Rumpf(symbol)`: Code liest sich mit den Erweiterungen, die in `code_schöpfer` an dieser
     // Stelle gelten; dort steht, was den Lauf auslöst. NULL (Standard): ohne Erweiterungen
     const struct SPF_schöpfer_t* code_schöpfer;

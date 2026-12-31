@@ -37,6 +37,7 @@ enum
     WB_ZAHL_ASB,
     WB_ZAHL_IR,
     WB_ZAHL_DURCHLÄUFE,
+    WB_ZAHL_PROFIL,
     WB_ZAHL_ANZAHL,
 };
 
@@ -53,6 +54,7 @@ enum
     WB_EREIGNIS_DURCHLAUF,
     WB_EREIGNIS_ROUTINE_ÜBERSETZT,
     WB_EREIGNIS_DEKLARATION,
+    WB_EREIGNIS_ROUTINE_AUSGEFÜHRT,
 };
 
 // Zahlfelder eines Ereignisses, wie »WerkbankEreignisZahl« sie liest. Eine Nummer kann je Art etwas
@@ -60,17 +62,18 @@ enum
 enum
 {
     WB_FELD_ART,
-    WB_FELD_PHASE_SCHWERE_BACKEND, // Phase, Schwere, Backend; ModulGeladen: über `#import`
+    WB_FELD_PHASE_SCHWERE_BACKEND, // Phase, Schwere, Backend; ModulGeladen: über `#import`; RoutineAusgeführt: fremd
     WB_FELD_ZEILE,
     WB_FELD_SPALTE,
     WB_FELD_ERFOLG_BLÖCKE,
-    WB_FELD_RÜCKGABE_BEFEHLE,      // Fertig: Rückgabe; sonst Befehle (nachher)
+    WB_FELD_RÜCKGABE_BEFEHLE,      // Fertig: Rückgabe; RoutineAusgeführt: Proben; sonst Befehle (nachher)
     WB_FELD_HAT_RÜCKGABE_KOMPLEXITÄT,
     WB_FELD_ZEIT,
     WB_FELD_FADEN,
     WB_FELD_DAUER,
     WB_FELD_BEFEHLE_VORHER,
     WB_FELD_BYTES,
+    WB_FELD_GESAMT, // RoutineAusgeführt: mit allem, was sie ruft
     WB_ZAHL_FELDER,
 };
 
@@ -626,6 +629,26 @@ werkbank_semantik_fertig(void* kontext, SEM_t* semantik, SYN_asb_t* asb)
     }
 }
 
+// Die Ausführungszeit je Routine, die längste Eigenzeit zuerst
+static void
+werkbank_profil_liefern(SPF_werkbank_t* bank, const SPF_profil_t* profil)
+{
+    g64 zeit = (g64)werkbank_zeit(bank);
+    for (g32 i = 0; i < profil->anzahl && !bank->abgebrochen; ++i)
+    {
+        const SPF_profil_eintrag_t* eintrag = &profil->einträge[i];
+        wb_ereignis_t e = { .datei = eintrag->datei, .text = bis_text(""), .name = eintrag->name };
+        e.zahl[WB_FELD_ART] = WB_EREIGNIS_ROUTINE_AUSGEFÜHRT;
+        e.zahl[WB_FELD_PHASE_SCHWERE_BACKEND] = eintrag->ist_fremd ? 1 : 0;
+        e.zahl[WB_FELD_ZEILE] = eintrag->zeile;
+        e.zahl[WB_FELD_RÜCKGABE_BEFEHLE] = (g64)eintrag->proben;
+        e.zahl[WB_FELD_DAUER] = (g64)eintrag->eigen_ns;
+        e.zahl[WB_FELD_GESAMT] = (g64)eintrag->gesamt_ns;
+        e.zahl[WB_FELD_ZEIT] = zeit;
+        werkbank_liefern(bank, &e);
+    }
+}
+
 typedef struct
 {
     w32 erfolg;
@@ -703,6 +726,7 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
         durchläufe[i] = bis_sf_wert(&bank->durchläufe, i);
     }
 
+    SPF_profil_t profil = {0};
     static const g32 stufen[] = { -1, SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O1, SPF_OPT_STUFE_O2, SPF_OPT_STUFE_OS };
     g64 opt = bank->zahlen[WB_ZAHL_OPT];
     SPF_bau_einstellungen_t einstellungen = {
@@ -714,6 +738,7 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
         .ziel_gesetzt = bank->zahlen[WB_ZAHL_ZIEL] != 0,
         .ausgabe = ausgabe.größe > 0 ? ausgabe.daten : NULL,
         .nur_objekt = bank->zahlen[WB_ZAHL_NUR_OBJEKT] != 0,
+        .profil = bank->zahlen[WB_ZAHL_PROFIL] != 0 ? &profil : NULL,
         .bib = bank->zahlen[WB_ZAHL_BIB] != 0,
         .dekl = dekl.größe > 0 ? dekl.daten : NULL,
         .nur_prüfen = nur_prüfen,
@@ -798,6 +823,7 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
             {
                 werkbank_fehler(bank, "Laufzeitfehler", lauf.fehler_text);
             }
+            werkbank_profil_liefern(bank, &profil);
         }
     }
     ab.erfolg = ab.erfolg && !bank->abgebrochen;

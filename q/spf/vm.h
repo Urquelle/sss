@@ -72,6 +72,7 @@ struct SPF_vm_programm_t
     BIS_SegmentFeld(SPF_vm_befehl_t) befehle;
     BIS_SegmentFeld(SPF_vm_rufort_t) rufstellen; // aufsteigend nach pc; leer ohne Stapelverlauf
     BIS_SegmentFeld(SPF_ir_ort_t) orte; // zu befehle: woraus jeder entstand
+    BIS_SegmentFeld(g32) herkunft; // zu befehle: Rufstelle oder 0; leer, wenn das Modul nicht für ein Profil ist
     BIS_SegmentFeld(SPF_vm_routine_t) routinen;
     BIS_tabelle_t* routinen_nach_name;
     BIS_SegmentFeld(g32) aufruf_argumente;

@@ -46,6 +46,7 @@ Einstellungen || schablone
     ohne_sw            | Bool = unwahr.
     asb                | Bool = unwahr.
     ir                 | Bool = unwahr.
+    profil             | Bool = unwahr.         ##* den Lauf mit /Vm messen, siehe »RoutineAusgeführt«
     arbeitsverzeichnis | Text = »«.             ##* leer: das des Prozesses
 }
 
@@ -156,18 +157,35 @@ Deklarationsmeldung || schablone
     faden  | G32.
 }
 
+##* So lange lief eine Routine; nur mit `einstellungen/profil`. Die Ereignisse kommen nach der Phase »Ausführung«, die
+##* längste Eigenzeit zuerst. Gemessen wird durch Abtasten, im Mittel jede Millisekunde und je Faden: Warten zählt mit,
+##* und was seltener oder kürzer lief, kann fehlen. Eingebettete Routinen stehen unter ihrem eigenen Namen.
+Ausführungsmeldung || schablone
+{
+    routine | Text.
+    datei   | Text.          ##* leer ohne Quellstelle
+    zeile   | G32.
+    fremd   | Bool.          ##* eine C-Routine
+    eigen   | Zeitspanne.    ##* in ihr selbst
+    gesamt  | Zeitspanne.    ##* auch in allem, was sie ruft
+    proben  | G64.           ##* so oft stand sie beim Abtasten zuoberst
+    zeit    | G64.
+    faden   | G32.
+}
+
 Ereignis || variante
 {
-    PhaseBegonnen    | Abschnitt.
-    PhaseBeendet     | Abschnitt.
-    Diagnose         | Meldung.
-    Fertig           | Fertigmeldung.
-    ModulGeladen     | Modulmeldung.
-    RoutineGeprüft   | Prüfmeldung.
-    RoutineErzeugt   | Erzeugungsmeldung.
-    Durchlauf        | Durchlaufmeldung.
-    RoutineÜbersetzt | Übersetzungsmeldung.
-    Deklaration      | Deklarationsmeldung.
+    PhaseBegonnen     | Abschnitt.
+    PhaseBeendet      | Abschnitt.
+    Diagnose          | Meldung.
+    Fertig            | Fertigmeldung.
+    ModulGeladen      | Modulmeldung.
+    RoutineGeprüft    | Prüfmeldung.
+    RoutineErzeugt    | Erzeugungsmeldung.
+    Durchlauf         | Durchlaufmeldung.
+    RoutineÜbersetzt  | Übersetzungsmeldung.
+    Deklaration       | Deklarationsmeldung.
+    RoutineAusgeführt | Ausführungsmeldung.
 }
 
 ##* 1:1-Spiegel der Knotenarten des Erstellers (`Syn_Knoten_Art` in q/spf/asb.h)
@@ -585,20 +603,25 @@ WerkbankPhase || (zahl | G64) -> Phase
 
 ## Felder von »WerkbankEreignisZahl« und »WerkbankEreignisText«; die Nummern vergibt q/spf/werkbank.c
 FELD_ART || 0.
-FELD_PHASE || 1.            ## auch Schwere, Backend und Ladeart
+FELD_PHASE || 1.            ## auch Schwere, Backend, Ladeart und fremd
 FELD_ZEILE || 2.
 FELD_SPALTE || 3.
 FELD_ERFOLG || 4.           ## auch Blöcke
-FELD_RÜCKGABE || 5.         ## auch Befehle (nachher)
+FELD_RÜCKGABE || 5.         ## auch Befehle (nachher) und Proben
 FELD_HAT_RÜCKGABE || 6.     ## auch Komplexität
 FELD_ZEIT || 7.
 FELD_FADEN || 8.
 FELD_DAUER || 9.
 FELD_BEFEHLE_VORHER || 10.
 FELD_BYTES || 11.
+FELD_GESAMT || 12.
 TEXT_DATEI || 0.
 TEXT_TEXT || 1.
 TEXT_NAME || 2.
+
+## Weitere Nummern von dort
+EREIGNIS_ROUTINE_AUSGEFÜHRT || 10.
+ZAHL_PROFIL || 13.
 
 ##* Ruft der Ersteller vor den Abonnenten: das laufende Ereignis als Wert nach `ziel` schreiben
 WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
@@ -703,6 +726,20 @@ WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
         übersetzt/zeit = zeit.
         übersetzt/faden = faden.
         *ziel = /RoutineÜbersetzt(übersetzt).
+    }
+    sonst wenn art == EREIGNIS_ROUTINE_AUSGEFÜHRT
+    {
+        ausgeführt | Ausführungsmeldung.
+        ausgeführt/routine = WerkbankEreignisText(kennung; TEXT_NAME).
+        ausgeführt/datei = WerkbankEreignisText(kennung; TEXT_DATEI).
+        ausgeführt/zeile = G32(WerkbankEreignisZahl(kennung; FELD_ZEILE)).
+        ausgeführt/fremd = WerkbankEreignisZahl(kennung; FELD_PHASE) != 0.
+        ausgeführt/eigen = dauer.
+        ausgeführt/gesamt = Zeitspanne/AusNanosekunden(WerkbankEreignisZahl(kennung; FELD_GESAMT)).
+        ausgeführt/proben = WerkbankEreignisZahl(kennung; FELD_RÜCKGABE).
+        ausgeführt/zeit = zeit.
+        ausgeführt/faden = faden.
+        *ziel = /RoutineAusgeführt(ausgeführt).
     }
     sonst
     {
@@ -826,6 +863,7 @@ impl Werkbank
         WerkbankZahl(kennung; 9; WerkbankWahr(e/nur_prüfen)).
         WerkbankZahl(kennung; 10; WerkbankWahr(e/asb)).
         WerkbankZahl(kennung; 11; WerkbankWahr(e/ir)).
+        WerkbankZahl(kennung; ZAHL_PROFIL; WerkbankWahr(e/profil)).
 
         platz | Ereignis.
         ergo WerkbankBauen(kennung; WerkbankEreignis; &platz).

@@ -96,3 +96,33 @@ ausgerichtet, das Tempo einer engen Schleife hängt also kaum davon ab, wo ihr C
 e/sss --zeit programm.sss
 e/sss --zeit --ohne-jit programm.sss
 ```
+
+### Profil
+
+`--profil` zeigt, welche Routinen am längsten laufen:
+
+```bash
+e/sss --profil --modus schnell programm.sss
+```
+
+```text
+Ausführungszeit je Routine (129,3 ms in 109 Proben, die 20 längsten nach Eigenzeit):
+        Eigen                Gesamt
+      105,1 ms  81,3 %      105,1 ms  81,3 %  IstPrim
+       18,8 ms  14,5 %       18,8 ms  14,5 %  Quersumme
+        3,0 ms   2,3 %      108,2 ms  83,7 %  ZählePrimzahlen
+        2,3 ms   1,8 %      129,3 ms 100,0 %  Ausführen
+```
+
+`Eigen` ist die Zeit in der Routine selbst, `Gesamt` zählt alles mit, was sie ruft. Dieselben Zahlen liefert eine
+[Werkbank](../../language/workbench/#ausführungszeit-je-routine) als Ereignisse.
+
+- Die VM sieht im Mittel jede Millisekunde nach, was gerade läuft. Der JIT bleibt an, und das Programm läuft nur wenige Prozent
+  langsamer. Dafür sind die Zeiten geschätzt: Läuft ein Programm kürzer als etwa 100 ms, schwanken sie stark, und seltene
+  Routinen fehlen. Wie oft eine Routine gerufen wurde, sagt das Profil nicht.
+- Setzt der Optimierer eine Routine in ihren Aufrufer ein, steht sie trotzdem unter ihrem eigenen Namen.
+- Gemessen wird die vergangene Zeit, nicht die des Prozessors: Warten und Schlafen zählen mit. Jeder Faden zählt für sich, die
+  Summe kann also länger sein als der Lauf.
+- Zeit in C gehört der C-Routine; sie ist mit `(fremd)` markiert.
+- Ein Profil gibt es nur in der VM, nicht mit `--backend x64`, nicht zusammen mit `--datenrennen` und nicht im Erkunder. Beendet das
+  Programm den Prozess selbst oder scheitert es in einem Lauf mit Fäden, erscheint keins.

@@ -1626,6 +1626,215 @@ werkbank_prüfer_rumpf_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Eigen- und Gesamtzeit einer Routine in Hundertsteln aus der Rangliste von »--profil«; unwahr, wenn sie fehlt
+static w32
+qs_wb_profil_zeile(const char* ausgabe, const char* name, d64* eigen, d64* gesamt)
+{
+    const char* zeile = strstr(ausgabe, "Ausführungszeit je Routine");
+    size_t name_länge = strlen(name);
+    while (zeile != NULL && (zeile = strchr(zeile, '\n')) != NULL)
+    {
+        zeile += 1;
+        size_t länge = strcspn(zeile, "\r\n");
+        char kopie[512];
+        if (länge <= name_länge || länge >= sizeof(kopie) ||
+            memcmp(zeile + länge - name_länge, name, name_länge) != 0 || zeile[länge - name_länge - 1] != ' ')
+        {
+            continue;
+        }
+        memcpy(kopie, zeile, länge);
+        kopie[länge] = 0;
+        for (char* z = kopie; *z != 0; ++z)
+        {
+            *z = *z == ',' ? '.' : *z;
+        }
+        d64 eigen_ms = 0;
+        d64 gesamt_ms = 0;
+        return sscanf(kopie, "%lf ms %lf %% %lf ms %lf %%", &eigen_ms, eigen, &gesamt_ms, gesamt) == 4;
+    }
+    return false;
+}
+
+// `Schwer` rechnet viermal so viel wie `Leicht`, beide in der generischen Routine `Mische`
+#define QS_WB_PROFIL_PROGRAMM                                                                                 \
+    "#import \"std/kern.sss\".\n"                                                                             \
+    "Mische || (s | N64; x | ?T) -> N64 { ergo (s *% 6364136223846793005) +% 1442695040888963407. }\n"                   \
+    "Leicht || (n | N64) -> N64 { s | N64 = 1. i | N64 = 0. solange i < n { s = Mische(s; i). i += 1. } ergo s. }\n" \
+    "Schwer || (n | N64) -> N64 { ergo Leicht2(n * 4). }\n"                                                   \
+    "Leicht2 || (n | N64) -> N64 { s | N64 = 1. i | N64 = 0. solange i < n { s = Mische(s; i). i += 1. } ergo s. }\n" \
+    "Tief || (n | N64) -> N64 { wenn n < 2 { ergo 1. } ergo (n *% Tief(n - 1)) +% 1. }\n"                     \
+    "Ausführen || () -> G32\n"                                                                                \
+    "{\n"                                                                                                     \
+    "  x | N64 = 0. i | N64 = 0.\n"                                                                           \
+    "  solange i < 20 { x = x +% Leicht(%s). x = x +% Schwer(%s). x = x +% Tief(100). i += 1. }\n"            \
+    "  wenn x == 0 { ergo 1. }\n"                                                                             \
+    "  ergo 0.\n"                                                                                             \
+    "}\n"
+
+Prüfung_Ergebnis
+werkbank_prüfer_profil_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const struct { const char* runden; g32 anzahl; const char* args[6]; } fälle[] = {
+        { "2000000", 4, { "--profil", "--modus", "schnell", "e/qs_wb_profil.sss" } },
+        { "1000000", 4, { "--profil", "--modus", "debug", "e/qs_wb_profil.sss" } },
+        { "20000", 5, { "--profil", "--modus", "schnell", "--ohne-jit", "e/qs_wb_profil.sss" } },
+    };
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    static char programm[4096];
+    g32 code = -1;
+    for (g32 i = 0; i < 3; ++i)
+    {
+        // Das Muster enthält selbst Prozentzeichen: die Rundenzahl von Hand einsetzen
+        const char* rest = QS_WB_PROFIL_PROGRAMM;
+        size_t länge = 0;
+        while (*rest != 0)
+        {
+            if (rest[0] == '%' && rest[1] == 's')
+            {
+                memcpy(programm + länge, fälle[i].runden, strlen(fälle[i].runden));
+                länge += strlen(fälle[i].runden);
+                rest += 2;
+                continue;
+            }
+            programm[länge++] = *rest++;
+        }
+        programm[länge] = 0;
+        TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_profil.sss", programm), "Programm schreiben");
+        TEST_ANNAHME(qs_wb_lauf(bs, fälle[i].args, fälle[i].anzahl, &code, ausgabe), "Ersteller starten");
+        d64 eigen = 0, leicht = 0, schwer = 0, alles = 0, mische = 0, tief = 0;
+        w32 gefunden = code == 0 && qs_wb_profil_zeile(ausgabe, "Leicht", &eigen, &leicht) &&
+            qs_wb_profil_zeile(ausgabe, "Schwer", &eigen, &schwer) &&
+            qs_wb_profil_zeile(ausgabe, "Mische[N64]", &mische, &eigen) &&
+            qs_wb_profil_zeile(ausgabe, "Ausführen", &eigen, &alles);
+        (void)qs_wb_profil_zeile(ausgabe, "Tief", &eigen, &tief); // läuft vielleicht zu kurz
+        // Weite Grenzen: Der Rechner kann beschäftigt sein
+        if (!gefunden || schwer < 2.0 * leicht || leicht < 3.0 || mische <= 0.0 || alles < 99.0 || tief > 100.0)
+        {
+            printf("\n  Fall %d:\n%s\n", i, ausgabe);
+            TEST_ANNAHME(false, "Verhältnis im Profil");
+        }
+    }
+
+    const char* nativ[] = { "--profil", "--backend", "x64", "--check", "e/qs_wb_profil.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, nativ, 5, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(code != 0 && strstr(ausgabe, "Ein Profil gibt es nur für die VM") != NULL, "Profil nativ");
+    const char* rennen[] = { "--profil", "--datenrennen", "e/qs_wb_profil.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, rennen, 3, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(code != 0 && strstr(ausgabe, "nicht zusammen mit der Suche nach Datenrennen") != NULL,
+        "Profil mit Datenrennen");
+    return prüfung_ergebnis_erfolg();
+}
+
+#if defined(_WIN32)
+#define QS_WB_SCHLAFEN "Bs || fremd »kernel32« { Sleep || (ms | N32). }\nPause || () { Bs/Sleep(150). }\n"
+#define QS_WB_SCHLAFEN_NAME "fremd::Bs::Sleep (fremd)"
+#else
+#define QS_WB_SCHLAFEN "Bs || fremd »c« { usleep || (us | N32) -> G32. }\nPause || () { #ausgabe Bs/usleep(150000) }\n"
+#define QS_WB_SCHLAFEN_NAME "fremd::Bs::usleep (fremd)"
+#endif
+
+// Zeit in C gehört der C-Routine, und jeder Faden zählt für sich
+Prüfung_Ergebnis
+werkbank_prüfer_profil_fäden_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const char programm[] =
+        "#import \"std/kern.sss\".\n"
+        "Parallel || #import \"std/parallel.sss\".\n"
+        QS_WB_SCHLAFEN
+        "Rechne || (x | *N64)\n"
+        "{ s | N64 = 1. i | N64 = 0. solange i < 80000000 { s = (s *% 31) +% i. i += 1. } *x = s. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  a | N64 = 0.\n"
+        "  faden; fehler |= Parallel/Starten(Rechne; &a).\n"
+        "  annahme(fehler == Fehler/KeinFehler).\n"
+        "  Pause().\n"
+        "  Parallel/Warten(&faden).\n"
+        "  Pause().\n"
+        "  ergo 0.\n"
+        "}\n";
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_profil_faden.sss", programm), "Programm schreiben");
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    const char* args[] = { "--profil", "--modus", "schnell", "e/qs_wb_profil_faden.sss" };
+    g32 code = -1;
+    TEST_ANNAHME(qs_wb_lauf(bs, args, 4, &code, ausgabe), "Ersteller starten");
+    d64 schlafen = 0, rechnen = 0, pause_eigen = 0, pause = 0, gesamt = 0;
+    w32 gefunden = code == 0 && qs_wb_profil_zeile(ausgabe, QS_WB_SCHLAFEN_NAME, &schlafen, &gesamt) &&
+        qs_wb_profil_zeile(ausgabe, "Rechne", &rechnen, &gesamt) &&
+        qs_wb_profil_zeile(ausgabe, "Pause", &pause_eigen, &pause);
+    if (!gefunden || schlafen < 20.0 || rechnen < 2.0 || pause < schlafen || pause_eigen > schlafen)
+    {
+        printf("\n%s\n", ausgabe);
+        TEST_ANNAHME(false, "Profil mit Fäden und C-Aufruf");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// Die Ereignisse kommen nach »Ausführung« und vor »Fertig«, die längste Eigenzeit zuerst, und nur auf Wunsch
+Prüfung_Ergebnis
+werkbank_prüfer_profil_ereignisse_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const char programm[] =
+        "#import \"std/kern.sss\".\n#import \"std/ea.sss\".\n#import \"std/zeit.sss\".\n#import \"std/ersteller.sss\".\n"
+        "#import \"std/ersteller_statistik.sss\".\n"
+        "Z || schablone { anzahl | G32. letzte | G64. proben | G64. gelaufen | Bool. fertig | Bool. gut | Bool. }\n"
+        "B || (z | *Z; e | Ereignis) -> Antwort\n"
+        "{\n"
+        "  weiche e\n"
+        "  {\n"
+        "    /PhaseBeendet(p) => { wenn p/phase == Phase/Ausführung { z/gelaufen = wahr. } }\n"
+        "    /RoutineAusgeführt(r) =>\n"
+        "    {\n"
+        "      eigen |= r/eigen/AlsNanosekunden().\n"
+        "      wenn z/anzahl == 0 { z/letzte = eigen. AusgabeZeile(»erste {} {} {}«; r/routine; r/datei; r/zeile). }\n"
+        "      wenn eigen > z/letzte ∨ r/gesamt/AlsNanosekunden() < eigen ∨ ¬z/gelaufen ∨ z/fertig { z/gut = unwahr. }\n"
+        "      z/letzte = eigen.\n"
+        "      z/proben += r/proben.\n"
+        "      z/anzahl += 1.\n"
+        "    }\n"
+        "    /Fertig(f) => { z/fertig = wahr. }\n"
+        "    sonst => { }\n"
+        "  }\n"
+        "  ergo /Weiter.\n"
+        "}\n"
+        "Baue || (messen | Bool)\n"
+        "{\n"
+        "  z | Z = { /gut = wahr }.\n"
+        "  bank |= Werkbank/Neu(»p«).\n"
+        "  final bank/Zerstöre().\n"
+        "  bank/FügeQuelltextHinzu(»ziel.sss«; »Viel || (n | N64) -> N64\n"
+        "{ s | N64 = 1. i | N64 = 0. solange i < n { s = (s *% 31) +% i. i += 1. } ergo s. }\n"
+        "Ausführen || () -> G32 { wenn Viel(30000000) == 0 { ergo 1. } ergo 0. }«).\n"
+        "  bank/einstellungen/modus = /Schnell.\n"
+        "  bank/einstellungen/profil = messen.\n"
+        "  bank/Abonniere(B; &z).\n"
+        "  stat | Statistik.\n"
+        "  final stat/Freigeben().\n"
+        "  stat/Abonniere(&bank).\n"
+        "  #ausgabe bank/Erstellen()\n"
+        "  stat/GibLauf().\n"
+        "  AusgabeZeile(»gut={} mehrere={} proben={} fertig={}«; z/gut; z/anzahl > 1; z/proben > 0; z/fertig).\n"
+        "}\n"
+        "Ausführen || () -> G32 { Baue(unwahr). Baue(wahr). ergo 0. }\n";
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_profil_bau.sss", programm), "Bauskript schreiben");
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    const char* args[] = { "e/qs_wb_profil_bau.sss" };
+    g32 code = -1;
+    TEST_ANNAHME(qs_wb_lauf(bs, args, 1, &code, ausgabe), "Ersteller starten");
+    const char* ohne = strstr(ausgabe, "gut=wahr mehrere=unwahr proben=unwahr fertig=wahr");
+    const char* mit = strstr(ausgabe, "gut=wahr mehrere=wahr proben=wahr fertig=wahr");
+    const char* erste = strstr(ausgabe, "erste Viel ziel.sss 1");
+    d64 eigen = 0, gesamt = 0;
+    w32 rangliste = strstr(ausgabe, "Profil: Der Lauf war zu kurz") != NULL && // der Bau ohne Profil
+        qs_wb_profil_zeile(ausgabe, "Viel", &eigen, &gesamt) && eigen > 50.0; // std/ersteller_statistik.sss
+    if (code != 0 || ohne == NULL || erste == NULL || mit == NULL || erste < ohne || mit < erste || !rangliste)
+    {
+        printf("\n%s\n", ausgabe);
+        TEST_ANNAHME(false, "Ereignisse des Profils");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 werkbank_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Werkbank_Prüfer* prüfer, BIS_text_t name, Werkbank_Prüfung* prüfung, FILE* ausgabe)
@@ -1648,6 +1857,9 @@ werkbank_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Werkbank_P
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Diagnosen, Verbraucht und Abbrechen"), werkbank_prüfer_antworten_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: --check, Rechte, nativ, Sperre, Tiefe, Typen"), werkbank_prüfer_grenzen_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Statistik-Ereignisse, auch mit Fäden"), werkbank_prüfer_statistik_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Profil je Routine (sss-bth)"), werkbank_prüfer_profil_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Profil mit Fäden und C-Aufruf (sss-bth)"), werkbank_prüfer_profil_fäden_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Ereignisse des Profils (sss-bth)"), werkbank_prüfer_profil_ereignisse_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Deklarationen, Module und Lebensdauer"), werkbank_prüfer_deklarationen_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Quelltext hinzufügen und einspeisen"), werkbank_prüfer_einspeisen_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Spiegeltest Knotenart (C <-> std/ersteller.sss)"), werkbank_prüfer_knotenart_spiegel_prüfen, ausgabe);

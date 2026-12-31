@@ -3,7 +3,8 @@
 ## Einbinden mit:  #import "std/ersteller_statistik.sss".
 ##
 ## Hört auf die Ereignisse einer Werkbank und fasst sie zusammen: Dateien, Module, Routinen, Komplexität,
-## Zeit je Phase, Datei, Routine und Faden sowie die Diagnosen.
+## Zeit je Phase, Datei, Routine und Faden sowie die Diagnosen. Mit `bank/einstellungen/profil = wahr` kommt dazu, wo
+## das Programm beim Lauf in der VM seine Zeit verbringt.
 ##
 ##     stat | Statistik.
 ##     final stat/Freigeben().
@@ -26,6 +27,7 @@
 
 STATISTIK_PHASEN || 9.
 STATISTIK_SPITZE || 10.     ## so viele Einträge zeigen die Ranglisten
+STATISTIK_SPITZE_LAUF || 20. ## und die der Ausführungszeit, wie »--profil« (b/sss.c)
 
 ##* Was über eine Routine bekannt ist. Die Semantik meldet den Namen aus dem Quelltext, IR und Backend
 ##* den Namen der IR; bei Methoden und generischen Routinen sind das zwei Einträge.
@@ -41,6 +43,9 @@ Routinenwerte || schablone
     komplexität | G32.
     befehle     | G32.      ##* IR-Befehle vor der Optimierung
     bytes       | N64.      ##* erzeugter Code
+    fremd       | Bool.     ##* eine C-Routine; nur nach einem Profil bekannt
+    lauf_eigen  | G64.      ##* Nanosekunden Ausführung in ihr selbst, nur mit »einstellungen/profil«
+    lauf_gesamt | G64.      ##* auch in allem, was sie ruft
 }
 
 impl Routinenwerte
@@ -89,6 +94,8 @@ Statistik || schablone
     je_datei         | Tabelle[Text; G64].
     je_routine       | Tabelle[Text; Routinenwerte].
     je_faden         | Liste[G64].    ##* gemessene Routinenarbeit je Faden
+    lauf_nanos       | G64.           ##* gemessene Ausführungszeit über alle Fäden des Programms
+    lauf_proben      | G64.
     namen            | Tabelle[Text; Text].
     texte            | Liste[Textwirt].
 }
@@ -137,6 +144,15 @@ StatistikNachZeit || (a | *Routinenwerte; b | *Routinenwerte) -> G32
     y |= b/Gesamt().
     wenn x > y { ergo -1. }
     wenn x < y { ergo 1. }
+    ergo StatistikNachName(a; b).
+}
+
+StatistikNachLauf || (a | *Routinenwerte; b | *Routinenwerte) -> G32
+{
+    wenn a/lauf_eigen > b/lauf_eigen { ergo -1. }
+    wenn a/lauf_eigen < b/lauf_eigen { ergo 1. }
+    wenn a/lauf_gesamt > b/lauf_gesamt { ergo -1. }
+    wenn a/lauf_gesamt < b/lauf_gesamt { ergo 1. }
     ergo StatistikNachName(a; b).
 }
 
@@ -269,6 +285,16 @@ StatistikBehandeln || (s | *Statistik; e | Ereignis) -> Antwort
             werte/übersetzen += r/dauer/AlsNanosekunden().
             werte/bytes = r/bytes.
             s/Faden(r/faden; r/dauer).
+        }
+        /RoutineAusgeführt(r) =>
+        {
+            s/Zeit(r/zeit).
+            werte |= s/Routine(r/routine).
+            werte/fremd = r/fremd.
+            werte/lauf_eigen = r/eigen/AlsNanosekunden().
+            werte/lauf_gesamt = r/gesamt/AlsNanosekunden().
+            s/lauf_nanos += werte/lauf_eigen.
+            s/lauf_proben += r/proben.
         }
         /Deklaration(d) =>
         {
@@ -429,6 +455,46 @@ impl Statistik
         für i | 0..ego/je_faden/länge
         {
             AusgabeZeile(»  Faden {:<3} {:9.2} ms«; i; StatistikMillisekunden(ego/je_faden[i])).
+        }
+        wenn ego/lauf_proben > 0 { ego/SchreibeLauf(). }
+    }
+
+    ##* Nur die Rangliste der Ausführungszeit, wie sie auch »sss --profil« ausgibt
+    GibLauf || (*ego; ausgabe | *dyn SchreiberQuelle = umgebung/ausgabe)
+    {
+        mit umgebung/ausgabe = ausgabe
+        {
+            ego/SchreibeLauf().
+        }
+    }
+
+    SchreibeLauf || (*ego)
+    {
+        wenn ego/lauf_proben == 0
+        {
+            AusgabeZeile(»Profil: Der Lauf war zu kurz, um etwas zu messen.«).
+            ergo.
+        }
+        routinen | Liste[Routinenwerte].
+        final routinen/Freigeben().
+        für eintrag | ego/je_routine
+        {
+            wenn eintrag/wert/lauf_gesamt > 0 { routinen/Anhängen(eintrag/wert). }
+        }
+        SortierenMit(routinen/Sicht(); StatistikNachLauf).
+        AusgabeZeile(»Ausführungszeit je Routine ({:.1} ms in {} Proben, die {} längsten nach Eigenzeit):«;
+            StatistikMillisekunden(ego/lauf_nanos); ego/lauf_proben; STATISTIK_SPITZE_LAUF).
+        AusgabeZeile(»        Eigen                Gesamt«).
+        hundertstel |= D64(ego/lauf_nanos) : 100,0.
+        für i | 0..routinen/länge
+        {
+            wenn i >= STATISTIK_SPITZE_LAUF { raus. }
+            r |= &routinen[i].
+            zusatz | Text = »«.
+            wenn r/fremd { zusatz = » (fremd)«. }
+            AusgabeZeile(»  {:9.1} ms {:5.1} %  {:9.1} ms {:5.1} %  {}{}«;
+                StatistikMillisekunden(r/lauf_eigen); D64(r/lauf_eigen) : hundertstel;
+                StatistikMillisekunden(r/lauf_gesamt); D64(r/lauf_gesamt) : hundertstel; r/name; zusatz).
         }
     }
 

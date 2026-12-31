@@ -19,6 +19,7 @@ struct SPF_bau_einstellungen_t
     BIS_text_t argumente;   // für den VM-Lauf, Format wie in SPF_backend_optionen_t
     w32 ohne_jit;           // die VM übersetzt nichts in Maschinencode
     w32 datenrennen;        // die VM sucht Datenrennen zwischen Fäden
+    SPF_profil_t* profil;   // NULL: nicht messen. Sonst legt `spf_bau_ausführen` die Zeit je Routine hier ab; nur VM
     w32 inspektion;         // Optimierung aus: jede Variable behält ihren Platz; geht vor »opt«
     const char* start;   // NULL: Ausführen
     const char* backend; // NULL: vm. Sonst x64 oder der Name einer Erweiterung

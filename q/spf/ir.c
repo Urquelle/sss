@@ -50,6 +50,7 @@ spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
     bis_sf_init(&modul->bibliotheken);
     bis_sf_init(&modul->quellen);
     bis_sf_init(&modul->rufstellen);
+    bis_sf_init(&modul->rufstelle_routinen);
     bis_sf_init(&modul->texte);
     bis_sf_init(&modul->texte_binär);
     modul->texte_index = bis_tabelle_erstellen(speicher);
@@ -556,7 +557,47 @@ spf_ir_rufstelle_einbetten(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 
     SPF_ir_rufstelle_t neu = bis_sf_wert(&modul->rufstellen, (n64)innen - 1);
     neu.außen = spf_ir_rufstelle_einbetten(speicher, modul, neu.außen, außen);
     bis_sf_hinzufügen(speicher, &modul->rufstellen, neu);
+    if (modul->profil)
+    {
+        bis_sf_hinzufügen(speicher, &modul->rufstelle_routinen, bis_sf_wert(&modul->rufstelle_routinen, (n64)innen - 1));
+    }
     return (g32)bis_sf_anzahl(&modul->rufstellen);
+}
+
+void
+spf_ir_profil_vorbereiten(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
+{
+    modul->profil = true;
+    for (n64 i = 0; i < bis_sf_anzahl(&modul->rufstellen); ++i)
+    {
+        bis_sf_hinzufügen(speicher, &modul->rufstelle_routinen, 0);
+    }
+    for (n64 ri = 0; ri < bis_sf_anzahl(&modul->routinen); ++ri)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
+        g32 eigene = 0;
+        for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+            {
+                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (a->rufstelle > 0)
+                {
+                    *bis_sf_element(&modul->rufstelle_routinen, (n64)a->rufstelle - 1) = r->id;
+                    continue;
+                }
+                if (eigene == 0)
+                {
+                    SPF_ir_rufstelle_t neu = { .routine = SPF_IR_RUFSTELLE_NUR_PROFIL };
+                    bis_sf_hinzufügen(speicher, &modul->rufstellen, neu);
+                    bis_sf_hinzufügen(speicher, &modul->rufstelle_routinen, r->id);
+                    eigene = (g32)bis_sf_anzahl(&modul->rufstellen);
+                }
+                a->rufstelle = eigene;
+            }
+        }
+    }
 }
 
 g32

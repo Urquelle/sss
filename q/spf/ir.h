@@ -287,7 +287,8 @@ struct SPF_ir_anweisung_t
     g32 sonst_arg_anzahl;// Anzahl Argumente fuer VERZWEIGUNG-Sonst
     w32 standard_wirt;   // VTABLE_ADRESSE aus dem Anfangswert von umgebung/speicherwirt
     g32 panik_routine;   // Rechnen: Routine-ID + 1, die statt der festen Falle gerufen wird (Parameter: Grund)
-    g32 rufstelle;       // Aufrufe und Fallen: Index in SPF_ir_modul_t.rufstellen + 1; 0: im Stapelverlauf unsichtbar
+    // Aufrufe und Fallen, für ein Profil alle: Index in SPF_ir_modul_t.rufstellen + 1; 0: im Stapelverlauf unsichtbar
+    g32 rufstelle;
     SPF_ir_ort_t ort;    // Anfang der Anweisung oder des Ausdrucks, aus dem sie entstand
 };
 
@@ -403,10 +404,13 @@ struct SPF_ir_vtable_t
     struct SEM_datentyp_t* vertrag;
 };
 
+#define SPF_IR_RUFSTELLE_NUR_PROFIL (-2)
+
 // Ein Aufruf, wie ihn der Stapelverlauf nennt
 typedef struct SPF_ir_rufstelle_t
 {
-    g32 routine; // Nummer im Textpool; -1: Was darüber liegt, gehört nicht zum Verlauf (std/kern.sss meldet eine Panik)
+    // Nummer im Textpool; -1: Was darüber liegt, gehört nicht zum Verlauf (std/kern.sss meldet eine Panik)
+    g32 routine; // SPF_IR_RUFSTELLE_NUR_PROFIL: Der Verlauf übergeht sie
     g32 datei;   // Nummer im Textpool
     g32 zeile;
     g32 spalte;
@@ -427,6 +431,10 @@ struct SPF_ir_modul_t
     BIS_SegmentFeld(SPF_ir_bibliothek_t) bibliotheken;
     BIS_SegmentFeld(SPF_ir_quelle_t) quellen;
     BIS_SegmentFeld(SPF_ir_rufstelle_t) rufstellen; // leer, wenn niemand `Stapelverlauf` ruft
+    // Mit `profil` (spf_ir_profil_vorbereiten) hat jede Anweisung eine Rufstelle, auch nach dem Einbetten;
+    // `rufstelle_routinen` nennt dazu die Routine aus dem Quelltext
+    w32 profil;
+    BIS_SegmentFeld(g32) rufstelle_routinen;
     g32 haupt_routine_id;
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
@@ -522,6 +530,8 @@ BIS_text_t spf_ir_kurzname(BIS_text_t name);
 
 // Rufstelle `innen`, nachdem ihre Routine an der Rufstelle `außen` eingebettet wurde
 g32 spf_ir_rufstelle_einbetten(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 innen, g32 außen);
+// Merkt an jeder Anweisung, aus welcher Routine sie stammt. Nach dem Senken, vor der Optimierung
+void spf_ir_profil_vorbereiten(BIS_speicher_t* speicher, SPF_ir_modul_t* modul);
 
 g32 spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t text);
 g32 spf_ir_daten_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t daten);

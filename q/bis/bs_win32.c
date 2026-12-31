@@ -890,6 +890,38 @@ bis_bs_schlafen_ms(n32 millisekunden)
     Sleep((DWORD)millisekunden);
 }
 
+#if !defined(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION)
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002 // ab Windows 10, Fassung 1803
+#endif
+#define BIS_WIN32_ZEITSCHRITTE_JE_US 10 // Windows zählt in Schritten von 100 ns
+
+void
+bis_bs_takt_init(BIS_takt_t* takt)
+{
+    takt->uhr = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+}
+
+void
+bis_bs_takt_warten(BIS_takt_t* takt, n32 mikrosekunden)
+{
+    LARGE_INTEGER frist = { .QuadPart = -(LONGLONG)mikrosekunden * BIS_WIN32_ZEITSCHRITTE_JE_US };
+    if (takt->uhr == NULL || !SetWaitableTimer(takt->uhr, &frist, 0, NULL, NULL, FALSE) ||
+        WaitForSingleObject(takt->uhr, INFINITE) != WAIT_OBJECT_0)
+    {
+        Sleep((DWORD)(mikrosekunden / 1000U));
+    }
+}
+
+void
+bis_bs_takt_zerstören(BIS_takt_t* takt)
+{
+    if (takt->uhr != NULL)
+    {
+        CloseHandle(takt->uhr);
+        takt->uhr = NULL;
+    }
+}
+
 n32
 bis_bs_cpu_kerne(void)
 {

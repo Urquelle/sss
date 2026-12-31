@@ -248,6 +248,17 @@ struct BIS_bedingung_t
 n32 bis_bs_cpu_kerne(void);
 void bis_bs_schlafen_ms(n32 millisekunden);
 
+// Kurze Wartezeiten in Folge; unter Windows weit genauer als `bis_bs_schlafen_ms`
+typedef struct BIS_takt_t BIS_takt_t;
+struct BIS_takt_t
+{
+    void* uhr;
+};
+
+void bis_bs_takt_init(BIS_takt_t* takt);
+void bis_bs_takt_warten(BIS_takt_t* takt, n32 mikrosekunden);
+void bis_bs_takt_zerstören(BIS_takt_t* takt);
+
 w32 bis_bs_faden_starten(BIS_faden_t* faden, BIS_faden_fn funktion, void* kontext);
 w32 bis_bs_faden_warten(BIS_faden_t* faden);
 

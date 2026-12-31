@@ -29,6 +29,7 @@
 #define SPF_VM_NACHREICHEN_GRÖSSE      (1024ULL * 1024ULL) // Platz für `spf_vm_nachreichen`, nur beim Inspizieren
 
 typedef struct SPF_vm_jit_t SPF_vm_jit_t;
+typedef struct SPF_vm_profil_faden_t SPF_vm_profil_faden_t;
 
 typedef union SPF_vm_wert_t SPF_vm_wert_t;
 union SPF_vm_wert_t
@@ -940,6 +941,7 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
     memset(programm, 0, sizeof(SPF_vm_programm_t));
     bis_sf_init(&programm->befehle);
     bis_sf_init(&programm->orte);
+    bis_sf_init(&programm->herkunft);
     bis_sf_init(&programm->rufstellen);
     bis_sf_init(&programm->routinen);
     programm->routinen_nach_name = bis_tabelle_erstellen(speicher);
@@ -963,6 +965,16 @@ vm_befehl_anfügen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_vm_bef
 {
     bis_sf_hinzufügen(speicher, &prog->befehle, befehl);
     bis_sf_hinzufügen(speicher, &prog->orte, ort);
+}
+
+// Für ein Profil: Rufstelle aller Befehle, die noch keine haben
+static void
+vm_herkunft_auffüllen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, g32 rufstelle)
+{
+    while (prog->modul->profil && bis_sf_anzahl(&prog->herkunft) < bis_sf_anzahl(&prog->befehle))
+    {
+        bis_sf_hinzufügen(speicher, &prog->herkunft, rufstelle);
+    }
 }
 
 // Linearisiert eine Routine in flachen Bytecode und hängt sie an
@@ -1027,6 +1039,7 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
     n64 block_anz = bis_sf_anzahl(&ir_r->blöcke);
     g32* block_pc = (g32*)speicher->Anfordern(speicher, (g64)(block_anz > 0 ? block_anz : 1) * (g64)sizeof(g32));
     g32 max_parallel_kopien = 0;
+    g32 herkunft = 0;
 
     // Pass A: Befehle ausgeben und Block-PCs merken (inkl. Parallel-Kopie fuer Block-Parameter)
     for (n64 b_idx = 0; b_idx < block_anz; ++b_idx)
@@ -1035,9 +1048,19 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
         SPF_ir_block_t* b = bis_sf_element(&ir_r->blöcke, b_idx);
         n64 a_anz = bis_sf_anzahl(&b->anweisungen);
 
+        // Was der Optimierer erzeugt hat, gehört zur Anweisung davor, am Blockanfang zur nächsten
+        vm_herkunft_auffüllen(speicher, prog, herkunft);
+        herkunft = 0;
+        for (n64 a_idx = 0; a_idx < a_anz && herkunft == 0 && prog->modul->profil; ++a_idx)
+        {
+            herkunft = ((SPF_ir_anweisung_t*)bis_sf_element(&b->anweisungen, a_idx))->rufstelle;
+        }
+
         for (n64 a_idx = 0; a_idx < a_anz; ++a_idx)
         {
             SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, a_idx);
+            vm_herkunft_auffüllen(speicher, prog, herkunft);
+            herkunft = ia->rufstelle > 0 ? ia->rufstelle : herkunft;
 
             if (ia->op == SPF_IR_OP_SPRUNG && ia->arg_anzahl > 0)
             {
@@ -1204,6 +1227,8 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
             vm_befehl_anfügen(speicher, prog, bef, ia->ort);
         }
     }
+
+    vm_herkunft_auffüllen(speicher, prog, herkunft);
 
     vm_r->register_anzahl = ir_r->nächste_wert_id + max_parallel_kopien;
     vm_r->code_anzahl = (g32)bis_sf_anzahl(&prog->befehle) - vm_r->code_start;
@@ -1985,6 +2010,7 @@ vm_block_befehl(
 
 #include "spf/vm_code.c"
 #include "spf/vm_jit.c"
+#include "spf/vm_profil.c"
 #include "spf/vm_faden.c"
 
 static void
@@ -2402,6 +2428,19 @@ vm_routine_ausführen_kern(
         .bereiche = bereiche,
     };
     SPF_vm_wert_t* rückgabe_register = zustand.rückgabe;
+
+    // Rahmen und Befehl, die zuletzt gelaufen sind, für das Profil. Der Rahmen einer beendeten Routine steht noch da
+    SPF_vm_profil_faden_t* profil = faden != NULL ? faden->profil : opt->profil_faden;
+    g32 letzte_tiefe = 0;
+    g32 letzter_pc = start_r->code_start;
+    if (profil != NULL)
+    {
+        zustand.profil_offen = &profil->offen_ns;
+        if (rahmen_stapel > profil->anfang && !vm_faden_abgebrochen(faden))
+        {
+            vm_profil_buchen(profil, rahmen_stapel - 1, rahmen_stapel[-1].pc - 1); // die Zeit in C vor dem Callback
+        }
+    }
     w32 jit_prüfen = true;     // nach jedem Sprung, Aufruf und Rücksprung
     w32 jit_folgt = false;     // die laufende Routine ist übersetzt: nach jedem Befehl nachsehen
     w32 jit_auslassen = false; // dieser eine Befehl gehört dem Interpreter
@@ -2461,6 +2500,10 @@ vm_routine_ausführen_kern(
             erg.fehler_text = bis_text("VM: Abgebrochen");
             goto ende;
         }
+        if (profil != NULL && vm_profil_offen(profil))
+        {
+            vm_profil_buchen(profil, &rahmen_stapel[letzte_tiefe], letzter_pc);
+        }
         if (faden == NULL ? *schritte_zgr >= max_schritte : faden->kontingent == 0 && !vm_lauf_kontingent(faden))
         {
             erg.erfolgreich = false;
@@ -2499,6 +2542,11 @@ vm_routine_ausführen_kern(
                 {
                     reg_stapel[rahmen->reg_basis + rückgabe_reg] = zustand.rückgabe[0];
                 }
+                if (profil != NULL)
+                {
+                    letzte_tiefe = tiefe;
+                    letzter_pc = vm_profil_stelle(prog, rahmen);
+                }
                 jit_auslassen = grund == SPF_VM_JIT_BEFEHL;
                 jit_prüfen = !jit_auslassen;
                 continue;
@@ -2519,6 +2567,8 @@ vm_routine_ausführen_kern(
         }
 
         SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)rahmen->pc);
+        letzte_tiefe = tiefe;
+        letzter_pc = rahmen->pc;
         rahmen->pc += 1;
         *schritte_zgr += 1;
         if (faden != NULL)
@@ -3196,6 +3246,10 @@ vm_routine_ausführen_kern(
                     {
                         const SPF_ir_rufstelle_t* stelle = bis_sf_element(&prog->modul->rufstellen, (n64)nummer - 1);
                         nummer = stelle->außen;
+                        if (stelle->routine == SPF_IR_RUFSTELLE_NUR_PROFIL)
+                        {
+                            continue;
+                        }
                         if (stelle->routine < 0)
                         {
                             anzahl = 0;
@@ -3674,6 +3728,10 @@ vm_routine_ausführen_kern(
     erg.erfolgreich = true;
     erg.schritte_ausgeführt = *schritte_zgr;
 ende:
+    if (profil != NULL && !vm_faden_abgebrochen(faden))
+    {
+        vm_profil_buchen(profil, &rahmen_stapel[letzte_tiefe], letzter_pc);
+    }
     if (!erg.erfolgreich && erg.halt == NULL && tiefe >= 0)
     {
         // Nach einem Abbruch zählt der erste Fehler, und `prog` ist für einen aufgegebenen Faden vielleicht schon fort
@@ -3791,6 +3849,13 @@ vm_ohne_fäden_ausführen(
         speicher, (g64)SPF_VM_MAX_AUFRUF_TIEFE * (g64)sizeof(SPF_vm_rahmen_t));
     n64 schritte = 0;
 
+    if (optionen.profil_faden != NULL)
+    {
+        // Abmelden muss er sich nicht: Die Uhr steht, bevor der Stapel verschwindet
+        vm_profil_anmelden((SPF_vm_profil_t*)((n8*)optionen.profil_faden - offsetof(SPF_vm_profil_t, haupt)),
+            optionen.profil_faden, rahmen_stapel);
+    }
+
     optionen.jit = NULL;
     if (!optionen.ohne_jit)
     {
@@ -3880,6 +3945,7 @@ spf_vm_ausführen(
     }
 
     optionen.ebene = NULL;
+    optionen.profil_faden = NULL;
     optionen.ohne_jit = optionen.ohne_jit || optionen.inspektion != NULL || optionen.datenrennen;
 
     w32 mit_fäden = vm_hat_fäden(prog) && optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden();
@@ -3949,13 +4015,42 @@ spf_vm_ausführen(
     sp = vm_ausrichten(standard_umg_adr + umg_größe, 16);
     n64 standard_umg = vm_adresse(mem, standard_umg_adr);
 
-    if (lauf != NULL)
+    SPF_vm_profil_t* profil = NULL;
+    w32 aufgegeben = false;
+    if (optionen.profil != NULL)
     {
-        return vm_lauf_ausführen(lauf, start_id, sp, standard_umg);
+        *optionen.profil = (SPF_profil_t){0};
+        profil = prog->modul != NULL && prog->modul->profil && optionen.inspektion == NULL
+            ? vm_profil_starten(prog) : NULL;
+        if (profil == NULL)
+        {
+            if (lauf != NULL)
+            {
+                vm_lauf_abschließen(lauf, false);
+            }
+            erg.erfolgreich = false;
+            erg.fehler_text = bis_text("VM: Das Profil lässt sich hier nicht messen");
+            return erg;
+        }
     }
 
-    return vm_ohne_fäden_ausführen(
-        speicher, prog, start_id, mem, mem_größe, sp, standard_umg, max_schritte, text_bereich > 0, optionen);
+    if (lauf != NULL)
+    {
+        lauf->profil = profil;
+        lauf->aufgegeben = &aufgegeben;
+        erg = vm_lauf_ausführen(lauf, start_id, sp, standard_umg);
+    }
+    else
+    {
+        optionen.profil_faden = profil != NULL ? &profil->haupt : NULL;
+        erg = vm_ohne_fäden_ausführen(
+            speicher, prog, start_id, mem, mem_größe, sp, standard_umg, max_schritte, text_bereich > 0, optionen);
+    }
+    if (profil != NULL)
+    {
+        vm_profil_beenden(speicher, profil, optionen.profil, aufgegeben);
+    }
+    return erg;
 }
 
 SPF_backend_ergebnis_t

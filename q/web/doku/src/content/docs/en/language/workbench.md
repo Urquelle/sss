@@ -69,6 +69,7 @@ same defaults:
 | `nur_prüfen` | `--check` |
 | `ohne_fremd`, `ohne_sw` | `--ohne-fremd`, `--ohne-sw` |
 | `asb`, `ir` | `--asb`, `--ir` |
+| `profil` | `--profil`, but as [events](#run-time-per-routine) instead of printed text |
 | `arbeitsverzeichnis` | base for relative paths; the process directory does not change |
 
 `bank/SetzeProgrammparameter(»protokoll.sss«; »AB«; »/Fehler«)` sets a
@@ -88,6 +89,7 @@ With the default backend `/Vm`, `Erstellen` runs the start routine of the progra
 | `RoutineErzeugt` | `name`, `blöcke`, `befehle`, `komplexität` (McCabe), `dauer`: the IR before optimisation |
 | `Durchlauf` | `pass`, `routine`, `befehle_vorher`, `befehle_nachher`, `dauer`: one optimisation pass on one routine |
 | `RoutineÜbersetzt` | `routine`, `backend`, `bytes`, `dauer` |
+| `RoutineAusgeführt` | `routine`, `datei`, `zeile`, `fremd`, `eigen`, `gesamt`, `proben`: only with `einstellungen/profil`, see [below](#run-time-per-routine) |
 | `Deklaration` | `symbol` (`*Selbst/Symbol`), `datei`, `zeile`: top-level declarations and methods after semantics |
 
 Every payload also has `zeit` and `faden`. `zeit` is the compiler's clock in nanoseconds: it is
@@ -150,6 +152,58 @@ Ausführen || () -> G32
     ergo 0.
 }
 ```
+
+With `bank/einstellungen/profil = wahr` the report ends with the run time per routine.
+`stat/GibLauf()` prints only that ranking.
+
+## Run time per routine
+
+With `einstellungen/profil = wahr` the VM measures where the program it built spends its time. After
+the phase `Ausführung` and before `Fertig`, one `RoutineAusgeführt` event arrives for every routine
+that was measured, longest own time first:
+
+- `eigen` is the time in the routine itself, `gesamt` includes everything it calls. Both are a
+  `Zeitspanne`. A recursive routine counts only once in `gesamt`.
+- `proben` tells how often the routine was on top of the call stack when the VM looked. The more
+  samples, the more precise the times.
+- `fremd` is true for a C routine. Time spent in C belongs to it and not to the routine that calls it.
+
+```sss
+#import "std/ea.sss".
+Ersteller || #import "std/ersteller.sss".
+
+Zustand || schablone { anzahl | G32. }
+
+Behandle || (z | *Zustand; e | Ersteller/Ereignis) -> Ersteller/Antwort
+{
+    weiche e
+    {
+        /RoutineAusgeführt(r) =>
+        {
+            z/anzahl += 1.
+            AusgabeZeile(»{}. {}: {} ms«; z/anzahl; r/routine; r/eigen/AlsMillisekunden()).
+        }
+        sonst => { }
+    }
+    ergo /Weiter.
+}
+
+Ausführen || () -> G32
+{
+    zustand | Zustand.
+    bank |= Ersteller/Werkbank/Neu(»spiel«).
+    final bank/Zerstöre().
+    bank/FügeDateiHinzu(»spiel.sss«).
+    bank/einstellungen/modus = /Schnell.
+    bank/einstellungen/profil = wahr.
+    bank/Abonniere(Behandle; &zustand).
+    #ausgabe bank/Erstellen()
+    ergo 0.
+}
+```
+
+Full runnable example: `d/beispiel_ersteller_profil.sss`. [Profile](../../reference/modes-backends/#profile)
+explains how the time is measured and where the limits are.
 
 ## Limits
 

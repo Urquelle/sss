@@ -98,3 +98,33 @@ aligned to cache lines, so the speed of a tight loop hardly depends on where its
 e/sss --zeit program.sss
 e/sss --zeit --ohne-jit program.sss
 ```
+
+### Profile
+
+`--profil` shows which routines run longest:
+
+```bash
+e/sss --profil --modus schnell program.sss
+```
+
+```text
+Ausführungszeit je Routine (129,3 ms in 109 Proben, die 20 längsten nach Eigenzeit):
+        Eigen                Gesamt
+      105,1 ms  81,3 %      105,1 ms  81,3 %  IstPrim
+       18,8 ms  14,5 %       18,8 ms  14,5 %  Quersumme
+        3,0 ms   2,3 %      108,2 ms  83,7 %  ZählePrimzahlen
+        2,3 ms   1,8 %      129,3 ms 100,0 %  Ausführen
+```
+
+`Eigen` is the time in the routine itself, `Gesamt` includes everything it calls. A
+[workbench](../../language/workbench/#run-time-per-routine) delivers the same numbers as events.
+
+- On average the VM looks once per millisecond at what is running. The JIT stays on, and the program
+  is only a few percent slower. In return the times are estimates: if a program runs for less than about
+  100 ms they vary a lot, and rare routines are missing. The profile does not tell how often a routine was called.
+- A routine that the optimizer placed into its caller still appears under its own name.
+- The profile measures elapsed time, not processor time: waiting and sleeping count. Every thread counts
+  on its own, so the sum can be longer than the run.
+- Time spent in C belongs to the C routine, which is marked `(fremd)`.
+- Only the VM has a profile: not `--backend x64`, not together with `--datenrennen`, and not in the browser.
+  If the program ends the process itself, or fails in a run with threads, no profile is printed.

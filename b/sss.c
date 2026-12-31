@@ -112,6 +112,7 @@ sss_hilfe_ausgeben(void)
         "                        Mit --backend x64 zusätzlich Zeilen, Variablen und Typen für Visual Studio, gdb und lldb\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
         "      --zeit            Ausführungszeit in Millisekunden ausgeben\n"
+        "      --profil          Nach dem Lauf in der VM die Routinen mit der längsten Ausführungszeit ausgeben\n"
         "      --programmparameter <Datei:Name=Wert>\n"
         "                        Ein #programmparameter setzen, z. B. std/json.sss:PROTOKOLL=wahr; mehrfach möglich\n"
         "  -v, --version         Version anzeigen\n"
@@ -201,6 +202,50 @@ sss_lauf_melden(SPF_schöpfer_t* schöpfer, SPF_backend_ergebnis_t lauf)
         spf_vm_fehler_ausgeben(lauf.fehler_text, lauf.fehler_stelle, stderr);
     }
     return 1;
+}
+
+#define SSS_PROFIL_SPITZE 20 // wie STATISTIK_SPITZE_LAUF in d/std/ersteller_statistik.sss
+#define SSS_NS_JE_MS      1000000.0
+
+// Eine Nachkommastelle mit Komma, wie std/format.sss
+static void
+sss_zahl_ausgeben(d64 wert, g32 breite, const char* einheit)
+{
+    char zahl[32];
+    snprintf(zahl, sizeof(zahl), "%*.1f", breite, wert);
+    char* punkt = strchr(zahl, '.');
+    if (punkt != NULL)
+    {
+        *punkt = ',';
+    }
+    fprintf(stdout, "%s %s", zahl, einheit);
+}
+
+// Dieselbe Rangliste wie `Statistik/GibLauf` in d/std/ersteller_statistik.sss
+static void
+sss_profil_ausgeben(const SPF_profil_t* profil)
+{
+    if (profil->proben == 0)
+    {
+        fprintf(stdout, "Profil: Der Lauf war zu kurz, um etwas zu messen.\n");
+        return;
+    }
+    fprintf(stdout, "Ausführungszeit je Routine (");
+    sss_zahl_ausgeben((d64)profil->gemessen_ns / SSS_NS_JE_MS, 0, "ms");
+    fprintf(stdout, " in %llu Proben, die %d längsten nach Eigenzeit):\n",
+        (unsigned long long)profil->proben, SSS_PROFIL_SPITZE);
+    fprintf(stdout, "        Eigen                Gesamt\n");
+    d64 hundertstel = (d64)profil->gemessen_ns / 100.0;
+    for (g32 i = 0; i < profil->anzahl && i < SSS_PROFIL_SPITZE; ++i)
+    {
+        const SPF_profil_eintrag_t* e = &profil->einträge[i];
+        fprintf(stdout, "  ");
+        sss_zahl_ausgeben((d64)e->eigen_ns / SSS_NS_JE_MS, 9, "ms ");
+        sss_zahl_ausgeben((d64)e->eigen_ns / hundertstel, 5, "%  ");
+        sss_zahl_ausgeben((d64)e->gesamt_ns / SSS_NS_JE_MS, 9, "ms ");
+        sss_zahl_ausgeben((d64)e->gesamt_ns / hundertstel, 5, "%  ");
+        fprintf(stdout, "%.*s%s\n", (int)e->name.größe, e->name.daten, e->ist_fremd ? " (fremd)" : "");
+    }
 }
 
 #if defined(__wasm__)
@@ -388,6 +433,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "bib");
     dst_kmd_marke(&kmd, "ereignisse");
     dst_kmd_marke(&kmd, "zeit");
+    dst_kmd_marke(&kmd, "profil");
     dst_kmd_marke(&kmd, "h");
     dst_kmd_marke(&kmd, "hilfe");
     dst_kmd_marke(&kmd, "v");
@@ -746,6 +792,7 @@ main(int argc, char* argv[])
         spf_werkbank_dienst_init(schöpfer.pspeicher, werkbank, bs, stdout, stderr);
         werkbank->erweiterungen = erweiterungen;
 
+        SPF_profil_t profil = {0};
         // Die Standardwerkbank: der Lauf der Kommandozeile
         SPF_bau_einstellungen_t einstellungen = {
             .start = start_name,
@@ -767,6 +814,7 @@ main(int argc, char* argv[])
             .argumente = block,
             .ohne_jit = dst_kmd_gesetzt(&kmd, "ohne-jit"),
             .datenrennen = dst_kmd_gesetzt(&kmd, "datenrennen"),
+            .profil = dst_kmd_gesetzt(&kmd, "profil") ? &profil : NULL,
             .inspektion = dst_kmd_gesetzt(&kmd, "inspektion"),
             .fremd = fremd_erlaubnis,
             .werkbank = &werkbank->dienst,
@@ -830,6 +878,10 @@ main(int argc, char* argv[])
                 }
 #endif
                 rückgabe_code = sss_lauf_melden(&schöpfer, lauf);
+                if (einstellungen.profil != NULL)
+                {
+                    sss_profil_ausgeben(&profil);
+                }
                 if (einstellungen.datenrennen && lauf.erfolgreich)
                 {
                     if (lauf.datenrennen > 0)

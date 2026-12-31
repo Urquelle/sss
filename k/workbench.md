@@ -1,7 +1,7 @@
 # Concept: Workbenches (`Werkbank`)
 
 **Status:** Designed (grilled 2026-12-12, stage 2 on 2026-12-16); stage 1, stage 2a, stage 2b and stage 2c implemented  
-**Related Issues:** `sss-5cq` (stage 1), `sss-zq4` (native programs), `sss-ew0` (stage 2: statistics, declarations, source injection, syntax tree, IR)
+**Related Issues:** `sss-5cq` (stage 1), `sss-bth` (run-time profile), `sss-1ydd` (profile of native programs), `sss-zq4` (native programs), `sss-ew0` (stage 2: statistics, declarations, source injection, syntax tree, IR)
 
 ---
 
@@ -126,7 +126,30 @@ Example: `d/beispiel_werkbank_umbau.sss` (instruments every routine and `impl` m
 
 - Files, modules (with path), symbols by kind (`Deklaration`), routines checked and generated, IR instructions.
 - Complexity: sum, maximum, mean and the ten highest routines.
+- With `einstellungen/profil`: run time per routine, the twenty longest (section 7). `stat/GibLauf(ausgabe)` writes only this ranking, in the format of `sss --profil`.
 - Time per phase (outermost section only), per file (lexing and parsing without the files loaded inside, plus the semantics of its routines), per routine (semantics, IR, passes and backend; the ten longest) and measured routine work per thread.
 - Diagnostics by severity, success and return value.
 
 Example: `d/beispiel_ersteller_statistik.sss`.
+
+---
+
+## 7. Run-time profile (`sss-bth`)
+
+`einstellungen/profil` measures the run of a target with backend `/Vm`; `sss --profil` prints the same data as a ranking. One event `RoutineAusgeführt` per routine arrives after `PhaseBeendet(/Ausführung)` and before `Fertig`, longest own time first: name (as in the IR), file, line, `fremd`, own time, total time, samples.
+
+Decisions (grilled 2026-12-31):
+
+- **Sampling, not instrumentation.** The JIT stays on, so the profile shows the program as it normally runs. The price: estimates, no call counts.
+- **VM only**, including threads. Native programs are `sss-1ydd`.
+- **Time belongs to the routine in the source**, even if the optimizer inlined it.
+
+How it works (`spf/vm_profil.c`):
+
+- A clock thread wakes at random intervals of 0.5 to 1.5 ms (a fixed interval would hit loops of similar length at the same spot) and credits the elapsed time to every registered thread (`offen_ns`). The thread itself books the credit to the routines on its call stack at the next opportunity. Nothing is lost while it is blocked in C, and no thread reads the clock.
+- The interpreter checks before each instruction and books to the one that just ran. Machine code checks at the end of a block, before a call and where the origin of the code changes (`jit_abtasten` in `spf/vm_jit.c`); if there is credit it leaves for the interpreter, which books and returns. This costs up to about 4 % in the tightest loops.
+- `spf_ir_profil_vorbereiten` marks every instruction with its routine before optimisation. Inlining continues the chain that `Stapelverlauf` already uses (`SPF_ir_modul_t.rufstellen`); entries that exist only for the profile are `SPF_IR_RUFSTELLE_NUR_PROFIL` and stay invisible in a stack trace. Without a profile none of this is stored.
+- Own time goes to the innermost routine, total time once per sample to every routine on the stack, so recursion does not count twice. A call into C counts as a routine of its own.
+- Not available with native backends, with the search for data races (it slows every access) and in WebAssembly (no threads): each is an error before the build starts. `#!`, the REPL and the inspector do not measure.
+
+Example: `d/beispiel_ersteller_profil.sss`.

@@ -52,6 +52,7 @@ typedef struct SPF_vm_jit_zustand_t
     n64 sp_grenze;
     n64 min_adresse; // nur ohne Speichergrenze: Adressen darunter prüft der Interpreter
     const SPF_vm_bereiche_t* bereiche;
+    const n64* profil_offen; // SPF_vm_profil_faden_t.offen_ns; NULL ohne Profil
     SPF_vm_wert_t rückgabe[16];
 } SPF_vm_jit_zustand_t;
 
@@ -137,6 +138,7 @@ struct SPF_vm_jit_t
     w32 überlauf_prüfung;
     w32 mit_fäden;
     w32 mit_sse42; // Bündel in Registern
+    w32 mit_profil; // der Maschinencode sieht nach, ob Zeit zu buchen ist
     g32 schwelle;
     g32 vorlauf;
     g32 stand; // 0: noch nichts angelegt, 1: bereit, -1: geht hier nicht
@@ -3115,6 +3117,25 @@ jit_strecke(const JIT_t* j, g32 p)
     return p;
 }
 
+// Wo der Maschinencode mit Profil nachsieht, ob Zeit zu buchen ist: Alles seit dem letzten Mal gehört noch der
+// Routine, aus der der Befehl vor `p` stammt
+static w32
+jit_abtasten(const JIT_t* j, const JIT_block_t* block, g32 p)
+{
+    if (!j->jit->mit_profil)
+    {
+        return false;
+    }
+    if (j->info[p].art == JIT_ART_AUFRUF || spf_ir_op_ist_terminator(j->bef[p]->op) ||
+        (p < block->ende && jit_ist_vergleich(j->bef[p]->op) && spf_ir_op_ist_terminator(j->bef[p + 1]->op)))
+    {
+        return true;
+    }
+    n64 pc = (n64)(j->routine->code_start + p);
+    return p > block->anfang &&
+        bis_sf_wert(&j->prog->herkunft, pc) != bis_sf_wert(&j->prog->herkunft, pc - 1);
+}
+
 static w32
 jit_ausgeben(JIT_t* j)
 {
@@ -3214,6 +3235,14 @@ jit_ausgeben(JIT_t* j)
                     spf_x64_sub_ri32(&j->kod, JIT_N, j->strecke_ende - p);
                     spf_x64_jcc_marke(&j->kod, SPF_X64_BED_B, jit_ausstieg(j, false));
                 }
+            }
+
+            if (jit_abtasten(j, block, p))
+            {
+                spf_x64_mov_rm64(&j->kod, JIT_A, JIT_Z, JIT_Z_FELD(profil_offen));
+                spf_x64_mov_rm64(&j->kod, JIT_A, JIT_A, 0);
+                spf_x64_test_rr(&j->kod, JIT_A, JIT_A);
+                spf_x64_jcc_marke(&j->kod, SPF_X64_BED_NE, jit_ausstieg(j, false));
             }
 
             switch ((JIT_art_e)info->art)
@@ -3512,6 +3541,7 @@ vm_jit_init(SPF_vm_jit_t* jit, SPF_vm_programm_t* prog, n8* mem, n64 mem_größe
         prog->sicherheits_modus == SPF_SICHERHEIT_RELEASE_SICHER;
     jit->mit_fäden = mit_fäden;
     jit->mit_sse42 = !opt->jit_ohne_sse42 && jit_kann_sse42();
+    jit->mit_profil = opt->profil != NULL;
     jit->schwelle = opt->jit_schwelle > 0 ? opt->jit_schwelle : JIT_SCHWELLE;
     jit->vorlauf = opt->jit_schwelle > 0 ? 0 : JIT_VORLAUF;
     if (mit_fäden)

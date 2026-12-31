@@ -93,3 +93,4 @@ e/sss --syntax json -o syntax.json          # die Syntax als strukturiertes JSON
 | `--ohne-sw` | keine Metadaten zur Laufzeit, siehe [Selbstwahrnehmung](../../language/introspection/) |
 | `--ereignisse` | die Ereignisse der Pipeline mit Zeitstempeln protokollieren; Code empfängt sie über eine [Werkbank](../../language/workbench/) |
 | `--zeit` | die Laufzeit in Millisekunden ausgeben |
+| `--profil` | nach dem Lauf in der VM die 20 Routinen mit der längsten Ausführungszeit ausgeben, siehe [Profil](../../reference/modes-backends/#profil) |

@@ -93,3 +93,4 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 | `--ohne-sw` | no metadata at run time, see [Introspection](../../language/introspection/) |
 | `--ereignisse` | log pipeline events with time stamps; code can receive them from a [workbench](../../language/workbench/) |
 | `--zeit` | print the run time in milliseconds |
+| `--profil` | after the run in the VM, print the 20 routines with the longest run time, see [Profile](../../reference/modes-backends/#profile) |

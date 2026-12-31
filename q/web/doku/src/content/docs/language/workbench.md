@@ -68,6 +68,7 @@ Vorgaben:
 | `nur_prüfen` | `--check` |
 | `ohne_fremd`, `ohne_sw` | `--ohne-fremd`, `--ohne-sw` |
 | `asb`, `ir` | `--asb`, `--ir` |
+| `profil` | `--profil`, aber als [Ereignisse](#ausführungszeit-je-routine) statt als Ausgabe |
 | `arbeitsverzeichnis` | Ausgangspunkt relativer Pfade; das Verzeichnis des Prozesses ändert sich nicht |
 
 `bank/SetzeProgrammparameter(»protokoll.sss«; »AB«; »/Fehler«)` setzt einen
@@ -87,6 +88,7 @@ Mit dem vorgegebenen Backend `/Vm` führt `Erstellen` die Startroutine des gebau
 | `RoutineErzeugt` | `name`, `blöcke`, `befehle`, `komplexität` (McCabe), `dauer`: die IR vor der Optimierung |
 | `Durchlauf` | `pass`, `routine`, `befehle_vorher`, `befehle_nachher`, `dauer`: ein Durchlauf der Optimierung über eine Routine |
 | `RoutineÜbersetzt` | `routine`, `backend`, `bytes`, `dauer` |
+| `RoutineAusgeführt` | `routine`, `datei`, `zeile`, `fremd`, `eigen`, `gesamt`, `proben`: nur mit `einstellungen/profil`, siehe [unten](#ausführungszeit-je-routine) |
 | `Deklaration` | `symbol` (`*Selbst/Symbol`), `datei`, `zeile`: Deklarationen der obersten Ebene und Methoden nach der Semantik |
 
 Alle Nutzdaten haben außerdem `zeit` und `faden`. `zeit` ist die Uhr des Erstellers in Nanosekunden: Sie läuft nie zurück und
@@ -147,6 +149,56 @@ Ausführen || () -> G32
     ergo 0.
 }
 ```
+
+Mit `bank/einstellungen/profil = wahr` steht am Ende des Berichts auch die Ausführungszeit je Routine. `stat/GibLauf()`
+schreibt nur diese Rangliste.
+
+## Ausführungszeit je Routine
+
+Mit `einstellungen/profil = wahr` misst die VM, wo das gebaute Programm seine Zeit verbringt. Nach der Phase `Ausführung` und
+vor `Fertig` kommt für jede gemessene Routine ein Ereignis `RoutineAusgeführt`, die längste Eigenzeit zuerst:
+
+- `eigen` ist die Zeit in der Routine selbst, `gesamt` zählt alles mit, was sie ruft. Beide sind eine `Zeitspanne`. Eine
+  rekursive Routine zählt in `gesamt` nur einmal.
+- `proben` sagt, wie oft die Routine beim Nachsehen zuoberst stand. Je mehr Proben, desto genauer sind die Zeiten.
+- `fremd` ist `wahr` für eine C-Routine. Die Zeit in C gehört ihr und nicht der Routine, die sie ruft.
+
+```sss
+#import "std/ea.sss".
+Ersteller || #import "std/ersteller.sss".
+
+Zustand || schablone { anzahl | G32. }
+
+Behandle || (z | *Zustand; e | Ersteller/Ereignis) -> Ersteller/Antwort
+{
+    weiche e
+    {
+        /RoutineAusgeführt(r) =>
+        {
+            z/anzahl += 1.
+            AusgabeZeile(»{}. {}: {} ms«; z/anzahl; r/routine; r/eigen/AlsMillisekunden()).
+        }
+        sonst => { }
+    }
+    ergo /Weiter.
+}
+
+Ausführen || () -> G32
+{
+    zustand | Zustand.
+    bank |= Ersteller/Werkbank/Neu(»spiel«).
+    final bank/Zerstöre().
+    bank/FügeDateiHinzu(»spiel.sss«).
+    bank/einstellungen/modus = /Schnell.
+    bank/einstellungen/profil = wahr.
+    bank/Abonniere(Behandle; &zustand).
+    #ausgabe bank/Erstellen()
+    ergo 0.
+}
+```
+
+Vollständiges Beispiel: `d/beispiel_ersteller_profil.sss`. Wie gemessen wird und wo die Grenzen liegen, steht unter
+[Profil](../../reference/modes-backends/#profil).
 
 ## Grenzen
 

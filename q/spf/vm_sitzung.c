@@ -623,6 +623,8 @@ spf_vm_sitzung_ausführen(
     optionen.ebene = NULL;
     optionen.inspektion = NULL;
     optionen.anhaltbar = false;
+    optionen.profil = NULL;
+    optionen.profil_faden = NULL;
 
     n64 max_schritte = optionen.max_schritte > 0 ? optionen.max_schritte : SPF_VM_STANDARD_MAX_SCHRITTE;
     n64 umgebung = vm_adresse(s->mem, SPF_VM_SITZUNG_DATEN);

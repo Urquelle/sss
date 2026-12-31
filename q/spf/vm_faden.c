@@ -42,6 +42,7 @@ struct SPF_vm_faden_t
     w32 ausgabe_geliehen; // `ausgabe_gesperrt` gilt ohne die Sperre: alle anderen Fäden stehen (spf_vm_ebene_rufen)
     SPF_vm_wert_t* reg_stapel;
     SPF_vm_rahmen_t* rahmen_stapel;
+    SPF_vm_profil_faden_t* profil; // NULL: nicht messen; gehört dem Einstieg des Fadens
 };
 
 struct SPF_vm_lauf_t
@@ -69,6 +70,7 @@ struct SPF_vm_lauf_t
     w32 gesteuert; // die Meldung kam schon von umgebung/panik_steuerung
     SPF_vm_jit_t jit;
     struct SPF_vm_rennen_t* rennen; // NULL: Datenrennen werden nicht geprüft
+    SPF_vm_profil_t* profil; // NULL: nicht messen
 };
 
 static n64
@@ -213,11 +215,22 @@ vm_faden_einstieg(void* kontext)
     SPF_vm_faden_t* faden = (SPF_vm_faden_t*)kontext;
     SPF_vm_lauf_t* lauf = faden->lauf;
     SPF_vm_wert_t argument = { .n = faden->daten };
+    SPF_vm_profil_faden_t profil = {0};
+    if (lauf->profil != NULL)
+    {
+        faden->profil = &profil;
+        vm_profil_anmelden(lauf->profil, faden->profil, faden->rahmen_stapel);
+    }
 
     SPF_backend_ergebnis_t erg = vm_routine_ausführen_intern(
         lauf->speicher, lauf->prog, faden->routine_id, lauf->mem, lauf->mem_größe, &faden->sp,
         faden->umgebung_adr, faden->reg_stapel, faden->rahmen_stapel,
         0, &faden->schritte, &lauf->opt, faden, &argument);
+    if (faden->profil != NULL)
+    {
+        vm_profil_abmelden(faden->profil);
+        faden->profil = NULL;
+    }
     vm_lauf_ausgabe_freigeben(faden);
 
     if (!erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
@@ -610,6 +623,12 @@ vm_haupt_einstieg(void* kontext)
     SPF_vm_faden_t* faden = &haupt->faden;
     SPF_vm_lauf_t* lauf = faden->lauf;
     n64 sp = faden->sp;
+    SPF_vm_profil_faden_t profil = {0};
+    if (lauf->profil != NULL)
+    {
+        faden->profil = &profil;
+        vm_profil_anmelden(lauf->profil, faden->profil, faden->rahmen_stapel);
+    }
 
     SPF_backend_ergebnis_t erg = { .erfolgreich = true };
     if (haupt->init_id != SPF_IR_ROUTINE_UNGÜLTIG && haupt->init_id != haupt->start_id)
@@ -623,6 +642,11 @@ vm_haupt_einstieg(void* kontext)
         erg = vm_routine_ausführen_intern(
             lauf->speicher, lauf->prog, haupt->start_id, lauf->mem, lauf->mem_größe, &sp, faden->umgebung_adr,
             faden->reg_stapel, faden->rahmen_stapel, 0, &faden->schritte, &lauf->opt, faden, NULL);
+    }
+    if (faden->profil != NULL)
+    {
+        vm_profil_abmelden(faden->profil);
+        faden->profil = NULL;
     }
     vm_lauf_ausgabe_freigeben(faden);
 

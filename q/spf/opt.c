@@ -2561,6 +2561,10 @@ opt_aufruf_einbetten(
         block_karte[bi] = klon->id;
     }
 
+    // Für ein Profil: Benachbarte Anweisungen haben meist dieselbe Rufstelle, dann reicht ein Eintrag
+    g32 rufstelle_innen = 0;
+    g32 rufstelle_neu = 0;
+
     // Geklonte Bloecke fuellen
     for (n64 bi = 0; bi < z_block_anz; ++bi)
     {
@@ -2585,7 +2589,17 @@ opt_aufruf_einbetten(
                 a.ganz_hoch = 0; // der Aufrufer hat schon geprüft
             }
 
-            if (a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT || a.op == SPF_IR_OP_STAPELVERLAUF ||
+            if (modul->profil)
+            {
+                // 0: Diese Anweisung hat der Optimierer erzeugt, sie gehört zu der davor
+                if (a.rufstelle > 0 && a.rufstelle != rufstelle_innen)
+                {
+                    rufstelle_innen = a.rufstelle;
+                    rufstelle_neu = spf_ir_rufstelle_einbetten(speicher, modul, a.rufstelle, aufruf.rufstelle);
+                }
+                a.rufstelle = rufstelle_neu;
+            }
+            else if (a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT || a.op == SPF_IR_OP_STAPELVERLAUF ||
                 a.panik_routine > 0)
             {
                 a.rufstelle = spf_ir_rufstelle_einbetten(speicher, modul, a.rufstelle, aufruf.rufstelle);

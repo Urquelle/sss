@@ -141,6 +141,26 @@ bis_bs_schlafen_ms(n32 millisekunden)
     nanosleep(&t, NULL);
 }
 
+void
+bis_bs_takt_init(BIS_takt_t* takt)
+{
+    takt->uhr = NULL;
+}
+
+void
+bis_bs_takt_warten(BIS_takt_t* takt, n32 mikrosekunden)
+{
+    (void)takt;
+    struct timespec t = { (time_t)(mikrosekunden / 1000000U), (long)(mikrosekunden % 1000000U) * 1000L };
+    nanosleep(&t, NULL);
+}
+
+void
+bis_bs_takt_zerstören(BIS_takt_t* takt)
+{
+    (void)takt;
+}
+
 n32
 bis_bs_cpu_kerne(void)
 {

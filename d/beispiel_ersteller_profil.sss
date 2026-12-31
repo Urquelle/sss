@@ -1,0 +1,92 @@
+## Beispielprogramm: Wo verbringt ein Programm seine Zeit? (k/workbench.md, Abschnitt 7)
+## Ausführen:                e/sss d/beispiel_ersteller_profil.sss
+## Ohne Bauskript dasselbe:  e/sss --profil --modus schnell d/beispiel_mathe_zufall_json.sss
+##
+## Mit `einstellungen/profil` misst die VM den Lauf und meldet danach je Routine ein Ereignis `RoutineAusgeführt`.
+## Das Skript merkt sich daraus die Routine mit der längsten Eigenzeit; die Statistik macht eine Rangliste daraus.
+
+#import "std/ersteller_statistik.sss".
+#import "std/ersteller.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+#import "std/kern.sss".
+
+## `IstPrim` rechnet am meisten. Der Optimierer baut es in `ZählePrimzahlen` ein, im Profil steht es trotzdem.
+ZIEL || »IstPrim || (n | N64) -> Bool
+{
+    t | N64 = 2.
+    solange t * t <= n
+    {
+        wenn n % t == 0 { ergo unwahr. }
+        t += 1.
+    }
+    ergo n > 1.
+}
+
+ZählePrimzahlen || (bis | N64) -> G32
+{
+    erg | G32 = 0.
+    für n | 0..bis { wenn IstPrim(n) { erg += 1. } }
+    ergo erg.
+}
+
+Quersumme || (n | N64) -> N64
+{
+    wenn n < 10 { ergo n. }
+    ergo n % 10 + Quersumme(n : 10).
+}
+
+Ausführen || () -> G32
+{
+    summe | N64 = 0.
+    für n | 0..1000000 { summe += Quersumme(N64(n)). }
+    wenn summe == 0 { ergo 0. }
+    ergo ZählePrimzahlen(1000000).
+}
+«.
+
+Spitze || schablone
+{
+    name  | Textwirt.
+    eigen | Zeitspanne.
+}
+
+Behandle || (s | *Spitze; e | Ereignis) -> Antwort
+{
+    weiche e
+    {
+        ## Die erste hat die längste Eigenzeit
+        /RoutineAusgeführt(r) =>
+        {
+            wenn s/name/AlsText()/länge == 0
+            {
+                s/name/AnhängenText(r/routine).      ## der Text gilt nur während des Rückrufs
+                s/eigen = r/eigen.
+            }
+        }
+        sonst => { }
+    }
+    ergo /Weiter.
+}
+
+Ausführen || () -> G32
+{
+    spitze | Spitze.
+    final spitze/name/Freigeben().
+    stat | Statistik.
+    final stat/Freigeben().
+
+    bank |= Werkbank/Neu(»profil«).
+    final bank/Zerstöre().
+    bank/FügeQuelltextHinzu(»primzahlen.sss«; ZIEL).
+    bank/einstellungen/modus = /Schnell.
+    bank/einstellungen/profil = wahr.
+    bank/Abonniere(Behandle; &spitze).
+    stat/Abonniere(&bank).
+    wenn ¬bank/Erstellen() { ergo 1. }
+
+    stat/GibLauf().
+    AusgabeZeile(»Am meisten Zeit braucht {}.«; spitze/name/AlsText()).
+    ergo 0.
+}
