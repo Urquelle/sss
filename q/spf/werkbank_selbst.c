@@ -191,7 +191,7 @@ wb_selbst_dekl_marken(SYN_knoten_t* dekl)
         : (BIS_feld_t){0};
 }
 
-// Eine Deklaration steht in jeder Ausprägung ihres Moduls an derselben Stelle: `zone` hält sie auseinander
+// Eine Deklaration steht in jedem Modul, das ihre Datei einbindet, an derselben Stelle: `zone` hält sie auseinander
 static BIS_text_t
 wb_selbst_ort_schlüssel(
     BIS_speicher_t* sp, const char* präfix, SYN_knoten_t* dekl, BIS_text_t name, const void* ersatz,
@@ -203,7 +203,7 @@ wb_selbst_ort_schlüssel(
         int n = snprintf(puffer, sizeof(puffer), "@%lld:", (long long)dekl->spanne.von.versatz);
         BIS_text_t ort = wb_selbst_verbinden(
             sp, präfix, dekl->spanne.von.quelldatei, "",
-            wb_selbst_verbinden(sp, "", spf_sem_zone_ausprägung(zone), "", wb_selbst_arena_text(sp, puffer, n)));
+            wb_selbst_verbinden(sp, "", spf_sem_zone_modulkennung(zone), "", wb_selbst_arena_text(sp, puffer, n)));
         return wb_selbst_verbinden(sp, "", ort, "", name);
     }
     int n = snprintf(puffer, sizeof(puffer), "%s%p:", präfix, ersatz);

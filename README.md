@@ -1230,6 +1230,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_snake.sss`](d/beispiel_snake.sss) | Spiel Snake im Fenster, gezeichnet mit D3D12 und OTF-Schrift (`IntelOneMono-Bold.otf`) | `e/sss d/beispiel_snake.sss` |
 | [`d/beispiel_wieland_kern.sss`](d/beispiel_wieland_kern.sss) | `std/wieland`: Kern ohne Fenster (Einzelbild, Kennungen, typsicherer Zustand, Eingaben) | `e/sss d/beispiel_wieland_kern.sss` |
 | [`d/beispiel_lade_und_import.sss`](d/beispiel_lade_und_import.sss) | `#lade` für Teile des eigenen Programms, `#import` für die Bibliothek: jeder Typ ist überall derselbe | `e/sss d/beispiel_lade_und_import.sss` |
+| [`d/beispiel_lade_module.sss`](d/beispiel_lade_module.sss) | Zwei Module binden dieselbe Datei mit `#lade` ein: jedes hat eigene Typen, auch in `Selbst/Info`, `#wenn` und `#anpassen` | `e/sss d/beispiel_lade_module.sss` |
 | [`d/beispiel_wieland_einzelmodul.sss`](d/beispiel_wieland_einzelmodul.sss) | `std/wieland/verteilungen.sss` allein laden, ohne den Rest von Wieland und ohne Fenster | `e/sss d/beispiel_wieland_einzelmodul.sss` |
 | [`d/beispiel_wieland_zeichnen.sss`](d/beispiel_wieland_zeichnen.sss) | `std/wieland`: eine Karte mit Text und Symbolen in ein Bild gezeichnet (SDF-Shader), als Zeichen ausgegeben | `e/sss d/beispiel_wieland_zeichnen.sss` |
 | [`d/beispiel_wieland_kacheln.sss`](d/beispiel_wieland_kacheln.sss) | `std/wieland`: Kachelzeichner ohne Grafikkarte, gibt je Einzelbild die neu gemalten Kacheln aus | `e/sss d/beispiel_wieland_kacheln.sss` |

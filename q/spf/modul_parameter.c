@@ -807,7 +807,8 @@ spf_modul_ausprägung_eintragen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
             return false;
         }
     }
-    semantik->global->ausprägung = modul_parameter_text(schöpfer->pspeicher, semantik->asb, true);
+    semantik->global->modulkennung = sem_texte_verbinden(schöpfer->pspeicher, semantik->global->modulkennung,
+        modul_parameter_text(schöpfer->pspeicher, semantik->asb, true));
     return true;
 }
 

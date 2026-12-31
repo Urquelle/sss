@@ -57,7 +57,7 @@ senker_selbst_dauerhaft(SPF_senker_t* s, const SPF_senker_selbst_t* e)
     }
     if (e->modul != NULL)
     {
-        return senker_selbst_verbinden(s, "M", e->modul->name, "", spf_sem_zone_ausprägung(e->modul));
+        return senker_selbst_verbinden(s, "M", e->modul->name, "", spf_sem_zone_modulkennung(e->modul));
     }
     BIS_text_t signatur = e->signatur != NULL ? senker_selbst_typ_text(s, e->signatur, true, 0) : bis_text("");
     if (e->dekl == NULL || e->dekl->spanne.von.text.daten == NULL)
@@ -68,7 +68,7 @@ senker_selbst_dauerhaft(SPF_senker_t* s, const SPF_senker_selbst_t* e)
     int n = snprintf(puffer, sizeof(puffer), "@%lld ", (long long)e->dekl->spanne.von.versatz);
     BIS_text_t ort = senker_selbst_verbinden(
         s, "", e->dekl->spanne.von.quelldatei, "", senker_selbst_verbinden(
-            s, "", spf_sem_zone_ausprägung(e->zone), "", senker_selbst_text(s, puffer, n)));
+            s, "", spf_sem_zone_modulkennung(e->zone), "", senker_selbst_text(s, puffer, n)));
     return senker_selbst_verbinden(s, "", ort, "", senker_selbst_verbinden(s, "", e->name, " ", signatur));
 }
 

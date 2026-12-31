@@ -460,6 +460,67 @@ static const char qs_selbst_ausprägungen[] =
     "    ergo 0.\n"
     "}\n";
 
+// Zwei Module binden dieselbe Datei mit `#lade` ein: jedes hat eigene Typen, auch in `#wenn` und `#anpassen`, dessen
+// Teilprogramm die Module neu lädt (sss-by8.12)
+#define QS_SELBST_LADE_TEIL "e/qs_selbst_lade_teil.sss"
+#define QS_SELBST_LADE_KLEIN "e/qs_selbst_lade_klein.sss"
+#define QS_SELBST_LADE_GROSS "e/qs_selbst_lade_groß.sss"
+#define QS_SELBST_LADE_IMPORTE \
+    "A || #import \"qs_selbst_lade_klein.sss\".\n" \
+    "B || #import \"qs_selbst_lade_groß.sss\".\n"
+static const char qs_selbst_lade_teil[] =
+    QS_SW
+    "Zeigbar || vertrag { Platz || (*ego) -> N64. }\n"
+    "Halter || schablone { x | [N]N8. }\n"
+    "impl Zeigbar für Halter { Platz || (*ego) -> N64 { ergo N. } }\n"
+    "GRÖSSE || #! Selbst/Info(Halter)/größe.\n"
+    "Eins || () -> G32 { ergo 1. }\n"
+    "Eigen || (?X | typ) -> N64\n"
+    "#anpassen { #wenn X == G32 { X = Halter. } }\n"
+    "{ #wenn Eins() == 1 ∧ X == Halter { ergo Selbst/Info(X)/größe. } sonst { ergo 0. } }\n";
+static const char qs_selbst_lade[] =
+    QS_SW
+    QS_SELBST_LADE_IMPORTE
+    "Kasten[T] || schablone { w | T. }\n"
+    "IstB || (?T | typ) -> Bool { #wenn T == B/Halter { ergo wahr. } sonst { ergo unwahr. } }\n"
+    "Stufe || (?T | typ) -> G32 { #wenn IstB(T) { ergo 9. } sonst { ergo 4. } }\n"
+    "Wähle || (?T | typ) -> N64\n"
+    "#anpassen { #wenn T == G32 { T = B/Halter. } sonst { T = Kasten[A/Halter]. } }\n"
+    "{ ergo Selbst/Info(T)/größe. }\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "    annahme(Selbst/Info(A/Halter)/größe == 4 ∧ Selbst/Info(B/Halter)/größe == 9).\n"
+    "    annahme(Selbst/Info(A/Halter) != Selbst/Info(B/Halter) ∧ Selbst/Info(B/Halter) == Selbst/Info(B/Halter)).\n"
+    "    annahme(Selbst/Info(Kasten[A/Halter])/größe == 4 ∧ Selbst/Info(Kasten[B/Halter])/größe == 9).\n"
+    "    annahme(Selbst/Info(B/Halter)/methoden/länge == 1 ∧ Selbst/Info(B/Halter)/verträge[0] == Selbst/Info(B/Zeigbar)).\n"
+    "    annahme(A/GRÖSSE == 4 ∧ B/GRÖSSE == 9 ∧ (#! Selbst/Info(B/Halter)/größe) == 9).\n"
+    "    annahme(Stufe(A/Halter) == 4 ∧ Stufe(B/Halter) == 9 ∧ Wähle(G32) == 9 ∧ Wähle(G64) == 4).\n"
+    "    annahme(A/Eigen(G32) == 4 ∧ B/Eigen(G32) == 9 ∧ A/Eigen(B/Halter) == 0 ∧ B/Eigen(B/Halter) == 9).\n"
+    "    b | B/Halter = {}. b/x[8] = 7. annahme(Selbst/Länge(Selbst/Feld(&b; 0)) == 9 ∧ (*Selbst/Als(B/Halter; &b))/x[8] == 7).\n"
+    "    #ausgabe 2718\n"
+    "    ergo 0.\n"
+    "}\n";
+
+static w32
+qs_selbst_module_schreiben(BIS_betriebssystem_t* bs)
+{
+    return bis_bs_datei_schreiben(bs, bis_text(QS_SELBST_AUSPRÄGUNG_DATEI), bis_text((char*)qs_selbst_ausprägung_modul))
+        && bis_bs_datei_schreiben(bs, bis_text(QS_SELBST_LADE_TEIL), bis_text((char*)qs_selbst_lade_teil))
+        && bis_bs_datei_schreiben(bs, bis_text(QS_SELBST_LADE_KLEIN),
+            bis_text("N || 4.\n#lade \"qs_selbst_lade_teil.sss\".\n"))
+        && bis_bs_datei_schreiben(bs, bis_text(QS_SELBST_LADE_GROSS),
+            bis_text("N || 9.\n#lade \"qs_selbst_lade_teil.sss\".\n"));
+}
+
+static void
+qs_selbst_module_löschen(BIS_betriebssystem_t* bs)
+{
+    bis_bs_datei_löschen(bs, bis_text(QS_SELBST_AUSPRÄGUNG_DATEI));
+    bis_bs_datei_löschen(bs, bis_text(QS_SELBST_LADE_TEIL));
+    bis_bs_datei_löschen(bs, bis_text(QS_SELBST_LADE_KLEIN));
+    bis_bs_datei_löschen(bs, bis_text(QS_SELBST_LADE_GROSS));
+}
+
 // Bündel, Generik, `#prägen` und alle passenden Routinen eines Moduls
 static const char qs_selbst_rufen_modul[] =
     QS_SW
@@ -541,9 +602,8 @@ selbst_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* p
 
     const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
     const char* const programme[] = {qs_selbst_programm, qs_selbst_beliebig, qs_selbst_stufe4, qs_selbst_setzen,
-        qs_selbst_rufen, qs_selbst_rufen_reihenfolge, qs_selbst_rufen_modul, qs_selbst_ausprägungen};
-    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text(QS_SELBST_AUSPRÄGUNG_DATEI),
-        bis_text((char*)qs_selbst_ausprägung_modul)), "Modul schreiben");
+        qs_selbst_rufen, qs_selbst_rufen_reihenfolge, qs_selbst_rufen_modul, qs_selbst_ausprägungen, qs_selbst_lade};
+    TEST_ANNAHME(qs_selbst_module_schreiben(&bs), "Module schreiben");
     for (g32 i = 0; i < 2 * (g32)(sizeof(programme) / sizeof(programme[0])); ++i)
     {
         SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
@@ -577,7 +637,7 @@ selbst_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* p
         TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
         TEST_ANNAHME(bis_sf_anzahl(&puffer) >= 4, "VM-Ausgabe fehlt");
     }
-    bis_bs_datei_löschen(&bs, bis_text(QS_SELBST_AUSPRÄGUNG_DATEI));
+    qs_selbst_module_löschen(&bs);
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
@@ -820,9 +880,10 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
         QS_RUF("f |= Selbst/AlsRoutine(Weit; Selbst/Info(G32))."),
         QS_SW QS_SELBST_AUSPRÄGUNG_IMPORTE
         "Ausführen || () -> G32 { b | B/Halter = {}. p |= Selbst/Als(A/Halter; &b). ergo 0. }",
+        QS_SW QS_SELBST_LADE_IMPORTE
+        "Ausführen || () -> G32 { b | B/Halter = {}. p |= Selbst/Als(A/Halter; &b). ergo 0. }",
     };
-    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text(QS_SELBST_AUSPRÄGUNG_DATEI),
-        bis_text((char*)qs_selbst_ausprägung_modul)), "Modul schreiben");
+    TEST_ANNAHME(qs_selbst_module_schreiben(&bs), "Module schreiben");
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
         BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
@@ -840,7 +901,7 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
     }
 #undef QS_ABB
 #undef QS_RUF
-    bis_bs_datei_löschen(&bs, bis_text(QS_SELBST_AUSPRÄGUNG_DATEI));
+    qs_selbst_module_löschen(&bs);
 
     return prüfung_ergebnis_erfolg();
 }

@@ -346,6 +346,7 @@ Ausführen || () -> G32
 Die Routinen aus einer solchen Liste lassen sich auch [rufen](#routinen-rufen), etwa um alle Prüfungen auszuführen.
 Ein Modul heißt wie seine Datei ohne Endung. Bei einem Import mit [Modulparametern](../compile-time/#modulparameter)
 stehen die Werte dahinter: `liste{KAPAZITÄT=64}`. Jede solche Ausprägung hat eigene Typen mit eigenen Metadaten.
+Dasselbe gilt für zwei Module, die dieselbe Datei mit `#lade` einbinden.
 
 `EigenesModul` gibt es nicht in `#wenn` und Konstanten, wo das Modul noch unvollständig ist.
 

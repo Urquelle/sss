@@ -2355,16 +2355,6 @@ bed_wert_anpassen(BIS_speicher_t* speicher, SYN_knoten_t* ziel, SEM_datentyp_t* 
     }
 }
 
-// Derselbe Typ, auch wenn jedes Teilprogramm ihn neu anlegt
-static w32
-bed_gleiche_deklaration(const SEM_datentyp_t* a, const SEM_datentyp_t* b)
-{
-    return a == b || (a->deklaration != NULL && b->deklaration != NULL
-        && a->deklaration->spanne.von.versatz == b->deklaration->spanne.von.versatz
-        && bis_text_ist_gleich(
-            a->deklaration->spanne.von.quelldatei, b->deklaration->spanne.von.quelldatei));
-}
-
 static w32
 bed_ist_typ(BED_t* b, SEM_t* sem, SYN_knoten_t* ausdruck)
 {
@@ -2542,7 +2532,7 @@ bed_teilprogramm_lauf(
     }
 
     SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), b->semantik->system);
-    global->ausprägung = spf_sem_zone_ausprägung(b->semantik->global); // dieselben Typen wie im Programm darum herum
+    global->modulkennung = spf_sem_zone_modulkennung(b->semantik->global); // dieselben Typen wie im Programm darum herum
     SEM_t* sem = sem_neu(sp, asb, b->semantik->system, global);
     sem->verzeichnis = b->semantik->verzeichnis; // Konstanten und Bedingungen liest nur dieser Lauf
     sem->ist_teilprogramm = true;
@@ -2586,7 +2576,7 @@ bed_teilprogramm_lauf(
     if (typ != NULL && Datentyp_Gültig(typ) && Datentyp_Gültig(ziel->datentyp)
         && (!sem_typ_kompatibel_mit_dyn(sem, typ, ziel->datentyp, false)
             || (übergeben != NULL && (übergeben->art == SPF_DATENTYP_ART_VARIANTE
-                ? !bed_gleiche_deklaration(typ, übergeben)
+                ? !sem_gleiche_deklaration(typ, übergeben)
                 : !sem_typ_kompatibel_mit_dyn(sem, typ, übergeben, false)))))
     {
         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
@@ -4039,6 +4029,7 @@ spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
     sem_selbst_modul_zu_datei(semantik, &wenn->spanne.von, semantik->zone, &asb, &modul);
     SEM_t sicht = *semantik;
     sicht.asb = asb;
+    sicht.global = modul;
 
     SPF_auflösung_t auflösung = {0};
     bis_sf_init(&auflösung.konstanten);
@@ -4150,6 +4141,7 @@ spf_bedingt_abhängig_einfügen(SEM_t* semantik, SYN_knoten_t* knoten, BIS_text_
     sem_selbst_modul_zu_datei(semantik, &knoten->spanne.von, semantik->zone, &asb, &modul);
     SEM_t sicht = *semantik;
     sicht.asb = asb;
+    sicht.global = modul;
 
     // Die geklonten Ausprägungen teilen sich, was beim Einlesen der Vorlage entstand
     SPF_einfügung_t* eigene = sp->Anfordern(sp, sizeof(SPF_einfügung_t));

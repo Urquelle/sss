@@ -1,0 +1,42 @@
+## Beispielprogramm: zwei Module binden dieselbe Datei mit `#lade` ein (k/introspection.md, k/module-parameters.md)
+## Aufruf: e/sss d/beispiel_lade_module.sss
+## Nativ:  e/sss --backend x64 -o e/lade_module.exe d/beispiel_lade_module.sss
+##
+## Jedes Modul bekommt aus der Datei eigene Typen, denn sie sieht seine Namen. Soll ein Typ überall derselbe sein,
+## gehört er in ein Modul, das alle mit `#import` einbinden.
+
+#import "std/kern.sss".
+Selbst || #import "std/selbst.sss".
+Klein || #import "puffer_klein.sss".
+Groß || #import "puffer_gross.sss".
+
+## `==` zwischen Typen und die Metadaten halten die beiden `Puffer` auseinander
+Beschreibe || (?T | typ) -> Text
+{
+    #wenn T == Klein/Puffer { ergo »klein«. }
+    sonst #wenn T == Groß/Puffer { ergo »groß«. }
+    sonst { ergo »etwas anderes«. }
+}
+
+## `#anpassen` wählt den Typ des genannten Moduls
+Bytes || (?T | typ) -> N64
+#anpassen { #wenn T == Bool { T = Groß/Puffer. } }
+{
+    ergo Selbst/Info(T)/größe.
+}
+
+Ausführen || () -> G32
+{
+    k | Klein/Puffer = {}.
+    g | Groß/Puffer = {}.
+    #ausgabe Klein/Kapazität(&k)                                          ## 4
+    #ausgabe Groß/Kapazität(&g)                                           ## 64
+
+    #ausgabe Selbst/Info(Klein/Puffer)/größe                              ## 4
+    #ausgabe Selbst/Info(Groß/Puffer)/größe                               ## 64
+    #ausgabe Selbst/Info(Klein/Puffer) == Selbst/Info(Groß/Puffer)        ## unwahr
+    #ausgabe Beschreibe(Klein/Puffer)                                     ## klein
+    #ausgabe Beschreibe(Groß/Puffer)                                      ## groß
+    #ausgabe Bytes(Bool)                                                  ## 64
+    ergo 0.
+}

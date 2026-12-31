@@ -162,6 +162,25 @@ anpassen_zone_ist_eigene(const SPF_teilprogramm_t* t, const SEM_zone_t* zone)
 
 static SEM_datentyp_t* anpassen_typ_übernehmen(SEM_t* semantik, const SPF_teilprogramm_t* t, SEM_datentyp_t* dt);
 
+// Dateiebene, die im Hauptprogramm dem Modul mit dieser Kennung entspricht; NULL: nur das Teilprogramm lädt es
+static SEM_zone_t*
+anpassen_modul_suchen(const SPF_teilprogramm_t* t, BIS_text_t kennung)
+{
+    if (bis_text_ist_gleich(spf_sem_zone_modulkennung(t->haupt->global), kennung))
+    {
+        return t->haupt->global;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&t->haupt_module->module); ++i)
+    {
+        const SPF_modul_t* m = bis_sf_element(&t->haupt_module->module, i);
+        if (m->zone != NULL && bis_text_ist_gleich(m->zone->modulkennung, kennung))
+        {
+            return m->zone;
+        }
+    }
+    return NULL;
+}
+
 // Eine Deklaration des Teilprogramms: dieselbe Stelle im Quelltext des Hauptprogramms
 static SEM_datentyp_t*
 anpassen_deklaration_suchen(SEM_t* semantik, const SPF_teilprogramm_t* t, SEM_datentyp_t* dt)
@@ -171,16 +190,18 @@ anpassen_deklaration_suchen(SEM_t* semantik, const SPF_teilprogramm_t* t, SEM_da
     {
         return dt; // eingebaut, oder aus dem Hauptprogramm hineingereicht
     }
-    SYN_asb_t* asb = NULL;
-    SEM_zone_t* modul = NULL;
-    sem_selbst_modul_zu_datei(semantik, &dt->deklaration->spanne.von, semantik->zone, &asb, &modul);
+    SEM_zone_t* modul = anpassen_modul_suchen(t, spf_sem_zone_modulkennung(zone));
+    if (modul == NULL)
+    {
+        return NULL;
+    }
     SEM_zone_t* vorher = semantik->zone;
     semantik->zone = modul;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(modul, dt->symbol->name, false) != NULL
         ? sem_bezeichner_analysieren(semantik->schöpfer->pspeicher, semantik, dt->symbol->name) : NULL;
     semantik->zone = vorher;
     return symbol != NULL && symbol->art == SYM_DATENTYP && symbol->datentyp != NULL &&
-        bed_gleiche_deklaration(symbol->datentyp, dt) ? symbol->datentyp : NULL;
+        sem_gleiche_deklaration(symbol->datentyp, dt) ? symbol->datentyp : NULL;
 }
 
 static w32
@@ -412,6 +433,7 @@ anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN
     sem_selbst_modul_zu_datei(semantik, &block->spanne.von, semantik->zone, &asb, &modul);
     SEM_t sicht = *semantik;
     sicht.asb = asb;
+    sicht.global = modul;
 
     SPF_auflösung_t auflösung = {0};
     bis_sf_init(&auflösung.konstanten);

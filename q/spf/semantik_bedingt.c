@@ -120,9 +120,7 @@ sem_bedingt_typ_wiedererkannt(const SEM_t* semantik, SEM_datentyp_t* a, SEM_date
 {
     const SEM_datentyp_t* va = a->generik_vorlage != NULL ? a->generik_vorlage : a;
     const SEM_datentyp_t* vb = b->generik_vorlage != NULL ? b->generik_vorlage : b;
-    if (semantik->schöpfer->module->teilprogramm == NULL || va->deklaration == NULL || vb->deklaration == NULL ||
-        va->deklaration->spanne.von.versatz != vb->deklaration->spanne.von.versatz ||
-        !bis_text_ist_gleich(va->deklaration->spanne.von.quelldatei, vb->deklaration->spanne.von.quelldatei) ||
+    if (semantik->schöpfer->module->teilprogramm == NULL || !sem_gleiche_deklaration(va, vb) ||
         sem_bedingt_programmzone(va) == sem_bedingt_programmzone(vb))
     {
         return false;

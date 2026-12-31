@@ -219,8 +219,24 @@ sem_typ_text_verbinden(
     return bis_text(erg.daten);
 }
 
-// Schreibweise eines Typs. Mit `schlüssel` unterscheidet sie auch gleichnamige Deklarationen, sodass
-// derselbe Typ (auch aus verschiedenen Modulen) dieselbe Tabelle bekommt.
+BIS_text_t
+sem_typ_modulkennung(const SEM_datentyp_t* dt)
+{
+    return spf_sem_zone_modulkennung(
+        dt->modul_zone != NULL ? dt->modul_zone : dt->symbol != NULL ? dt->symbol->zone : NULL);
+}
+
+w32
+sem_gleiche_deklaration(const SEM_datentyp_t* a, const SEM_datentyp_t* b)
+{
+    return a == b || (a->deklaration != NULL && b->deklaration != NULL
+        && a->deklaration->spanne.von.versatz == b->deklaration->spanne.von.versatz
+        && bis_text_ist_gleich(a->deklaration->spanne.von.quelldatei, b->deklaration->spanne.von.quelldatei)
+        && bis_text_ist_gleich(sem_typ_modulkennung(a), sem_typ_modulkennung(b)));
+}
+
+// Schreibweise eines Typs. Mit `schlüssel` unterscheidet sie auch gleichnamige Deklarationen und dieselbe
+// Deklaration in verschiedenen Modulen, sodass jeder Typ genau eine Tabelle bekommt.
 BIS_text_t
 sem_typ_text(BIS_speicher_t* speicher, SEM_datentyp_t* dt, w32 schlüssel, g32 tiefe)
 {
@@ -320,11 +336,9 @@ sem_typ_text(BIS_speicher_t* speicher, SEM_datentyp_t* dt, w32 schlüssel, g32 t
         return sem_typ_text_verbinden(speicher, "", bis_text(sem_text_kopieren(speicher, puffer, n).daten), "", name);
     }
     int n = snprintf(puffer, sizeof(puffer), "@%lld:", (long long)vorlage->deklaration->spanne.von.versatz);
-    // Jede Ausprägung eines Moduls mit `#parameter` hat ihre eigenen Typen aus derselben Deklaration
-    BIS_text_t ausprägung = spf_sem_zone_ausprägung(vorlage->modul_zone != NULL ? vorlage->modul_zone
-        : vorlage->symbol != NULL ? vorlage->symbol->zone : NULL);
     BIS_text_t ort = sem_typ_text_verbinden(speicher, "", vorlage->deklaration->spanne.von.quelldatei, "",
-        sem_typ_text_verbinden(speicher, "", ausprägung, "", bis_text(sem_text_kopieren(speicher, puffer, n).daten)));
+        sem_typ_text_verbinden(speicher, "", sem_typ_modulkennung(vorlage), "",
+            bis_text(sem_text_kopieren(speicher, puffer, n).daten)));
     BIS_text_t erg = sem_typ_text_verbinden(speicher, "", ort, "", name);
     // Der Name nennt die Typargumente nur kurz: Gleichnamige aus verschiedenen Modulen fielen zusammen
     for (g32 i = 0; dt->generik_vorlage != NULL && i < bis_feld_anzahl(dt->generik_typ_args); ++i)

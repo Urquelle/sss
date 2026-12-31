@@ -15,7 +15,7 @@ spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über)
     if (erg != NULL)
     {
         erg->name = name;
-        erg->ausprägung = bis_text("");
+        erg->modulkennung = bis_text("");
         erg->über = über;
         erg->ist_routine = false;
         erg->ist_lambda = false;
@@ -30,13 +30,13 @@ spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über)
 }
 
 BIS_text_t
-spf_sem_zone_ausprägung(const SEM_zone_t* zone)
+spf_sem_zone_modulkennung(const SEM_zone_t* zone)
 {
-    while (zone != NULL && zone->ausprägung.größe == 0)
+    while (zone != NULL && zone->modulkennung.größe == 0)
     {
         zone = zone->über;
     }
-    return zone != NULL ? zone->ausprägung : bis_text("");
+    return zone != NULL ? zone->modulkennung : bis_text("");
 }
 
 SEM_symbol_t*

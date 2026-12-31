@@ -350,6 +350,10 @@ void sem_routine_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symb
 void sem_variante_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 void sem_schablone_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration, w32 zirkularität_ignorieren);
 void sem_vertrag_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
+// Kennung des Moduls, in dem der Typ deklariert ist: Dieselbe Datei ergibt in jedem Modul eigene Typen
+BIS_text_t sem_typ_modulkennung(const SEM_datentyp_t* dt);
+// Derselbe Typ, auch wenn jedes Teilprogramm ihn neu anlegt; ohne Blick auf Typargumente
+w32 sem_gleiche_deklaration(const SEM_datentyp_t* a, const SEM_datentyp_t* b);
 // Schreibweise eines Typs, für Metadaten und mit `schlüssel` als eindeutiger Schlüssel (semantik_generik.c)
 BIS_text_t sem_typ_text(BIS_speicher_t* speicher, SEM_datentyp_t* dt, w32 schlüssel, g32 tiefe);
 w32 sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);

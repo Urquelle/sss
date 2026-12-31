@@ -22,7 +22,8 @@ struct SEM_zone_t
     BIS_Feld(SEM_symbol_t) symbole;
     BIS_tabelle_t* index; // O(1) Nachschlagetabelle: name -> SEM_symbol_t*
     BIS_text_t name;
-    BIS_text_t ausprägung; // Dateiebene eines Moduls mit `#parameter`: alle Werte, bei jedem Lauf gleich; sonst leer
+    // Dateiebene eines Moduls: `|Pfad{alle Werte seiner #parameter}`, bei jedem Lauf gleich; im Programm selbst leer
+    BIS_text_t modulkennung;
     SEM_zone_t* über;
     w32 ist_routine; // Parameter und Rumpf einer Routine
     BIS_Feld(SEM_schranke_t) schranken; // der Typparameter in dieser Zone (semantik_schranke.c)
@@ -31,8 +32,8 @@ struct SEM_zone_t
 };
 
 SEM_zone_t* spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über);
-// Die `ausprägung` des Moduls, in dem `zone` liegt
-BIS_text_t spf_sem_zone_ausprägung(const SEM_zone_t* zone);
+// Die `modulkennung` des Moduls, in dem `zone` liegt
+BIS_text_t spf_sem_zone_modulkennung(const SEM_zone_t* zone);
 struct SEM_symbol_t* spf_sem_zone_symbol_registrieren(BIS_speicher_t* speicher, SEM_zone_t* zone, BIS_text_t name, struct SEM_symbol_t* symbol);
 // Lässt den Namen von `symbol` dieses finden. Das bisher gefundene bleibt in `symbole` und muss in der Kette von
 // `symbol` stehen

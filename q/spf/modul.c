@@ -532,6 +532,7 @@ spf_modul_importieren(
     w32 alle_bekannt = modul_argumente_einsetzen(speicher, aufrufer->diagnostik, asb, argumente);
 
     SEM_zone_t* global_neu = spf_sem_zone(speicher, geladener_pfad, aufrufer->system);
+    global_neu->modulkennung = sem_texte_verbinden(speicher, bis_text("|"), schlüssel);
     SEM_t* semantik_neu = sem_neu(speicher, asb, aufrufer->system, global_neu);
     semantik_neu->umgebung_plan = aufrufer->umgebung_plan;
     semantik_neu->monomorph_typen_cache = aufrufer->monomorph_typen_cache;

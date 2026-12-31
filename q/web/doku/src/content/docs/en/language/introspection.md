@@ -349,7 +349,8 @@ Ausführen || () -> G32
 The routines in such a list can also be [called](#calling-routines), for example to run all checks.
 A module is named after its file, without the extension. If it is imported with
 [module parameters](../compile-time/#module-parameters), the values follow: `liste{KAPAZITÄT=64}`.
-Each such instance has its own types with their own metadata.
+Each such instance has its own types with their own metadata. The same holds for two modules that
+`#lade` the same file.
 
 `EigenesModul` is not available in `#wenn` and constants, where the module is still incomplete.
 
