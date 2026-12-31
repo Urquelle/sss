@@ -1,0 +1,39 @@
+## Beispielprogramm: Ein Modul fragt beim Erstellen den Typ, den es bekommt (k/module-parameters.md)
+## Ausführen: e/sss d/beispiel_modulmethoden.sss
+## Nativ:     e/sss --backend x64 -o e/modulmethoden.exe d/beispiel_modulmethoden.sss
+
+L || #import "modulmethoden_vertrag.sss".
+
+Schrauben || #import "modulmethoden_lager.sss".
+Kisten    || #import "modulmethoden_lager.sss" { /Ware = Kiste }.
+
+Kiste || schablone { inhalt | G32. }
+
+LEERGEWICHT || 2.
+JeReihe || () -> N64 { ergo 3. }
+
+impl L/Lagerbar für Kiste
+{
+    ## Die Methode darf Routinen, Konstanten und Typen dieser Datei benutzen
+    Vorrat  || () -> N64 { ergo JeReihe() * 2. }
+    ## Diese darf sogar das Modul benutzen, das den Typ bekommt: beim Erstellen ruft es sie nicht
+    Gewicht || (*ego) -> G32 { ergo ego/inhalt + LEERGEWICHT * G32(Kisten/PLÄTZE). }
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe Schrauben/PLÄTZE                 ## 100
+    #ausgabe Schrauben/ART                    ## »groß«
+    #ausgabe Kisten/PLÄTZE                    ## 6
+    #ausgabe Kisten/ART                       ## »klein«
+
+    lager | Kisten/Lager = {}.
+    für i | 0..8
+    {
+        wenn ¬lager/Nimm({ /inhalt = G32(i) }) { #ausgabe i }    ## 6 und 7 passen nicht mehr
+    }
+    #ausgabe lager/Gewicht()                  ## 0 + 1 + … + 5, dazu sechsmal 12: 87
+
+    annahme(Schrauben/PLÄTZE == 100 ∧ Kisten/PLÄTZE == 6 ∧ lager/waren/länge == 6 ∧ lager/Gewicht() == 87).
+    ergo 0.
+}

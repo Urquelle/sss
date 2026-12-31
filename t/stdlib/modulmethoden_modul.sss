@@ -1,0 +1,22 @@
+## Modul für t/stdlib/modulmethoden.sss: Konstanten und `#wenn` rufen Methoden des übergebenen Typs
+
+#import "std/speicher.sss".
+V || #import "modulmethoden_vertrag.sss".
+#parameter (Element | typ | V/Rang ∧ V/Benannt = V/Standard).
+
+STUFE || Element/Stufe().
+feld | [STUFE]N8.
+FARBE || Element/Farbton().
+#wenn Element/Stufe() > 2 { ART || »hoch«. } sonst { ART || »tief«. }
+#wenn FARBE == V/Farbe/Grün { GRÜN || wahr. } sonst { GRÜN || unwahr. }
+
+## Mit einem Wert des Typs, auch hinter `*dyn`
+Über || (x | *dyn V/Benannt) -> Text { ergo x/Name(). }
+NameVon || () -> Text { e | Element = {}. ergo Über(&e). }
+WertVon || () -> G32 { e | Element = {}. ergo e/Wert(). }
+NAME || NameVon().
+WERT || WertVon().
+
+InRoutine || () -> G32 { #wenn Element/Stufe() > 2 { ergo 1. } sonst { ergo 2. } }
+Abhängig || (x | ?T) -> G32 { #wenn TypGröße(T) > 2 ∧ Element/Stufe() > 2 { ergo 1. } sonst { ergo 2. } }
+Selbst4 || () -> G32 { ergo Abhängig(1). }

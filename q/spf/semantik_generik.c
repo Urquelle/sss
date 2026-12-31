@@ -2125,6 +2125,12 @@ sem_impl_eintrag_analysieren(
         SEM_impl_methode_t* m = bis_sf_element(&impl->methoden, i);
         if (m->ist_analysiert) continue;
         m->ist_analysiert = true;
+        const SYN_knoten_t* routine = m->deklaration->deklaration->routine.ausdruck;
+        if (routine != NULL && routine->ausdruck != NULL && routine->ausdruck->routine.ohne_rumpf.größe > 0)
+        {
+            m->symbol->status = SYM_BEHANDELT;
+            continue;
+        }
         // Der Rumpf einer Closure sieht die umgebende Routine, eine Vorgabe des Vertrags nur dessen Modul
         semantik->zone = impl->ist_closure || m->ist_vorgabe ? m->symbol->zone->über : impl_zone;
         if (m->symbol->datentyp->ist_generisch_vorlage)

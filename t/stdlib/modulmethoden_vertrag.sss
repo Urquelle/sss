@@ -1,0 +1,23 @@
+## Verträge und Typen für t/stdlib/modulmethoden.sss; alle Seiten binden die Datei per `#import` ein
+
+Farbe || variante { Rot. Grün. }
+Rang || vertrag { Stufe || () -> G32. Farbton || () -> Farbe. Wert || (*ego) -> G32. }
+Benannt || vertrag { Name || (*ego) -> Text. }
+
+Standard || schablone { a | G8. }
+impl Rang für Standard
+{
+    Stufe || () -> G32 { ergo 1. }
+    Farbton || () -> Farbe { ergo /Rot. }
+    Wert || (*ego) -> G32 { ergo 1. }
+}
+impl Benannt für Standard { Name || (*ego) -> Text { ergo »Standard«. } }
+
+Kiste[T] || schablone { inhalt | T. }
+impl[T | Rang] Rang für Kiste[T]
+{
+    Stufe || () -> G32 { ergo T/Stufe() + 100. }
+    Farbton || () -> Farbe { ergo T/Farbton(). }
+    Wert || (*ego) -> G32 { ergo ego/inhalt/Wert(). }
+}
+impl[T] Benannt für Kiste[T] { Name || (*ego) -> Text { ergo »Kiste«. } }

@@ -1,0 +1,9 @@
+## Kleines Modul für t/stdlib/modulmethoden.sss, wo es nur darum geht, wer wen braucht
+
+V || #import "modulmethoden_vertrag.sss".
+#parameter (Element | typ | V/Rang = V/Standard).
+
+STUFE || Element/Stufe().
+#wenn Element/Farbton() == V/Farbe/Grün { GRÜN || wahr. } sonst { GRÜN || unwahr. }
+WertVon || () -> G32 { e | Element = {}. ergo e/Wert(). }
+WERT || WertVon().

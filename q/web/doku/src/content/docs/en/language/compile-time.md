@@ -223,11 +223,13 @@ impl Kern/Ordnung für Spielstand { … }
 - Two types are equal if they are the same declaration. Types with the same name from different files give
   different modules.
 - `TypGröße(Eintrag)`, `Eintrag == G32` and `Eintrag | Kern/Ordnung` work in the constants and `#wenn` of the
-  module. These cannot call methods of a passed type; `#!` inside a routine can.
+  module, and so do methods of the passed type: `PLÄTZE || Ware/Vorrat().` The method may use everything in its
+  own file, except the module that is just being built, and no foreign code.
 - A passed type cannot use anything from the module it is passed to. This is reported as a cycle. The bodies of
-  its methods may use the module.
+  its methods may use the module, as long as no constant or `#wenn` of the module calls them.
 
-`d/beispiel_modultypen.sss` is the complete program.
+`d/beispiel_modultypen.sss` is the complete program. In `d/beispiel_modulmethoden.sss` methods of the passed type
+decide the size and shape of a store.
 
 ### Program parameters
 

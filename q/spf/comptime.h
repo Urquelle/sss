@@ -11,6 +11,8 @@
 #include "spf/semantik.h"
 
 #define SPF_COMPTIME_STANDARD_FUEL 100000ULL
+// Beginn der Meldung, wenn ein »#!« anhält
+#define SPF_COMPTIME_FEHLGESCHLAGEN "Erstellungszeit-Ausführung (#!) fehlgeschlagen: "
 
 // `#!` in einem Programm, das stückweise wächst (REPL): Es rechnet im laufenden Programm, und was schon gelaufen ist,
 // läuft beim nächsten Übersetzen nicht noch einmal

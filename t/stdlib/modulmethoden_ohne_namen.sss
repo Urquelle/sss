@@ -1,0 +1,21 @@
+## Modul für t/stdlib/modulmethoden.sss: `für` und `==` rufen Methoden, ohne ihren Namen zu nennen
+
+Kern || #import "std/kern.sss".
+#parameter (Element | typ | Kern/MitIteration ∧ Kern/Gleich = Leer).
+
+Leer || schablone { x | G32. }
+LeerIter || schablone { i | G32. }
+impl Kern/Iterator für LeerIter { Element || typ = G32. Nächstes || (*ego) -> Kern/Option[G32] { ergo /Nichts. } }
+impl Kern/MitIteration für Leer { Iter || typ = LeerIter. Iterator || (*ego) -> LeerIter { ergo { }. } }
+impl Kern/Gleich für Leer { IstGleich || (*ego; o | *Leer) -> Bool { ergo wahr. } }
+
+Summe || () -> G32
+{
+    e | Element = {}.
+    summe | G32 = 0.
+    für x | e { summe += G32(x). }
+    ergo summe.
+}
+Selbe || () -> Bool { a | Element = {}. b | Element = {}. ergo a == b. }
+SUMME || Summe().
+SELBE || Selbe().

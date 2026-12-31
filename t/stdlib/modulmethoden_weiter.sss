@@ -1,0 +1,8 @@
+## Modul für t/stdlib/modulmethoden.sss: reicht seinen Typ weiter und rechnet mit dem, was dabei herauskommt
+
+V || #import "modulmethoden_vertrag.sss".
+#parameter (Stück | typ | V/Rang ∧ V/Benannt = V/Standard).
+Innen || #import "modulmethoden_klein.sss" { /Element = Stück }.
+
+DOPPELT || Innen/STUFE * 2.
+EIGEN || Stück/Stufe() + 100.

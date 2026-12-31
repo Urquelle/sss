@@ -609,8 +609,9 @@ sem_typgeber_impls_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik)
             neu->ist_analysiert = true;
             neu->rumpf_ausstehend = false;
             neu->super_geprüft = true;
-            // Im Teilprogramm einer Bedingung fehlen die Rümpfe: der Importeur prüft sie erst später
-            neu->nur_signatur = imp->nur_signatur || semantik->ist_teilprogramm;
+            // Im Teilprogramm einer Bedingung fehlen die Rümpfe: der Importeur prüft sie erst später. Ruft sie eine,
+            // baut bedingt_geber.c ihn samt Rümpfen auf
+            neu->nur_signatur = imp->nur_signatur || (semantik->ist_teilprogramm && !geber->rümpfe_geprüft);
         }
     }
     while (e.neu);

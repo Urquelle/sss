@@ -648,6 +648,7 @@ struct SYN_ausdruck_t
             w32 ist_methode;
             w32 ego_ist_zeiger;
             g32 eingebaut; // `#eingebaut`: SYN_eingebaut_e, sonst 0
+            BIS_text_t ohne_rumpf; // nur bedingt_geber.c: warum der Rumpf hier fehlt; ein Aufruf hält damit an
             w32 ist_export;           // `#export` hinter der Signatur (k/ffi.md 5.6)
             BIS_text_t export_name;   // `#export »name«`; leer: der SSS-Name
             SPF_spanne_t export_spanne; // Ort von `#export`

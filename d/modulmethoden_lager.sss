@@ -1,0 +1,45 @@
+## Modul für d/beispiel_modulmethoden.sss: Größe und Form des Lagers bestimmt der übergebene Typ
+
+L || #import "modulmethoden_vertrag.sss".
+
+#parameter (Ware | typ | L/Lagerbar = Schraube).
+
+Schraube || schablone { länge | G32. }
+impl L/Lagerbar für Schraube
+{
+    Vorrat  || () -> N64 { ergo 100. }
+    Gewicht || (*ego) -> G32 { ergo ego/länge. }
+}
+
+##* Das Ergebnis der Methode steht beim Erstellen fest und taugt darum als Feldlänge
+PLÄTZE || Ware/Vorrat().
+
+## Ein kleines Lager merkt sich sein Gewicht, ein großes rechnet es bei Bedarf aus
+#wenn Ware/Vorrat() <= 8
+{
+    ART || »klein«.
+}
+sonst
+{
+    ART || »groß«.
+}
+
+Lager || schablone { waren | [PLÄTZE]Ware. anzahl | N64. }
+
+impl Lager
+{
+    Nimm || (*ego; ware | Ware) -> Bool
+    {
+        wenn ego/anzahl == PLÄTZE { ergo unwahr. }
+        ego/waren[ego/anzahl] = ware.
+        ego/anzahl += 1.
+        ergo wahr.
+    }
+
+    Gewicht || (*ego) -> G32
+    {
+        erg | G32 = 0.
+        für i | 0..ego/anzahl { erg += ego/waren[i]/Gewicht(). }
+        ergo erg.
+    }
+}

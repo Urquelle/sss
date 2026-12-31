@@ -539,6 +539,8 @@ spf_modul_importieren(
     semantik_neu->ist_modul = true;
     semantik_neu->modul = modul;
     semantik_neu->typgeber = typargumente.größe > 0 ? aufrufer : NULL;
+    semantik_neu->typgeber_argumente = argumente;
+    semantik_neu->geber_tiefe = aufrufer->geber_tiefe;
     sem_starten(schöpfer, semantik_neu, false);
 
     if (!spf_diagnostik_hat_fehler(lexer->diagnostik) && !spf_diagnostik_hat_fehler(syntax_neu->diagnostik))

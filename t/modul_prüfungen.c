@@ -831,8 +831,20 @@ modul_prüfer_typparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prü
         { "M || #import »frei.sss« { /E = 5 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "erwartet wird '/Name = Typ'" },
         { "M || #import »frei.sss« { /E = Gibtsnicht }.", SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP, "Gibtsnicht" },
         { "M || #import »frei.sss« { /F = G32 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "es gibt: E" },
+        // Eine Konstante des Moduls ruft eine Methode, die das Modul selbst braucht: unmittelbar, über eine Routine …
         { "M || #import »ruf.sss« { /E = X }.\nV || #import »v.sss«.\nX || schablone { }\n"
-          "impl V/Z für X { W || (*ego) -> G32 { ergo 2. } }", SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST, "keine Methoden eines übergebenen Typs" },
+          "impl V/Z für X { W || (*ego) -> G32 { ergo M/X. } }", SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST,
+          "»X/W« benutzt »M«, und dieses Modul entsteht gerade erst" },
+        { "M || #import »ruf.sss« { /E = X }.\nV || #import »v.sss«.\nX || schablone { }\nH || () -> G32 { ergo M/X. }\n"
+          "impl V/Z für X { W || (*ego) -> G32 { ergo H(). } }", SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST,
+          "»X/W« benutzt »M«, und dieses Modul entsteht gerade erst" },
+        // … oder aus einem Import ohne Namen
+        { "#import »ruf.sss« { /E = Y }.\nV || #import »v.sss«.\nY || schablone { }\n"
+          "impl V/Z für Y { W || (*ego) -> G32 { ergo X. } }", SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST,
+          "»Y/W« lässt sich hier nicht prüfen: Unbekannter Bezeichner 'X'" },
+        // Kein fremder Code, wie in jeder Konstanten
+        { "M || #import »ruf.sss« { /E = X }.\nV || #import »v.sss«.\nX || schablone { }\nC || #bibliothek »c«.\nfremd C { abs || (x | G32) -> G32. }\n"
+          "impl V/Z für X { W || (*ego) -> G32 { ergo abs(1). } }", SPF_FEHLER_KENNUNG_BEDINGT_FEHLER, "keinen fremden Code" },
     };
     for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
     {
@@ -854,6 +866,14 @@ modul_prüfer_typparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prü
         TEST_ANNAHME(passt, (char*)fälle[i].text);
         TEST_ANNAHME_GL_G32(1, fehler, (char*)fälle[i].text);
     }
+
+    // Ein fehlerhafter Rumpf, den die Konstante nicht braucht, stört sie nicht; gemeldet wird er nur beim Importeur
+    SPF_schöpfer_t daneben = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 8);
+    SEM_t* nur_einer = qs_modul_analysieren(&daneben, "me/haupt.sss",
+        "M || #import »ruf.sss« { /E = X }.\nV || #import »v.sss«.\nX || schablone { }\n"
+        "impl V/Z für X { W || (*ego) -> G32 { ergo 2. } }\nimpl X { Kaputt || (*ego) -> G32 { ergo gibtsnicht. } }\n"
+        "Ausführen || () -> G32 { ergo M/X. }\n", true, NULL);
+    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(nur_einer->diagnostik->meldungen), "Nur der Fehler im Rumpf selbst");
 
     // Ein Fehler, der erst mit dem übergebenen Typ entsteht, nennt Ausprägung und Import
     SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 8);

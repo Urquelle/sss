@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Ein Modul fragt den Typ, den es bekommt (`sss-by8.7`):** Konstanten und `#wenn` eines Moduls können jetzt Methoden eines übergebenen Typs aufrufen, etwa `PLÄTZE || Ware/Vorrat().` für die Länge eines Felds. Bisher ging das nur mit `#!` in einer Routine. Die Methode darf alles aus ihrer Datei benutzen, nur nicht das Modul, das gerade entsteht; das meldet E0035 mit ihrem Namen. Beispiel: `d/beispiel_modulmethoden.sss`.
 - **Profil: Wo verbringt ein Programm seine Zeit? (`sss-bth`):** `sss --profil programm.sss` gibt nach dem Lauf in der VM die 20 Routinen mit der längsten Ausführungszeit aus, mit Eigen- und Gesamtzeit. Der JIT bleibt an, das Programm läuft höchstens rund 4 % langsamer. Eingebettete Routinen stehen unter ihrem eigenen Namen, C-Routinen und Fäden sind dabei. Beispiel: `d/beispiel_ersteller_profil.sss`.
   - **In der Werkbank (`std/ersteller.sss`):** Mit `einstellungen/profil` kommt nach dem Lauf je Routine ein Ereignis `RoutineAusgeführt`. `std/ersteller_statistik.sss` macht daraus eine Rangliste, auch einzeln mit `stat/GibLauf()`.
 - **Sammlungen rückwärts durchlaufen (`std/sammlung`, `sss-huoz`):** `für x | liste/Rückwärts()` geht vom letzten Element zum ersten, ohne die Sammlung zu ändern. `Liste` und `Ring` erfüllen dafür den neuen Vertrag `MitRückwärtsIteration` aus `std/kern.sss`; für Sichten und Felder gibt es `Rückwärts(sicht)` in `std/sammlung/algorithmen.sss`.
@@ -32,6 +33,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`Fenster/WarteAufEreignisBis` hält kurze Fristen ein (Windows, `sss-fxst.15`):** 7 ms dauerten bisher rund 15,5 ms, 17 ms rund 31 ms. Fristen unter 50 ms sind jetzt auf rund 0,3 ms genau (ab Windows 10, Fassung 1803).
 
 ### Behoben
+- **Module, die ihren Typparameter weiterreichen (`sss-by8.7`):** Las ein Modul eine Konstante aus einem zweiten, dem es seinen Typ mit Schranke übergibt, meldete der Ersteller fälschlich E0041. Ebenso scheiterte `#wenn` mit E0016, wenn es den Fall einer Variante aus einem Vertrag des übergebenen Typs verglich.
 - **`#lokal` vor einem `fremd`-Bereich (`sss-by8.9`):** Schon das eigene Modul durfte dessen Routinen nicht mehr aufrufen, sobald es importiert wurde (»… ist in seinem Modul #lokal«). Jetzt gilt der Bereich als lokal, nicht jede Routine darin.
 - **Typen aus zwei Ausprägungen eines Moduls (`sss-by8.11`):** Importierte ein Programm dieselbe Datei mit verschiedenen `#parameter`, teilten sich gleichnamige Typen ihre Metadaten. `Selbst/Info` nannte Größe und Felder des falschen Typs, `#ausgabe` zeigte falsche Werte, und `Selbst/Als` ließ einen Zugriff hinter das Ende zu. Jetzt hat jeder Typ seine eigenen, auch in `bank/Module()` und als Typargument (`Kasten[A/Halter]`).
 - **Dieselbe Datei per `#lade` in zwei Modulen (`sss-by8.12`):** Auch hier teilten sich gleichnamige Typen ihre Metadaten, `Selbst/Info` nannte die Größe des falschen Typs. Jetzt hat jedes Modul seine eigenen, `Selbst/Info(A/T) == Selbst/Info(B/T)` ist `unwahr`. Beispiel: `d/beispiel_lade_module.sss`.

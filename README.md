@@ -783,7 +783,7 @@ Spiele || #import "bestenliste.sss" { /Eintrag = Spielstand; /PLÄTZE = 2 }.
 
 - Die Schranke wird zuerst geprüft und am Argument gemeldet, danach das Modul mit dem konkreten Typ.
 - Beide Seiten müssen denselben Vertrag meinen, also aus einer Datei, die beide per `#import` einbinden. Stammt er aus zwei `#lade`, nennt E0041 beide Stellen.
-- Im Modul gehen `TypGröße(Eintrag)`, `Eintrag == G32` und `Eintrag | Kern/Ordnung` auch in `#wenn` und Konstanten.
+- Im Modul gehen `TypGröße(Eintrag)`, `Eintrag == G32` und `Eintrag | Kern/Ordnung` auch in `#wenn` und Konstanten, ebenso Methoden des übergebenen Typs (`PLÄTZE || Ware/Vorrat().`), solange sie nicht dieses Modul selbst brauchen.
 - Ein übergebener Typ darf in seinen Feldern und Signaturen nichts aus dem Modul brauchen, das ihn bekommt (Zyklus).
 
 Ein **Programmparameter** gilt im ganzen Programm, in jedem Modul, das die Datei einbindet:
@@ -821,7 +821,7 @@ Ohne weitere Angabe sieht ein Importeur jeden Namen der Dateiebene. **`#lokal`**
 - Ein lokaler Typ darf nicht in Signaturen, Feldern und Aliassen vorkommen, die Importeure sehen.
 - Verstöße meldet E0059 und zeigt die lokale Deklaration.
 
-Beispiele: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss), [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss), [`d/beispiel_programmparameter.sss`](d/beispiel_programmparameter.sss), [`d/beispiel_lokal.sss`](d/beispiel_lokal.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
+Beispiele: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss), [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss), [`d/beispiel_modulmethoden.sss`](d/beispiel_modulmethoden.sss), [`d/beispiel_programmparameter.sss`](d/beispiel_programmparameter.sss), [`d/beispiel_lokal.sss`](d/beispiel_lokal.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
 
 #### Binär-Einbettung (`#einbetten`)
 
@@ -1324,6 +1324,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss) | Modulparameter: `#parameter`, Ausprägungen mit `#import "…" { /NAME = Wert }` | `e/sss d/beispiel_modulparameter.sss` |
 | [`d/beispiel_programmparameter.sss`](d/beispiel_programmparameter.sss) | Programmparameter: `#programmparameter`, vom Hauptprogramm oder mit `--programmparameter` gesetzt | `e/sss d/beispiel_programmparameter.sss` |
 | [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss) | Typparameter eines Moduls mit Schranke: `Eintrag \| typ \| Kern/Ordnung = G32`, eigener Typ des Importeurs | `e/sss d/beispiel_modultypen.sss` |
+| [`d/beispiel_modulmethoden.sss`](d/beispiel_modulmethoden.sss) | Konstanten und `#wenn` eines Moduls rufen Methoden des übergebenen Typs | `e/sss d/beispiel_modulmethoden.sss` |
 | [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss) | Eingebaute Typkonstanten (`MIN`, `MAX`, `BITS`, `EPSILON`, `UNENDLICH`, `NAN`, …) & assoziierte `impl`-Konstanten (`Farbe`, `Vek3`, `Zeitspanne`) | `e/sss d/beispiel_typkonstanten.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |

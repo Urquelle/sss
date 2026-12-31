@@ -13,6 +13,12 @@
 
 typedef struct SPF_senker_t SPF_senker_t;
 
+// Hält ein Teilprogramm damit an, braucht es die Methodenrümpfe des Importeurs (bedingt_geber.c). Zu lesen ist sie nur,
+// wenn sich der nicht aufbauen lässt. Dahinter kann stehen, welche fehlt
+#define SENKER_MELDUNG_OHNE_RUMPF \
+    "Diese Methode des übergebenen Typs lässt sich hier nicht aufrufen, weil beim Importeur noch etwas dafür fehlt; " \
+    "»#!« in einer Routine kann es."
+
 typedef struct SPF_senker_symbol_eintrag_t SPF_senker_symbol_eintrag_t;
 struct SPF_senker_symbol_eintrag_t
 {

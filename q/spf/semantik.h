@@ -49,6 +49,8 @@ struct SEM_später_import_t
     w32 läuft;
     w32 fertig;
     w32 zyklus; // gemeldet
+    // Das Modul entsteht gerade außerhalb dieses Teilprogramms und fehlt hier (bedingt_geber.c)
+    w32 gesperrt;
 };
 
 typedef struct SEM_annahme_t
@@ -227,6 +229,10 @@ struct SEM_t
     g32 bedingt_tiefe;
     // Typparameter eines Moduls (semantik_import.c)
     SEM_t* typgeber; // der Importeur: aus ihm stammen die übergebenen Typen und ihre `impl`
+    SYN_knoten_t* typgeber_argumente; // sein `{ /Name = Typ }`
+    SEM_t* urbild;     // in Teilprogrammen und Aufbauten: das Programm oder Modul, für das sie stehen
+    g32 geber_tiefe;   // so viele Aufbauten eines Importeurs liegen darum herum
+    w32 rümpfe_geprüft; // ein Importeur, den bedingt_geber.c samt Methodenrümpfen aufgebaut hat
     SPF_diagnostik_t* schranken_diagnostik; // ein übergebener Typ verletzt seine Schranke; sonst NULL
     BIS_SegmentFeld(SEM_später_import_t) späte_importe;
     BIS_SegmentFeld(SEM_offener_import_t) offene_importe;

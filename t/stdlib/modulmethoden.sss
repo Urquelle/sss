@@ -1,0 +1,123 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Konstanten und `#wenn` eines Moduls rufen Methoden eines übergebenen Typs
+## (k/module-parameters.md 5.2, sss-by8.7)
+
+#import "std/prüf.sss".
+Kern || #import "std/kern.sss".
+V || #import "modulmethoden_vertrag.sss".
+
+Vorgabe || #import "modulmethoden_modul.sss".
+Eigen   || #import "modulmethoden_modul.sss" { /Element = Punkt }.
+Weiter  || #import "modulmethoden_weiter.sss" { /Stück = Punkt }.
+Kiste   || #import "modulmethoden_klein.sss" { /Element = V/Kiste[Punkt] }.
+Folge   || #import "modulmethoden_ohne_namen.sss" { /Element = Block }.
+## Zwei Module, deren Typen einander brauchen: beim Erstellen nur in einer Richtung
+Erst    || #import "modulmethoden_klein.sss" { /Element = P }.
+Dann    || #import "modulmethoden_klein.sss" { /Element = Q }.
+## Ohne Namen; die Methode braucht `mit` und ein Feld der `umgebung`
+#import "modulmethoden_klein.sss" { /Element = R }.
+mit V/{ Standard }.
+
+BASIS || 5.
+zähler | G32 = BASIS.
+Hilfe || schablone { z | G32. }
+impl Hilfe { Neu || () -> Hilfe { ergo { /z = Vorgabe/STUFE + 6 }. } Zahl || (*ego) -> G32 { ergo ego/z. } }
+Gleich || (x | ?T) -> T { y | T = x. ergo y. }
+Rechne || () -> G32
+{
+    summe | G32 = 0.
+    werte | [2]G32 = { 1; 3 }.
+    für e | werte { summe += e. }
+    zähler += 1.
+    ergo Gleich(summe) * 2 + zähler.
+}
+
+Punkt || schablone { x | G32 = 9. hilfe | Hilfe. }
+impl V/Rang für Punkt
+{
+    ## Andere Typen mit eigenen Methoden, generische Routinen und globale Variablen des Importeurs
+    Stufe || () -> G32 { h | Hilfe = Hilfe/Neu(). ergo h/Zahl() + Rechne(). }
+    Farbton || () -> V/Farbe { ergo /Grün. }
+    Wert || (*ego) -> G32 { ergo ego/x * 2. }
+}
+impl V/Benannt für Punkt
+{
+    ## Darf das Modul benutzen, das den Typ bekommt, solange es beim Erstellen niemand ruft
+    Benutzt || (*ego) -> G32 { ergo Weiter/DOPPELT + Eigen/STUFE. }
+    Name || (*ego) -> Text { ergo »Punkt«. }
+}
+
+P || schablone { x | G32. }
+Q || schablone { y | G32. }
+impl V/Rang für P
+{
+    Stufe || () -> G32 { ergo Dann/STUFE + 1. }
+    Farbton || () -> V/Farbe { #wenn Dann/GRÜN { ergo /Grün. } sonst { ergo /Rot. } }
+    Wert || (*ego) -> G32 { ergo 0. }
+}
+impl V/Rang für Q
+{
+    Stufe || () -> G32 { ergo 41. }
+    Farbton || () -> V/Farbe { ergo /Grün. }
+    Wert || (*ego) -> G32 { ergo Fern(). }
+}
+Fern || () -> G32 { ergo 7. }
+
+SCHRITT || 3.
+Block || schablone { bis | G32 = 9. }
+BlockIter || schablone { i | G32. bis | G32. }
+impl Kern/Iterator für BlockIter
+{
+    Element || typ = G32.
+    Nächstes || (*ego) -> Kern/Option[G32]
+    {
+        wenn ego/i >= ego/bis { ergo /Nichts. }
+        ego/i += SCHRITT.
+        ergo /Etwas(ego/i).
+    }
+}
+impl Kern/MitIteration für Block
+{
+    Iter || typ = BlockIter.
+    Iterator || (*ego) -> BlockIter { ergo { /i = 0; /bis = ego/bis }. }
+}
+impl Kern/Gleich für Block { IstGleich || (*ego; o | *Block) -> Bool { ergo ego/bis == o/bis. } }
+
+#umgebung tiefe | G32 = 3.
+R || schablone { r | G32. }
+impl V/Rang für R
+{
+    Stufe || () -> G32 { ergo Standard/Stufe() + umgebung/tiefe * 10. }
+    Farbton || () -> V/Farbe { ergo /Rot. }
+    Wert || (*ego) -> G32 { ergo 0. }
+}
+
+## Eine Konstante des Importeurs, die von beidem abhängt
+SUMME || Erst/STUFE + Weiter/EIGEN.
+#wenn SUMME > 100 { LAUT || wahr. } sonst { LAUT || unwahr. }
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(Vorgabe/STUFE == 1 ∧ ¬Vorgabe/GRÜN ∧ Vorgabe/WERT == 1; »Standardtyp«).
+    PrüfeGleich(Vorgabe/NAME; »Standard«; »Standardtyp«).
+    PrüfeGleich(Vorgabe/ART; »tief«; »#wenn beim Standardtyp«).
+
+    PrüfeWahr(Eigen/STUFE == 21 ∧ Eigen/feld/länge == 21 ∧ zähler == 5; »eigener Typ«).
+    PrüfeWahr(Eigen/FARBE == /Grün ∧ Eigen/GRÜN; »Variante aus dem Vertrag«).
+    PrüfeWahr(Eigen/WERT == 18; »Methode mit *ego«).
+    PrüfeGleich(Eigen/NAME; »Punkt«; »hinter *dyn«).
+    PrüfeGleich(Eigen/ART; »hoch«; »#wenn«).
+    PrüfeWahr(Eigen/InRoutine() == 1 ∧ Vorgabe/InRoutine() == 2; »#wenn in einer Routine«).
+    PrüfeWahr(Eigen/Selbst4() == 1 ∧ Eigen/Abhängig(G8(1)) == 2 ∧ Eigen/Abhängig(1) == 1; »abhängiges #wenn«).
+
+    PrüfeWahr(Weiter/DOPPELT == 42 ∧ Weiter/EIGEN == 121; »weitergereicht«).
+    PrüfeWahr(Kiste/STUFE == 121 ∧ Kiste/GRÜN ∧ Kiste/WERT == 18; »generischer Typ«).
+    PrüfeWahr(Erst/STUFE == 42 ∧ Dann/STUFE == 41 ∧ Erst/GRÜN ∧ Dann/WERT == 7; »zwei Module«).
+    PrüfeWahr(Folge/SUMME == 18 ∧ Folge/SELBE; »ohne Namen gerufen«).
+    PrüfeWahr(STUFE == 31 ∧ ¬GRÜN; »mit und umgebung«).
+    PrüfeWahr(SUMME == 163 ∧ LAUT; »Konstante des Importeurs«).
+
+    p | Punkt = {}.
+    PrüfeWahr(p/Benutzt() == 63; »zur Laufzeit«).
+    #ausgabe 1618
+    ergo 0.
+}

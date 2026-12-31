@@ -1109,7 +1109,7 @@ spf_comptime_ausführen(
         if (!erg.erfolgreich)
         {
             char meldung[512];
-            snprintf(meldung, sizeof(meldung), "Erstellungszeit-Ausführung (#!) fehlgeschlagen: %.*s",
+            snprintf(meldung, sizeof(meldung), SPF_COMPTIME_FEHLGESCHLAGEN "%.*s",
                 (int)erg.fehler_text.größe, erg.fehler_text.daten != NULL ? erg.fehler_text.daten : "Unbekannter Fehler");
             char* m_kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(meldung) + 1);
             strcpy(m_kopie, meldung);

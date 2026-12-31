@@ -53,6 +53,7 @@ struct SPF_modul_speicher_t
     g64 lade_zugriffe;
     g64 cache_treffer;
     struct SPF_teilprogramm_t* teilprogramm; // NULL: die Module des Hauptprogramms
+    BIS_tabelle_t* geber_werte; // gemeinsam mit allen Teilprogrammen darin (bedingt_geber.c)
 };
 
 // Eine Bedingung oder ein `#anpassen` läuft als eigenes kleines Programm (bedingt.c). Was es nennt, legt es neu an;

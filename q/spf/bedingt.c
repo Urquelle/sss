@@ -65,6 +65,14 @@ typedef struct BED_anpassung_t
     const SPF_teilprogramm_t* teil; // danach: das Teilprogramm
 } BED_anpassung_t;
 
+// Eine Auswertung mit aufgebautem Importeur (bedingt_geber.c), über alle ihre Anläufe
+typedef struct BED_ruf_t
+{
+    BED_texte_t namen;    // alles hinter '/'
+    BED_texte_t verlangt; // Rümpfe, an denen ein Anlauf hielt
+    BIS_tabelle_t* werte;
+} BED_ruf_t;
+
 typedef struct BED_t
 {
     SPF_schöpfer_t* schöpfer;
@@ -78,7 +86,16 @@ typedef struct BED_t
     BIS_text_t fehlender_name;  // der erste unbekannte Name im zuletzt gescheiterten Teilprogramm
     w32 fehlt_eigenschaft;      // dort fehlte eine Methode oder ein Feld (E0023)
     w32 einfügen;               // gerade entsteht der Text eines `#einfügen`
+    // Methoden übergebener Typen (bedingt_geber.c)
+    w32 fehlt_rumpf;            // das letzte Teilprogramm rief eine, deren Rumpf noch ungeprüft ist
+    w32 passt_nicht;            // dort passten zwei Typen oder Typ und Schranke nicht zusammen
+    w32 mit_geber;              // das nächste bekommt den Importeur samt Rümpfen
+    struct BED_rümpfe_t* rümpfe; // nur beim Aufbau des Importeurs: seine Methodenrümpfe
+    const BED_texte_t* stapel;  // dabei: der Import-Stapel des Programms
+    BED_ruf_t* ruf;             // und was gerufen wird
 } BED_t;
+
+typedef struct BED_rümpfe_t BED_rümpfe_t;
 
 // Ein `#einfügen`, das für einen Ausdruck steht
 static w32
@@ -1006,9 +1023,10 @@ bed_ist_typabfrage(const SPF_syntax_t* datei, g32 i)
 }
 
 // Namen hinter '/' sind Felder, Methoden oder Varianten und bleiben außen vor, ebenso lokale Namen, die erst
-// zwischen `anfang` und `ende` eingeführt werden
+// zwischen `grenze` und `ende` eingeführt werden
 static void
-bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 anfang, g32 ende, w32 direkt)
+bed_namen_sammeln_ab(
+    BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 anfang, g32 ende, g32 grenze, w32 direkt)
 {
     g32 anzahl = bis_feld_anzahl(datei->glieder);
     // Was die Eingriffe einer Erweiterung benutzen, nennt sie beim Anmelden
@@ -1042,7 +1060,7 @@ bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 a
             }
         }
         if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA)
-            && !bed_ist_lokal(datei, i, anfang))
+            && !bed_ist_lokal(datei, i, grenze))
         {
             // Eingebaute Typkonstanten (`N32/MAX`, `D64/EPSILON`, ...) brauchen keine Deklarationen oder `impl`s
             if (i + 2 < ende && i + 2 < anzahl &&
@@ -1068,6 +1086,12 @@ bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 a
             bed_name_merken(b, namen, g->text, direkt, bed_ist_typabfrage(datei, i));
         }
     }
+}
+
+static void
+bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 anfang, g32 ende, w32 direkt)
+{
+    bed_namen_sammeln_ab(b, namen, datei, anfang, ende, anfang, direkt);
 }
 
 // Der eingelesene Text eines `#einfügen` (NULL: keiner), das zwischen `anfang` und `ende` in `datei` steht, auch in
@@ -1605,6 +1629,8 @@ typedef struct BED_abschluss_t
 
 static BED_ergebnis_e bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e);
 static BED_ergebnis_e bed_import_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e);
+static void bed_impl_aufnehmen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* knoten);
+static w32 bed_wartet_auf_import(BED_t* b, const SYN_knoten_t* knoten);
 
 static w32
 bed_enthält(BED_knoten_t* liste, const SYN_knoten_t* knoten)
@@ -1731,6 +1757,11 @@ bed_element_aufnehmen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* knoten)
         return BED_OK;
     }
     bed_lokale_vermerken(b, knoten);
+    if (b->rümpfe != NULL && dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_IMPL)
+    {
+        bed_impl_aufnehmen(b, a, knoten);
+        return BED_OK;
+    }
     bed_eingefügte_namen_sammeln(b, &a->namen, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, false);
     // Der eigene Name eines Typs holte sonst dessen `impl` dazu, auch wenn nur `TypGröße(Name)` fragt
     if (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE)
@@ -2171,7 +2202,7 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
                     : k->art == AST_KNOTEN_ANWEISUNG_MIT
                         || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD
                             && !bed_nennt_laufenden_import(b, k));
-                if (gehört_dazu)
+                if (gehört_dazu && !bed_wartet_auf_import(b, k))
                 {
                     BED_ergebnis_e erg = bed_element_aufnehmen(b, a, k);
                     if (erg != BED_OK)
@@ -2329,6 +2360,22 @@ bed_fehler_übertragen(BED_t* b, SPF_diagnostik_t* quelle, SPF_spanne_t ziel, w3
     return fehler;
 }
 
+// Hielt der Lauf an einer Methode an, deren Rumpf im Teilprogramm fehlt?
+static w32
+bed_ist_ohne_rumpf_meldung(BIS_text_t text)
+{
+    static const char meldung[] = SENKER_MELDUNG_OHNE_RUMPF;
+    g64 länge = (g64)sizeof(meldung) - 1;
+    for (g64 i = 0; i + länge <= (g64)text.größe; ++i)
+    {
+        if (memcmp(text.daten + i, meldung, (size_t)länge) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Bringt den Wert eines Modulparameters in dessen Typ: eine Ganzzahl kann für eine Dezimalzahl stehen,
 // und ein Bitmuster (`-1` an N32) soll mit derselben Zahl ohne Vorzeichen übereinstimmen
 static void
@@ -2443,6 +2490,56 @@ bed_typfragen_beantworten(BED_t* b, SEM_t* sem, SYN_knoten_t* k, SEM_datentyp_t*
     return bed_wahrheitswert(b, k->spanne, wert.zahl != 0);
 }
 
+// Liest die aufgenommenen Anweisungen in der Reihenfolge des Programms noch einmal ein. Ein `fremd`-Block liefert mehrere
+// auf einmal
+static void
+bed_elemente_einlesen(BED_t* b, BED_abschluss_t* a, SYN_asb_t* asb)
+{
+    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
+    const SPF_syntax_t* letzte_datei = NULL;
+    g32 letzter_anfang = -1;
+    for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
+        if (!bed_enthält(&a->elemente, k) || (k->herkunft == letzte_datei && k->glied_anfang == letzter_anfang))
+        {
+            continue;
+        }
+        letzte_datei = k->herkunft;
+        letzter_anfang = k->glied_anfang;
+
+        w32 überdeckt = false;
+        for (n64 j = 0; j < bis_sf_anzahl(&a->lokale) && !überdeckt; ++j)
+        {
+            SYN_knoten_t* lokal = bis_sf_wert(&a->lokale, j);
+            SYN_knoten_t* n = bis_feld_zgr_element(lokal->deklaration->namen, 0);
+            überdeckt = bed_deklariert(k, n->ausdruck->bezeichner.wert);
+        }
+        if (überdeckt)
+        {
+            continue;
+        }
+
+        BED_lesestand_t stand = bed_lesen_beginnen(b, k->herkunft, k->glied_anfang);
+        spf_syn_element_einlesen(b->speicher, k->herkunft, &asb->anweisungen, true);
+        bed_lesen_beenden(k->herkunft, stand);
+    }
+}
+
+// Die unteren `tiefe` Einträge aus `b->stapel`
+static void
+bed_stapel_setzen(BED_t* b, SPF_modul_speicher_t* module, n64 tiefe)
+{
+    bis_sf_leeren(&module->import_stapel);
+    for (n64 i = 0; i < tiefe; ++i)
+    {
+        BIS_text_t pfad = bis_sf_wert(b->stapel, i);
+        bis_sf_hinzufügen(b->speicher, &module->import_stapel, pfad);
+    }
+}
+
+#include "spf/bedingt_geber.c"
+
 // Baut das Teilprogramm, prüft `ziel` und führt es aus. Bei Erfolg trägt `ziel` Wert und Typ.
 // `spezifizierung` (oder NULL): Typ eines Modulparameters, in dem der Wert stehen soll.
 // `bindungen` (oder NULL): Typ- und Wertparameter eines abhängigen `#wenn`, für `ziel` sichtbar
@@ -2482,36 +2579,7 @@ bed_teilprogramm_lauf(
         bed_lesen_beenden(k->herkunft, stand);
     }
 
-    // In der Reihenfolge des Programms; ein `fremd`-Block liefert mehrere Anweisungen auf einmal
-    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
-    const SPF_syntax_t* letzte_datei = NULL;
-    g32 letzter_anfang = -1;
-    for (g32 i = 0; i < bis_feld_anzahl(anweisungen); ++i)
-    {
-        SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
-        if (!bed_enthält(&a->elemente, k) || (k->herkunft == letzte_datei && k->glied_anfang == letzter_anfang))
-        {
-            continue;
-        }
-        letzte_datei = k->herkunft;
-        letzter_anfang = k->glied_anfang;
-
-        w32 überdeckt = false;
-        for (n64 j = 0; j < bis_sf_anzahl(&a->lokale) && !überdeckt; ++j)
-        {
-            SYN_knoten_t* lokal = bis_sf_wert(&a->lokale, j);
-            SYN_knoten_t* n = bis_feld_zgr_element(lokal->deklaration->namen, 0);
-            überdeckt = bed_deklariert(k, n->ausdruck->bezeichner.wert);
-        }
-        if (überdeckt)
-        {
-            continue;
-        }
-
-        BED_lesestand_t stand = bed_lesen_beginnen(b, k->herkunft, k->glied_anfang);
-        spf_syn_element_einlesen(sp, k->herkunft, &asb->anweisungen, true);
-        bed_lesen_beenden(k->herkunft, stand);
-    }
+    bed_elemente_einlesen(b, a, asb);
 
     // Eigener Modul-Zwischenspeicher: Meldungen aus Modulen dürfen hier nicht verbraucht werden.
     // Der Import-Stapel bleibt, damit zirkuläre Importe erkannt werden.
@@ -2523,6 +2591,12 @@ bed_teilprogramm_lauf(
         BIS_text_t pfad = bis_sf_wert(&vorher_module->import_stapel, i);
         bis_sf_hinzufügen(sp, &module->import_stapel, pfad);
     }
+    if (vorher_module->geber_werte == NULL)
+    {
+        vorher_module->geber_werte = bis_tabelle_erstellen(sp);
+        bis_tabelle_init(sp, vorher_module->geber_werte, 32);
+    }
+    module->geber_werte = vorher_module->geber_werte;
     sch->module = module;
     BIS_kette_eintrag_t* vorher_empfänger = sch->empfänger.stamm;
     sch->empfänger.stamm = NULL;
@@ -2531,12 +2605,50 @@ bed_teilprogramm_lauf(
         anpassen_deklarationen_einlesen(b, &asb->anweisungen);
     }
 
+    SPF_modul_t* geber = NULL;
+    if (b->mit_geber)
+    {
+        BED_texte_t stapel = {0};
+        bis_sf_init(&stapel);
+        for (n64 i = 0; i < bis_sf_anzahl(&vorher_module->import_stapel); ++i)
+        {
+            BIS_text_t pfad = bis_sf_wert(&vorher_module->import_stapel, i);
+            bis_sf_hinzufügen(sp, &stapel, pfad);
+        }
+        b->stapel = &stapel;
+        b->ruf->werte = module->geber_werte;
+        bed_gerufene_merken(b, a->datei, a->anfang, a->ende);
+        for (n64 i = 0; i < bis_sf_anzahl(&a->elemente); ++i)
+        {
+            const SYN_knoten_t* k = bis_sf_wert(&a->elemente, i);
+            bed_gerufene_merken(b, k->herkunft, k->glied_anfang, k->glied_ende);
+        }
+        geber = bed_geber_bauen(b, b->semantik, asb->anweisungen, module);
+        bed_stapel_setzen(b, module, bis_sf_anzahl(&stapel));
+        b->stapel = NULL;
+        if (geber == NULL)
+        {
+            sch->empfänger.stamm = vorher_empfänger;
+            sch->module = vorher_module;
+            return BED_BLOCKIERT;
+        }
+    }
+
     SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), b->semantik->system);
     global->modulkennung = spf_sem_zone_modulkennung(b->semantik->global); // dieselben Typen wie im Programm darum herum
     SEM_t* sem = sem_neu(sp, asb, b->semantik->system, global);
     sem->verzeichnis = b->semantik->verzeichnis; // Konstanten und Bedingungen liest nur dieser Lauf
     sem->ist_teilprogramm = true;
     sem->typgeber = b->semantik->typgeber;
+    sem->typgeber_argumente = b->semantik->typgeber_argumente;
+    sem->urbild = b->semantik->urbild != NULL ? b->semantik->urbild : b->semantik;
+    sem->geber_tiefe = b->semantik->geber_tiefe + (geber != NULL ? 1 : 0);
+    if (geber != NULL)
+    {
+        sem->typgeber = geber->semantik;
+        sem->monomorph_typen_cache = geber->semantik->monomorph_typen_cache;
+        sem->umgebung_plan = geber->semantik->umgebung_plan;
+    }
     sem->haupt = bindungen != NULL ? b->semantik : NULL;
     sem->bedingt_tiefe = b->semantik->bedingt_tiefe + 1;
     SPF_teilprogramm_t* teil = sp->Anfordern(sp, sizeof(SPF_teilprogramm_t));
@@ -2616,6 +2728,11 @@ bed_teilprogramm_lauf(
             .nur = ziel,
             .übersprungen = &übersprungen,
         };
+        if (geber != NULL)
+        {
+            // Erst jetzt: übersetzen muss das Teilprogramm alles vom Importeur, sehen darf es davon weniger
+            sem_import_impls_übernehmen(sp, sem, geber);
+        }
         g32 vorher = bis_feld_anzahl(sem->diagnostik->meldungen);
         w32 gelaufen = spf_comptime_ausführen(sp, sch, asb, sem, optionen);
 
@@ -2645,11 +2762,17 @@ bed_teilprogramm_lauf(
 
     b->fehlender_name = bis_text("");
     b->fehlt_eigenschaft = false;
+    b->fehlt_rumpf = false;
+    b->passt_nicht = false;
     for (g32 i = 0; fehler && i < bis_feld_anzahl(sem->diagnostik->meldungen); ++i)
     {
         const SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, i);
         b->fehlt_eigenschaft = b->fehlt_eigenschaft
             || (m->fehler != NULL && m->fehler->kennung == SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN);
+        b->passt_nicht = b->passt_nicht
+            || (m->fehler != NULL && (m->fehler->kennung == SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL
+                || m->fehler->kennung == SPF_FEHLER_KENNUNG_GENERIK_FEHLER));
+        b->fehlt_rumpf = b->fehlt_rumpf || (m->fehler != NULL && bed_ist_ohne_rumpf_meldung(m->fehler->text));
         if (b->fehlender_name.größe == 0 && m->korrektur != NULL && m->korrektur->art == SPF_KORREKTUR_NAME)
         {
             b->fehlender_name = m->korrektur->name;
@@ -2780,7 +2903,7 @@ bed_module_aufnehmen(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
 // Ein `impl` aus `M || #import …` gilt auch ohne »M/«, nur nennt dann nichts das Modul. Alle Module mit Namen zu laden,
 // sobald eine Methode gerufen wird, wäre teuer. Darum kommen sie erst dazu, wenn eine fehlt, in einem zweiten Versuch
 static BED_ergebnis_e
-bed_teilprogramm_ausführen(
+bed_teilprogramm_mit_modulen(
     BED_t* b,
     BED_abschluss_t* a,
     const SPF_auflösung_eintrag_t* selbst,
@@ -2836,6 +2959,114 @@ bed_teilprogramm_ausführen(
     ziel->ausdruck = inhalt;
     inhalt->ausführen.ausdruck = ausdruck;
     return bed_teilprogramm_lauf(b, a, ziel, spez, bindungen);
+}
+
+// Ruft der Ausdruck eine Methode eines übergebenen Typs, läuft er ein zweites Mal, mit dem Importeur samt Rümpfen. Ebenso,
+// wenn zwei Typen oder Typ und Schranke nicht zusammenpassen: was der Typ aus einem gemeinsamen Modul mitbringt, etwa
+// seinen Vertrag, ist erst dann dasselbe wie das, was das Teilprogramm von dort lädt
+static BED_ergebnis_e
+bed_teilprogramm_ausführen(
+    BED_t* b,
+    BED_abschluss_t* a,
+    const SPF_auflösung_eintrag_t* selbst,
+    SYN_knoten_t* eigentümer,
+    SYN_knoten_t* ziel,
+    SYN_knoten_t* spezifizierung,
+    SEM_zone_t* bindungen)
+{
+    if (b->semantik->typgeber == NULL)
+    {
+        return bed_teilprogramm_mit_modulen(b, a, selbst, eigentümer, ziel, spezifizierung, bindungen);
+    }
+    BIS_text_t schlüssel = bed_geber_schlüssel(b, ziel, bindungen);
+    BIS_text_t fehlschlüssel = bed_geber_fehlschlüssel(b, schlüssel);
+    BIS_tabelle_t* werte = b->schöpfer->module->geber_werte;
+    BIS_feld_t* meldungen = &b->semantik->diagnostik->meldungen;
+    const BED_geber_wert_t* bekannt =
+        schlüssel.größe > 0 && werte != NULL ? bis_tabelle_suchen(werte, schlüssel) : NULL;
+    if (bekannt != NULL)
+    {
+        ziel->wert = bekannt->wert;
+        ziel->datentyp = bekannt->datentyp;
+        return BED_OK;
+    }
+    bekannt = schlüssel.größe > 0 && werte != NULL ? bis_tabelle_suchen(werte, fehlschlüssel) : NULL;
+    if (bekannt != NULL)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(bekannt->meldungen); ++i)
+        {
+            bis_feld_zgr_hinzufügen(b->speicher, meldungen, bis_feld_zgr_element(bekannt->meldungen, i));
+        }
+        return BED_FEHLER;
+    }
+    g32 gemeldet = bis_feld_anzahl(*meldungen);
+    SYN_knoten_t knoten = *ziel;
+    SYN_knoten_t* ausdruck = syn_knoten_klonen(b->speicher, ziel->ausdruck->ausführen.ausdruck);
+    ausdruck->datentyp = ziel->ausdruck->ausführen.ausdruck->datentyp;
+    SYN_knoten_t* spez = spezifizierung != NULL ? syn_knoten_klonen(b->speicher, spezifizierung) : NULL;
+
+    b->fehlt_rumpf = false;
+    b->passt_nicht = false;
+    BED_ergebnis_e erg = bed_teilprogramm_mit_modulen(b, a, selbst, eigentümer, ziel, spezifizierung, bindungen);
+    w32 fehlt_rumpf = b->fehlt_rumpf;
+    if (erg != BED_FEHLER || (!fehlt_rumpf && !b->passt_nicht))
+    {
+        if (erg == BED_OK)
+        {
+            bed_geber_wert_merken(b, schlüssel, ziel, bis_feld_anzahl(*meldungen));
+        }
+        return erg;
+    }
+    BIS_Feld(SPF_meldung_t*) erste = bis_feld_zgr(b->speicher, sizeof(SPF_meldung_t));
+    for (g32 i = gemeldet; i < bis_feld_anzahl(*meldungen); ++i)
+    {
+        bis_feld_zgr_hinzufügen(b->speicher, &erste, bis_feld_zgr_element(*meldungen, i));
+    }
+    bis_feld_kürzen(meldungen, gemeldet);
+    BED_ruf_t ruf = {0};
+    bis_sf_init(&ruf.namen);
+    bis_sf_init(&ruf.verlangt);
+    b->ruf = &ruf;
+    b->mit_geber = true;
+    for (;;)
+    {
+        SYN_ausdruck_t* inhalt = ziel->ausdruck;
+        *ziel = knoten;
+        ziel->ausdruck = inhalt;
+        inhalt->ausführen.ausdruck = syn_knoten_klonen(b->speicher, ausdruck);
+        inhalt->ausführen.ausdruck->datentyp = ausdruck->datentyp;
+        erg = bed_teilprogramm_mit_modulen(b, a, selbst, eigentümer, ziel,
+            spez != NULL ? syn_knoten_klonen(b->speicher, spez) : NULL, bindungen);
+        BIS_text_t verlangt = erg == BED_FEHLER ? bed_verlangter_rumpf(b, meldungen, gemeldet) : bis_text("");
+        if (verlangt.größe == 0 || bed_text_enthalten(&ruf.verlangt, verlangt))
+        {
+            break;
+        }
+        bis_sf_hinzufügen(b->speicher, &ruf.verlangt, verlangt);
+        bis_feld_kürzen(meldungen, gemeldet);
+    }
+    b->mit_geber = false;
+    b->ruf = NULL;
+    if (erg == BED_OK)
+    {
+        bed_geber_wert_merken(b, schlüssel, ziel, bis_feld_anzahl(*meldungen));
+    }
+    if (erg == BED_OK || (erg == BED_FEHLER && fehlt_rumpf))
+    {
+        if (erg == BED_FEHLER)
+        {
+            bed_geber_wert_merken(b, fehlschlüssel, ziel, gemeldet);
+        }
+        return erg;
+    }
+    // Der Importeur ließ sich nicht aufbauen oder half nicht: es bleibt bei der ersten Meldung
+    bis_feld_kürzen(meldungen, gemeldet);
+    for (g32 i = 0; i < bis_feld_anzahl(erste); ++i)
+    {
+        bis_feld_zgr_hinzufügen(b->speicher, meldungen, bis_feld_zgr_element(erste, i));
+    }
+    bed_geber_wert_merken(b, fehlschlüssel, ziel, gemeldet);
+    return BED_FEHLER;
 }
 
 // Sind alle `#einfügen` in diesem Ausdruck ausgewertet? Gescheiterte sind schon gemeldet; abhängige kommen erst dran,

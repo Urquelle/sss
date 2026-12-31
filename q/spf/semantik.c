@@ -1183,6 +1183,10 @@ sem_init(
     bis_sf_init(&semantik->späte_importe);
     semantik->umgebung_unfertig = false;
     semantik->typgeber = NULL;
+    semantik->typgeber_argumente = NULL;
+    semantik->urbild = NULL;
+    semantik->geber_tiefe = 0;
+    semantik->rümpfe_geprüft = false;
     semantik->schranken_diagnostik = NULL;
     semantik->ist_modul = false;
     semantik->modul = NULL;

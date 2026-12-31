@@ -220,12 +220,14 @@ impl Kern/Ordnung für Spielstand { … }
   einer Datei erzeugt einen eigenen Vertrag. Die Fehlermeldung (E0041) nennt dann beide Stellen.
 - Zwei Typen sind gleich, wenn sie dieselbe Deklaration sind. Gleichnamige Typen aus verschiedenen Dateien ergeben
   verschiedene Module.
-- `TypGröße(Eintrag)`, `Eintrag == G32` und `Eintrag | Kern/Ordnung` gehen in den Konstanten und im `#wenn` des Moduls. Sie
-  können keine Methoden eines übergebenen Typs rufen; `#!` in einer Routine kann es.
+- `TypGröße(Eintrag)`, `Eintrag == G32` und `Eintrag | Kern/Ordnung` gehen in den Konstanten und im `#wenn` des Moduls,
+  ebenso Methoden des übergebenen Typs: `PLÄTZE || Ware/Vorrat().` Die Methode darf alles benutzen, was in ihrer Datei
+  steht, nur nicht das Modul, das gerade entsteht, und keinen fremden Code.
 - Ein übergebener Typ kann nichts aus dem Modul benutzen, dem er übergeben wird. Das wird als Zyklus gemeldet. Die Rümpfe
-  seiner Methoden dürfen das Modul benutzen.
+  seiner Methoden dürfen das Modul benutzen, solange keine Konstante und kein `#wenn` des Moduls sie ruft.
 
-`d/beispiel_modultypen.sss` ist das vollständige Programm.
+`d/beispiel_modultypen.sss` ist das vollständige Programm. In `d/beispiel_modulmethoden.sss` bestimmen Methoden des
+übergebenen Typs Größe und Form eines Lagers.
 
 ### Programmparameter
 
