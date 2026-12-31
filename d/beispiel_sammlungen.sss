@@ -62,6 +62,8 @@ Zeigen || ()
     schlange/SchiebeVorne(»erste«).
     für auftrag | schlange { Ausgabe(»{} «; auftrag). }
     AusgabeZeile(»«).
+    für auftrag | schlange/Rückwärts() { Ausgabe(»{} «; auftrag). }     ## dritte zweite erste
+    AusgabeZeile(»«).
     weiche schlange/NimmVorne()
     {
         /Etwas(auftrag) => { AusgabeZeile(»erledigt: {}«; auftrag). }

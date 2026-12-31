@@ -188,6 +188,31 @@ Umkehren || (sicht | []?T)
     }
 }
 
+##* Liefert die Elemente einer Sicht vom letzten zum ersten
+SichtRückwärtsIterator[T] || schablone
+{
+    sicht | []T.
+    rest  | N64.   ##* so viele Elemente kommen noch
+}
+
+impl[T] Iterator für SichtRückwärtsIterator[T]
+{
+    Element || typ = T.
+
+    Nächstes || (*ego) -> Option[T]
+    {
+        wenn ego/rest == 0 { ergo /Nichts. }
+        ego/rest -= 1.
+        ergo /Etwas(ego/sicht[ego/rest]).
+    }
+}
+
+##* Für `für element | Rückwärts(sicht)`: vom letzten Element zum ersten, ohne die Sicht zu ändern
+Rückwärts || (sicht | []?T) -> SichtRückwärtsIterator[T]
+{
+    ergo { /sicht = sicht; /rest = sicht/länge }.
+}
+
 ##* Platz des ersten Elements, das `gesucht` gleicht
 Finde || (sicht | []?T | Gleich; gesucht | T) -> Option[N64]
 {

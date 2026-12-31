@@ -506,7 +506,7 @@ Ausführen || (parameter | []Text)
 
 #### Speicherwirt und gepufferte E/A
 
-Die Standardbibliothek liefert das Grundmodul ([`d/std/kern.sss`](d/std/kern.sss) mit `Option[T]`, einheitlichem `Fehler`, `Vergleich`, `Streuer`, Operator- und `Mit...`-Verträgen wie `MitIndex[S]`, `MitFreigabe`, `MitKlon`, `MitStreuung`, `MitIteration`, `Iterator`, `Aus[Q]` und `Speicherwirt`), austauschbare Speicherverwalter samt typisierten Allokations-Helfern und Speicher-Intrinsics ([`d/std/speicher.sss`](d/std/speicher.sss)) sowie gepufferte E/A ohne globale Allokationen ([`d/std/ea.sss`](d/std/ea.sss)):
+Die Standardbibliothek liefert das Grundmodul ([`d/std/kern.sss`](d/std/kern.sss) mit `Option[T]`, einheitlichem `Fehler`, `Vergleich`, `Streuer`, Operator- und `Mit...`-Verträgen wie `MitIndex[S]`, `MitFreigabe`, `MitKlon`, `MitStreuung`, `MitIteration`, `MitRückwärtsIteration`, `Iterator`, `Aus[Q]` und `Speicherwirt`), austauschbare Speicherverwalter samt typisierten Allokations-Helfern und Speicher-Intrinsics ([`d/std/speicher.sss`](d/std/speicher.sss)) sowie gepufferte E/A ohne globale Allokationen ([`d/std/ea.sss`](d/std/ea.sss)):
 
 ```sss
 #import "std/speicher.sss".

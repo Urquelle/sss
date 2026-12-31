@@ -13,7 +13,7 @@
    - Richtig: `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Softwaregrafikeinheit`, `Befehlsliste`, `Zeichendurchgang`, `Oberflächenkennung`, `Pufferkennung`.
    - Begriffe: **Sammlung** (statt Container), **Textwirt** (besitzender dynamischer UTF-8-Text), **Grafikeinheit** (GPU-Schnittstelle).
 3. **`Mit...`-Namensmuster für Fähigkeits-Verträge:**
-   - Neue Fähigkeits-Verträge tragen einheitlich das Präfix `Mit`: `MitFreigabe`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`.
+   - Neue Fähigkeits-Verträge tragen einheitlich das Präfix `Mit`: `MitFreigabe`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`, `MitRückwärtsIteration`.
    - Bestehende Operator- und Schnittstellen-Verträge bleiben stabil: `Gleich`, `Ordnung`, `Addierbar`, `Subtrahierbar`, `Multiplizierbar`, `Dividierbar`, `Iterator`, `Aus[Q]`, `Formatierbar`, `Speicherwirt`, `SchreiberQuelle`, `LeserQuelle`, `Suchbar`.
 4. **Verzögert gebundener `Speicherwirt` in besitzenden Typen:**
    - Dynamische Sammlungen und `Textwirt` speichern `wirt | Option[*dyn Speicherwirt]`.
@@ -89,6 +89,7 @@ Zentrales Grundmodul für Grundtypen, Fehler, Standardverträge und Basis-Hilfen
   - `Streuer` (schneller FNV-1a-/Wyhash-Zustand: `SchreibeBytes(*ego; daten | []N8)`, `SchreibeN64(*ego; zahl | N64)`, `Ergebnis(*ego) -> N64`) & `MitStreuung` (`Streue || (*ego; streuer | *Streuer).`)
   - `Iterator` (`Element | typ.`, `Nächstes || (*ego) -> Option[Ego/Element].`)
   - `MitIteration` (`Iter | typ | Iterator.`, `Iterator || (*ego) -> Ego/Iter.`)
+  - `MitRückwärtsIteration` (`RückwärtsIter | typ | Iterator.`, `Rückwärts || (*ego) -> Ego/RückwärtsIter.`): `für x | liste/Rückwärts()`; nur für Sammlungen mit fester Reihenfolge (`Liste`, `Ring`)
   - `Aus[Q]` (`Wandle || (quelle | Q) -> Ego.`)
   - `Speicherwirt` (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`; siehe 3.2)
 - **Abbruch:** `Panik(meldung)`, `QuellOrt`, `PanikSteuerung` und `Stapelverlauf(ziel | []Rufstelle)` (`k/memory-safety-and-context.md` 2.5).
@@ -117,11 +118,11 @@ Zentrales Grundmodul für Grundtypen, Fehler, Standardverträge und Basis-Hilfen
 
 Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwirt]`, erfüllen `MitFreigabe` und `MitKlon` und bieten neben panikenden Standardmethoden `VersucheXxx`-Varianten:
 
-- **`std/sammlung/liste.sss` (`Liste[T]`):** Zusammenhängendes dynamisches Feld (`daten | Option[[*]T]`, `länge | N64`, `kapazität | N64`, `wirt | Option[*dyn Speicherwirt]`). Erfüllt `MitIndex[N64]`, `MitIteration`, `MitFreigabe`, `MitKlon`. Operationen: `Neu`, `MitKapazität`, `Sicht() -> []T`, `Anhängen`/`VersucheAnhängen`, `AnhängenAlle`/`VersucheAnhängenAlle`, `Einfügen`/`VersucheEinfügen`, `Entfernen`, `EntfernenTausch`, `Pop -> Option[T]`, `Hole(i) -> Option[T]`, `HoleZeiger(i) -> Option[*T]`, `Reserviere`/`VersucheReserviere`, `Leeren`, `IstLeer`.
+- **`std/sammlung/liste.sss` (`Liste[T]`):** Zusammenhängendes dynamisches Feld (`daten | Option[[*]T]`, `länge | N64`, `kapazität | N64`, `wirt | Option[*dyn Speicherwirt]`). Erfüllt `MitIndex[N64]`, `MitIteration`, `MitRückwärtsIteration`, `MitFreigabe`, `MitKlon`. Operationen: `Neu`, `MitKapazität`, `Sicht() -> []T`, `Anhängen`/`VersucheAnhängen`, `AnhängenAlle`/`VersucheAnhängenAlle`, `Einfügen`/`VersucheEinfügen`, `Entfernen`, `EntfernenTausch`, `Pop -> Option[T]`, `Hole(i) -> Option[T]`, `HoleZeiger(i) -> Option[*T]`, `Reserviere`/`VersucheReserviere`, `Leeren`, `IstLeer`.
 - **`std/sammlung/tabelle.sss` (`Tabelle[K; W]`):** Hashtabelle mit offener Adressierung (Robin-Hood / Kontrollbytes), benötigt `K | Gleich ∧ MitStreuung`. Erfüllt `MitIndex[K]`, `MitIteration`, `MitFreigabe`, `MitKlon`. Operationen: `Setze`/`VersucheSetze`, `Hole(k) -> Option[W]`, `HoleZeiger(k) -> Option[*W]`, `Enthält(k) -> Bool`, `Entfernen(k) -> Option[W]`, `Schlüssel()`, `Werte()`, `Einträge()`, `Leeren`.
 - **`std/sammlung/menge.sss` (`Menge[T]`):** Hash-Menge (`T | Gleich ∧ MitStreuung`) mit `Einfügen`/`VersucheEinfügen`, `Enthält`, `Entfernen`, `Vereinigung`, `Schnitt`, `Differenz`, `MitIteration`, `MitFreigabe`, `MitKlon`.
-- **`std/sammlung/ring.sss` (`Ring[T]`):** Doppelseitige Warteschlange (Ringpuffer) mit `SchiebeHinten`/`VersucheSchiebeHinten`, `SchiebeVorne`/`VersucheSchiebeVorne`, `NimmVorne -> Option[T]`, `NimmHinten -> Option[T]`, `MitIndex[N64]`, `MitIteration`, `MitFreigabe`, `MitKlon`.
-- **`std/sammlung/algorithmen.sss`:** Generische Routinen auf Sichten `[]T`: `Sortieren` (`T | Ordnung`), `SortierenMit`, `BinärSuche`, `Umkehren`, `Finde`.
+- **`std/sammlung/ring.sss` (`Ring[T]`):** Doppelseitige Warteschlange (Ringpuffer) mit `SchiebeHinten`/`VersucheSchiebeHinten`, `SchiebeVorne`/`VersucheSchiebeVorne`, `NimmVorne -> Option[T]`, `NimmHinten -> Option[T]`, `MitIndex[N64]`, `MitIteration`, `MitRückwärtsIteration`, `MitFreigabe`, `MitKlon`.
+- **`std/sammlung/algorithmen.sss`:** Generische Routinen auf Sichten `[]T`: `Sortieren` (`T | Ordnung`), `SortierenMit`, `BinärSuche`, `Umkehren`, `Rückwärts` (Iterator vom letzten zum ersten Element), `Finde`.
 
 ### 4.2 `std/text.sss`
 

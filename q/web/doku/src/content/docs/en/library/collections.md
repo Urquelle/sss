@@ -76,7 +76,8 @@ Ausführen || () -> G32
 ## Liste
 
 `Liste[T]` is a contiguous growing array. `l[i]` reads and writes like a view (checked by
-`annahme`), and `für x | l` visits the elements.
+`annahme`), and `für x | l` visits the elements,
+`für x | l/Rückwärts()` from last to first.
 
 | Method | Meaning |
 |---|---|
@@ -143,6 +144,11 @@ The order of iteration is not specified. Do not add or remove entries while iter
 
 `Ring[T]` is a double-ended queue: `SchiebeHinten`, `SchiebeVorne`, `NimmVorne()`, `NimmHinten()`.
 `r[0]` is the front.
+`für x | r` goes from front to back, `für x | r/Rückwärts()` from back to front.
+
+`Rückwärts()` belongs to the contract `MitRückwärtsIteration` from `std/kern.sss`. `Liste` and `Ring`
+implement it, and so can your own collections. `Tabelle` and `Menge` have no fixed order and therefore
+no `Rückwärts()`.
 
 ## Algorithms
 
@@ -155,3 +161,4 @@ These work on any view `[]T`, so also on arrays and on `liste/Sicht()`.
 | `BinärSuche(s; x) -> (stelle; gefunden)` | in a sorted view; `stelle` is where `x` belongs |
 | `Finde(s; x) -> Option[N64]` | first equal element |
 | `Umkehren(s)` | reverse |
+| `für x \| Rückwärts(s)` | from last to first, without changing `s` |

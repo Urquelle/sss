@@ -482,6 +482,14 @@ MitIteration || vertrag
     Iterator || (*ego) -> Ego/Iter.
 }
 
+##* Erzeugt einen `Iterator`, der beim letzten Element beginnt: `für element | sammlung/Rückwärts()`.
+##* Nur für Sammlungen mit fester Reihenfolge.
+MitRückwärtsIteration || vertrag
+{
+    RückwärtsIter | typ | Iterator.
+    Rückwärts || (*ego) -> Ego/RückwärtsIter.
+}
+
 ##* Explizite & automatische Umwandlung (z. B. für `oder_ergo` bei eigenen Fehlertypen)
 Aus[Q] || vertrag
 {

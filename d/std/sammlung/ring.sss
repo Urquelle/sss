@@ -38,6 +38,26 @@ impl[T] Iterator für RingIterator[T]
     }
 }
 
+##* Liefert die Elemente eines Rings vom hintersten zum vordersten
+RingRückwärtsIterator[T] || schablone
+{
+    block  | []T.
+    anfang | N64.
+    rest   | N64.   ##* so viele Elemente kommen noch
+}
+
+impl[T] Iterator für RingRückwärtsIterator[T]
+{
+    Element || typ = T.
+
+    Nächstes || (*ego) -> Option[T]
+    {
+        wenn ego/rest == 0 { ergo /Nichts. }
+        ego/rest -= 1.
+        ergo /Etwas(ego/block[(ego/anfang + ego/rest) % ego/block/länge]).
+    }
+}
+
 impl[T] Ring[T]
 {
     Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
@@ -184,6 +204,17 @@ impl[T] MitIteration für Ring[T]
     Iterator || (*ego) -> RingIterator[T]
     {
         ergo { /block = ego/Block(); /anfang = ego/anfang; /länge = ego/länge; /i = 0 }.
+    }
+}
+
+impl[T] MitRückwärtsIteration für Ring[T]
+{
+    RückwärtsIter || typ = RingRückwärtsIterator[T].
+
+    ##* Vom hintersten Element zum vordersten
+    Rückwärts || (*ego) -> RingRückwärtsIterator[T]
+    {
+        ergo { /block = ego/Block(); /anfang = ego/anfang; /rest = ego/länge }.
     }
 }
 

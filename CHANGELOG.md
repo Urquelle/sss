@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Sammlungen rückwärts durchlaufen (`std/sammlung`, `sss-huoz`):** `für x | liste/Rückwärts()` geht vom letzten Element zum ersten, ohne die Sammlung zu ändern. `Liste` und `Ring` erfüllen dafür den neuen Vertrag `MitRückwärtsIteration` aus `std/kern.sss`; für Sichten und Felder gibt es `Rückwärts(sicht)` in `std/sammlung/algorithmen.sss`.
 - **`knoten/Zeichen()` nennt den Operator (`std/ersteller.sss`, `sss-0jkp`):** `+`, `¬`, `+=` und alle übrigen als Text, für Knoten aus `Code` und aus einer Werkbank. Bisher ließen sich `a + b` und `a * b` nur am Text zwischen den Kindern unterscheiden. `d/beispiel_code_knoten.sss` leitet damit eine Formel ab.
 
 ### Geändert

@@ -30,6 +30,68 @@ IstSortiert || (sicht | []G32) -> Bool
     ergo wahr.
 }
 
+## Über den Vertrag: jede Sammlung, die rückwärts läuft
+AnzahlRückwärts || (sammlung | *?S | MitRückwärtsIteration) -> N64
+{
+    n | N64.
+    für x | sammlung/Rückwärts() { n += 1. }
+    ergo n.
+}
+
+## Die Elemente als Ziffern einer Zahl, in der Reihenfolge der Schleife
+RingZiffern || (r | *Ring[G32]) -> G32
+{
+    zahl | G32.
+    für x | r/Rückwärts() { zahl = zahl * 10 + x. }
+    ergo zahl.
+}
+
+RückwärtsPrüfen || ()
+{
+    l | Liste[G32].
+    final l/Freigeben().
+    für x | l/Rückwärts() { annahme(unwahr). }
+    für i | 1..=5 { l/Anhängen(i). }
+    zahl | G32.
+    für x | l/Rückwärts() { zahl = zahl * 10 + x. }
+    annahme(zahl == 54321 ∧ l/länge == 5).
+    anzahl | N64 = AnzahlRückwärts(&l).
+    annahme(anzahl == 5).
+    ## Namenlos, mit »weiter« und »raus«
+    zahl = 0.
+    für l/Rückwärts()
+    {
+        wenn es == 4 { weiter. }
+        wenn es == 1 { raus. }
+        zahl = zahl * 10 + es.
+    }
+    annahme(zahl == 532).
+
+    ## Der Ring läuft über das Ende seines Blocks hinweg
+    r | Ring[G32].
+    final r/Freigeben().
+    für x | r/Rückwärts() { annahme(unwahr). }
+    für i | 4..=6 { r/SchiebeHinten(i). }
+    für i | 1..=3 { r/SchiebeVorne(4 - i). }
+    annahme(r/anfang + r/länge > r/kapazität).
+    zahl = RingZiffern(&r).
+    annahme(zahl == 654321).
+    ## Genau voll
+    r/SchiebeHinten(7).
+    r/SchiebeHinten(8).
+    zahl = RingZiffern(&r).
+    anzahl = AnzahlRückwärts(&r).
+    annahme(r/länge == r/kapazität ∧ zahl == 87654321 ∧ anzahl == 8).
+
+    feld | [3]G32 = { 1; 2; 3 }.
+    zahl = 0.
+    für x | Rückwärts(feld) { zahl = zahl * 10 + x. }
+    für x | Rückwärts(l/Sicht()) { zahl = zahl * 10 + x. }
+    annahme(zahl == 32154321 ∧ feld[0] == 1).
+    leer | []G32.
+    für x | Rückwärts(leer) { annahme(unwahr). }
+}
+
 ListePrüfen || ()
 {
     l | Liste[G32].
@@ -255,6 +317,7 @@ Ausführen || () -> G32
     MengePrüfen().
     RingPrüfen().
     AlgorithmenPrüfen().
+    RückwärtsPrüfen().
     #ausgabe 1618
     ergo 0.
 }

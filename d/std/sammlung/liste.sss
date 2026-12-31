@@ -35,6 +35,25 @@ impl[T] Iterator für ListenIterator[T]
     }
 }
 
+##* Liefert die Elemente einer Liste vom letzten zum ersten
+ListenRückwärtsIterator[T] || schablone
+{
+    sicht | []T.
+    rest  | N64.   ##* so viele Elemente kommen noch
+}
+
+impl[T] Iterator für ListenRückwärtsIterator[T]
+{
+    Element || typ = T.
+
+    Nächstes || (*ego) -> Option[T]
+    {
+        wenn ego/rest == 0 { ergo /Nichts. }
+        ego/rest -= 1.
+        ergo /Etwas(ego/sicht[ego/rest]).
+    }
+}
+
 impl[T] Liste[T]
 {
     ##* Leere Liste, die `wirt` benutzt
@@ -251,6 +270,17 @@ impl[T] MitIteration für Liste[T]
     Iterator || (*ego) -> ListenIterator[T]
     {
         ergo { /rest = ego/Sicht(); /i = 0 }.
+    }
+}
+
+impl[T] MitRückwärtsIteration für Liste[T]
+{
+    RückwärtsIter || typ = ListenRückwärtsIterator[T].
+
+    ##* Vom letzten Element zum ersten
+    Rückwärts || (*ego) -> ListenRückwärtsIterator[T]
+    {
+        ergo { /sicht = ego/Sicht(); /rest = ego/länge }.
     }
 }
 

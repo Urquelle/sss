@@ -245,7 +245,7 @@ _Avoid_: schiebe_umgebung
 Standardbibliothek nach Zig-Vorbild: `Speicherwirt`-Vertrag (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`) mit `Haldenwirt` (OS-Heap über `HeapAlloc`/`posix_memalign`, Standardwirt), `Systemspeicherwirt` (Seiten vom Betriebssystem, früher `SeitenWirt`), `Pufferwirt`, `Arenawirt`, `Flexarenawirt` (Arena aus Blöcken, die bei Bedarf dazukommen) und `Prüfwirt` (Leck-Erkennung); gepufferte E/A mit `SchreiberQuelle`, `LeserQuelle`, `Suchbar`, `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser` ohne globale Allokationen.
 
 **Sammlung** (`d/std/sammlung/`, `k/stdlib.md`):
-Dynamische Datenstrukturen der Standardbibliothek (`Liste[T]`, `Tabelle[K; W]`, `Menge[T]`, `Ring[T]`) mit verzögert gebundenem `Speicherwirt` (`Option[*dyn Speicherwirt]`), `MitFreigabe`, `MitKlon`, `MitIndex` und `VersucheXxx`-Varianten für fehlertoleranten Code.
+Dynamische Datenstrukturen der Standardbibliothek (`Liste[T]`, `Tabelle[K; W]`, `Menge[T]`, `Ring[T]`) mit verzögert gebundenem `Speicherwirt` (`Option[*dyn Speicherwirt]`), `MitFreigabe`, `MitKlon`, `MitIndex`, `MitRückwärtsIteration` (`Liste`, `Ring`) und `VersucheXxx`-Varianten für fehlertoleranten Code.
 _Avoid_: Container
 
 **Textwirt** (`d/std/text.sss`, `k/stdlib.md`):
@@ -279,7 +279,7 @@ Plattformfreies Ergebnis eines Wieland-Einzelbilds: `ZeichenEcke` (64 Byte), `N3
 _Avoid_: Display-Liste, Zeichenpuffer
 
 **Standardfehler (`Kern/Fehler`) & `Mit...`-Verträge** (`d/std/kern.sss`):
-Einheitliche flache Fehler-Variante für alle Standardmodule (`oder_ergo` mit `Aus[Q]` und `Option[T]`). Neue Fähigkeits-Verträge tragen das Präfix `Mit` (`MitFreigabe`, `MitRahmen`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`).
+Einheitliche flache Fehler-Variante für alle Standardmodule (`oder_ergo` mit `Aus[Q]` und `Option[T]`). Neue Fähigkeits-Verträge tragen das Präfix `Mit` (`MitFreigabe`, `MitRahmen`, `MitIndex[S]`, `MitKlon`, `MitStreuung`, `MitIteration`, `MitRückwärtsIteration`).
 
 ## Compiler-Architektur
 

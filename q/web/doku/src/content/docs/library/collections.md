@@ -74,7 +74,7 @@ Ausführen || () -> G32
 ## Liste
 
 `Liste[T]` ist ein zusammenhängendes, wachsendes Feld. `l[i]` liest und schreibt wie eine Sicht (geprüft durch `annahme`), und
-`für x | l` geht über die Elemente.
+`für x | l` geht über die Elemente, `für x | l/Rückwärts()` vom letzten zum ersten.
 
 | Methode | Bedeutung |
 |---|---|
@@ -140,6 +140,10 @@ Die Reihenfolge in einer Schleife ist nicht festgelegt. Währenddessen keine Ein
 ## Ring
 
 `Ring[T]` ist eine Schlange mit zwei Enden: `SchiebeHinten`, `SchiebeVorne`, `NimmVorne()`, `NimmHinten()`. `r[0]` ist vorn.
+`für x | r` geht von vorn nach hinten, `für x | r/Rückwärts()` von hinten nach vorn.
+
+`Rückwärts()` gehört zum Vertrag `MitRückwärtsIteration` aus `std/kern.sss`. `Liste` und `Ring` erfüllen ihn, eigene Sammlungen können
+es auch. `Tabelle` und `Menge` haben keine feste Reihenfolge und daher kein `Rückwärts()`.
 
 ## Algorithmen
 
@@ -152,3 +156,4 @@ Sie arbeiten auf jeder Sicht `[]T`, also auch auf Feldern und auf `liste/Sicht()
 | `BinärSuche(s; x) -> (stelle; gefunden)` | in einer sortierten Sicht; `stelle` ist, wo `x` hingehört |
 | `Finde(s; x) -> Option[N64]` | das erste gleiche Element |
 | `Umkehren(s)` | umdrehen |
+| `für x \| Rückwärts(s)` | vom letzten Element zum ersten, ohne `s` zu ändern |
