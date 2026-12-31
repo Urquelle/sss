@@ -280,6 +280,8 @@ Aus_anderen_fäden || (d | *Dienst; e | *Echo)
         versuch += 1.
         v = Verbinde_dich(d).
         faden = Beginne_lauscher(&l; v).
+        ## Gibt ihm Zeit, wieder in `Lies` zu sein; auf wenigen, beschäftigten Kernen verpasst er es sonst beliebig oft
+        Schlafen(N32(versuch)).
         PrüfeFehler(v/Schließen(3333; »«); /KeinFehler; »Schließen neben Lies«).
         Warten(&faden).
         v/Freigeben().
