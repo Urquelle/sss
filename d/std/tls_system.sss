@@ -195,6 +195,8 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         SYNCHRONIZE                        | N32 = 1048576.
         PROCESS_QUERY_LIMITED_INFORMATION  | N32 = 4096.
         ERROR_INVALID_PARAMETER            | N32 = 87.
+        ##* HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION)
+        HRESULT_SHARING_VIOLATION          | N32 = 2147942432.
         WAIT_OBJECT_0                      | N32 = 0.
         MAX_COMPUTERNAME_LENGTH            | N32 = 15.
     }
@@ -227,6 +229,9 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     TLS_SCHLÜSSELFORM  || »PKCS8_PRIVATEKEY«.                             ## NCRYPT_PKCS8_PRIVATE_KEY_BLOB
     ##* So beginnen die Namen der abgelegten Schlüssel; dahinter Rechner, Prozess, dessen Beginn und eine laufende Nummer
     TLS_SCHLÜSSELNAME  || »SSS-TLS-«.
+    ## So oft, mit so vielen Millisekunden dazwischen, versucht `TlsBsSchlüsselLöschen` es
+    TLS_LÖSCHVERSUCHE  || 50.
+    TLS_LÖSCHPAUSE     || 1.
 
     ## CredHandle und CtxtHandle
     TlsBsKennung || schablone
@@ -441,6 +446,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         GetProcessTimes     || (prozess | N64; beginn | *N64; ende | *N64; kern | *N64; eigene | *N64) -> G32.
         WaitForSingleObject || (kennung | N64; dauer | N32) -> N32.
         CloseHandle         || (kennung | N64) -> G32.
+        Sleep               || (millisekunden | N32).
         GetComputerNameW    || (puffer | [*]N16; länge | *N32) -> G32.
     }
 
@@ -614,6 +620,21 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         }
     }
 
+    ## Löscht den Schlüssel im Speicher des Benutzers und gibt die Kennung frei. Windows lehnt das ab, solange ein anderes Programm
+    ## die Datei gerade liest; das tut jedes, das den Speicher durchsieht, auch unser eigenes Aufräumen.
+    TlsBsSchlüsselLöschen || (schlüssel | N64)
+    {
+        für 0..TLS_LÖSCHVERSUCHE
+        {
+            code |= TlsBsNcrypt/NCryptDeleteKey(schlüssel; TlsSchlüsselwert/NCRYPT_SILENT_FLAG).
+            wenn code == 0 { ergo. }
+            wenn code != TlsSchlüsselwert/HRESULT_SHARING_VIOLATION { raus. }
+            TlsBsProzess/Sleep(TLS_LÖSCHPAUSE).
+        }
+        ## Dann räumt ihn ein späteres Programm weg
+        TlsBsNcrypt/NCryptFreeObject(schlüssel).
+    }
+
     ## Löscht, was abgestürzte Programme zurückgelassen haben. Was dabei scheitert, versucht der nächste.
     TlsBsAufräumen || (anbieter | N64; anfang | Text)
     {
@@ -648,10 +669,8 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         {
             name | []N16 = alle[von..].
             schlüssel | N64 = 0.
-            wenn TlsBsNcrypt/NCryptOpenKey(anbieter; &schlüssel; name/daten; 0; TlsSchlüsselwert/NCRYPT_SILENT_FLAG) == 0
-            {
-                wenn TlsBsNcrypt/NCryptDeleteKey(schlüssel; TlsSchlüsselwert/NCRYPT_SILENT_FLAG) != 0 { TlsBsNcrypt/NCryptFreeObject(schlüssel). }
-            }
+            code |= TlsBsNcrypt/NCryptOpenKey(anbieter; &schlüssel; name/daten; 0; TlsSchlüsselwert/NCRYPT_SILENT_FLAG).
+            wenn code == 0 { TlsBsSchlüsselLöschen(schlüssel). }
             von += BsWeitLänge(name/daten) + 1.
         }
     }
@@ -770,8 +789,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         wenn a/hat_berechtigung { TlsBsSecur/FreeCredentialsHandle(&a/berechtigung). }
         wenn a/zertifikat != 0 { TlsBsCrypt/ZertifikatFrei(a/zertifikat). }
         wenn a/beutel != 0 { TlsBsCrypt/CertCloseStore(a/beutel; 0). }
-        ## Löschen gibt auch die Kennung frei
-        wenn a/schlüssel != 0 { TlsBsNcrypt/NCryptDeleteKey(a/schlüssel; TlsSchlüsselwert/NCRYPT_SILENT_FLAG). }
+        wenn a/schlüssel != 0 { TlsBsSchlüsselLöschen(a/schlüssel). }
         wenn a/anbieter != 0 { TlsBsNcrypt/NCryptFreeObject(a/anbieter). }
         *a = {}.
     }

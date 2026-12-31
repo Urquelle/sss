@@ -486,7 +486,7 @@ The names come from the certificates themselves (`subjectAltName`, not `CN`). An
 
 SChannel does its work in another process and only finds keys in the key store, so one in memory is refused (`SEC_E_NO_CREDENTIALS`). Therefore:
 
-- `Neu` stores the key for the user as `SSS-TLS-<computer>-<process>-<start of the process>-<number>`, and freeing deletes it.
+- `Neu` stores the key for the user as `SSS-TLS-<computer>-<process>-<start of the process>-<number>`, and freeing deletes it. Windows refuses with a sharing violation while someone else is reading the file, for example another program looking through the store (6 of 1500 with two such programs), so deleting is tried again, up to 50 times.
 - The first `TlsAusweis` of a process deletes the keys of processes that are gone. Process number and start time together are unique; when in doubt, and for other computers (roaming profiles), the key stays.
 - Intermediate certificates lie in a store in memory next to the own one and are sent along with `SCH_CRED_MEMORY_STORE_CERT`. Nothing is written to the certificate stores of the user.
 

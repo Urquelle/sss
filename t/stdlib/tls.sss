@@ -2,6 +2,7 @@
 ## Gegenseiten und Ausweise.
 ## Nur Loopback, Port 0; die Zertifikate stehen in t/stdlib/tls.
 
+#import "std/atomar.sss".
 #import "std/ea.sss".
 #import "std/kern.sss".
 #import "std/netz.sss".
@@ -844,8 +845,79 @@ Freigegeben || (f | TlsFassungen)
         früher/Freigeben().
         tot/Freigeben().
     }
+
+    LÖSCHRUNDEN || 400.
+    DURCHSEHER  || 4.
+
+    ## Sieht den Schlüsselspeicher durch wie `TlsBsAufräumen`, nur ohne die Namen zu vergleichen: Die VM hat in qs nicht beliebig
+    ## viele Schritte. `ende` nur atomar.
+    Durchsehen || (ende | *N64)
+    {
+        paket | Liste[N16] = {}.
+        BsWeit(TLS_SCHLÜSSELPAKET; &paket).
+        name | []N16 = paket/Sicht().
+        anbieter | N64 = 0.
+        TlsBsNcrypt/NCryptOpenStorageProvider(&anbieter; name/daten; 0).
+        stand | Option[*N8] = /Nichts.
+        solange Laden(ende) == 0
+        {
+            eintrag | Option[*TlsBsSchlüsselname] = /Nichts.
+            wenn TlsBsNcrypt/NCryptEnumKeys(anbieter; /Nichts; &eintrag; &stand; TlsSchlüsselwert/NCRYPT_SILENT_FLAG) == 0
+            {
+                weiche eintrag { /Etwas(e) => { TlsBsNcrypt/NameFrei(e). } /Nichts => {} }
+                weiter.
+            }
+            ## Durch: noch einmal von vorn
+            weiche stand { /Etwas(s) => { TlsBsNcrypt/StandFrei(s). } /Nichts => {} }
+            stand = /Nichts.
+        }
+        weiche stand { /Etwas(s) => { TlsBsNcrypt/StandFrei(s). } /Nichts => {} }
+        TlsBsNcrypt/NCryptFreeObject(anbieter).
+        paket/Freigeben().
+    }
+
+    ## Wer gerade liest, verhindert das Löschen; trotzdem darf kein Schlüssel liegen bleiben
+    Löschen_neben_Lesen || ()
+    {
+        ende | N64 = 0.
+        fäden | [DURCHSEHER]Faden = {}.
+        für i | 0..DURCHSEHER
+        {
+            faden; fehler |= Starten(Durchsehen; &ende).
+            PrüfeFehler(fehler; /KeinFehler; »Starten«).
+            fäden[i] = faden.
+        }
+        pkcs8 | Liste[N8] = {}.
+        PrüfeFehler(TlsSchlüsselLesen(BytesAlsText(GUT); &pkcs8); /KeinFehler; »Schlüssel«).
+        anfang, eigener | Textwirt = {}.
+        PrüfeFehler(TlsBsNamensanfang(&anfang); /KeinFehler; »Namensanfang«).
+        PrüfeFehler(TlsBsEigenerAnfang(anfang/AlsText(); &eigener); /KeinFehler; »eigener Anfang«).
+        paket, name | Liste[N16] = {}.
+        BsWeit(TLS_SCHLÜSSELPAKET; &paket).
+        anbieter | []N16 = paket/Sicht().
+        halter | TlsBsAusweis = {}.
+        PrüfeGleich(TlsBsNcrypt/NCryptOpenStorageProvider(&halter/anbieter; anbieter/daten; 0); N32(0); »NCryptOpenStorageProvider«).
+        für 0..LÖSCHRUNDEN
+        {
+            PrüfeFehler(TlsBsSchlüsselAblegen(&halter; pkcs8/Sicht(); eigener/AlsText(); &name); /KeinFehler; »Ablegen«).
+            TlsBsSchlüsselLöschen(halter/schlüssel).
+        }
+        TlsBsNcrypt/NCryptFreeObject(halter/anbieter).
+        name/Freigeben().
+        paket/Freigeben().
+        eigener/Freigeben().
+        anfang/Freigeben().
+        pkcs8/Freigeben().
+        Speichern(&ende; 1).
+        für i | 0..DURCHSEHER { Warten(&fäden[i]). }
+        PrüfeGleich(EigeneSchlüssel(); N64(0); »gelöscht, obwohl jemand las«).
+    }
 }
-sonst { Aufräumen || () { } }
+sonst
+{
+    Aufräumen           || () { }
+    Löschen_neben_Lesen || () { }
+}
 
 Ausführen || ()
 {
@@ -878,6 +950,7 @@ Ausführen || ()
     }
     Ausweise().
     Aufräumen().
+    Löschen_neben_Lesen().
     Keine_Ausweise_übrig().
     #ausgabe 1618.
 }

@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **`TlsAusweis` unter Windows: Schlüssel bleibt nicht mehr liegen (`sss-bjw6`):** Sah ein anderes Programm beim Freigeben gerade den Schlüsselspeicher durch, lehnte Windows das Löschen ab, und der private Schlüssel blieb dort bis nach dem Ende des Programms. Jetzt wird es kurz darauf noch einmal versucht. Liegen gebliebene räumt wie bisher das nächste Programm weg, das einen Ausweis anlegt.
+
 ## [0.68.1] - 2026-12-31
 
 ### Behoben
