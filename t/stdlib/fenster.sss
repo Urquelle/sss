@@ -40,6 +40,27 @@ PrüfeUriListe || ()
     PrüfeGleich(FensterUriListe(&z; leer); 0).
 }
 
+## Fristen beim Warten mit Zeitlimit: Die Uhr des Systems ist gröber als die Frist, darum die Reserve nach unten
+Prüffrist || schablone { }
+impl Prüffrist
+{
+    KURZ_MS       | G64 = 60.
+    MINDESTENS_MS | G64 = 50.
+    LANG_S        | G64 = 10.
+    ## So schnell kommt, was schon ansteht
+    SOFORT_MS     | G64 = 5000.
+}
+
+## In diesen Grenzen liegen die Werte des Systems: Sekunden und Faktor
+DOPPELKLICK_MIN || D32(0,05).
+DOPPELKLICK_MAX || D32(5,0).
+TEXTFAKTOR_MAX || D32(2,25).
+
+## U+1F600, ein Zeichen außerhalb der BMP
+GRINSEN || N32(128512).
+## So viele Werte hat ein Kanal einer Farbe
+KANAL_WERTE || N32(256).
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     Prüfer || fremd »user32«
@@ -59,11 +80,62 @@ PrüfeUriListe || ()
         SetWindowLongPtrW || (hwnd | [*]N8; stelle | G32; stil | N64) -> N64.
     }
 
-    BerührungsStelle || (p | FensterPunkt; x | G32; y | G32) -> G64
+    ## Werte aus winuser.h, die nur die Prüfung braucht, dazu eigene
+    Prüfwert || schablone { }
+    impl Prüfwert
     {
-        hälfte | G32 = G32(FensterWert/HÄLFTE).
-        ergo G64((p/y + y) % hälfte) * G64(hälfte) + G64((p/x + x) % hälfte).
+        WM_GETICON  | N32 = 127.
+        WM_USER     | N32 = 1024.
+        MK_LBUTTON  | N32 = 1.
+        MK_RBUTTON  | N32 = 2.
+        HTBOTTOM    | G64 = 15.
+        SM_CXSCREEN | G32 = 0.
+        SM_CYSCREEN | G32 = 1.
+        SPI_GETWORKAREA | N32 = 48.
+        PRF_CLIENT      | G64 = 4.
+        GMEM_ZEROINIT   | N32 = 64.
+        DROPEFFECT_MOVE | N32 = 2.
+        JEDE_WIRKUNG    | N32 = FensterWert/DROPEFFECT_COPY + Prüfwert/DROPEFFECT_MOVE + FensterWert/DROPEFFECT_LINK.
+        ## IID_IDataObject unterscheidet sich von den anderen nur im ersten Wort
+        IID_IDATAOBJECT | N32 = 270.
+        VK_OEM_COMMA  | N64 = 188.
+        VK_OEM_MINUS  | N64 = 189.
+        VK_OEM_PERIOD | N64 = 190.
+        ## GRINSEN in UTF-16
+        GRINSEN_HOCH | N64 = 55357.
+        GRINSEN_TIEF | N64 = 56832.
+        EURO         | N32 = 8364.
+        ## So breit ist der Rahmen, der bei einem maximierten Fenster über den Bildschirm ragt
+        RAHMEN_MIN | G32 = 4.
+        RAHMEN_MAX | G32 = 40.
+        ## Niedriger ist keine Titelleiste des Systems
+        LEISTE_MIN | G32 = 20.
+        ## Kleiner ist kein Bildschirm
+        SCHIRM_MIN_BREITE | N64 = 640.
+        SCHIRM_MIN_HÖHE   | N64 = 480.
     }
+
+    ## So viele Zeichen des Titels liest die Prüfung zurück
+    TITEL_PLATZ || 64.
+
+    ## Zwei Zahlen mit Vorzeichen in den Hälften von wparam oder lparam
+    Hälften || (unten | G32; oben | G32) -> G64
+    {
+        hälfte | G64 = G64(FensterWert/HÄLFTE).
+        ergo (G64(oben) + hälfte) % hälfte * hälfte + (G64(unten) + hälfte) % hälfte.
+    }
+
+    ## wparam von WM_DPICHANGED: die Punkte je Zoll in beiden Hälften
+    DpiBei || (faktor | D32) -> N64
+    {
+        dpi | G32 = G32(faktor * FensterWert/USER_DEFAULT_SCREEN_DPI).
+        ergo N64(Hälften(dpi; dpi)).
+    }
+
+    ## COLORREF: Rot unten
+    AlsColorref || (rot | N32; grün | N32; blau | N32) -> N32 { ergo rot + (grün + blau * KANAL_WERTE) * KANAL_WERTE. }
+
+    BerührungsStelle || (p | FensterPunkt; x | G32; y | G32) -> G64 { ergo Hälften(p/x + x; p/y + y). }
     ErwarteBerührung || (f | *Fenster; phase | Berührungsphase; x | G32; y | G32)
     {
         weiche Nächstes(f)
@@ -214,7 +286,7 @@ PrüfeUriListe || ()
         Leeren(f).
 
         ## Tasten: WM_KEYDOWN erzeugt über TranslateMessage auch die Texteingabe
-        Prüfer/PostMessageW(hwnd; 256; 112; 1).   ## F1
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_KEYDOWN; FensterTastencode/VK_F1; 1).
         weiche Nächstes(f)
         {
             /TasteGedrückt(t) =>
@@ -224,7 +296,7 @@ PrüfeUriListe || ()
             }
             sonst => { Panik(»TasteGedrückt erwartet«). }
         }
-        Prüfer/PostMessageW(hwnd; 257; 37; 1).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_KEYUP; FensterTastencode/VK_LEFT; 1).
         weiche Nächstes(f)
         {
             /TasteLosgelassen(t) => { PrüfeWahr(t/taste == /Links). }
@@ -232,24 +304,22 @@ PrüfeUriListe || ()
         }
 
         ## Zeichen, auch als UTF-16-Ersatzpaar (U+1F600); Steuerzeichen entfallen
-        Prüfer/PostMessageW(hwnd; 258; 228; 1).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_CHAR; N64(FensterZeichencode/KLEIN_Ä); 1).
         weiche Nächstes(f)
         {
-            /TextEingabe(z) => { PrüfeGleich(z; 228). }
+            /TextEingabe(z) => { PrüfeGleich(z; FensterZeichencode/KLEIN_Ä). }
             sonst => { Panik(»TextEingabe erwartet«). }
         }
-        Prüfer/PostMessageW(hwnd; 258; 8; 1).
-        Prüfer/PostMessageW(hwnd; 258; 55357; 1).
-        Prüfer/PostMessageW(hwnd; 258; 56832; 1).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_CHAR; FensterTastencode/VK_BACK; 1).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_CHAR; Prüfwert/GRINSEN_HOCH; 1).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_CHAR; Prüfwert/GRINSEN_TIEF; 1).
         weiche Nächstes(f)
         {
-            /TextEingabe(z) => { PrüfeGleich(z; 128512). }
+            /TextEingabe(z) => { PrüfeGleich(z; GRINSEN). }
             sonst => { Panik(»Ersatzpaar erwartet«). }
         }
 
-        ## Maus: x = 5, y = -3
-        stelle | G64 = 4294770693.   ## 5 und 65533 in zwei Hälften
-        Prüfer/PostMessageW(hwnd; 512; 0; stelle).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_MOUSEMOVE; 0; Hälften(5; -3)).
         weiche Nächstes(f)
         {
             /MausBewegt { /x = mx; /y = my } => { PrüfeGleich(mx; 5). PrüfeGleich(my; -3). }
@@ -257,8 +327,8 @@ PrüfeUriListe || ()
         }
         ## Der echte Zeiger steht nie über dem unsichtbaren Fenster: Das System meldet gleich, dass er weg ist
         PrüfeWahr(Nächstes(f) == /MausVerlassen).
-        Prüfer/PostMessageW(hwnd; 516; 2; 589831).   ## x = 7, y = 9
-        Prüfer/PostMessageW(hwnd; 517; 0; 589831).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_RBUTTONDOWN; N64(Prüfwert/MK_RBUTTON); Hälften(7; 9)).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_RBUTTONUP; 0; Hälften(7; 9)).
         weiche Nächstes(f)
         {
             /MausTaste(m) => { PrüfeWahr(m/knopf == /Rechts). PrüfeWahr(m/gedrückt). PrüfeGleich(m/y; 9). }
@@ -270,8 +340,8 @@ PrüfeUriListe || ()
             sonst => { Panik(»MausTaste erwartet«). }
         }
         PrüfeWahr(Nächstes(f) == /MausVerlassen).
-        ## Rad: eine Raste zum Benutzer hin (-120)
-        Prüfer/PostMessageW(hwnd; 522; 4287102976; 0).
+        ## Rad: eine Raste zum Benutzer hin
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_MOUSEWHEEL; N64(Hälften(0; -G32(FensterWert/WHEEL_DELTA))); 0).
         weiche Nächstes(f)
         {
             /MausRad(r) => { PrüfeWahr(r/dy == -1,0). PrüfeWahr(r/dx == 0,0). }
@@ -279,7 +349,7 @@ PrüfeUriListe || ()
         }
 
         ## Größe: SetWindowPos meldet sie sofort über die Fensterprozedur
-        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 400; 300; 22).
+        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 400; 300; FensterWert/STELLEN_NUR_GRÖßE).
         anzahl; letztes |= Leeren(f).
         PrüfeGleich(anzahl; 1).
         neu_breite; neu_höhe |= f/Größe().
@@ -295,7 +365,7 @@ PrüfeUriListe || ()
         }
 
         ## Schließen lässt das Fenster bestehen
-        Prüfer/PostMessageW(hwnd; 16; 0; 0).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_CLOSE; 0; 0).
         weiche Nächstes(f)
         {
             /Schließen => {}
@@ -306,12 +376,16 @@ PrüfeUriListe || ()
         PrüfeWahr(f/IstOffen()).
 
         ## Warten kehrt zurück, sobald etwas ansteht
-        Prüfer/PostMessageW(hwnd; 16; 0; 0).
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_CLOSE; 0; 0).
         e | Ereignis = {}.
         PrüfeWahr(f/WarteAufEreignis(&e)).
     }
 
-    ##* Eine Titelleiste von 40 Pixeln Höhe mit einem Knopf zum Maximieren ab x = 150 und einem Bedienelement davor
+    ##* So hoch ist die Titelleiste, und ab hier liegen darin ein Bedienelement und der Knopf zum Maximieren
+    LEISTE_HÖHE || 40.
+    LEISTE_ELEMENT || 100.
+    LEISTE_KNOPF || 150.
+
     Leiste || schablone { fragen | G32. }
 
     impl Titelleistenanbieter für Leiste
@@ -319,9 +393,9 @@ PrüfeUriListe || ()
         TitelstelleBei || (*ego; x | G32; y | G32) -> Titelstelle
         {
             ego/fragen += 1.
-            wenn y >= 40 { ergo /Inhalt. }
-            wenn x >= 150 { ergo /Maximieren. }
-            wenn x >= 100 { ergo /Inhalt. }
+            wenn y >= LEISTE_HÖHE { ergo /Inhalt. }
+            wenn x >= LEISTE_KNOPF { ergo /Maximieren. }
+            wenn x >= LEISTE_ELEMENT { ergo /Inhalt. }
             ergo /Leiste.
         }
     }
@@ -331,16 +405,12 @@ PrüfeUriListe || ()
     {
         p | FensterPunkt = { /x = x; /y = y }.
         Prüfer/ClientToScreen(hwnd; &p).
-        a | G64 = G64(p/x).
-        b | G64 = G64(p/y).
-        wenn a < 0 { a += 65536. }
-        wenn b < 0 { b += 65536. }
-        ergo b * 65536 + a.
+        ergo Hälften(p/x; p/y).
     }
 
     TrefferBei || (hwnd | [*]N8; x | G32; y | G32) -> G64
     {
-        ergo Prüfer/SendMessageW(hwnd; 132; 0; AlsStelle(hwnd; x; y)).
+        ergo Prüfer/SendMessageW(hwnd; FensterWert/WM_NCHITTEST; 0; AlsStelle(hwnd; x; y)).
     }
 
     ##* Wie weit die Fläche unter dem oberen Rand des Fensters beginnt
@@ -353,15 +423,17 @@ PrüfeUriListe || ()
         ergo p/y - r/oben.
     }
 
-    ## WM_WINDOWPOSCHANGING; WINDOWPOS sind zwei Zeiger, x, y, Breite, Höhe und Merkmale
+    ## Für WM_WINDOWPOSCHANGING und was der Bildschirm hergibt
     Lagefrage || fremd »user32«
     {
-        SendMessageW   || (hwnd | [*]N8; nachricht | N32; wparam | N64; lage | [*]G32) -> G64.
+        SendMessageW   || (hwnd | [*]N8; nachricht | N32; wparam | N64; lage | *FensterStellung) -> G64.
         GetSystemMetrics || (nummer | G32) -> G32.
         SystemParametersInfoW || (aktion | N32; zahl | N32; fläche | *FensterRechteck; merkmale | N32) -> G32.
     }
 
-    HatRandbit || (hwnd | [*]N8) -> Bool { ergo (Prüfer/GetWindowLongPtrW(hwnd; -16) : 8388608) % 2 == 1. }
+    HatStil || (hwnd | [*]N8; bit | N32) -> Bool { ergo (Prüfer/GetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE) : N64(bit)) % 2 == 1. }
+
+    HatRandbit || (hwnd | [*]N8) -> Bool { ergo HatStil(hwnd; FensterWert/WS_BORDER). }
 
     ##* Titelleiste des Programms über einem Material (sss-ntkx.5): Das System malte seine Fensterknöpfe noch dazu, solange
     ##* das Fenster WS_CAPTION hatte. Sonst ändert sich nichts.
@@ -393,28 +465,28 @@ PrüfeUriListe || ()
                 PrüfeGleich(breite; 300).
                 PrüfeGleich(höhe; 200).
                 PrüfeGleich(ObererRand(hwnd); 0).
-                PrüfeGleich(TrefferBei(hwnd; 20; 20); 2).
-                PrüfeGleich(TrefferBei(hwnd; 160; 20); 9).
-                PrüfeGleich(TrefferBei(hwnd; 150; 202); 15).
+                PrüfeGleich(TrefferBei(hwnd; 20; 20); FensterWert/HTCAPTION).
+                PrüfeGleich(TrefferBei(hwnd; 160; 20); FensterWert/HTMAXBUTTON).
+                PrüfeGleich(TrefferBei(hwnd; 150; 202); Prüfwert/HTBOTTOM).
 
                 ## Maximiert (nur dem Stil nach) bleibt die Taskleiste frei
-                stil | N64 = Prüfer/GetWindowLongPtrW(hwnd; -16).
-                Prüfer/SetWindowLongPtrW(hwnd; -16; stil + 16777216).
-                lage | [10]G32 = {}.
-                lage[6] = Lagefrage/GetSystemMetrics(0).
-                lage[7] = Lagefrage/GetSystemMetrics(1).
-                Lagefrage/SendMessageW(hwnd; 70; 0; lage/daten).
+                stil | N64 = Prüfer/GetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE).
+                Prüfer/SetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE; stil + N64(FensterWert/WS_MAXIMIZE)).
+                lage | FensterStellung = {}.
+                lage/breite = Lagefrage/GetSystemMetrics(Prüfwert/SM_CXSCREEN).
+                lage/höhe = Lagefrage/GetSystemMetrics(Prüfwert/SM_CYSCREEN).
+                Lagefrage/SendMessageW(hwnd; FensterWert/WM_WINDOWPOSCHANGING; 0; &lage).
                 arbeit | FensterRechteck = {}.
-                Lagefrage/SystemParametersInfoW(48; 0; &arbeit; 0).
-                rand | G32 = arbeit/links - lage[4].
-                PrüfeWahr(rand >= 4 ∧ rand < 40).
-                PrüfeGleich(lage[4] + lage[6]; arbeit/rechts + rand).
-                PrüfeWahr(lage[5] < arbeit/oben ∧ lage[5] + lage[7] > arbeit/unten ∧ lage[5] + lage[7] < arbeit/unten + 40).
-                Prüfer/SetWindowPos(hwnd; /Nichts; lage[4]; lage[5]; lage[6]; lage[7]; 52).
+                Lagefrage/SystemParametersInfoW(Prüfwert/SPI_GETWORKAREA; 0; &arbeit; 0).
+                rand | G32 = arbeit/links - lage/x.
+                PrüfeWahr(rand >= Prüfwert/RAHMEN_MIN ∧ rand < Prüfwert/RAHMEN_MAX).
+                PrüfeGleich(lage/x + lage/breite; arbeit/rechts + rand).
+                PrüfeWahr(lage/y < arbeit/oben ∧ lage/y + lage/höhe > arbeit/unten ∧ lage/y + lage/höhe < arbeit/unten + Prüfwert/RAHMEN_MAX).
+                Prüfer/SetWindowPos(hwnd; /Nichts; lage/x; lage/y; lage/breite; lage/höhe; FensterWert/STELLEN + FensterWert/SWP_FRAMECHANGED).
                 voll_breite; voll_höhe |= f/Größe().
                 PrüfeGleich(G32(voll_breite); arbeit/rechts - arbeit/links).
                 PrüfeGleich(G32(voll_höhe); arbeit/unten - arbeit/oben).
-                Prüfer/SetWindowLongPtrW(hwnd; -16; stil).
+                Prüfer/SetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE; stil).
 
                 f/SetzeTitelleiste(/Nichts).
                 PrüfeWahr(HatRandbit(hwnd)).
@@ -441,8 +513,8 @@ PrüfeUriListe || ()
             /Win32 { /hwnd = hwnd; .. } =>
             {
                 system | G32 = ObererRand(hwnd).
-                PrüfeWahr(system > 20).
-                PrüfeGleich(TrefferBei(hwnd; 20; 20); 1).
+                PrüfeWahr(system > Prüfwert/LEISTE_MIN).
+                PrüfeGleich(TrefferBei(hwnd; 20; 20); FensterWert/HTCLIENT).
                 Leeren(&f).
 
                 leiste | Leiste = {}.
@@ -456,30 +528,30 @@ PrüfeUriListe || ()
                 keine; * |= Leeren(&f).
                 PrüfeGleich(keine; 0).
 
-                ## HTCAPTION, HTMAXBUTTON, HTCLIENT; der oberste Streifen ändert die Höhe (HTTOP), der untere Rand gehört dem System
-                PrüfeGleich(TrefferBei(hwnd; 20; 20); 2).
-                PrüfeGleich(TrefferBei(hwnd; 120; 20); 1).
-                PrüfeGleich(TrefferBei(hwnd; 160; 20); 9).
-                PrüfeGleich(TrefferBei(hwnd; 20; 100); 1).
-                PrüfeGleich(TrefferBei(hwnd; 160; 0); 12).
-                PrüfeGleich(TrefferBei(hwnd; 150; 202); 15).
+                ## Der oberste Streifen ändert die Höhe, der untere Rand gehört dem System
+                PrüfeGleich(TrefferBei(hwnd; 20; 20); FensterWert/HTCAPTION).
+                PrüfeGleich(TrefferBei(hwnd; 120; 20); FensterWert/HTCLIENT).
+                PrüfeGleich(TrefferBei(hwnd; 160; 20); FensterWert/HTMAXBUTTON).
+                PrüfeGleich(TrefferBei(hwnd; 20; 100); FensterWert/HTCLIENT).
+                PrüfeGleich(TrefferBei(hwnd; 160; 0); FensterWert/HTTOP).
+                PrüfeGleich(TrefferBei(hwnd; 150; 202); Prüfwert/HTBOTTOM).
                 PrüfeWahr(leiste/fragen > 0).
 
                 ## Über dem Knopf zum Maximieren kommen Bewegung und Klick wie über der Fläche
-                Prüfer/SendMessageW(hwnd; 160; 9; AlsStelle(hwnd; 160; 20)).
+                Prüfer/SendMessageW(hwnd; FensterWert/WM_NCMOUSEMOVE; N64(FensterWert/HTMAXBUTTON); AlsStelle(hwnd; 160; 20)).
                 weiche Nächstes(&f)
                 {
                     /MausBewegt { /x = x; /y = y } => { PrüfeGleich(x; 160). PrüfeGleich(y; 20). }
                     sonst => { Panik(»MausBewegt erwartet«). }
                 }
                 Leeren(&f).
-                Prüfer/SendMessageW(hwnd; 161; 9; AlsStelle(hwnd; 161; 21)).
+                Prüfer/SendMessageW(hwnd; FensterWert/WM_NCLBUTTONDOWN; N64(FensterWert/HTMAXBUTTON); AlsStelle(hwnd; 161; 21)).
                 weiche Nächstes(&f)
                 {
                     /MausTaste(m) => { PrüfeWahr(m/gedrückt ∧ m/knopf == /Links). PrüfeGleich(m/x; 161). PrüfeGleich(m/y; 21). }
                     sonst => { Panik(»MausTaste erwartet«). }
                 }
-                Prüfer/SendMessageW(hwnd; 514; 0; 21 * 65536 + 161).
+                Prüfer/SendMessageW(hwnd; FensterWert/WM_LBUTTONUP; 0; Hälften(161; 21)).
                 weiche Nächstes(&f)
                 {
                     /MausTaste(m) => { PrüfeWahr(¬m/gedrückt). }
@@ -487,21 +559,21 @@ PrüfeUriListe || ()
                 }
                 Leeren(&f).
                 ## Vom Knopf auf die Leiste: Der Zeiger ist weg
-                Prüfer/SendMessageW(hwnd; 160; 9; AlsStelle(hwnd; 160; 20)).
-                Prüfer/SendMessageW(hwnd; 160; 2; AlsStelle(hwnd; 20; 20)).
+                Prüfer/SendMessageW(hwnd; FensterWert/WM_NCMOUSEMOVE; N64(FensterWert/HTMAXBUTTON); AlsStelle(hwnd; 160; 20)).
+                Prüfer/SendMessageW(hwnd; FensterWert/WM_NCMOUSEMOVE; N64(FensterWert/HTCAPTION); AlsStelle(hwnd; 20; 20)).
                 Nächstes(&f).
                 PrüfeWahr(Nächstes(&f) == /MausVerlassen).
                 Leeren(&f).
 
                 ## Maximiert (nur dem Stil nach, das Fenster bleibt unsichtbar) ragt der Rand oben über den Bildschirm
-                stil | N64 = Prüfer/GetWindowLongPtrW(hwnd; -16).
-                Prüfer/SetWindowLongPtrW(hwnd; -16; stil + 16777216).
+                stil | N64 = Prüfer/GetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE).
+                Prüfer/SetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE; stil + N64(FensterWert/WS_MAXIMIZE)).
                 PrüfeWahr(f/IstMaximiert()).
-                Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 55).
-                PrüfeWahr(ObererRand(hwnd) >= 4 ∧ ObererRand(hwnd) < system).
-                PrüfeGleich(TrefferBei(hwnd; 160; 0); 9).
-                Prüfer/SetWindowLongPtrW(hwnd; -16; stil).
-                Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 55).
+                Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; FensterWert/STELLEN_NUR_RAHMEN).
+                PrüfeWahr(ObererRand(hwnd) >= Prüfwert/RAHMEN_MIN ∧ ObererRand(hwnd) < system).
+                PrüfeGleich(TrefferBei(hwnd; 160; 0); FensterWert/HTMAXBUTTON).
+                Prüfer/SetWindowLongPtrW(hwnd; FensterWert/GWL_STYLE; stil).
+                Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; FensterWert/STELLEN_NUR_RAHMEN).
                 PrüfeWahr(¬f/IstMaximiert()).
                 PrüfeGleich(ObererRand(hwnd); 0).
 
@@ -534,39 +606,35 @@ PrüfeUriListe || ()
     {
         ## Skalierung: das System sagt es; WM_DPICHANGED (ohne vorgeschlagene Größe) ändert sie
         PrüfeWahr(f/Skalierung() >= 1,0).
-        Prüfer/SendMessageW(hwnd; 736; 6291552; 0).   ## 96 dpi als bekannter Ausgangspunkt
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DPICHANGED; DpiBei(1,0); 0).   ## ein bekannter Ausgangspunkt
         Leeren(f).
         PrüfeWahr(f/Skalierung() == 1,0).
-        Prüfer/SendMessageW(hwnd; 736; 9437328; 0).   ## 144 dpi, beide Hälften
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DPICHANGED; DpiBei(1,5); 0).
         weiche Nächstes(f)
         {
             /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 1,5). }
             sonst => { Panik(»SkalierungGeändert erwartet«). }
         }
         PrüfeWahr(f/Skalierung() == 1,5).
-        Prüfer/SendMessageW(hwnd; 736; 9437328; 0).   ## unverändert: kein Ereignis
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DPICHANGED; DpiBei(1,5); 0).   ## unverändert: kein Ereignis
         anzahl; letztes |= Leeren(f).
         PrüfeGleich(anzahl; 0).
-        Prüfer/SendMessageW(hwnd; 736; 12583104; 0).  ## 192 dpi
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DPICHANGED; DpiBei(2,0); 0).
         weiche Nächstes(f)
         {
             /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 2,0). }
             sonst => { Panik(»SkalierungGeändert erwartet«). }
         }
-        Prüfer/SendMessageW(hwnd; 736; 6291552; 0).   ## 96 dpi
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DPICHANGED; DpiBei(1,0); 0).
         Leeren(f).
         PrüfeWahr(f/Skalierung() == 1,0).
         ## Mit dem vorgeschlagenen Rechteck folgt auch die Größe, aber erst nach der Skalierung
-        vorschlag | [4]G32 = {}.
-        vorschlag[0] = 10.
-        vorschlag[1] = 20.
-        vorschlag[2] = 510.
-        vorschlag[3] = 420.
+        vorschlag | FensterRechteck = { /links = 10; /oben = 20; /rechts = 510; /unten = 420 }.
         bytes | []N8 = ObjektAlsBytes(&vorschlag).
         stelle | [*]N8 = bytes/daten.
         adresse | N64 = 0.
-        Zeiger/RtlMoveMemory(&adresse; &stelle; 8).
-        Prüfer/SendMessageW(hwnd; 736; 9437328; G64(adresse)).
+        Zeiger/RtlMoveMemory(&adresse; &stelle; TypGröße(N64)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DPICHANGED; DpiBei(1,5); G64(adresse)).
         weiche Nächstes(f)
         {
             /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 1,5). }
@@ -574,25 +642,26 @@ PrüfeUriListe || ()
         }
         weiche Nächstes(f)
         {
-            /GrößeGeändert { /breite = gb; /höhe = gh } => { PrüfeWahr(gb > 300 ∧ gb <= 500 ∧ gh > 300 ∧ gh <= 400). }
+            /GrößeGeändert { /breite = gb; /höhe = gh } => { PrüfeWahr(gb > 300 ∧ gb <= N64(vorschlag/rechts - vorschlag/links) ∧ gh > 300 ∧ gh <= N64(vorschlag/unten - vorschlag/oben)). }
             sonst => { Panik(»GrößeGeändert erwartet«). }
         }
-        Prüfer/SendMessageW(hwnd; 736; 6291552; 0).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DPICHANGED; DpiBei(1,0); 0).
         Leeren(f).
 
         ## Zeiger: WM_SETCURSOR über der Fläche (HTCLIENT) setzt die Form der Anwendung
+        über_der_fläche | G64 = Hälften(G32(FensterWert/HTCLIENT); G32(FensterWert/WM_MOUSEMOVE)).
         f/SetzeZeiger(/Hand).
-        PrüfeGleich(Prüfer/SendMessageW(hwnd; 32; 0; 33554433); 1).
-        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; 32649)).
+        PrüfeGleich(Prüfer/SendMessageW(hwnd; FensterWert/WM_SETCURSOR; 0; über_der_fläche); 1).
+        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; FensterWert/IDC_HAND)).
         f/SetzeZeiger(/Text).
-        Prüfer/SendMessageW(hwnd; 32; 0; 33554433).
-        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; 32513)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_SETCURSOR; 0; über_der_fläche).
+        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; FensterWert/IDC_IBEAM)).
         f/SetzeZeiger(/DiagonalSteigend).
-        Prüfer/SendMessageW(hwnd; 32; 0; 33554433).
-        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; 32643)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_SETCURSOR; 0; über_der_fläche).
+        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; FensterWert/IDC_SIZENESW)).
         f/SetzeZeiger(/Standard).
-        Prüfer/SendMessageW(hwnd; 32; 0; 33554433).
-        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; 32512)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_SETCURSOR; 0; über_der_fläche).
+        PrüfeGleich(Prüfer/GetCursor(); Prüfer/LoadCursorW(0; FensterWert/IDC_ARROW)).
 
         ## Zwischenablage: Umbrüche, Umlaute und Zeichen außerhalb der BMP; danach wie vorher
         vorher | Textwirt = Textwirt/Neu().
@@ -615,24 +684,24 @@ PrüfeUriListe || ()
         Leeren(f).
         e | Ereignis = {}.
         uhr | Uhr = Uhr/Starten().
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(60))).
-        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/KURZ_MS))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= Prüffrist/MINDESTENS_MS).
         PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusNanosekunden(0))).
         PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(-1))).
-        Prüfer/PostMessageW(hwnd; 256; 112; 1).   ## F1
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_KEYDOWN; FensterTastencode/VK_F1; 1).
         uhr = Uhr/Starten().
-        PrüfeWahr(f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(10))).
-        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() < 5000).
+        PrüfeWahr(f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(Prüffrist/LANG_S))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() < Prüffrist/SOFORT_MS).
         weiche e
         {
             /TasteGedrückt(t) => { PrüfeWahr(t/taste == /F1). }
             sonst => { Panik(»TasteGedrückt erwartet«). }
         }
         ## Eine Nachricht, die kein Ereignis ergibt, beendet das Warten nicht vorzeitig
-        Prüfer/PostMessageW(hwnd; 1024; 0; 0).   ## WM_USER
+        Prüfer/PostMessageW(hwnd; Prüfwert/WM_USER; 0; 0).
         uhr = Uhr/Starten().
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(60))).
-        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/KURZ_MS))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= Prüffrist/MINDESTENS_MS).
 
         ## Systemeinstellungen
         schema | Farbschema = Fenster/SystemFarbschema().
@@ -643,30 +712,30 @@ PrüfeUriListe || ()
     ## Titel, Symbol, Mindestgröße, Vollbild und die Werte des Systems
     PrüfeFensterwerte || (hwnd | [*]N8; f | *Fenster)
     {
-        puffer | [64]N16 = {}.
+        puffer | [TITEL_PLATZ]N16 = {}.
         PrüfeWahr(f/SetzeTitel(»Grüße – neu«)/IstIo()).
-        PrüfeGleich(Prüfer/GetWindowTextW(hwnd; puffer/daten; 64); 11).
-        PrüfeGleich(puffer[2]; 252).
+        PrüfeGleich(Prüfer/GetWindowTextW(hwnd; puffer/daten; TITEL_PLATZ); 11).
+        PrüfeGleich(N32(puffer[2]); FensterZeichencode/KLEIN_Ü).
         PrüfeWahr(f/SetzeTitel(»a\0b«) == /UngültigesArgument).
-        PrüfeGleich(Prüfer/GetWindowTextW(hwnd; puffer/daten; 64); 11).
+        PrüfeGleich(Prüfer/GetWindowTextW(hwnd; puffer/daten; TITEL_PLATZ); 11).
 
         ## WM_GETICON: beide Größen sind gesetzt, ein zweites Symbol ersetzt das erste
         b | Bild = Bild/Neu(33; 20).
         final b/Freigeben().
         b/Fülle(Farbe/Rgb(200; 20; 30)).
         PrüfeWahr(f/SetzeSymbol(&b)/IstIo()).
-        erstes | G64 = Prüfer/SendMessageW(hwnd; 127; 1; 0).
+        erstes | G64 = Prüfer/SendMessageW(hwnd; Prüfwert/WM_GETICON; FensterWert/ICON_BIG; 0).
         PrüfeWahr(erstes != 0).
         PrüfeWahr(f/SetzeSymbol(&b)/IstIo()).
-        PrüfeWahr(Prüfer/SendMessageW(hwnd; 127; 0; 0) != 0).
+        PrüfeWahr(Prüfer/SendMessageW(hwnd; Prüfwert/WM_GETICON; FensterWert/ICON_SMALL; 0) != 0).
         zu_groß | Bild = Bild/Neu(257; 1).
         final zu_groß/Freigeben().
         PrüfeWahr(f/SetzeSymbol(&zu_groß) == /UngültigeGröße).
 
         ## Kleiner als die Mindestgröße geht nicht; ohne Grenze wieder
-        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 700; 600; 22).
+        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 700; 600; FensterWert/STELLEN_NUR_GRÖßE).
         f/SetzeMindestgröße(420; 310).
-        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 200; 150; 22).
+        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 200; 150; FensterWert/STELLEN_NUR_GRÖßE).
         breite; höhe |= f/Größe().
         PrüfeGleich(breite; 420).
         PrüfeGleich(höhe; 310).
@@ -677,7 +746,7 @@ PrüfeUriListe || ()
         f/SetzeVollbild(wahr).
         PrüfeWahr(f/IstVollbild()).
         voll_breite; voll_höhe |= f/Größe().
-        PrüfeWahr(voll_breite >= 640 ∧ voll_höhe >= 480).
+        PrüfeWahr(voll_breite >= Prüfwert/SCHIRM_MIN_BREITE ∧ voll_höhe >= Prüfwert/SCHIRM_MIN_HÖHE).
         f/SetzeVollbild(unwahr).
         PrüfeWahr(¬f/IstVollbild()).
         breite; höhe = f/Größe().
@@ -685,7 +754,7 @@ PrüfeUriListe || ()
         PrüfeGleich(höhe; 310).
         PrüfeGleich(Prüfer/IsWindowVisible(hwnd); 0).
         f/SetzeMindestgröße(0; 0).
-        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 400; 300; 22).
+        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 400; 300; FensterWert/STELLEN_NUR_GRÖßE).
         breite; höhe = f/Größe().
         PrüfeWahr(breite < 420 ∧ höhe < 310).
         Leeren(f).
@@ -728,12 +797,10 @@ PrüfeUriListe || ()
         PrüfeWahr(l/x == 200 ∧ l/y == 150 ∧ l/breite == 450 ∧ l/höhe == 260 ∧ ¬l/maximiert; »Lage im Vollbild«).
         f/SetzeVollbild(unwahr).
 
-        ## WS_THICKFRAME und WS_MAXIMIZEBOX
         PrüfeWahr(¬f/HatFesteGröße()).
         f/SetzeFesteGröße(wahr).
         PrüfeWahr(f/HatFesteGröße()).
-        stil | N64 = Prüfer/GetWindowLongPtrW(hwnd; -16).
-        PrüfeWahr((stil : 262144) % 2 == 0 ∧ (stil : 65536) % 2 == 0; »kein Rand zum Ziehen«).
+        PrüfeWahr(¬HatStil(hwnd; FensterWert/WS_THICKFRAME) ∧ ¬HatStil(hwnd; FensterWert/WS_MAXIMIZEBOX); »kein Rand zum Ziehen«).
         l = f/Lage().
         PrüfeWahr(l/breite == 450 ∧ l/höhe == 260; »feste Größe lässt die Größe«).
         f/SetzeGröße(460; 270).
@@ -742,8 +809,7 @@ PrüfeUriListe || ()
         f/SetzeVollbild(unwahr).
         PrüfeWahr(f/Lage()/breite == 460 ∧ f/Lage()/höhe == 270; »nach dem Vollbild«).
         f/SetzeFesteGröße(unwahr).
-        stil = Prüfer/GetWindowLongPtrW(hwnd; -16).
-        PrüfeWahr((stil : 262144) % 2 == 1 ∧ (stil : 65536) % 2 == 1; »Rand zurück«).
+        PrüfeWahr(HatStil(hwnd; FensterWert/WS_THICKFRAME) ∧ HatStil(hwnd; FensterWert/WS_MAXIMIZEBOX); »Rand zurück«).
         PrüfeWahr(f/Lage()/breite == 460 ∧ f/Lage()/höhe == 270).
         PrüfeGleich(Prüfer/IsWindowVisible(hwnd); 0).
         Leeren(f).
@@ -764,16 +830,16 @@ PrüfeUriListe || ()
     {
         Leeren(f).
         nummern | [3]N64 = {}.
-        nummern[0] = 188.
-        nummern[1] = 189.
-        nummern[2] = 190.
+        nummern[0] = Prüfwert/VK_OEM_COMMA.
+        nummern[1] = Prüfwert/VK_OEM_MINUS.
+        nummern[2] = Prüfwert/VK_OEM_PERIOD.
         soll | [3]Taste = {}.
         soll[0] = /Komma.
         soll[1] = /Minus.
         soll[2] = /Punkt.
-        für i | 0..3
+        für i | 0..nummern/länge
         {
-            Prüfer/PostMessageW(hwnd; 256; nummern[i]; 1).
+            Prüfer/PostMessageW(hwnd; FensterWert/WM_KEYDOWN; nummern[i]; 1).
             weiche Nächstes(f)
             {
                 /TasteGedrückt(t) => { PrüfeWahr(t/taste == soll[i]; »Satzzeichen«). }
@@ -781,27 +847,31 @@ PrüfeUriListe || ()
             }
             Leeren(f).
         }
-        PrüfeWahr(FensterSatzzeichen(91) == /KlammerAuf ∧ FensterSatzzeichen(252) == /Ü ∧ FensterSatzzeichen(220) == /Ü).
-        PrüfeWahr(FensterSatzzeichen(223) == /Eszett ∧ FensterSatzzeichen(35) == /Raute ∧ FensterSatzzeichen(8364) == /Unbekannt).
+        PrüfeWahr(FensterSatzzeichen(FensterZeichencode/KLAMMER_AUF) == /KlammerAuf ∧ FensterSatzzeichen(FensterZeichencode/KLEIN_Ü) == /Ü ∧ FensterSatzzeichen(FensterZeichencode/GROẞ_Ü) == /Ü).
+        PrüfeWahr(FensterSatzzeichen(FensterZeichencode/KLEIN_ß) == /Eszett ∧ FensterSatzzeichen(FensterZeichencode/RAUTE) == /Raute ∧ FensterSatzzeichen(Prüfwert/EURO) == /Unbekannt).
     }
 
-    ## Eine Ablage wie vom Explorer: DROPFILES (Stelle, Breitzeichen), die Pfade und am Ende ein leerer.
+    Ablagekopf || schablone   ## DROPFILES
+    {
+        pfade_ab | N32.   ## in Bytes
+        stelle   | FensterPunkt.
+        außen    | G32.
+        breit    | G32.   ## Pfade in UTF-16
+    }
+
+    ## Eine Ablage wie vom Explorer: DROPFILES, die Pfade und am Ende ein leerer.
     ## Ein leerer `zweiter` fehlt, ein leerer `erster` ebenso.
     BaueAblage || (erster | Text; zweiter | Text; x | G32; y | G32) -> N64
     {
         einheiten | Liste[N16] = {}.
         final einheiten/Freigeben().
-        ## pFiles = 20, pt, fNC = 0, fWide = 1
-        köpfe | [10]N16 = {}.
-        köpfe[0] = 20.
-        köpfe[2] = N16(x).
-        köpfe[4] = N16(y).
-        köpfe[8] = 1.
-        für k | 0..10 { einheiten/Anhängen(köpfe[k]). }
+        kopf | Ablagekopf = { /pfade_ab = N32(TypGröße(Ablagekopf)); /stelle = { /x = x; /y = y }; /breit = 1 }.
+        bytes | []N8 = ObjektAlsBytes(&kopf).
+        für k | 0..bytes/länge : TypGröße(N16) { einheiten/Anhängen(LeseWert(N16; bytes; k * TypGröße(N16))). }
         pfade | [2]Text = {}.
         pfade[0] = erster.
         pfade[1] = zweiter.
-        für i | 0..2
+        für i | 0..pfade/länge
         {
             wenn pfade[i]/länge == 0 { weiter. }
             weit | Liste[N16] = {}.
@@ -811,8 +881,7 @@ PrüfeUriListe || ()
             für k | 0..sicht/länge { einheiten/Anhängen(sicht[k]). }
         }
         einheiten/Anhängen(0).
-        ## GMEM_MOVEABLE | GMEM_ZEROINIT
-        speicher | N64 = Zeiger/GlobalAlloc(66; einheiten/länge * 2).
+        speicher | N64 = Zeiger/GlobalAlloc(FensterWert/GMEM_MOVEABLE + Prüfwert/GMEM_ZEROINIT; einheiten/länge * TypGröße(N16)).
         PrüfeWahr(speicher != 0).
         weiche Zeiger/GlobalLock(speicher)
         {
@@ -840,8 +909,7 @@ PrüfeUriListe || ()
     ## Was ein Programm beim Ziehen anbietet: mit `dateien` eine Liste von zwei Dateien, sonst einen Text
     BaueZiehdaten || (dateien | Bool) -> *Ziehdaten
     {
-        ## IID_IDataObject
-        art | FensterZiehkennung = Ziehkennung(270).
+        art | FensterZiehkennung = Ziehkennung(Prüfwert/IID_IDATAOBJECT).
         daten | Option[*Ziehdaten] = /Nichts.
         PrüfeGleich(Ziehquelle/SHCreateDataObject(0; 0; 0; 0; &art; &daten); 0).
         weiche daten
@@ -850,8 +918,8 @@ PrüfeUriListe || ()
             /Etwas(d) =>
             {
                 form | FensterZiehart = FensterDateiart().
-                wenn ¬dateien { form/format = 13. }   ## CF_UNICODETEXT
-                inhalt | Ziehinhalt = { /träger = 1; /inhalt = BaueAblage(»C:\\Daten\\Grüße 😀.txt«; »D:\\zwei.png«; 0; 0) }.
+                wenn ¬dateien { form/format = N16(FensterWert/CF_UNICODETEXT). }
+                inhalt | Ziehinhalt = { /träger = FensterWert/TYMED_HGLOBAL; /inhalt = BaueAblage(»C:\\Daten\\Grüße 😀.txt«; »D:\\zwei.png«; 0; 0) }.
                 PrüfeGleich(d/tabelle/SetData(d; &form; &inhalt; 1); 0).
                 ergo d.
             }
@@ -899,11 +967,11 @@ PrüfeUriListe || ()
     PrüfeSchwebenÜber || (hwnd | [*]N8; f | *Fenster; t | *Ablageziel)
     {
         ## IDropTarget ja, IDataObject nein
-        art | FensterZiehkennung = Ziehkennung(290).
+        art | FensterZiehkennung = Ziehkennung(FensterWert/IID_IDROPTARGET).
         selbst | Option[*Ablageziel] = /Nichts.
         PrüfeGleich(t/tabelle/Frage(t; &art; &selbst); 0).
         weiche selbst { /Etwas(s) => { PrüfeWahr(s == t). } /Nichts => { Panik(»IDropTarget erwartet«). } }
-        art/wort0 = 270.
+        art/wort0 = Prüfwert/IID_IDATAOBJECT.
         PrüfeWahr(t/tabelle/Frage(t; &art; &selbst) < 0).
         weiche selbst { /Etwas(*) => { Panik(»IDataObject gibt es hier nicht«). } /Nichts => {} }
 
@@ -913,53 +981,53 @@ PrüfeUriListe || ()
         final text/tabelle/Release(text).
 
         ## Kopieren, Verschieben und Verknüpfen sind erlaubt; Stellen kommen in Bildschirmpixeln, auch negative
-        wirkung | N32 = 7.
+        wirkung | N32 = Prüfwert/JEDE_WIRKUNG.
         p | FensterPunkt = { /x = 12; /y = 34 }.
         Prüfer/ClientToScreen(hwnd; &p).
-        PrüfeGleich(t/tabelle/Eintritt(t; dateien; 1; p; &wirkung); 0).
-        PrüfeGleich(wirkung; 1).
+        PrüfeGleich(t/tabelle/Eintritt(t; dateien; Prüfwert/MK_LBUTTON; p; &wirkung); 0).
+        PrüfeGleich(wirkung; FensterWert/DROPEFFECT_COPY).
         ErwarteSchweben(f; 12; 34).
         ## Ruht der Zeiger, kommt nichts Neues
-        wirkung = 7.
-        t/tabelle/Bewegung(t; 1; p; &wirkung).
-        PrüfeGleich(wirkung; 1).
+        wirkung = Prüfwert/JEDE_WIRKUNG.
+        t/tabelle/Bewegung(t; Prüfwert/MK_LBUTTON; p; &wirkung).
+        PrüfeGleich(wirkung; FensterWert/DROPEFFECT_COPY).
         anzahl; letztes |= Leeren(f).
         PrüfeGleich(anzahl; 0).
         null_punkt | FensterPunkt = {}.
         Prüfer/ClientToScreen(hwnd; &null_punkt).
-        t/tabelle/Bewegung(t; 1; { /x = -5; /y = -70000 }; &wirkung).
+        t/tabelle/Bewegung(t; Prüfwert/MK_LBUTTON; { /x = -5; /y = -70000 }; &wirkung).
         ErwarteSchweben(f; -5 - null_punkt/x; -70000 - null_punkt/y).
         t/tabelle/Austritt(t).
         ErwarteVerlassen(f).
 
         ## Nur Verknüpfen; darf nur verschoben werden, nehmen wir nichts
-        wirkung = 4.
-        t/tabelle/Eintritt(t; dateien; 1; p; &wirkung).
-        PrüfeGleich(wirkung; 4).
+        wirkung = FensterWert/DROPEFFECT_LINK.
+        t/tabelle/Eintritt(t; dateien; Prüfwert/MK_LBUTTON; p; &wirkung).
+        PrüfeGleich(wirkung; FensterWert/DROPEFFECT_LINK).
         ErwarteSchweben(f; 12; 34).
-        wirkung = 2.
-        t/tabelle/Bewegung(t; 1; p; &wirkung).
-        PrüfeGleich(wirkung; 0).
+        wirkung = Prüfwert/DROPEFFECT_MOVE.
+        t/tabelle/Bewegung(t; Prüfwert/MK_LBUTTON; p; &wirkung).
+        PrüfeGleich(wirkung; FensterWert/DROPEFFECT_NONE).
         ErwarteVerlassen(f).
         t/tabelle/Austritt(t).
 
         ## Ein Text ist keine Datei
-        wirkung = 7.
-        t/tabelle/Eintritt(t; text; 1; p; &wirkung).
-        PrüfeGleich(wirkung; 0).
-        wirkung = 7.
-        t/tabelle/Ablage(t; text; 1; p; &wirkung).
-        PrüfeGleich(wirkung; 0).
+        wirkung = Prüfwert/JEDE_WIRKUNG.
+        t/tabelle/Eintritt(t; text; Prüfwert/MK_LBUTTON; p; &wirkung).
+        PrüfeGleich(wirkung; FensterWert/DROPEFFECT_NONE).
+        wirkung = Prüfwert/JEDE_WIRKUNG.
+        t/tabelle/Ablage(t; text; Prüfwert/MK_LBUTTON; p; &wirkung).
+        PrüfeGleich(wirkung; FensterWert/DROPEFFECT_NONE).
         anzahl; letztes = Leeren(f).
         PrüfeGleich(anzahl; 0).
 
         ## Loslassen: `Abgelegt` ohne `AblageVerlassen`
-        wirkung = 7.
-        t/tabelle/Eintritt(t; dateien; 1; p; &wirkung).
+        wirkung = Prüfwert/JEDE_WIRKUNG.
+        t/tabelle/Eintritt(t; dateien; Prüfwert/MK_LBUTTON; p; &wirkung).
         ErwarteSchweben(f; 12; 34).
-        wirkung = 7.
-        PrüfeGleich(t/tabelle/Ablage(t; dateien; 1; p; &wirkung); 0).
-        PrüfeGleich(wirkung; 1).
+        wirkung = Prüfwert/JEDE_WIRKUNG.
+        PrüfeGleich(t/tabelle/Ablage(t; dateien; Prüfwert/MK_LBUTTON; p; &wirkung); 0).
+        PrüfeGleich(wirkung; FensterWert/DROPEFFECT_COPY).
         weiche Nächstes(f)
         {
             /Abgelegt(a) =>
@@ -980,7 +1048,7 @@ PrüfeUriListe || ()
         Leeren(f).
         erster | Text = »C:\\Daten\\Grüße 😀.txt«.
         zweiter | Text = »D:\\zwei.png«.
-        Prüfer/SendMessageW(hwnd; 563; BaueAblage(erster; zweiter; 7; 9); 0).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DROPFILES; BaueAblage(erster; zweiter; 7; 9); 0).
         weiche Nächstes(f)
         {
             /Abgelegt(a) =>
@@ -995,8 +1063,8 @@ PrüfeUriListe || ()
             sonst => { Panik(»Abgelegt erwartet«). }
         }
         ## Zwei Ablagen vor dem Abholen behalten je ihre Pfade
-        Prüfer/SendMessageW(hwnd; 563; BaueAblage(»E:\\eins.txt«; »«; 1; 2); 0).
-        Prüfer/SendMessageW(hwnd; 563; BaueAblage(zweiter; »«; 3; 4); 0).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DROPFILES; BaueAblage(»E:\\eins.txt«; »«; 1; 2); 0).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DROPFILES; BaueAblage(zweiter; »«; 3; 4); 0).
         weiche Nächstes(f)
         {
             /Abgelegt(a) =>
@@ -1017,7 +1085,7 @@ PrüfeUriListe || ()
             sonst => { Panik(»Abgelegt erwartet«). }
         }
         ## Ohne Dateien kommt kein Ereignis
-        Prüfer/SendMessageW(hwnd; 563; BaueAblage(»«; »«; 0; 0); 0).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_DROPFILES; BaueAblage(»«; »«; 0; 0); 0).
         anzahl; letztes |= Leeren(f).
         PrüfeGleich(anzahl; 0).
     }
@@ -1039,11 +1107,10 @@ PrüfeUriListe || ()
 
         ziel | N64 = 0.
         kennung | [*]N8 = dc.
-        Zeiger/RtlMoveMemory(&ziel; &kennung; 8).
-        Prüfer/SendMessageW(hwnd; 792; ziel; 4).
-        ## COLORREF: Rot unten
-        PrüfeGleich(Zeichnung/GetPixel(dc; 2; 2); 200 + 20 * 256 + 30 * 65536).
-        PrüfeGleich(Zeichnung/GetPixel(dc; G32(breite) - 3; G32(höhe) - 3); 10 + 220 * 256 + 40 * 65536).
+        Zeiger/RtlMoveMemory(&ziel; &kennung; TypGröße(N64)).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_PRINTCLIENT; ziel; Prüfwert/PRF_CLIENT).
+        PrüfeGleich(Zeichnung/GetPixel(dc; 2; 2); AlsColorref(200; 20; 30)).
+        PrüfeGleich(Zeichnung/GetPixel(dc; G32(breite) - 3; G32(höhe) - 3); AlsColorref(10; 220; 40)).
 
         ## Ein Bild in Fenstergröße, dann zwei geänderte Pixel: `ZeigeTeil` übernimmt nur den im Bereich
         voll | Bild = Bild/Neu(breite; höhe).
@@ -1053,14 +1120,14 @@ PrüfeUriListe || ()
         voll/Setze(60; 40; Farbe/Rgb(9; 8; 7)).
         voll/Setze(20; 10; Farbe/Rgb(9; 8; 7)).
         PrüfeWahr(f/ZeigeTeil(&voll; { /x = 50; /y = 30; /breite = 20; /höhe = 20 })/IstIo()).
-        Prüfer/SendMessageW(hwnd; 792; ziel; 4).
-        PrüfeGleich(Zeichnung/GetPixel(dc; 60; 40); 9 + 8 * 256 + 7 * 65536).
-        PrüfeGleich(Zeichnung/GetPixel(dc; 20; 10); 1 + 2 * 256 + 3 * 65536).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_PRINTCLIENT; ziel; Prüfwert/PRF_CLIENT).
+        PrüfeGleich(Zeichnung/GetPixel(dc; 60; 40); AlsColorref(9; 8; 7)).
+        PrüfeGleich(Zeichnung/GetPixel(dc; 20; 10); AlsColorref(1; 2; 3)).
         ## Über den Rand hinaus zählt nur, was im Bild liegt; ganz daneben geschieht nichts
         PrüfeWahr(f/ZeigeTeil(&voll; { /x = 10; /y = 0; /breite = N64/MAX; /höhe = N64/MAX })/IstIo()).
         PrüfeWahr(f/ZeigeTeil(&voll; { /x = breite; /y = 0; /breite = 5; /höhe = 5 })/IstIo()).
-        Prüfer/SendMessageW(hwnd; 792; ziel; 4).
-        PrüfeGleich(Zeichnung/GetPixel(dc; 20; 10); 9 + 8 * 256 + 7 * 65536).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_PRINTCLIENT; ziel; Prüfwert/PRF_CLIENT).
+        PrüfeGleich(Zeichnung/GetPixel(dc; 20; 10); AlsColorref(9; 8; 7)).
         ## Nur der Teil wird ausgegeben: in ein leeres Bild gemalt, bleibt der Rest schwarz
         voll/Setze(60; 40; Farbe/Rgb(5; 6; 7)).
         PrüfeWahr(f/Zeige(&voll)/IstIo()).
@@ -1071,9 +1138,9 @@ PrüfeUriListe || ()
                 leer | [*]N8 = Zeichnung/CreateCompatibleBitmap(schirm; G32(breite); G32(höhe)).
                 Zeichnung/SelectObject(dc; leer).
                 FensterBsZeichneIn(z; hwnd; dc; /Etwas({ /x = 50; /y = 30; /breite = 20; /höhe = 15 })).
-                PrüfeGleich(Zeichnung/GetPixel(dc; 60; 40); 5 + 6 * 256 + 7 * 65536).
-                PrüfeGleich(Zeichnung/GetPixel(dc; 50; 30); 1 + 2 * 256 + 3 * 65536).
-                PrüfeGleich(Zeichnung/GetPixel(dc; 69; 44); 1 + 2 * 256 + 3 * 65536).
+                PrüfeGleich(Zeichnung/GetPixel(dc; 60; 40); AlsColorref(5; 6; 7)).
+                PrüfeGleich(Zeichnung/GetPixel(dc; 50; 30); AlsColorref(1; 2; 3)).
+                PrüfeGleich(Zeichnung/GetPixel(dc; 69; 44); AlsColorref(1; 2; 3)).
                 PrüfeGleich(Zeichnung/GetPixel(dc; 49; 30); 0).
                 PrüfeGleich(Zeichnung/GetPixel(dc; 60; 45); 0).
                 Zeichnung/SelectObject(dc; fläche).
@@ -1083,8 +1150,8 @@ PrüfeUriListe || ()
         }
         ## Andere Maße: das Bild zählt ganz
         PrüfeWahr(f/ZeigeTeil(&b; { /breite = 1; /höhe = 1 })/IstIo()).
-        Prüfer/SendMessageW(hwnd; 792; ziel; 4).
-        PrüfeGleich(Zeichnung/GetPixel(dc; G32(breite) - 3; G32(höhe) - 3); 10 + 220 * 256 + 40 * 65536).
+        Prüfer/SendMessageW(hwnd; FensterWert/WM_PRINTCLIENT; ziel; Prüfwert/PRF_CLIENT).
+        PrüfeGleich(Zeichnung/GetPixel(dc; G32(breite) - 3; G32(höhe) - 3); AlsColorref(10; 220; 40)).
 
         Zeichnung/SelectObject(dc; alt).
         Zeichnung/DeleteObject(fläche).
@@ -1140,13 +1207,55 @@ PrüfeUriListe || ()
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux
 {
+    ## Werte aus X.h und Xatom.h, die nur die Prüfung braucht, dazu eigene
+    Prüfwert || schablone { }
+    impl Prüfwert
+    {
+        NotifyNonlinear | G32 = 3.
+        IsViewable      | G32 = 2.
+        XA_STRING       | N64 = 31.
+        ## Eine Tastennummer, der die Belegung kein Zeichen gibt
+        FREIE_TASTE | N32 = 247.
+        KLEIN_É     | N32 = 233.
+        ## Das erste Byte von »ü« in UTF-8
+        Ü_ERSTES_BYTE | N64 = 195.
+        ## Alle Ebenen eines Pixels: 0xRRGGBB
+        FARBEBENEN | N32 = 16777215.
+        ## In _NET_WM_ICON steht die Deckkraft über den Farben
+        DECKEND    | N64 = 4278190080.
+        ## So viele Werte hat ein Wort (32 Bit)
+        WORT       | N64 = 4294967296.
+        ## Worte in WM_NORMAL_HINTS (`X11Größenwünsche`)
+        WUNSCH_MERKMALE      | N64 = 0.
+        WUNSCH_KLEINSTE_HÖHE | N64 = 6.
+        WUNSCH_GRÖẞTE_BREITE | N64 = 7.
+        LESEN | G64 = 100000.
+    }
+
+    Fensterangaben || schablone   ## XWindowAttributes
+    {
+        x, y, breite, höhe, rand, tiefe | G32.
+        darstellung, wurzel | N64.
+        klasse, bit_anker, fenster_anker, sicherung | G32.
+        ebenen, pixel | N64.
+        darunter | G32.
+        farbtafel | N64.
+        farben_da, sichtbarkeit | G32.
+        alle_ereignisse, eigene_ereignisse, nicht_weiter | N64.
+        ohne_verwalter | G32.
+        schirm | N64.
+    }
+
+    ## Die Farbe eines Pixels: 0xRRGGBB
+    AlsPixel || (rot | N32; grün | N32; blau | N32) -> N32 { ergo (rot * KANAL_WERTE + grün) * KANAL_WERTE + blau. }
+
     ## Was die Prüfung über die Bibliothek hinaus von Xlib braucht
     Prüfer || schablone
     {
         senden       | fremd ([*]N8; N64; G32; G64; *X11Ereignis) -> G32.
         abwarten     | fremd ([*]N8; G32) -> G32.
         größe_setzen | fremd ([*]N8; N64; N32; N32) -> G32.
-        merkmale     | fremd ([*]N8; N64; *[20]N64) -> G32.
+        merkmale     | fremd ([*]N8; N64; *Fensterangaben) -> G32.
         bild_holen     | fremd ([*]N8; N64; G32; G32; N32; N32; N64; G32) -> Option[*X11Bild].
         bild_freigeben | fremd (*X11Bild) -> G32.
         nummer       | fremd ([*]N8; N64) -> N8.
@@ -1177,7 +1286,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     Lade || (p | *Prüfer)
     {
         datei | Text = »libX11.so.6«.
-        weiche X11Lader/dlopen(datei/daten; 2)
+        weiche X11Lader/dlopen(datei/daten; X11Wert/RTLD_NOW)
         {
             /Nichts => { Panik(»libX11 erwartet«). }
             /Etwas(b) =>
@@ -1205,43 +1314,31 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         }
     }
 
-    SetzeZahl || (e | *X11Ereignis; versatz | N64; zahl | G32)
-    {
-        ziel | []N8 = ObjektAlsBytes(e).
-        quelle | []N8 = ObjektAlsBytes(&zahl).
-        SpeicherKopieren(ziel/daten + versatz; quelle/daten; 4).
-    }
-
-    SetzeWort || (e | *X11Ereignis; versatz | N64; wort | N64)
-    {
-        ziel | []N8 = ObjektAlsBytes(e).
-        quelle | []N8 = ObjektAlsBytes(&wort).
-        SpeicherKopieren(ziel/daten + versatz; quelle/daten; 8).
-    }
-
     Sende || (z | *Ziel; e | *X11Ereignis; maske | G64)
     {
-        PrüfeWahr(z/p/senden(z/anzeige; z/fenster; 0; maske; e) != 0).
-        z/p/abwarten(z/anzeige; 0).
+        PrüfeWahr(z/p/senden(z/anzeige; z/fenster; X11Wert/False; maske; e) != 0).
+        z/p/abwarten(z/anzeige; X11Wert/False).
     }
 
-    ## `art` 2 und 3: Taste; 4 und 5: Knopf; 6: Bewegung. `wahl` ist Tasten- bzw. Knopfnummer
+    ## Eine Taste, ein Knopf oder eine Bewegung. `wahl` ist Tasten- bzw. Knopfnummer
     Eingabe || (z | *Ziel; art | G32; wahl | N32; zustand | N32; x | G32; y | G32)
     {
-        e | X11Ereignis = {}.
-        SetzeZahl(&e; 0; art).
-        SetzeWort(&e; 32; z/fenster).
         z/zeit += 1.
-        SetzeWort(&e; 56; z/zeit).
-        SetzeZahl(&e; 64; x).
-        SetzeZahl(&e; 68; y).
-        SetzeZahl(&e; 80; G32(zustand)).
-        SetzeZahl(&e; 84; G32(wahl)).
-        maske | G64 = 1.
-        wenn art == 3 { maske = 2. }
-        wenn art == 4 { maske = 4. }
-        wenn art == 5 { maske = 8. }
-        wenn art == 6 { maske = 64. }
+        e | X11Ereignis = {}.
+        e/eingabe = {
+            /kopf = { /art = art; /fenster = z/fenster };
+            /zeit = z/zeit; /x = x; /y = y; /zustand = zustand; /nummer = wahl
+        }.
+        maske | G64 = X11Wert/NoEventMask.
+        weiche art
+        {
+            X11Wert/KeyPress      => { maske = X11Wert/KeyPressMask. }
+            X11Wert/KeyRelease    => { maske = X11Wert/KeyReleaseMask. }
+            X11Wert/ButtonPress   => { maske = X11Wert/ButtonPressMask. }
+            X11Wert/ButtonRelease => { maske = X11Wert/ButtonReleaseMask. }
+            X11Wert/MotionNotify  => { maske = X11Wert/PointerMotionMask. }
+            sonst                 => { Panik(»keine Eingabe«). }
+        }
         Sende(z; &e; maske).
     }
 
@@ -1255,10 +1352,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     FokusSenden || (z | *Ziel; art | G32)
     {
         e | X11Ereignis = {}.
-        SetzeZahl(&e; 0; art).
-        SetzeWort(&e; 32; z/fenster).
-        SetzeZahl(&e; 44; 3).   ## NotifyNonlinear
-        Sende(z; &e; 2097152).
+        e/fokus = { /kopf = { /art = art; /fenster = z/fenster }; /detail = Prüfwert/NotifyNonlinear }.
+        Sende(z; &e; X11Wert/FocusChangeMask).
     }
 
     Schließknopf || (z | *Ziel)
@@ -1269,12 +1364,11 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             /Etwas(s) =>
             {
                 e | X11Ereignis = {}.
-                SetzeZahl(&e; 0; 33).
-                SetzeWort(&e; 32; z/fenster).
-                SetzeWort(&e; 40; s/protokolle).
-                SetzeZahl(&e; 48; 32).
-                SetzeWort(&e; 56; s/schließen).
-                Sende(z; &e; 0).
+                e/nachricht = {
+                    /kopf = { /art = X11Wert/ClientMessage; /fenster = z/fenster };
+                    /typ = s/protokolle; /format = X11Wert/FORMAT_WORTE; /w0 = s/schließen
+                }.
+                Sende(z; &e; X11Wert/NoEventMask).
             }
         }
     }
@@ -1330,51 +1424,60 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         }
     }
 
+    ## Gibt der freien Taste ein Zeichen, ohne und mit Umschalt dasselbe; 0 räumt sie
+    Belege || (z | *Ziel; zeichen | N64)
+    {
+        ebenen | [2]N64 = {}.
+        für i | 0..ebenen/länge { ebenen[i] = zeichen. }
+        z/p/belege(z/anzeige; G32(Prüfwert/FREIE_TASTE); G32(ebenen/länge); &ebenen[0]; 1).
+        z/p/abwarten(z/anzeige; X11Wert/False).
+    }
+
     PrüfeTasten || (z | *Ziel; f | *Fenster)
     {
-        TippeTaste(z; 2; 65470; 0).   ## F1
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_F1; 0).
         t | Tastenereignis = ErwarteTaste(f; /F1; wahr).
         PrüfeWahr(¬t/wiederholt ∧ ¬t/umschalt ∧ ¬t/strg ∧ ¬t/alt).
-        TippeTaste(z; 2; 65470; 0).
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_F1; 0).
         t = ErwarteTaste(f; /F1; wahr).
         PrüfeWahr(t/wiederholt).
-        TippeTaste(z; 3; 65470; 0).
+        TippeTaste(z; X11Wert/KeyRelease; X11Zeichen/XK_F1; 0).
         t = ErwarteTaste(f; /F1; unwahr).
-        TippeTaste(z; 2; 65470; 0).
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_F1; 0).
         t = ErwarteTaste(f; /F1; wahr).
         PrüfeWahr(¬t/wiederholt).
-        TippeTaste(z; 3; 65470; 0).
+        TippeTaste(z; X11Wert/KeyRelease; X11Zeichen/XK_F1; 0).
         ErwarteTaste(f; /F1; unwahr).
 
         ## Die Zusatztaste selbst steht noch nicht im Zustand des Ereignisses
-        TippeTaste(z; 2; 65505; 0).
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_Shift_L; 0).
         t = ErwarteTaste(f; /Umschalt; wahr).
         PrüfeWahr(t/umschalt).
-        TippeTaste(z; 3; 65505; 1).
+        TippeTaste(z; X11Wert/KeyRelease; X11Zeichen/XK_Shift_L; X11Wert/ShiftMask).
         t = ErwarteTaste(f; /Umschalt; unwahr).
         PrüfeWahr(¬t/umschalt).
 
         ## Text: klein, groß; mit Strg oder Alt entsteht keiner
-        TippeTaste(z; 2; 97; 0).
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_a; 0).
         ErwarteTaste(f; /A; wahr).
-        ErwarteText(f; 97).
-        TippeTaste(z; 3; 97; 0).
+        ErwarteText(f; FensterZeichencode/KLEIN_A).
+        TippeTaste(z; X11Wert/KeyRelease; X11Zeichen/XK_a; 0).
         ErwarteTaste(f; /A; unwahr).
-        TippeTaste(z; 2; 97; 1).
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_a; X11Wert/ShiftMask).
         t = ErwarteTaste(f; /A; wahr).
         PrüfeWahr(t/umschalt).
-        ErwarteText(f; 65).
-        TippeTaste(z; 3; 97; 1).
+        ErwarteText(f; FensterZeichencode/GROẞ_A).
+        TippeTaste(z; X11Wert/KeyRelease; X11Zeichen/XK_a; X11Wert/ShiftMask).
         ErwarteTaste(f; /A; unwahr).
-        TippeTaste(z; 2; 97; 4).
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_a; X11Wert/ControlMask).
         t = ErwarteTaste(f; /A; wahr).
         PrüfeWahr(t/strg).
-        TippeTaste(z; 3; 97; 4).
+        TippeTaste(z; X11Wert/KeyRelease; X11Zeichen/XK_a; X11Wert/ControlMask).
         ErwarteTaste(f; /A; unwahr).
-        TippeTaste(z; 2; 97; 8).
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_a; X11Wert/Mod1Mask).
         t = ErwarteTaste(f; /A; wahr).
         PrüfeWahr(t/alt).
-        TippeTaste(z; 3; 97; 8).
+        TippeTaste(z; X11Wert/KeyRelease; X11Zeichen/XK_a; X11Wert/Mod1Mask).
         ErwarteTaste(f; /A; unwahr).
         anzahl; letztes |= Leeren(f).
         PrüfeGleich(anzahl; 0).
@@ -1387,53 +1490,39 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             /Nichts => {}
         }
         PrüfeWahr(mit_eingabemethode).
-        frei | N32 = 247.
-        zwei | [2]N64 = {}.
-        zwei[0] = 228.          ## ä
-        zwei[1] = 228.
-        z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
-        z/p/abwarten(z/anzeige; 0).
-        Eingabe(z; 2; frei; 0; 0; 0).
+        Belege(z; N64(FensterZeichencode/KLEIN_Ä)).
+        Eingabe(z; X11Wert/KeyPress; Prüfwert/FREIE_TASTE; 0; 0; 0).
         ErwarteTaste(f; /Ä; wahr).
-        ErwarteText(f; 228).
-        zwei[0] = 16905728.     ## U+1F600 als XKeysym
-        zwei[1] = 16905728.
-        z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
-        z/p/abwarten(z/anzeige; 0).
-        Eingabe(z; 3; frei; 0; 0; 0).
+        ErwarteText(f; FensterZeichencode/KLEIN_Ä).
+        Belege(z; X11Zeichen/UNICODE_AB + N64(GRINSEN)).
+        Eingabe(z; X11Wert/KeyRelease; Prüfwert/FREIE_TASTE; 0; 0; 0).
         ErwarteTaste(f; /Unbekannt; unwahr).
-        Eingabe(z; 2; frei; 0; 0; 0).
+        Eingabe(z; X11Wert/KeyPress; Prüfwert/FREIE_TASTE; 0; 0; 0).
         ErwarteTaste(f; /Unbekannt; wahr).
-        ErwarteText(f; 128512).
+        ErwarteText(f; GRINSEN).
         ## Eine Tottaste schreibt nichts, erst die nächste Taste: ´ und e geben é
-        zwei[0] = 65105.        ## dead_acute
-        zwei[1] = 65105.
-        z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
-        z/p/abwarten(z/anzeige; 0).
-        Eingabe(z; 2; frei; 0; 0; 0).
+        Belege(z; X11Zeichen/XK_dead_acute).
+        Eingabe(z; X11Wert/KeyPress; Prüfwert/FREIE_TASTE; 0; 0; 0).
         ErwarteTaste(f; /Akut; wahr).
         nach_tot; davon |= Leeren(f).
         PrüfeGleich(nach_tot; 0).
-        TippeTaste(z; 2; 101; 0).
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_e; 0).
         ErwarteTaste(f; /E; wahr).
-        ErwarteText(f; 233).
-        zwei[0] = 0.
-        zwei[1] = 0.
-        z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
-        z/p/abwarten(z/anzeige; 0).
+        ErwarteText(f; Prüfwert/KLEIN_É).
+        Belege(z; 0).
         Leeren(f).
     }
 
     PrüfeMaus || (z | *Ziel; f | *Fenster)
     {
-        Eingabe(z; 6; 0; 0; 5; -3).
+        Eingabe(z; X11Wert/MotionNotify; 0; 0; 5; -3).
         weiche Nächstes(f)
         {
             /MausBewegt { /x = mx; /y = my } => { PrüfeGleich(mx; 5). PrüfeGleich(my; -3). }
             sonst => { Panik(»MausBewegt erwartet«). }
         }
-        Eingabe(z; 4; 3; 0; 7; 9).
-        Eingabe(z; 5; 3; 0; 7; 9).
+        Eingabe(z; X11Wert/ButtonPress; X11Wert/Button3; 0; 7; 9).
+        Eingabe(z; X11Wert/ButtonRelease; X11Wert/Button3; 0; 7; 9).
         weiche Nächstes(f)
         {
             /MausTaste(m) => { PrüfeWahr(m/knopf == /Rechts ∧ m/gedrückt). PrüfeGleich(m/x; 7). PrüfeGleich(m/y; 9). }
@@ -1445,14 +1534,14 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             sonst => { Panik(»MausTaste erwartet«). }
         }
         ## Rad: Knopf 5 ist eine Raste zum Benutzer hin, Knopf 7 eine nach rechts
-        Eingabe(z; 4; 5; 0; 1; 2).
-        Eingabe(z; 5; 5; 0; 1; 2).
+        Eingabe(z; X11Wert/ButtonPress; X11Wert/Button5; 0; 1; 2).
+        Eingabe(z; X11Wert/ButtonRelease; X11Wert/Button5; 0; 1; 2).
         weiche Nächstes(f)
         {
             /MausRad(r) => { PrüfeWahr(r/dy == -1,0 ∧ r/dx == 0,0). PrüfeGleich(r/x; 1). }
             sonst => { Panik(»MausRad erwartet«). }
         }
-        Eingabe(z; 4; 7; 0; 0; 0).
+        Eingabe(z; X11Wert/ButtonPress; X11Wert/KNOPF_RAD_RECHTS; 0; 0; 0).
         weiche Nächstes(f)
         {
             /MausRad(r) => { PrüfeWahr(r/dx == 1,0 ∧ r/dy == 0,0). }
@@ -1466,18 +1555,16 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     AblageNachricht || (anzeige | [*]N8; p | *Prüfer; z | *Ziel; art | N64; w0 | N64; w1 | N64; w2 | N64; w3 | N64; w4 | N64)
     {
         e | X11Ereignis = {}.
-        SetzeZahl(&e; 0; 33).
-        SetzeWort(&e; 32; z/fenster).
-        SetzeWort(&e; 40; art).
-        SetzeZahl(&e; 48; 32).
-        SetzeWort(&e; 56; w0).
-        SetzeWort(&e; 64; w1).
-        SetzeWort(&e; 72; w2).
-        SetzeWort(&e; 80; w3).
-        SetzeWort(&e; 88; w4).
-        PrüfeWahr(p/senden(anzeige; z/fenster; 0; 0; &e) != 0).
-        p/abwarten(anzeige; 0).
+        e/nachricht = {
+            /kopf = { /art = X11Wert/ClientMessage; /fenster = z/fenster };
+            /typ = art; /format = X11Wert/FORMAT_WORTE; /w0 = w0; /w1 = w1; /w2 = w2; /w3 = w3; /w4 = w4
+        }.
+        PrüfeWahr(p/senden(anzeige; z/fenster; X11Wert/False; X11Wert/NoEventMask; &e) != 0).
+        p/abwarten(anzeige; X11Wert/False).
     }
+
+    ## Eine Stelle auf der Wurzel, wie XdndPosition sie nennt: je 16 Bit
+    Gepackt || (x | N64; y | N64) -> N64 { ergo x * X11Wert/HÄLFTE + y. }
 
     ## Die Stelle im Fenster, an die ein Zeiger an (`x`; `y`) auf der Wurzel fällt
     InFenster || (z | *Ziel; wurzel | N64; x | G32; y | G32) -> (fx | G32; fy | G32)
@@ -1493,13 +1580,12 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     PrüfeAblageSchweben || (z | *Ziel; f | *Fenster; s | *X11Sitzung)
     {
         Leeren(f).
-        fassung | N64 = 5 * 16777216.
-        ## Zehn Mal fünf Pixel von der Ecke der Wurzel aus
-        gepackt | N64 = 100 * 65536 + 50.
+        fassung | N64 = X11Wert/XDND_FASSUNG * X11Wert/XDND_FASSUNG_AB.
+        gepackt | N64 = Gepackt(100; 50).
         fx; fy |= InFenster(z; s/wurzel; 100; 50).
 
         ## Eine Quelle, die Dateien anbietet (text/uri-list an zweiter Stelle von drei)
-        AblageNachricht(z/anzeige; &z/p; z; s/ablage_betreten; z/fremd; fassung; 31; s/uri_liste; 0).
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_betreten; z/fremd; fassung; Prüfwert/XA_STRING; s/uri_liste; 0).
         AblageNachricht(z/anzeige; &z/p; z; s/ablage_position; z/fremd; 0; gepackt; 0; s/ablage_kopie).
         weiche Nächstes(f)
         {
@@ -1514,7 +1600,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         }
 
         ## Eine Quelle ohne Dateien (nur Text): kein Ereignis; der Drop wird abgewiesen
-        AblageNachricht(z/anzeige; &z/p; z; s/ablage_betreten; z/fremd; fassung; 31; 0; 0).
+        AblageNachricht(z/anzeige; &z/p; z; s/ablage_betreten; z/fremd; fassung; Prüfwert/XA_STRING; 0; 0).
         AblageNachricht(z/anzeige; &z/p; z; s/ablage_position; z/fremd; 0; gepackt; 0; s/ablage_kopie).
         AblageNachricht(z/anzeige; &z/p; z; s/ablage_loslassen; z/fremd; 0; 0; 0; 0).
         anzahl; letztes |= Leeren(f).
@@ -1540,9 +1626,9 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                 quelle | N64 = z/p/fenster_neu(q; s/wurzel; 0; 0; 10; 10; 0; 0; 0).
                 PrüfeWahr(quelle != 0).
                 z/p/besitzer(q; s/ablage_auswahl; quelle; 0).
-                z/p/abwarten(q; 0).
-                fassung | N64 = 5 * 16777216.
-                gepackt | N64 = 30 * 65536 + 40.
+                z/p/abwarten(q; X11Wert/False).
+                fassung | N64 = X11Wert/XDND_FASSUNG * X11Wert/XDND_FASSUNG_AB.
+                gepackt | N64 = Gepackt(30; 40).
                 fx; fy |= InFenster(z; s/wurzel; 30; 40).
 
                 AblageNachricht(q; &z/p; z; s/ablage_betreten; quelle; fassung; s/uri_liste; 0; 0).
@@ -1565,30 +1651,28 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                     ev | X11Ereignis = {}.
                     z/p/nächstes(q; &ev).
                     art | G32 = ev/art.
-                    wenn art == 30   ## SelectionRequest
+                    wenn art == X11Wert/SelectionRequest
                     {
-                        anforderer | N64 = X11Wort(&ev; 40).
-                        auswahl | N64 = X11Wort(&ev; 48).
-                        ziel | N64 = X11Wort(&ev; 56).
-                        eigenschaft | N64 = X11Wort(&ev; 64).
+                        anforderer | N64 = ev/anfrage/anforderer.
+                        auswahl | N64 = ev/anfrage/auswahl.
+                        ziel | N64 = ev/anfrage/ziel.
+                        eigenschaft | N64 = ev/anfrage/eigenschaft.
                         PrüfeWahr(auswahl == s/ablage_auswahl ∧ ziel == s/uri_liste).
-                        z/p/eigenschaft(q; anforderer; eigenschaft; ziel; 8; 0; liste/daten; G32(liste/länge)).
+                        z/p/eigenschaft(q; anforderer; eigenschaft; ziel; X11Wert/FORMAT_BYTES; X11Wert/PropModeReplace; liste/daten; G32(liste/länge)).
                         antwort | X11Ereignis = {}.
-                        SetzeZahl(&antwort; 0; 31).   ## SelectionNotify
-                        SetzeWort(&antwort; 32; anforderer).
-                        SetzeWort(&antwort; 40; auswahl).
-                        SetzeWort(&antwort; 48; ziel).
-                        SetzeWort(&antwort; 56; eigenschaft).
-                        SetzeWort(&antwort; 64; X11Wort(&ev; 72)).
-                        z/p/senden(q; anforderer; 0; 0; &antwort).
-                        z/p/abwarten(q; 0).
+                        antwort/antwort = {
+                            /kopf = { /art = X11Wert/SelectionNotify; /fenster = anforderer };
+                            /auswahl = auswahl; /ziel = ziel; /eigenschaft = eigenschaft; /zeit = ev/anfrage/zeit
+                        }.
+                        z/p/senden(q; anforderer; X11Wert/False; X11Wert/NoEventMask; &antwort).
+                        z/p/abwarten(q; X11Wert/False).
                         geliefert = wahr.
                     }
-                    sonst wenn art == 33 ∧ X11Wort(&ev; 40) == s/ablage_status
+                    sonst wenn art == X11Wert/ClientMessage ∧ ev/nachricht/typ == s/ablage_status
                     {
                         gesehen_status = wahr.
-                        PrüfeGleich(X11Wort(&ev; 64) % 2; 1).
-                        PrüfeGleich(X11Wort(&ev; 88); s/ablage_kopie).
+                        PrüfeGleich(ev/nachricht/w1 % 2; 1).
+                        PrüfeGleich(ev/nachricht/w4; s/ablage_kopie).
                     }
                 }
 
@@ -1605,20 +1689,20 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                     sonst => { Panik(»Abgelegt erwartet«). }
                 }
                 ## Die Quelle bekommt XdndStatus und XdndFinished (angenommen)
-                z/p/abwarten(q; 0).
+                z/p/abwarten(q; X11Wert/False).
                 solange z/p/anstehend(q) > 0
                 {
                     ev | X11Ereignis = {}.
                     z/p/nächstes(q; &ev).
-                    wenn ev/art == 33
+                    wenn ev/art == X11Wert/ClientMessage
                     {
-                        wenn X11Wort(&ev; 40) == s/ablage_status { gesehen_status = wahr. }
-                        wenn X11Wort(&ev; 40) == s/ablage_beendet
+                        wenn ev/nachricht/typ == s/ablage_status { gesehen_status = wahr. }
+                        wenn ev/nachricht/typ == s/ablage_beendet
                         {
                             gesehen_fertig = wahr.
-                            fertig_angenommen = X11Wort(&ev; 64) % 2 == 1.
-                            PrüfeGleich(X11Wort(&ev; 56); z/fenster).
-                            PrüfeGleich(X11Wort(&ev; 72); s/ablage_kopie).
+                            fertig_angenommen = ev/nachricht/w1 % 2 == 1.
+                            PrüfeGleich(ev/nachricht/w0; z/fenster).
+                            PrüfeGleich(ev/nachricht/w2; s/ablage_kopie).
                         }
                     }
                 }
@@ -1632,25 +1716,24 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     Sichtbar || (z | *Ziel) -> Bool
     {
-        angaben | [20]N64 = {}.
-        z/p/abwarten(z/anzeige; 0).
+        angaben | Fensterangaben = {}.
+        z/p/abwarten(z/anzeige; X11Wert/False).
         PrüfeWahr(z/p/merkmale(z/anzeige; z/fenster; &angaben) != 0).
-        ## map_state: IsViewable
-        ergo LeseWert(G32; ObjektAlsBytes(&angaben); 92) == 2.
+        ergo angaben/sichtbarkeit == Prüfwert/IsViewable.
     }
 
     ## Die Farbe des Pixels als 0xRRGGBB
     Pixel || (z | *Ziel; x | G32; y | G32) -> N32
     {
-        z/p/abwarten(z/anzeige; 0).
-        weiche z/p/bild_holen(z/anzeige; z/fenster; x; y; 1; 1; 16777215; 2)
+        z/p/abwarten(z/anzeige; X11Wert/False).
+        weiche z/p/bild_holen(z/anzeige; z/fenster; x; y; 1; 1; N64(Prüfwert/FARBEBENEN); X11Wert/ZPixmap)
         {
             /Etwas(b) =>
             {
                 final z/p/bild_freigeben(b).
                 weiche b/daten
                 {
-                    /Etwas(d) => { ergo d[0] % 16777216. }
+                    /Etwas(d) => { ergo d[0] % (Prüfwert/FARBEBENEN + 1). }
                     /Nichts => {}
                 }
             }
@@ -1662,21 +1745,21 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     PrüfeAnzeige || (z | *Ziel; f | *Fenster)
     {
-        solange ¬Sichtbar(z) { z/p/abwarten(z/anzeige; 0). }
+        solange ¬Sichtbar(z) { z/p/abwarten(z/anzeige; X11Wert/False). }
         b | Bild = Bild/Neu(2; 1).
         final b/Freigeben().
         b/Setze(0; 0; Farbe/Rgb(200; 20; 30)).
         b/Setze(1; 0; Farbe/Rgb(10; 220; 40)).
         PrüfeWahr(f/Zeige(&b)/IstIo()).
         breite; höhe |= f/Größe().
-        links | N32 = 200 * 65536 + 20 * 256 + 30.
-        rechts | N32 = 10 * 65536 + 220 * 256 + 40.
+        links | N32 = AlsPixel(200; 20; 30).
+        rechts | N32 = AlsPixel(10; 220; 40).
         PrüfeGleich(Pixel(z; 2; 2); links).
         PrüfeGleich(Pixel(z; G32(breite) - 3; G32(höhe) - 3); rechts).
 
         ## Nach dem Löschen zeichnet das Fenster beim Expose selbst nach
         z/p/hintergrund(z/anzeige; z/fenster; 0).
-        z/p/leere(z/anzeige; z/fenster; 0; 0; 0; 0; 1).
+        z/p/leere(z/anzeige; z/fenster; 0; 0; 0; 0; X11Wert/True).
         PrüfeGleich(Pixel(z; 2; 2); 0).
         Leeren(f).
         PrüfeGleich(Pixel(z; 2; 2); links).
@@ -1689,11 +1772,11 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         voll/Setze(60; 40; Farbe/Rgb(9; 8; 7)).
         voll/Setze(20; 10; Farbe/Rgb(9; 8; 7)).
         PrüfeWahr(f/ZeigeTeil(&voll; { /x = 50; /y = 30; /breite = 20; /höhe = 20 })/IstIo()).
-        PrüfeGleich(Pixel(z; 60; 40); 9 * 65536 + 8 * 256 + 7).
-        PrüfeGleich(Pixel(z; 61; 40); 65536 + 2 * 256 + 3).
-        PrüfeGleich(Pixel(z; 20; 10); 65536 + 2 * 256 + 3).
+        PrüfeGleich(Pixel(z; 60; 40); AlsPixel(9; 8; 7)).
+        PrüfeGleich(Pixel(z; 61; 40); AlsPixel(1; 2; 3)).
+        PrüfeGleich(Pixel(z; 20; 10); AlsPixel(1; 2; 3)).
         PrüfeWahr(f/ZeigeTeil(&voll; { /x = 10; /y = 0; /breite = N64/MAX; /höhe = N64/MAX })/IstIo()).
-        PrüfeGleich(Pixel(z; 20; 10); 9 * 65536 + 8 * 256 + 7).
+        PrüfeGleich(Pixel(z; 20; 10); AlsPixel(9; 8; 7)).
         ## Andere Maße: das Bild zählt ganz
         PrüfeWahr(f/ZeigeTeil(&b; { /breite = 1; /höhe = 1 })/IstIo()).
         PrüfeGleich(Pixel(z; G32(breite) - 3; G32(höhe) - 3); rechts).
@@ -1707,9 +1790,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             /Nichts => { Panik(»keine Sitzung«). }
             /Etwas(s) =>
             {
-                ## XA_RESOURCE_MANAGER, XA_STRING, 8 Bit, PropModeReplace
-                z/p/eigenschaft(z/anzeige; s/wurzel; 23; 31; 8; 0; text/daten; G32(text/länge)).
-                z/p/abwarten(z/anzeige; 0).
+                z/p/eigenschaft(z/anzeige; s/wurzel; X11Wert/XA_RESOURCE_MANAGER; Prüfwert/XA_STRING; X11Wert/FORMAT_BYTES; X11Wert/PropModeReplace; text/daten; G32(text/länge)).
+                z/p/abwarten(z/anzeige; X11Wert/False).
             }
         }
     }
@@ -1766,7 +1848,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         f/SetzeZeiger(/Kreuz).
         f/SetzeZeiger(/Verboten).
         f/SetzeZeiger(/Standard).
-        z/p/abwarten(z/anzeige; 0).
+        z/p/abwarten(z/anzeige; X11Wert/False).
 
         ## Zwischenablage: der Besitzer antwortet über dieselbe Verbindung
         gelesen | Textwirt = Textwirt/Neu().
@@ -1785,13 +1867,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ## 200000 Bytes, aus Blöcken: viele kleine Anhänge sind in der VM langsam
         stück | Textwirt = Textwirt/Neu().
         final stück/Freigeben().
-        für i | 0..500 { stück/AnhängenText(»x«). }
+        für 0..500 { stück/AnhängenText(»x«). }
         groß | Textwirt = Textwirt/Neu().
         final groß/Freigeben().
-        für i | 0..400 { groß/AnhängenText(stück/AlsText()). }
+        für 0..400 { groß/AnhängenText(stück/AlsText()). }
         PrüfeWahr(f/ZwischenablageSchreiben(groß/AlsText())/IstIo()).
         PrüfeWahr(f/ZwischenablageLesen(&gelesen)/IstIo()).
-        PrüfeGleich(gelesen/länge; 200000).
+        PrüfeGleich(gelesen/länge; groß/länge).
         PrüfeWahr(f/ZwischenablageSchreiben(probe)/IstIo()).
         PrüfeWahr(f/ZwischenablageLesen(&gelesen)/IstIo()).
         PrüfeGleich(gelesen/AlsText(); probe).
@@ -1800,20 +1882,20 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         Leeren(f).
         e | Ereignis = {}.
         uhr | Uhr = Uhr/Starten().
-        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(60))).
-        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= 50).
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/KURZ_MS))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= Prüffrist/MINDESTENS_MS).
         PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusNanosekunden(0))).
         PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(-1))).
-        TippeTaste(z; 2; 65470; 0).   ## F1
+        TippeTaste(z; X11Wert/KeyPress; X11Zeichen/XK_F1; 0).
         uhr = Uhr/Starten().
-        PrüfeWahr(f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(10))).
-        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() < 5000).
+        PrüfeWahr(f/WarteAufEreignisBis(&e; Zeitspanne/AusSekunden(Prüffrist/LANG_S))).
+        PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() < Prüffrist/SOFORT_MS).
         weiche e
         {
             /TasteGedrückt(t) => { PrüfeWahr(t/taste == /F1). }
             sonst => { Panik(»TasteGedrückt erwartet«). }
         }
-        TippeTaste(z; 3; 65470; 0).
+        TippeTaste(z; X11Wert/KeyRelease; X11Zeichen/XK_F1; 0).
         Leeren(f).
 
         ## Systemeinstellungen
@@ -1837,7 +1919,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         anzahl | N64 = 0.
         rest | N64 = 0.
         daten | Option[[*]N8] = /Nichts.
-        s/f/eigenschaft_holen(s/anzeige; z/fenster; name; 0; 100000; 0; 0; &art; &format; &anzahl; &rest; &daten).
+        s/f/eigenschaft_holen(s/anzeige; z/fenster; name; 0; Prüfwert/LESEN; X11Wert/False; X11Wert/AnyPropertyType; &art; &format; &anzahl; &rest; &daten).
         zahl | N64 = 0.
         weiche daten
         {
@@ -1846,10 +1928,10 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             {
                 wenn stelle < anzahl
                 {
-                    wenn format == 32
+                    wenn format == X11Wert/FORMAT_WORTE
                     {
-                        roh | []N8 = { /daten = d; /länge = anzahl * 8 }.
-                        zahl = LeseWert(N64; roh; stelle * 8).
+                        roh | []N8 = { /daten = d; /länge = anzahl * TypGröße(N64) }.
+                        zahl = LeseWert(N64; roh; stelle * TypGröße(N64)).
                     }
                     sonst { zahl = N64(d[stelle]). }
                 }
@@ -1864,7 +1946,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         PrüfeWahr(f/SetzeTitel(»Grün«)/IstIo()).
         ü; länge |= Eigenschaft(z; s; s/name_neu; 2).
-        PrüfeGleich(ü; 195).
+        PrüfeGleich(ü; Prüfwert/Ü_ERSTES_BYTE).
         PrüfeGleich(länge; 5).
         PrüfeWahr(f/SetzeTitel(»a\0b«) == /UngültigesArgument).
 
@@ -1874,19 +1956,19 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         PrüfeWahr(f/SetzeSymbol(&b)/IstIo()).
         breite; worte |= Eigenschaft(z; s; s/symbol; 0).
         PrüfeGleich(breite; 3).
-        PrüfeGleich(worte; 8).
-        pixel; * |= Eigenschaft(z; s; s/symbol; 7).
+        PrüfeGleich(worte; X11Wert/SYMBOL_KOPF + b/breite * b/höhe).
+        pixel; * |= Eigenschaft(z; s; s/symbol; worte - 1).
         ## Xlib erweitert das Vorzeichen der 32 Bit
-        PrüfeGleich(pixel % 4294967296; 4278256131).   ## 0xFF010203
+        PrüfeGleich(pixel % Prüfwert/WORT; Prüfwert/DECKEND + N64(AlsPixel(1; 2; 3))).
 
         f/SetzeMindestgröße(120; 80).
-        merkmale; * |= Eigenschaft(z; s; 40; 0).
-        kleinste; * |= Eigenschaft(z; s; 40; 6).
-        PrüfeGleich(merkmale; 512 + 16).
+        merkmale; * |= Eigenschaft(z; s; X11Wert/XA_WM_NORMAL_HINTS; Prüfwert/WUNSCH_MERKMALE).
+        kleinste; * |= Eigenschaft(z; s; X11Wert/XA_WM_NORMAL_HINTS; Prüfwert/WUNSCH_KLEINSTE_HÖHE).
+        PrüfeGleich(merkmale; X11Wert/PWinGravity + X11Wert/PMinSize).
         PrüfeGleich(kleinste; 80).
         f/SetzeMindestgröße(0; 0).
-        merkmale; * = Eigenschaft(z; s; 40; 0).
-        PrüfeGleich(merkmale; 512).
+        merkmale; * = Eigenschaft(z; s; X11Wert/XA_WM_NORMAL_HINTS; Prüfwert/WUNSCH_MERKMALE).
+        PrüfeGleich(merkmale; X11Wert/PWinGravity).
 
         ## Ohne Fensterverwalter geschieht nichts, außer dass das Fenster den Wunsch kennt
         f/SetzeVollbild(wahr).
@@ -1900,47 +1982,45 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         faktor | D32 = f/Skalierung().
         f/SetzeLage({ /x = 60; /y = 40; /mit_ort = wahr; /breite = 320; /höhe = 210; /skalierung = faktor }).
-        z/p/abwarten(z/anzeige; 0).
+        z/p/abwarten(z/anzeige; X11Wert/False).
         Leeren(f).
         l | Fensterlage = f/Lage().
         PrüfeWahr(l/x == 60 ∧ l/y == 40 ∧ l/mit_ort ∧ l/breite == 320 ∧ l/höhe == 210 ∧ ¬l/maximiert; »Lage«).
         breite; höhe |= f/Größe().
         PrüfeWahr(breite == 320 ∧ höhe == 210).
         f/SetzeOrt(500000; 0).
-        z/p/abwarten(z/anzeige; 0).
+        z/p/abwarten(z/anzeige; X11Wert/False).
         Leeren(f).
         PrüfeWahr(f/Lage()/x == 60; »neben dem Schreibtisch«).
 
         ## Den Zustand schreibt sonst der Fensterverwalter; die Lage von vorher bleibt gemerkt
-        worte | [2]N64 = {}.
-        worte[0] = s/stand_breit.
-        worte[1] = s/stand_hoch.
-        zustand | []N8 = ObjektAlsBytes(&worte).
-        s/f/eigenschaft(s/anzeige; z/fenster; s/stand; 4; 32; 0; zustand/daten; 1).
+        maximal | X11Maximal = { /breit = s/stand_breit; /hoch = s/stand_hoch }.
+        zustand | []N8 = ObjektAlsBytes(&maximal).
+        X11SetzeWorte(s; z/fenster; s/stand; X11Wert/XA_ATOM; zustand[..TypGröße(N64)]).
         PrüfeWahr(¬f/IstMaximiert(); »nur in die Breite«).
-        s/f/eigenschaft(s/anzeige; z/fenster; s/stand; 4; 32; 0; zustand/daten; 2).
+        X11SetzeWorte(s; z/fenster; s/stand; X11Wert/XA_ATOM; zustand).
         PrüfeWahr(f/IstMaximiert()).
         z/p/größe_setzen(z/anzeige; z/fenster; 640; 480).
-        z/p/abwarten(z/anzeige; 0).
+        z/p/abwarten(z/anzeige; X11Wert/False).
         Leeren(f).
         l = f/Lage().
         PrüfeWahr(l/x == 60 ∧ l/breite == 320 ∧ l/höhe == 210 ∧ l/maximiert; »Lage unter dem Maximierten«).
-        s/f/eigenschaft(s/anzeige; z/fenster; s/stand; 4; 32; 0; zustand/daten; 0).
+        X11SetzeWorte(s; z/fenster; s/stand; X11Wert/XA_ATOM; zustand[..0]).
 
         ## Kleinste gleich größte Größe
         f/SetzeGröße(300; 200).
         f/SetzeFesteGröße(wahr).
-        merkmale; * |= Eigenschaft(z; s; 40; 0).
-        PrüfeGleich(merkmale; 512 + 48).
-        größte; * |= Eigenschaft(z; s; 40; 7).
+        merkmale; * |= Eigenschaft(z; s; X11Wert/XA_WM_NORMAL_HINTS; Prüfwert/WUNSCH_MERKMALE).
+        PrüfeGleich(merkmale; X11Wert/PWinGravity + X11Wert/PMinSize + X11Wert/PMaxSize).
+        größte; * |= Eigenschaft(z; s; X11Wert/XA_WM_NORMAL_HINTS; Prüfwert/WUNSCH_GRÖẞTE_BREITE).
         PrüfeGleich(größte; 300).
         f/SetzeGröße(310; 200).
-        größte; * = Eigenschaft(z; s; 40; 7).
+        größte; * = Eigenschaft(z; s; X11Wert/XA_WM_NORMAL_HINTS; Prüfwert/WUNSCH_GRÖẞTE_BREITE).
         PrüfeGleich(größte; 310).
         f/SetzeFesteGröße(unwahr).
-        merkmale; * = Eigenschaft(z; s; 40; 0).
-        PrüfeGleich(merkmale; 512).
-        z/p/abwarten(z/anzeige; 0).
+        merkmale; * = Eigenschaft(z; s; X11Wert/XA_WM_NORMAL_HINTS; Prüfwert/WUNSCH_MERKMALE).
+        PrüfeGleich(merkmale; X11Wert/PWinGravity).
+        z/p/abwarten(z/anzeige; X11Wert/False).
         Leeren(f).
 
         neu; fehler |= Fenster/Öffnen(»Lage«; 200; 100; /Unsichtbar; /Etwas(f/Lage())).
@@ -1949,7 +2029,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         PrüfeWahr(l/x == 60 ∧ l/y == 40 ∧ l/breite == 310 ∧ l/höhe == 200; »mit Lage geöffnet«).
         neu/Freigeben().
         z/p/größe_setzen(z/anzeige; z/fenster; 400; 300).
-        z/p/abwarten(z/anzeige; 0).
+        z/p/abwarten(z/anzeige; X11Wert/False).
         Leeren(f).
     }
 
@@ -1959,14 +2039,14 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         PrüfeGleich(breite; 200).
         PrüfeGleich(höhe; 100).
         PrüfeWahr(f/IstOffen()).
-        solange ¬Sichtbar(z) { z/p/abwarten(z/anzeige; 0). }
+        solange ¬Sichtbar(z) { z/p/abwarten(z/anzeige; X11Wert/False). }
         Leeren(f).
 
         PrüfeTasten(z; f).
         PrüfeMaus(z; f).
         PrüfeErweiterungen(z; f).
 
-        FokusSenden(z; 9).
+        FokusSenden(z; X11Wert/FocusIn).
         e | Ereignis = {}.
         PrüfeWahr(f/NächstesEreignis(&e)).
         weiche e
@@ -1976,7 +2056,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         }
 
         z/p/größe_setzen(z/anzeige; z/fenster; 400; 300).
-        z/p/abwarten(z/anzeige; 0).
+        z/p/abwarten(z/anzeige; X11Wert/False).
         weiche Nächstes(f)
         {
             /GrößeGeändert { /breite = gb; /höhe = gh } =>
@@ -1987,7 +2067,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             sonst => { Panik(»GrößeGeändert erwartet«). }
         }
         neu_breite; neu_höhe |= f/Größe().
-        PrüfeGleich(neu_breite + neu_höhe; 700).
+        PrüfeWahr(neu_breite == 400 ∧ neu_höhe == 300).
 
         PrüfeAnzeige(z; f).
 
@@ -2030,7 +2110,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         erg | Bool = unwahr.
         datei | Text = »libX11.so.6«.
-        weiche X11Lader/dlopen(datei/daten; 2)
+        weiche X11Lader/dlopen(datei/daten; X11Wert/RTLD_NOW)
         {
             /Nichts => { ergo unwahr. }
             /Etwas(b) =>
@@ -2128,7 +2208,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
         groß; zu_groß |= Fenster/Öffnen(»x«; 0; 10; /Unsichtbar).
         PrüfeWahr(zu_groß == /UngültigeGröße).
-        riesig; zu_riesig |= Fenster/Öffnen(»x«; 32768; 10; /Unsichtbar).
+        riesig; zu_riesig |= Fenster/Öffnen(»x«; N64(G16/MAX) + 1; 10; /Unsichtbar).
         PrüfeWahr(zu_riesig == /UngültigeGröße ∨ zu_riesig == /NichtUnterstützt).
         PrüfeWahr(¬groß/IstOffen() ∧ ¬riesig/IstOffen()).
     }
@@ -2178,7 +2258,7 @@ PrüfeLagezeile || ()
     falsche[4] = »1 2 0 3 -4 0 0«.
     falsche[5] = »99999999999999 2 0 3 4 0 0«.
     falsche[6] = »1 2 0 3 vier 0 0«.
-    für i | 0..7 { PrüfeWahr(¬IstLage(falsche[i]); falsche[i]). }
+    für i | 0..falsche/länge { PrüfeWahr(¬IstLage(falsche[i]); falsche[i]). }
 }
 
 Ausführen || () -> G32
@@ -2186,8 +2266,8 @@ Ausführen || () -> G32
     PrüfeUriListe().
     PrüfeLagezeile().
     werte | Systemwerte = Fenster/Systemwerte().
-    PrüfeWahr(werte/doppelklick >= 0,05 ∧ werte/doppelklick <= 5,0).
-    PrüfeWahr(werte/textfaktor >= 1,0 ∧ werte/textfaktor <= 2,25).
+    PrüfeWahr(werte/doppelklick >= DOPPELKLICK_MIN ∧ werte/doppelklick <= DOPPELKLICK_MAX).
+    PrüfeWahr(werte/textfaktor >= 1,0 ∧ werte/textfaktor <= TEXTFAKTOR_MAX).
     PrüfeWahr(werte/radzeilen >= -1,0).
     ohne | Fenster = {}.
     PrüfeWahr(ohne/SetzeTitel(»x«) == /UngültigesArgument).

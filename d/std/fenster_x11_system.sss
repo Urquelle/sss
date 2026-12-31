@@ -31,7 +31,6 @@ X11Lader || fremd »c«
 
 ## --- Strukturen, wie in C (x86-64) ----------------------------------------------------------------
 
-## `XEvent` ist eine Vereinigung von 192 Bytes
 ## Was die Quelle nach dem Ablegen von Dateien erfährt
 X11Ablageantwort || variante(N8)
 {
@@ -39,16 +38,122 @@ X11Ablageantwort || variante(N8)
     Angenommen.
 }
 
-X11EreignisKopf || schablone
+## Womit jedes Ereignis beginnt. In `fenster` steht je nach Art auch der Besitzer oder der Anforderer einer Auswahl.
+X11EreignisKopf || schablone ## C: XAnyEvent
 {
-    art | G32.
+    art        | G32.
+    laufnummer | N64.
+    gesendet   | G32.
+    anzeige    | N64.
+    fenster    | N64.
 }
 
-X11Ereignis || vereinigung
+X11Eingabe || schablone ## C: XKeyEvent, XButtonEvent und XMotionEvent
 {
-    mit kopf | X11EreignisKopf.
-    worte    | [24]N64.
+    kopf       | X11EreignisKopf.
+    wurzel     | N64.
+    kind       | N64.
+    zeit       | N64.
+    x, y       | G32.
+    wurzel_x, wurzel_y | G32.
+    zustand    | N32.   ## gehaltene Zusatztasten vor dem Ereignis
+    nummer     | N32.   ## Taste oder Knopf; bei einer Bewegung ohne Bedeutung
+    selber_schirm | G32.
 }
+
+X11Fokus || schablone ## C: XFocusChangeEvent
+{
+    kopf   | X11EreignisKopf.
+    weise  | G32.
+    detail | G32.
+}
+
+X11Freilegung || schablone ## C: XExposeEvent
+{
+    kopf  | X11EreignisKopf.
+    x, y, breite, höhe | G32.
+    folgen | G32.   ## so viele kommen noch
+}
+
+X11Maße || schablone ## C: XConfigureEvent
+{
+    kopf    | X11EreignisKopf.
+    fenster | N64.
+    x, y, breite, höhe | G32.
+}
+
+X11Eigenschaft || schablone ## C: XPropertyEvent
+{
+    kopf | X11EreignisKopf.
+    name | N64.
+}
+
+X11Auswahlverlust || schablone ## C: XSelectionClearEvent
+{
+    kopf    | X11EreignisKopf.
+    auswahl | N64.
+}
+
+X11Auswahlanfrage || schablone ## C: XSelectionRequestEvent
+{
+    kopf        | X11EreignisKopf.
+    anforderer  | N64.
+    auswahl     | N64.
+    ziel        | N64.
+    eigenschaft | N64.
+    zeit        | N64.
+}
+
+X11Auswahlantwort || schablone ## C: XSelectionEvent
+{
+    kopf        | X11EreignisKopf.
+    auswahl     | N64.
+    ziel        | N64.
+    eigenschaft | N64.
+    zeit        | N64.
+}
+
+X11Nachricht || schablone ## C: XClientMessageEvent mit fünf Worten
+{
+    kopf   | X11EreignisKopf.
+    typ    | N64.
+    format | G32.
+    w0, w1, w2, w3, w4 | N64.
+}
+
+## So viele Worte hat `XEvent`
+X11_EREIGNIS_WORTE || 24.
+
+X11Ereignis || vereinigung ## C: XEvent
+{
+    mit kopf    | X11EreignisKopf.
+    eingabe     | X11Eingabe.
+    fokus       | X11Fokus.
+    freilegung  | X11Freilegung.
+    maße        | X11Maße.
+    eigenschaft | X11Eigenschaft.
+    verlust     | X11Auswahlverlust.
+    anfrage     | X11Auswahlanfrage.
+    antwort     | X11Auswahlantwort.
+    nachricht   | X11Nachricht.
+    worte       | [X11_EREIGNIS_WORTE]N64.
+}
+
+## Die Eigenschaft WM_NORMAL_HINTS: XSizeHints, jedes Feld in einem `long`
+X11Größenwünsche || schablone
+{
+    merkmale | N64.
+    x, y, breite, höhe | N64.
+    kleinste_breite, kleinste_höhe | N64.
+    größte_breite, größte_höhe     | N64.
+    schritt_breite, schritt_höhe   | N64.
+    verhältnis_min_x, verhältnis_min_y, verhältnis_max_x, verhältnis_max_y | N64.
+    grund_breite, grund_höhe | N64.
+    anker    | N64.
+}
+
+## So viele Zeiger auf Funktionen hängen an XImage
+X11_BILD_FUNKTIONEN || 6.
 
 X11Darstellung || schablone ## C: Visual
 {
@@ -68,7 +173,284 @@ X11Bild || schablone ## C: XImage
     byte_folge, einheit, bit_folge, auffüllung, tiefe, zeile, bits_je_pixel | G32.
     rot, grün, blau | N64.
     privat        | Option[*N8].
-    funktionen    | [6]N64.
+    funktionen    | [X11_BILD_FUNKTIONEN]N64.
+}
+
+## --- Konstanten -----------------------------------------------------------------------------------
+
+## Tastennummern haben ein Byte
+X11_TASTEN || 256.
+## XC_num_glyphs: So viele Zeichen hat die Zeigerschrift
+X11_ZEIGERFORMEN || 154.
+## So viele Bytes darf ein Tastendruck an Text liefern
+X11_TEXT_PLATZ || 64.
+
+## Werte aus den Kopfdateien von X11 und der C-Bibliothek unter ihren Namen von dort, dazu wenige eigene (groß und deutsch)
+X11Wert || schablone { }
+impl X11Wert
+{
+    ## Arten der Ereignisse
+    KeyPress         | G32 = 2.
+    KeyRelease       | G32 = 3.
+    ButtonPress      | G32 = 4.
+    ButtonRelease    | G32 = 5.
+    MotionNotify     | G32 = 6.
+    FocusIn          | G32 = 9.
+    FocusOut         | G32 = 10.
+    Expose           | G32 = 12.
+    DestroyNotify    | G32 = 17.
+    ConfigureNotify  | G32 = 22.
+    PropertyNotify   | G32 = 28.
+    SelectionClear   | G32 = 29.
+    SelectionRequest | G32 = 30.
+    SelectionNotify  | G32 = 31.
+    ClientMessage    | G32 = 33.
+    MappingNotify    | G32 = 34.
+    ## Welche davon ein Fenster bekommt
+    NoEventMask              | G64 = 0.
+    KeyPressMask             | G64 = 1.
+    KeyReleaseMask           | G64 = 2.
+    ButtonPressMask          | G64 = 4.
+    ButtonReleaseMask        | G64 = 8.
+    PointerMotionMask        | G64 = 64.
+    ExposureMask             | G64 = 32768.
+    StructureNotifyMask      | G64 = 131072.
+    SubstructureNotifyMask   | G64 = 524288.
+    SubstructureRedirectMask | G64 = 1048576.
+    FocusChangeMask          | G64 = 2097152.
+    PropertyChangeMask       | G64 = 4194304.
+    MASKE_TASTEN     | G64 = X11Wert/KeyPressMask + X11Wert/KeyReleaseMask.
+    MASKE_MAUS       | G64 = X11Wert/ButtonPressMask + X11Wert/ButtonReleaseMask + X11Wert/PointerMotionMask.
+    MASKE_FENSTER    | G64 = X11Wert/ExposureMask + X11Wert/StructureNotifyMask + X11Wert/FocusChangeMask.
+    MASKE_ALLES      | G64 = X11Wert/MASKE_TASTEN + X11Wert/MASKE_MAUS + X11Wert/MASKE_FENSTER.
+    MASKE_VERWALTER  | G64 = X11Wert/SubstructureRedirectMask + X11Wert/SubstructureNotifyMask.
+    ## Zusatztasten in `zustand`: Mod1 ist Alt, Mod2 die Num-Feststellung
+    ShiftMask   | N32 = 1.
+    ControlMask | N32 = 4.
+    Mod1Mask    | N32 = 8.
+    Mod2Mask    | N32 = 16.
+    ## Knöpfe; 4 bis 7 sind das Rad, und nur die ersten fünf haben in X.h einen Namen
+    Button1          | N32 = 1.
+    Button2          | N32 = 2.
+    Button3          | N32 = 3.
+    Button4          | N32 = 4.
+    Button5          | N32 = 5.
+    KNOPF_RAD_LINKS  | N32 = 6.
+    KNOPF_RAD_RECHTS | N32 = 7.
+    KNOPF_ZURÜCK     | N32 = 8.
+    KNOPF_VOR        | N32 = 9.
+    ## Wie und wohin der Fokus wechselt
+    NotifyGrab    | G32 = 1.
+    NotifyUngrab  | G32 = 2.
+    NotifyPointer | G32 = 5.
+    ## Klassen der Darstellung, die Farben unmittelbar zeigen
+    TrueColor   | G32 = 4.
+    DirectColor | G32 = 5.
+    ## Eigenschaften und die Atome, die es immer gibt
+    Success             | G32 = 0.
+    AnyPropertyType     | N64 = 0.
+    PropModeReplace     | G32 = 0.
+    XA_ATOM             | N64 = 4.
+    XA_CARDINAL         | N64 = 6.
+    XA_RESOURCE_MANAGER | N64 = 23.
+    XA_WM_NAME          | N64 = 39.
+    XA_WM_NORMAL_HINTS  | N64 = 40.
+    XA_WM_SIZE_HINTS    | N64 = 41.
+    ## Bits je Eintrag einer Eigenschaft: Worte hält Xlib als `long`, also in 64 Bit
+    FORMAT_BYTES | G32 = 8.
+    FORMAT_WORTE | G32 = 32.
+    ## So viel wird höchstens gelesen, in Einheiten von vier Bytes
+    LESEN_STAND  | G64 = 64.
+    LESEN_LISTE  | G64 = 100000.
+    LESEN_INHALT | G64 = 1000000.
+    False       | G32 = 0.
+    True        | G32 = 1.
+    CurrentTime | N64 = 0.
+    ZPixmap     | G32 = 2.
+    ## Bits eines Pixels, zugleich die Grenze, auf die Zeilen aufgefüllt sind
+    PIXEL_BITS  | G32 = 32.
+    ## Der größte Wert eines Kanals in `Farbe`, und wie viele Werte er hat
+    KANAL_MAX   | N64 = 255.
+    KANAL_WERTE | N64 = 256.
+    ## Merkmale von XSizeHints und der Anker, bei dem Stellen die Fläche meinen und nicht den Rahmen des Fensterverwalters
+    USPosition    | N64 = 1.
+    PMinSize      | N64 = 16.
+    PMaxSize      | N64 = 32.
+    PWinGravity   | N64 = 512.
+    StaticGravity | N64 = 10.
+    ## Eingabemethode: Sie zeigt entstehenden Text und ihren Zustand selbst
+    XIMPreeditNothing | N64 = 8.
+    XIMStatusNothing  | N64 = 1024.
+    XIM_STIL          | N64 = X11Wert/XIMPreeditNothing + X11Wert/XIMStatusNothing.
+    XLookupChars      | G32 = 2.
+    XLookupBoth       | G32 = 4.
+    ## Formen aus der Zeigerschrift (X11/cursorfont.h)
+    XC_circle            | N32 = 24.
+    XC_crosshair         | N32 = 34.
+    XC_hand2             | N32 = 60.
+    XC_left_ptr          | N32 = 68.
+    XC_sb_h_double_arrow | N32 = 108.
+    XC_sb_v_double_arrow | N32 = 116.
+    XC_top_left_corner   | N32 = 134.
+    XC_top_right_corner  | N32 = 136.
+    XC_xterm             | N32 = 152.
+    ## Bitten an den Fensterverwalter (EWMH): was mit einem Zustand geschieht, und wer bittet
+    STAND_WEG          | N64 = 0.
+    STAND_SETZEN       | N64 = 1.
+    QUELLE_ANWENDUNG   | N64 = 1.
+    ## So viele Worte stehen in _NET_WM_ICON vor den Pixeln: Breite und Höhe
+    SYMBOL_KOPF        | N64 = 2.
+    ## XDND: unsere Fassung, die erste mit einer Antwort in XdndFinished, und wo die der Quelle in den Merkmalen steht
+    XDND_FASSUNG       | N64 = 5.
+    XDND_MIT_ANTWORT   | N64 = 2.
+    XDND_FASSUNG_AB    | N64 = 16777216.
+    XDND_FASSUNG_WERTE | N64 = 256.
+    ## Zwei Koordinaten in einem Wort: So viele Werte hat jede, und ab hier ist sie negativ
+    HÄLFTE         | N64 = 65536.
+    HÄLFTE_NEGATIV | N64 = 32768.
+    ## C-Bibliothek
+    RTLD_NOW | G32 = 2.
+    LC_CTYPE | G32 = 0.
+    POLLIN   | N16 = 1.
+    ## Länger wartet `poll` nicht am Stück (ms)
+    POLL_MAX | G64 = 2147483646.
+    ## Zeiten
+    NANOS_JE_MS   | G64 = 1000000.
+    MS_JE_SEKUNDE | D32 = 1000,0.
+    ## So lange darf der Besitzer der Zwischenablage auf sich warten lassen
+    ANTWORT_FRIST_NANOS | G64 = 3000000000.
+    ## So lange nach dem Vollbild kann ein Fenster noch so groß sein wie der Bildschirm (ms)
+    VOLLBILD_NACHLAUF_MS | G64 = 500.
+    ## Glaubwürdige Doppelklickzeiten aus einer Datei (ms), und ab wann keine Ziffer mehr zählt
+    DOPPELKLICK_MIN | N32 = 50.
+    DOPPELKLICK_MAX | N32 = 5000.
+    ZAHL_ZU_GROẞ    | N32 = 100000.
+    ## Punkte je Zoll bei 100 %
+    STANDARD_DPI | D32 = 96,0.
+    ## So viele Pixel eines Fensters müssen auf dem Schreibtisch liegen
+    RAND_SICHTBAR | G32 = 32.
+    ZEHN | N32 = 10.
+}
+
+## Zeichen einer Taste unter ihren Namen aus X11/keysymdef.h
+X11Zeichen || schablone { }
+impl X11Zeichen
+{
+    ## Leertaste, Ziffern und Buchstaben
+    XK_space | N64 = 32.
+    XK_0     | N64 = 48.
+    XK_1     | N64 = 49.
+    XK_2     | N64 = 50.
+    XK_3     | N64 = 51.
+    XK_4     | N64 = 52.
+    XK_5     | N64 = 53.
+    XK_6     | N64 = 54.
+    XK_7     | N64 = 55.
+    XK_8     | N64 = 56.
+    XK_9     | N64 = 57.
+    XK_a     | N64 = 97.
+    XK_b     | N64 = 98.
+    XK_c     | N64 = 99.
+    XK_d     | N64 = 100.
+    XK_e     | N64 = 101.
+    XK_f     | N64 = 102.
+    XK_g     | N64 = 103.
+    XK_h     | N64 = 104.
+    XK_i     | N64 = 105.
+    XK_j     | N64 = 106.
+    XK_k     | N64 = 107.
+    XK_l     | N64 = 108.
+    XK_m     | N64 = 109.
+    XK_n     | N64 = 110.
+    XK_o     | N64 = 111.
+    XK_p     | N64 = 112.
+    XK_q     | N64 = 113.
+    XK_r     | N64 = 114.
+    XK_s     | N64 = 115.
+    XK_t     | N64 = 116.
+    XK_u     | N64 = 117.
+    XK_v     | N64 = 118.
+    XK_w     | N64 = 119.
+    XK_x     | N64 = 120.
+    XK_y     | N64 = 121.
+    XK_z     | N64 = 122.
+    ## Tottasten und die dritte Ebene
+    XK_ISO_Level3_Shift | N64 = 65027.
+    XK_ISO_Left_Tab     | N64 = 65056.
+    XK_dead_grave       | N64 = 65104.
+    XK_dead_acute       | N64 = 65105.
+    XK_dead_circumflex  | N64 = 65106.
+    ## Steuertasten
+    XK_BackSpace | N64 = 65288.
+    XK_Tab       | N64 = 65289.
+    XK_Return    | N64 = 65293.
+    XK_Escape    | N64 = 65307.
+    XK_Home      | N64 = 65360.
+    XK_Left      | N64 = 65361.
+    XK_Up        | N64 = 65362.
+    XK_Right     | N64 = 65363.
+    XK_Down      | N64 = 65364.
+    XK_Prior     | N64 = 65365.
+    XK_Next      | N64 = 65366.
+    XK_End       | N64 = 65367.
+    XK_Insert    | N64 = 65379.
+    ## Ziffernblock
+    XK_KP_Space     | N64 = 65408.
+    XK_KP_Enter     | N64 = 65421.
+    XK_KP_Home      | N64 = 65429.
+    XK_KP_Left      | N64 = 65430.
+    XK_KP_Up        | N64 = 65431.
+    XK_KP_Right     | N64 = 65432.
+    XK_KP_Down      | N64 = 65433.
+    XK_KP_Prior     | N64 = 65434.
+    XK_KP_Next      | N64 = 65435.
+    XK_KP_End       | N64 = 65436.
+    XK_KP_Insert    | N64 = 65438.
+    XK_KP_Delete    | N64 = 65439.
+    XK_KP_Multiply  | N64 = 65450.
+    XK_KP_Add       | N64 = 65451.
+    XK_KP_Separator | N64 = 65452.
+    XK_KP_Subtract  | N64 = 65453.
+    XK_KP_Decimal   | N64 = 65454.
+    XK_KP_Divide    | N64 = 65455.
+    XK_KP_0         | N64 = 65456.
+    XK_KP_1         | N64 = 65457.
+    XK_KP_2         | N64 = 65458.
+    XK_KP_3         | N64 = 65459.
+    XK_KP_4         | N64 = 65460.
+    XK_KP_5         | N64 = 65461.
+    XK_KP_6         | N64 = 65462.
+    XK_KP_7         | N64 = 65463.
+    XK_KP_8         | N64 = 65464.
+    XK_KP_9         | N64 = 65465.
+    XK_KP_Equal     | N64 = 65469.
+    ## Funktions- und Zusatztasten
+    XK_F1        | N64 = 65470.
+    XK_F2        | N64 = 65471.
+    XK_F3        | N64 = 65472.
+    XK_F4        | N64 = 65473.
+    XK_F5        | N64 = 65474.
+    XK_F6        | N64 = 65475.
+    XK_F7        | N64 = 65476.
+    XK_F8        | N64 = 65477.
+    XK_F9        | N64 = 65478.
+    XK_F10       | N64 = 65479.
+    XK_F11       | N64 = 65480.
+    XK_F12       | N64 = 65481.
+    XK_Shift_L   | N64 = 65505.
+    XK_Shift_R   | N64 = 65506.
+    XK_Control_L | N64 = 65507.
+    XK_Control_R | N64 = 65508.
+    XK_Caps_Lock | N64 = 65509.
+    XK_Alt_L     | N64 = 65513.
+    XK_Alt_R     | N64 = 65514.
+    XK_Delete    | N64 = 65535.
+    ## Bis hier reichen ASCII und Latin-1, deren Zeichen für sich selbst stehen
+    ASCII_ENDE  | N64 = 128.
+    LATIN1_ENDE | N64 = 256.
+    ## Von hier bis hier liegen die übrigen Zeichen von Unicode, um den Anfang verschoben
+    UNICODE_AB   | N64 = 16777216.
+    UNICODE_ENDE | N64 = 17891328.
 }
 
 ## Nur Zeiger auf C-Funktionen: `X11Laden` füllt sie mit `dlsym`
@@ -127,7 +509,7 @@ X11Funktionen || schablone
     höhe_schirm       | fremd ([*]N8; G32) -> G32.
 }
 
-## Ein Farbkanal im Pixel des Servers: `wert * höchst : 255`, an der Stelle `stelle`
+## Ein Farbkanal im Pixel des Servers: `wert * höchst : KANAL_MAX`, an der Stelle `stelle`
 X11Kanal || schablone
 {
     stelle | N64.
@@ -150,13 +532,13 @@ X11Sitzung || schablone
     name_neu    | N64.         ## _NET_WM_NAME
     utf8        | N64.         ## UTF8_STRING
     eingabe     | Option[[*]N8]. ## XIM
-    gehalten    | [256]Bool.   ## gehaltene Tasten nach Tastennummer
+    gehalten    | [X11_TASTEN]Bool. ## gehaltene Tasten nach Tastennummer
     ## Der zuletzt gemeldete Tastendruck: eine Eingabemethode schickt ihn ein zweites Mal
     letzte_taste | N32.
     letzte_zeit  | N64.
     wurzel       | N64.
     skalierung   | D32.         ## letzter bekannter Faktor aus `Xft.dpi`
-    zeiger       | [256]N64.    ## angelegte Mauszeiger nach Form der Zeigerschrift
+    zeiger       | [X11_ZEIGERFORMEN]N64. ## angelegte Mauszeiger nach Form der Zeigerschrift
     ## Zwischenablage: Atome, der Besitzer und die Kopie des Textes mit Nullbyte am Ende
     zwischenablage | N64.       ## CLIPBOARD
     ziele        | N64.         ## TARGETS
@@ -243,16 +625,16 @@ x11         | Option[*dyn X11Treiber] = /Nichts.
 X11Binde || (bibliothek | *N8; name | Text; ziel | []N8) -> Bool
 {
     adresse | N64 = X11Lader/dlsym(bibliothek; name/daten).
-    wenn adresse == 0 ∨ ziel/länge != 8 { ergo unwahr. }
+    wenn adresse == 0 ∨ ziel/länge != TypGröße(N64) { ergo unwahr. }
     quelle | []N8 = ObjektAlsBytes(&adresse).
-    SpeicherKopieren(ziel/daten; quelle/daten; 8).
+    SpeicherKopieren(ziel/daten; quelle/daten; ziel/länge).
     ergo wahr.
 }
 
 X11Laden || (f | *X11Funktionen) -> Bool
 {
     datei | Text = »libX11.so.6«.
-    geladen | Option[*N8] = X11Lader/dlopen(datei/daten; 2).   ## RTLD_NOW
+    geladen | Option[*N8] = X11Lader/dlopen(datei/daten; X11Wert/RTLD_NOW).
     weiche geladen
     {
         /Nichts => {}
@@ -320,28 +702,30 @@ X11KanalVon || (maske | N64) -> X11Kanal
     ergo { /stelle = stelle; /höchst = maske : stelle }.
 }
 
+## Ob eine Sprache »C« heißt
+X11SpracheC || (name | [*]N8) -> Bool { ergo N32(name[0]) == FensterZeichencode/GROẞ_C ∧ name[1] == 0. }
+
 ## Ohne gesetzte Sprache (»C«) kennt Xlib nur Latin-1: dann die der Umgebung, sonst C.UTF-8
 X11Sprache || (s | *X11Sitzung)
 {
-    ## LC_CTYPE
-    weiche X11Lader/setlocale(0; /Nichts)
+    weiche X11Lader/setlocale(X11Wert/LC_CTYPE; /Nichts)
     {
         /Nichts => {}
         /Etwas(jetzt) =>
         {
-            wenn jetzt[0] != 67 ∨ jetzt[1] != 0 { ergo. }
+            wenn ¬X11SpracheC(jetzt) { ergo. }
         }
     }
     leer | Text = »«.
     utf8 | Text = »C.UTF-8«.
-    weiche X11Lader/setlocale(0; /Etwas(leer/daten))
+    weiche X11Lader/setlocale(X11Wert/LC_CTYPE; /Etwas(leer/daten))
     {
-        /Nichts => { X11Lader/setlocale(0; /Etwas(utf8/daten)). }
+        /Nichts => { X11Lader/setlocale(X11Wert/LC_CTYPE; /Etwas(utf8/daten)). }
         /Etwas(neu) =>
         {
-            wenn (neu[0] == 67 ∧ neu[1] == 0) ∨ s/f/sprache_geht() == 0
+            wenn X11SpracheC(neu) ∨ s/f/sprache_geht() == 0
             {
-                X11Lader/setlocale(0; /Etwas(utf8/daten)).
+                X11Lader/setlocale(X11Wert/LC_CTYPE; /Etwas(utf8/daten)).
             }
         }
     }
@@ -349,7 +733,7 @@ X11Sprache || (s | *X11Sitzung)
 
 X11Atom || (s | *X11Sitzung; name | Text) -> N64
 {
-    ergo s/f/atom(s/anzeige; name/daten; 0).
+    ergo s/f/atom(s/anzeige; name/daten; X11Wert/False).
 }
 
 ## Lädt Xlib und verbindet mit dem Server aus `DISPLAY`; `/Nichts`, wenn das nicht geht
@@ -385,7 +769,7 @@ X11Verbinden || () -> Option[*X11Sitzung]
             s/tiefe = s/f/standard_tiefe(s/anzeige; s/schirm).
             art | *X11Darstellung = s/f/standard_art(s/anzeige; s/schirm).
             ## Nur Server, die Farben unmittelbar darstellen (TrueColor, DirectColor)
-            wenn art/klasse != 4 ∧ art/klasse != 5 { ergo /Nichts. }
+            wenn art/klasse != X11Wert/TrueColor ∧ art/klasse != X11Wert/DirectColor { ergo /Nichts. }
             s/rot = X11KanalVon(art/rot).
             s/grün = X11KanalVon(art/grün).
             s/blau = X11KanalVon(art/blau).
@@ -418,11 +802,11 @@ X11Verbinden || () -> Option[*X11Sitzung]
             s/stand_verborgen = X11Atom(s; »_NET_WM_STATE_HIDDEN«).
             s/aktives = X11Atom(s; »_NET_ACTIVE_WINDOW«).
             s/wurzel = s/f/wurzel_fenster(s/anzeige; s/schirm).
-            ## PropertyChangeMask: ändert sich RESOURCE_MANAGER, hat sich `Xft.dpi` womöglich geändert
-            s/f/wähle_ereignisse(s/anzeige; s/wurzel; 4194304).
+            ## Ändert sich RESOURCE_MANAGER, hat sich `Xft.dpi` womöglich geändert
+            s/f/wähle_ereignisse(s/anzeige; s/wurzel; X11Wert/PropertyChangeMask).
             s/skalierung = s/SkalierungLesen().
             ## Gehaltene Tasten ohne vorgetäuschtes Loslassen wiederholen
-            s/f/echte_wiederholung(s/anzeige; 1; /Nichts).
+            s/f/echte_wiederholung(s/anzeige; X11Wert/True; /Nichts).
             leer | Text = »«.
             s/f/sprach_zusätze(leer/daten).
             s/eingabe = s/f/öffne_eingabe(s/anzeige; /Nichts; /Nichts; /Nichts).
@@ -440,19 +824,14 @@ X11Lang || (zahl | G32) -> N64
     ergo N64/MAX - N64(-(zahl + 1)).
 }
 
-## Schreibt eine Zahl bzw. ein Wort an den Versatz eines Ereignisses, das gesendet werden soll
-X11SetzeZahl || (e | *X11Ereignis; versatz | N64; zahl | G32)
-{
-    ziel | []N8 = ObjektAlsBytes(e).
-    quelle | []N8 = ObjektAlsBytes(&zahl).
-    SpeicherKopieren(ziel/daten + versatz; quelle/daten; 4).
-}
+## Die Antwort auf TARGETS, und was für ein maximiertes Fenster in _NET_WM_STATE steht: je ein Atom in einem Wort
+X11Ziele || schablone { ziele, utf8, text_utf8 | N64. }
+X11Maximal || schablone { breit, hoch | N64. }
 
-X11SetzeWort || (e | *X11Ereignis; versatz | N64; wort | N64)
+## Schreibt eine Eigenschaft aus Worten (Format 32, in Xlib je ein `long`)
+X11SetzeWorte || (s | *X11Sitzung; fenster | N64; name | N64; art | N64; worte | []N8)
 {
-    ziel | []N8 = ObjektAlsBytes(e).
-    quelle | []N8 = ObjektAlsBytes(&wort).
-    SpeicherKopieren(ziel/daten + versatz; quelle/daten; 8).
+    s/f/eigenschaft(s/anzeige; fenster; name; art; X11Wert/FORMAT_WORTE; X11Wert/PropModeReplace; worte/daten; G32(worte/länge : TypGröße(N64))).
 }
 
 ## Die Form aus der Zeigerschrift (X11/cursorfont.h) für eine `Zeigerform`
@@ -460,18 +839,20 @@ X11ZeigerNummer || (form | Zeigerform) -> N32
 {
     weiche form
     {
-        /Standard         => { ergo 68. }    ## XC_left_ptr
-        /Hand             => { ergo 60. }    ## XC_hand2
-        /Text             => { ergo 152. }   ## XC_xterm
-        /Waagerecht       => { ergo 108. }   ## XC_sb_h_double_arrow
-        /Senkrecht        => { ergo 116. }   ## XC_sb_v_double_arrow
-        /DiagonalFallend  => { ergo 134. }   ## XC_top_left_corner
-        /DiagonalSteigend => { ergo 136. }   ## XC_top_right_corner
-        /Kreuz            => { ergo 34. }    ## XC_crosshair
-        /Verboten         => { ergo 24. }    ## XC_circle
+        /Standard         => { ergo X11Wert/XC_left_ptr. }
+        /Hand             => { ergo X11Wert/XC_hand2. }
+        /Text             => { ergo X11Wert/XC_xterm. }
+        /Waagerecht       => { ergo X11Wert/XC_sb_h_double_arrow. }
+        /Senkrecht        => { ergo X11Wert/XC_sb_v_double_arrow. }
+        /DiagonalFallend  => { ergo X11Wert/XC_top_left_corner. }
+        /DiagonalSteigend => { ergo X11Wert/XC_top_right_corner. }
+        /Kreuz            => { ergo X11Wert/XC_crosshair. }
+        /Verboten         => { ergo X11Wert/XC_circle. }
     }
-    ergo 68.
+    ergo X11Wert/XC_left_ptr.
 }
+
+X11IstZiffer || (c | N8) -> Bool { ergo N32(c) >= FensterZeichencode/ZIFFER_0 ∧ N32(c) <= FensterZeichencode/ZIFFER_9. }
 
 ## Der Wert von `Xft.dpi` aus dem Text von RESOURCE_MANAGER; 0, wenn er fehlt
 X11Dpi || (b | []N8) -> D32
@@ -482,24 +863,25 @@ X11Dpi || (b | []N8) -> D32
     solange i + n <= b/länge
     {
         ## Nur am Zeilenanfang
-        wenn (i == 0 ∨ b[i - 1] == 10) ∧ SpeicherVergleichen(b/daten + i; name/daten; n) == 0
+        wenn (i == 0 ∨ N32(b[i - 1]) == FensterZeichencode/ZEILENVORSCHUB) ∧ SpeicherVergleichen(b/daten + i; name/daten; n) == 0
         {
             j | N64 = i + n.
-            solange j < b/länge ∧ (b[j] == 32 ∨ b[j] == 9) { j += 1. }
+            solange j < b/länge ∧ (N32(b[j]) == FensterZeichencode/LEERZEICHEN ∨ N32(b[j]) == FensterZeichencode/TABULATOR) { j += 1. }
+            zehn | D32 = D32(X11Wert/ZEHN).
             dpi | D32 = 0,0.
-            solange j < b/länge ∧ b[j] >= 48 ∧ b[j] <= 57
+            solange j < b/länge ∧ X11IstZiffer(b[j])
             {
-                dpi = dpi * 10,0 + D32(N32(b[j]) - 48).
+                dpi = dpi * zehn + D32(N32(b[j]) - FensterZeichencode/ZIFFER_0).
                 j += 1.
             }
-            wenn j < b/länge ∧ b[j] == 46
+            wenn j < b/länge ∧ N32(b[j]) == FensterZeichencode/PUNKT
             {
                 j += 1.
-                stelle | D32 = 0,1.
-                solange j < b/länge ∧ b[j] >= 48 ∧ b[j] <= 57
+                stelle | D32 = 1,0 : zehn.
+                solange j < b/länge ∧ X11IstZiffer(b[j])
                 {
-                    dpi += D32(N32(b[j]) - 48) * stelle.
-                    stelle = stelle : 10,0.
+                    dpi += D32(N32(b[j]) - FensterZeichencode/ZIFFER_0) * stelle.
+                    stelle = stelle : zehn.
                     j += 1.
                 }
             }
@@ -522,9 +904,9 @@ X11Enthält || (name | Text; muster | Text) -> Bool
         gleich | Bool = wahr.
         für k | 0..muster/länge
         {
-            c | N8 = name/daten[i + k].
-            wenn c >= 65 ∧ c <= 90 { c += 32. }
-            wenn c != muster/daten[k] { gleich = unwahr. raus. }
+            c | N32 = N32(name/daten[i + k]).
+            wenn c >= FensterZeichencode/GROẞ_A ∧ c <= FensterZeichencode/GROẞ_Z { c += FensterZeichencode/KLEIN_A - FensterZeichencode/GROẞ_A. }
+            wenn c != N32(muster/daten[k]) { gleich = unwahr. raus. }
         }
         wenn gleich { ergo wahr. }
     }
@@ -557,10 +939,10 @@ X11WerteAusDatei || (basis | Text; rest | Text; werte | *Systemwerte)
                     für k | 0..rechts/länge
                     {
                         c | N8 = rechts/daten[k].
-                        wenn c < 48 ∨ c > 57 ∨ ms > 100000 { raus. }
-                        ms = ms * 10 + N32(c) - 48.
+                        wenn ¬X11IstZiffer(c) ∨ ms > X11Wert/ZAHL_ZU_GROẞ { raus. }
+                        ms = ms * X11Wert/ZEHN + N32(c) - FensterZeichencode/ZIFFER_0.
                     }
-                    wenn ms >= 50 ∧ ms <= 5000 { werte/doppelklick = D32(ms) : 1000,0. }
+                    wenn ms >= X11Wert/DOPPELKLICK_MIN ∧ ms <= X11Wert/DOPPELKLICK_MAX { werte/doppelklick = D32(ms) : X11Wert/MS_JE_SEKUNDE. }
                 }
             }
         }
@@ -613,14 +995,12 @@ X11SchemaAusDatei || (basis | Text; rest | Text) -> Farbschema
 ## Ereignisse
 ## ---------------------------------------------------------------------------
 
-X11Zahl || (e | *X11Ereignis; versatz | N64) -> G32
+## Die Koordinate mit Vorzeichen in den unteren 16 Bit
+X11Koordinate || (wort | N64) -> G32
 {
-    ergo LeseWert(G32; ObjektAlsBytes(e); versatz).
-}
-
-X11Wort || (e | *X11Ereignis; versatz | N64) -> N64
-{
-    ergo LeseWert(N64; ObjektAlsBytes(e); versatz).
+    hälfte | N64 = wort % X11Wert/HÄLFTE.
+    wenn hälfte >= X11Wert/HÄLFTE_NEGATIV { ergo G32(hälfte) - G32(X11Wert/HÄLFTE). }
+    ergo G32(hälfte).
 }
 
 X11FensterNummer || (z | *FensterZustand) -> N64
@@ -656,50 +1036,95 @@ X11Taste || (zeichen | N64) -> Taste
 {
     weiche zeichen
     {
-        97 => { ergo /A. } 98 => { ergo /B. } 99 => { ergo /C. } 100 => { ergo /D. }
-        101 => { ergo /E. } 102 => { ergo /F. } 103 => { ergo /G. } 104 => { ergo /H. }
-        105 => { ergo /I. } 106 => { ergo /J. } 107 => { ergo /K. } 108 => { ergo /L. }
-        109 => { ergo /M. } 110 => { ergo /N. } 111 => { ergo /O. } 112 => { ergo /P. }
-        113 => { ergo /Q. } 114 => { ergo /R. } 115 => { ergo /S. } 116 => { ergo /T. }
-        117 => { ergo /U. } 118 => { ergo /V. } 119 => { ergo /W. } 120 => { ergo /X. }
-        121 => { ergo /Y. } 122 => { ergo /Z. }
-        48 => { ergo /Ziffer0. } 49 => { ergo /Ziffer1. } 50 => { ergo /Ziffer2. }
-        51 => { ergo /Ziffer3. } 52 => { ergo /Ziffer4. } 53 => { ergo /Ziffer5. }
-        54 => { ergo /Ziffer6. } 55 => { ergo /Ziffer7. } 56 => { ergo /Ziffer8. }
-        57 => { ergo /Ziffer9. }
-        32 => { ergo /Leertaste. }
-        65288 => { ergo /Rücktaste. }
-        65289 => { ergo /Tabulator. } 65056 => { ergo /Tabulator. }
-        65293 => { ergo /Eingabe. } 65421 => { ergo /Eingabe. }
-        65307 => { ergo /Escape. }
-        65535 => { ergo /Entfernen. } 65439 => { ergo /Entfernen. }
-        65379 => { ergo /Einfügen. } 65438 => { ergo /Einfügen. }
-        65360 => { ergo /Pos1. } 65429 => { ergo /Pos1. }
-        65367 => { ergo /Ende. } 65436 => { ergo /Ende. }
-        65365 => { ergo /BildAuf. } 65434 => { ergo /BildAuf. }
-        65366 => { ergo /BildAb. } 65435 => { ergo /BildAb. }
-        65361 => { ergo /Links. } 65430 => { ergo /Links. }
-        65362 => { ergo /Hoch. } 65431 => { ergo /Hoch. }
-        65363 => { ergo /Rechts. } 65432 => { ergo /Rechts. }
-        65364 => { ergo /Runter. } 65433 => { ergo /Runter. }
+        X11Zeichen/XK_a => { ergo /A. }
+        X11Zeichen/XK_b => { ergo /B. }
+        X11Zeichen/XK_c => { ergo /C. }
+        X11Zeichen/XK_d => { ergo /D. }
+        X11Zeichen/XK_e => { ergo /E. }
+        X11Zeichen/XK_f => { ergo /F. }
+        X11Zeichen/XK_g => { ergo /G. }
+        X11Zeichen/XK_h => { ergo /H. }
+        X11Zeichen/XK_i => { ergo /I. }
+        X11Zeichen/XK_j => { ergo /J. }
+        X11Zeichen/XK_k => { ergo /K. }
+        X11Zeichen/XK_l => { ergo /L. }
+        X11Zeichen/XK_m => { ergo /M. }
+        X11Zeichen/XK_n => { ergo /N. }
+        X11Zeichen/XK_o => { ergo /O. }
+        X11Zeichen/XK_p => { ergo /P. }
+        X11Zeichen/XK_q => { ergo /Q. }
+        X11Zeichen/XK_r => { ergo /R. }
+        X11Zeichen/XK_s => { ergo /S. }
+        X11Zeichen/XK_t => { ergo /T. }
+        X11Zeichen/XK_u => { ergo /U. }
+        X11Zeichen/XK_v => { ergo /V. }
+        X11Zeichen/XK_w => { ergo /W. }
+        X11Zeichen/XK_x => { ergo /X. }
+        X11Zeichen/XK_y => { ergo /Y. }
+        X11Zeichen/XK_z => { ergo /Z. }
+        X11Zeichen/XK_0 => { ergo /Ziffer0. }
+        X11Zeichen/XK_1 => { ergo /Ziffer1. }
+        X11Zeichen/XK_2 => { ergo /Ziffer2. }
+        X11Zeichen/XK_3 => { ergo /Ziffer3. }
+        X11Zeichen/XK_4 => { ergo /Ziffer4. }
+        X11Zeichen/XK_5 => { ergo /Ziffer5. }
+        X11Zeichen/XK_6 => { ergo /Ziffer6. }
+        X11Zeichen/XK_7 => { ergo /Ziffer7. }
+        X11Zeichen/XK_8 => { ergo /Ziffer8. }
+        X11Zeichen/XK_9 => { ergo /Ziffer9. }
+        X11Zeichen/XK_space => { ergo /Leertaste. }
+        X11Zeichen/XK_BackSpace => { ergo /Rücktaste. }
+        X11Zeichen/XK_Tab ∨ X11Zeichen/XK_ISO_Left_Tab => { ergo /Tabulator. }
+        X11Zeichen/XK_Return ∨ X11Zeichen/XK_KP_Enter => { ergo /Eingabe. }
+        X11Zeichen/XK_Escape => { ergo /Escape. }
+        X11Zeichen/XK_Delete ∨ X11Zeichen/XK_KP_Delete => { ergo /Entfernen. }
+        X11Zeichen/XK_Insert ∨ X11Zeichen/XK_KP_Insert => { ergo /Einfügen. }
+        X11Zeichen/XK_Home ∨ X11Zeichen/XK_KP_Home => { ergo /Pos1. }
+        X11Zeichen/XK_End ∨ X11Zeichen/XK_KP_End => { ergo /Ende. }
+        X11Zeichen/XK_Prior ∨ X11Zeichen/XK_KP_Prior => { ergo /BildAuf. }
+        X11Zeichen/XK_Next ∨ X11Zeichen/XK_KP_Next => { ergo /BildAb. }
+        X11Zeichen/XK_Left ∨ X11Zeichen/XK_KP_Left => { ergo /Links. }
+        X11Zeichen/XK_Up ∨ X11Zeichen/XK_KP_Up => { ergo /Hoch. }
+        X11Zeichen/XK_Right ∨ X11Zeichen/XK_KP_Right => { ergo /Rechts. }
+        X11Zeichen/XK_Down ∨ X11Zeichen/XK_KP_Down => { ergo /Runter. }
         ## Ziffernblock mit Num-Feststellung
-        65456 => { ergo /Num0. } 65457 => { ergo /Num1. } 65458 => { ergo /Num2. }
-        65459 => { ergo /Num3. } 65460 => { ergo /Num4. } 65461 => { ergo /Num5. }
-        65462 => { ergo /Num6. } 65463 => { ergo /Num7. } 65464 => { ergo /Num8. }
-        65465 => { ergo /Num9. }
-        65450 => { ergo /NumMal. } 65451 => { ergo /NumPlus. } 65453 => { ergo /NumMinus. }
-        65452 => { ergo /NumKomma. } 65454 => { ergo /NumKomma. } 65455 => { ergo /NumGeteilt. }
-        65470 => { ergo /F1. } 65471 => { ergo /F2. } 65472 => { ergo /F3. } 65473 => { ergo /F4. }
-        65474 => { ergo /F5. } 65475 => { ergo /F6. } 65476 => { ergo /F7. } 65477 => { ergo /F8. }
-        65478 => { ergo /F9. } 65479 => { ergo /F10. } 65480 => { ergo /F11. } 65481 => { ergo /F12. }
-        65505 => { ergo /Umschalt. } 65506 => { ergo /Umschalt. }
-        65507 => { ergo /Strg. } 65508 => { ergo /Strg. }
-        65513 => { ergo /Alt. } 65514 => { ergo /Alt. } 65027 => { ergo /Alt. }
-        65509 => { ergo /Feststell. }
-        ## Tottasten: dead_grave, dead_acute, dead_circumflex
-        65104 => { ergo /Gravis. } 65105 => { ergo /Akut. } 65106 => { ergo /Zirkumflex. }
+        X11Zeichen/XK_KP_0 => { ergo /Num0. }
+        X11Zeichen/XK_KP_1 => { ergo /Num1. }
+        X11Zeichen/XK_KP_2 => { ergo /Num2. }
+        X11Zeichen/XK_KP_3 => { ergo /Num3. }
+        X11Zeichen/XK_KP_4 => { ergo /Num4. }
+        X11Zeichen/XK_KP_5 => { ergo /Num5. }
+        X11Zeichen/XK_KP_6 => { ergo /Num6. }
+        X11Zeichen/XK_KP_7 => { ergo /Num7. }
+        X11Zeichen/XK_KP_8 => { ergo /Num8. }
+        X11Zeichen/XK_KP_9 => { ergo /Num9. }
+        X11Zeichen/XK_KP_Multiply => { ergo /NumMal. }
+        X11Zeichen/XK_KP_Add => { ergo /NumPlus. }
+        X11Zeichen/XK_KP_Subtract => { ergo /NumMinus. }
+        X11Zeichen/XK_KP_Separator ∨ X11Zeichen/XK_KP_Decimal => { ergo /NumKomma. }
+        X11Zeichen/XK_KP_Divide => { ergo /NumGeteilt. }
+        X11Zeichen/XK_F1 => { ergo /F1. }
+        X11Zeichen/XK_F2 => { ergo /F2. }
+        X11Zeichen/XK_F3 => { ergo /F3. }
+        X11Zeichen/XK_F4 => { ergo /F4. }
+        X11Zeichen/XK_F5 => { ergo /F5. }
+        X11Zeichen/XK_F6 => { ergo /F6. }
+        X11Zeichen/XK_F7 => { ergo /F7. }
+        X11Zeichen/XK_F8 => { ergo /F8. }
+        X11Zeichen/XK_F9 => { ergo /F9. }
+        X11Zeichen/XK_F10 => { ergo /F10. }
+        X11Zeichen/XK_F11 => { ergo /F11. }
+        X11Zeichen/XK_F12 => { ergo /F12. }
+        X11Zeichen/XK_Shift_L ∨ X11Zeichen/XK_Shift_R => { ergo /Umschalt. }
+        X11Zeichen/XK_Control_L ∨ X11Zeichen/XK_Control_R => { ergo /Strg. }
+        X11Zeichen/XK_Alt_L ∨ X11Zeichen/XK_Alt_R ∨ X11Zeichen/XK_ISO_Level3_Shift => { ergo /Alt. }
+        X11Zeichen/XK_Caps_Lock => { ergo /Feststell. }
+        ## Tottasten
+        X11Zeichen/XK_dead_grave => { ergo /Gravis. }
+        X11Zeichen/XK_dead_acute => { ergo /Akut. }
+        X11Zeichen/XK_dead_circumflex => { ergo /Zirkumflex. }
         ## Zeichen aus Latin-1 stehen für sich selbst
-        sonst => { wenn zeichen < 256 { ergo FensterSatzzeichen(N32(zeichen)). } ergo /Unbekannt. }
+        sonst => { wenn zeichen < X11Zeichen/LATIN1_ENDE { ergo FensterSatzzeichen(N32(zeichen)). } ergo /Unbekannt. }
     }
     ergo /Unbekannt.
 }
@@ -711,17 +1136,17 @@ impl X11Sitzung
     {
         zeichen | N64 = ego/f/taste_zeichen(e; 0).
         ## Auf dem Ziffernblock entscheidet die Num-Feststellung (Mod2) über die zweite Ebene
-        wenn zeichen >= 65408 ∧ zeichen <= 65469 ∧ (zustand : 16) % 2 == 1
+        wenn zeichen >= X11Zeichen/XK_KP_Space ∧ zeichen <= X11Zeichen/XK_KP_Equal ∧ (zustand : X11Wert/Mod2Mask) % 2 == 1
         {
             zweites | N64 = ego/f/taste_zeichen(e; 1).
-            wenn zweites >= 65450 ∧ zweites <= 65465 { zeichen = zweites. }
+            wenn zweites >= X11Zeichen/XK_KP_Multiply ∧ zweites <= X11Zeichen/XK_KP_9 { zeichen = zweites. }
         }
         taste | Taste = X11Taste(zeichen).
         ## Belegungen wie die französische haben die Ziffern erst mit Umschalt; dort steht ohne Umschalt ein Satzzeichen
-        wenn taste == /Unbekannt ∨ zeichen < 128
+        wenn taste == /Unbekannt ∨ zeichen < X11Zeichen/ASCII_ENDE
         {
             zweites | N64 = ego/f/taste_zeichen(e; 1).
-            wenn zweites >= 48 ∧ zweites <= 57 { taste = X11Taste(zweites). }
+            wenn zweites >= X11Zeichen/XK_0 ∧ zweites <= X11Zeichen/XK_9 { taste = X11Taste(zweites). }
         }
         ergo taste.
     }
@@ -729,7 +1154,7 @@ impl X11Sitzung
     ## Meldet die geschriebenen Zeichen; die Eingabemethode setzt Tottasten zusammen
     Text || (*ego; z | *FensterZustand; e | *X11Ereignis)
     {
-        puffer | [64]N8 = {}.
+        puffer | [X11_TEXT_PLATZ]N8 = {}.
         zeichen | N64 = 0.
         anzahl | G32 = 0.
         weiche z/eingabekontext
@@ -737,28 +1162,27 @@ impl X11Sitzung
             /Etwas(kontext) =>
             {
                 status | G32 = 0.
-                anzahl = ego/f/kontext_text(kontext; e; puffer/daten; 64; &zeichen; &status).
-                ## XLookupChars, XLookupBoth
-                wenn status != 2 ∧ status != 4 { ergo. }
+                anzahl = ego/f/kontext_text(kontext; e; puffer/daten; X11_TEXT_PLATZ; &zeichen; &status).
+                wenn status != X11Wert/XLookupChars ∧ status != X11Wert/XLookupBoth { ergo. }
                 text | Text = BytesAlsText(puffer[..N64(anzahl)]).
                 für c | text/Zeichen()
                 {
-                    wenn c >= 32 ∧ c != 127 { FensterMelde(z; /TextEingabe(c)). }
+                    wenn c >= FensterZeichencode/LEERZEICHEN ∧ c != FensterZeichencode/LÖSCHEN { FensterMelde(z; /TextEingabe(c)). }
                 }
             }
             /Nichts =>
             {
                 ## Ohne Eingabemethode liefert Xlib Latin-1; alles darüber steht im Zeichen selbst
-                anzahl = ego/f/taste_text(e; puffer/daten; 64; &zeichen; /Nichts).
-                wenn zeichen >= 16777216 ∧ zeichen < 17891328
+                anzahl = ego/f/taste_text(e; puffer/daten; X11_TEXT_PLATZ; &zeichen; /Nichts).
+                wenn zeichen >= X11Zeichen/UNICODE_AB ∧ zeichen < X11Zeichen/UNICODE_ENDE
                 {
-                    FensterMelde(z; /TextEingabe(N32(zeichen - 16777216))).
+                    FensterMelde(z; /TextEingabe(N32(zeichen - X11Zeichen/UNICODE_AB))).
                     ergo.
                 }
                 für i | 0..N64(anzahl)
                 {
                     c | N32 = N32(puffer[i]).
-                    wenn c >= 32 ∧ c != 127 { FensterMelde(z; /TextEingabe(c)). }
+                    wenn c >= FensterZeichencode/LEERZEICHEN ∧ c != FensterZeichencode/LÖSCHEN { FensterMelde(z; /TextEingabe(c)). }
                 }
             }
         }
@@ -769,11 +1193,11 @@ impl X11Sitzung
     Tastendruck || (*ego; z | *FensterZustand; e | *X11Ereignis; stellung | Tastenstellung)
     {
         gedrückt | Bool = stellung == /Gedrückt.
-        zustand | N32 = N32(X11Wort(e; 80) % 4294967296).
-        nummer | N32 = N32(X11Wort(e; 80) : 4294967296).
-        zeit | N64 = X11Wort(e; 56).
+        zustand | N32 = e/eingabe/zustand.
+        nummer | N32 = e/eingabe/nummer.
+        zeit | N64 = e/eingabe/zeit.
         ## Nummer 0: eine Eingabemethode liefert nur Text nach
-        wenn nummer != 0 ∧ nummer < 256
+        wenn nummer != 0 ∧ nummer < X11_TASTEN
         {
             doppelt | Bool = gedrückt ∧ nummer == ego/letzte_taste ∧ zeit == ego/letzte_zeit ∧ zeit != 0.
             wenn ¬doppelt
@@ -781,9 +1205,9 @@ impl X11Sitzung
                 taste | Taste = ego/TasteVon(e; zustand).
                 t | Tastenereignis = {
                     /taste = taste;
-                    /umschalt = zustand % 2 == 1;
-                    /strg = (zustand : 4) % 2 == 1;
-                    /alt = (zustand : 8) % 2 == 1;
+                    /umschalt = (zustand : X11Wert/ShiftMask) % 2 == 1;
+                    /strg = (zustand : X11Wert/ControlMask) % 2 == 1;
+                    /alt = (zustand : X11Wert/Mod1Mask) % 2 == 1;
                     /wiederholt = gedrückt ∧ ego/gehalten[N64(nummer)]
                 }.
                 ## Der Zustand gilt vor dem Ereignis: die Zusatztaste selbst fehlt bzw. steht noch darin
@@ -806,18 +1230,18 @@ impl X11Sitzung
     Knopf || (*ego; z | *FensterZustand; e | *X11Ereignis; stellung | Tastenstellung)
     {
         gedrückt | Bool = stellung == /Gedrückt.
-        x | G32 = X11Zahl(e; 64).
-        y | G32 = X11Zahl(e; 68).
-        nummer | N64 = X11Wort(e; 80) : 4294967296.
-        wenn nummer >= 4 ∧ nummer <= 7
+        x | G32 = e/eingabe/x.
+        y | G32 = e/eingabe/y.
+        nummer | N32 = e/eingabe/nummer.
+        wenn nummer >= X11Wert/Button4 ∧ nummer <= X11Wert/KNOPF_RAD_RECHTS
         {
             wenn ¬gedrückt { ergo. }
             r | Radereignis = { /x = x; /y = y }.
             weiche nummer
             {
-                4 => { r/dy = 1,0. }
-                5 => { r/dy = -1,0. }
-                6 => { r/dx = -1,0. }
+                X11Wert/Button4 => { r/dy = 1,0. }
+                X11Wert/Button5 => { r/dy = -1,0. }
+                X11Wert/KNOPF_RAD_LINKS => { r/dx = -1,0. }
                 sonst => { r/dx = 1,0. }
             }
             FensterMelde(z; /MausRad(r)).
@@ -826,27 +1250,27 @@ impl X11Sitzung
         knopf | Mausknopf = /Links.
         weiche nummer
         {
-            1 => {}
-            2 => { knopf = /Mitte. }
-            3 => { knopf = /Rechts. }
-            8 => { knopf = /Zurück. }
-            9 => { knopf = /Vor. }
+            X11Wert/Button1 => {}
+            X11Wert/Button2 => { knopf = /Mitte. }
+            X11Wert/Button3 => { knopf = /Rechts. }
+            X11Wert/KNOPF_ZURÜCK => { knopf = /Zurück. }
+            X11Wert/KNOPF_VOR => { knopf = /Vor. }
             sonst => { ergo. }
         }
         FensterMelde(z; /MausTaste({ /knopf = knopf; /gedrückt = gedrückt; /x = x; /y = y })).
     }
 
-    ## FocusIn (9) und FocusOut (10)
+    ## FocusIn und FocusOut
     Fokus || (*ego; z | *FensterZustand; e | *X11Ereignis)
     {
-        bekommen | Bool = e/art == 9.
+        bekommen | Bool = e/art == X11Wert/FocusIn.
         ## Fangen und Freigeben der Tastatur (NotifyGrab, NotifyUngrab) und der Zeiger allein
         ## (NotifyPointer) ändern nicht, welches Fenster die Tastatur bekommt
-        art | G32 = X11Zahl(e; 40).
-        wenn art == 1 ∨ art == 2 ∨ X11Zahl(e; 44) == 5 { ergo. }
+        weise | G32 = e/fokus/weise.
+        wenn weise == X11Wert/NotifyGrab ∨ weise == X11Wert/NotifyUngrab ∨ e/fokus/detail == X11Wert/NotifyPointer { ergo. }
         wenn ¬bekommen
         {
-            für i | N64(0)..N64(256) { ego/gehalten[i] = unwahr. }
+            für i | 0..ego/gehalten/länge { ego/gehalten[i] = unwahr. }
         }
         weiche z/eingabekontext
         {
@@ -868,16 +1292,11 @@ impl X11Sitzung
     Nachricht || (*ego; ziel | N64; art | N64; w0 | N64; w1 | N64; w2 | N64; w3 | N64; w4 | N64)
     {
         e | X11Ereignis = {}.
-        X11SetzeZahl(&e; 0; 33).
-        X11SetzeWort(&e; 32; ziel).
-        X11SetzeWort(&e; 40; art).
-        X11SetzeZahl(&e; 48; 32).
-        X11SetzeWort(&e; 56; w0).
-        X11SetzeWort(&e; 64; w1).
-        X11SetzeWort(&e; 72; w2).
-        X11SetzeWort(&e; 80; w3).
-        X11SetzeWort(&e; 88; w4).
-        ego/f/sende(ego/anzeige; ziel; 0; 0; &e).
+        e/nachricht = {
+            /kopf = { /art = X11Wert/ClientMessage; /fenster = ziel };
+            /typ = art; /format = X11Wert/FORMAT_WORTE; /w0 = w0; /w1 = w1; /w2 = w2; /w3 = w3; /w4 = w4
+        }.
+        ego/f/sende(ego/anzeige; ziel; X11Wert/False; X11Wert/NoEventMask; &e).
         ego/f/spüle(ego/anzeige).
     }
 
@@ -886,7 +1305,7 @@ impl X11Sitzung
     {
         für i | 0..anzahl
         {
-            wenn i * 8 + 8 <= daten/länge ∧ LeseWert(N64; daten; i * 8) == ego/uri_liste { ergo wahr. }
+            wenn (i + 1) * TypGröße(N64) <= daten/länge ∧ LeseWert(N64; daten; i * TypGröße(N64)) == ego/uri_liste { ergo wahr. }
         }
         ergo unwahr.
     }
@@ -895,12 +1314,11 @@ impl X11Sitzung
     ## drei in der Eigenschaft XdndTypeList der Quelle.
     AblageEintritt || (*ego; e | *X11Ereignis)
     {
-        quelle | N64 = X11Wort(e; 56).
-        merkmale | N64 = X11Wort(e; 64).
-        version | N64 = (merkmale : 16777216) % 256.
-        wenn version > 5 { version = 5. }
+        quelle | N64 = e/nachricht/w0.
+        merkmale | N64 = e/nachricht/w1.
+        version | N64 = Min((merkmale : X11Wert/XDND_FASSUNG_AB) % X11Wert/XDND_FASSUNG_WERTE; X11Wert/XDND_FASSUNG).
         ego/ablage_quelle = quelle.
-        ego/ablage_fenster = X11Wort(e; 32).
+        ego/ablage_fenster = e/fenster.
         ego/ablage_version = version.
         ego/ablage_annahme = unwahr.
         ego/ablage_darüber = unwahr.
@@ -912,16 +1330,16 @@ impl X11Sitzung
             anzahl | N64 = 0.
             rest | N64 = 0.
             daten | Option[[*]N8] = /Nichts.
-            status | G32 = ego/f/eigenschaft_holen(ego/anzeige; quelle; ego/ablage_typen; 0; 100000; 0; 0;
+            status | G32 = ego/f/eigenschaft_holen(ego/anzeige; quelle; ego/ablage_typen; 0; X11Wert/LESEN_LISTE; X11Wert/False; X11Wert/AnyPropertyType;
                                                    &art; &format; &anzahl; &rest; &daten).
             weiche daten
             {
                 /Nichts   => {}
                 /Etwas(d) =>
                 {
-                    wenn status == 0 ∧ format == 32
+                    wenn status == X11Wert/Success ∧ format == X11Wert/FORMAT_WORTE
                     {
-                        ego/ablage_annahme = ego/EnthältUriListe({ /daten = d; /länge = anzahl * 8 }; anzahl).
+                        ego/ablage_annahme = ego/EnthältUriListe({ /daten = d; /länge = anzahl * TypGröße(N64) }; anzahl).
                     }
                     ego/f/befreie(d).
                 }
@@ -929,23 +1347,19 @@ impl X11Sitzung
         }
         sonst
         {
-            drei | [3]N64 = {}.
-            für i | 0..N64(3) { drei[i] = X11Wort(e; 72 + i * 8). }
-            ego/ablage_annahme = ego/EnthältUriListe(ObjektAlsBytes(&drei); 3).
+            ego/ablage_annahme = e/nachricht/w2 == ego/uri_liste ∨ e/nachricht/w3 == ego/uri_liste ∨ e/nachricht/w4 == ego/uri_liste.
         }
     }
 
     ## XdndPosition: der Zeiger bewegt sich; wir antworten mit XdndStatus, ob wir die Dateien nehmen
     AblagePosition || (*ego; z | *FensterZustand; e | *X11Ereignis)
     {
-        quelle | N64 = X11Wort(e; 56).
+        quelle | N64 = e/nachricht/w0.
         wenn quelle != ego/ablage_quelle { ergo. }
         ## x und y der Wurzel stehen je in 16 Bit
-        gepackt | N64 = X11Wort(e; 72).
-        rx | G32 = G32((gepackt : 65536) % 65536).
-        ry | G32 = G32(gepackt % 65536).
-        wenn rx >= 32768 { rx -= 65536. }
-        wenn ry >= 32768 { ry -= 65536. }
+        gepackt | N64 = e/nachricht/w2.
+        rx | G32 = X11Koordinate(gepackt : X11Wert/HÄLFTE).
+        ry | G32 = X11Koordinate(gepackt).
         fenster | N64 = X11FensterNummer(z).
         x | G32 = 0.
         y | G32 = 0.
@@ -971,7 +1385,7 @@ impl X11Sitzung
     {
         angenommen | Bool = antwort == /Angenommen.
         wenn ego/ablage_darüber { FensterMelde(z; /AblageVerlassen). }
-        wenn ego/ablage_quelle != 0 ∧ ego/ablage_version >= 2
+        wenn ego/ablage_quelle != 0 ∧ ego/ablage_version >= X11Wert/XDND_MIT_ANTWORT
         {
             aktion | N64 = 0.
             wenn angenommen { aktion = ego/ablage_kopie. }
@@ -992,7 +1406,7 @@ impl X11Sitzung
     ## XdndLeave: die Dateien verlassen das Fenster, ohne losgelassen zu werden
     AblageAustritt || (*ego; z | *FensterZustand; e | *X11Ereignis)
     {
-        wenn X11Wort(e; 56) != ego/ablage_quelle ∨ ego/ablage_erwartet { ergo. }
+        wenn e/nachricht/w0 != ego/ablage_quelle ∨ ego/ablage_erwartet { ergo. }
         ego/AblageBeenden(z; /Abgelehnt).
     }
 
@@ -1000,7 +1414,7 @@ impl X11Sitzung
     ## SelectionNotify (`AblageDaten`), ohne zu blockieren
     AblageLoslassen || (*ego; z | *FensterZustand; e | *X11Ereignis)
     {
-        quelle | N64 = X11Wort(e; 56).
+        quelle | N64 = e/nachricht/w0.
         wenn quelle != ego/ablage_quelle { ergo. }
         wenn ¬ego/ablage_annahme
         {
@@ -1010,7 +1424,7 @@ impl X11Sitzung
             ergo.
         }
         ego/ablage_erwartet = wahr.
-        zeit | N64 = X11Wort(e; 72).
+        zeit | N64 = e/nachricht/w2.
         ego/f/auswahl_wandeln(ego/anzeige; ego/ablage_auswahl; ego/uri_liste; ego/ablage_eigenschaft;
                               X11FensterNummer(z); zeit).
         ego/f/spüle(ego/anzeige).
@@ -1031,7 +1445,7 @@ impl X11Sitzung
             }
             /Etwas(z) =>
             {
-                eigenschaft | N64 = X11Wort(e; 56).
+                eigenschaft | N64 = e/antwort/eigenschaft.
                 anzahl | N64 = 0.
                 versatz | N64 = z/ablage/länge.
                 wenn eigenschaft != 0
@@ -1042,7 +1456,7 @@ impl X11Sitzung
                     rest | N64 = 0.
                     daten | Option[[*]N8] = /Nichts.
                     ## Löschen, bis zu 4 MB lesen
-                    status | G32 = ego/f/eigenschaft_holen(ego/anzeige; ego/ablage_fenster; eigenschaft; 0; 1000000; 1; 0;
+                    status | G32 = ego/f/eigenschaft_holen(ego/anzeige; ego/ablage_fenster; eigenschaft; 0; X11Wert/LESEN_INHALT; X11Wert/True; X11Wert/AnyPropertyType;
                                                            &art; &format; &menge; &rest; &daten).
                     weiche daten
                     {
@@ -1050,7 +1464,7 @@ impl X11Sitzung
                         /Etwas(d) =>
                         {
                             ## INCR (stückweise Übertragung) und zu lange Listen bleiben außen vor
-                            wenn status == 0 ∧ format == 8 ∧ art != ego/schrittweise ∧ rest == 0
+                            wenn status == X11Wert/Success ∧ format == X11Wert/FORMAT_BYTES ∧ art != ego/schrittweise ∧ rest == 0
                             {
                                 anzahl = FensterUriListe(z; { /daten = d; /länge = menge }).
                             }
@@ -1076,15 +1490,15 @@ impl X11Sitzung
         art | G32 = e/art.
         angekommen | X11Ereignis = *e.
         gefiltert | Bool = ego/f/filtere(e; 0) != 0.
-        ## MappingNotify: die Belegung der Tastatur hat sich geändert
-        wenn art == 34 { ego/f/belegung_erneuern(e). ergo. }
-        ## PropertyNotify der Wurzel: RESOURCE_MANAGER (XA_RESOURCE_MANAGER = 23)
-        wenn art == 28
+        ## Die Belegung der Tastatur hat sich geändert
+        wenn art == X11Wert/MappingNotify { ego/f/belegung_erneuern(e). ergo. }
+        ## RESOURCE_MANAGER der Wurzel
+        wenn art == X11Wert/PropertyNotify
         {
-            wenn X11Wort(e; 32) == ego/wurzel ∧ X11Wort(e; 40) == 23 { ego/SkalierungPrüfen(). }
+            wenn e/fenster == ego/wurzel ∧ e/eigenschaft/name == X11Wert/XA_RESOURCE_MANAGER { ego/SkalierungPrüfen(). }
             ergo.
         }
-        gefunden | Option[*FensterZustand] = X11Suche(X11Wort(e; 32)).
+        gefunden | Option[*FensterZustand] = X11Suche(e/fenster).
         weiche gefunden
         {
             /Nichts => {}
@@ -1092,45 +1506,45 @@ impl X11Sitzung
             {
                 weiche art
                 {
-                    2 =>
+                    X11Wert/KeyPress =>
                     {
                         ego/Tastendruck(z; &angekommen; /Gedrückt).
                         ## Mit Alt (Mod1) entsteht wie unter Windows kein Text
-                        wenn ¬gefiltert ∧ (X11Wort(e; 80) : 8) % 2 == 0 { ego/Text(z; e). }
+                        wenn ¬gefiltert ∧ (e/eingabe/zustand : X11Wert/Mod1Mask) % 2 == 0 { ego/Text(z; e). }
                     }
-                    3 => { ego/Tastendruck(z; &angekommen; /Losgelassen). }
-                    4 => { ego/Knopf(z; e; /Gedrückt). }
-                    5 => { ego/Knopf(z; e; /Losgelassen). }
-                    6 => { FensterMelde(z; /MausBewegt { /x = X11Zahl(e; 64); /y = X11Zahl(e; 68) }). }
-                    9 ∨ 10 => { ego/Fokus(z; e). }
-                    12 =>   ## Expose: erst beim letzten der Reihe zeichnen
+                    X11Wert/KeyRelease => { ego/Tastendruck(z; &angekommen; /Losgelassen). }
+                    X11Wert/ButtonPress => { ego/Knopf(z; e; /Gedrückt). }
+                    X11Wert/ButtonRelease => { ego/Knopf(z; e; /Losgelassen). }
+                    X11Wert/MotionNotify => { FensterMelde(z; /MausBewegt { /x = e/eingabe/x; /y = e/eingabe/y }). }
+                    X11Wert/FocusIn ∨ X11Wert/FocusOut => { ego/Fokus(z; e). }
+                    X11Wert/Expose =>   ## erst beim letzten der Reihe zeichnen
                     {
-                        wenn X11Zahl(e; 56) == 0 { ego/Zeichnen(z). }
+                        wenn e/freilegung/folgen == 0 { ego/Zeichnen(z). }
                     }
-                    17 => { z/offen = unwahr. }   ## DestroyNotify
-                    29 =>   ## SelectionClear: ein anderes Programm hat die Zwischenablage übernommen
+                    X11Wert/DestroyNotify => { z/offen = unwahr. }
+                    X11Wert/SelectionClear =>   ## ein anderes Programm hat die Zwischenablage übernommen
                     {
-                        wenn X11Wort(e; 40) == ego/zwischenablage ∧ ego/besitzer == X11Wort(e; 32)
+                        wenn e/verlust/auswahl == ego/zwischenablage ∧ ego/besitzer == e/fenster
                         {
                             ego/besitzer = 0.
                             ego/inhalt/Leeren().
                         }
                     }
-                    30 => { ego/AuswahlAnfrage(e). }   ## SelectionRequest
-                    31 =>   ## SelectionNotify: die Antwort auf unsere Anfrage
+                    X11Wert/SelectionRequest => { ego/AuswahlAnfrage(e). }
+                    X11Wert/SelectionNotify =>   ## die Antwort auf unsere Anfrage
                     {
-                        wenn ego/ablage_erwartet ∧ X11Wort(e; 40) == ego/ablage_auswahl { ego/AblageDaten(e). }
+                        wenn ego/ablage_erwartet ∧ e/antwort/auswahl == ego/ablage_auswahl { ego/AblageDaten(e). }
                         sonst
                         {
-                            ego/antwort_eigenschaft = X11Wort(e; 56).
+                            ego/antwort_eigenschaft = e/antwort/eigenschaft.
                             ego/antwort = 1.
                         }
                     }
-                    22 =>   ## ConfigureNotify
+                    X11Wert/ConfigureNotify =>
                     {
                         z/neue_lage = wahr.
-                        b | N64 = N64(X11Zahl(e; 56)).
-                        h | N64 = N64(X11Zahl(e; 60)).
+                        b | N64 = N64(e/maße/breite).
+                        h | N64 = N64(e/maße/höhe).
                         wenn b != z/breite ∨ h != z/höhe
                         {
                             z/breite = b.
@@ -1138,12 +1552,12 @@ impl X11Sitzung
                             FensterMelde(z; /GrößeGeändert { /breite = b; /höhe = h }).
                         }
                     }
-                    33 =>   ## ClientMessage: der Schließen-Knopf des Fensterverwalters, Dateien ablegen
+                    X11Wert/ClientMessage =>   ## der Schließen-Knopf des Fensterverwalters, Dateien ablegen
                     {
-                        nachricht | N64 = X11Wort(e; 40).
+                        nachricht | N64 = e/nachricht/typ.
                         wenn nachricht == ego/protokolle
                         {
-                            wenn X11Wort(e; 56) == ego/schließen
+                            wenn e/nachricht/w0 == ego/schließen
                             {
                                 z/offen = unwahr.
                                 FensterMelde(z; /Schließen).
@@ -1160,7 +1574,7 @@ impl X11Sitzung
         }
     }
 
-    ## Der Faktor aus `Xft.dpi` in RESOURCE_MANAGER der Wurzel (96 dpi sind `1,0`); `1,0`, wenn er fehlt
+    ## Der Faktor aus `Xft.dpi` in RESOURCE_MANAGER der Wurzel (`STANDARD_DPI` sind `1,0`); `1,0`, wenn er fehlt
     SkalierungLesen || (*ego) -> D32
     {
         art | N64 = 0.
@@ -1168,18 +1582,18 @@ impl X11Sitzung
         anzahl | N64 = 0.
         rest | N64 = 0.
         daten | Option[[*]N8] = /Nichts.
-        ## XA_RESOURCE_MANAGER, AnyPropertyType; bis zu 400000 Bytes
-        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; ego/wurzel; 23; 0; 100000; 0; 0; &art; &format; &anzahl; &rest; &daten).
+        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; ego/wurzel; X11Wert/XA_RESOURCE_MANAGER; 0; X11Wert/LESEN_LISTE;
+                                               X11Wert/False; X11Wert/AnyPropertyType; &art; &format; &anzahl; &rest; &daten).
         faktor | D32 = 1,0.
         weiche daten
         {
             /Nichts   => {}
             /Etwas(d) =>
             {
-                wenn status == 0 ∧ format == 8
+                wenn status == X11Wert/Success ∧ format == X11Wert/FORMAT_BYTES
                 {
                     dpi | D32 = X11Dpi({ /daten = d; /länge = anzahl }).
-                    wenn dpi > 0,0 { faktor = dpi : 96,0. }
+                    wenn dpi > 0,0 { faktor = dpi : X11Wert/STANDARD_DPI. }
                 }
                 ego/f/befreie(d).
             }
@@ -1209,12 +1623,12 @@ impl X11Sitzung
         }
     }
 
-    ## Schreibt den Titel; `name` endet mit einem Nullbyte. 39 ist WM_NAME, für ältere Fensterverwalter
+    ## Schreibt den Titel; `name` endet mit einem Nullbyte. WM_NAME ist für ältere Fensterverwalter
     TitelSetzen || (*ego; fenster | N64; name | []N8)
     {
         länge | G32 = G32(name/länge - 1).
-        ego/f/eigenschaft(ego/anzeige; fenster; 39; ego/utf8; 8; 0; name/daten; länge).
-        ego/f/eigenschaft(ego/anzeige; fenster; ego/name_neu; ego/utf8; 8; 0; name/daten; länge).
+        ego/f/eigenschaft(ego/anzeige; fenster; X11Wert/XA_WM_NAME; ego/utf8; X11Wert/FORMAT_BYTES; X11Wert/PropModeReplace; name/daten; länge).
+        ego/f/eigenschaft(ego/anzeige; fenster; ego/name_neu; ego/utf8; X11Wert/FORMAT_BYTES; X11Wert/PropModeReplace; name/daten; länge).
     }
 
     ## Setzt die Form des Zeigers über dem Fenster; angelegte Formen bleiben für später
@@ -1248,22 +1662,21 @@ impl X11Sitzung
         ego/f/spüle(ego/anzeige).
         ## Xlib hat womöglich schon gelesen: dann liegt nichts mehr auf der Leitung
         wenn ego/f/anstehend(ego/anzeige) > 0 { ergo. }
-        ms | G64 = (nanos + 999999) : 1000000.
-        wenn ms > 2147483646 { ms = 2147483646. }
+        ms | G64 = (nanos + X11Wert/NANOS_JE_MS - 1) : X11Wert/NANOS_JE_MS.
+        wenn ms > X11Wert/POLL_MAX { ms = X11Wert/POLL_MAX. }
         a | X11Abfrage = {}.
         a/kennung = ego/f/verbindung(ego/anzeige).
-        a/ereignisse = 1.   ## POLLIN
+        a/ereignisse = X11Wert/POLLIN.
         X11Lader/poll(&a; 1; G32(ms)).
     }
 
     ## Ein anderes Programm will den Text der Zwischenablage haben (SelectionRequest)
     AuswahlAnfrage || (*ego; e | *X11Ereignis)
     {
-        anforderer | N64 = X11Wort(e; 40).
-        auswahl | N64 = X11Wort(e; 48).
-        ziel | N64 = X11Wort(e; 56).
-        eigenschaft | N64 = X11Wort(e; 64).
-        zeit | N64 = X11Wort(e; 72).
+        anforderer | N64 = e/anfrage/anforderer.
+        auswahl | N64 = e/anfrage/auswahl.
+        ziel | N64 = e/anfrage/ziel.
+        eigenschaft | N64 = e/anfrage/eigenschaft.
         ## Alte Programme nennen keine Eigenschaft: dann gilt das Ziel als Name
         wenn eigenschaft == 0 { eigenschaft = ziel. }
         gelungen | Bool = unwahr.
@@ -1271,13 +1684,8 @@ impl X11Sitzung
         {
             wenn ziel == ego/ziele
             {
-                liste | [3]N64 = {}.
-                liste[0] = ego/ziele.
-                liste[1] = ego/utf8.
-                liste[2] = ego/text_utf8.
-                bytes | []N8 = ObjektAlsBytes(&liste).
-                ## XA_ATOM; 32 Bit je Eintrag, in Xlib als `long`
-                ego/f/eigenschaft(ego/anzeige; anforderer; eigenschaft; 4; 32; 0; bytes/daten; 3).
+                liste | X11Ziele = { /ziele = ego/ziele; /utf8 = ego/utf8; /text_utf8 = ego/text_utf8 }.
+                X11SetzeWorte(ego; anforderer; eigenschaft; X11Wert/XA_ATOM; ObjektAlsBytes(&liste)).
                 gelungen = wahr.
             }
             sonst wenn ziel == ego/utf8 ∨ ziel == ego/text_utf8
@@ -1285,19 +1693,19 @@ impl X11Sitzung
                 inhalt | []N8 = ego/inhalt/Sicht().
                 wenn inhalt/länge > 0
                 {
-                    ego/f/eigenschaft(ego/anzeige; anforderer; eigenschaft; ziel; 8; 0; inhalt/daten; G32(inhalt/länge - 1)).
+                    ego/f/eigenschaft(ego/anzeige; anforderer; eigenschaft; ziel; X11Wert/FORMAT_BYTES; X11Wert/PropModeReplace; inhalt/daten; G32(inhalt/länge - 1)).
                     gelungen = wahr.
                 }
             }
         }
         antwort | X11Ereignis = {}.
-        X11SetzeZahl(&antwort; 0; 31).   ## SelectionNotify
-        X11SetzeWort(&antwort; 32; anforderer).
-        X11SetzeWort(&antwort; 40; auswahl).
-        X11SetzeWort(&antwort; 48; ziel).
-        wenn gelungen { X11SetzeWort(&antwort; 56; eigenschaft). }
-        X11SetzeWort(&antwort; 64; zeit).
-        ego/f/sende(ego/anzeige; anforderer; 0; 0; &antwort).
+        ## Ohne Eigenschaft heißt: abgelehnt
+        wenn ¬gelungen { eigenschaft = 0. }
+        antwort/antwort = {
+            /kopf = { /art = X11Wert/SelectionNotify; /fenster = anforderer };
+            /auswahl = auswahl; /ziel = ziel; /eigenschaft = eigenschaft; /zeit = e/anfrage/zeit
+        }.
+        ego/f/sende(ego/anzeige; anforderer; X11Wert/False; X11Wert/NoEventMask; &antwort).
         ego/f/spüle(ego/anzeige).
     }
 
@@ -1308,7 +1716,7 @@ impl X11Sitzung
         wenn fenster == 0 { ergo /UngültigesArgument. }
         wenn ego/f/auswahl_besitzer(ego/anzeige; ego/zwischenablage) == 0 { ergo /NichtGefunden. }
         ego/antwort = 0.
-        ego/f/auswahl_wandeln(ego/anzeige; ego/zwischenablage; ego/utf8; ego/auswahl_eigenschaft; fenster; 0).
+        ego/f/auswahl_wandeln(ego/anzeige; ego/zwischenablage; ego/utf8; ego/auswahl_eigenschaft; fenster; X11Wert/CurrentTime).
         ego/f/spüle(ego/anzeige).
         ## Wer die Zwischenablage hält, kann auch dieses Programm sein: dann kommt die Anfrage über
         ## dieselbe Verbindung, und `Sammle` beantwortet sie
@@ -1317,7 +1725,7 @@ impl X11Sitzung
         {
             ego/Sammle().
             wenn ego/antwort != 0 { raus. }
-            rest | G64 = 3000000000 - uhr/Vergangen()/nanos.
+            rest | G64 = X11Wert/ANTWORT_FRIST_NANOS - uhr/Vergangen()/nanos.
             wenn rest <= 0 { ergo /Zeitüberschreitung. }
             ego/Abwarten(rest).
         }
@@ -1328,7 +1736,7 @@ impl X11Sitzung
         rest | N64 = 0.
         daten | Option[[*]N8] = /Nichts.
         ## Löschen, bis zu 4 MB lesen
-        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; fenster; ego/antwort_eigenschaft; 0; 1000000; 1; 0;
+        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; fenster; ego/antwort_eigenschaft; 0; X11Wert/LESEN_INHALT; X11Wert/True; X11Wert/AnyPropertyType;
                                                &art; &format; &anzahl; &rest; &daten).
         ergebnis | Fehler = /NichtGefunden.
         weiche daten
@@ -1336,10 +1744,10 @@ impl X11Sitzung
             /Nichts   => {}
             /Etwas(d) =>
             {
-                wenn status != 0 { ergebnis = /System(G64(status)). }
+                wenn status != X11Wert/Success { ergebnis = /System(G64(status)). }
                 sonst wenn art == ego/schrittweise { ergebnis = /NichtUnterstützt. }   ## INCR: stückweise Übertragung
                 sonst wenn rest != 0 { ergebnis = /PufferVoll. }
-                sonst wenn format == 8
+                sonst wenn format == X11Wert/FORMAT_BYTES
                 {
                     ergebnis = ziel/VersucheAnhängenBytes({ /daten = d; /länge = anzahl }).
                 }
@@ -1362,7 +1770,7 @@ impl X11Sitzung
         ego/inhalt/Leeren().
         ego/inhalt/VersucheAnhängenAlle(roh) oder_ergo.
         ego/inhalt/VersucheAnhängen(0) oder_ergo.
-        ego/f/auswahl_besitzer_setzen(ego/anzeige; ego/zwischenablage; fenster; 0).
+        ego/f/auswahl_besitzer_setzen(ego/anzeige; ego/zwischenablage; fenster; X11Wert/CurrentTime).
         wenn ego/f/auswahl_besitzer(ego/anzeige; ego/zwischenablage) != fenster
         {
             ego/inhalt/Leeren().
@@ -1386,9 +1794,9 @@ impl X11Sitzung
 
     ServerFarbe || (*ego; f | Farbe) -> N32
     {
-        ergo N32(N64(f/r) * ego/rot/höchst : 255 * ego/rot/stelle
-            + N64(f/g) * ego/grün/höchst : 255 * ego/grün/stelle
-            + N64(f/b) * ego/blau/höchst : 255 * ego/blau/stelle).
+        ergo N32(N64(f/r) * ego/rot/höchst : X11Wert/KANAL_MAX * ego/rot/stelle
+            + N64(f/g) * ego/grün/höchst : X11Wert/KANAL_MAX * ego/grün/stelle
+            + N64(f/b) * ego/blau/höchst : X11Wert/KANAL_MAX * ego/blau/stelle).
     }
 
     ## Skaliert das Bild mit nächstem Nachbarn auf die Fläche, im Pixelformat des Servers
@@ -1412,7 +1820,7 @@ impl X11Sitzung
             zeile | N64 = y * z/breite.
             wenn qy == vorige
             {
-                SpeicherKopieren(bytes/daten + zeile * 4; bytes/daten + (zeile - z/breite) * 4; z/breite * 4).
+                SpeicherKopieren(bytes/daten + zeile * TypGröße(N32); bytes/daten + (zeile - z/breite) * TypGröße(N32); z/breite * TypGröße(N32)).
             }
             sonst
             {
@@ -1468,7 +1876,7 @@ impl X11Treiber für X11Sitzung
         ego/f/spüle(ego/anzeige).
     }
 
-    ## _NET_WM_ICON: Breite, Höhe und die Pixel als ARGB, je in einem Wort (Format 32 heißt in Xlib `long`)
+    ## _NET_WM_ICON: Breite, Höhe und die Pixel als ARGB, je in einem Wort
     Symbol || (*ego; z | *FensterZustand; bild | *Bild) -> Fehler
     {
         fenster | N64 = X11FensterNummer(z).
@@ -1476,58 +1884,51 @@ impl X11Treiber für X11Sitzung
         worte | Liste[N64] = {}.
         final worte/Freigeben().
         pixel | []Farbe = bild/Pixel().
-        worte/VersucheReserviere(pixel/länge + 2) oder_ergo.
+        worte/VersucheReserviere(pixel/länge + X11Wert/SYMBOL_KOPF) oder_ergo.
         worte/Anhängen(bild/breite).
         worte/Anhängen(bild/höhe).
         für i | 0..pixel/länge
         {
             f | Farbe = pixel[i].
-            worte/Anhängen(((N64(f/a) * 256 + N64(f/r)) * 256 + N64(f/g)) * 256 + N64(f/b)).
+            worte/Anhängen(((N64(f/a) * X11Wert/KANAL_WERTE + N64(f/r)) * X11Wert/KANAL_WERTE + N64(f/g)) * X11Wert/KANAL_WERTE + N64(f/b)).
         }
-        bytes | []N8 = AlsBytes(worte/Sicht()).
-        ## XA_CARDINAL
-        ego/f/eigenschaft(ego/anzeige; fenster; ego/symbol; 6; 32; 0; bytes/daten; G32(worte/länge)).
+        X11SetzeWorte(ego; fenster; ego/symbol; X11Wert/XA_CARDINAL; AlsBytes(worte/Sicht())).
         ego/f/spüle(ego/anzeige).
         ergo /KeinFehler.
     }
 
-    ## WM_NORMAL_HINTS (XSizeHints, 18 Worte). Die Bits: 1 Stelle gewünscht, 16 kleinste, 32 größte Größe, 512 Anker. Der
-    ## Anker 10 (StaticGravity) sagt, dass Stellen die Fläche meinen und nicht den Rahmen des Fensterverwalters.
+    ## WM_NORMAL_HINTS: kleinste und größte Größe, dazu die gewünschte Stelle
     Mindestgröße || (*ego; z | *FensterZustand)
     {
         fenster | N64 = X11FensterNummer(z).
         wenn fenster == 0 { ergo. }
-        worte | [18]N64 = {}.
-        worte[0] = 512.
-        worte[17] = 10.
-        wenn z/mindest_breite != 0 ∨ z/mindest_höhe != 0
-        {
-            worte[0] += 16.
-            worte[5] = Max(z/mindest_breite; 1).
-            worte[6] = Max(z/mindest_höhe; 1).
-        }
+        w | X11Größenwünsche = { /merkmale = X11Wert/PWinGravity; /anker = X11Wert/StaticGravity }.
         ## Im Vollbild ohne feste Größe: Fensterverwalter machen ein Fenster mit fester Größe nicht größer
         wenn z/feste_größe ∧ ¬z/vollbild
         {
-            worte[0] = 512 + 48.
-            worte[5] = Max(z/normal/breite; 1).
-            worte[6] = Max(z/normal/höhe; 1).
-            worte[7] = worte[5].
-            worte[8] = worte[6].
+            w/merkmale += X11Wert/PMinSize + X11Wert/PMaxSize.
+            w/kleinste_breite = Max(z/normal/breite; 1).
+            w/kleinste_höhe = Max(z/normal/höhe; 1).
+            w/größte_breite = w/kleinste_breite.
+            w/größte_höhe = w/kleinste_höhe.
+        }
+        sonst wenn z/mindest_breite != 0 ∨ z/mindest_höhe != 0
+        {
+            w/merkmale += X11Wert/PMinSize.
+            w/kleinste_breite = Max(z/mindest_breite; 1).
+            w/kleinste_höhe = Max(z/mindest_höhe; 1).
         }
         weiche z/wunschlage
         {
             /Nichts   => {}
             /Etwas(*) =>
             {
-                worte[0] += 1.
-                worte[1] = X11Lang(z/normal/x).
-                worte[2] = X11Lang(z/normal/y).
+                w/merkmale += X11Wert/USPosition.
+                w/x = X11Lang(z/normal/x).
+                w/y = X11Lang(z/normal/y).
             }
         }
-        bytes | []N8 = ObjektAlsBytes(&worte).
-        ## XA_WM_NORMAL_HINTS, XA_WM_SIZE_HINTS
-        ego/f/eigenschaft(ego/anzeige; fenster; 40; 41; 32; 0; bytes/daten; 18).
+        X11SetzeWorte(ego; fenster; X11Wert/XA_WM_NORMAL_HINTS; X11Wert/XA_WM_SIZE_HINTS; ObjektAlsBytes(&w)).
         ego/f/spüle(ego/anzeige).
     }
 
@@ -1539,41 +1940,33 @@ impl X11Treiber für X11Sitzung
         wenn z/feste_größe { ego/Mindestgröße(z). }
         wenn ¬z/sichtbar
         {
-            wort | [1]N64 = {}.
-            wort[0] = ego/stand_vollbild.
-            anzahl | G32 = 0.
-            wenn z/vollbild { anzahl = 1. }
+            wort | N64 = ego/stand_vollbild.
             bytes | []N8 = ObjektAlsBytes(&wort).
-            ego/f/eigenschaft(ego/anzeige; fenster; ego/stand; 4; 32; 0; bytes/daten; anzahl).
+            wenn ¬z/vollbild { bytes = bytes[..0]. }
+            X11SetzeWorte(ego; fenster; ego/stand; X11Wert/XA_ATOM; bytes).
             ego/f/spüle(ego/anzeige).
             ergo.
         }
-        ## 1 setzt, 0 löscht
-        an | N64 = 0.
+        an | N64 = X11Wert/STAND_WEG.
         wenn z/vollbild
         {
-            an = 1.
+            an = X11Wert/STAND_SETZEN.
             ## Manche Fensterverwalter nehmen den anderen Zustand solange weg
             z/normal/maximiert = ego/Stand(z)/maximiert.
         }
         sonst { ego/seit_vollbild = Uhr/Starten(). }
-        ego/BitteVerwalter(fenster; ego/stand; an; ego/stand_vollbild; 0; 1).
+        ego/BitteVerwalter(fenster; ego/stand; an; ego/stand_vollbild; 0; X11Wert/QUELLE_ANWENDUNG).
     }
 
-    ## Schickt dem Fensterverwalter über die Wurzel eine Bitte für `fenster`; die Quelle 1 ist eine gewöhnliche Anwendung
+    ## Schickt dem Fensterverwalter über die Wurzel eine Bitte für `fenster`
     BitteVerwalter || (*ego; fenster | N64; art | N64; w0 | N64; w1 | N64; w2 | N64; quelle | N64)
     {
         e | X11Ereignis = {}.
-        X11SetzeZahl(&e; 0; 33).
-        X11SetzeWort(&e; 32; fenster).
-        X11SetzeWort(&e; 40; art).
-        X11SetzeZahl(&e; 48; 32).
-        X11SetzeWort(&e; 56; w0).
-        X11SetzeWort(&e; 64; w1).
-        X11SetzeWort(&e; 72; w2).
-        X11SetzeWort(&e; 80; quelle).
-        ## SubstructureRedirectMask, SubstructureNotifyMask
-        ego/f/sende(ego/anzeige; ego/wurzel; 0; 1572864; &e).
+        e/nachricht = {
+            /kopf = { /art = X11Wert/ClientMessage; /fenster = fenster };
+            /typ = art; /format = X11Wert/FORMAT_WORTE; /w0 = w0; /w1 = w1; /w2 = w2; /w3 = quelle
+        }.
+        ego/f/sende(ego/anzeige; ego/wurzel; X11Wert/False; X11Wert/MASKE_VERWALTER; &e).
         ego/f/spüle(ego/anzeige).
     }
 
@@ -1585,20 +1978,19 @@ impl X11Treiber für X11Sitzung
         art, anzahl, rest | N64 = 0.
         format | G32 = 0.
         daten | Option[[*]N8] = /Nichts.
-        ## XA_ATOM
-        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; fenster; ego/stand; 0; 64; 0; 4; &art; &format; &anzahl; &rest; &daten).
+        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; fenster; ego/stand; 0; X11Wert/LESEN_STAND; X11Wert/False; X11Wert/XA_ATOM; &art; &format; &anzahl; &rest; &daten).
         weiche daten
         {
             /Nichts   => {}
             /Etwas(d) =>
             {
-                wenn status == 0 ∧ format == 32
+                wenn status == X11Wert/Success ∧ format == X11Wert/FORMAT_WORTE
                 {
-                    bytes | []N8 = { /daten = d; /länge = anzahl * 8 }.
+                    bytes | []N8 = { /daten = d; /länge = anzahl * TypGröße(N64) }.
                     breit, hoch | Bool = unwahr.
                     für i | 0..anzahl
                     {
-                        a | N64 = LeseWert(N64; bytes; i * 8).
+                        a | N64 = LeseWert(N64; bytes; i * TypGröße(N64)).
                         wenn a == ego/stand_breit { breit = wahr. }
                         wenn a == ego/stand_hoch { hoch = wahr. }
                         wenn a == ego/stand_verborgen { erg/verborgen = wahr. }
@@ -1616,9 +2008,9 @@ impl X11Treiber für X11Sitzung
     {
         fenster | N64 = X11FensterNummer(z).
         wenn fenster == 0 { ergo. }
-        an | N64 = 0.
-        wenn wie == /Maximiert { an = 1. }
-        ego/BitteVerwalter(fenster; ego/stand; an; ego/stand_breit; ego/stand_hoch; 1).
+        an | N64 = X11Wert/STAND_WEG.
+        wenn wie == /Maximiert { an = X11Wert/STAND_SETZEN. }
+        ego/BitteVerwalter(fenster; ego/stand; an; ego/stand_breit; ego/stand_hoch; X11Wert/QUELLE_ANWENDUNG).
     }
 
     Minimiere || (*ego; z | *FensterZustand)
@@ -1635,14 +2027,15 @@ impl X11Treiber für X11Sitzung
         fenster | N64 = X11FensterNummer(z).
         wenn fenster == 0 { ergo. }
         ego/f/zeige_fenster(ego/anzeige; fenster).
-        ego/BitteVerwalter(fenster; ego/aktives; 1; 0; 0; 0).
+        ego/BitteVerwalter(fenster; ego/aktives; X11Wert/QUELLE_ANWENDUNG; X11Wert/CurrentTime; 0; 0).
     }
 
     ## Ob der obere Rand einer Lage auf dem Schreibtisch liegt. Alle Bildschirme zusammen sind für X11 einer.
     IstErreichbar || (*ego; l | *Fensterlage) -> Bool
     {
-        ergo l/x + G32(l/breite) > 32 ∧ l/y > -32 ∧ l/x < ego/f/breite_schirm(ego/anzeige; ego/schirm) - 32
-             ∧ l/y < ego/f/höhe_schirm(ego/anzeige; ego/schirm) - 32.
+        rand | G32 = X11Wert/RAND_SICHTBAR.
+        ergo l/x + G32(l/breite) > rand ∧ l/y > -rand ∧ l/x < ego/f/breite_schirm(ego/anzeige; ego/schirm) - rand
+             ∧ l/y < ego/f/höhe_schirm(ego/anzeige; ego/schirm) - rand.
     }
 
     Stelle || (*ego; z | *FensterZustand; lage | *Fensterlage)
@@ -1688,7 +2081,7 @@ impl X11Treiber für X11Sitzung
                         ## Maximiert ins Vollbild gegangen: Auf dem Rückweg ist das Fenster kurz weder noch, aber so groß wie
                         ## der Bildschirm. Das ist nicht seine Lage.
                         wenn stand/maximiert { wenn ¬z/vollbild ∧ ¬stand/vollbild { z/normal/maximiert = unwahr. } }
-                        sonst wenn ¬z/vollbild ∧ z/normal/maximiert ∧ ego/seit_vollbild/Vergangen()/AlsMillisekunden() < 500 { z/neue_lage = wahr. }
+                        sonst wenn ¬z/vollbild ∧ z/normal/maximiert ∧ ego/seit_vollbild/Vergangen()/AlsMillisekunden() < X11Wert/VOLLBILD_NACHLAUF_MS { z/neue_lage = wahr. }
                         sonst wenn ¬stand/vollbild ∧ ¬stand/verborgen
                         {
                             x, y | G32 = 0.
@@ -1744,13 +2137,13 @@ impl X11Treiber für X11Sitzung
         bild | X11Bild = {}.
         bild/breite = G32(z/breite).
         bild/höhe = G32(z/höhe).
-        bild/art = 2.           ## ZPixmap
+        bild/art = X11Wert/ZPixmap.
         bild/daten = /Etwas(pixel/daten).
-        bild/einheit = 32.
-        bild/auffüllung = 32.
+        bild/einheit = X11Wert/PIXEL_BITS.
+        bild/auffüllung = X11Wert/PIXEL_BITS.
         bild/tiefe = ego/tiefe.
-        bild/zeile = G32(z/breite * 4).
-        bild/bits_je_pixel = 32.
+        bild/zeile = G32(z/breite * TypGröße(N32)).
+        bild/bits_je_pixel = X11Wert/PIXEL_BITS.
         bild/rot = ego/rot/höchst * ego/rot/stelle.
         bild/grün = ego/grün/höchst * ego/grün/stelle.
         bild/blau = ego/blau/höchst * ego/blau/stelle.
@@ -1841,15 +2234,12 @@ FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
                 }
             }
             fenster | N64 = s/f/erzeuge_fenster(s/anzeige; wurzel; z/normal/x; z/normal/y; N32(z/normal/breite); N32(z/normal/höhe); 0; schwarz; schwarz).
-            ## Tasten, Knöpfe, Bewegung, Neuzeichnen, Größe und Fokus
-            s/f/wähle_ereignisse(s/anzeige; fenster; 2261071).
+            s/f/wähle_ereignisse(s/anzeige; fenster; X11Wert/MASKE_ALLES).
             schließen | N64 = s/schließen.
             s/f/protokolle(s/anzeige; fenster; &schließen; 1).
-            ## XdndAware: dieses Fenster nimmt Dateien an (Version 5); XA_ATOM, 32 Bit je Eintrag
-            version | [1]N64 = {}.
-            version[0] = 5.
-            fassung | []N8 = ObjektAlsBytes(&version).
-            s/f/eigenschaft(s/anzeige; fenster; s/ablage_bereit; 4; 32; 0; fassung/daten; 1).
+            ## Dieses Fenster nimmt Dateien an
+            fassung | N64 = X11Wert/XDND_FASSUNG.
+            X11SetzeWorte(s; fenster; s/ablage_bereit; X11Wert/XA_ATOM; ObjektAlsBytes(&fassung)).
             s/TitelSetzen(fenster; n).
 
             weiche s/eingabe
@@ -1859,8 +2249,7 @@ FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
                     stil | Text = »inputStyle«.
                     kunde | Text = »clientWindow«.
                     fokus | Text = »focusWindow«.
-                    ## XIMPreeditNothing | XIMStatusNothing
-                    z/eingabekontext = s/f/erzeuge_kontext(eingabe; stil/daten; 1032; kunde/daten; fenster;
+                    z/eingabekontext = s/f/erzeuge_kontext(eingabe; stil/daten; X11Wert/XIM_STIL; kunde/daten; fenster;
                         fokus/daten; fenster; /Nichts).
                 }
                 /Nichts => {}
@@ -1876,11 +2265,8 @@ FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
             wenn voll
             {
                 ## Was vor dem Zeigen in _NET_WM_STATE steht, gilt gleich
-                worte | [2]N64 = {}.
-                worte[0] = s/stand_breit.
-                worte[1] = s/stand_hoch.
-                zustand | []N8 = ObjektAlsBytes(&worte).
-                s/f/eigenschaft(s/anzeige; fenster; s/stand; 4; 32; 0; zustand/daten; 2).
+                maximal | X11Maximal = { /breit = s/stand_breit; /hoch = s/stand_hoch }.
+                X11SetzeWorte(s; fenster; s/stand; X11Wert/XA_ATOM; ObjektAlsBytes(&maximal)).
             }
             wenn sichtbarkeit == /Sichtbar { s/f/zeige_fenster(s/anzeige; fenster). }
             s/f/spüle(s/anzeige).
@@ -2077,8 +2463,8 @@ FensterBsReduzierteBewegung || () -> Bool
 
 FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 {
-    zu | []Farbe = { /daten = ziel; /länge = bytes : 4 }.
-    von | []Farbe = { /daten = quelle; /länge = bytes : 4 }.
+    zu | []Farbe = { /daten = ziel; /länge = bytes : TypGröße(Farbe) }.
+    von | []Farbe = { /daten = quelle; /länge = bytes : TypGröße(Farbe) }.
     zu_bytes | []N8 = AlsBytes(zu).
     von_bytes | []N8 = AlsBytes(von).
     SpeicherKopieren(zu_bytes/daten; von_bytes/daten; bytes).

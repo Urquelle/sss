@@ -37,7 +37,7 @@ ErkunderBs || fremd »erkunder«
     abholen                  || ().
     ##* Wartet auf ein Ereignis, höchstens `nanos`; negativ: beliebig lange
     warten                   || (nanos | G64).
-    ##* Holt das nächste Ereignis in acht Zahlen (siehe `FensterBsAbholen`), 0 ohne
+    ##* Holt das nächste Ereignis in acht Zahlen (`ErkunderEreignis`), 0 ohne
     ereignis                 || (ziel | [*]G64) -> G32.
     ##* Länge des Textes in Bytes, -1 ohne Text; `zwischenablage_holen` kopiert ihn dann
     zwischenablage_lesen     || () -> G64.
@@ -63,6 +63,97 @@ ErkunderBs || fremd »erkunder«
     fenster_zugang           || (fenster | N64; baum | [*]N8; länge | N64).
     ##* Lässt einen Bildschirmleser `text` vorlesen
     fenster_ansage           || (fenster | N64; text | [*]N8; länge | N64; dringend | G32).
+}
+
+## So viele Zahlen hat ein Ereignis
+ERKUNDER_ZAHLEN || 8.
+## So viele Bytes darf der Name einer abgelegten Datei haben
+ERKUNDER_NAME_PLATZ || 1024.
+
+## Ein Ereignis der Seite: das Fenster, die Art und, was zu ihr gehört. Die Arten stehen in `ErkunderWert`, ihre Zahlen
+## auch bei `EREIGNIS` in `fenster_wirt.js`.
+ErkunderKopf || schablone { fenster, art | G64. }
+ErkunderGröße || schablone { kopf | ErkunderKopf. breite, höhe | G64. }
+ErkunderTaste || schablone { kopf | ErkunderKopf. nummer, umschalt, strg, alt, wiederholt | G64. }
+ErkunderText || schablone { kopf | ErkunderKopf. zeichen | G64. }
+ErkunderStelle || schablone { kopf | ErkunderKopf. x, y | G64. }
+ErkunderMausknopf || schablone { kopf | ErkunderKopf. knopf, gedrückt, x, y | G64. }
+ErkunderRad || schablone { kopf | ErkunderKopf. dx, dy, x, y | G64. }   ## `dx` und `dy` in Tausendsteln einer Raste
+ErkunderSchalter || schablone { kopf | ErkunderKopf. an | G64. }
+ErkunderSkalierung || schablone { kopf | ErkunderKopf. tausendstel | G64. }
+ErkunderAblage || schablone { kopf | ErkunderKopf. x, y, erste, anzahl | G64. }
+## Die Kennung in zwei Hälften, für Regler die Zahl in Millionsteln
+ErkunderZugangswunsch || schablone { kopf | ErkunderKopf. wunsch, hoch, tief, millionstel | G64. }
+
+ErkunderEreignis || vereinigung
+{
+    mit kopf   | ErkunderKopf.
+    größe      | ErkunderGröße.
+    taste      | ErkunderTaste.
+    text       | ErkunderText.
+    stelle     | ErkunderStelle.
+    knopf      | ErkunderMausknopf.
+    rad        | ErkunderRad.
+    schalter   | ErkunderSchalter.
+    skalierung | ErkunderSkalierung.
+    ablage     | ErkunderAblage.
+    zugang     | ErkunderZugangswunsch.
+    zahlen     | [ERKUNDER_ZAHLEN]G64.
+}
+
+## Die Zahlen, die Programm und Seite einander schicken
+ErkunderWert || schablone { }
+impl ErkunderWert
+{
+    ## Arten der Ereignisse (`EREIGNIS` in `fenster_wirt.js`)
+    SCHLIESSEN        | G64 = 1.
+    GRÖSSE            | G64 = 2.
+    TASTE_GEDRÜCKT    | G64 = 3.
+    TASTE_LOSGELASSEN | G64 = 4.
+    TEXT              | G64 = 5.
+    BEWEGT            | G64 = 6.
+    KNOPF             | G64 = 7.
+    RAD               | G64 = 8.
+    FOKUS             | G64 = 9.
+    SKALIERUNG        | G64 = 10.
+    ABGELEGT          | G64 = 11.
+    ABLAGE_ÜBER       | G64 = 12.
+    ABLAGE_VERLASSEN  | G64 = 13.
+    VOLLBILD          | G64 = 14.
+    ZUGANG            | G64 = 15.
+    ## Mausknöpfe; 0 ist der linke
+    KNOPF_MITTE  | G64 = 1.
+    KNOPF_RECHTS | G64 = 2.
+    KNOPF_ZURÜCK | G64 = 3.
+    KNOPF_VOR    | G64 = 4.
+    ## Wünsche eines Bildschirmlesers (`WUNSCH` in `zugang_seite.js`); 0 löst aus
+    WUNSCH_FOKUSSIEREN | G64 = 1.
+    WUNSCH_ZUKLAPPEN   | G64 = 2.
+    WUNSCH_STELLEN     | G64 = 3.
+    ## Formen des Zeigers in der Reihenfolge von `ZEIGER` in `fenster_seite.js`
+    ZEIGER_STANDARD          | G32 = 0.
+    ZEIGER_HAND              | G32 = 1.
+    ZEIGER_TEXT              | G32 = 2.
+    ZEIGER_WAAGERECHT        | G32 = 3.
+    ZEIGER_SENKRECHT         | G32 = 4.
+    ZEIGER_DIAGONAL_FALLEND  | G32 = 5.
+    ZEIGER_DIAGONAL_STEIGEND | G32 = 6.
+    ZEIGER_KREUZ             | G32 = 7.
+    ZEIGER_VERBOTEN          | G32 = 8.
+    ## Antworten von `farbschema`; 0 ist unbekannt
+    SCHEMA_HELL   | G32 = 1.
+    SCHEMA_DUNKEL | G32 = 2.
+    ## Ab hier ist die Nummer einer Taste das Zeichen, das sie ohne Umschalt schreibt
+    ZEICHEN_AB | N64 = 65536.
+    ## So viele Werte hat die untere Hälfte einer Kennung
+    HÄLFTE | N64 = 4294967296.
+    ## Kommazahlen kommen als ganze Zahlen
+    TAUSENDSTEL | D32 = 1000,0.
+    MILLIONSTEL | D64 = 1000000,0.
+    BELIEBIG_LANGE | G64 = -1.
+    ## Die Grenzen von »Textgröße«
+    TEXTFAKTOR_MIN | D32 = 1,0.
+    TEXTFAKTOR_MAX | D32 = 2,25.
 }
 
 ErkunderNummer || (z | *FensterZustand) -> N64
@@ -92,7 +183,7 @@ FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
     z/kennung = /Web { /fenster = nummer }.
     z/breite = ErkunderBs/fenster_breite(nummer).
     z/höhe = ErkunderBs/fenster_höhe(nummer).
-    z/skalierung = D32(ErkunderBs/fenster_skalierung(nummer)) : 1000,0.
+    z/skalierung = D32(ErkunderBs/fenster_skalierung(nummer)) : ErkunderWert/TAUSENDSTEL.
     z/nächstes = fenster_erstes.
     fenster_erstes = /Etwas(z).
     ergo /KeinFehler.
@@ -104,18 +195,17 @@ FensterBsSchließen || (z | *FensterZustand)
     FensterAushängen(z).
 }
 
-ErkunderTastendruck || (w | *[8]G64) -> Tastenereignis
+ErkunderTastendruck || (w | *ErkunderTaste) -> Tastenereignis
 {
-    ## Ab 65536 ist es das Zeichen, das die Taste ohne Umschalt schreibt
-    nummer | N64 = N64((*w)[2]).
+    nummer | N64 = N64(w/nummer).
     taste | Taste = FensterTaste(nummer).
-    wenn nummer >= 65536 { taste = FensterSatzzeichen(N32(nummer - 65536)). }
+    wenn nummer >= ErkunderWert/ZEICHEN_AB { taste = FensterSatzzeichen(N32(nummer - ErkunderWert/ZEICHEN_AB)). }
     ergo {
         /taste = taste;
-        /umschalt = (*w)[3] != 0;
-        /strg = (*w)[4] != 0;
-        /alt = (*w)[5] != 0;
-        /wiederholt = (*w)[6] != 0
+        /umschalt = w/umschalt != 0;
+        /strg = w/strg != 0;
+        /alt = w/alt != 0;
+        /wiederholt = w/wiederholt != 0
     }.
 }
 
@@ -123,10 +213,10 @@ ErkunderKnopf || (nummer | G64) -> Mausknopf
 {
     weiche nummer
     {
-        1 => { ergo /Mitte. }
-        2 => { ergo /Rechts. }
-        3 => { ergo /Zurück. }
-        4 => { ergo /Vor. }
+        ErkunderWert/KNOPF_MITTE => { ergo /Mitte. }
+        ErkunderWert/KNOPF_RECHTS => { ergo /Rechts. }
+        ErkunderWert/KNOPF_ZURÜCK => { ergo /Zurück. }
+        ErkunderWert/KNOPF_VOR => { ergo /Vor. }
         sonst => { ergo /Links. }
     }
     ergo /Links.
@@ -140,10 +230,10 @@ ErkunderAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
     block; voll |= FeldAnfordern(N8; ErkunderBs/ablage_größe(nummer) + 1).
     wenn voll/IstNio() { ergo voll. }
     final FeldFreigeben(block).
-    name | [1024]N8 = {}.
-    länge |= ErkunderBs/ablage_name(nummer; name/daten; 1024).
+    name | [ERKUNDER_NAME_PLATZ]N8 = {}.
+    länge |= ErkunderBs/ablage_name(nummer; name/daten; ERKUNDER_NAME_PLATZ).
     ErkunderBs/ablage_holen(nummer; block/daten; block/länge - 1).
-    wenn länge == 0 ∨ länge > 1024 { ergo /UngültigesArgument. }
+    wenn länge == 0 ∨ länge > ERKUNDER_NAME_PLATZ { ergo /UngültigesArgument. }
 
     pfad | Textwirt = {}.
     final pfad/Freigeben().
@@ -160,71 +250,71 @@ ErkunderAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
     ergo z/ablage/VersucheAnhängenAlle(bytes).
 }
 
-## Ein Bildschirmleser bedient ein Element: Wunsch, die Kennung in zwei Hälften, für Regler die Zahl in Millionsteln
-ErkunderZugang || (z | *FensterZustand; w | *[8]G64)
+## Ein Bildschirmleser bedient ein Element
+ErkunderZugang || (z | *FensterZustand; w | *ErkunderZugangswunsch)
 {
     wunsch | Zugangswunsch = /Auslösen.
-    weiche (*w)[2]
+    weiche w/wunsch
     {
-        1 => { wunsch = /Fokussieren. }
-        2 => { wunsch = /Zuklappen. }
-        3 => { wunsch = /Stellen(D64((*w)[5]) : 1000000,0). }
+        ErkunderWert/WUNSCH_FOKUSSIEREN => { wunsch = /Fokussieren. }
+        ErkunderWert/WUNSCH_ZUKLAPPEN => { wunsch = /Zuklappen. }
+        ErkunderWert/WUNSCH_STELLEN => { wunsch = /Stellen(D64(w/millionstel) : ErkunderWert/MILLIONSTEL). }
         sonst => {}
     }
     weiche z/zugang
     {
-        /Etwas(a) => { a/ErfülleZugang(N64((*w)[3]) * 4294967296 + N64((*w)[4]); wunsch). }
+        /Etwas(a) => { a/ErfülleZugang(N64(w/hoch) * ErkunderWert/HÄLFTE + N64(w/tief); wunsch). }
         /Nichts => {}
     }
 }
 
-## Meldet ein Ereignis der Seite: Fenster, Art und bis zu sechs Zahlen (die Arten stehen in `fenster_wirt.js`)
-ErkunderMelde || (z | *FensterZustand; w | *[8]G64)
+## Meldet ein Ereignis der Seite
+ErkunderMelde || (z | *FensterZustand; w | *ErkunderEreignis)
 {
-    weiche (*w)[1]
+    weiche w/art
     {
-        1 => { z/offen = unwahr. FensterMelde(z; /Schließen). }
-        2 =>
+        ErkunderWert/SCHLIESSEN => { z/offen = unwahr. FensterMelde(z; /Schließen). }
+        ErkunderWert/GRÖSSE =>
         {
-            z/breite = N64((*w)[2]).
-            z/höhe = N64((*w)[3]).
+            z/breite = N64(w/größe/breite).
+            z/höhe = N64(w/größe/höhe).
             FensterMelde(z; /GrößeGeändert { /breite = z/breite; /höhe = z/höhe }).
         }
-        3 => { FensterMelde(z; /TasteGedrückt(ErkunderTastendruck(w))). }
-        4 => { FensterMelde(z; /TasteLosgelassen(ErkunderTastendruck(w))). }
-        5 => { FensterMelde(z; /TextEingabe(Zeichen(N32((*w)[2])))). }
-        6 => { FensterMelde(z; /MausBewegt { /x = G32((*w)[2]); /y = G32((*w)[3]) }). }
-        7 =>
+        ErkunderWert/TASTE_GEDRÜCKT => { FensterMelde(z; /TasteGedrückt(ErkunderTastendruck(&w/taste))). }
+        ErkunderWert/TASTE_LOSGELASSEN => { FensterMelde(z; /TasteLosgelassen(ErkunderTastendruck(&w/taste))). }
+        ErkunderWert/TEXT => { FensterMelde(z; /TextEingabe(Zeichen(N32(w/text/zeichen)))). }
+        ErkunderWert/BEWEGT => { FensterMelde(z; /MausBewegt { /x = G32(w/stelle/x); /y = G32(w/stelle/y) }). }
+        ErkunderWert/KNOPF =>
         {
-            FensterMelde(z; /MausTaste({ /knopf = ErkunderKnopf((*w)[2]); /gedrückt = (*w)[3] != 0;
-                                         /x = G32((*w)[4]); /y = G32((*w)[5]) })).
+            FensterMelde(z; /MausTaste({ /knopf = ErkunderKnopf(w/knopf/knopf); /gedrückt = w/knopf/gedrückt != 0;
+                                         /x = G32(w/knopf/x); /y = G32(w/knopf/y) })).
         }
-        8 =>
+        ErkunderWert/RAD =>
         {
-            FensterMelde(z; /MausRad({ /dx = D32((*w)[2]) : 1000,0; /dy = D32((*w)[3]) : 1000,0;
-                                       /x = G32((*w)[4]); /y = G32((*w)[5]) })).
+            FensterMelde(z; /MausRad({ /dx = D32(w/rad/dx) : ErkunderWert/TAUSENDSTEL; /dy = D32(w/rad/dy) : ErkunderWert/TAUSENDSTEL;
+                                       /x = G32(w/rad/x); /y = G32(w/rad/y) })).
         }
-        9 => { FensterMelde(z; /Fokus((*w)[2] != 0)). }
-        10 =>
+        ErkunderWert/FOKUS => { FensterMelde(z; /Fokus(w/schalter/an != 0)). }
+        ErkunderWert/SKALIERUNG =>
         {
-            z/skalierung = D32((*w)[2]) : 1000,0.
+            z/skalierung = D32(w/skalierung/tausendstel) : ErkunderWert/TAUSENDSTEL.
             FensterMelde(z; /SkalierungGeändert(z/skalierung)).
         }
-        11 =>
+        ErkunderWert/ABGELEGT =>
         {
             versatz | N64 = z/ablage/länge.
             anzahl | N64 = 0.
-            für i | 0..(*w)[5]
+            für i | 0..w/ablage/anzahl
             {
-                wenn ErkunderAblegen(z; (*w)[4] + i)/IstIo() { anzahl += 1. }
+                wenn ErkunderAblegen(z; w/ablage/erste + i)/IstIo() { anzahl += 1. }
             }
             wenn anzahl == 0 { FensterMelde(z; /AblageVerlassen). ergo. }
-            FensterMelde(z; /Abgelegt({ /x = G32((*w)[2]); /y = G32((*w)[3]); /anzahl = anzahl; /versatz = versatz })).
+            FensterMelde(z; /Abgelegt({ /x = G32(w/ablage/x); /y = G32(w/ablage/y); /anzahl = anzahl; /versatz = versatz })).
         }
-        12 => { FensterMelde(z; /AblageÜber { /x = G32((*w)[2]); /y = G32((*w)[3]) }). }
-        13 => { FensterMelde(z; /AblageVerlassen). }
-        14 => { z/vollbild = (*w)[2] != 0. }
-        15 => { ErkunderZugang(z; w). }
+        ErkunderWert/ABLAGE_ÜBER => { FensterMelde(z; /AblageÜber { /x = G32(w/stelle/x); /y = G32(w/stelle/y) }). }
+        ErkunderWert/ABLAGE_VERLASSEN => { FensterMelde(z; /AblageVerlassen). }
+        ErkunderWert/VOLLBILD => { z/vollbild = w/schalter/an != 0. }
+        ErkunderWert/ZUGANG => { ErkunderZugang(z; &w/zugang). }
         sonst => {}
     }
 }
@@ -232,8 +322,8 @@ ErkunderMelde || (z | *FensterZustand; w | *[8]G64)
 FensterBsAbholen || ()
 {
     ErkunderBs/abholen().
-    w | [8]G64 = {}.
-    solange ErkunderBs/ereignis(w/daten) != 0
+    w | ErkunderEreignis = {}.
+    solange ErkunderBs/ereignis(w/zahlen/daten) != 0
     {
         lauf | Option[*FensterZustand] = fenster_erstes.
         solange wahr
@@ -243,7 +333,7 @@ FensterBsAbholen || ()
                 /Nichts   => { raus. }
                 /Etwas(z) =>
                 {
-                    wenn ErkunderNummer(z) == N64(w[0])
+                    wenn ErkunderNummer(z) == N64(w/fenster)
                     {
                         ErkunderMelde(z; &w).
                         raus.
@@ -255,7 +345,7 @@ FensterBsAbholen || ()
     }
 }
 
-FensterBsWarten || () { ErkunderBs/warten(-1). }
+FensterBsWarten || () { ErkunderBs/warten(ErkunderWert/BELIEBIG_LANGE). }
 
 FensterBsWartenBis || (nanos | G64)
 {
@@ -272,8 +362,8 @@ FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
 
 FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 {
-    zu | []Farbe = { /daten = ziel; /länge = bytes : 4 }.
-    von | []Farbe = { /daten = quelle; /länge = bytes : 4 }.
+    zu | []Farbe = { /daten = ziel; /länge = bytes : TypGröße(Farbe) }.
+    von | []Farbe = { /daten = quelle; /länge = bytes : TypGröße(Farbe) }.
     zu_bytes | []N8 = AlsBytes(zu).
     von_bytes | []N8 = AlsBytes(von).
     SpeicherKopieren(zu_bytes/daten; von_bytes/daten; bytes).
@@ -281,22 +371,22 @@ FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 
 FensterBsSkalierung || (z | *FensterZustand) -> D32
 {
-    ergo D32(ErkunderBs/fenster_skalierung(ErkunderNummer(z))) : 1000,0.
+    ergo D32(ErkunderBs/fenster_skalierung(ErkunderNummer(z))) : ErkunderWert/TAUSENDSTEL.
 }
 
 FensterBsSetzeZeiger || (z | *FensterZustand)
 {
     form | G32 = weiche z/zeiger
     {
-        /Standard => 0.
-        /Hand => 1.
-        /Text => 2.
-        /Waagerecht => 3.
-        /Senkrecht => 4.
-        /DiagonalFallend => 5.
-        /DiagonalSteigend => 6.
-        /Kreuz => 7.
-        /Verboten => 8.
+        /Standard => ErkunderWert/ZEIGER_STANDARD.
+        /Hand => ErkunderWert/ZEIGER_HAND.
+        /Text => ErkunderWert/ZEIGER_TEXT.
+        /Waagerecht => ErkunderWert/ZEIGER_WAAGERECHT.
+        /Senkrecht => ErkunderWert/ZEIGER_SENKRECHT.
+        /DiagonalFallend => ErkunderWert/ZEIGER_DIAGONAL_FALLEND.
+        /DiagonalSteigend => ErkunderWert/ZEIGER_DIAGONAL_STEIGEND.
+        /Kreuz => ErkunderWert/ZEIGER_KREUZ.
+        /Verboten => ErkunderWert/ZEIGER_VERBOTEN.
     }.
     ErkunderBs/fenster_zeiger(ErkunderNummer(z); form).
 }
@@ -328,8 +418,8 @@ FensterBsFarbschema || () -> Farbschema
 {
     weiche ErkunderBs/farbschema()
     {
-        1 => { ergo /Hell. }
-        2 => { ergo /Dunkel. }
+        ErkunderWert/SCHEMA_HELL => { ergo /Hell. }
+        ErkunderWert/SCHEMA_DUNKEL => { ergo /Dunkel. }
         sonst => { ergo /Unbekannt. }
     }
     ergo /Unbekannt.
@@ -353,7 +443,7 @@ FensterBsReduzierteBewegung || () -> Bool { ergo ErkunderBs/reduzierte_bewegung(
 FensterBsSystemwerte || () -> Systemwerte
 {
     erg | Systemwerte = {}.
-    erg/textfaktor = Begrenze(D32(ErkunderBs/textfaktor()) : 1000,0; 1,0; 2,25).
+    erg/textfaktor = Begrenze(D32(ErkunderBs/textfaktor()) : ErkunderWert/TAUSENDSTEL; ErkunderWert/TEXTFAKTOR_MIN; ErkunderWert/TEXTFAKTOR_MAX).
     erg/hoher_kontrast = ErkunderBs/hoher_kontrast() != 0.
     ergo erg.
 }
