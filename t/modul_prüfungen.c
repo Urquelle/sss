@@ -1152,7 +1152,10 @@ modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
                       "    V || vertrag { W || (*ego) -> G32. }\n"
                       "    g | G32 = 1.\n"
                       "    #wenn PUFFER == 4 { F || (n | G32) -> G32 { ergo n. } }\n"
+                      "    D || fremd »c« { labs || (n | G32) -> G32. }\n"
                       "}\n"
+                      "#lokal C || fremd »c« { abs || (n | G32) -> G32. }\n"
+                      "Betrag || (n | G32) -> G32 { ergo C/abs(n) + D/labs(n). }\n"
                       "Offen || () -> G32 { h | Hilfs = { /x = 1 }. ergo F(h/x) + g + PUFFER + G32(TIEFE). }\n",
         },
         // Mit `#lade` verbundene Dateien sind ein Modul
@@ -1174,6 +1177,9 @@ modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
         { "L || #import »l.sss«.", "#ausgabe L/Auch()", 0 },
         { "#import »m.sss«.\nPUFFER || 1.\nF || () { }", "F(). #ausgabe PUFFER", 0 },
         { "S || #import »s.sss«.", "k | S/A = {}.", 0 },
+        { benannt, "#ausgabe M/Betrag(-1)", 0 },
+        { benannt, "#ausgabe M/C/abs(-1)", 1 },
+        { unbenannt, "#ausgabe C/abs(-1)", 1 },
         { benannt, "#ausgabe M/PUFFER", 1 },
         { benannt, "#ausgabe M/TIEFE", 1 },
         { benannt, "#ausgabe M/F(1)", 1 },

@@ -122,7 +122,7 @@ X11Nachricht || schablone ## C: XClientMessageEvent mit fünf Worten
 }
 
 ## So viele Worte hat `XEvent`
-X11_EREIGNIS_WORTE || 24.
+#lokal X11_EREIGNIS_WORTE || 24.
 
 X11Ereignis || vereinigung ## C: XEvent
 {
@@ -153,7 +153,7 @@ X11Größenwünsche || schablone
 }
 
 ## So viele Zeiger auf Funktionen hängen an XImage
-X11_BILD_FUNKTIONEN || 6.
+#lokal X11_BILD_FUNKTIONEN || 6.
 
 X11Darstellung || schablone ## C: Visual
 {
@@ -179,11 +179,11 @@ X11Bild || schablone ## C: XImage
 ## --- Konstanten -----------------------------------------------------------------------------------
 
 ## Tastennummern haben ein Byte
-X11_TASTEN || 256.
+#lokal X11_TASTEN || 256.
 ## XC_num_glyphs: So viele Zeichen hat die Zeigerschrift
-X11_ZEIGERFORMEN || 154.
+#lokal X11_ZEIGERFORMEN || 154.
 ## So viele Bytes darf ein Tastendruck an Text liefern
-X11_TEXT_PLATZ || 64.
+#lokal X11_TEXT_PLATZ || 64.
 
 ## Werte aus den Kopfdateien von X11 und der C-Bibliothek unter ihren Namen von dort, dazu wenige eigene (groß und deutsch)
 X11Wert || schablone { }
@@ -613,7 +613,7 @@ X11Wunsch || variante(N8)
     Maximiert.
 }
 
-x11_wirt    | Systemspeicherwirt = {}.
+#lokal x11_wirt    | Systemspeicherwirt = {}.
 x11_sitzung | Option[*X11Sitzung] = /Nichts.
 x11         | Option[*dyn X11Treiber] = /Nichts.
 
@@ -631,7 +631,7 @@ X11Binde || (bibliothek | *N8; name | Text; ziel | []N8) -> Bool
     ergo wahr.
 }
 
-X11Laden || (f | *X11Funktionen) -> Bool
+#lokal X11Laden || (f | *X11Funktionen) -> Bool
 {
     datei | Text = »libX11.so.6«.
     geladen | Option[*N8] = X11Lader/dlopen(datei/daten; X11Wert/RTLD_NOW).
@@ -694,7 +694,7 @@ X11Laden || (f | *X11Funktionen) -> Bool
     ergo unwahr.
 }
 
-X11KanalVon || (maske | N64) -> X11Kanal
+#lokal X11KanalVon || (maske | N64) -> X11Kanal
 {
     wenn maske == 0 { ergo {}. }
     stelle | N64 = 1.
@@ -703,10 +703,10 @@ X11KanalVon || (maske | N64) -> X11Kanal
 }
 
 ## Ob eine Sprache »C« heißt
-X11SpracheC || (name | [*]N8) -> Bool { ergo N32(name[0]) == FensterZeichencode/GROẞ_C ∧ name[1] == 0. }
+#lokal X11SpracheC || (name | [*]N8) -> Bool { ergo N32(name[0]) == FensterZeichencode/GROẞ_C ∧ name[1] == 0. }
 
 ## Ohne gesetzte Sprache (»C«) kennt Xlib nur Latin-1: dann die der Umgebung, sonst C.UTF-8
-X11Sprache || (s | *X11Sitzung)
+#lokal X11Sprache || (s | *X11Sitzung)
 {
     weiche X11Lader/setlocale(X11Wert/LC_CTYPE; /Nichts)
     {
@@ -731,13 +731,13 @@ X11Sprache || (s | *X11Sitzung)
     }
 }
 
-X11Atom || (s | *X11Sitzung; name | Text) -> N64
+#lokal X11Atom || (s | *X11Sitzung; name | Text) -> N64
 {
     ergo s/f/atom(s/anzeige; name/daten; X11Wert/False).
 }
 
 ## Lädt Xlib und verbindet mit dem Server aus `DISPLAY`; `/Nichts`, wenn das nicht geht
-X11Verbinden || () -> Option[*X11Sitzung]
+#lokal X11Verbinden || () -> Option[*X11Sitzung]
 {
     weiche x11_sitzung
     {
@@ -818,14 +818,14 @@ X11Verbinden || () -> Option[*X11Sitzung]
 }
 
 ## `long` von C: eine Zahl mit Vorzeichen in 64 Bit
-X11Lang || (zahl | G32) -> N64
+#lokal X11Lang || (zahl | G32) -> N64
 {
     wenn zahl >= 0 { ergo N64(zahl). }
     ergo N64/MAX - N64(-(zahl + 1)).
 }
 
 ## Die Antwort auf TARGETS, und was für ein maximiertes Fenster in _NET_WM_STATE steht: je ein Atom in einem Wort
-X11Ziele || schablone { ziele, utf8, text_utf8 | N64. }
+#lokal X11Ziele || schablone { ziele, utf8, text_utf8 | N64. }
 X11Maximal || schablone { breit, hoch | N64. }
 
 ## Schreibt eine Eigenschaft aus Worten (Format 32, in Xlib je ein `long`)
@@ -835,7 +835,7 @@ X11SetzeWorte || (s | *X11Sitzung; fenster | N64; name | N64; art | N64; worte |
 }
 
 ## Die Form aus der Zeigerschrift (X11/cursorfont.h) für eine `Zeigerform`
-X11ZeigerNummer || (form | Zeigerform) -> N32
+#lokal X11ZeigerNummer || (form | Zeigerform) -> N32
 {
     weiche form
     {
@@ -852,7 +852,7 @@ X11ZeigerNummer || (form | Zeigerform) -> N32
     ergo X11Wert/XC_left_ptr.
 }
 
-X11IstZiffer || (c | N8) -> Bool { ergo N32(c) >= FensterZeichencode/ZIFFER_0 ∧ N32(c) <= FensterZeichencode/ZIFFER_9. }
+#lokal X11IstZiffer || (c | N8) -> Bool { ergo N32(c) >= FensterZeichencode/ZIFFER_0 ∧ N32(c) <= FensterZeichencode/ZIFFER_9. }
 
 ## Der Wert von `Xft.dpi` aus dem Text von RESOURCE_MANAGER; 0, wenn er fehlt
 X11Dpi || (b | []N8) -> D32
@@ -914,7 +914,7 @@ X11Enthält || (name | Text; muster | Text) -> Bool
 }
 
 ## Liest Doppelklickzeit und Kontrast (Themen wie »HighContrast«) aus einer `settings.ini` von GTK
-X11WerteAusDatei || (basis | Text; rest | Text; werte | *Systemwerte)
+#lokal X11WerteAusDatei || (basis | Text; rest | Text; werte | *Systemwerte)
 {
     pfad | Textwirt = {}.
     final pfad/Freigeben().
@@ -950,7 +950,7 @@ X11WerteAusDatei || (basis | Text; rest | Text; werte | *Systemwerte)
 }
 
 ## Die Farbschema-Einstellung von GTK aus einer `settings.ini` unter `basis` + `rest`
-X11SchemaAusDatei || (basis | Text; rest | Text) -> Farbschema
+#lokal X11SchemaAusDatei || (basis | Text; rest | Text) -> Farbschema
 {
     pfad | Textwirt = {}.
     final pfad/Freigeben().
@@ -996,14 +996,14 @@ X11SchemaAusDatei || (basis | Text; rest | Text) -> Farbschema
 ## ---------------------------------------------------------------------------
 
 ## Die Koordinate mit Vorzeichen in den unteren 16 Bit
-X11Koordinate || (wort | N64) -> G32
+#lokal X11Koordinate || (wort | N64) -> G32
 {
     hälfte | N64 = wort % X11Wert/HÄLFTE.
     wenn hälfte >= X11Wert/HÄLFTE_NEGATIV { ergo G32(hälfte) - G32(X11Wert/HÄLFTE). }
     ergo G32(hälfte).
 }
 
-X11FensterNummer || (z | *FensterZustand) -> N64
+#lokal X11FensterNummer || (z | *FensterZustand) -> N64
 {
     weiche z/kennung
     {
@@ -1013,7 +1013,7 @@ X11FensterNummer || (z | *FensterZustand) -> N64
     ergo 0.
 }
 
-X11Suche || (fenster | N64) -> Option[*FensterZustand]
+#lokal X11Suche || (fenster | N64) -> Option[*FensterZustand]
 {
     lauf | Option[*FensterZustand] = fenster_erstes.
     solange wahr
@@ -1032,7 +1032,7 @@ X11Suche || (fenster | N64) -> Option[*FensterZustand]
 }
 
 ## Die Taste zum Zeichen der unbelegten Taste (`XKeysym`)
-X11Taste || (zeichen | N64) -> Taste
+#lokal X11Taste || (zeichen | N64) -> Taste
 {
     weiche zeichen
     {
@@ -2195,7 +2195,7 @@ FensterBsVorhanden || () -> Bool
     ergo unwahr.
 }
 
-FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
+#lokal FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
 {
     ## Koordinaten haben in X11 16 Bit mit Vorzeichen
     wenn breite > N64(G16/MAX) ∨ höhe > N64(G16/MAX) { ergo /UngültigeGröße. }
@@ -2276,7 +2276,7 @@ FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
     ergo /NichtUnterstützt.
 }
 
-FensterBsSchließen || (z | *FensterZustand)
+#lokal FensterBsSchließen || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -2285,7 +2285,7 @@ FensterBsSchließen || (z | *FensterZustand)
     }
 }
 
-FensterBsAbholen || ()
+#lokal FensterBsAbholen || ()
 {
     weiche x11
     {
@@ -2294,7 +2294,7 @@ FensterBsAbholen || ()
     }
 }
 
-FensterBsWarten || ()
+#lokal FensterBsWarten || ()
 {
     weiche x11
     {
@@ -2303,7 +2303,7 @@ FensterBsWarten || ()
     }
 }
 
-FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
+#lokal FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
 {
     weiche x11
     {
@@ -2312,7 +2312,7 @@ FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
     }
 }
 
-FensterBsWartenBis || (nanos | G64)
+#lokal FensterBsWartenBis || (nanos | G64)
 {
     weiche x11
     {
@@ -2321,7 +2321,7 @@ FensterBsWartenBis || (nanos | G64)
     }
 }
 
-FensterBsSkalierung || (z | *FensterZustand) -> D32
+#lokal FensterBsSkalierung || (z | *FensterZustand) -> D32
 {
     weiche x11
     {
@@ -2331,7 +2331,7 @@ FensterBsSkalierung || (z | *FensterZustand) -> D32
     ergo 1,0.
 }
 
-FensterBsSetzeZeiger || (z | *FensterZustand)
+#lokal FensterBsSetzeZeiger || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -2340,7 +2340,7 @@ FensterBsSetzeZeiger || (z | *FensterZustand)
     }
 }
 
-FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
+#lokal FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
 {
     weiche x11
     {
@@ -2350,7 +2350,7 @@ FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehle
     ergo /NichtUnterstützt.
 }
 
-FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
+#lokal FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
 {
     weiche x11
     {
@@ -2360,7 +2360,7 @@ FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
     ergo /NichtUnterstützt.
 }
 
-FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
+#lokal FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
 {
     name | Liste[N8] = {}.
     final name/Freigeben().
@@ -2373,7 +2373,7 @@ FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
     ergo /NichtUnterstützt.
 }
 
-FensterBsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
+#lokal FensterBsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
 {
     weiche x11
     {
@@ -2383,7 +2383,7 @@ FensterBsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
     ergo /NichtUnterstützt.
 }
 
-FensterBsMindestgröße || (z | *FensterZustand)
+#lokal FensterBsMindestgröße || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -2392,7 +2392,7 @@ FensterBsMindestgröße || (z | *FensterZustand)
     }
 }
 
-FensterBsVollbild || (z | *FensterZustand)
+#lokal FensterBsVollbild || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -2402,7 +2402,7 @@ FensterBsVollbild || (z | *FensterZustand)
 }
 
 ## Der Ordner der Einstellungen: `XDG_CONFIG_HOME` oder `~/.config`
-X11Einstellungsordner || (basis | *Textwirt) -> Bool
+#lokal X11Einstellungsordner || (basis | *Textwirt) -> Bool
 {
     wenn SystemBsUmgebung(»XDG_CONFIG_HOME«; basis) ∧ ¬basis/IstLeer() { ergo wahr. }
     haus | Textwirt = {}.
@@ -2413,7 +2413,7 @@ X11Einstellungsordner || (basis | *Textwirt) -> Bool
 }
 
 ## Textfaktor und Radzeilen gibt es unter X11 nicht: GNOME rechnet die Textgröße in `Xft.dpi` ein (`Skalierung`)
-FensterBsSystemwerte || () -> Systemwerte
+#lokal FensterBsSystemwerte || () -> Systemwerte
 {
     erg | Systemwerte = {}.
     basis | Textwirt = {}.
@@ -2433,7 +2433,7 @@ FensterBsSystemwerte || () -> Systemwerte
 }
 
 ## GTK sagt es mit `GTK_THEME` oder in `settings.ini`; sonst weiß man es nicht
-FensterBsFarbschema || () -> Farbschema
+#lokal FensterBsFarbschema || () -> Farbschema
 {
     thema | Textwirt = {}.
     final thema/Freigeben().
@@ -2451,20 +2451,20 @@ FensterBsFarbschema || () -> Farbschema
 }
 
 ## Die Eingabemethode zeigt entstehenden Text im eigenen Fenster (`XIMPreeditNothing`)
-FensterBsEingabemethode || (z | *FensterZustand) {}
-FensterBsEingabelage || (z | *FensterZustand) {}
-FensterBsEingabeVerwerfen || (z | *FensterZustand) {}
+#lokal FensterBsEingabemethode || (z | *FensterZustand) {}
+#lokal FensterBsEingabelage || (z | *FensterZustand) {}
+#lokal FensterBsEingabeVerwerfen || (z | *FensterZustand) {}
 
 ## Das wüsste erst die Erweiterung RandR
-FensterBsBildrate || (z | *FensterZustand) -> D32 { ergo 0,0. }
+#lokal FensterBsBildrate || (z | *FensterZustand) -> D32 { ergo 0,0. }
 
 ## X11 kennt keine Einstellung dafür
-FensterBsReduzierteBewegung || () -> Bool
+#lokal FensterBsReduzierteBewegung || () -> Bool
 {
     ergo unwahr.
 }
 
-FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
+#lokal FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 {
     zu | []Farbe = { /daten = ziel; /länge = bytes : TypGröße(Farbe) }.
     von | []Farbe = { /daten = quelle; /länge = bytes : TypGröße(Farbe) }.
@@ -2474,20 +2474,20 @@ FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 }
 
 ## Die Titelleiste gehört hier dem System (`Fenster/SetzeTitelleiste`)
-FensterBsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
+#lokal FensterBsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
 
-FensterBsMinimieren || (z | *FensterZustand)
+#lokal FensterBsMinimieren || (z | *FensterZustand)
 {
     weiche x11 { /Etwas(t) => { t/Minimiere(z). } /Nichts => {} }
 }
 
-FensterBsMaximieren || (z | *FensterZustand)
+#lokal FensterBsMaximieren || (z | *FensterZustand)
 {
     weiche x11 { /Etwas(t) => { t/Maximiere(z; /Maximiert). } /Nichts => {} }
 }
 
 ## Aus der Taskleiste kommt das Fenster zurück, wie es war; sonst hört es auf, maximiert zu sein
-FensterBsWiederherstellen || (z | *FensterZustand)
+#lokal FensterBsWiederherstellen || (z | *FensterZustand)
 {
     weiche x11
     {
@@ -2500,15 +2500,15 @@ FensterBsWiederherstellen || (z | *FensterZustand)
     }
 }
 
-FensterBsIstMaximiert || (z | *FensterZustand) -> Bool
+#lokal FensterBsIstMaximiert || (z | *FensterZustand) -> Bool
 {
     weiche x11 { /Etwas(t) => { ergo t/Stand(z)/maximiert. } /Nichts => {} }
     ergo unwahr.
 }
 
-FensterBsFesteGröße || (z | *FensterZustand) { FensterBsMindestgröße(z). }
+#lokal FensterBsFesteGröße || (z | *FensterZustand) { FensterBsMindestgröße(z). }
 
-FensterBsLage || (z | *FensterZustand) -> Fensterlage
+#lokal FensterBsLage || (z | *FensterZustand) -> Fensterlage
 {
     ## Was beim letzten Abholen noch nicht feststand
     weiche x11 { /Etwas(t) => { t/LagenMerken(). } /Nichts => {} }
@@ -2517,9 +2517,9 @@ FensterBsLage || (z | *FensterZustand) -> Fensterlage
     ergo erg.
 }
 
-FensterBsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
-FensterBsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
-FensterBsSetzeLage || (z | *FensterZustand; lage | Fensterlage)
+#lokal FensterBsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
+#lokal FensterBsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
+#lokal FensterBsSetzeLage || (z | *FensterZustand; lage | Fensterlage)
 {
     l | Fensterlage = lage.
     weiche x11 { /Etwas(t) => { t/Stelle(z; &l). } /Nichts => {} }

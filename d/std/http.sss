@@ -65,17 +65,17 @@ HTTP_WEITERLEITUNGEN || 10.
 ##* Freie Verbindungen je Ziel und insgesamt, und wie lange sie höchstens aufgehoben werden, Sekunden
 HTTP_FREIE_JE_ZIEL || 2.
 HTTP_FREIE_GESAMT  || 100.
-HTTP_FREI_BIS      || 90.
+#lokal HTTP_FREI_BIS      || 90.
 
 ## So viel wird auf einmal gelesen und als ein Stück gesendet
 HTTP_PUFFER || 8192.
 ## Bis hierhin wird der Rumpf einer Weiterleitung gelesen, damit die Verbindung brauchbar bleibt; bei mehr lohnt es nicht
-HTTP_WEGLESEN || 4096.
+#lokal HTTP_WEGLESEN || 4096.
 
-HTTP_PORT  || 80.
-HTTPS_PORT || 443.
+#lokal HTTP_PORT  || 80.
+#lokal HTTPS_PORT || 443.
 
-HttpZeichen || schablone { }
+#lokal HttpZeichen || schablone { }
 impl HttpZeichen
 {
     TAB           | N8 = 9.
@@ -99,21 +99,21 @@ impl HttpZeichen
 ## Zeichen und Prozentkodierung
 ## ---------------------------------------------------------------------------
 
-HttpIstZiffer    || (b | N8) -> Bool { ergo b >= HttpZeichen/NULL ∧ b <= HttpZeichen/NEUN. }
-HttpIstBuchstabe || (b | N8) -> Bool { ergo KleinByte(b) >= HttpZeichen/A_KLEIN ∧ KleinByte(b) <= HttpZeichen/Z_KLEIN. }
+#lokal HttpIstZiffer    || (b | N8) -> Bool { ergo b >= HttpZeichen/NULL ∧ b <= HttpZeichen/NEUN. }
+#lokal HttpIstBuchstabe || (b | N8) -> Bool { ergo KleinByte(b) >= HttpZeichen/A_KLEIN ∧ KleinByte(b) <= HttpZeichen/Z_KLEIN. }
 
-HttpKommtVor || (b | N8; zeichen | Text) -> Bool
+#lokal HttpKommtVor || (b | N8; zeichen | Text) -> Bool
 {
     für z | Textbytes(zeichen) { wenn z == b { ergo wahr. } }
     ergo unwahr.
 }
 
-HttpIstEines || (b | N8; zeichen | Text) -> Bool
+#lokal HttpIstEines || (b | N8; zeichen | Text) -> Bool
 {
     ergo HttpIstBuchstabe(b) ∨ HttpIstZiffer(b) ∨ HttpKommtVor(b; zeichen).
 }
 
-HttpIstSteuerzeichen || (b | N8) -> Bool { ergo b < HttpZeichen/LEERZEICHEN ∨ b == HttpZeichen/LÖSCHEN. }
+#lokal HttpIstSteuerzeichen || (b | N8) -> Bool { ergo b < HttpZeichen/LEERZEICHEN ∨ b == HttpZeichen/LÖSCHEN. }
 
 ## Methoden und Namen von Kopfzeilen (»token« in RFC 9110)
 HttpIstWort || (bytes | []N8) -> Bool
@@ -125,12 +125,12 @@ HttpIstWort || (bytes | []N8) -> Bool
 HttpGleich || (a | Text; b | Text) -> Bool { ergo a/Gleich(b; /GroßKleinschreibungIgnorieren). }
 
 ## Ohne Prozentzeichen stehen in jedem Teil einer Adresse nur diese und Buchstaben und Ziffern fest für sich
-HTTP_FREI || »-._~«.
+#lokal HTTP_FREI || »-._~«.
 ## Was in Pfad und Abfrage außerdem stehen darf. Das Prozentzeichen gehört hier schon zu einer Kodierung.
-HTTP_IM_ZIEL || »-._~!$&'()*+,;=:@/?%«.
-HTTP_HEX || »0123456789ABCDEF«.
+#lokal HTTP_IM_ZIEL || »-._~!$&'()*+,;=:@/?%«.
+#lokal HTTP_HEX || »0123456789ABCDEF«.
 
-HttpKodiere || (t | Text; erlaubt | Text; ziel | *Textwirt) -> Fehler
+#lokal HttpKodiere || (t | Text; erlaubt | Text; ziel | *Textwirt) -> Fehler
 {
     bytes | []N8 = Textbytes(t).
     ziffern | []N8 = Textbytes(HTTP_HEX).
@@ -178,13 +178,13 @@ EntschlüssleProzent || (t | Text; wirt | *dyn Speicherwirt = umgebung/speicherw
 }
 
 ## Formulare schreiben ein Leerzeichen in der Abfrage als `+`
-HttpPlus || variante(N8)
+#lokal HttpPlus || variante(N8)
 {
     Bleibt.
     IstLeerzeichen.
 }
 
-HttpEntschlüssle || (t | Text; plus | HttpPlus; ziel | *Textwirt) -> Fehler
+#lokal HttpEntschlüssle || (t | Text; plus | HttpPlus; ziel | *Textwirt) -> Fehler
 {
     bytes | []N8 = Textbytes(t).
     wenn ¬HttpProzenteGelten(bytes) { ergo /UngültigesFormat. }
@@ -205,9 +205,9 @@ HttpEntschlüssle || (t | Text; plus | HttpPlus; ziel | *Textwirt) -> Fehler
 }
 
 ## Nur für Bytes, die `IstHexZiffer` kennt
-HttpHexZiffer || (b | N8) -> N8 { ergo weiche HexWert(b) { /Etwas(z) => z. /Nichts => 0. }. }
+#lokal HttpHexZiffer || (b | N8) -> N8 { ergo weiche HexWert(b) { /Etwas(z) => z. /Nichts => 0. }. }
 
-HttpProzenteGelten || (bytes | []N8) -> Bool
+#lokal HttpProzenteGelten || (bytes | []N8) -> Bool
 {
     für i | 0..bytes/länge
     {
@@ -241,7 +241,7 @@ Webadresse || schablone
 }
 
 ## Die erste Stelle ab `ab`, an der eines der Zeichen steht, sonst das Ende
-HttpSucheEines || (bytes | []N8; ab | N64; zeichen | Text) -> N64
+#lokal HttpSucheEines || (bytes | []N8; ab | N64; zeichen | Text) -> N64
 {
     i | N64 = ab.
     solange i < bytes/länge ∧ ¬HttpKommtVor(bytes[i]; zeichen) { i += 1. }
@@ -260,7 +260,7 @@ HttpSchemaLänge || (bytes | []N8) -> N64
 
 ## Ein Name aus Buchstaben, Ziffern und `-._`. Endet er auf eine Zahl, muss er eine IPv4-Adresse sein: `127.1` und
 ## `0x7f.0.0.1` liest jedes Programm anders.
-HttpAsciiRechnerPrüfen || (rechner | Text) -> Fehler
+#lokal HttpAsciiRechnerPrüfen || (rechner | Text) -> Fehler
 {
     bytes | []N8 = Textbytes(rechner).
     wenn bytes/länge == 0 { ergo /UngültigesFormat. }
@@ -280,7 +280,7 @@ HttpAsciiRechnerPrüfen || (rechner | Text) -> Fehler
 }
 
 ## Mit Umlauten zählt der Name, der daraus wird: Auch breite Ziffern ergeben am Ende eine IPv4-Adresse
-HttpRechnerPrüfen || (rechner | Text) -> Fehler
+#lokal HttpRechnerPrüfen || (rechner | Text) -> Fehler
 {
     wenn IdnaIstAscii(rechner) { ergo HttpAsciiRechnerPrüfen(rechner). }
     ascii | Textwirt = Textwirt/Neu(&http_wirt).
@@ -289,7 +289,7 @@ HttpRechnerPrüfen || (rechner | Text) -> Fehler
     ergo HttpAsciiRechnerPrüfen(ascii/AlsText()).
 }
 
-HttpÜblicherPort || (schema | Webschema) -> N16
+#lokal HttpÜblicherPort || (schema | Webschema) -> N16
 {
     wenn schema == /Https { ergo HTTPS_PORT. }
     ergo HTTP_PORT.
@@ -382,14 +382,14 @@ HttpNormieren || (a | *Webadresse; ziel | *Textwirt) -> Fehler
 }
 
 ## Der Anfang einer normierten Adresse bis vor den Pfad: Schema, Rechner und Port
-HttpUrsprung || (adresse | Text) -> Text
+#lokal HttpUrsprung || (adresse | Text) -> Text
 {
     a; * |= Webadresse/Lese(adresse).
     ergo adresse/Teiltext(0; adresse/länge - a/ziel/länge).
 }
 
 ## Löst `.` und `..` in einem Pfad auf, der mit `/` beginnt (RFC 3986, 5.2.4)
-HttpPunkteAuflösen || (pfad | Text; ziel | *Textwirt) -> Fehler
+#lokal HttpPunkteAuflösen || (pfad | Text; ziel | *Textwirt) -> Fehler
 {
     bytes | []N8 = Textbytes(pfad).
     anfang | N64 = ziel/länge.
@@ -526,7 +526,7 @@ impl LeserQuelle für HttpEingang
 }
 
 ## Eine gelesene Zeile ohne ihr Ende; `gut` ist unwahr, wenn sie nicht mit `\r\n` endet oder Steuerzeichen enthält
-HttpZeileninhalt || (zeile | []N8) -> (inhalt | []N8; gut | Bool)
+#lokal HttpZeileninhalt || (zeile | []N8) -> (inhalt | []N8; gut | Bool)
 {
     wenn zeile/länge < 2 ∨ zeile[zeile/länge - 2] != HttpZeichen/WAGENRÜCKLAUF { ergo {}; unwahr. }
     inhalt | []N8 = zeile[..zeile/länge - 2].
@@ -541,10 +541,10 @@ HttpKopfzeile || schablone
     wert | Text.
 }
 
-HttpIstLeerraum || (b | N8) -> Bool { ergo b == HttpZeichen/LEERZEICHEN ∨ b == HttpZeichen/TAB. }
+#lokal HttpIstLeerraum || (b | N8) -> Bool { ergo b == HttpZeichen/LEERZEICHEN ∨ b == HttpZeichen/TAB. }
 
 ## Zerlegt `Name: Wert`. Leerraum vor dem Doppelpunkt und umbrochene Zeilen sind verboten, beides macht den Namen ungültig.
-HttpKopfzeileLesen || (inhalt | []N8) -> (zeile | HttpKopfzeile = {}; fehler | Fehler = /KeinFehler)
+#lokal HttpKopfzeileLesen || (inhalt | []N8) -> (zeile | HttpKopfzeile = {}; fehler | Fehler = /KeinFehler)
 {
     trenner |= HttpSucheEines(inhalt; 0; »:«).
     wenn trenner == inhalt/länge ∨ ¬HttpIstWort(inhalt[..trenner]) { ergo fehler = /UngültigesFormat. }
@@ -761,7 +761,7 @@ HttpRumpfart || variante
 
 ## Bestimmt aus den Kopfzeilen, wo der Rumpf endet. Läsen zwei Programme das verschieden, ließe sich eine zweite Nachricht
 ## einschmuggeln, deshalb wird hier nichts geraten. Ohne Angabe ist es `/BisEnde`.
-HttpRumpfartLesen || (kopf | *HttpKopf; fassung | HttpFassung) -> (art | HttpRumpfart = /Leer; fehler | Fehler = /KeinFehler)
+#lokal HttpRumpfartLesen || (kopf | *HttpKopf; fassung | HttpFassung) -> (art | HttpRumpfart = /Leer; fehler | Fehler = /KeinFehler)
 {
     längen |= kopf/Zahl(»Content-Length«).
     kodierungen |= kopf/Zahl(»Transfer-Encoding«).
@@ -943,7 +943,7 @@ impl LeserQuelle für HttpRumpf
 }
 
 ## Alles, was `quelle` noch liefert, höchstens `grenze` Bytes
-HttpAllesLesen || (quelle | *dyn LeserQuelle; grenze | N64; wirt | *dyn Speicherwirt)
+#lokal HttpAllesLesen || (quelle | *dyn LeserQuelle; grenze | N64; wirt | *dyn Speicherwirt)
     -> (inhalt | Liste[N8] = {}; fehler | Fehler = /KeinFehler)
 {
     erg | Liste[N8] = Liste[N8]/Neu(wirt).
@@ -1220,7 +1220,7 @@ impl HttpMethode
 HTTP_METHODEN | [7]HttpMethode = { /GET; /HEAD; /POST; /PUT; /PATCH; /DELETE; /OPTIONS }.
 
 ## `/Andere(»HEAD«)` muss dasselbe sein wie `/HEAD`, sonst wartete der Leser auf einen Rumpf, der nie kommt
-HttpMethodeOrdnen || (methode | HttpMethode) -> HttpMethode
+#lokal HttpMethodeOrdnen || (methode | HttpMethode) -> HttpMethode
 {
     für m | HTTP_METHODEN { wenn m/Name() == methode/Name() { ergo m. } }
     ergo methode.
@@ -1243,7 +1243,7 @@ impl HttpEigeneZeile
 }
 
 ## Dieselbe Zeile für einen Block von HTTP/2; `klein` ist nur Zwischenspeicher
-HttpZeileKodieren || (z | *HttpEigeneZeile; klein | *Liste[N8]; ziel | *Liste[N8]) -> Fehler
+#lokal HttpZeileKodieren || (z | *HttpEigeneZeile; klein | *Liste[N8]; ziel | *Liste[N8]) -> Fehler
 {
     klein/Leeren().
     für b | Textbytes(z/Name()) { klein/VersucheAnhängen(KleinByte(b)) oder_ergo. }
@@ -1252,7 +1252,7 @@ HttpZeileKodieren || (z | *HttpEigeneZeile; klein | *Liste[N8]; ziel | *Liste[N8
     ergo HpackKodiere(ziel; BytesAlsText(klein/Sicht()); z/Wert(); schutz).
 }
 
-HttpZahlKodieren || (ziel | *Liste[N8]; name | Text; zahl | N64) -> Fehler
+#lokal HttpZahlKodieren || (ziel | *Liste[N8]; name | Text; zahl | N64) -> Fehler
 {
     text | Textwirt = Textwirt/Neu(&http_wirt).
     final text/Freigeben().
@@ -1260,13 +1260,13 @@ HttpZahlKodieren || (ziel | *Liste[N8]; name | Text; zahl | N64) -> Fehler
     ergo HpackKodiere(ziel; name; text/AlsText()).
 }
 
-HttpZeilenHaben || (zeilen | *Liste[HttpEigeneZeile]; name | Text) -> Bool
+#lokal HttpZeilenHaben || (zeilen | *Liste[HttpEigeneZeile]; name | Text) -> Bool
 {
     für z | *zeilen { wenn HttpGleich(z/Name(); name) { ergo wahr. } }
     ergo unwahr.
 }
 
-HttpZeilenEntfernen || (zeilen | *Liste[HttpEigeneZeile]; name | Text)
+#lokal HttpZeilenEntfernen || (zeilen | *Liste[HttpEigeneZeile]; name | Text)
 {
     i | N64 = 0.
     solange i < zeilen/länge
@@ -1280,20 +1280,20 @@ HttpZeilenEntfernen || (zeilen | *Liste[HttpEigeneZeile]; name | Text)
     }
 }
 
-HttpZeilenLeeren || (zeilen | *Liste[HttpEigeneZeile])
+#lokal HttpZeilenLeeren || (zeilen | *Liste[HttpEigeneZeile])
 {
     für z | *zeilen { z/text/Freigeben(). }
     zeilen/Leeren().
 }
 
 ## Darf in einer Kopfzeile stehen: Ein Zeilenende darin begänne eine neue
-HttpInhaltGilt || (inhalt | Text) -> Bool
+#lokal HttpInhaltGilt || (inhalt | Text) -> Bool
 {
     für b | Textbytes(inhalt) { wenn HttpIstSteuerzeichen(b) { ergo unwahr. } }
     ergo wahr.
 }
 
-HttpZeileErgänzen || (zeilen | *Liste[HttpEigeneZeile]; name | Text; inhalt | Text) -> Fehler
+#lokal HttpZeileErgänzen || (zeilen | *Liste[HttpEigeneZeile]; name | Text; inhalt | Text) -> Fehler
 {
     wenn ¬HttpIstWort(Textbytes(name)) ∨ HttpGehörtBibliothek(name) ∨ ¬HttpInhaltGilt(inhalt) { ergo /UngültigesArgument. }
     neu | HttpEigeneZeile = { /text = Textwirt/Neu(SammlungWirt(&zeilen/wirt)); /name_länge = name/länge }.
@@ -1347,7 +1347,7 @@ HttpAnfrageBauen || (methode | HttpMethode; adresse | Text; wirt | *dyn Speicher
 }
 
 ## Diese Kopfzeilen bestimmen, wo eine Nachricht endet; sie setzt nur die Bibliothek
-HttpGehörtBibliothek || (name | Text) -> Bool
+#lokal HttpGehörtBibliothek || (name | Text) -> Bool
 {
     ergo HttpGleich(name; »Content-Length«) ∨ HttpGleich(name; »Transfer-Encoding«) ∨ HttpGleich(name; »Connection«).
 }
@@ -1709,7 +1709,7 @@ HttpAustausch || schablone
     eingang      | HttpEingang.
 }
 
-HttpAustauschNeu || (auftraggeber | HttpKennung; anfrage | *HttpAnfrage; frist | Frist)
+#lokal HttpAustauschNeu || (auftraggeber | HttpKennung; anfrage | *HttpAnfrage; frist | Frist)
     -> (austausch | Option[*HttpAustausch] = /Nichts; fehler | Fehler = /KeinFehler)
 {
     neu |= Anfordern(HttpAustausch; &http_wirt) oder_ergo.
@@ -1730,13 +1730,13 @@ HttpAustauschNeu || (auftraggeber | HttpKennung; anfrage | *HttpAnfrage; frist |
 }
 
 ## Diese Kopfzeilen beschreiben den Rumpf und gehen mit ihm
-HTTP_ZUM_RUMPF | [4]Text = { »Content-Type«; »Content-Encoding«; »Content-Language«; »Content-Location« }.
+#lokal HTTP_ZUM_RUMPF | [4]Text = { »Content-Type«; »Content-Encoding«; »Content-Language«; »Content-Location« }.
 ## Diese sind nur für das erste Ziel bestimmt
-HTTP_GEHEIM | [3]Text = { »Authorization«; »Cookie«; »Proxy-Authorization« }.
+#lokal HTTP_GEHEIM | [3]Text = { »Authorization«; »Cookie«; »Proxy-Authorization« }.
 
 ## Über HTTP/2 geht davon nichts, siehe `HTTP2_VERBOTEN`; `TE` bittet um etwas, das hier niemand annimmt
-HTTP_NUR_HTTP11 | [4]Text = { »Keep-Alive«; »Proxy-Connection«; »Upgrade«; »TE« }.
-HTTP_PROTOKOLLE | [2]Text = { »h2«; »http/1.1« }.
+#lokal HTTP_NUR_HTTP11 | [4]Text = { »Keep-Alive«; »Proxy-Connection«; »Upgrade«; »TE« }.
+#lokal HTTP_PROTOKOLLE | [2]Text = { »h2«; »http/1.1« }.
 
 ## Woher ein Austausch seine Verbindung nimmt
 HttpHerkunft || variante(N8)
@@ -1746,7 +1746,7 @@ HttpHerkunft || variante(N8)
     NeuHttp11. ##* neu und ohne HTTP/2
 }
 
-HttpIstEinerVon || (name | Text; namen | []Text) -> Bool
+#lokal HttpIstEinerVon || (name | Text; namen | []Text) -> Bool
 {
     für n | namen { wenn HttpGleich(name; n) { ergo wahr. } }
     ergo unwahr.
@@ -2451,16 +2451,16 @@ impl HttpAustausch
 }
 
 ## Größe eines gesendeten Stücks mit fester Breite, dahinter ein Zeilenende
-HTTP_STÜCK_ZIFFERN || 4.
-HTTP_STÜCK_VORN    || 6.
+#lokal HTTP_STÜCK_ZIFFERN || 4.
+#lokal HTTP_STÜCK_VORN    || 6.
 
-HttpZeilenendeSetzen || (ziel | []N8)
+#lokal HttpZeilenendeSetzen || (ziel | []N8)
 {
     ziel[0] = HttpZeichen/WAGENRÜCKLAUF.
     ziel[1] = HttpZeichen/ZEILENENDE.
 }
 
-HttpAusQuelle || (quelle | *dyn LeserQuelle; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+#lokal HttpAusQuelle || (quelle | *dyn LeserQuelle; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
 {
     n; status |= quelle/LeseRoh(ziel).
     wenn status == /EndeDerDatei { ergo n; /KeinFehler. }
@@ -2468,20 +2468,20 @@ HttpAusQuelle || (quelle | *dyn LeserQuelle; ziel | []N8) -> (anzahl | N64; fehl
 }
 
 ## Geht eine Kopfzeile der Anfrage in diesem Schritt hinaus? `Host` steht schon woanders
-HttpGehtMit || (name | Text; schritt | *HttpSchritt) -> Bool
+#lokal HttpGehtMit || (name | Text; schritt | *HttpSchritt) -> Bool
 {
     wenn HttpGleich(name; »Host«) { ergo unwahr. }
     wenn schritt/fremd ∧ HttpIstEinerVon(name; HTTP_GEHEIM) { ergo unwahr. }
     ergo schritt/mit_rumpf ∨ ¬HttpIstEinerVon(name; HTTP_ZUM_RUMPF).
 }
 
-HttpHatRumpf || (anfrage | *HttpAnfrage; schritt | *HttpSchritt) -> Bool
+#lokal HttpHatRumpf || (anfrage | *HttpAnfrage; schritt | *HttpSchritt) -> Bool
 {
     ergo schritt/mit_rumpf ∧ (weiche anfrage/rumpf { /Leer => unwahr. sonst => wahr. }).
 }
 
 ## Bittet die Bibliothek selbst um gzip? Nicht bei einem Ausschnitt: Der ließe sich allein nicht entpacken
-HttpWillGepackt || (anfrage | *HttpAnfrage; schritt | *HttpSchritt) -> Bool
+#lokal HttpWillGepackt || (anfrage | *HttpAnfrage; schritt | *HttpSchritt) -> Bool
 {
     ergo schritt/methode != /HEAD ∧ schritt/umstellen/länge == 0 ∧ ¬anfrage/HatKopf(»Accept-Encoding«) ∧ ¬anfrage/HatKopf(»Range«).
 }
@@ -2502,14 +2502,14 @@ impl HttpStatus
     DAUERHAFT_GLEICH | G32 = 308.
 }
 
-HttpStatuszeile || schablone
+#lokal HttpStatuszeile || schablone
 {
     fassung | HttpFassung.
     status  | G32.
 }
 
 ## `HTTP/1.1 200 OK`; der Text hinter der Zahl darf fehlen und bedeutet nichts
-HttpStatuszeileLesen || (zeile | []N8) -> (gelesen | HttpStatuszeile = {}; fehler | Fehler = /KeinFehler)
+#lokal HttpStatuszeileLesen || (zeile | []N8) -> (gelesen | HttpStatuszeile = {}; fehler | Fehler = /KeinFehler)
 {
     t | Text = BytesAlsText(zeile).
     fassung | HttpFassung = /Http11.
@@ -2521,9 +2521,12 @@ HttpStatuszeileLesen || (zeile | []N8) -> (gelesen | HttpStatuszeile = {}; fehle
     ergo { /fassung = fassung; /status = G32(zahl) }.
 }
 
-HTTP_STATUS_ZIFFERN    || 3.
-HTTP_STATUS_MINDESTENS || 100.
-HTTP_STATUS_HÖCHSTENS  || 599.
+#lokal
+{
+    HTTP_STATUS_ZIFFERN    || 3.
+    HTTP_STATUS_MINDESTENS || 100.
+    HTTP_STATUS_HÖCHSTENS  || 599.
+}
 
 ## ---------------------------------------------------------------------------
 ## Auftraggeber und Antwort
@@ -2879,8 +2882,8 @@ HttpSchluss || variante(N8)
 }
 
 ## Startgröße der Arena je Verbindung, und wie viel sie bis zum nächsten Auftrag behält
-HTTP_ARENA_START    || 16384.
-HTTP_ARENA_BEHALTEN || 262144.
+#lokal HTTP_ARENA_START    || 16384.
+#lokal HTTP_ARENA_BEHALTEN || 262144.
 ## So viel von einem ungelesenen Rumpf wird übersprungen, damit die Verbindung brauchbar bleibt
 HTTP_ÜBERSPRINGEN || 262144.
 ## So lange, in Sekunden, darf die Gegenseite nach der letzten Antwort noch senden. Schlösse die Verbindung sofort, würfe das
@@ -2890,8 +2893,8 @@ HTTP_AUSKLANG || 2.
 ## Gegenseite warten, die nach unserem Abschied nicht schließt.
 HTTP_SCHEIDENDE || 32.
 ## Pausen in Millisekunden, wenn das System gerade keine Verbindung oder keinen Faden hergibt
-HTTP_PAUSE     || 5.
-HTTP_PAUSE_BIS || 1000.
+#lokal HTTP_PAUSE     || 5.
+#lokal HTTP_PAUSE_BIS || 1000.
 
 ## Was hinter der Kennung eines Auftragnehmers steht
 HttpBetrieb || schablone
@@ -2930,22 +2933,22 @@ HttpBedienung || schablone
 
 #wenn BETRIEBSSYSTEM == /Web
 {
-    HttpBedienungStarten || (b | *HttpBedienung) -> Fehler { ergo /NichtUnterstützt. }
-    Http2FadenStarten    || (s | *Http2Strom) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal HttpBedienungStarten || (b | *HttpBedienung) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal Http2FadenStarten    || (s | *Http2Strom) -> Fehler { ergo /NichtUnterstützt. }
 }
 sonst
 {
     HttpFaden || #import "std/parallel.sss".
 
     ## Der Faden läuft allein weiter; der Betrieb wartet, bis er sich ausgetragen hat
-    HttpBedienungStarten || (b | *HttpBedienung) -> Fehler
+    #lokal HttpBedienungStarten || (b | *HttpBedienung) -> Fehler
     {
         faden |= HttpFaden/Starten(HttpBedienen; b) oder_ergo.
         HttpFaden/Loslösen(&faden).
         ergo /KeinFehler.
     }
 
-    Http2FadenStarten || (s | *Http2Strom) -> Fehler
+    #lokal Http2FadenStarten || (s | *Http2Strom) -> Fehler
     {
         faden |= HttpFaden/Starten(Http2AufträgeBearbeiten; s) oder_ergo.
         HttpFaden/Loslösen(&faden).
@@ -3360,7 +3363,7 @@ impl HttpBedienung
     }
 }
 
-HttpBedienen || (b | *HttpBedienung)
+#lokal HttpBedienen || (b | *HttpBedienung)
 {
     a | *HttpAuftrag = &b/auftrag.
     offen | Bool = b/Verschlüsseln().
@@ -3382,14 +3385,14 @@ HttpBedienen || (b | *HttpBedienung)
 ## Auftragnehmer: ein Auftrag
 ## ---------------------------------------------------------------------------
 
-HttpGrund || schablone
+#lokal HttpGrund || schablone
 {
     status | G32.
     text   | Text.
 }
 
 ## Der Text hinter dem Status bedeutet nichts. Für andere bleibt er leer.
-HTTP_GRÜNDE | [34]HttpGrund = {
+#lokal HTTP_GRÜNDE | [34]HttpGrund = {
     { 101; »Switching Protocols« }; { 200; »OK« }; { 201; »Created« }; { 202; »Accepted« }; { 204; »No Content« }; { 206; »Partial Content« };
     { 301; »Moved Permanently« }; { 302; »Found« }; { 303; »See Other« }; { 304; »Not Modified« };
     { 307; »Temporary Redirect« }; { 308; »Permanent Redirect« };
@@ -3401,15 +3404,18 @@ HTTP_GRÜNDE | [34]HttpGrund = {
     { 501; »Not Implemented« }; { 503; »Service Unavailable« }; { 505; »HTTP Version Not Supported« }
 }.
 
-HttpGrundZu || (status | G32) -> Text
+#lokal HttpGrundZu || (status | G32) -> Text
 {
     für g | HTTP_GRÜNDE { wenn g/status == status { ergo g/text. } }
     ergo »«.
 }
 
-HTTP_WOCHENTAGE | [7]Text = { »Mon«; »Tue«; »Wed«; »Thu«; »Fri«; »Sat«; »Sun« }.
-HTTP_MONATE | [12]Text = { »Jan«; »Feb«; »Mar«; »Apr«; »May«; »Jun«; »Jul«; »Aug«; »Sep«; »Oct«; »Nov«; »Dec« }.
-HTTP_MINUTE || 60.
+#lokal
+{
+    HTTP_WOCHENTAGE | [7]Text = { »Mon«; »Tue«; »Wed«; »Thu«; »Fri«; »Sat«; »Sun« }.
+    HTTP_MONATE | [12]Text = { »Jan«; »Feb«; »Mar«; »Apr«; »May«; »Jun«; »Jul«; »Aug«; »Sep«; »Oct«; »Nov«; »Dec« }.
+    HTTP_MINUTE || 60.
+}
 
 ## `Sun, 06 Nov 1994 08:49:37 GMT`
 HttpDatum || (sekunden | G64; ziel | *Textwirt) -> Fehler
@@ -3485,14 +3491,14 @@ HttpAuftrag || schablone
 }
 
 ## Ein Rechnername mit Port, wie er in `Host` steht. Leer darf er sein, wenn das Ziel keinen Rechner hat.
-HttpHostGilt || (host | Text) -> Bool
+#lokal HttpHostGilt || (host | Text) -> Bool
 {
     für b | Textbytes(host) { wenn ¬HttpIstEines(b; »-._~:[]%!$&'()*+;=«) { ergo unwahr. } }
     ergo wahr.
 }
 
 ## Ob irgendeine Fassung von HTTP dasteht, `HTTP/2.0`
-HttpIstFassung || (t | Text) -> Bool
+#lokal HttpIstFassung || (t | Text) -> Bool
 {
     b | []N8 = Textbytes(t).
     vorn | N64 = »HTTP/«/länge.
@@ -4289,7 +4295,7 @@ HttpAuftragnehmer || schablone
 
 http_betriebe | HttpTafel[HttpBetrieb].
 
-HttpAuftragnehmerNeu || (lauscher | TcpLauscher; grenzen | HttpGrenzen; ausweise | []TlsAusweis; fassungen | HttpFassungen)
+#lokal HttpAuftragnehmerNeu || (lauscher | TcpLauscher; grenzen | HttpGrenzen; ausweise | []TlsAusweis; fassungen | HttpFassungen)
     -> (auftragnehmer | HttpAuftragnehmer = {}; fehler | Fehler = /KeinFehler)
 {
     neu |= Anfordern(HttpBetrieb; &http_wirt) oder_ergo.

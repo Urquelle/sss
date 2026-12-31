@@ -11052,8 +11052,10 @@ sem_registrieren_symbol(
         return sem_symbol_ungültig(speicher, spf_spanne(), 0);
     }
 
+    // Eine Routine in einem lokalen `fremd`-Bereich ist es nicht selbst: Wer den Bereich sieht, sieht auch sie
     if (symbol->knoten != NULL && symbol->knoten->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION
-        && symbol->knoten->deklaration != NULL && symbol->knoten->deklaration->ist_lokal)
+        && symbol->knoten->deklaration != NULL && symbol->knoten->deklaration->ist_lokal
+        && (symbol->art == SYM_MODUL || !symbol->knoten->deklaration->ist_fremd_bereich))
     {
         symbol->ist_lokal = true;
     }

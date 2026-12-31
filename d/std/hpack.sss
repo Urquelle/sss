@@ -23,9 +23,9 @@ HpackFeld || schablone
     wert | Text.
 }
 
-HPACK_FEST_ZAHL || 61.
+#lokal HPACK_FEST_ZAHL || 61.
 ## Gezählt wird ab 1
-HPACK_FEST | [HPACK_FEST_ZAHL]HpackFeld = {
+#lokal HPACK_FEST | [HPACK_FEST_ZAHL]HpackFeld = {
     { /name = »:authority« };
     { /name = »:method«; /wert = »GET« };
     { /name = »:method«; /wert = »POST« };
@@ -90,14 +90,17 @@ HPACK_FEST | [HPACK_FEST_ZAHL]HpackFeld = {
 }.
 
 ## 256 Bytes und das Zeichen für das Ende, das in Daten nie vorkommen darf
-HPACK_ZEICHEN    || 257.
-HPACK_ENDE       || 256.
-HPACK_BITS_MAX   || 30.
-HPACK_BITS_PLATZ || 31. ##* Platz für die Längen 0 bis 30
+#lokal
+{
+    HPACK_ZEICHEN    || 257.
+    HPACK_ENDE       || 256.
+    HPACK_BITS_MAX   || 30.
+    HPACK_BITS_PLATZ || 31. ##* Platz für die Längen 0 bis 30
+}
 
 ## Wie viele Bits jedes Zeichen im Huffman-Code hat. Die Codes selbst folgen daraus: Sie zählen der Reihe nach hoch, erst nach
 ## Länge, dann nach Zeichen.
-HPACK_LÄNGEN | [HPACK_ZEICHEN]N8 = {
+#lokal HPACK_LÄNGEN | [HPACK_ZEICHEN]N8 = {
     13; 23; 28; 28; 28; 28; 28; 28; 28; 24; 30; 28; 28; 30; 28; 28; 28; 28; 28; 28; 28; 28; 30; 28; 28; 28; 28; 28; 28; 28; 28; 28;
     6; 10; 10; 12; 13; 6; 8; 11; 10; 10; 8; 11; 8; 6; 6; 6; 5; 5; 5; 6; 6; 6; 6; 6; 6; 6; 7; 8; 15; 6; 12; 10;
     13; 6; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 8; 7; 8; 13; 19; 13; 14; 6;
@@ -109,7 +112,7 @@ HPACK_LÄNGEN | [HPACK_ZEICHEN]N8 = {
     30
 }.
 
-HpackHuffman || schablone
+#lokal HpackHuffman || schablone
 {
     codes   | [HPACK_ZEICHEN]N32.
     erster  | [HPACK_BITS_PLATZ]N32. ##* der kleinste Code dieser Länge
@@ -118,7 +121,7 @@ HpackHuffman || schablone
     zeichen | [HPACK_ZEICHEN]N16.    ##* nach Code geordnet
 }
 
-HpackHuffmanBauen || () -> HpackHuffman
+#lokal HpackHuffmanBauen || () -> HpackHuffman
 {
     erg | HpackHuffman = {}.
     für länge | HPACK_LÄNGEN { erg/anzahl[N64(länge)] += 1. }
@@ -143,14 +146,14 @@ HpackHuffmanBauen || () -> HpackHuffman
     ergo erg.
 }
 
-HPACK_HUFFMAN | HpackHuffman = #! HpackHuffmanBauen().
+#lokal HPACK_HUFFMAN | HpackHuffman = #! HpackHuffmanBauen().
 
 ## ---------------------------------------------------------------------------
 ## Zahlen und Texte
 ## ---------------------------------------------------------------------------
 
 ## Womit eine Angabe beginnt; darunter liegen die Bits ihrer ersten Zahl
-HpackArt || schablone { }
+#lokal HpackArt || schablone { }
 impl HpackArt
 {
     BEKANNT        | N8 = 128. ##* Name und Wert stehen in einer Tafel
@@ -161,16 +164,19 @@ impl HpackArt
     HUFFMAN        | N8 = 128. ##* vor einem Text
 }
 
-HPACK_BITS_BEKANNT || 7.
-HPACK_BITS_MERKEN  || 6.
-HPACK_BITS_GRÖSSE  || 5.
-HPACK_BITS_SONST   || 4.
-HPACK_BITS_TEXT    || 7.
-HPACK_BYTE         || 256.
-HPACK_BYTE_BITS    || 8.
-HPACK_WEITER       || 128. ##* in jedem weiteren Byte einer Zahl: Danach kommt noch eins
+#lokal
+{
+    HPACK_BITS_BEKANNT || 7.
+    HPACK_BITS_MERKEN  || 6.
+    HPACK_BITS_GRÖSSE  || 5.
+    HPACK_BITS_SONST   || 4.
+    HPACK_BITS_TEXT    || 7.
+    HPACK_BYTE         || 256.
+    HPACK_BYTE_BITS    || 8.
+    HPACK_WEITER       || 128. ##* in jedem weiteren Byte einer Zahl: Danach kommt noch eins
+}
 ## Größere Zahlen braucht niemand; eine Folge von Bytes, die immer weiter geht, endet so
-HPACK_ZAHL_HÖCHSTENS || 1073741824.
+#lokal HPACK_ZAHL_HÖCHSTENS || 1073741824.
 
 ##* Liest einen Block; was darin nicht stimmt, ist `UngültigesFormat`
 HpackLeser || schablone
@@ -290,7 +296,7 @@ HpackZahlSchreiben || (ziel | *Liste[N8]; art | N8; bits | N64; zahl | N64) -> F
     ergo ziel/VersucheAnhängen(N8(rest)).
 }
 
-HpackTextSchreiben || (ziel | *Liste[N8]; bytes | []N8) -> Fehler
+#lokal HpackTextSchreiben || (ziel | *Liste[N8]; bytes | []N8) -> Fehler
 {
     gepackt | N64 = HpackHuffmanLänge(bytes).
     wenn gepackt < bytes/länge
@@ -381,9 +387,9 @@ impl HpackZeilen
 }
 
 ##* So groß wird die Tafel höchstens; das ist der Wert, der ohne andere Abrede gilt
-HPACK_TAFEL || 4096.
+#lokal HPACK_TAFEL || 4096.
 ##* So viele Bytes zählt eine Zeile außer Name und Wert
-HPACK_JE_ZEILE || 32.
+#lokal HPACK_JE_ZEILE || 32.
 
 HpackEintrag || schablone
 {

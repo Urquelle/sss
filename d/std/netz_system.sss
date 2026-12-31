@@ -16,8 +16,8 @@
 #import "std/text.sss".
 
 ## Größen von struct in_addr und struct in6_addr
-NETZ_IN_ADDR  || 4.
-NETZ_IN6_ADDR || 16.
+#lokal NETZ_IN_ADDR  || 4.
+#lokal NETZ_IN6_ADDR || 16.
 
 ##* Eine Adresse, wie das Betriebssystem sie liest: sockaddr_in (nur bis `vier` benutzt) oder sockaddr_in6
 NetzBsAdresse || schablone
@@ -29,14 +29,14 @@ NetzBsAdresse || schablone
     zone    | N32.
 }
 
-NetzStand || variante(N8)
+#lokal NetzStand || variante(N8)
 {
     Fertig.
     Wartet.
     Gescheitert. ##* der Grund steht im Vorgang
 }
 
-NetzAuftrag || variante(N8)
+#lokal NetzAuftrag || variante(N8)
 {
     Empfangen.
     Senden.
@@ -45,11 +45,14 @@ NetzAuftrag || variante(N8)
     SendenAn.
 }
 
-NETZ_KEIN_SOCKEL       || 18446744073709551615. ##* INVALID_SOCKET, unter Linux ebenso gebraucht
-NETZ_ADRESSE_IPV4      || 16.                   ##* Größe von sockaddr_in
-NETZ_ADRESSE_IPV6      || 28.                   ##* Größe von sockaddr_in6
-NETZ_NANOS_JE_MS       || 1000000.
-NETZ_LEBENSZEICHEN     || 15.                   ##* Sekunden zwischen zwei Lebenszeichen einer stillen Verbindung
+#lokal
+{
+    NETZ_KEIN_SOCKEL       || 18446744073709551615. ##* INVALID_SOCKET, unter Linux ebenso gebraucht
+    NETZ_ADRESSE_IPV4      || 16.                   ##* Größe von sockaddr_in
+    NETZ_ADRESSE_IPV6      || 28.                   ##* Größe von sockaddr_in6
+    NETZ_NANOS_JE_MS       || 1000000.
+    NETZ_LEBENSZEICHEN     || 15.                   ##* Sekunden zwischen zwei Lebenszeichen einer stillen Verbindung
+}
 
 ##* Rest der Frist in ganzen Millisekunden, aufgerundet, sonst dreht sich eine Schleife im letzten Bruchteil. `ohne` steht
 ##* für »keine Frist«; mehr als `höchstens` wird es nie, der Aufrufer sieht danach selbst wieder auf die Uhr.
@@ -65,7 +68,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ##* Werte aus winsock2.h, ws2tcpip.h, mstcpip.h und winbase.h unter ihren Namen
-    NetzWert || schablone { }
+    #lokal NetzWert || schablone { }
     impl NetzWert
     {
         AF_UNSPEC                  | G32 = 0.
@@ -119,9 +122,12 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     }
 
     ## Feldlängen aus winsock2.h, die ersten beiden mit dem Nullbyte am Ende
-    NETZ_WSADESCRIPTION_LEN || 257.
-    NETZ_WSASYS_STATUS_LEN  || 129.
-    NETZ_FD_MAX_EVENTS      || 10.
+    #lokal
+    {
+        NETZ_WSADESCRIPTION_LEN || 257.
+        NETZ_WSASYS_STATUS_LEN  || 129.
+        NETZ_FD_MAX_EVENTS      || 10.
+    }
 
     ## WSADATA
     NetzBsStartdaten || schablone
@@ -166,8 +172,8 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     }
 
     ## Je Adresse verlangt AcceptEx 16 Bytes mehr, als sie groß ist
-    NETZ_ANNAHME_ADRESSE || 44.
-    NETZ_ANNAHME_PUFFER  || 88.
+    #lokal NETZ_ANNAHME_ADRESSE || 44.
+    #lokal NETZ_ANNAHME_PUFFER  || 88.
 
     NetzBs || fremd »ws2_32«
     {
@@ -202,13 +208,13 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         FreeAddrInfoW          || (liste | *NetzBsNamensantwort).
     }
 
-    NetzBsAnnahme || fremd »mswsock«
+    #lokal NetzBsAnnahme || fremd »mswsock«
     {
         AcceptEx || (lauscher | N64; sockel | N64; puffer | [*]N8; daten | N32; lokal | N32; fern | N32; gelesen | *N32;
                      überlappt | *NetzBsÜberlappt) -> G32.
     }
 
-    NetzBsKrypto || fremd »bcrypt«
+    #lokal NetzBsKrypto || fremd »bcrypt«
     {
         BCryptGenRandom || (verfahren | Option[*N8]; ziel | [*]N8; länge | N32; merkmale | N32) -> G32.
     }
@@ -221,7 +227,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo /KeinFehler.
     }
 
-    NetzBsKern || fremd »kernel32«
+    #lokal NetzBsKern || fremd »kernel32«
     {
         CreateEventW           || (schutz | Option[*N8]; von_hand | G32; gesetzt | G32; name | Option[*N16]) -> N64.
         SetEvent               || (ereignis | N64) -> G32.
@@ -232,7 +238,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         Sleep                  || (millisekunden | N32).
     }
 
-    NetzBsFehlerAus || (code | G32) -> Fehler
+    #lokal NetzBsFehlerAus || (code | G32) -> Fehler
     {
         weiche code
         {
@@ -254,7 +260,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         }
     }
 
-    NetzBsFehler || () -> Fehler { ergo NetzBsFehlerAus(NetzBs/WSAGetLastError()). }
+    #lokal NetzBsFehler || () -> Fehler { ergo NetzBsFehlerAus(NetzBs/WSAGetLastError()). }
 
     ## Weckstelle {{{
 
@@ -264,7 +270,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         weck | N64. ##* Ereignis: jemand hat geweckt
     }
 
-    NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
+    #lokal NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
     {
         stelle/ende = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
         wenn stelle/ende == 0 { ergo BsFehler(). }
@@ -278,19 +284,19 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo /KeinFehler.
     }
 
-    NetzBsStelleSchließen || (stelle | *NetzBsStelle)
+    #lokal NetzBsStelleSchließen || (stelle | *NetzBsStelle)
     {
         NetzBsKern/CloseHandle(stelle/ende).
         NetzBsKern/CloseHandle(stelle/weck).
     }
 
-    NetzBsWecken       || (stelle | *NetzBsStelle) { NetzBsKern/SetEvent(stelle/weck). }
-    NetzBsWeckenLöschen || (stelle | *NetzBsStelle) { NetzBsKern/ResetEvent(stelle/weck). }
+    #lokal NetzBsWecken       || (stelle | *NetzBsStelle) { NetzBsKern/SetEvent(stelle/weck). }
+    #lokal NetzBsWeckenLöschen || (stelle | *NetzBsStelle) { NetzBsKern/ResetEvent(stelle/weck). }
     ## }}}
 
     ## Vorgang {{{
 
-    NetzVorgang || schablone
+    #lokal NetzVorgang || schablone
     {
         auftrag   | NetzAuftrag.
         sockel    | N64.
@@ -311,7 +317,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     }
 
     ## Wertet eine Fehlerkennung aus, die kein »läuft noch« ist
-    NetzBsGescheitert || (v | *NetzVorgang; stelle | *NetzBsStelle; code | G32) -> NetzStand
+    #lokal NetzBsGescheitert || (v | *NetzVorgang; stelle | *NetzBsStelle; code | G32) -> NetzStand
     {
         wenn v/auftrag == /EmpfangenVon ∧ (code == NetzWert/WSAEMSGSIZE ∨ code == NetzWert/ERROR_MORE_DATA)
         {
@@ -332,7 +338,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
 
     ## Der Sockel blockiert hier nicht (NetzBsVerbunden), überlappte Aufrufe stört das nicht. An der Stelle darf nachher kein
     ## Ereignis mehr eintreffen: Sie dient gleich dem nächsten Aufruf.
-    NetzBsSenden || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    #lokal NetzBsSenden || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
     {
         solange wahr
         {
@@ -357,14 +363,14 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         unerreichbar.
     }
 
-    NetzBsSendenAufhören || (v | *NetzVorgang)
+    #lokal NetzBsSendenAufhören || (v | *NetzVorgang)
     {
         wenn ¬v/gemeldet { ergo. }
         NetzBs/WSAEventSelect(v/sockel; 0; 0).
         v/gemeldet = unwahr.
     }
 
-    NetzBsStarten || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    #lokal NetzBsStarten || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
     {
         NetzBsKern/ResetEvent(stelle/ende).
         v/überlappt = { /ereignis = stelle/ende }.
@@ -408,7 +414,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo NetzBsNachsehen(v; stelle).
     }
 
-    NetzBsErgebnis || (v | *NetzVorgang; stelle | *NetzBsStelle; warten | G32) -> NetzStand
+    #lokal NetzBsErgebnis || (v | *NetzVorgang; stelle | *NetzBsStelle; warten | G32) -> NetzStand
     {
         anzahl | N32 = 0.
         gut |= NetzBs/WSAGetOverlappedResult(v/sockel; &v/überlappt; &anzahl; warten; &v/merkmale).
@@ -425,13 +431,13 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo /Fertig.
     }
 
-    NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    #lokal NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
     {
         wenn v/auftrag == /Senden { ergo NetzBsSenden(v; stelle). }
         ergo NetzBsErgebnis(v; stelle; 0).
     }
 
-    NetzBsWarten || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
+    #lokal NetzBsWarten || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
     {
         kennungen | [2]N64 = { stelle/ende; stelle/weck }.
         ms | G64 = NetzBsMillisekunden(frist; NetzWert/INFINITE; NetzWert/INFINITE - 1).
@@ -439,7 +445,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     }
 
     ##* Danach fasst das Betriebssystem den Vorgang nicht mehr an. `Fertig`: Er war schneller als der Abbruch
-    NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    #lokal NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
     {
         wenn v/auftrag == /Senden
         {
@@ -467,7 +473,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     ## Verbinden {{{
 
     ##* Ein Verbindungsversuch, von dem noch niemand außer dem Aufrufer weiß
-    NetzBsVersuch || schablone
+    #lokal NetzBsVersuch || schablone
     {
         läuft    | Bool.
         sockel   | N64.
@@ -475,7 +481,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         fehler   | Fehler.
     }
 
-    NetzBsVersuchAufgeben || (v | *NetzBsVersuch)
+    #lokal NetzBsVersuchAufgeben || (v | *NetzBsVersuch)
     {
         wenn ¬v/läuft { ergo. }
         v/läuft = unwahr.
@@ -483,7 +489,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         NetzBsKern/CloseHandle(v/ereignis).
     }
 
-    NetzBsVersuchStarten || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    #lokal NetzBsVersuchStarten || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
     {
         sockel; status |= NetzBsSockel(G32(adresse/familie); NetzWert/SOCK_STREAM).
         wenn status/IstNio()
@@ -511,7 +517,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo /Gescheitert.
     }
 
-    NetzBsVersuchFertig || (v | *NetzBsVersuch) -> NetzStand
+    #lokal NetzBsVersuchFertig || (v | *NetzBsVersuch) -> NetzStand
     {
         NetzBs/WSAEventSelect(v/sockel; 0; 0).
         NetzBsKern/CloseHandle(v/ereignis).
@@ -519,7 +525,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo /Fertig.
     }
 
-    NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand
+    #lokal NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand
     {
         was | NetzBsEreignisse = {}.
         wenn NetzBs/WSAEnumNetworkEvents(v/sockel; v/ereignis; &was) != 0
@@ -537,7 +543,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     }
 
     ##* Schläft, bis einer der laufenden Versuche entschieden oder die Frist um ist
-    NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
+    #lokal NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
     {
         kennungen | [2]N64 = {}.
         anzahl | N64 = 0.
@@ -561,9 +567,9 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     ## Sockel {{{
 
     ## Nur unter der Sperre von »std/netz.sss«
-    netz_bs_gestartet | Bool.
+    #lokal netz_bs_gestartet | Bool.
 
-    NetzBsBereitmachen || () -> Fehler
+    #lokal NetzBsBereitmachen || () -> Fehler
     {
         wenn netz_bs_gestartet { ergo /KeinFehler. }
         daten | NetzBsStartdaten = {}.
@@ -573,7 +579,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo /KeinFehler.
     }
 
-    NetzBsSockel || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler)
+    #lokal NetzBsSockel || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler)
     {
         sockel |= NetzBs/WSASocketW(familie; art; 0; /Nichts; 0;
             NetzWert/WSA_FLAG_OVERLAPPED + NetzWert/WSA_FLAG_NO_HANDLE_INHERIT).
@@ -581,14 +587,14 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo sockel; /KeinFehler.
     }
 
-    NetzBsSchließen         || (sockel | N64) { NetzBs/closesocket(sockel). }
-    NetzBsSchreibenBeenden  || (sockel | N64) -> Fehler
+    #lokal NetzBsSchließen         || (sockel | N64) { NetzBs/closesocket(sockel). }
+    #lokal NetzBsSchreibenBeenden  || (sockel | N64) -> Fehler
     {
         wenn NetzBs/shutdown(sockel; NetzWert/SD_SEND) != 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
-    NetzBsEinstellen || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler
+    #lokal NetzBsEinstellen || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler
     {
         w | G32 = neu.
         wenn NetzBs/setsockopt(sockel; ebene; name; &w; G32(TypGröße(G32))) != 0 { ergo NetzBsFehler(). }
@@ -596,10 +602,10 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     }
 
     ## SO_REUSEADDR fehlt mit Absicht: Unter Windows könnte damit ein anderes Programm den Port übernehmen
-    NetzBsLauscherEinstellen || (sockel | N64) -> Fehler { ergo /KeinFehler. }
+    #lokal NetzBsLauscherEinstellen || (sockel | N64) -> Fehler { ergo /KeinFehler. }
 
     ## Sonst scheitert nach einer Antwort »Port nicht erreichbar« der nächste Empfang mit WSAECONNRESET
-    NetzBsUdpEinstellen || (sockel | N64) -> Fehler
+    #lokal NetzBsUdpEinstellen || (sockel | N64) -> Fehler
     {
         aus | N32 = 0.
         geliefert | N32 = 0.
@@ -610,27 +616,27 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo /KeinFehler.
     }
 
-    NetzBsBinden || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler
+    #lokal NetzBsBinden || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler
     {
         wenn NetzBs/bind(sockel; adresse; länge) != 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
     ##* Macht einen Sockel aus `Verbinden` oder `Annehmen` bereit für `NetzBsSenden`
-    NetzBsVerbunden || (sockel | N64) -> Fehler
+    #lokal NetzBsVerbunden || (sockel | N64) -> Fehler
     {
         ein | N32 = 1.
         wenn NetzBs/ioctlsocket(sockel; NetzWert/FIONBIO; &ein) != 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
-    NetzBsLauschen || (sockel | N64) -> Fehler
+    #lokal NetzBsLauschen || (sockel | N64) -> Fehler
     {
         wenn NetzBs/listen(sockel; NetzWert/SOMAXCONN) != 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
-    NetzBsLokal || (sockel | N64) -> NetzBsAdresse
+    #lokal NetzBsLokal || (sockel | N64) -> NetzBsAdresse
     {
         erg | NetzBsAdresse = {}.
         länge | G32 = NETZ_ADRESSE_IPV6.
@@ -638,7 +644,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo erg.
     }
 
-    NetzBsFern || (sockel | N64) -> NetzBsAdresse
+    #lokal NetzBsFern || (sockel | N64) -> NetzBsAdresse
     {
         erg | NetzBsAdresse = {}.
         länge | G32 = NETZ_ADRESSE_IPV6.
@@ -648,7 +654,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     ## }}}
 
     ##* Fragt den Namensdienst; kann beliebig lange dauern und lässt sich nicht unterbrechen
-    NetzBsAuflösen || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    #lokal NetzBsAuflösen || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
@@ -674,7 +680,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     #import "std/c.sss".
 
     ##* Werte aus sys/socket.h, netinet/in.h, netinet/tcp.h, poll.h, errno.h und netdb.h (x86-64) unter ihren Namen
-    NetzWert || schablone { }
+    #lokal NetzWert || schablone { }
     impl NetzWert
     {
         AF_UNSPEC     | G32 = 0.
@@ -771,7 +777,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         getrandom    || (ziel | [*]N8; anzahl | N64; merkmale | N32) -> G64.
     }
 
-    NetzBsFehlerAus || (code | G32) -> Fehler
+    #lokal NetzBsFehlerAus || (code | G32) -> Fehler
     {
         weiche code
         {
@@ -785,7 +791,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         }
     }
 
-    NetzBsFehler || () -> Fehler { ergo NetzBsFehlerAus(CFehlerkennung()). }
+    #lokal NetzBsFehler || () -> Fehler { ergo NetzBsFehlerAus(CFehlerkennung()). }
 
     ## Unvorhersagbare Bytes vom System; std/zufall liefert nur gleichverteilte. Bis 256 Bytes kommen immer ganz.
     NetzBsZufall || (ziel | []N8) -> Fehler
@@ -801,22 +807,22 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weck | G32. ##* eventfd: lesbar, sobald jemand geweckt hat
     }
 
-    NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
+    #lokal NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
     {
         stelle/weck = NetzBs/eventfd(0; NetzWert/EFD_NONBLOCK + NetzWert/EFD_CLOEXEC).
         wenn stelle/weck < 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
-    NetzBsStelleSchließen || (stelle | *NetzBsStelle) { NetzBs/close(stelle/weck). }
+    #lokal NetzBsStelleSchließen || (stelle | *NetzBsStelle) { NetzBs/close(stelle/weck). }
 
-    NetzBsWecken || (stelle | *NetzBsStelle)
+    #lokal NetzBsWecken || (stelle | *NetzBsStelle)
     {
         eins | N64 = 1.
         NetzBs/write(stelle/weck; &eins; TypGröße(N64)).
     }
 
-    NetzBsWeckenLöschen || (stelle | *NetzBsStelle)
+    #lokal NetzBsWeckenLöschen || (stelle | *NetzBsStelle)
     {
         stand | N64 = 0.
         NetzBs/read(stelle/weck; &stand; TypGröße(N64)).
@@ -825,7 +831,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     ## Vorgang {{{
 
-    NetzVorgang || schablone
+    #lokal NetzVorgang || schablone
     {
         auftrag   | NetzAuftrag.
         sockel    | N64.
@@ -839,7 +845,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         fehler    | Fehler.
     }
 
-    NetzBsStarten || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
+    #lokal NetzBsStarten || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
     {
         sockel | G32 = G32(v/sockel).
         solange wahr
@@ -889,9 +895,9 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         unerreichbar.
     }
 
-    NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo NetzBsStarten(v; stelle). }
+    #lokal NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo NetzBsStarten(v; stelle). }
 
-    NetzBsWarten || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
+    #lokal NetzBsWarten || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
     {
         wunsch | G16 = NetzWert/POLLIN.
         wenn v/auftrag == /Senden ∨ v/auftrag == /SendenAn { wunsch = NetzWert/POLLOUT. }
@@ -902,27 +908,27 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ## Zwischen zwei Versuchen läuft im Betriebssystem nichts
-    NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo /Gescheitert. }
+    #lokal NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo /Gescheitert. }
     ## }}}
 
     ## Verbinden {{{
 
     ##* Ein Verbindungsversuch, von dem noch niemand außer dem Aufrufer weiß
-    NetzBsVersuch || schablone
+    #lokal NetzBsVersuch || schablone
     {
         läuft  | Bool.
         sockel | N64.
         fehler | Fehler.
     }
 
-    NetzBsVersuchAufgeben || (v | *NetzBsVersuch)
+    #lokal NetzBsVersuchAufgeben || (v | *NetzBsVersuch)
     {
         wenn ¬v/läuft { ergo. }
         v/läuft = unwahr.
         NetzBsSchließen(v/sockel).
     }
 
-    NetzBsVersuchStarten || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    #lokal NetzBsVersuchStarten || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
     {
         sockel; status |= NetzBsSockel(G32(adresse/familie); NetzWert/SOCK_STREAM).
         wenn status/IstNio()
@@ -945,7 +951,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo /Gescheitert.
     }
 
-    NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand
+    #lokal NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand
     {
         abfrage | [1]NetzBsAbfrage = { { /datei = G32(v/sockel); /wunsch = NetzWert/POLLOUT } }.
         wenn NetzBs/poll(abfrage/daten; 1; 0) <= 0 { ergo /Wartet. }
@@ -963,7 +969,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Schläft, bis einer der laufenden Versuche entschieden oder die Frist um ist
-    NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
+    #lokal NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
     {
         abfragen | [2]NetzBsAbfrage = {}.
         anzahl | N64 = 0.
@@ -983,23 +989,23 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     ## Sockel {{{
 
-    NetzBsBereitmachen || () -> Fehler { ergo /KeinFehler. }
+    #lokal NetzBsBereitmachen || () -> Fehler { ergo /KeinFehler. }
 
-    NetzBsSockel || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler)
+    #lokal NetzBsSockel || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler)
     {
         sockel |= NetzBs/socket(familie; art + NetzWert/SOCK_NONBLOCK + NetzWert/SOCK_CLOEXEC; 0).
         wenn sockel < 0 { ergo NETZ_KEIN_SOCKEL; NetzBsFehler(). }
         ergo N64(sockel); /KeinFehler.
     }
 
-    NetzBsSchließen         || (sockel | N64) { NetzBs/close(G32(sockel)). }
-    NetzBsSchreibenBeenden  || (sockel | N64) -> Fehler
+    #lokal NetzBsSchließen         || (sockel | N64) { NetzBs/close(G32(sockel)). }
+    #lokal NetzBsSchreibenBeenden  || (sockel | N64) -> Fehler
     {
         wenn NetzBs/shutdown(G32(sockel); NetzWert/SHUT_WR) != 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
-    NetzBsEinstellen || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler
+    #lokal NetzBsEinstellen || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler
     {
         w | G32 = neu.
         wenn NetzBs/setsockopt(G32(sockel); ebene; name; &w; N32(TypGröße(G32))) != 0 { ergo NetzBsFehler(). }
@@ -1007,29 +1013,29 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ## Ein neu gestarteter Auftragnehmer bekommt seinen Port sofort wieder
-    NetzBsLauscherEinstellen || (sockel | N64) -> Fehler
+    #lokal NetzBsLauscherEinstellen || (sockel | N64) -> Fehler
     {
         ergo NetzBsEinstellen(sockel; NetzWert/SOL_SOCKET; NetzWert/SO_REUSEADDR; 1).
     }
 
-    NetzBsUdpEinstellen || (sockel | N64) -> Fehler { ergo /KeinFehler. }
+    #lokal NetzBsUdpEinstellen || (sockel | N64) -> Fehler { ergo /KeinFehler. }
 
-    NetzBsBinden || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler
+    #lokal NetzBsBinden || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler
     {
         wenn NetzBs/bind(G32(sockel); adresse; N32(länge)) != 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
     ## Nicht blockierend sind hier alle Sockel von Anfang an
-    NetzBsVerbunden || (sockel | N64) -> Fehler { ergo /KeinFehler. }
+    #lokal NetzBsVerbunden || (sockel | N64) -> Fehler { ergo /KeinFehler. }
 
-    NetzBsLauschen || (sockel | N64) -> Fehler
+    #lokal NetzBsLauschen || (sockel | N64) -> Fehler
     {
         wenn NetzBs/listen(G32(sockel); NetzWert/SOMAXCONN) != 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
-    NetzBsLokal || (sockel | N64) -> NetzBsAdresse
+    #lokal NetzBsLokal || (sockel | N64) -> NetzBsAdresse
     {
         erg | NetzBsAdresse = {}.
         länge | G32 = NETZ_ADRESSE_IPV6.
@@ -1037,7 +1043,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo erg.
     }
 
-    NetzBsFern || (sockel | N64) -> NetzBsAdresse
+    #lokal NetzBsFern || (sockel | N64) -> NetzBsAdresse
     {
         erg | NetzBsAdresse = {}.
         länge | G32 = NETZ_ADRESSE_IPV6.
@@ -1047,7 +1053,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     ## }}}
 
     ##* Fragt den Namensdienst; kann beliebig lange dauern und lässt sich nicht unterbrechen
-    NetzBsAuflösen || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    #lokal NetzBsAuflösen || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
@@ -1080,7 +1086,7 @@ sonst #wenn BETRIEBSSYSTEM == /Web
 {
     ## Der Erkunder kennt keine Sockel. `NetzBsBereitmachen` lehnt ab, bevor eine der übrigen Routinen gerufen wird.
 
-    NetzWert || schablone { }
+    #lokal NetzWert || schablone { }
     impl NetzWert
     {
         AF_INET       | G32 = 2.
@@ -1098,12 +1104,12 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     }
 
     NetzBsStelle || schablone { }
-    NetzBsStelleÖffnen    || (stelle | *NetzBsStelle) -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsStelleSchließen || (stelle | *NetzBsStelle) { }
-    NetzBsWecken          || (stelle | *NetzBsStelle) { }
-    NetzBsWeckenLöschen   || (stelle | *NetzBsStelle) { }
+    #lokal NetzBsStelleÖffnen    || (stelle | *NetzBsStelle) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsStelleSchließen || (stelle | *NetzBsStelle) { }
+    #lokal NetzBsWecken          || (stelle | *NetzBsStelle) { }
+    #lokal NetzBsWeckenLöschen   || (stelle | *NetzBsStelle) { }
 
-    NetzVorgang || schablone
+    #lokal NetzVorgang || schablone
     {
         auftrag   | NetzAuftrag.
         sockel    | N64.
@@ -1117,40 +1123,40 @@ sonst #wenn BETRIEBSSYSTEM == /Web
         fehler    | Fehler.
     }
 
-    NetzBsVersuch || schablone
+    #lokal NetzBsVersuch || schablone
     {
         läuft  | Bool.
         sockel | N64.
         fehler | Fehler.
     }
 
-    NetzBsStarten   || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { v/fehler = /NichtUnterstützt. ergo /Gescheitert. }
-    NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo NetzBsStarten(v; stelle). }
-    NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo /Gescheitert. }
-    NetzBsWarten    || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist) { }
+    #lokal NetzBsStarten   || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { v/fehler = /NichtUnterstützt. ergo /Gescheitert. }
+    #lokal NetzBsNachsehen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo NetzBsStarten(v; stelle). }
+    #lokal NetzBsAbbrechen || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand { ergo /Gescheitert. }
+    #lokal NetzBsWarten    || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist) { }
 
-    NetzBsVersuchAufgeben  || (v | *NetzBsVersuch) { }
-    NetzBsVersuchStarten   || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    #lokal NetzBsVersuchAufgeben  || (v | *NetzBsVersuch) { }
+    #lokal NetzBsVersuchStarten   || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
     {
         v/fehler = /NichtUnterstützt.
         ergo /Gescheitert.
     }
-    NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand { ergo /Gescheitert. }
-    NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist) { }
+    #lokal NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand { ergo /Gescheitert. }
+    #lokal NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist) { }
 
-    NetzBsBereitmachen       || () -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsSockel             || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler) { ergo NETZ_KEIN_SOCKEL; /NichtUnterstützt. }
-    NetzBsSchließen          || (sockel | N64) { }
-    NetzBsSchreibenBeenden   || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsEinstellen         || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsLauscherEinstellen || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsUdpEinstellen      || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsBinden             || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsVerbunden          || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsLauschen           || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
-    NetzBsLokal              || (sockel | N64) -> NetzBsAdresse { ergo {}. }
-    NetzBsFern               || (sockel | N64) -> NetzBsAdresse { ergo {}. }
-    NetzBsAuflösen           || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsBereitmachen       || () -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsSockel             || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler) { ergo NETZ_KEIN_SOCKEL; /NichtUnterstützt. }
+    #lokal NetzBsSchließen          || (sockel | N64) { }
+    #lokal NetzBsSchreibenBeenden   || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsEinstellen         || (sockel | N64; ebene | G32; name | G32; neu | G32) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsLauscherEinstellen || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsUdpEinstellen      || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsBinden             || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsVerbunden          || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsLauschen           || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsLokal              || (sockel | N64) -> NetzBsAdresse { ergo {}. }
+    #lokal NetzBsFern               || (sockel | N64) -> NetzBsAdresse { ergo {}. }
+    #lokal NetzBsAuflösen           || (name | Text; ziel | *Liste[NetzBsAdresse]) -> Fehler { ergo /NichtUnterstützt. }
     NetzBsZufall             || (ziel | []N8) -> Fehler { ergo /NichtUnterstützt. }
 }
 sonst
@@ -1161,7 +1167,7 @@ sonst
 #wenn BETRIEBSSYSTEM != /Web
 {
     ## Die Adressen aus der Antwort von getaddrinfo, in der Reihenfolge des Systems
-    NetzBsAntwortLesen || (liste | *NetzBsNamensantwort; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    #lokal NetzBsAntwortLesen || (liste | *NetzBsNamensantwort; ziel | *Liste[NetzBsAdresse]) -> Fehler
     {
         rest | Option[*NetzBsNamensantwort] = /Etwas(liste).
         solange wahr
@@ -1197,7 +1203,7 @@ sonst
 
     ##* Kleine Pakete sofort schicken, und merken, wenn die Gegenseite still verschwunden ist. Scheitert das, läuft die
     ##* Verbindung trotzdem.
-    NetzBsTcpEinstellen || (sockel | N64)
+    #lokal NetzBsTcpEinstellen || (sockel | N64)
     {
         NetzBsEinstellen(sockel; NetzWert/IPPROTO_TCP; NetzWert/TCP_NODELAY; 1).
         NetzBsEinstellen(sockel; NetzWert/SOL_SOCKET; NetzWert/SO_KEEPALIVE; 1).
@@ -1207,5 +1213,5 @@ sonst
 }
 sonst
 {
-    NetzBsTcpEinstellen || (sockel | N64) { }
+    #lokal NetzBsTcpEinstellen || (sockel | N64) { }
 }

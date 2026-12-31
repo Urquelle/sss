@@ -62,23 +62,29 @@ sonst
 ## Adressen
 ## ---------------------------------------------------------------------------
 
-NETZ_BYTES_V4   || 4.
-NETZ_BYTES_V6   || 16.
-NETZ_GRUPPEN_V6 || 8.
+#lokal
+{
+    NETZ_BYTES_V4   || 4.
+    NETZ_BYTES_V6   || 16.
+    NETZ_GRUPPEN_V6 || 8.
+}
 NETZ_DEZIMAL    || 10.
 NETZ_HEX        || 16.
 ## So viele Ziffern hat eine Zahl höchstens
-NETZ_ZIFFERN_BYTE   || 3.
-NETZ_ZIFFERN_GRUPPE || 4.
+#lokal NETZ_ZIFFERN_BYTE   || 3.
+#lokal NETZ_ZIFFERN_GRUPPE || 4.
 NETZ_ZIFFERN_PORT   || 5.
-NETZ_ZIFFERN_ZONE   || 10.
-NETZ_BYTE       || 256.
+#lokal NETZ_ZIFFERN_ZONE   || 10.
+#lokal NETZ_BYTE       || 256.
 ## IPv4 im IPv6-Kleid, `::ffff:192.0.2.1`: zehn Nullen, zweimal 255, dann die vier Bytes
-NETZ_KLEID      || 255.
-NETZ_KLEID_AB   || 10.
-NETZ_KLEID_V4   || 12.
+#lokal
+{
+    NETZ_KLEID      || 255.
+    NETZ_KLEID_AB   || 10.
+    NETZ_KLEID_V4   || 12.
+}
 
-NetzZeichen || schablone { }
+#lokal NetzZeichen || schablone { }
 impl NetzZeichen
 {
     PROZENT     | N8 = 37.
@@ -124,7 +130,7 @@ NetzZahlLesen || (bytes | []N8; stelle | N64; basis | N64; ziffern | N64; höchs
 }
 
 ## `a.b.c.d` ab `stelle` bis zum Ende nach `ziel`; führende Nullen sind verboten, andere Programme lesen sie oktal
-NetzV4Lesen || (bytes | []N8; stelle | N64; ziel | []N8) -> Bool
+#lokal NetzV4Lesen || (bytes | []N8; stelle | N64; ziel | []N8) -> Bool
 {
     i | N64 = stelle.
     für n | 0..NETZ_BYTES_V4
@@ -143,7 +149,7 @@ NetzV4Lesen || (bytes | []N8; stelle | N64; ziel | []N8) -> Bool
 }
 
 ## Eine IPv6-Adresse ohne Zone. `::` steht für beliebig viele Gruppen aus Nullen, hinten darf eine IPv4-Adresse stehen
-NetzV6Lesen || (bytes | []N8; ziel | []N8) -> Bool
+#lokal NetzV6Lesen || (bytes | []N8; ziel | []N8) -> Bool
 {
     i | N64 = 0.
     n | N64 = 0.                    ## belegte Bytes
@@ -191,7 +197,7 @@ NetzV6Lesen || (bytes | []N8; ziel | []N8) -> Bool
     ergo wahr.
 }
 
-NetzGleicheBytes || (a | *IpAdresse; b | *IpAdresse) -> Bool
+#lokal NetzGleicheBytes || (a | *IpAdresse; b | *IpAdresse) -> Bool
 {
     ergo SpeicherVergleichen(a/bytes/daten; b/bytes/daten; NETZ_BYTES_V6) == 0.
 }
@@ -368,7 +374,7 @@ impl Formatierbar für Netzadresse
 }
 
 ## `familie` ist die des Sockels: An einem IPv6-Sockel, der auch IPv4 kann, trägt eine IPv4-Adresse das IPv6-Kleid
-NetzNachBs || (a | Netzadresse; familie | G32) -> (adresse | NetzBsAdresse; länge | G32)
+#lokal NetzNachBs || (a | Netzadresse; familie | G32) -> (adresse | NetzBsAdresse; länge | G32)
 {
     erg | NetzBsAdresse = { /familie = N16(familie) }.
     erg/port[0] = N8(a/port : NETZ_BYTE).
@@ -392,14 +398,14 @@ NetzNachBs || (a | Netzadresse; familie | G32) -> (adresse | NetzBsAdresse; län
     ergo erg; NETZ_ADRESSE_IPV6.
 }
 
-NetzVonBs || (a | *NetzBsAdresse) -> Netzadresse
+#lokal NetzVonBs || (a | *NetzBsAdresse) -> Netzadresse
 {
     port | N16 = N16(a/port[0]) * NETZ_BYTE + N16(a/port[1]).
     wenn G32(a/familie) == NetzWert/AF_INET6 { ergo { /ip = IpAdresse/V6(a/sechs; a/zone); /port = port }. }
     ergo { /ip = IpAdresse/V4(a/vier[0]; a/vier[1]; a/vier[2]; a/vier[3]); /port = port }.
 }
 
-NetzFamilie || (ip | *IpAdresse) -> G32
+#lokal NetzFamilie || (ip | *IpAdresse) -> G32
 {
     wenn ip/ist_v6 { ergo NetzWert/AF_INET6. }
     ergo NetzWert/AF_INET.
@@ -478,12 +484,12 @@ NetzPlatz || schablone
 ## Eigene Halde: Die Tabelle lebt bis zum Programmende und darf weder am Speicherwirt des Aufrufers hängen noch als Leck
 ## gelten
 netz_wirt   | Haldenwirt.
-netz_sperre | NetzSperre.
+#lokal netz_sperre | NetzSperre.
 netz_plätze | Liste[*NetzPlatz].
-netz_freie  | Liste[N32].
+#lokal netz_freie  | Liste[N32].
 
 ## Nimmt `sockel` in die Tabelle auf; scheitert das, ist er geschlossen
-NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
+#lokal NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
 {
     netz_sperre/Sperren().
     final netz_sperre/Entsperren().
@@ -518,7 +524,7 @@ NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung |
 }
 
 ## Dasselbe für eine TCP-Verbindung, die gerade zustande gekommen ist
-NetzAufnehmenTcp || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
+#lokal NetzAufnehmenTcp || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
 {
     status | Fehler = NetzBsVerbunden(sockel).
     wenn status/IstNio()
@@ -532,7 +538,7 @@ NetzAufnehmenTcp || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennun
 }
 
 ## Nur unter der Sperre der Tabelle
-NetzPlatzBesorgen || () -> (platz | Option[*NetzPlatz] = /Nichts; fehler | Fehler = /KeinFehler)
+#lokal NetzPlatzBesorgen || () -> (platz | Option[*NetzPlatz] = /Nichts; fehler | Fehler = /KeinFehler)
 {
     weiche netz_freie/Pop()
     {
@@ -561,7 +567,7 @@ NetzPlatzBesorgen || () -> (platz | Option[*NetzPlatz] = /Nichts; fehler | Fehle
     }
 }
 
-NetzPlatzZu || (kennung | NetzKennung) -> Option[*NetzPlatz]
+#lokal NetzPlatzZu || (kennung | NetzKennung) -> Option[*NetzPlatz]
 {
     netz_sperre/Sperren().
     final netz_sperre/Entsperren().
@@ -570,7 +576,7 @@ NetzPlatzZu || (kennung | NetzKennung) -> Option[*NetzPlatz]
 }
 
 ## Nur unter der Sperre des Platzes
-NetzGilt || (p | *NetzPlatz; kennung | NetzKennung) -> Bool
+#lokal NetzGilt || (p | *NetzPlatz; kennung | NetzKennung) -> Bool
 {
     ergo p/offen ∧ ¬p/schließt ∧ p/generation == kennung/generation.
 }
@@ -601,7 +607,7 @@ NetzVerlassen || (p | *NetzPlatz)
 }
 
 ## Nur unter der Sperre des Platzes: Alle Wartenden der Richtung sehen neu nach
-NetzWecken || (p | *NetzPlatz; richtung | NetzRichtung)
+#lokal NetzWecken || (p | *NetzPlatz; richtung | NetzRichtung)
 {
     rest | Option[*NetzStelle] = p/wartende.
     solange wahr
@@ -621,11 +627,11 @@ NetzWecken || (p | *NetzPlatz; richtung | NetzRichtung)
 
 ## So lange, in Millisekunden, darf der Abschied eines Aufsatzes höchstens dauern. Er passt in jeden Puffer, der nicht voll
 ## ist; ist er voll, liest die Gegenseite ohnehin nicht.
-NETZ_ABSCHIED || 100.
+#lokal NETZ_ABSCHIED || 100.
 
 ## Unter der Sperre des Platzes gerufen, die währenddessen frei ist. Schreibt gerade jemand, entfällt der Abschied: Er stünde
 ## mitten in dessen Daten.
-NetzVerabschieden || (p | *NetzPlatz)
+#lokal NetzVerabschieden || (p | *NetzPlatz)
 {
     weiche p/aufsatz
     {
@@ -650,14 +656,14 @@ NetzVerabschieden || (p | *NetzPlatz)
 }
 
 ## So viele Stücke dieser Größe nimmt `NetzAuslaufen` höchstens, damit eine Gegenseite, die immer weiter schickt, nicht aufhält
-NETZ_AUSLAUF_STÜCKE || 16.
-NETZ_AUSLAUF_GRÖSSE || 4096.
+#lokal NETZ_AUSLAUF_STÜCKE || 16.
+#lokal NETZ_AUSLAUF_GRÖSSE || 4096.
 
 ## Beendet die eigene Richtung und wirft weg, was noch ankommt, bis auch die Gegenseite Schluss macht, höchstens
 ## `NETZ_ABSCHIED` lang. Schließt man, während noch etwas ungelesen ist oder unterwegs, bricht das Betriebssystem die Verbindung
 ## ab, und die Gegenseite verliert, was sie noch nicht gelesen hat. Mit TLS 1.3 ist das fast immer so, denn der Auftragnehmer
 ## schickt nach dem Handschlag noch Sitzungskarten.
-NetzAuslaufen || (sockel | N64; stelle | *NetzStelle)
+#lokal NetzAuslaufen || (sockel | N64; stelle | *NetzStelle)
 {
     wenn NetzBsSchreibenBeenden(sockel)/IstNio() { ergo. }
     frist | Frist = Frist/In(Zeitspanne/AusMillisekunden(NETZ_ABSCHIED)).
@@ -726,7 +732,7 @@ NetzSchließen || (kennung | NetzKennung)
     }
 }
 
-NetzVorratFreigeben || (vorrat | Option[*NetzStelle])
+#lokal NetzVorratFreigeben || (vorrat | Option[*NetzStelle])
 {
     rest | Option[*NetzStelle] = vorrat.
     solange wahr
@@ -798,7 +804,7 @@ NetzFern || (kennung | NetzKennung) -> Netzadresse
 ## Warten
 ## ---------------------------------------------------------------------------
 
-NetzFristVon || (p | *NetzPlatz; richtung | NetzRichtung) -> Frist
+#lokal NetzFristVon || (p | *NetzPlatz; richtung | NetzRichtung) -> Frist
 {
     wenn richtung == /Lesen { ergo p/lesefrist. }
     ergo p/schreibfrist.
@@ -813,7 +819,7 @@ NetzHindernis || (p | *NetzPlatz; richtung | NetzRichtung) -> Fehler
     ergo /KeinFehler.
 }
 
-NetzStelleNehmen || (p | *NetzPlatz; richtung | NetzRichtung)
+#lokal NetzStelleNehmen || (p | *NetzPlatz; richtung | NetzRichtung)
     -> (stelle | Option[*NetzStelle] = /Nichts; fehler | Fehler = /KeinFehler)
 {
     p/sperre/Sperren().
@@ -839,7 +845,7 @@ NetzStelleNehmen || (p | *NetzPlatz; richtung | NetzRichtung)
     ergo stelle.
 }
 
-NetzStelleAnlegen || (p | *NetzPlatz; neu | Option[*NetzStelle]; richtung | NetzRichtung)
+#lokal NetzStelleAnlegen || (p | *NetzPlatz; neu | Option[*NetzStelle]; richtung | NetzRichtung)
     -> (stelle | Option[*NetzStelle] = /Nichts; fehler | Fehler = /KeinFehler)
 {
     weiche neu
@@ -860,7 +866,7 @@ NetzStelleAnlegen || (p | *NetzPlatz; neu | Option[*NetzStelle]; richtung | Netz
     }
 }
 
-NetzStelleZurückgeben || (p | *NetzPlatz; stelle | *NetzStelle)
+#lokal NetzStelleZurückgeben || (p | *NetzPlatz; stelle | *NetzStelle)
 {
     p/sperre/Sperren().
     final p/sperre/Entsperren().
@@ -886,7 +892,7 @@ NetzStelleZurückgeben || (p | *NetzPlatz; stelle | *NetzStelle)
 }
 
 ## Führt den Vorgang aus und schläft, solange er nicht weiterkommt. Frist und Schließen wirken auch dann noch.
-NetzErledige || (p | *NetzPlatz; v | *NetzVorgang; richtung | NetzRichtung) -> Fehler
+#lokal NetzErledige || (p | *NetzPlatz; v | *NetzVorgang; richtung | NetzRichtung) -> Fehler
 {
     genommen |= NetzStelleNehmen(p; richtung) oder_ergo.
     weiche genommen
@@ -1092,7 +1098,7 @@ NetzIstStill || (kennung | NetzKennung) -> Bool
 ## ---------------------------------------------------------------------------
 
 ##* So oft sehen Auflösen und Verbinden nach, ob jemand abgebrochen hat, Millisekunden
-NETZ_ABBRUCH_TAKT || 100.
+#lokal NETZ_ABBRUCH_TAKT || 100.
 
 ##* Ein Zeichen aus einem anderen Faden, dass niemand mehr auf das Ergebnis wartet; einmal gesetzt, bleibt es dabei. Eine
 ##* stehende Verbindung schließt man stattdessen.
@@ -1107,13 +1113,13 @@ impl NetzAbbruch
     IstGesetzt || (*ego) -> Bool { ergo NetzAtomar/Laden(&ego/gesetzt) != 0. }
 }
 
-NetzAbgebrochen || (abbruch | Option[*NetzAbbruch]) -> Bool
+#lokal NetzAbgebrochen || (abbruch | Option[*NetzAbbruch]) -> Bool
 {
     ergo weiche abbruch { /Etwas(a) => a/IstGesetzt(). /Nichts => unwahr. }.
 }
 
 ## Bis wann höchstens geschlafen wird: mit Abbruchzeichen nur kurz, dann sieht der Aufrufer wieder danach
-NetzSchlafBis || (frist | Frist; abbruch | Option[*NetzAbbruch]) -> Frist
+#lokal NetzSchlafBis || (frist | Frist; abbruch | Option[*NetzAbbruch]) -> Frist
 {
     weiche abbruch
     {
@@ -1148,7 +1154,7 @@ NetzWarteAuf || (bedingung | *NetzBedingung; sperre | *NetzSperre; bis | Frist)
 NETZ_ANFRAGEN || 64.
 
 ## Gehört dem fragenden und dem antwortenden Faden gemeinsam; frei gibt sie, wer als Letzter geht
-NetzAnfrage || schablone
+#lokal NetzAnfrage || schablone
 {
     name        | Textwirt.
     adressen    | Liste[NetzBsAdresse].
@@ -1162,21 +1168,21 @@ netz_anfragen_sperre  | NetzSperre.
 netz_anfragen_platz   | NetzBedingung.
 netz_anfragen_laufend | N64.
 
-NetzAnfrageFreigeben || (a | *NetzAnfrage)
+#lokal NetzAnfrageFreigeben || (a | *NetzAnfrage)
 {
     a/name/Freigeben().
     a/adressen/Freigeben().
     Freigeben(a; &netz_wirt).
 }
 
-NetzBereitmachen || () -> Fehler
+#lokal NetzBereitmachen || () -> Fehler
 {
     netz_sperre/Sperren().
     final netz_sperre/Entsperren().
     ergo NetzBsBereitmachen().
 }
 
-NetzAnfrageBeantworten || (a | *NetzAnfrage)
+#lokal NetzAnfrageBeantworten || (a | *NetzAnfrage)
 {
     ## Der Speicherwirt des Aufrufers kann in einer Routine liegen, die längst zurückgekehrt ist
     mit umgebung/speicherwirt = &netz_wirt
@@ -1195,7 +1201,7 @@ NetzAnfrageBeantworten || (a | *NetzAnfrage)
 }
 
 ## Belegt einen der Plätze für laufende Anfragen
-NetzAnfragePlatzNehmen || (frist | Frist; abbruch | Option[*NetzAbbruch]) -> Fehler
+#lokal NetzAnfragePlatzNehmen || (frist | Frist; abbruch | Option[*NetzAbbruch]) -> Fehler
 {
     netz_anfragen_sperre/Sperren().
     final netz_anfragen_sperre/Entsperren().
@@ -1208,7 +1214,7 @@ NetzAnfragePlatzNehmen || (frist | Frist; abbruch | Option[*NetzAbbruch]) -> Feh
     ergo /KeinFehler.
 }
 
-NetzAnfragePlatzAbgeben || ()
+#lokal NetzAnfragePlatzAbgeben || ()
 {
     netz_anfragen_sperre/Sperren().
     netz_anfragen_laufend -= 1.
@@ -1218,7 +1224,7 @@ NetzAnfragePlatzAbgeben || ()
 
 #wenn BETRIEBSSYSTEM == /Web
 {
-    NetzAuflösenBis || (name | Text; frist | Frist; abbruch | Option[*NetzAbbruch]; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    #lokal NetzAuflösenBis || (name | Text; frist | Frist; abbruch | Option[*NetzAbbruch]; ziel | *Liste[NetzBsAdresse]) -> Fehler
     {
         ergo /NichtUnterstützt.
     }
@@ -1226,7 +1232,7 @@ NetzAnfragePlatzAbgeben || ()
 sonst
 {
     ## Fragt in einem losgelösten Faden, weil sich die Systemfunktion nicht unterbrechen lässt
-    NetzAuflösenBis || (name | Text; frist | Frist; abbruch | Option[*NetzAbbruch]; ziel | *Liste[NetzBsAdresse]) -> Fehler
+    #lokal NetzAuflösenBis || (name | Text; frist | Frist; abbruch | Option[*NetzAbbruch]; ziel | *Liste[NetzBsAdresse]) -> Fehler
     {
         neu |= Anfordern(NetzAnfrage; &netz_wirt) oder_ergo.
         weiche neu
@@ -1289,7 +1295,7 @@ Auflösen || (name | Text; frist | Frist = /Nie) -> (adressen | Liste[IpAdresse]
     ergo erg; status.
 }
 
-NetzAuflösen || (wunsch | Text; frist | Frist; abbruch | Option[*NetzAbbruch])
+#lokal NetzAuflösen || (wunsch | Text; frist | Frist; abbruch | Option[*NetzAbbruch])
     -> (adressen | Liste[IpAdresse] = {}; fehler | Fehler = /KeinFehler)
 {
     erg | Liste[IpAdresse] = {}.
@@ -1334,12 +1340,12 @@ NetzAuflösen || (wunsch | Text; frist | Frist; abbruch | Option[*NetzAbbruch])
 ## ---------------------------------------------------------------------------
 
 ##* Nach dieser Zeit versucht es `Verbinden` nebenher mit der anderen Familie (IPv4 oder IPv6), Millisekunden
-NETZ_VORSPRUNG || 300.
+#lokal NETZ_VORSPRUNG || 300.
 ##* So viel Zeit bekommt eine von mehreren Adressen mindestens, solange die Frist es hergibt, Millisekunden
-NETZ_MINDESTZEIT || 2000.
+#lokal NETZ_MINDESTZEIT || 2000.
 
 ## Die Adressen einer Familie, eine nach der anderen
-NetzSpur || schablone
+#lokal NetzSpur || schablone
 {
     familie | G32.
     nächste | N64.  ##* Stelle in der Liste, ab der weitergesucht wird
@@ -1366,7 +1372,7 @@ NetzFrüher || (a | Frist; b | Frist) -> Frist
 }
 
 ## Der Anteil einer Adresse an der Frist, wenn nach ihr noch `rest` andere kommen
-NetzAnteil || (frist | Frist; rest | N64) -> Frist
+#lokal NetzAnteil || (frist | Frist; rest | N64) -> Frist
 {
     weiche frist/Rest()
     {
@@ -1380,7 +1386,7 @@ NetzAnteil || (frist | Frist; rest | N64) -> Frist
 }
 
 ## Bringt die Spur weiter: startet die nächste Adresse, wenn keine läuft. `Fertig`: verbunden, `Gescheitert`: keine übrig
-NetzSpurWeiter || (spur | *NetzSpur; ziele | []Netzadresse; frist | Frist; erster_fehler | *Fehler) -> NetzStand
+#lokal NetzSpurWeiter || (spur | *NetzSpur; ziele | []Netzadresse; frist | Frist; erster_fehler | *Fehler) -> NetzStand
 {
     solange wahr
     {
@@ -1427,7 +1433,7 @@ NetzSpurWeiter || (spur | *NetzSpur; ziele | []Netzadresse; frist | Frist; erste
 
 ## Versucht die Ziele versetzt wie Go (»Happy Eyeballs«): zuerst die Familie der ersten Adresse, nach kurzer Zeit oder wenn
 ## die gescheitert ist, daneben die andere. Es gilt die erste Verbindung, die steht.
-NetzVerbindeEines || (ziele | []Netzadresse; frist | Frist; abbruch | Option[*NetzAbbruch])
+#lokal NetzVerbindeEines || (ziele | []Netzadresse; frist | Frist; abbruch | Option[*NetzAbbruch])
     -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
 {
     wenn ziele/länge == 0 { ergo fehler = /NichtGefunden. }
@@ -1578,13 +1584,13 @@ Reichweite || variante(N8)
 }
 
 ## Was ein IPv6-Sockel annimmt
-NetzMischung || variante(N8)
+#lokal NetzMischung || variante(N8)
 {
     NurEigene.
     AuchIpv4.
 }
 
-NetzBinden || (adresse | Netzadresse; art | G32; mischung | NetzMischung)
+#lokal NetzBinden || (adresse | Netzadresse; art | G32; mischung | NetzMischung)
     -> (sockel | N64 = NETZ_KEIN_SOCKEL; familie | G32 = 0; fehler | Fehler = /KeinFehler)
 {
     NetzBereitmachen() oder_ergo.
@@ -1613,7 +1619,7 @@ NetzBinden || (adresse | Netzadresse; art | G32; mischung | NetzMischung)
 }
 
 ## Bei `/Überall` für beide Familien, solange der Rechner IPv6 kennt
-NetzBindenPort || (port | N16; reichweite | Reichweite; art | G32)
+#lokal NetzBindenPort || (port | N16; reichweite | Reichweite; art | G32)
     -> (sockel | N64 = NETZ_KEIN_SOCKEL; familie | G32 = 0; fehler | Fehler = /KeinFehler)
 {
     wenn reichweite == /NurHier
@@ -1633,7 +1639,7 @@ TcpLauscher || schablone
     kennung | NetzKennung.
 }
 
-NetzLauschen || (sockel | N64; familie | G32) -> (lauscher | TcpLauscher = {}; fehler | Fehler = /KeinFehler)
+#lokal NetzLauschen || (sockel | N64; familie | G32) -> (lauscher | TcpLauscher = {}; fehler | Fehler = /KeinFehler)
 {
     status | Fehler = NetzBsLauschen(sockel).
     wenn status/IstNio()

@@ -543,7 +543,7 @@ Umlautname || ()
     final g/Freigeben().
     auftraggeber; * |= HttpAuftraggeber/Neu().
     adresse | Textwirt = g/Adresse(»/x«).
-    breit | Textwirt = Ersetze(adresse/AlsText(); »127«; »１２７«).
+    breit | Textwirt = Ersetze(adresse/AlsText(); »//127«; »//１２７«).
     PrüfeWahr(breit/AlsText()/Enthält(»１２７«); »breite Ziffern«).
     antwort; fehler |= auftraggeber/Hole(breit/AlsText(); Bald()).
     PrüfeFehler(fehler; /KeinFehler; »Umlautname«).

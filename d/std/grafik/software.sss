@@ -104,7 +104,7 @@ impl Softwaregrafikeinheit
 ## ---------------------------------------------------------------------------
 
 ## Alles, was während eines `Zeichne` feststeht
-Rasterauftrag || schablone
+#lokal Rasterauftrag || schablone
 {
     shader    | *dyn Shader.
     leitung   | Leitungsbeschreibung.
@@ -120,7 +120,7 @@ Rasterauftrag || schablone
 }
 
 ## Ein Vertex auf dem Bildschirm; x und y in 1/256 Pixel
-Rasterecke || schablone
+#lokal Rasterecke || schablone
 {
     x, y  | G64.
     z     | D32.
@@ -129,7 +129,7 @@ Rasterecke || schablone
 }
 
 ## Abstand zu einer der sechs Ebenen des Clip-Raums; innen ist er nicht negativ
-RasterAbstand || (ort | *Vek4; ebene | N64) -> D32
+#lokal RasterAbstand || (ort | *Vek4; ebene | N64) -> D32
 {
     weiche ebene
     {
@@ -143,13 +143,13 @@ RasterAbstand || (ort | *Vek4; ebene | N64) -> D32
     ergo 0.
 }
 
-RasterEndlich || (ort | *Vek4) -> Bool
+#lokal RasterEndlich || (ort | *Vek4) -> Bool
 {
     ergo ort/x - ort/x == 0 ∧ ort/y - ort/y == 0 ∧ ort/z - ort/z == 0 ∧ ort/w - ort/w == 0.
 }
 
 ## Schneidet das Vieleck an einer Ebene (Sutherland-Hodgman) und gibt die neue Eckenzahl zurück
-RasterSchneide || (von | []Vertexausgabe; anzahl | N64; nach | []Vertexausgabe;
+#lokal RasterSchneide || (von | []Vertexausgabe; anzahl | N64; nach | []Vertexausgabe;
                    ebene | N64; übergaben | N64) -> N64
 {
     neu | N64 = 0.
@@ -203,19 +203,19 @@ RasterByte || (zahl | D32) -> N8
 }
 
 ## `neu + alt * rest : 255` (gerundet), höchstens 255
-RasterSumme || (neu | N32; alt_mal_rest | N32) -> N8
+#lokal RasterSumme || (neu | N32; alt_mal_rest | N32) -> N8
 {
     summe | N32 = neu + (alt_mal_rest + 127) : 255.
     wenn summe > 255 { ergo 255. }
     ergo N8(summe).
 }
 
-RasterFarbe || (farbe | Vek4) -> Farbe
+#lokal RasterFarbe || (farbe | Vek4) -> Farbe
 {
     ergo { /r = RasterByte(farbe/x); /g = RasterByte(farbe/y); /b = RasterByte(farbe/z); /a = RasterByte(farbe/w) }.
 }
 
-RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
+#lokal RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
 {
     auftrag/pixel[stelle] = RasterGemischt(auftrag/leitung/mischung; RasterFarbe(farbe); auftrag/pixel[stelle]).
 }
@@ -249,7 +249,7 @@ RasterGemischt || (mischung | Mischart; farbe | Farbe; alt | Farbe) -> Farbe
 }
 
 ## Ändert `farbe` den Pixel darunter nicht?
-RasterWirkungslos || (mischung | Mischart; farbe | Farbe) -> Bool
+#lokal RasterWirkungslos || (mischung | Mischart; farbe | Farbe) -> Bool
 {
     ergo weiche mischung
     {
@@ -273,7 +273,7 @@ RasterÜber || (alt | Bündel[N8; ?N]; rest | Bündel[N16; ?M]; gerade | Bündel
 }
 
 ## Alpha von vier Pixeln, je Pixel in zwei Bahnen
-RasterVierAlpha || (farben | N16x8) -> N16x8
+#lokal RasterVierAlpha || (farben | N16x8) -> N16x8
 {
     ergo farben/Ordne({ 1; 1; 3; 3; 5; 5; 7; 7 }) |> 8.
 }
@@ -353,7 +353,7 @@ RasterZeile || (mischung | Mischart; zeile | []Farbe; farbe | Farbe)
 }
 
 ## Eine Farbe, vorbereitet zum Mischen über viele Pixel: `auf + RasterÜber(alt; rest; gerade; ungerade)`
-Rasterschicht || schablone
+#lokal Rasterschicht || schablone
 {
     auf              | N8x16.
     rest             | N16x8.
@@ -385,7 +385,7 @@ impl Rasterschicht
 }
 
 ## Mischt die Schicht über je acht Pixel und liefert, wie viele fertig sind
-RasterSchichtBreit || (ziel | []N8; schicht | *Rasterschicht) -> N64 #prozessor /Avx2
+#lokal RasterSchichtBreit || (ziel | []N8; schicht | *Rasterschicht) -> N64 #prozessor /Avx2
 {
     auf | N8x32 = N8x32/Zusammen(schicht/auf; schicht/auf).
     rest | N16x16 = N16x16/Zusammen(schicht/rest; schicht/rest).
@@ -401,7 +401,7 @@ RasterSchichtBreit || (ziel | []N8; schicht | *Rasterschicht) -> N64 #prozessor 
 }
 
 ## Grenzt [`von`, `bis`) auf die Schritte ein, bei denen `anfang + schritt * k` nicht negativ ist
-RasterSpanne || (anfang | G64; schritt | G64; von | *G64; bis | *G64)
+#lokal RasterSpanne || (anfang | G64; schritt | G64; von | *G64; bis | *G64)
 {
     wenn schritt == 0
     {
@@ -425,13 +425,13 @@ RasterSpanne || (anfang | G64; schritt | G64; von | *G64; bis | *G64)
 }
 
 ## Kantenfunktion von a nach b am Punkt p; im Dreieck mit positiver Fläche nicht negativ
-RasterKante || (a | *Rasterecke; b | *Rasterecke; px | G64; py | G64) -> G64
+#lokal RasterKante || (a | *Rasterecke; b | *Rasterecke; px | G64; py | G64) -> G64
 {
     ergo (b/x - a/x) * (py - a/y) - (b/y - a/y) * (px - a/x).
 }
 
 ## Oben-links-Regel: Ein Pixel genau auf der Kante gehört nur oberen und linken Kanten
-RasterVorzug || (a | *Rasterecke; b | *Rasterecke) -> G64
+#lokal RasterVorzug || (a | *Rasterecke; b | *Rasterecke) -> G64
 {
     dx | G64 = b/x - a/x.
     dy | G64 = b/y - a/y.
@@ -439,12 +439,12 @@ RasterVorzug || (a | *Rasterecke; b | *Rasterecke) -> G64
     ergo -1.
 }
 
-RasterGleich || (a | *Vek4; b | *Vek4) -> Bool
+#lokal RasterGleich || (a | *Vek4; b | *Vek4) -> Bool
 {
     ergo a/x == b/x ∧ a/y == b/y ∧ a/z == b/z ∧ a/w == b/w.
 }
 
-RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
+#lokal RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
                   e0 | *Rasterecke; e1 | *Rasterecke; e2 | *Rasterecke)
 {
     fläche | G64 = RasterKante(e0; e1; e2/x; e2/y).
@@ -620,7 +620,7 @@ RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
 }
 
 ## Beschneidet ein Dreieck im Clip-Raum und rastert das entstandene Vieleck als Fächer
-RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []Vertexausgabe)
+#lokal RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []Vertexausgabe)
 {
     für i | 0..3
     {
@@ -668,7 +668,7 @@ RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []
 ## ---------------------------------------------------------------------------
 
 ## `bytes` beginnt beim Vertex
-AttributLies || (format | Attributformat; bytes | []N8) -> Vek4
+#lokal AttributLies || (format | Attributformat; bytes | []N8) -> Vek4
 {
     gelesen | Vek4 = { /x = 0; /y = 0; /z = 0; /w = 1 }.
     weiche format
@@ -703,7 +703,7 @@ AttributLies || (format | Attributformat; bytes | []N8) -> Vek4
 }
 
 ## Siehe `Softwaregrafikeinheit/TexturStand`
-SoftStand || (t | *SoftTextur; x0 | N64; y0 | N64; x1 | N64; y1 | N64) -> N64
+#lokal SoftStand || (t | *SoftTextur; x0 | N64; y0 | N64; x1 | N64; y1 | N64) -> N64
 {
     wenn t/zellen/länge == 0 { ergo t/stand. }
     wenn x0 >= x1 ∨ y0 >= y1 ∨ x0 >= t/breite ∨ y0 >= t/höhe { ergo 0. }
@@ -725,14 +725,14 @@ SoftStand || (t | *SoftTextur; x0 | N64; y0 | N64; x1 | N64; y1 | N64) -> N64
 }
 
 ## Irgendwo in der Textur hat sich etwas geändert
-SoftGeändert || (t | *SoftTextur)
+#lokal SoftGeändert || (t | *SoftTextur)
 {
     t/stand += 1.
     für i | 0..t/zellen/länge { t/zellen[i] = t/stand. }
 }
 
 ## Kopiert `quelle` in die Textur und merkt sich, welche Zellen dabei andere Pixel bekommen
-SoftÜbernimm || (t | *SoftTextur; quelle | []Farbe; wirt | *dyn Speicherwirt)
+#lokal SoftÜbernimm || (t | *SoftTextur; quelle | []Farbe; wirt | *dyn Speicherwirt)
 {
     spalten | N64 = (t/breite + TEXTUR_ZELLE - 1) : TEXTUR_ZELLE.
     zeilen | N64 = (t/höhe + TEXTUR_ZELLE - 1) : TEXTUR_ZELLE.
@@ -770,7 +770,7 @@ SoftÜbernimm || (t | *SoftTextur; quelle | []Farbe; wirt | *dyn Speicherwirt)
     }
 }
 
-SoftPufferBytes || (p | *SoftPuffer) -> []N8
+#lokal SoftPufferBytes || (p | *SoftPuffer) -> []N8
 {
     worte | []N32 = p/worte/Sicht().
     alle | []N8 = AlsBytes(worte).

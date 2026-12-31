@@ -118,30 +118,30 @@ Bild || schablone
 ## Bytes lesen und schreiben
 ## ---------------------------------------------------------------------------
 
-BildLies16 || (d | []N8; stelle | N64) -> N32
+#lokal BildLies16 || (d | []N8; stelle | N64) -> N32
 {
     ergo N32(d[stelle]) + N32(d[stelle + 1]) * 256.
 }
 
-BildLies32 || (d | []N8; stelle | N64) -> N32
+#lokal BildLies32 || (d | []N8; stelle | N64) -> N32
 {
     ergo BildLies16(d; stelle) + BildLies16(d; stelle + 2) * 65536.
 }
 
-BildSchreibe16 || (s | *Schreiber; zahl | N32) -> Fehler
+#lokal BildSchreibe16 || (s | *Schreiber; zahl | N32) -> Fehler
 {
     s/SchreibeByte(N8(zahl % 256)) oder_ergo.
     ergo s/SchreibeByte(N8((zahl : 256) % 256)).
 }
 
-BildSchreibe32 || (s | *Schreiber; zahl | N32) -> Fehler
+#lokal BildSchreibe32 || (s | *Schreiber; zahl | N32) -> Fehler
 {
     BildSchreibe16(s; zahl % 65536) oder_ergo.
     ergo BildSchreibe16(s; zahl : 65536).
 }
 
 ## Zeilenlänge im BMP: auf vier Bytes aufgefüllt
-BmpZeilenlänge || (breite | N64; bytes_je_pixel | N64) -> N64
+#lokal BmpZeilenlänge || (breite | N64; bytes_je_pixel | N64) -> N64
 {
     ergo (breite * bytes_je_pixel + 3) : 4 * 4.
 }
@@ -508,13 +508,13 @@ LeseBmp || (d | []N8; wirt | *dyn Speicherwirt) -> (bild | Bild = {}; fehler | F
     ergo bild.
 }
 
-PpmLeerraum || (byte | N8) -> Bool
+#lokal PpmLeerraum || (byte | N8) -> Bool
 {
     ergo byte == 32 ∨ byte == 9 ∨ byte == 10 ∨ byte == 11 ∨ byte == 12 ∨ byte == 13.
 }
 
 ## Überliest Leerraum und Kommentare und liest eine Zahl bis höchstens BILD_SEITE_MAX
-PpmZahl || (d | []N8; stelle | *N64) -> (zahl | N64 = 0; gültig | Bool = unwahr)
+#lokal PpmZahl || (d | []N8; stelle | *N64) -> (zahl | N64 = 0; gültig | Bool = unwahr)
 {
     davor | Bool = unwahr.
     solange *stelle < d/länge

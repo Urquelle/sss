@@ -11,12 +11,15 @@
 
 ## Die Argumente leben bis zum Programmende: ein eigener Haldenwirt, damit der Prüfwirt sie nicht
 ## als Leck meldet
-system_wirt     | Haldenwirt.
-system_block    | Textwirt.
-system_liste    | Liste[Text].
-system_gelesen  | Bool.
+#lokal
+{
+    system_wirt     | Haldenwirt.
+    system_block    | Textwirt.
+    system_liste    | Liste[Text].
+    system_gelesen  | Bool.
+}
 
-SystemArgumenteLesen || ()
+#lokal SystemArgumenteLesen || ()
 {
     system_block/wirt = /Etwas(&system_wirt).
     system_liste/wirt = /Etwas(&system_wirt).

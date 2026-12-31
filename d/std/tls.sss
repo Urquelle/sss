@@ -44,10 +44,10 @@ TlsEinstellungen || schablone
 ## PEM
 ## ---------------------------------------------------------------------------
 
-TLS_PEM_VON || »-----BEGIN CERTIFICATE-----«.
-TLS_PEM_BIS || »-----END CERTIFICATE-----«.
+#lokal TLS_PEM_VON || »-----BEGIN CERTIFICATE-----«.
+#lokal TLS_PEM_BIS || »-----END CERTIFICATE-----«.
 
-TlsLeerraum || schablone { }
+#lokal TlsLeerraum || schablone { }
 impl TlsLeerraum
 {
     TAB           | N8 = 9.
@@ -59,7 +59,7 @@ impl TlsLeerraum
 ## Base64 (RFC 4648 4): Die Stelle eines Zeichens ist seine Ziffer
 TLS_ZIFFERN     || »ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/«.
 TLS_BASIS       || 64.
-TLS_BYTE        || 256.
+#lokal TLS_BYTE        || 256.
 TLS_AUFFÜLLUNG  || »=«.
 
 ## Hängt an `ziel` an, was der Text zwischen den Rahmen bedeutet. Nur Leerraum darf dazwischenstehen.
@@ -361,11 +361,11 @@ impl NetzAufsatz für TlsSitzung
 ## Für das, was alle Verbindungen gemeinsam haben
 tls_sperre | NetzSperre.
 ##* Eine eigene Begrüßung bot TLS 1.3 schon einmal an; nur unter `tls_sperre`
-tls_kann_13 | Bool.
+#lokal tls_kann_13 | Bool.
 
 ## Der Name, wie er im Zertifikat steht: IP-Adressen in üblicher Schreibweise, sonst in ASCII und ohne den Punkt der Wurzel
 ## am Ende
-TlsName || (wunsch | Text; ziel | *Textwirt) -> (ist_adresse | Bool = unwahr; fehler | Fehler = /KeinFehler)
+#lokal TlsName || (wunsch | Text; ziel | *Textwirt) -> (ist_adresse | Bool = unwahr; fehler | Fehler = /KeinFehler)
 {
     platz | Textwirt = Textwirt/Neu(&netz_wirt).
     final platz/Freigeben().
@@ -384,7 +384,7 @@ TlsName || (wunsch | Text; ziel | *Textwirt) -> (ist_adresse | Bool = unwahr; fe
     ergo unwahr.
 }
 
-TlsBeginne || (s | *TlsSitzung; name | Text; wurzeln | *TlsStücke) -> Fehler
+#lokal TlsBeginne || (s | *TlsSitzung; name | Text; wurzeln | *TlsStücke) -> Fehler
 {
     ganz | Textwirt = Textwirt/Neu(&netz_wirt).
     final ganz/Freigeben().
@@ -402,7 +402,7 @@ TlsRolle || vertrag
     Durchführen || (*ego; s | *TlsSitzung; p | *NetzPlatz) -> Fehler.
 }
 
-TlsAuftraggeber || schablone
+#lokal TlsAuftraggeber || schablone
 {
     name          | Text.
     einstellungen | *TlsEinstellungen.
@@ -464,7 +464,7 @@ impl TlsRolle für TlsAuftragnehmer
 }
 
 ## Der Handschlag auf einem Platz, den der Aufrufer betreten hat
-TlsAufsetzen || (p | *NetzPlatz; rolle | *dyn TlsRolle) -> Fehler
+#lokal TlsAufsetzen || (p | *NetzPlatz; rolle | *dyn TlsRolle) -> Fehler
 {
     weiche NetzAufsatzVon(p) { /Etwas(*) => { ergo /BereitsVorhanden. } /Nichts => {} }
     neu |= Anfordern(TlsSitzung; &netz_wirt) oder_ergo.

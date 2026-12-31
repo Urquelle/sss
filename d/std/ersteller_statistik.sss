@@ -25,9 +25,12 @@
 #import "std/ea.sss".
 #import "std/zeit.sss".
 
-STATISTIK_PHASEN || 9.
-STATISTIK_SPITZE || 10.     ## so viele Einträge zeigen die Ranglisten
-STATISTIK_SPITZE_LAUF || 20. ## und die der Ausführungszeit, wie »--profil« (b/sss.c)
+#lokal
+{
+    STATISTIK_PHASEN || 9.
+    STATISTIK_SPITZE || 10.     ## so viele Einträge zeigen die Ranglisten
+    STATISTIK_SPITZE_LAUF || 20. ## und die der Ausführungszeit, wie »--profil« (b/sss.c)
+}
 
 ##* Was über eine Routine bekannt ist. Die Semantik meldet den Namen aus dem Quelltext, IR und Backend
 ##* den Namen der IR; bei Methoden und generischen Routinen sind das zwei Einträge.
@@ -100,7 +103,7 @@ Statistik || schablone
     texte            | Liste[Textwirt].
 }
 
-StatistikPhase || (p | Phase) -> N64
+#lokal StatistikPhase || (p | Phase) -> N64
 {
     ergo weiche p
     {
@@ -116,7 +119,7 @@ StatistikPhase || (p | Phase) -> N64
     }.
 }
 
-StatistikPhasenname || (i | N64) -> Text
+#lokal StatistikPhasenname || (i | N64) -> Text
 {
     ergo weiche i
     {
@@ -132,13 +135,13 @@ StatistikPhasenname || (i | N64) -> Text
     }.
 }
 
-StatistikMillisekunden || (nanos | G64) -> D64
+#lokal StatistikMillisekunden || (nanos | G64) -> D64
 {
     ergo D64(nanos) : 1000000,0.
 }
 
 ## Absteigend nach Zeit bzw. Komplexität, gleiche nach Namen
-StatistikNachZeit || (a | *Routinenwerte; b | *Routinenwerte) -> G32
+#lokal StatistikNachZeit || (a | *Routinenwerte; b | *Routinenwerte) -> G32
 {
     x |= a/Gesamt().
     y |= b/Gesamt().
@@ -147,7 +150,7 @@ StatistikNachZeit || (a | *Routinenwerte; b | *Routinenwerte) -> G32
     ergo StatistikNachName(a; b).
 }
 
-StatistikNachLauf || (a | *Routinenwerte; b | *Routinenwerte) -> G32
+#lokal StatistikNachLauf || (a | *Routinenwerte; b | *Routinenwerte) -> G32
 {
     wenn a/lauf_eigen > b/lauf_eigen { ergo -1. }
     wenn a/lauf_eigen < b/lauf_eigen { ergo 1. }
@@ -156,26 +159,26 @@ StatistikNachLauf || (a | *Routinenwerte; b | *Routinenwerte) -> G32
     ergo StatistikNachName(a; b).
 }
 
-StatistikNachKomplexität || (a | *Routinenwerte; b | *Routinenwerte) -> G32
+#lokal StatistikNachKomplexität || (a | *Routinenwerte; b | *Routinenwerte) -> G32
 {
     wenn a/komplexität != b/komplexität { ergo b/komplexität - a/komplexität. }
     ergo StatistikNachName(a; b).
 }
 
-StatistikNachName || (a | *Routinenwerte; b | *Routinenwerte) -> G32
+#lokal StatistikNachName || (a | *Routinenwerte; b | *Routinenwerte) -> G32
 {
     wenn a/name < b/name { ergo -1. }
     wenn a/name > b/name { ergo 1. }
     ergo 0.
 }
 
-Dateizeit || schablone
+#lokal Dateizeit || schablone
 {
     datei  | Text.
     nanos  | G64.
 }
 
-StatistikDateiNachZeit || (a | *Dateizeit; b | *Dateizeit) -> G32
+#lokal StatistikDateiNachZeit || (a | *Dateizeit; b | *Dateizeit) -> G32
 {
     wenn a/nanos > b/nanos { ergo -1. }
     wenn a/nanos < b/nanos { ergo 1. }

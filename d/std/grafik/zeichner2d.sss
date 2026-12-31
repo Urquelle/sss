@@ -33,7 +33,7 @@
 
 ## Je 16 Zeichen nebeneinander, 5 Spalten breit und 8 Zeilen hoch: ASCII 32..126, dann ÄÖÜäöüß und
 ## eine deckende Zelle, aus der gefüllte Formen ihre Farbe lesen
-Z2D_SCHRIFT || »
+#lokal Z2D_SCHRIFT || »
 ..... ..#.. .#.#. .#.#. ..#.. ##..# .##.. ..#.. ...#. .#... ..... ..... ..... ..... ..... .....
 ..... ..#.. .#.#. .#.#. .#### ##.#. #..#. ..#.. ..#.. ..#.. ..#.. ..#.. ..... ..... ..... ....#
 ..... ..#.. ..... ##### #.#.. ...#. #.#.. ..... .#... ...#. #.#.# ..#.. ..... ..... ..... ...#.
@@ -92,17 +92,20 @@ Z2D_SCHRIFT || »
 ..... ..... ..... ..... ..... ..... #####
 «.
 
-Z2D_ZELLE  || 8.
-Z2D_SPALTEN || 16.
-Z2D_ATLAS_BREITE || 128.
-Z2D_ATLAS_HÖHE   || 56.
+#lokal
+{
+    Z2D_ZELLE  || 8.
+    Z2D_SPALTEN || 16.
+    Z2D_ATLAS_BREITE || 128.
+    Z2D_ATLAS_HÖHE   || 56.
+}
 
 ## Mitte der deckenden Zelle (Nummer 102) in Texturkoordinaten
-Z2D_DECKEND_U || 0,40625.           ## 52 : 128
-Z2D_DECKEND_V || 0,9285714285714286. ## 52 : 56
+#lokal Z2D_DECKEND_U || 0,40625.           ## 52 : 128
+#lokal Z2D_DECKEND_V || 0,9285714285714286. ## 52 : 56
 
 ## Nummer der Zelle eines Codepunkts; Unbekanntes wird zum Fragezeichen
-Z2dZelle || (zeichen | N32) -> N64
+#lokal Z2dZelle || (zeichen | N32) -> N64
 {
     wenn zeichen >= 32 ∧ zeichen <= 126 { ergo N64(zeichen) - 32. }
     weiche zeichen
@@ -119,7 +122,7 @@ Z2dZelle || (zeichen | N32) -> N64
 }
 
 ## Überträgt `Z2D_SCHRIFT` in ein durchsichtiges Bild: gesetzte Punkte werden deckend weiß
-Z2dAtlas || (bild | *Bild)
+#lokal Z2dAtlas || (bild | *Bild)
 {
     schrift | Text = Z2D_SCHRIFT.
     bytes | []N8 = { /daten = schrift/daten; /länge = schrift/länge }.

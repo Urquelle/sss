@@ -17,7 +17,7 @@
 #wenn BETRIEBSSYSTEM == /Web
 {
     ## Dort gibt es keine Fäden, also nichts zu sperren
-    DateiSperre || schablone { }
+    #lokal DateiSperre || schablone { }
     impl DateiSperre
     {
         Sperren    || (*ego) { }
@@ -27,7 +27,7 @@
 sonst
 {
     DateiFaden || #import "std/parallel.sss".
-    DateiSperre || typ = DateiFaden/Sperre.
+    #lokal DateiSperre || typ = DateiFaden/Sperre.
 }
 
 ##* Wie eine Datei geöffnet wird
@@ -69,7 +69,7 @@ DateiKennung || schablone
 }
 
 ## Was hinter einem Platz offen ist
-DateiOffen || schablone
+#lokal DateiOffen || schablone
 {
     kennung | N64.                 ##* die des Betriebssystems, bei einem Verzeichnis ungenutzt
     suche   | Option[*DateiSuche]. ##* nur bei einem Verzeichnis, aus `datei_wirt`
@@ -92,7 +92,7 @@ impl DateiOffen
     }
 }
 
-DateiPlatz || schablone
+#lokal DateiPlatz || schablone
 {
     bs         | DateiOffen.
     laufend    | N64.  ##* Aufrufe, die sie gerade benutzen
@@ -102,13 +102,16 @@ DateiPlatz || schablone
 
 ## Eigene Halde: Die Tabelle lebt bis zum Programmende und darf weder am Speicherwirt des Aufrufers hängen noch als Leck
 ## gelten
-datei_wirt   | Haldenwirt.
-datei_sperre | DateiSperre.
-datei_plätze | Liste[DateiPlatz].
-datei_freie  | Liste[N32].
+#lokal
+{
+    datei_wirt   | Haldenwirt.
+    datei_sperre | DateiSperre.
+    datei_plätze | Liste[DateiPlatz].
+    datei_freie  | Liste[N32].
+}
 
 ## Nur unter der Sperre: die Nummer eines freien Platzes
-DateiPlatzBesorgen || () -> (nummer | N32 = 0; fehler | Fehler = /KeinFehler)
+#lokal DateiPlatzBesorgen || () -> (nummer | N32 = 0; fehler | Fehler = /KeinFehler)
 {
     weiche datei_freie/Pop()
     {
@@ -124,7 +127,7 @@ DateiPlatzBesorgen || () -> (nummer | N32 = 0; fehler | Fehler = /KeinFehler)
 }
 
 ## Nimmt `bs` in die Tabelle auf; scheitert das, ist es geschlossen
-DateiAufnehmen || (bs | DateiOffen) -> (kennung | DateiKennung = {}; fehler | Fehler = /KeinFehler)
+#lokal DateiAufnehmen || (bs | DateiOffen) -> (kennung | DateiKennung = {}; fehler | Fehler = /KeinFehler)
 {
     datei_sperre/Sperren().
     final datei_sperre/Entsperren().
@@ -143,7 +146,7 @@ DateiAufnehmen || (bs | DateiOffen) -> (kennung | DateiKennung = {}; fehler | Fe
 }
 
 ## Nur unter der Sperre: der Platz einer offenen Datei
-DateiPlatzZu || (kennung | DateiKennung) -> Option[*DateiPlatz]
+#lokal DateiPlatzZu || (kennung | DateiKennung) -> Option[*DateiPlatz]
 {
     wenn kennung/generation == 0 ∨ N64(kennung/nummer) >= datei_plätze/länge { ergo /Nichts. }
     p | *DateiPlatz = &datei_plätze[N64(kennung/nummer)].
@@ -152,7 +155,7 @@ DateiPlatzZu || (kennung | DateiKennung) -> Option[*DateiPlatz]
 }
 
 ## Beginnt einen Aufruf, zu dem genau ein `DateiVerlassen` gehört; `/Nichts`: geschlossen
-DateiBetreten || (kennung | DateiKennung) -> Option[DateiOffen]
+#lokal DateiBetreten || (kennung | DateiKennung) -> Option[DateiOffen]
 {
     datei_sperre/Sperren().
     final datei_sperre/Entsperren().
@@ -167,7 +170,7 @@ DateiBetreten || (kennung | DateiKennung) -> Option[DateiOffen]
     }
 }
 
-DateiVerlassen || (kennung | DateiKennung)
+#lokal DateiVerlassen || (kennung | DateiKennung)
 {
     datei_sperre/Sperren().
     p | *DateiPlatz = &datei_plätze[N64(kennung/nummer)].
@@ -179,7 +182,7 @@ DateiVerlassen || (kennung | DateiKennung)
     wenn letzter { fehler | Fehler = bs/Schließen(). }
 }
 
-DateiSchließen || (kennung | DateiKennung) -> Fehler
+#lokal DateiSchließen || (kennung | DateiKennung) -> Fehler
 {
     datei_sperre/Sperren().
     weiche DateiPlatzZu(kennung)

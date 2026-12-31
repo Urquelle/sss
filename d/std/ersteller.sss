@@ -349,28 +349,37 @@ WerkbankSymbolRumpf      || (symbol | *ErstellerSelbst/Symbol) -> G64 #eingebaut
 
 ## Felder für Syntaxbaum-Rufe; die Nummern vergeben q/spf/backend.h und q/spf/werkbank_asb.c
 KNOTEN_ZAHL_ELTERN     || 0.
-KNOTEN_ZAHL_ZEILE      || 1.
-KNOTEN_ZAHL_SPALTE     || 2.
-KNOTEN_ZAHL_END_ZEILE  || 3.
-KNOTEN_ZAHL_END_SPALTE || 4.
-KNOTEN_ZAHL_ANFANG     || 5.
-KNOTEN_ZAHL_ENDE       || 6.
-KNOTEN_ZAHL_ART        || 7.
-KNOTEN_ZAHL_HAT_TYP    || 8.
-KNOTEN_ZAHL_HAT_BEZUG  || 9.
+#lokal
+{
+    KNOTEN_ZAHL_ZEILE      || 1.
+    KNOTEN_ZAHL_SPALTE     || 2.
+    KNOTEN_ZAHL_END_ZEILE  || 3.
+    KNOTEN_ZAHL_END_SPALTE || 4.
+    KNOTEN_ZAHL_ANFANG     || 5.
+    KNOTEN_ZAHL_ENDE       || 6.
+    KNOTEN_ZAHL_ART        || 7.
+    KNOTEN_ZAHL_HAT_TYP    || 8.
+    KNOTEN_ZAHL_HAT_BEZUG  || 9.
+}
 
-KNOTEN_TEXT_QUELLTEXT  || 0.
-KNOTEN_TEXT_NAME       || 1.
-KNOTEN_TEXT_DATEI      || 2.
-KNOTEN_TEXT_ZEICHEN    || 3.
+#lokal
+{
+    KNOTEN_TEXT_QUELLTEXT  || 0.
+    KNOTEN_TEXT_NAME       || 1.
+    KNOTEN_TEXT_DATEI      || 2.
+    KNOTEN_TEXT_ZEICHEN    || 3.
+}
 
-KNOTEN_AKTION_ERSETZE         || 0.
-KNOTEN_AKTION_FÜGE_DAVOR_EIN  || 1.
-KNOTEN_AKTION_FÜGE_DANACH_EIN || 2.
-KNOTEN_AKTION_ENTFERNE        || 3.
+#lokal
+{
+    KNOTEN_AKTION_ERSETZE         || 0.
+    KNOTEN_AKTION_FÜGE_DAVOR_EIN  || 1.
+    KNOTEN_AKTION_FÜGE_DANACH_EIN || 2.
+    KNOTEN_AKTION_ENTFERNE        || 3.
+}
 
-KNOTEN_SYMBOL_TYP   || 0.
-KNOTEN_SYMBOL_BEZUG || 1.
+#lokal KNOTEN_SYMBOL_TYP   || 0.
+#lokal KNOTEN_SYMBOL_BEZUG || 1.
 
 WerkbankKnotenart || (zahl | G64) -> Knotenart
 {
@@ -585,7 +594,7 @@ Rumpf || (symbol | *ErstellerSelbst/Symbol) -> Option[Knotenkennung]
     ergo /Etwas({ /kennung = k }).
 }
 
-WerkbankPhase || (zahl | G64) -> Phase
+#lokal WerkbankPhase || (zahl | G64) -> Phase
 {
     ergo weiche zahl
     {
@@ -604,27 +613,30 @@ WerkbankPhase || (zahl | G64) -> Phase
 ## Felder von »WerkbankEreignisZahl« und »WerkbankEreignisText«; die Nummern vergibt q/spf/werkbank.c
 FELD_ART || 0.
 FELD_PHASE || 1.            ## auch Schwere, Backend, Ladeart und fremd
-FELD_ZEILE || 2.
-FELD_SPALTE || 3.
-FELD_ERFOLG || 4.           ## auch Blöcke
-FELD_RÜCKGABE || 5.         ## auch Befehle (nachher) und Proben
-FELD_HAT_RÜCKGABE || 6.     ## auch Komplexität
-FELD_ZEIT || 7.
-FELD_FADEN || 8.
-FELD_DAUER || 9.
-FELD_BEFEHLE_VORHER || 10.
-FELD_BYTES || 11.
-FELD_GESAMT || 12.
-TEXT_DATEI || 0.
-TEXT_TEXT || 1.
-TEXT_NAME || 2.
+#lokal
+{
+    FELD_ZEILE || 2.
+    FELD_SPALTE || 3.
+    FELD_ERFOLG || 4.           ## auch Blöcke
+    FELD_RÜCKGABE || 5.         ## auch Befehle (nachher) und Proben
+    FELD_HAT_RÜCKGABE || 6.     ## auch Komplexität
+    FELD_ZEIT || 7.
+    FELD_FADEN || 8.
+    FELD_DAUER || 9.
+    FELD_BEFEHLE_VORHER || 10.
+    FELD_BYTES || 11.
+    FELD_GESAMT || 12.
+    TEXT_DATEI || 0.
+    TEXT_TEXT || 1.
+    TEXT_NAME || 2.
+}
 
 ## Weitere Nummern von dort
-EREIGNIS_ROUTINE_AUSGEFÜHRT || 10.
-ZAHL_PROFIL || 13.
+#lokal EREIGNIS_ROUTINE_AUSGEFÜHRT || 10.
+#lokal ZAHL_PROFIL || 13.
 
 ##* Ruft der Ersteller vor den Abonnenten: das laufende Ereignis als Wert nach `ziel` schreiben
-WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
+#lokal WerkbankEreignis || (ziel | *Ereignis; kennung | G64)
 {
     art |= WerkbankEreignisZahl(kennung; FELD_ART).
     zeit |= WerkbankEreignisZahl(kennung; FELD_ZEIT).
@@ -761,7 +773,7 @@ Werkbank || schablone
     einstellungen | Einstellungen.
 }
 
-WerkbankWahr || (aussage | Bool) -> G64
+#lokal WerkbankWahr || (aussage | Bool) -> G64
 {
     wenn aussage { ergo 1. }
     ergo 0.

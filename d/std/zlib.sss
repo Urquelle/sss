@@ -18,25 +18,25 @@ BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
 ZLIB_VERHÄLTNIS_MAX || 1032.
 
 ## Grundlänge und Zusatzbits der Längen 257 bis 285, dasselbe für die Abstände 0 bis 29
-ZLIB_LÄNGE | [29]N16 = {
+#lokal ZLIB_LÄNGE | [29]N16 = {
     3; 4; 5; 6; 7; 8; 9; 10; 11; 13; 15; 17; 19; 23; 27; 31; 35; 43; 51; 59; 67; 83; 99; 115; 131; 163; 195; 227; 258
 }.
-ZLIB_LÄNGE_BITS | [29]N8 = { 0; 0; 0; 0; 0; 0; 0; 0; 1; 1; 1; 1; 2; 2; 2; 2; 3; 3; 3; 3; 4; 4; 4; 4; 5; 5; 5; 5; 0 }.
-ZLIB_ABSTAND | [30]N16 = {
+#lokal ZLIB_LÄNGE_BITS | [29]N8 = { 0; 0; 0; 0; 0; 0; 0; 0; 1; 1; 1; 1; 2; 2; 2; 2; 3; 3; 3; 3; 4; 4; 4; 4; 5; 5; 5; 5; 0 }.
+#lokal ZLIB_ABSTAND | [30]N16 = {
     1; 2; 3; 4; 5; 7; 9; 13; 17; 25; 33; 49; 65; 97; 129; 193; 257; 385; 513; 769; 1025; 1537; 2049; 3073; 4097; 6145;
     8193; 12289; 16385; 24577
 }.
-ZLIB_ABSTAND_BITS | [30]N8 = {
+#lokal ZLIB_ABSTAND_BITS | [30]N8 = {
     0; 0; 0; 0; 1; 1; 2; 2; 3; 3; 4; 4; 5; 5; 6; 6; 7; 7; 8; 8; 9; 9; 10; 10; 11; 11; 12; 12; 13; 13
 }.
 ## In dieser Reihenfolge stehen die Längen der Codelängen im Kopf eines Blocks
-ZLIB_KOPFFOLGE | [19]N8 = { 16; 17; 18; 0; 8; 7; 9; 6; 10; 5; 11; 4; 12; 3; 13; 2; 14; 1; 15 }.
+#lokal ZLIB_KOPFFOLGE | [19]N8 = { 16; 17; 18; 0; 8; 7; 9; 6; 10; 5; 11; 4; 12; 3; 13; 2; 14; 1; 15 }.
 
 ## ---------------------------------------------------------------------------
 ## Prüfsummen
 ## ---------------------------------------------------------------------------
 
-Crc32Tafel || () -> [256]N32
+#lokal Crc32Tafel || () -> [256]N32
 {
     erg | [256]N32 = {}.
     für n | 0..256
@@ -51,7 +51,7 @@ Crc32Tafel || () -> [256]N32
     ergo erg.
 }
 
-CRC32_TAFEL | [256]N32 = #! Crc32Tafel().
+#lokal CRC32_TAFEL | [256]N32 = #! Crc32Tafel().
 
 ##* CRC-32 wie in PNG, ZIP und gzip. Für Daten in mehreren Stücken das vorige Ergebnis als `bisher` mitgeben.
 Crc32 || (daten | []N8; bisher | N32 = 0) -> N32
@@ -93,7 +93,7 @@ Adler32 || (daten | []N8; bisher | N32 = 1) -> N32
 ## ---------------------------------------------------------------------------
 
 ## Weiter zurück reicht keine Wiederholung
-ZLIB_FENSTER || 32768.
+#lokal ZLIB_FENSTER || 32768.
 
 ## Liest Bits, das niederwertigste zuerst. Reichen die Daten nicht, kommen Nullen, und `fehlt` gilt.
 ZlibLeser || schablone
@@ -154,8 +154,8 @@ impl ZlibLeser
 }
 
 ## Codes bis zu so vielen Bits stehen in der Tafel, längere werden Bit für Bit gelesen
-ZLIB_TAFELBITS || 10.
-ZLIB_TAFEL || 1024.
+#lokal ZLIB_TAFELBITS || 10.
+#lokal ZLIB_TAFEL || 1024.
 
 ## Ein Huffman-Baum: `tafel` hat zu den nächsten zehn Bits Zeichen * 16 + Länge, 0 heißt »länger oder ungültig«
 ZlibBaum || schablone
@@ -257,7 +257,7 @@ impl ZlibBaum
 }
 
 ## Die untersten `bits` Bits in umgekehrter Reihenfolge
-ZlibSpiegle || (zahl | N64; bits | N64) -> N64
+#lokal ZlibSpiegle || (zahl | N64; bits | N64) -> N64
 {
     erg | N64 = 0.
     rest | N64 = zahl.
@@ -270,7 +270,7 @@ ZlibSpiegle || (zahl | N64; bits | N64) -> N64
 }
 
 ## Die Bäume des Blocktyps 1
-ZlibFesteLängen || (längen | []N8)
+#lokal ZlibFesteLängen || (längen | []N8)
 {
     für i | 0..288
     {
@@ -282,7 +282,7 @@ ZlibFesteLängen || (längen | []N8)
 }
 
 ## Liest die Bäume eines Blocks mit eigenen Bäumen
-ZlibBäume || (q | *ZlibLeser; zeichen | *ZlibBaum; abstände | *ZlibBaum) -> Fehler
+#lokal ZlibBäume || (q | *ZlibLeser; zeichen | *ZlibBaum; abstände | *ZlibBaum) -> Fehler
 {
     zeichen_zahl | N64 = q/Nimm(5) + 257.
     abstand_zahl | N64 = q/Nimm(5) + 1.
@@ -332,10 +332,10 @@ ZlibBäume || (q | *ZlibLeser; zeichen | *ZlibBaum; abstände | *ZlibBaum) -> Fe
 }
 
 ## Dieses Zeichen beendet einen Block; davor stehen die Bytes, dahinter die Längen der Wiederholungen
-ZLIB_BLOCKENDE || 256.
+#lokal ZLIB_BLOCKENDE || 256.
 
 ## Die Bäume des Blocktyps 1
-ZlibFesteBäume || (zeichen | *ZlibBaum; abstände | *ZlibBaum)
+#lokal ZlibFesteBäume || (zeichen | *ZlibBaum; abstände | *ZlibBaum)
 {
     längen | [288]N8 = {}.
     alle | []N8 = längen.
@@ -346,7 +346,7 @@ ZlibFesteBäume || (zeichen | *ZlibBaum; abstände | *ZlibBaum)
 }
 
 ## Gelten die ersten zwei Bytes eines zlib-Stroms? Verfahren 8, Fenster bis 32 KiB, kein vorgegebenes Wörterbuch
-ZlibKopfGilt || (erstes | N64; zweites | N64) -> Bool
+#lokal ZlibKopfGilt || (erstes | N64; zweites | N64) -> Bool
 {
     ergo erstes % 16 == 8 ∧ erstes : 16 <= 7 ∧ (erstes * 256 + zweites) % 31 == 0 ∧ (zweites |> 5) % 2 == 0.
 }
@@ -442,7 +442,7 @@ ZlibEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; fehler | Fehl
 ## ---------------------------------------------------------------------------
 
 ## So viel liest der Entpackleser auf einmal voraus. Die Bäume eines Blocks (höchstens rund 560 Bytes) müssen hineinpassen.
-ENTPACK_EINGABE || 4096.
+#lokal ENTPACK_EINGABE || 4096.
 
 ##* Was um den Deflate-Strom herum steht
 Entpackrahmen || variante(N8)
@@ -469,7 +469,7 @@ EntpackAbschnitt || variante(N8)
     Fertig.
 }
 
-GzipWert || schablone { }
+#lokal GzipWert || schablone { }
 
 ##* Werte aus RFC 1952
 impl GzipWert
@@ -967,15 +967,15 @@ impl MitFreigabe für Entpackleser
 ## Packen
 ## ---------------------------------------------------------------------------
 
-ZLIB_STREU || 32768.
+#lokal ZLIB_STREU || 32768.
 ## So viele frühere Stellen mit gleichem Anfang werden höchstens verglichen
-ZLIB_SUCHE_MAX || 48.
+#lokal ZLIB_SUCHE_MAX || 48.
 ## So viele Zeichen und Wiederholungen kommen in einen Block
-ZLIB_BLOCK || 32768.
-ZLIB_LEER || 4294967295.
+#lokal ZLIB_BLOCK || 32768.
+#lokal ZLIB_LEER || 4294967295.
 
 ## Schreibt Bits ans Ende einer Liste, das niederwertigste zuerst
-ZlibSchreiber || schablone
+#lokal ZlibSchreiber || schablone
 {
     ziel | *Liste[N8].
     vorrat | N64.
@@ -1005,7 +1005,7 @@ impl ZlibSchreiber
 }
 
 ## Verteilt Codelängen bis `grenze` nach der Häufigkeit; was nie vorkommt, bekommt 0
-ZlibCodelängen || (häufig | []N32; grenze | N64; längen | []N8)
+#lokal ZlibCodelängen || (häufig | []N32; grenze | N64; längen | []N8)
 {
     ## Zeichen, die vorkommen, aufsteigend nach Häufigkeit
     folge | [288]N16 = {}.
@@ -1091,7 +1091,7 @@ ZlibCodelängen || (häufig | []N32; grenze | N64; längen | []N8)
 }
 
 ## Die Codes zu den Längen, schon in der Reihenfolge des Stroms
-ZlibCodes || (längen | []N8; codes | []N16)
+#lokal ZlibCodes || (längen | []N8; codes | []N16)
 {
     anzahl, nächster | [16]N64 = {}.
     für i | 0..längen/länge { anzahl[N64(längen[i])] += 1. }
@@ -1107,7 +1107,7 @@ ZlibCodes || (längen | []N8; codes | []N16)
 }
 
 ## Die Nummer des größten Eintrags, der `zahl` nicht übersteigt
-ZlibStufe || (tafel | []N16; zahl | N64) -> N64
+#lokal ZlibStufe || (tafel | []N16; zahl | N64) -> N64
 {
     von | N64 = 0.
     bis | N64 = tafel/länge.
@@ -1120,7 +1120,7 @@ ZlibStufe || (tafel | []N16; zahl | N64) -> N64
 }
 
 ## Schreibt einen Block mit eigenen Bäumen. Ein Eintrag ist ein Byte oder (Länge * 65536 + Abstand - 1).
-ZlibBlock || (s | *ZlibSchreiber; einträge | []N32; letzter | N64)
+#lokal ZlibBlock || (s | *ZlibSchreiber; einträge | []N32; letzter | N64)
 {
     oft | [286]N32 = {}.
     oft_ab | [30]N32 = {}.
@@ -1227,7 +1227,7 @@ ZlibBlock || (s | *ZlibSchreiber; einträge | []N32; letzter | N64)
     s/Gib(N64(codes[256]); N64(zeichen_längen[256])).
 }
 
-ZlibStreu || (d | []N8; i | N64) -> N64
+#lokal ZlibStreu || (d | []N8; i | N64) -> N64
 {
     ergo ((N64(d[i]) * 65536 + N64(d[i + 1]) * 256 + N64(d[i + 2])) * 40503 |> 8) % ZLIB_STREU.
 }

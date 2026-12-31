@@ -44,29 +44,32 @@ BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
 
 ##* Größte Nachricht und Abstand der Lebenszeichen, wenn `WebsocketEinstellungen` nichts anderes sagt
 WEBSOCKET_NACHRICHT_BYTES || 1048576.
-WEBSOCKET_LEBENSZEICHEN   || 30.
+#lokal WEBSOCKET_LEBENSZEICHEN   || 30.
 ##* So lange, in Sekunden, wartet `Schließen` auf den Abschied der Gegenseite
 WEBSOCKET_SCHLUSS         || 2.
 ## So lange darf beim Senden gar nichts vorangehen, Sekunden; beim Auftragnehmer gilt `HttpGrenzen/stillstand`
-WEBSOCKET_STILLSTAND      || 30.
+#lokal WEBSOCKET_STILLSTAND      || 30.
 ## Und so lange, in Millisekunden, darf der Abschied in `Freigeben` dauern
-WEBSOCKET_ABSCHIED        || 100.
+#lokal WEBSOCKET_ABSCHIED        || 100.
 ## So viel geht auf einmal hinaus
-WEBSOCKET_PUFFER          || 16384.
+#lokal WEBSOCKET_PUFFER          || 16384.
 
 ## Aufbau eines Rahmens (RFC 6455, 5.2)
-WEBSOCKET_KOPF_BYTES    || 14.  ##* zwei Bytes, bis zu acht für die Länge, vier für den Schlüssel
-WEBSOCKET_SCHLÜSSEL     || 4.
-WEBSOCKET_OBERSTES_BIT  || 128. ##* im ersten Byte: letzter Rahmen; im zweiten: maskiert
-WEBSOCKET_ARTEN         || 16.
-WEBSOCKET_LÄNGE_ZWEI    || 126. ##* die Länge steht in den nächsten zwei Bytes; kleiner steht sie gleich hier
-WEBSOCKET_LÄNGE_ACHT    || 127.
-WEBSOCKET_STEUER_BYTES  || 125.
-WEBSOCKET_CODE_BYTES    || 2.
-WEBSOCKET_GRUND_BYTES   || 123.
-WEBSOCKET_BYTE          || 256.
+#lokal
+{
+    WEBSOCKET_KOPF_BYTES    || 14.  ##* zwei Bytes, bis zu acht für die Länge, vier für den Schlüssel
+    WEBSOCKET_SCHLÜSSEL     || 4.
+    WEBSOCKET_OBERSTES_BIT  || 128. ##* im ersten Byte: letzter Rahmen; im zweiten: maskiert
+    WEBSOCKET_ARTEN         || 16.
+    WEBSOCKET_LÄNGE_ZWEI    || 126. ##* die Länge steht in den nächsten zwei Bytes; kleiner steht sie gleich hier
+    WEBSOCKET_LÄNGE_ACHT    || 127.
+    WEBSOCKET_STEUER_BYTES  || 125.
+    WEBSOCKET_CODE_BYTES    || 2.
+    WEBSOCKET_GRUND_BYTES   || 123.
+    WEBSOCKET_BYTE          || 256.
+}
 
-WebsocketArt || schablone { }
+#lokal WebsocketArt || schablone { }
 impl WebsocketArt
 {
     FORTSETZUNG | N8 = 0.
@@ -122,23 +125,26 @@ WebsocketVerbindung || schablone
 ## Handwerkszeug
 ## ---------------------------------------------------------------------------
 
-WebsocketUnd || (a | N64; b | N64) -> N64 { ergo (a + b - BitXoder(a; b)) : 2. }
+#lokal WebsocketUnd || (a | N64; b | N64) -> N64 { ergo (a + b - BitXoder(a; b)) : 2. }
 
-SHA1_BLOCK   || 64.
+#lokal SHA1_BLOCK   || 64.
 SHA1_BYTES   || 20.
-SHA1_LÄNGE   || 8.    ##* so viele Bytes nennen am Ende die Länge
-SHA1_WORTE   || 16.
-SHA1_RUNDEN  || 80.
-SHA1_JE_ART  || 20.
-SHA1_BITS    || 32.
-SHA1_SCHLUSS || 128.
+#lokal
+{
+    SHA1_LÄNGE   || 8.    ##* so viele Bytes nennen am Ende die Länge
+    SHA1_WORTE   || 16.
+    SHA1_RUNDEN  || 80.
+    SHA1_JE_ART  || 20.
+    SHA1_BITS    || 32.
+    SHA1_SCHLUSS || 128.
+}
 
-SHA1_ANFANG      | [5]N32 = { 1732584193; 4023233417; 2562383102; 271733878; 3285377520 }.
-SHA1_KONSTANTEN  | [4]N32 = { 1518500249; 1859775393; 2400959708; 3395469782 }.
+#lokal SHA1_ANFANG      | [5]N32 = { 1732584193; 4023233417; 2562383102; 271733878; 3285377520 }.
+#lokal SHA1_KONSTANTEN  | [4]N32 = { 1518500249; 1859775393; 2400959708; 3395469782 }.
 
-Sha1Drehe || (x | N32; um | N32) -> N32 { ergo (x <| um) +% (x |> (SHA1_BITS - um)). }
+#lokal Sha1Drehe || (x | N32; um | N32) -> N32 { ergo (x <| um) +% (x |> (SHA1_BITS - um)). }
 
-Sha1Block || (stand | []N32; block | []N8)
+#lokal Sha1Block || (stand | []N32; block | []N8)
 {
     w | [SHA1_RUNDEN]N32 = {}.
     für i | 0..SHA1_WORTE
@@ -264,7 +270,7 @@ WebsocketIstUtf8 || (bytes | []N8) -> Bool
 }
 
 ## Verknüpft `daten` mit dem Schlüssel; `ab`: So viele Bytes des Rahmens gehen ihnen voraus. Zweimal hebt es sich auf.
-WebsocketMaskieren || (daten | []N8; schlüssel | [WEBSOCKET_SCHLÜSSEL]N8; ab | N64)
+#lokal WebsocketMaskieren || (daten | []N8; schlüssel | [WEBSOCKET_SCHLÜSSEL]N8; ab | N64)
 {
     muster | [16]N8 = {}.
     für i | N64(0)..16 { muster[i] = schlüssel[(ab + i) % WEBSOCKET_SCHLÜSSEL]. }
@@ -368,7 +374,7 @@ WebsocketSitzung || schablone
 
 websocket_sitzungen | HttpTafel[WebsocketSitzung].
 
-WebsocketSitzungNeu || (seite | WebsocketSeite; einstellungen | *WebsocketEinstellungen)
+#lokal WebsocketSitzungNeu || (seite | WebsocketSeite; einstellungen | *WebsocketEinstellungen)
     -> (sitzung | Option[*WebsocketSitzung] = /Nichts; fehler | Fehler = /KeinFehler)
 {
     neu |= Anfordern(WebsocketSitzung; &http_wirt) oder_ergo.
@@ -952,7 +958,7 @@ impl WebsocketSitzung
 }
 
 ## Macht die Kennung ungültig; der erste Rufer räumt auf
-WebsocketLoslassen || (kennung | HttpKennung; code | G32)
+#lokal WebsocketLoslassen || (kennung | HttpKennung; code | G32)
 {
     sitzung; * |= websocket_sitzungen/Abmelden(kennung).
     weiche sitzung
@@ -999,10 +1005,13 @@ impl HttpNachfolger für WebsocketSitzung
 ## Handschlag
 ## ---------------------------------------------------------------------------
 
-WEBSOCKET_FASSUNG       || »13«.
-WEBSOCKET_KENNWORT      || »258EAFA5-E914-47DA-95CA-C5AB0DC85B11«. ##* RFC 6455, 1.3
-WEBSOCKET_ZUFALL        || 16. ##* Bytes hinter `Sec-WebSocket-Key`
-WEBSOCKET_VORSATZ       || »Sec-WebSocket-«.
+#lokal
+{
+    WEBSOCKET_FASSUNG       || »13«.
+    WEBSOCKET_KENNWORT      || »258EAFA5-E914-47DA-95CA-C5AB0DC85B11«. ##* RFC 6455, 1.3
+    WEBSOCKET_ZUFALL        || 16. ##* Bytes hinter `Sec-WebSocket-Key`
+    WEBSOCKET_VORSATZ       || »Sec-WebSocket-«.
+}
 
 ## Was in `Sec-WebSocket-Accept` steht: Die Gegenseite hat wirklich diese Anfrage verstanden
 WebsocketAntwortschlüssel || (schlüssel | Text; ziel | *Textwirt) -> Fehler
@@ -1014,14 +1023,14 @@ WebsocketAntwortschlüssel || (schlüssel | Text; ziel | *Textwirt) -> Fehler
     ergo WebsocketBase64(summe; ziel).
 }
 
-WebsocketEinstellungenGelten || (e | *WebsocketEinstellungen) -> Bool
+#lokal WebsocketEinstellungenGelten || (e | *WebsocketEinstellungen) -> Bool
 {
     für u | e/unterprotokolle { wenn ¬HttpIstWort(Textbytes(u)) { ergo unwahr. } }
     ergo e/lebenszeichen/nanos > 0.
 }
 
 ## Steht `wort` genau so in einer der Zeilen `Sec-WebSocket-Protocol`? Hier zählt Groß und Klein.
-WebsocketBietet || (kopf | *HttpKopf; wort | Text) -> Bool
+#lokal WebsocketBietet || (kopf | *HttpKopf; wort | Text) -> Bool
 {
     für z | kopf/zeilen
     {
@@ -1033,7 +1042,7 @@ WebsocketBietet || (kopf | *HttpKopf; wort | Text) -> Bool
 
 ## Kommt die Seite, die sich hier verbinden will, von diesem Rechner? Verglichen werden Rechner und Port: Ob verschlüsselt
 ## wird, weiß der Auftragnehmer nicht, wenn ein Vermittler davor es tut.
-WebsocketHerkunftGilt || (kopf | *HttpKopf; herkünfte | []Text) -> Bool
+#lokal WebsocketHerkunftGilt || (kopf | *HttpKopf; herkünfte | []Text) -> Bool
 {
     zahl | N64 = kopf/Zahl(»Origin«).
     ## Kein Erkunder, also auch niemand, der für einen Besucher handelt, ohne dass der es weiß
@@ -1055,7 +1064,7 @@ WebsocketHerkunftGilt || (kopf | *HttpKopf; herkünfte | []Text) -> Bool
 }
 
 ## Genau 16 Bytes in Base64
-WebsocketSchlüsselGilt || (schlüssel | Text) -> Bool
+#lokal WebsocketSchlüsselGilt || (schlüssel | Text) -> Bool
 {
     bytes | Liste[N8] = Liste[N8]/Neu(&http_wirt).
     final bytes/Freigeben().
@@ -1066,7 +1075,7 @@ WebsocketSchlüsselGilt || (schlüssel | Text) -> Bool
 }
 
 ## Lehnt ab, was kein WebSocket ist oder keiner sein darf; die Antwort ist dann schon geschickt
-WebsocketAnfragePrüfen || (a | *HttpAuftrag; herkünfte | []Text) -> Fehler
+#lokal WebsocketAnfragePrüfen || (a | *HttpAuftrag; herkünfte | []Text) -> Fehler
 {
     kopf | *HttpKopf = &a/kopf.
     gut | Bool = a/methode == /GET ∧ a/fassung == /Http11 ∧ a/rumpf/fertig ∧ kopf/Nennt(»Upgrade«; »websocket«) ∧
@@ -1094,7 +1103,7 @@ WebsocketAnfragePrüfen || (a | *HttpAuftrag; herkünfte | []Text) -> Fehler
 }
 
 ## Ob das Programm selbst eine Zeile gesetzt hat, die nur dem Handschlag gehört
-WebsocketZeileFremd || (zeilen | *Liste[HttpEigeneZeile]) -> Bool
+#lokal WebsocketZeileFremd || (zeilen | *Liste[HttpEigeneZeile]) -> Bool
 {
     für z | *zeilen
     {
@@ -1106,7 +1115,7 @@ WebsocketZeileFremd || (zeilen | *Liste[HttpEigeneZeile]) -> Bool
 }
 
 ## Was zur Bitte des Auftraggebers dazugehört; `schlüssel` ist danach ihr Zufall in Base64
-WebsocketBitte || (einstellungen | *WebsocketEinstellungen; schlüssel | *Textwirt; zeilen | *Textwirt) -> Fehler
+#lokal WebsocketBitte || (einstellungen | *WebsocketEinstellungen; schlüssel | *Textwirt; zeilen | *Textwirt) -> Fehler
 {
     zufall | [WEBSOCKET_ZUFALL]N8 = {}.
     NetzBsZufall(zufall) oder_ergo.
@@ -1124,7 +1133,7 @@ WebsocketBitte || (einstellungen | *WebsocketEinstellungen; schlüssel | *Textwi
 }
 
 ## Prüft die 101 und merkt sich, welches Unterprotokoll gilt
-WebsocketZusagePrüfen || (kopf | *HttpKopf; einstellungen | *WebsocketEinstellungen; schlüssel | Text; unterprotokoll | *Textwirt)
+#lokal WebsocketZusagePrüfen || (kopf | *HttpKopf; einstellungen | *WebsocketEinstellungen; schlüssel | Text; unterprotokoll | *Textwirt)
     -> Fehler
 {
     soll | Textwirt = Textwirt/Neu(&http_wirt).
@@ -1336,7 +1345,7 @@ impl MitFreigabe für WebsocketVerbindung
 }
 
 ## Schickt die 101. Scheitert es, ist die Sitzung wieder weg.
-WebsocketZusagen || (auftrag | *HttpAuftrag; s | *WebsocketSitzung; einstellungen | *WebsocketEinstellungen)
+#lokal WebsocketZusagen || (auftrag | *HttpAuftrag; s | *WebsocketSitzung; einstellungen | *WebsocketEinstellungen)
     -> (v | WebsocketVerbindung = {}; fehler | Fehler = /KeinFehler)
 {
     zeilen | Textwirt = Textwirt/Neu(&http_wirt).
@@ -1380,7 +1389,7 @@ WebsocketZusagen || (auftrag | *HttpAuftrag; s | *WebsocketSitzung; einstellunge
 }
 
 ## Macht aus einem Austausch, auf den 101 kam, eine Verbindung. Scheitert es, ist er freigegeben.
-WebsocketBeginnen || (a | *HttpAustausch; einstellungen | *WebsocketEinstellungen; schlüssel | Text)
+#lokal WebsocketBeginnen || (a | *HttpAustausch; einstellungen | *WebsocketEinstellungen; schlüssel | Text)
     -> (v | WebsocketVerbindung = {}; fehler | Fehler = /KeinFehler)
 {
     neu; status |= WebsocketSitzungNeu(/Auftraggeber; einstellungen).

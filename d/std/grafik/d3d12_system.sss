@@ -266,7 +266,7 @@
         länge                       | N64.
     }
 
-    DxMeldungsPlatz || schablone
+    #lokal DxMeldungsPlatz || schablone
     {
         meldung | DxMeldung.
         rest    | [1024]N64.
@@ -518,14 +518,17 @@
 
     ## --- Die DLLs ----------------------------------------------------------------------------------------
 
-    DxGerätBauen    || typ = fremd (Option[*DxAdapter]; G32; *DxGuid; *Option[*DxGerät]) -> G32.
-    DxPrüfschichtBauen || typ = fremd (*DxGuid; *Option[*DxDebug]) -> G32.
-    DxFabrikBauen   || typ = fremd (N32; *DxGuid; *Option[*DxFabrik]) -> G32.
-    DxAufbauBauen   || typ = fremd (Option[*N8]; *DxGuid; *Option[*DxAufbau]) -> G32.
-    DxÜbersetze     || typ = fremd ([*]N8; N64; Option[*N8]; Option[*N8]; Option[*N8]; [*]N8; [*]N8; N32; N32;
+    #lokal
+    {
+        DxGerätBauen    || typ = fremd (Option[*DxAdapter]; G32; *DxGuid; *Option[*DxGerät]) -> G32.
+        DxPrüfschichtBauen || typ = fremd (*DxGuid; *Option[*DxDebug]) -> G32.
+        DxFabrikBauen   || typ = fremd (N32; *DxGuid; *Option[*DxFabrik]) -> G32.
+        DxAufbauBauen   || typ = fremd (Option[*N8]; *DxGuid; *Option[*DxAufbau]) -> G32.
+    }
+    #lokal DxÜbersetze     || typ = fremd ([*]N8; N64; Option[*N8]; Option[*N8]; Option[*N8]; [*]N8; [*]N8; N32; N32;
                                     *Option[*DxBlob]; *Option[*DxBlob]) -> G32.
 
-    DxSystem || fremd »kernel32«
+    #lokal DxSystem || fremd »kernel32«
     {
         Lade                  || (name | [*]N8) -> Option[*N8] = »LoadLibraryA«.
         SucheGerätBauen       || (modul | *N8; name | [*]N8) -> Option[DxGerätBauen] = »GetProcAddress«.
@@ -547,7 +550,7 @@
         übersetze    | DxÜbersetze.
     }
 
-    DxDa || (möglich | Option[?T]) -> Bool
+    #lokal DxDa || (möglich | Option[?T]) -> Bool
     {
         weiche möglich
         {
@@ -558,7 +561,7 @@
     }
 
     ## Nur nach `DxDa`
-    DxWert || (möglich | Option[?T]) -> T
+    #lokal DxWert || (möglich | Option[?T]) -> T
     {
         weiche möglich
         {
@@ -570,7 +573,7 @@
     }
 
     ## `/Nichts`, wenn eine der DLLs oder einer der Einstiege fehlt
-    DxEinstiegeHolen || () -> Option[DxEinstiege]
+    #lokal DxEinstiegeHolen || () -> Option[DxEinstiege]
     {
         d3d12 | Option[*N8] = DxSystem/Lade(»d3d12.dll«/daten).
         dxgi | Option[*N8] = DxSystem/Lade(»dxgi.dll«/daten).
@@ -587,85 +590,85 @@
     }
 
     ## --- Kennungen der Schnittstellen ------------------------------------------------------------------
-    DxKennungDebug || () -> DxGuid
+    #lokal DxKennungDebug || () -> DxGuid
     {
         g | DxGuid = { /a = 876906679; /b = 26694; /c = 18251 }.
         g/d[0] = 185. g/d[1] = 137. g/d[2] = 240. g/d[3] = 39. g/d[4] = 68. g/d[5] = 130. g/d[6] = 69. g/d[7] = 224.
         ergo g.
     }
-    DxKennungAufbau || () -> DxGuid
+    #lokal DxKennungAufbau || () -> DxGuid
     {
         g | DxGuid = { /a = 3279857978; /b = 59306; /c = 17677 }.
         g/d[0] = 177. g/d[1] = 111. g/d[2] = 151. g/d[3] = 70. g/d[4] = 203. g/d[5] = 4. g/d[6] = 7. g/d[7] = 243.
         ergo g.
     }
-    DxKennungGerät || () -> DxGuid
+    #lokal DxKennungGerät || () -> DxGuid
     {
         g | DxGuid = { /a = 412621297; /b = 7606; /c = 19287 }.
         g/d[0] = 190. g/d[1] = 84. g/d[2] = 24. g/d[3] = 33. g/d[4] = 51. g/d[5] = 155. g/d[6] = 133. g/d[7] = 247.
         ergo g.
     }
-    DxKennungMeldungen || () -> DxGuid
+    #lokal DxKennungMeldungen || () -> DxGuid
     {
         g | DxGuid = { /a = 121809163; /b = 50055; /c = 18495 }.
         g/d[0] = 185. g/d[1] = 70. g/d[2] = 48. g/d[3] = 167. g/d[4] = 228. g/d[5] = 230. g/d[6] = 20. g/d[7] = 88.
         ergo g.
     }
-    DxKennungSchlange || () -> DxGuid
+    #lokal DxKennungSchlange || () -> DxGuid
     {
         g | DxGuid = { /a = 248017062; /b = 23934; /c = 19490 }.
         g/d[0] = 140. g/d[1] = 252. g/d[2] = 91. g/d[3] = 170. g/d[4] = 224. g/d[5] = 118. g/d[6] = 22. g/d[7] = 237.
         ergo g.
     }
-    DxKennungVergeber || () -> DxGuid
+    #lokal DxKennungVergeber || () -> DxGuid
     {
         g | DxGuid = { /a = 1627578084; /b = 44889; /c = 19209 }.
         g/d[0] = 185. g/d[1] = 153. g/d[2] = 180. g/d[3] = 77. g/d[4] = 115. g/d[5] = 240. g/d[6] = 155. g/d[7] = 36.
         ergo g.
     }
-    DxKennungListe || () -> DxGuid
+    #lokal DxKennungListe || () -> DxGuid
     {
         g | DxGuid = { /a = 1528171791; /b = 44059; /c = 16773 }.
         g/d[0] = 139. g/d[1] = 168. g/d[2] = 179. g/d[3] = 174. g/d[4] = 66. g/d[5] = 165. g/d[6] = 164. g/d[7] = 85.
         ergo g.
     }
-    DxKennungZaun || () -> DxGuid
+    #lokal DxKennungZaun || () -> DxGuid
     {
         g | DxGuid = { /a = 175455695; /b = 50392; /c = 19345 }.
         g/d[0] = 173. g/d[1] = 246. g/d[2] = 190. g/d[3] = 90. g/d[4] = 96. g/d[5] = 217. g/d[6] = 90. g/d[7] = 118.
         ergo g.
     }
-    DxKennungRessource || () -> DxGuid
+    #lokal DxKennungRessource || () -> DxGuid
     {
         g | DxGuid = { /a = 1768178366; /b = 42798; /c = 16473 }.
         g/d[0] = 188. g/d[1] = 121. g/d[2] = 91. g/d[3] = 92. g/d[4] = 152. g/d[5] = 4. g/d[6] = 15. g/d[7] = 173.
         ergo g.
     }
-    DxKennungHaufen || () -> DxGuid
+    #lokal DxKennungHaufen || () -> DxGuid
     {
         g | DxGuid = { /a = 2398832413; /b = 24940; /c = 20297 }.
         g/d[0] = 144. g/d[1] = 247. g/d[2] = 18. g/d[3] = 123. g/d[4] = 183. g/d[5] = 99. g/d[6] = 250. g/d[7] = 81.
         ergo g.
     }
-    DxKennungWurzel || () -> DxGuid
+    #lokal DxKennungWurzel || () -> DxGuid
     {
         g | DxGuid = { /a = 3309988710; /b = 29407; /c = 20200 }.
         g/d[0] = 139. g/d[1] = 229. g/d[2] = 169. g/d[3] = 70. g/d[4] = 161. g/d[5] = 66. g/d[6] = 146. g/d[7] = 20.
         ergo g.
     }
-    DxKennungLeitung || () -> DxGuid
+    #lokal DxKennungLeitung || () -> DxGuid
     {
         g | DxGuid = { /a = 1985622259; /b = 63012; /c = 19567 }.
         g/d[0] = 168. g/d[1] = 40. g/d[2] = 172. g/d[3] = 233. g/d[4] = 72. g/d[5] = 98. g/d[6] = 36. g/d[7] = 69.
         ergo g.
     }
-    DxKennungAdapter || () -> DxGuid
+    #lokal DxKennungAdapter || () -> DxGuid
     {
         g | DxGuid = { /a = 605153249; /b = 4780; /c = 19663 }.
         g/d[0] = 189. g/d[1] = 20. g/d[2] = 151. g/d[3] = 152. g/d[4] = 232. g/d[5] = 83. g/d[6] = 77. g/d[7] = 192.
         ergo g.
     }
-    DxKennungFabrik || () -> DxGuid
+    #lokal DxKennungFabrik || () -> DxGuid
     {
         g | DxGuid = { /a = 466020866; /b = 61238; /c = 17999 }.
         g/d[0] = 191. g/d[1] = 12. g/d[2] = 33. g/d[3] = 202. g/d[4] = 57. g/d[5] = 229. g/d[6] = 22. g/d[7] = 138.

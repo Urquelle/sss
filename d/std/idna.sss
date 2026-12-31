@@ -25,7 +25,7 @@
 #import "std/text.sss".
 
 ## Erzeugt von `s/idna_tafeln.mjs`; dort steht der Aufbau
-IDNA_DATEN || #einbetten »std/daten/idna.bin«.
+#lokal IDNA_DATEN || #einbetten »std/daten/idna.bin«.
 
 ##* So lang darf ein Teil zwischen zwei Punkten in ASCII sein
 IDNA_TEIL_MAX || 63.
@@ -35,11 +35,11 @@ IDNA_NAME_MAX || 253.
 IDNA_ZERLEGT_MAX || 3.
 ## So viele Zeichen hat ein Name höchstens, solange er zerlegt ist: In ASCII braucht jedes mindestens ein Byte. Bei mehr
 ## kann er nicht mehr passen, und niemand lässt mit einem riesigen Namen lange rechnen.
-IDNA_ZEICHEN_MAX || (IDNA_NAME_MAX + 1) * IDNA_ZERLEGT_MAX.
+#lokal IDNA_ZEICHEN_MAX || (IDNA_NAME_MAX + 1) * IDNA_ZERLEGT_MAX.
 ## So beginnt ein Teil in Punycode
-IDNA_VORSILBE || »xn--«.
+#lokal IDNA_VORSILBE || »xn--«.
 
-IdnaZeichen || schablone { }
+#lokal IdnaZeichen || schablone { }
 impl IdnaZeichen
 {
     BINDESTRICH | N32 = 45.
@@ -61,7 +61,7 @@ impl IdnaZeichen
 ## ---------------------------------------------------------------------------
 
 ## Aufbau von `idna.bin`, in Bytes
-IdnaTafel || schablone { }
+#lokal IdnaTafel || schablone { }
 impl IdnaTafel
 {
     LÄUFE_AB       | N64 = 24. ##* hinter sechs Zahlen im Kopf
@@ -79,11 +79,11 @@ impl IdnaTafel
     LETZTES        | N32 = 8388608.
 }
 
-IdnaZahl16 || (ab | N64) -> N32 { ergo N32(IDNA_DATEN[ab]) + N32(IDNA_DATEN[ab + 1]) * 256. }
-IdnaZahl32 || (ab | N64) -> N32 { ergo IdnaZahl16(ab) + IdnaZahl16(ab + 2) * 65536. }
+#lokal IdnaZahl16 || (ab | N64) -> N32 { ergo N32(IDNA_DATEN[ab]) + N32(IDNA_DATEN[ab + 1]) * 256. }
+#lokal IdnaZahl32 || (ab | N64) -> N32 { ergo IdnaZahl16(ab) + IdnaZahl16(ab + 2) * 65536. }
 
 ## Die Zahl der Einträge einer Tafel, in der Reihenfolge des Kopfes
-IdnaTeil || variante(N8)
+#lokal IdnaTeil || variante(N8)
 {
     Läufe.
     Stellen.
@@ -93,17 +93,17 @@ IdnaTeil || variante(N8)
     Paare.
 }
 
-IdnaAnzahl || (teil | IdnaTeil) -> N64 { ergo N64(IdnaZahl32(N64(teil) * 4)). }
+#lokal IdnaAnzahl || (teil | IdnaTeil) -> N64 { ergo N64(IdnaZahl32(N64(teil) * 4)). }
 
-IdnaStellenAb  || () -> N64 { ergo IdnaTafel/LÄUFE_AB + IdnaAnzahl(/Läufe) * IdnaTafel/LAUF. }
-IdnaFolgenAb   || () -> N64 { ergo IdnaStellenAb() + IdnaAnzahl(/Stellen) * IdnaTafel/STELLE. }
-IdnaBereicheAb || () -> N64 { ergo IdnaFolgenAb() + IdnaAnzahl(/Folgen) * IdnaTafel/FOLGE. }
-IdnaKlassenAb  || () -> N64 { ergo IdnaBereicheAb() + IdnaAnzahl(/Bereiche) * IdnaTafel/BEREICH. }
-IdnaPaareAb    || () -> N64 { ergo IdnaKlassenAb() + IdnaAnzahl(/Klassen) * IdnaTafel/KLASSE. }
-IdnaZerlegenAb || () -> N64 { ergo IdnaPaareAb() + IdnaAnzahl(/Paare) * IdnaTafel/PAAR. }
+#lokal IdnaStellenAb  || () -> N64 { ergo IdnaTafel/LÄUFE_AB + IdnaAnzahl(/Läufe) * IdnaTafel/LAUF. }
+#lokal IdnaFolgenAb   || () -> N64 { ergo IdnaStellenAb() + IdnaAnzahl(/Stellen) * IdnaTafel/STELLE. }
+#lokal IdnaBereicheAb || () -> N64 { ergo IdnaFolgenAb() + IdnaAnzahl(/Folgen) * IdnaTafel/FOLGE. }
+#lokal IdnaKlassenAb  || () -> N64 { ergo IdnaBereicheAb() + IdnaAnzahl(/Bereiche) * IdnaTafel/BEREICH. }
+#lokal IdnaPaareAb    || () -> N64 { ergo IdnaKlassenAb() + IdnaAnzahl(/Klassen) * IdnaTafel/KLASSE. }
+#lokal IdnaZerlegenAb || () -> N64 { ergo IdnaPaareAb() + IdnaAnzahl(/Paare) * IdnaTafel/PAAR. }
 
 ## Wie viele der `anzahl` Einträge ab `ab` mit einem Zeichen bis `z` anfangen; der letzte davon ist zuständig
-IdnaSuche || (ab | N64; anzahl | N64; breite | N64; z | N32) -> N64
+#lokal IdnaSuche || (ab | N64; anzahl | N64; breite | N64; z | N32) -> N64
 {
     von | N64 = 0.
     bis | N64 = anzahl.
@@ -116,7 +116,7 @@ IdnaSuche || (ab | N64; anzahl | N64; breite | N64; z | N32) -> N64
 }
 
 ## Wozu ein Zeichen beim Vereinheitlichen wird
-IdnaAbbildung || variante
+#lokal IdnaAbbildung || variante
 {
     Bleibt.
     Entfällt.
@@ -124,7 +124,7 @@ IdnaAbbildung || variante
     Folge   | N64. ##* wo sie in `idna.bin` beginnt
 }
 
-IdnaAbbilden || (z | N32) -> IdnaAbbildung
+#lokal IdnaAbbilden || (z | N32) -> IdnaAbbildung
 {
     wenn z < IdnaZeichen/ASCII_ENDE
     {
@@ -145,7 +145,7 @@ IdnaAbbilden || (z | N32) -> IdnaAbbildung
 }
 
 ## Schreibrichtung nach UAX #9, soweit RFC 5893 danach fragt; Reihenfolge wie in `s/idna_tafeln.mjs`
-IdnaRichtung || schablone { }
+#lokal IdnaRichtung || schablone { }
 impl IdnaRichtung
 {
     ANDERE | N8 = 0.
@@ -163,7 +163,7 @@ impl IdnaRichtung
 }
 
 ## Wie sich ein Buchstabe mit seinen Nachbarn verbindet: gar nicht, durchsichtig, nach links, nach rechts, nach beiden Seiten
-IdnaVerbindung || schablone { }
+#lokal IdnaVerbindung || schablone { }
 impl IdnaVerbindung
 {
     KEINE        | N8 = 0.
@@ -175,7 +175,7 @@ impl IdnaVerbindung
 }
 
 ## Was die Prüfung über ein Zeichen wissen muss. Genullt gilt es nicht.
-IdnaKlasse || schablone
+#lokal IdnaKlasse || schablone
 {
     gilt        | Bool.
     marke       | Bool. ##* sitzt auf dem Zeichen davor
@@ -185,9 +185,9 @@ IdnaKlasse || schablone
 }
 
 ## Kombinationsklasse der Zeichen, die in indischen Schriften den Vokal streichen (Virama)
-IDNA_VIRAMA || 9.
+#lokal IDNA_VIRAMA || 9.
 
-IdnaKlasseVon || (z | N32) -> IdnaKlasse
+#lokal IdnaKlasseVon || (z | N32) -> IdnaKlasse
 {
     ## In ASCII gelten nur Buchstaben, Ziffern und der Bindestrich
     wenn z < IdnaZeichen/ASCII_ENDE
@@ -214,7 +214,7 @@ IdnaKlasseVon || (z | N32) -> IdnaKlasse
 ## ---------------------------------------------------------------------------
 
 ## Koreanische Silben setzen sich nach einer Formel zusammen: Anlaut, Vokal, Auslaut
-IdnaSilbe || schablone { }
+#lokal IdnaSilbe || schablone { }
 impl IdnaSilbe
 {
     AB         | N32 = 44032.
@@ -228,7 +228,7 @@ impl IdnaSilbe
 }
 
 ## Was zwei Zeichen zusammen ergeben; 0, wenn sie getrennt bleiben
-IdnaVerbinde || (a | N32; b | N32) -> N32
+#lokal IdnaVerbinde || (a | N32; b | N32) -> N32
 {
     wenn a >= IdnaSilbe/ANLAUT_AB ∧ a < IdnaSilbe/ANLAUT_AB + IdnaSilbe/ANLAUTE ∧
         b >= IdnaSilbe/VOKAL_AB ∧ b < IdnaSilbe/VOKAL_AB + IdnaSilbe/VOKALE
@@ -256,7 +256,7 @@ IdnaVerbinde || (a | N32; b | N32) -> N32
 }
 
 ## Das Paar, aus dem `z` besteht; `gibt_es` ist unwahr, wenn es unteilbar ist
-IdnaZerlege || (z | N32) -> (a | N32 = 0; b | N32 = 0; gibt_es | Bool = unwahr)
+#lokal IdnaZerlege || (z | N32) -> (a | N32 = 0; b | N32 = 0; gibt_es | Bool = unwahr)
 {
     paare | N64 = IdnaPaareAb().
     ab | N64 = IdnaZerlegenAb().
@@ -274,7 +274,7 @@ IdnaZerlege || (z | N32) -> (a | N32 = 0; b | N32 = 0; gibt_es | Bool = unwahr)
 }
 
 ## Die Zeichen eines Namens
-IdnaName || schablone
+#lokal IdnaName || schablone
 {
     block | [IDNA_ZEICHEN_MAX]N32.
     länge | N64.
@@ -405,7 +405,7 @@ impl Punycode
 }
 
 ## Passt an, ab wann eine Ziffer die letzte ihrer Zahl ist (RFC 3492, 6.1)
-PunycodeNeigung || (abstand | N64; anzahl | N64; ist_erster | Bool) -> N64
+#lokal PunycodeNeigung || (abstand | N64; anzahl | N64; ist_erster | Bool) -> N64
 {
     rest | N64 = abstand : 2.
     wenn ist_erster { rest = abstand : Punycode/DÄMPFUNG. }
@@ -419,19 +419,19 @@ PunycodeNeigung || (abstand | N64; anzahl | N64; ist_erster | Bool) -> N64
     ergo k + (Punycode/BASIS - Punycode/SCHWELLE_MIN + 1) * rest : (rest + Punycode/SCHRÄGE).
 }
 
-PunycodeSchwelle || (k | N64; neigung | N64) -> N64
+#lokal PunycodeSchwelle || (k | N64; neigung | N64) -> N64
 {
     wenn k <= neigung + Punycode/SCHWELLE_MIN { ergo Punycode/SCHWELLE_MIN. }
     ergo Min(k - neigung; Punycode/SCHWELLE_MAX).
 }
 
-PunycodeZiffer || (stand | N64; ziel | *Textwirt) -> Fehler
+#lokal PunycodeZiffer || (stand | N64; ziel | *Textwirt) -> Fehler
 {
     wenn stand < Punycode/BUCHSTABEN { ergo ziel/VersucheAnhängenZeichen(IdnaZeichen/A_KLEIN + N32(stand)). }
     ergo ziel/VersucheAnhängenZeichen(IdnaZeichen/NULL + N32(stand - Punycode/BUCHSTABEN)).
 }
 
-PunycodeSchreiben || (zeichen | []N32; ziel | *Textwirt) -> Fehler
+#lokal PunycodeSchreiben || (zeichen | []N32; ziel | *Textwirt) -> Fehler
 {
     einfache | N64 = 0.
     für z | zeichen
@@ -478,7 +478,7 @@ PunycodeSchreiben || (zeichen | []N32; ziel | *Textwirt) -> Fehler
 }
 
 ## Liest Punycode nach `ziel`, das Platz für so viele Zeichen haben muss, wie `bytes` lang ist
-PunycodeLesen || (bytes | []N8; ziel | []N32) -> (anzahl | N64 = 0; fehler | Fehler = /KeinFehler)
+#lokal PunycodeLesen || (bytes | []N8; ziel | []N32) -> (anzahl | N64 = 0; fehler | Fehler = /KeinFehler)
 {
     anzahl | N64 = 0.
     für b | bytes { wenn N32(b) >= IdnaZeichen/ASCII_ENDE { ergo fehler = /UngültigesFormat. } }
@@ -588,14 +588,14 @@ EntschlüsslePunycode || (t | Text; wirt | *dyn Speicherwirt = umgebung/speicher
 ## ---------------------------------------------------------------------------
 
 ## Der nächste Punkt ab `von`, sonst das Ende
-IdnaTeilEnde || (zeichen | []N32; von | N64) -> N64
+#lokal IdnaTeilEnde || (zeichen | []N32; von | N64) -> N64
 {
     i | N64 = von.
     solange i < zeichen/länge ∧ zeichen[i] != IdnaZeichen/PUNKT { i += 1. }
     ergo i.
 }
 
-IdnaHatVorsilbe || (teil | []N32) -> Bool
+#lokal IdnaHatVorsilbe || (teil | []N32) -> Bool
 {
     vorsilbe | []N8 = Textbytes(IDNA_VORSILBE).
     wenn teil/länge < vorsilbe/länge { ergo unwahr. }
@@ -604,7 +604,7 @@ IdnaHatVorsilbe || (teil | []N32) -> Bool
 }
 
 ## Ob an Stelle `i` ein Trenner oder Verbinder stehen darf (RFC 5892, Anhang A.1 und A.2)
-IdnaVerbinderGilt || (teil | []N32; i | N64) -> Bool
+#lokal IdnaVerbinderGilt || (teil | []N32; i | N64) -> Bool
 {
     wenn i > 0 ∧ IdnaKlasseVon(teil[i - 1])/kombination == IDNA_VIRAMA { ergo wahr. }
     wenn teil[i] == IdnaZeichen/VERBINDER { ergo unwahr. }
@@ -627,7 +627,7 @@ IdnaVerbinderGilt || (teil | []N32; i | N64) -> Bool
 }
 
 ## Die Bedingungen aus UTS #46, 4.1, ohne die für Schriften von rechts nach links
-IdnaTeilPrüfen || (teil | []N32) -> Fehler
+#lokal IdnaTeilPrüfen || (teil | []N32) -> Fehler
 {
     für i | 0..teil/länge
     {
@@ -641,7 +641,7 @@ IdnaTeilPrüfen || (teil | []N32) -> Fehler
 }
 
 ## Hängt an `ziel` an, was der Teil `teil` mit der Vorsilbe `xn--` bedeutet
-IdnaTeilEntschlüsseln || (teil | []N32; ziel | *IdnaName) -> Fehler
+#lokal IdnaTeilEntschlüsseln || (teil | []N32; ziel | *IdnaName) -> Fehler
 {
     wenn teil/länge > IDNA_TEIL_MAX { ergo /UngültigesFormat. }
     bytes | [IDNA_TEIL_MAX]N8.
@@ -674,10 +674,10 @@ IdnaTeilEntschlüsseln || (teil | []N32; ziel | *IdnaName) -> Fehler
 }
 
 ## Ob ein Zeichen den ganzen Namen den Regeln für rechts nach links unterwirft
-IdnaIstRnl || (richtung | N8) -> Bool { ergo richtung == IdnaRichtung/R ∨ richtung == IdnaRichtung/AL ∨ richtung == IdnaRichtung/AN. }
+#lokal IdnaIstRnl || (richtung | N8) -> Bool { ergo richtung == IdnaRichtung/R ∨ richtung == IdnaRichtung/AL ∨ richtung == IdnaRichtung/AN. }
 
 ## Die sechs Bedingungen aus RFC 5893, 2. Ohne sie könnte ein Teil am Bildschirm in den nächsten rutschen.
-IdnaRichtungGilt || (teil | []N32) -> Bool
+#lokal IdnaRichtungGilt || (teil | []N32) -> Bool
 {
     erste |= IdnaKlasseVon(teil[0])/richtung.
     ist_rnl | Bool = erste == IdnaRichtung/R ∨ erste == IdnaRichtung/AL.
@@ -701,7 +701,7 @@ IdnaRichtungGilt || (teil | []N32) -> Bool
 }
 
 ## Vereinheitlicht und prüft `name` (UTS #46, 4); `klar` ist danach der Name ohne Punycode
-IdnaVerarbeiten || (name | Text; klar | *IdnaName) -> Fehler
+#lokal IdnaVerarbeiten || (name | Text; klar | *IdnaName) -> Fehler
 {
     roh | IdnaName.
     roh/länge = 0.
@@ -747,7 +747,7 @@ IdnaVerarbeiten || (name | Text; klar | *IdnaName) -> Fehler
 }
 
 ## Hängt den verarbeiteten Namen in ASCII an und prüft die Längen
-IdnaAsciiSchreiben || (klar | []N32; ziel | *Textwirt) -> Fehler
+#lokal IdnaAsciiSchreiben || (klar | []N32; ziel | *Textwirt) -> Fehler
 {
     anfang | N64 = ziel/länge.
     ende | N64 = anfang. ## ohne den Punkt der Wurzel

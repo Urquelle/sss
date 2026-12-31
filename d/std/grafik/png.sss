@@ -14,28 +14,34 @@
 #import "std/speicher.sss".
 #import "std/kern.sss".
 
-PNG_KENNUNG | [8]N8 = { 137; 80; 78; 71; 13; 10; 26; 10 }.
+#lokal PNG_KENNUNG | [8]N8 = { 137; 80; 78; 71; 13; 10; 26; 10 }.
 
 ## Die Namen der Abschnitte als Zahl
-PNG_IHDR || 1229472850.
-PNG_PLTE || 1347179589.
-PNG_TRNS || 1951551059.
-PNG_IDAT || 1229209940.
-PNG_IEND || 1229278788.
+#lokal
+{
+    PNG_IHDR || 1229472850.
+    PNG_PLTE || 1347179589.
+    PNG_TRNS || 1951551059.
+    PNG_IDAT || 1229209940.
+    PNG_IEND || 1229278788.
+}
 
 ## Anfang und Schrittweite der sieben Durchgänge eines verschachtelten Bilds
-PNG_X  | [7]N8 = { 0; 4; 0; 2; 0; 1; 0 }.
-PNG_Y  | [7]N8 = { 0; 0; 4; 0; 2; 0; 1 }.
-PNG_DX | [7]N8 = { 8; 8; 4; 4; 2; 2; 1 }.
-PNG_DY | [7]N8 = { 8; 8; 8; 4; 4; 2; 2 }.
+#lokal
+{
+    PNG_X  | [7]N8 = { 0; 4; 0; 2; 0; 1; 0 }.
+    PNG_Y  | [7]N8 = { 0; 0; 4; 0; 2; 0; 1 }.
+    PNG_DX | [7]N8 = { 8; 8; 4; 4; 2; 2; 1 }.
+    PNG_DY | [7]N8 = { 8; 8; 8; 4; 4; 2; 2 }.
+}
 
-PngZahl || (d | []N8; stelle | N64) -> N64
+#lokal PngZahl || (d | []N8; stelle | N64) -> N64
 {
     ergo N64(d[stelle]) * 16777216 + N64(d[stelle + 1]) * 65536 + N64(d[stelle + 2]) * 256 + N64(d[stelle + 3]).
 }
 
 ## Was die Abschnitte vor den Bilddaten sagen
-PngKopf || schablone
+#lokal PngKopf || schablone
 {
     breite, höhe | N64.
     ##* Bits je Kanal
@@ -204,14 +210,14 @@ impl PngKopf
     }
 }
 
-PngAbstand || (a | G32; b | G32) -> G32
+#lokal PngAbstand || (a | G32; b | G32) -> G32
 {
     wenn a > b { ergo a - b. }
     ergo b - a.
 }
 
 ## Der Nachbar (links, oben, links oben), der links + oben - links oben am nächsten kommt
-PngPaeth || (a | N8; b | N8; c | N8) -> N8
+#lokal PngPaeth || (a | N8; b | N8; c | N8) -> N8
 {
     p | G32 = G32(a) + G32(b) - G32(c).
     pa | G32 = PngAbstand(p; G32(a)).
@@ -239,7 +245,7 @@ PngAddiere || (zeile | []N8; oben | []N8)
 }
 
 ## Macht den Filter einer Zeile rückgängig; `oben` ist die fertige Zeile darüber oder leer
-PngEntfiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64) -> Bool
+#lokal PngEntfiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64) -> Bool
 {
     n | N64 = zeile/länge.
     mit_oben | Bool = oben/länge > 0.
@@ -278,7 +284,7 @@ PngEntfiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64) -> Bool
 }
 
 ## Aus den entpackten Zeilen wird das Bild
-PngPixel || (k | *PngKopf; roh | []N8; bild | *Bild) -> Fehler
+#lokal PngPixel || (k | *PngKopf; roh | []N8; bild | *Bild) -> Fehler
 {
     weite | N64 = k/Kanäle() * k/tiefe : 8.
     wenn weite == 0 { weite = 1. }
@@ -314,7 +320,7 @@ PngPixel || (k | *PngKopf; roh | []N8; bild | *Bild) -> Fehler
 }
 
 ## Schreibt einen Abschnitt: Länge, Name, Inhalt, Prüfsumme über Name und Inhalt
-PngAbschnitt || (ziel | *dyn SchreiberQuelle; name | N64; inhalt | []N8) -> Fehler
+#lokal PngAbschnitt || (ziel | *dyn SchreiberQuelle; name | N64; inhalt | []N8) -> Fehler
 {
     kopf | [8]N8 = {}.
     für i | 0..4
@@ -332,7 +338,7 @@ PngAbschnitt || (ziel | *dyn SchreiberQuelle; name | N64; inhalt | []N8) -> Fehl
 }
 
 ## Ein Ziel darf weniger nehmen, als es bekommt
-PngSchreibe || (ziel | *dyn SchreiberQuelle; daten | []N8) -> Fehler
+#lokal PngSchreibe || (ziel | *dyn SchreiberQuelle; daten | []N8) -> Fehler
 {
     stelle | N64 = 0.
     solange stelle < daten/länge
@@ -346,7 +352,7 @@ PngSchreibe || (ziel | *dyn SchreiberQuelle; daten | []N8) -> Fehler
 }
 
 ## Filtert eine Zeile nach `ziel` und liefert die Summe der Beträge: Je kleiner, desto besser lässt sie sich packen
-PngFiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64; ziel | []N8) -> N64
+#lokal PngFiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64; ziel | []N8) -> N64
 {
     summe | N64 = 0.
     für i | 0..zeile/länge

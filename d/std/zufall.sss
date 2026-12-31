@@ -16,7 +16,7 @@ Zufall || schablone
 }
 
 ## Ein Schritt von SplitMix64: verteilt eine Saat auf den Zustand
-ZufallStreue || (stand | *N64) -> N64
+#lokal ZufallStreue || (stand | *N64) -> N64
 {
     *stand = *stand +% 11400714819323198485.
     z | N64 = *stand.
@@ -25,7 +25,7 @@ ZufallStreue || (stand | *N64) -> N64
     ergo BitXoder(z; z |> 31).
 }
 
-ZufallDrehe || (x | N64; um | N64) -> N64
+#lokal ZufallDrehe || (x | N64; um | N64) -> N64
 {
     ergo (x <| um) +% (x |> (N64/BITS - um)).
 }

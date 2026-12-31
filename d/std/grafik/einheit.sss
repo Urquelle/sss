@@ -205,7 +205,7 @@ Fragmenteingabe || schablone
 }
 
 ## Stelle eines Texels auf einer Achse; `stelle` liegt höchstens eine Breite daneben
-TexelStelle || (stelle | G64; anzahl | G64; rand | Randart) -> N64
+#lokal TexelStelle || (stelle | G64; anzahl | G64; rand | Randart) -> N64
 {
     s | G64 = stelle.
     weiche rand
@@ -225,7 +225,7 @@ TexelStelle || (stelle | G64; anzahl | G64; rand | Randart) -> N64
 }
 
 ## Bringt eine Koordinate in einen Bereich, in dem sie sicher zur Ganzzahl wird
-TexelKoordinate || (u | D32; rand | Randart) -> D32
+#lokal TexelKoordinate || (u | D32; rand | Randart) -> D32
 {
     weiche rand
     {

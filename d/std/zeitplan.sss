@@ -71,10 +71,13 @@ Zeitplanart || variante(N8)
 ## ---------------------------------------------------------------------------
 
 ## Masken, in denen jede erlaubte Zahl steht
-ZEITPLAN_ALLE_STUNDEN || 16777215.
-ZEITPLAN_ALLE_TAGE || 4294967294.
-ZEITPLAN_ALLE_MONATE || 8190.
-ZEITPLAN_ALLE_WOCHENTAGE || 127.
+#lokal
+{
+    ZEITPLAN_ALLE_STUNDEN || 16777215.
+    ZEITPLAN_ALLE_TAGE || 4294967294.
+    ZEITPLAN_ALLE_MONATE || 8190.
+    ZEITPLAN_ALLE_WOCHENTAGE || 127.
+}
 
 ## Steht das Bit `n` in der Maske?
 MaskeHat || (maske | N64; n | G32) -> Bool
@@ -96,7 +99,7 @@ MaskeEinziges || (maske | N64) -> G32
 }
 
 ## Eine Zahl oder ein Name mit drei Buchstaben; der erste Name zählt als `erster`
-ZeitplanZahl || (text | Text; namen | []Text; erster | G32) -> Option[G32]
+#lokal ZeitplanZahl || (text | Text; namen | []Text; erster | G32) -> Option[G32]
 {
     für i | 0..namen/länge
     {
@@ -114,7 +117,7 @@ ZeitplanZahl || (text | Text; namen | []Text; erster | G32) -> Option[G32]
 }
 
 ## Liest ein Feld mit den Zahlen `klein` bis `groß` in eine Maske
-ZeitplanFeld || (text | Text; klein | G32; groß | G32; namen | []Text) -> Option[N64]
+#lokal ZeitplanFeld || (text | Text; klein | G32; groß | G32; namen | []Text) -> Option[N64]
 {
     erg | N64 = 0.
     für teil | text/Teile(»,«)
@@ -162,7 +165,7 @@ ZeitplanFeld || (text | Text; klein | G32; groß | G32; namen | []Text) -> Optio
 }
 
 ## Hängt die Zahlen einer Maske an, Folgen ab drei als Bereich: »1, 15–17«
-MaskeAnhängen || (ziel | *Textwirt; maske | N64; namen | []Text; erster | G32)
+#lokal MaskeAnhängen || (ziel | *Textwirt; maske | N64; namen | []Text; erster | G32)
 {
     n | G32 = 0.
     solange n < 64

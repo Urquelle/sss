@@ -13,7 +13,7 @@
 ## DER (X.690)
 ## ---------------------------------------------------------------------------
 
-TlsDerArt || schablone { }
+#lokal TlsDerArt || schablone { }
 impl TlsDerArt
 {
     GANZZAHL       | N8 = 2.
@@ -26,12 +26,12 @@ impl TlsDerArt
 }
 
 ##* Ab hier steht in einem Byte nicht die Länge, sondern wie viele Bytes sie hat
-TLS_DER_LANG || 128.
+#lokal TLS_DER_LANG || 128.
 ##* So viele sind es höchstens
-TLS_DER_LÄNGENBYTES || 4.
+#lokal TLS_DER_LÄNGENBYTES || 4.
 
 ##* Liest Zahlen und Blöcke hintereinander. Reicht es nicht, bleibt `gut` unwahr, und alles Weitere ist leer.
-TlsLeser || schablone
+#lokal TlsLeser || schablone
 {
     bytes | []N8.
     von   | N64.
@@ -91,13 +91,13 @@ impl TlsLeser
     }
 }
 
-TlsGleicheBytes || (a | []N8; b | []N8) -> Bool
+#lokal TlsGleicheBytes || (a | []N8; b | []N8) -> Bool
 {
     ergo a/länge == b/länge ∧ (a/länge == 0 ∨ SpeicherVergleichen(a/daten; b/daten; a/länge) == 0).
 }
 
 ## Art und Länge vor einem Inhalt
-TlsDerKopf || (ziel | *Liste[N8]; art | N8; länge | N64) -> Fehler
+#lokal TlsDerKopf || (ziel | *Liste[N8]; art | N8; länge | N64) -> Fehler
 {
     ziel/VersucheAnhängen(art) oder_ergo.
     wenn länge < TLS_DER_LANG { ergo ziel/VersucheAnhängen(N8(länge)). }
@@ -121,7 +121,7 @@ TlsDerKopf || (ziel | *Liste[N8]; art | N8; länge | N64) -> Fehler
 ## Schlüssel
 ## ---------------------------------------------------------------------------
 
-TlsSchlüsselform || variante(N8)
+#lokal TlsSchlüsselform || variante(N8)
 {
     Pkcs8.          ##* RFC 5208, der Schlüssel samt Verfahren
     Rsa.            ##* RFC 8017 (PKCS#1)
@@ -129,14 +129,14 @@ TlsSchlüsselform || variante(N8)
     Verschlüsselt.  ##* mit einem Passwort
 }
 
-TlsSchlüsselrahmen || schablone
+#lokal TlsSchlüsselrahmen || schablone
 {
     form | TlsSchlüsselform.
     von  | Text.
     bis  | Text.
 }
 
-TLS_SCHLÜSSELRAHMEN | [4]TlsSchlüsselrahmen = {
+#lokal TLS_SCHLÜSSELRAHMEN | [4]TlsSchlüsselrahmen = {
     { /Pkcs8; »-----BEGIN PRIVATE KEY-----«; »-----END PRIVATE KEY-----« };
     { /Rsa; »-----BEGIN RSA PRIVATE KEY-----«; »-----END RSA PRIVATE KEY-----« };
     { /Ec; »-----BEGIN EC PRIVATE KEY-----«; »-----END EC PRIVATE KEY-----« };
@@ -144,15 +144,18 @@ TLS_SCHLÜSSELRAHMEN | [4]TlsSchlüsselrahmen = {
 }.
 
 ##* Steht in den beiden älteren Formen vor einem Schlüssel mit Passwort (RFC 1421)
-TLS_MIT_PASSWORT || »Proc-Type:«.
+#lokal TLS_MIT_PASSWORT || »Proc-Type:«.
 
 ## Als ganze DER-Elemente: Fassung 0, rsaEncryption samt NULL, id-ecPublicKey
-TLS_PKCS8_FASSUNG | [3]N8 = { 2; 1; 0 }.
-TLS_RSA_VERFAHREN | [13]N8 = { 6; 9; 42; 134; 72; 134; 247; 13; 1; 1; 1; 5; 0 }.
-TLS_EC_VERFAHREN  | [9]N8 = { 6; 7; 42; 134; 72; 206; 61; 2; 1 }.
+#lokal
+{
+    TLS_PKCS8_FASSUNG | [3]N8 = { 2; 1; 0 }.
+    TLS_RSA_VERFAHREN | [13]N8 = { 6; 9; 42; 134; 72; 134; 247; 13; 1; 1; 1; 5; 0 }.
+    TLS_EC_VERFAHREN  | [9]N8 = { 6; 7; 42; 134; 72; 206; 61; 2; 1 }.
+}
 
 ## Verpackt einen der beiden älteren Schlüssel als PKCS#8
-TlsPkcs8Schreiben || (verfahren | []N8; zusatz | []N8; schlüssel | []N8; ziel | *Liste[N8]) -> Fehler
+#lokal TlsPkcs8Schreiben || (verfahren | []N8; zusatz | []N8; schlüssel | []N8; ziel | *Liste[N8]) -> Fehler
 {
     rest | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
     final TlsVergessen(&rest).
@@ -167,7 +170,7 @@ TlsPkcs8Schreiben || (verfahren | []N8; zusatz | []N8; schlüssel | []N8; ziel |
 }
 
 ## Die Kurve steht im Schlüssel selbst, in PKCS#8 gehört sie zum Verfahren
-TlsKurve || (schlüssel | []N8) -> []N8
+#lokal TlsKurve || (schlüssel | []N8) -> []N8
 {
     außen | TlsLeser = { /bytes = schlüssel }.
     innen | TlsLeser = { /bytes = außen/Erwarte(TlsDerArt/FOLGE) }.
@@ -177,7 +180,7 @@ TlsKurve || (schlüssel | []N8) -> []N8
 }
 
 ## Überschreibt den Inhalt, bevor der Speicher frei wird
-TlsVergessen || (l | *Liste[N8])
+#lokal TlsVergessen || (l | *Liste[N8])
 {
     block | []N8 = l/Block().
     für i | 0..block/länge { block[i] = 0. }
@@ -207,7 +210,7 @@ TlsSchlüsselLesen || (t | Text; ziel | *Liste[N8]) -> Fehler
     ergo /UngültigesFormat.
 }
 
-TlsSchlüsselAus || (t | Text; form | TlsSchlüsselform; ziel | *Liste[N8]) -> Fehler
+#lokal TlsSchlüsselAus || (t | Text; form | TlsSchlüsselform; ziel | *Liste[N8]) -> Fehler
 {
     wenn t/Enthält(TLS_MIT_PASSWORT) { ergo /NichtUnterstützt. }
     roh | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
@@ -235,8 +238,8 @@ TlsSchlüsselAus || (t | Text; form | TlsSchlüsselform; ziel | *Liste[N8]) -> F
 ## ---------------------------------------------------------------------------
 
 ## subjectAltName, 2.5.29.17
-TLS_NAMEN_KENNZEICHEN | [3]N8 = { 85; 29; 17 }.
-TLS_PLATZHALTER || »*.«.
+#lokal TLS_NAMEN_KENNZEICHEN | [3]N8 = { 85; 29; 17 }.
+#lokal TLS_PLATZHALTER || »*.«.
 
 ##* Die Rechnernamen, für die ein Zertifikat gilt (RFC 5280 4.2.1.6). Der alte Platz dafür, `CN`, zählt nicht mehr.
 TlsNamenLesen || (zertifikat | []N8; ziel | *TlsStücke) -> Fehler
@@ -293,7 +296,7 @@ TlsNamePasst || (eintrag | Text; name | Text) -> Bool
 ## Der Name, den die Gegenseite nennt
 ## ---------------------------------------------------------------------------
 
-TlsGruß || schablone { }
+#lokal TlsGruß || schablone { }
 impl TlsGruß
 {
     HANDSCHLAG    | N64 = 22. ##* Art eines Satzes (RFC 8446 5.1)
@@ -338,7 +341,7 @@ TlsGrußInhalt || (bytes | []N8; speicher | *Liste[N8]) -> (fertig | Bool = wahr
 }
 
 ## Die Erweiterung `gesucht` aus dem Inhalt von ClientHello; leer, wenn sie fehlt
-TlsGrußErweiterung || (inhalt | []N8; gesucht | N64) -> []N8
+#lokal TlsGrußErweiterung || (inhalt | []N8; gesucht | N64) -> []N8
 {
     l | TlsLeser = { /bytes = inhalt }.
     l/Block(TlsGruß/FASSUNG_UND_ZUFALL).
@@ -415,7 +418,7 @@ TlsAusweisPlatz || schablone
 }
 
 ## Schützt die Tafel und die Verweise; gerechnet wird darunter nie
-tls_ausweis_sperre | NetzSperre.
+#lokal tls_ausweis_sperre | NetzSperre.
 tls_ausweise       | Liste[TlsAusweisPlatz].
 tls_ausweis_freie  | Liste[N32].
 
@@ -426,7 +429,7 @@ TlsUrkundeHalten || (u | *TlsUrkunde)
     tls_ausweis_sperre/Entsperren().
 }
 
-TlsUrkundeLoslassen || (u | *TlsUrkunde)
+#lokal TlsUrkundeLoslassen || (u | *TlsUrkunde)
 {
     tls_ausweis_sperre/Sperren().
     u/verweise -= 1.
@@ -471,7 +474,7 @@ TlsUrkundenLoslassen || (urkunden | *Liste[*TlsUrkunde])
 }
 
 ## An welcher Stelle die passende steht. Ein genauer Name geht vor einem mit Platzhalter; passt keiner, die erste
-TlsUrkundeFür || (urkunden | []*TlsUrkunde; name | Text) -> N64
+#lokal TlsUrkundeFür || (urkunden | []*TlsUrkunde; name | Text) -> N64
 {
     mit_platzhalter | N64 = 0.
     gefunden | Bool = unwahr.
@@ -533,7 +536,7 @@ TlsAusweisAnlegen || (kette | Text; schlüssel | Text; fassungen | TlsFassungen)
     }
 }
 
-TlsAusweisAufnehmen || (u | *TlsUrkunde) -> (ausweis | TlsAusweis = {}; fehler | Fehler = /KeinFehler)
+#lokal TlsAusweisAufnehmen || (u | *TlsUrkunde) -> (ausweis | TlsAusweis = {}; fehler | Fehler = /KeinFehler)
 {
     tls_ausweis_sperre/Sperren().
     final tls_ausweis_sperre/Entsperren().

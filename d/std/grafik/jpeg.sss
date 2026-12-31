@@ -23,20 +23,20 @@
 #import "std/kern.sss".
 
 ## Reihenfolge der 64 Koeffizienten im Strom
-JPEG_FOLGE | [64]N8 = {
+#lokal JPEG_FOLGE | [64]N8 = {
      0;  1;  8; 16;  9;  2;  3; 10; 17; 24; 32; 25; 18; 11;  4;  5;
     12; 19; 26; 33; 40; 48; 41; 34; 27; 20; 13;  6;  7; 14; 21; 28;
     35; 42; 49; 56; 57; 50; 43; 36; 29; 22; 15; 23; 30; 37; 44; 51;
     58; 59; 52; 45; 38; 31; 39; 46; 53; 60; 61; 54; 47; 55; 62; 63
 }.
 
-JPEG_TAFELBITS || 9.
-JPEG_TAFEL || 512.
+#lokal JPEG_TAFELBITS || 9.
+#lokal JPEG_TAFEL || 512.
 ## Kein Zeichen: kaputter Code oder Daten zu Ende
-JPEG_KEINS || 65535.
+#lokal JPEG_KEINS || 65535.
 
 ## Liest Bits, das höchstwertige zuerst, und hält vor der nächsten Marke an. Reicht es nicht, gilt `fehlt`.
-JpegLeser || schablone
+#lokal JpegLeser || schablone
 {
     daten | []N8.
     stelle | N64.
@@ -104,7 +104,7 @@ impl JpegLeser
 }
 
 ## `tafel` hat zu den nächsten neun Bits Zeichen * 32 + Länge; für längere Codes je Länge der größte Code und der Versatz
-JpegBaum || schablone
+#lokal JpegBaum || schablone
 {
     da | Bool.
     tafel | [JPEG_TAFEL]N16.
@@ -184,7 +184,7 @@ impl JpegBaum
 }
 
 ## Ein Farbkanal: seine Abtastung, wo seine Werte liegen und womit sie gepackt sind
-JpegKanal || schablone
+#lokal JpegKanal || schablone
 {
     kennung | N8.
     h, v | N64.
@@ -203,7 +203,7 @@ JpegKanal || schablone
     vorher | G32.
 }
 
-JpegBild || schablone
+#lokal JpegBild || schablone
 {
     q | JpegLeser.
     breite, höhe | N64.
@@ -231,7 +231,7 @@ JpegBegrenze || (zahl | G64) -> N8
 }
 
 ## Kaputte Daten dürfen nicht überlaufen
-JpegKoeffizient || (zahl | G32) -> G16
+#lokal JpegKoeffizient || (zahl | G32) -> G16
 {
     wenn zahl < -32767 { ergo -32767. }
     wenn zahl > 32767 { ergo 32767. }
@@ -239,7 +239,7 @@ JpegKoeffizient || (zahl | G32) -> G16
 }
 
 ## Vier der acht Ergebnisse einer Rücktransformation sind Summen, die anderen vier Differenzen
-JpegWelle || (e | []G64)
+#lokal JpegWelle || (e | []G64)
 {
     ## gerade
     z1 | G64 = (e[2] + e[6]) * 4433.
@@ -276,7 +276,7 @@ JpegWelle || (e | []G64)
 }
 
 ## Rechnet einen Block zurück in 8 × 8 Werte und schreibt sie ab `ab` nach `ziel`
-JpegBlock || (block | []G16; quant | []N16; ziel | []N8; ab | N64; zeile | N64)
+#lokal JpegBlock || (block | []G16; quant | []N16; ziel | []N8; ab | N64; zeile | N64)
 {
     feld | [64]G64 = {}.
     e | [8]G64 = {}.
@@ -304,14 +304,14 @@ JpegBlock || (block | []G16; quant | []N16; ziel | []N8; ab | N64; zeile | N64)
 }
 
 ## `(cb * a + cr * b + 32768) |> 16` für acht Pixel; `unten` und `oben` haben cb und cr abwechselnd, `faktoren` a und b
-JpegAnteil || (unten | G16x8; oben | G16x8; faktoren | G16x8) -> G16x8
+#lokal JpegAnteil || (unten | G16x8; oben | G16x8; faktoren | G16x8) -> G16x8
 {
     ergo G16x8/Verenge((unten/MalPaare(faktoren) +% 32768) |> 16; (oben/MalPaare(faktoren) +% 32768) |> 16).
 }
 
 ## Acht Pixel in YCbCr nach Rot, Grün und Blau, noch nicht begrenzt. Die Faktoren in `JpegBild/Färbe` sind größer als ein
 ## G16; ihre Vielfachen von 65536 kommen deshalb als ganzes cb oder cr dazu, das Ergebnis ist dasselbe.
-JpegAchtPixel || (hell | N16x8; blau | N16x8; rot | N16x8) -> (r | G16x8; g | G16x8; b | G16x8)
+#lokal JpegAchtPixel || (hell | N16x8; blau | N16x8; rot | N16x8) -> (r | G16x8; g | G16x8; b | G16x8)
 {
     y | G16x8 = G16x8/Umgedeutet(hell).
     cb | G16x8 = G16x8/Umgedeutet(blau) -% 128.
@@ -924,13 +924,13 @@ impl JpegBild
 }
 
 ## Zahlen in den Angaben der Kamera: Je nach Gerät steht das höchstwertige Byte vorn oder hinten
-ExifLies16 || (d | []N8; stelle | N64; groß_zuerst | Bool) -> N64
+#lokal ExifLies16 || (d | []N8; stelle | N64; groß_zuerst | Bool) -> N64
 {
     wenn groß_zuerst { ergo N64(d[stelle]) * 256 + N64(d[stelle + 1]). }
     ergo N64(d[stelle + 1]) * 256 + N64(d[stelle]).
 }
 
-ExifLies32 || (d | []N8; stelle | N64; groß_zuerst | Bool) -> N64
+#lokal ExifLies32 || (d | []N8; stelle | N64; groß_zuerst | Bool) -> N64
 {
     a | N64 = ExifLies16(d; stelle; groß_zuerst).
     b | N64 = ExifLies16(d; stelle + 2; groß_zuerst).
@@ -939,7 +939,7 @@ ExifLies32 || (d | []N8; stelle | N64; groß_zuerst | Bool) -> N64
 }
 
 ## Sucht im ersten Verzeichnis die Angabe 274 (Orientation). `d` beginnt mit »II« oder »MM«, alle Stellen zählen von dort.
-ExifDrehung || (d | []N8) -> Bilddrehung
+#lokal ExifDrehung || (d | []N8) -> Bilddrehung
 {
     wenn d/länge < 8 ∨ d[0] != d[1] ∨ (d[0] != 73 ∧ d[0] != 77) { ergo /Keine. }
     groß | Bool = d[0] == 77.

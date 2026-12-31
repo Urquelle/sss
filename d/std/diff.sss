@@ -63,7 +63,7 @@ DiffZerlegeZeilen || (s | Text; ziel | *Liste[DiffZeileInfo])
     }
 }
 
-DiffZeilenGleich || (sa | Text; a | DiffZeileInfo; sb | Text; b | DiffZeileInfo) -> Bool
+#lokal DiffZeilenGleich || (sa | Text; a | DiffZeileInfo; sb | Text; b | DiffZeileInfo) -> Bool
 {
     wenn a/länge != b/länge ∨ a/streuwert != b/streuwert { ergo unwahr. }
     wenn a/länge == 0 { ergo wahr. }
@@ -71,7 +71,7 @@ DiffZeilenGleich || (sa | Text; a | DiffZeileInfo; sb | Text; b | DiffZeileInfo)
 }
 
 ## Ordnet gleichen Zeilen dieselbe ID zu (lineare Zuordnung mit Streuwert-Vorprüfung)
-DiffInterniere || (sa | Text; za | *Liste[DiffZeileInfo]; sb | Text; zb | *Liste[DiffZeileInfo];
+#lokal DiffInterniere || (sa | Text; za | *Liste[DiffZeileInfo]; sb | Text; zb | *Liste[DiffZeileInfo];
                    id_a | *Liste[G32]; id_b | *Liste[G32]; wirt | *dyn Speicherwirt)
 {
     vert_seite | Liste[N8] = Liste[N8]/Neu(wirt).
@@ -147,7 +147,7 @@ DiffInterniere || (sa | Text; za | *Liste[DiffZeileInfo]; sb | Text; zb | *Liste
 }
 
 ## Myers-Arbeitszustand (linearer Speicher mit Teile-und-Herrsche)
-MyersStand || schablone
+#lokal MyersStand || schablone
 {
     v      | Liste[G32].
     stapel | Liste[G32].
@@ -155,7 +155,7 @@ MyersStand || schablone
     grob   | Bool.
 }
 
-MyersTeile || (m | *MyersStand; a | []G32; a0 | G32; n | G32; b | []G32; b0 | G32; mm | G32; dlim | G32) -> (status | G32; sx | G32; sy | G32)
+#lokal MyersTeile || (m | *MyersStand; a | []G32; a0 | G32; n | G32; b | []G32; b0 | G32; mm | G32; dlim | G32) -> (status | G32; sx | G32; sy | G32)
 {
     max_d | G32 = (n + mm + 1) : 2.
     lim | G32 = max_d.
@@ -249,7 +249,7 @@ MyersTeile || (m | *MyersStand; a | []G32; a0 | G32; n | G32; b | []G32; b0 | G3
     ergo -1; bx; by.
 }
 
-MyersMarkiere || (m | *MyersStand; a | []G32; b | []G32; ca | []N8; cb | []N8)
+#lokal MyersMarkiere || (m | *MyersStand; a | []G32; b | []G32; ca | []N8; cb | []N8)
 {
     na | G32 = G32(a/länge).
     nb | G32 = G32(b/länge).
@@ -299,7 +299,7 @@ MyersMarkiere || (m | *MyersStand; a | []G32; b | []G32; ca | []N8; cb | []N8)
     }
 }
 
-DiffSammleBlöcke || (ca | []N8; cb | []N8; aus | *Liste[DiffBlock])
+#lokal DiffSammleBlöcke || (ca | []N8; cb | []N8; aus | *Liste[DiffBlock])
 {
     aus/länge = 0.
     na | N64 = ca/länge.
@@ -397,19 +397,19 @@ DiffBerechnen || (alt | Text; neu | Text; blöcke | *Liste[DiffBlock];
     ergo erg.
 }
 
-DiffIstWortZeichen || (b | N8) -> Bool
+#lokal DiffIstWortZeichen || (b | N8) -> Bool
 {
     ergo (b >= 97 ∧ b <= 122) ∨ (b >= 65 ∧ b <= 90) ∨ (b >= 48 ∧ b <= 57) ∨ b == 95 ∨ b >= 128.
 }
 
-DiffWortKlasse || (b | N8) -> N8
+#lokal DiffWortKlasse || (b | N8) -> N8
 {
     wenn b == 32 ∨ b == 9 { ergo 1. }
     wenn DiffIstWortZeichen(b) { ergo 2. }
     ergo 3.
 }
 
-DiffWortZerlegen || (s | Text; spannen | *Liste[DiffSpanne]; hashes | *Liste[N64])
+#lokal DiffWortZerlegen || (s | Text; spannen | *Liste[DiffSpanne]; hashes | *Liste[N64])
 {
     spannen/länge = 0.
     hashes/länge = 0.

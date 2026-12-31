@@ -114,6 +114,7 @@ Everything a module declares is visible to importers. `#lokal` takes single name
 
 - Stands in front of the declaration, or in front of a block that opens no scope (as with `#wenn`).
 - File level only: constants, types, contracts, routines, global variables, `fremd` areas, parameters. Fields and methods cannot be local.
+- Routines in a local `fremd` area are not local themselves: whoever sees the area sees its routines.
 - **The boundary is the module, not the file.** All files joined by `#lade` see the name; only `#import` holds it back. The standard library is therefore imported; `#lade`ing one of its files from outside is a warning (E0060).
 - An `#import` without a name does not copy local names.
 - An `#import` belongs to the module it stands in. There is deliberately no way to pass names on: an importer that needs `Option` imports `std/kern.sss` itself. `#lokal` in front of an `#import` is an error. A type alias (`Fehler || typ = Kern/Fehler.`) is a declaration of the module and therefore visible.

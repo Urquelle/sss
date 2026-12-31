@@ -7,7 +7,7 @@
 #import "std/kern.sss".
 
 ## Unter dieser Länge sortiert das Einfügen schneller als das Teilen
-SORTIERE_DURCH_EINFÜGEN || 16.
+#lokal SORTIERE_DURCH_EINFÜGEN || 16.
 
 ## Ein Vergleich als Vertrag: so gibt es den Sortierer nur einmal (Routinenwerte sind nie generisch)
 Reihung[T] || vertrag
@@ -15,7 +15,7 @@ Reihung[T] || vertrag
     Vor || (*ego; a | *T; b | *T) -> Bool.   ##* gehört `a` vor `b`?
 }
 
-NachOrdnung[T] || schablone { ohne | N8. }
+#lokal NachOrdnung[T] || schablone { ohne | N8. }
 
 impl[T] Reihung[T] für NachOrdnung[T] wobei T | Ordnung
 {
@@ -25,7 +25,7 @@ impl[T] Reihung[T] für NachOrdnung[T] wobei T | Ordnung
     }
 }
 
-NachRoutine[T] || schablone { vergleiche | (*T; *T) -> G32. }
+#lokal NachRoutine[T] || schablone { vergleiche | (*T; *T) -> G32. }
 
 impl[T] Reihung[T] für NachRoutine[T]
 {
@@ -59,7 +59,7 @@ SortierenNach || (sicht | []?T; nach | *?V | Reihung[T])
     SortiereTeil(sicht; 0; sicht/länge; nach; tiefe).
 }
 
-SortiereTeil || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]; tiefe | G32)
+#lokal SortiereTeil || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]; tiefe | G32)
 {
     unten | N64 = von.
     oben | N64 = bis.
@@ -97,7 +97,7 @@ SortiereTeil || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]; ti
 }
 
 ## Teilt um den Median aus erstem, mittlerem und letztem Element und liefert dessen Endplatz
-SortierTeilung || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]) -> N64
+#lokal SortierTeilung || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]) -> N64
 {
     mitte | N64 = von + (bis - von) : 2.
     ende | N64 = bis - 1.
@@ -117,7 +117,7 @@ SortierTeilung || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]) 
     ergo grenze.
 }
 
-HaldenSortiere || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T])
+#lokal HaldenSortiere || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T])
 {
     anzahl | N64 = bis - von.
     start | N64 = anzahl : 2.
@@ -134,7 +134,7 @@ HaldenSortiere || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T])
     }
 }
 
-SenkeEin || (sicht | []?T; von | N64; start | N64; anzahl | N64; nach | *?V | Reihung[T])
+#lokal SenkeEin || (sicht | []?T; von | N64; start | N64; anzahl | N64; nach | *?V | Reihung[T])
 {
     wurzel | N64 = start.
     solange wurzel * 2 + 1 < anzahl

@@ -2,7 +2,7 @@
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
-    EaBs || fremd »kernel32«
+    #lokal EaBs || fremd »kernel32«
     {
         GetStdHandle        || (welche | N32) -> N64.
         ReadFile            || (kennung | N64; ziel | [*]N8; anzahl | N32; gelesen | *N32; überlappt | Option[*N8]) -> G32.
@@ -15,7 +15,7 @@
     }
 
     ## Die Konsole liefert nur über ReadConsoleW verlässlich Umlaute; hier landen sie als UTF-8
-    EaBsKonsoleFüllen || (ego | *StandardEingabe; kennung | N64) -> Fehler
+    #lokal EaBsKonsoleFüllen || (ego | *StandardEingabe; kennung | N64) -> Fehler
     {
         weit | [256]N16.
         gelesen | N32 = 0.
@@ -40,7 +40,7 @@
         ergo /KeinFehler.
     }
 
-    EaBsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    #lokal EaBsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
         kennung |= EaBs/GetStdHandle(4294967286).   ## STD_INPUT_HANDLE
@@ -73,7 +73,7 @@
         ergo N64(gelesen); /KeinFehler.
     }
 
-    EaBsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    #lokal EaBsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wenn daten/länge == 0 { ergo 0; /KeinFehler. }
         kennung |= EaBs/GetStdHandle(4294967284).   ## STD_ERROR_HANDLE
@@ -86,13 +86,13 @@
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 {
-    EaBs || fremd »c«
+    #lokal EaBs || fremd »c«
     {
         read  || (datei | G32; ziel | [*]N8; anzahl | N64) -> G64.
         write || (datei | G32; daten | [*]N8; anzahl | N64) -> G64.
     }
 
-    EaBsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    #lokal EaBsLies || (ego | *StandardEingabe; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wenn ziel/länge == 0 { ergo 0; /KeinFehler. }
         n |= EaBs/read(0; ziel/daten; ziel/länge).
@@ -100,7 +100,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
         ergo N64(n); /KeinFehler.
     }
 
-    EaBsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    #lokal EaBsFehlerAusgeben || (daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wenn daten/länge == 0 { ergo 0; /KeinFehler. }
         n |= EaBs/write(2; daten/daten; daten/länge).

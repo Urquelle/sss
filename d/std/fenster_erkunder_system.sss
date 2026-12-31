@@ -66,9 +66,9 @@ ErkunderBs || fremd »erkunder«
 }
 
 ## So viele Zahlen hat ein Ereignis
-ERKUNDER_ZAHLEN || 8.
+#lokal ERKUNDER_ZAHLEN || 8.
 ## So viele Bytes darf der Name einer abgelegten Datei haben
-ERKUNDER_NAME_PLATZ || 1024.
+#lokal ERKUNDER_NAME_PLATZ || 1024.
 
 ## Ein Ereignis der Seite: das Fenster, die Art und, was zu ihr gehört. Die Arten stehen in `ErkunderWert`, ihre Zahlen
 ## auch bei `EREIGNIS` in `fenster_wirt.js`.
@@ -102,7 +102,7 @@ ErkunderEreignis || vereinigung
 }
 
 ## Die Zahlen, die Programm und Seite einander schicken
-ErkunderWert || schablone { }
+#lokal ErkunderWert || schablone { }
 impl ErkunderWert
 {
     ## Arten der Ereignisse (`EREIGNIS` in `fenster_wirt.js`)
@@ -170,7 +170,7 @@ FensterBsVorhanden || () -> Bool { ergo ErkunderBs/vorhanden() != 0. }
 
 ## Ist die Seite schmaler oder feiner aufgelöst, bekommt das Fenster eine andere Größe als gewünscht, wie bei einem
 ## Fensterverwalter, der sie vorgibt: sie steht gleich nach dem Öffnen in `Größe()`
-FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
+#lokal FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
 {
     ## Ein Nullbyte im Titel ist überall ein Fehler
     name | Liste[N8] = {}.
@@ -189,13 +189,13 @@ FensterBsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
     ergo /KeinFehler.
 }
 
-FensterBsSchließen || (z | *FensterZustand)
+#lokal FensterBsSchließen || (z | *FensterZustand)
 {
     ErkunderBs/fenster_schließen(ErkunderNummer(z)).
     FensterAushängen(z).
 }
 
-ErkunderTastendruck || (w | *ErkunderTaste) -> Tastenereignis
+#lokal ErkunderTastendruck || (w | *ErkunderTaste) -> Tastenereignis
 {
     nummer | N64 = N64(w/nummer).
     taste | Taste = FensterTaste(nummer).
@@ -209,7 +209,7 @@ ErkunderTastendruck || (w | *ErkunderTaste) -> Tastenereignis
     }.
 }
 
-ErkunderKnopf || (nummer | G64) -> Mausknopf
+#lokal ErkunderKnopf || (nummer | G64) -> Mausknopf
 {
     weiche nummer
     {
@@ -224,7 +224,7 @@ ErkunderKnopf || (nummer | G64) -> Mausknopf
 
 ## Holt eine abgelegte Datei in das Dateisystem des Programms, nach `/ablage/<nummer>/<name>`, und hängt den Pfad mit
 ## Nullbyte an `z/ablage`. Dort bleibt sie, bis das Programm endet oder sie löscht.
-ErkunderAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
+#lokal ErkunderAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
 {
     ## ein Byte mehr, damit auch eine leere Datei einen Block hat
     block; voll |= FeldAnfordern(N8; ErkunderBs/ablage_größe(nummer) + 1).
@@ -319,7 +319,7 @@ ErkunderMelde || (z | *FensterZustand; w | *ErkunderEreignis)
     }
 }
 
-FensterBsAbholen || ()
+#lokal FensterBsAbholen || ()
 {
     ErkunderBs/abholen().
     w | ErkunderEreignis = {}.
@@ -345,22 +345,22 @@ FensterBsAbholen || ()
     }
 }
 
-FensterBsWarten || () { ErkunderBs/warten(ErkunderWert/BELIEBIG_LANGE). }
+#lokal FensterBsWarten || () { ErkunderBs/warten(ErkunderWert/BELIEBIG_LANGE). }
 
-FensterBsWartenBis || (nanos | G64)
+#lokal FensterBsWartenBis || (nanos | G64)
 {
     wenn nanos > 0 { ErkunderBs/warten(nanos). }
 }
 
 ## Die Seite bekommt immer das ganze Bild und streckt es selbst auf die Fläche
-FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
+#lokal FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
 {
     wenn z/bild_breite == 0 { ergo. }
     pixel | []Farbe = z/bild/Sicht().
     ErkunderBs/fenster_zeigen(ErkunderNummer(z); pixel/daten; z/bild_breite; z/bild_höhe).
 }
 
-FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
+#lokal FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 {
     zu | []Farbe = { /daten = ziel; /länge = bytes : TypGröße(Farbe) }.
     von | []Farbe = { /daten = quelle; /länge = bytes : TypGröße(Farbe) }.
@@ -369,12 +369,12 @@ FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
     SpeicherKopieren(zu_bytes/daten; von_bytes/daten; bytes).
 }
 
-FensterBsSkalierung || (z | *FensterZustand) -> D32
+#lokal FensterBsSkalierung || (z | *FensterZustand) -> D32
 {
     ergo D32(ErkunderBs/fenster_skalierung(ErkunderNummer(z))) : ErkunderWert/TAUSENDSTEL.
 }
 
-FensterBsSetzeZeiger || (z | *FensterZustand)
+#lokal FensterBsSetzeZeiger || (z | *FensterZustand)
 {
     form | G32 = weiche z/zeiger
     {
@@ -391,7 +391,7 @@ FensterBsSetzeZeiger || (z | *FensterZustand)
     ErkunderBs/fenster_zeiger(ErkunderNummer(z); form).
 }
 
-FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
+#lokal FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
 {
     länge |= ErkunderBs/zwischenablage_lesen().
     wenn länge < 0 { ergo /NichtGefunden. }
@@ -404,7 +404,7 @@ FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehle
     ergo ziel/VersucheAnhängenBytes(block).
 }
 
-FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
+#lokal FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
 {
     für i | 0..text/länge
     {
@@ -414,7 +414,7 @@ FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
     ergo /KeinFehler.
 }
 
-FensterBsFarbschema || () -> Farbschema
+#lokal FensterBsFarbschema || () -> Farbschema
 {
     weiche ErkunderBs/farbschema()
     {
@@ -426,24 +426,24 @@ FensterBsFarbschema || () -> Farbschema
 }
 
 ## Wird sie eingeschaltet, folgt gleich die Lage
-FensterBsEingabemethode || (z | *FensterZustand)
+#lokal FensterBsEingabemethode || (z | *FensterZustand)
 {
     wenn z/eingabemethode == /Ohne { ErkunderBs/fenster_eingabe(ErkunderNummer(z); 0; 0; 0; 0). }
 }
 
-FensterBsEingabelage || (z | *FensterZustand)
+#lokal FensterBsEingabelage || (z | *FensterZustand)
 {
     l | Eingabelage = z/eingabelage.
     ErkunderBs/fenster_eingabe(ErkunderNummer(z); 1; G64(l/x); G64(l/y); G64(l/höhe)).
 }
 
-FensterBsEingabeVerwerfen || (z | *FensterZustand) {}
+#lokal FensterBsEingabeVerwerfen || (z | *FensterZustand) {}
 ## Der Erkunder verrät sie nicht
-FensterBsBildrate || (z | *FensterZustand) -> D32 { ergo 0,0. }
+#lokal FensterBsBildrate || (z | *FensterZustand) -> D32 { ergo 0,0. }
 
-FensterBsReduzierteBewegung || () -> Bool { ergo ErkunderBs/reduzierte_bewegung() != 0. }
+#lokal FensterBsReduzierteBewegung || () -> Bool { ergo ErkunderBs/reduzierte_bewegung() != 0. }
 
-FensterBsSystemwerte || () -> Systemwerte
+#lokal FensterBsSystemwerte || () -> Systemwerte
 {
     erg | Systemwerte = {}.
     erg/textfaktor = Begrenze(D32(ErkunderBs/textfaktor()) : ErkunderWert/TAUSENDSTEL; ErkunderWert/TEXTFAKTOR_MIN; ErkunderWert/TEXTFAKTOR_MAX).
@@ -451,7 +451,7 @@ FensterBsSystemwerte || () -> Systemwerte
     ergo erg.
 }
 
-FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
+#lokal FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
 {
     name | Liste[N8] = {}.
     final name/Freigeben().
@@ -460,16 +460,16 @@ FensterBsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
     ergo /KeinFehler.
 }
 
-FensterBsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
+#lokal FensterBsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
 {
     pixel | []Farbe = bild/Pixel().
     ErkunderBs/fenster_symbol(ErkunderNummer(z); pixel/daten; bild/breite; bild/höhe).
     ergo /KeinFehler.
 }
 
-FensterBsMindestgröße || (z | *FensterZustand) {}
+#lokal FensterBsMindestgröße || (z | *FensterZustand) {}
 
-FensterBsVollbild || (z | *FensterZustand)
+#lokal FensterBsVollbild || (z | *FensterZustand)
 {
     an | G32 = 0.
     wenn z/vollbild { an = 1. }
@@ -477,15 +477,15 @@ FensterBsVollbild || (z | *FensterZustand)
 }
 
 ## Die Titelleiste gehört hier dem System (`Fenster/SetzeTitelleiste`)
-FensterBsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
-FensterBsMinimieren || (z | *FensterZustand) {}
-FensterBsMaximieren || (z | *FensterZustand) {}
-FensterBsWiederherstellen || (z | *FensterZustand) {}
-FensterBsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }
+#lokal FensterBsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
+#lokal FensterBsMinimieren || (z | *FensterZustand) {}
+#lokal FensterBsMaximieren || (z | *FensterZustand) {}
+#lokal FensterBsWiederherstellen || (z | *FensterZustand) {}
+#lokal FensterBsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }
 
 ## Wo und wie groß die Fläche ist, bestimmt die Seite
-FensterBsFesteGröße || (z | *FensterZustand) {}
-FensterBsLage || (z | *FensterZustand) -> Fensterlage { ergo { /breite = z/breite; /höhe = z/höhe; /skalierung = z/skalierung }. }
-FensterBsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
-FensterBsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
-FensterBsSetzeLage || (z | *FensterZustand; lage | Fensterlage) {}
+#lokal FensterBsFesteGröße || (z | *FensterZustand) {}
+#lokal FensterBsLage || (z | *FensterZustand) -> Fensterlage { ergo { /breite = z/breite; /höhe = z/höhe; /skalierung = z/skalierung }. }
+#lokal FensterBsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
+#lokal FensterBsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
+#lokal FensterBsSetzeLage || (z | *FensterZustand; lage | Fensterlage) {}

@@ -193,7 +193,7 @@ SyntaxIstWortStart || (b | N8) -> Bool
          b == SyntaxByte/UNTERSTRICH ∨ b >= SyntaxByte/MEHRBYTE.
 }
 
-SyntaxIstWortZeichen || (b | N8) -> Bool
+#lokal SyntaxIstWortZeichen || (b | N8) -> Bool
 {
     ergo SyntaxIstWortStart(b) ∨ SyntaxIstZiffer(b).
 }

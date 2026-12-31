@@ -33,7 +33,7 @@ impl Http2Flagge
     MIT_VORRANG  | N8 = 32.
 }
 
-Http2Einstellung || schablone { }
+#lokal Http2Einstellung || schablone { }
 impl Http2Einstellung
 {
     VERSPRECHEN     | N64 = 2. ##* 0 oder 1
@@ -62,23 +62,23 @@ impl Http2Grund
 
 HTTP2_VORSPANN || »PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n«.
 
-HTTP2_BYTE       || 256.
+#lokal HTTP2_BYTE       || 256.
 HTTP2_RAHMENKOPF || 9.
 HTTP2_BYTES_LÄNGE  || 3.
 HTTP2_BYTES_NUMMER || 4.
 HTTP2_BYTES_ANGABE || 6. ##* eine Einstellung: zwei für den Namen, vier für den Wert
-HTTP2_BYTES_NAME   || 2.
+#lokal HTTP2_BYTES_NAME   || 2.
 HTTP2_BYTES_PING   || 8.
 HTTP2_BYTES_ABSCHIED || 8.
 HTTP2_BYTES_VORRANG  || 5.
 ## Das oberste Bit einer Stromnummer bedeutet nichts
 HTTP2_NUMMERN      || 2147483648.
 HTTP2_FENSTER_MAX  || 2147483647.
-HTTP2_RAHMEN_MAX   || 16777215.
+#lokal HTTP2_RAHMEN_MAX   || 16777215.
 
 ## So groß sind Rahmen höchstens, in beide Richtungen; mehr verlangt keine Gegenseite, und mehr erlauben wir keiner
 HTTP2_RAHMEN  || 16384.
-HTTP2_PUFFER  || 32768.
+#lokal HTTP2_PUFFER  || 32768.
 ## Das gilt, bevor jemand etwas anderes sagt
 HTTP2_FENSTER || 65535.
 ## So viel darf die Gegenseite schicken, ohne dass es jemand liest: je Strom und auf der ganzen Verbindung. Ein Strom bekommt
@@ -88,21 +88,21 @@ HTTP2_FENSTER_VERBINDUNG || 4194304.
 ## Beim Auftragnehmer bekommt auch die Verbindung erst neues Fenster, wenn eine Steuerung etwas abholt: Mehr als das zweite hier
 ## belegt keine Verbindung, gleich wie viele Aufträge sie schickt
 HTTP2_FENSTER_ANNAHME_STROM      || 262144.
-HTTP2_FENSTER_ANNAHME_VERBINDUNG || 1048576.
+#lokal HTTP2_FENSTER_ANNAHME_VERBINDUNG || 1048576.
 ## So viele Ströme gehen zugleich, bis die Gegenseite ihre Zahl nennt; beim Auftragnehmer nie mehr
 HTTP2_STRÖME  || 100.
 ## So lang darf ein Block Kopfzeilen gepackt sein, und so viele Rahmen darf er brauchen
-HTTP2_BLOCK          || 131072.
+#lokal HTTP2_BLOCK          || 131072.
 HTTP2_FORTSETZUNGEN  || 1024.
 ## So viele Bytes an Antworten auf PING und SETTINGS stauen sich höchstens; darüber überschüttet uns die Gegenseite damit
-HTTP2_STAU    || 65536.
+#lokal HTTP2_STAU    || 65536.
 ## So lange, in Millisekunden, hängt ein Schreibender höchstens fest, bevor er nachsieht, was inzwischen angekommen ist: Vielleicht
 ## liest die Gegenseite erst weiter, wenn sie selbst etwas losgeworden ist
-HTTP2_TAKT    || 100.
+#lokal HTTP2_TAKT    || 100.
 ## Hat eine Verbindung so viele Sekunden geruht, sieht der Nächste so viele Millisekunden nach, ob sie noch gilt. Kürzer darf es
 ## nicht sein: Kommt der Faden auf einem ausgelasteten Rechner nicht gleich dran, ist die Zeit um, bevor er hingesehen hat.
 HTTP2_NACHSEHEN_AB || 1.
-HTTP2_NACHSEHEN    || 10.
+#lokal HTTP2_NACHSEHEN    || 10.
 
 ## Ein Strom gehört dem Faden, der die Anfrage schickt und die Antwort liest. `nummer` ist 0, bis der Kopf hinausgeht.
 Http2Strom || schablone
@@ -222,10 +222,10 @@ Http2ZahlSchreiben || (ziel | []N8; zahl | N64)
 Http2HatFlagge || (flaggen | N8; flagge | N8) -> Bool { ergo flaggen : flagge % 2 == 1. }
 
 ## Diese gelten nur für eine Verbindung mit HTTP/1.1; in HTTP/2 machen sie eine Nachricht ungültig
-HTTP2_VERBOTEN | [5]Text = { »connection«; »proxy-connection«; »keep-alive«; »transfer-encoding«; »upgrade« }.
+#lokal HTTP2_VERBOTEN | [5]Text = { »connection«; »proxy-connection«; »keep-alive«; »transfer-encoding«; »upgrade« }.
 
 ## Eine gewöhnliche Kopfzeile, also keine mit `:`
-Http2ZeileGilt || (z | HpackFeld) -> Bool
+#lokal Http2ZeileGilt || (z | HpackFeld) -> Bool
 {
     wenn ¬HttpIstWort(Textbytes(z/name)) ∨ HttpIstEinerVon(z/name; HTTP2_VERBOTEN) { ergo unwahr. }
     für b | Textbytes(z/name) { wenn KleinByte(b) != b { ergo unwahr. } }
@@ -234,7 +234,7 @@ Http2ZeileGilt || (z | HpackFeld) -> Bool
 }
 
 ## Der Status aus einem Block Kopfzeilen; `gut` ist unwahr, wenn irgendetwas darin nicht erlaubt ist
-Http2KopfPrüfen || (zeilen | *HpackZeilen) -> (status | G32 = 0; gut | Bool = unwahr)
+#lokal Http2KopfPrüfen || (zeilen | *HpackZeilen) -> (status | G32 = 0; gut | Bool = unwahr)
 {
     status | G32 = 0.
     für i | 0..zeilen/Anzahl()
@@ -254,7 +254,7 @@ Http2KopfPrüfen || (zeilen | *HpackZeilen) -> (status | G32 = 0; gut | Bool = u
 }
 
 ## Mit `dienst` die eines Auftragnehmers
-Http2VerbindungNeu || (tcp | TcpVerbindung; ursprung | Text; dienst | Option[*HttpBedienung] = /Nichts)
+#lokal Http2VerbindungNeu || (tcp | TcpVerbindung; ursprung | Text; dienst | Option[*HttpBedienung] = /Nichts)
     -> (verbindung | Option[*Http2Verbindung] = /Nichts; fehler | Fehler = /KeinFehler)
 {
     neu |= Anfordern(Http2Verbindung; &http_wirt) oder_ergo.
@@ -1061,7 +1061,7 @@ impl Http2Verbindung
     }
 }
 
-Http2StromNeu || (frist | Frist) -> (strom | Option[*Http2Strom] = /Nichts; fehler | Fehler = /KeinFehler)
+#lokal Http2StromNeu || (frist | Frist) -> (strom | Option[*Http2Strom] = /Nichts; fehler | Fehler = /KeinFehler)
 {
     neu |= Anfordern(Http2Strom; &http_wirt) oder_ergo.
     weiche neu

@@ -33,15 +33,18 @@
 ## Konstanten & Hilfen für Big-Endian-Bytes
 ## ---------------------------------------------------------------------------
 
-SCHRIFT_ATLAS_MIN       || 16.
-SCHRIFT_ATLAS_MAX       || 16384.
+#lokal SCHRIFT_ATLAS_MIN       || 16.
+#lokal SCHRIFT_ATLAS_MAX       || 16384.
 ##* So viele Bytes lässt der Atlas seinem Wirt für andere übrig; darunter nimmt er keine neue Glyphe mehr auf
 SCHRIFT_ATLAS_RESERVE   || 16384.
-SCHRIFT_KOMPOSIT_TIEFE  || 16.
-SCHRIFT_CFF_AUFRUF_MAX  || 16.
-SCHRIFT_CFF_STAPEL_MAX  || 64.
-SCHRIFT_KURVEN_TIEFE    || 10.
-SCHRIFT_RASTER_MAX      || 4096.
+#lokal
+{
+    SCHRIFT_KOMPOSIT_TIEFE  || 16.
+    SCHRIFT_CFF_AUFRUF_MAX  || 16.
+    SCHRIFT_CFF_STAPEL_MAX  || 64.
+    SCHRIFT_KURVEN_TIEFE    || 10.
+    SCHRIFT_RASTER_MAX      || 4096.
+}
 
 ## Vier-Zeichen-Kennung (Big-Endian)
 SfTag || (a | N8; b | N8; c | N8; d | N8) -> N32
@@ -50,17 +53,17 @@ SfTag || (a | N8; b | N8; c | N8; d | N8) -> N32
 }
 
 ## Prüft ohne Überlauf, ob `[ab .. ab + länge)` in `d` liegt
-SfHat || (d | []N8; ab | N64; länge | N64) -> Bool
+#lokal SfHat || (d | []N8; ab | N64; länge | N64) -> Bool
 {
     ergo ab <= d/länge ∧ länge <= d/länge - ab.
 }
 
-SfHatBit || (zahl | N32; bit | N32) -> Bool
+#lokal SfHatBit || (zahl | N32; bit | N32) -> Bool
 {
     ergo (zahl |> bit) % 2 != 0.
 }
 
-SfLiesG8 || (d | []N8; p | N64) -> G32
+#lokal SfLiesG8 || (d | []N8; p | N64) -> G32
 {
     u | G32 = G32(d[p]).
     wenn u >= 128 { ergo u - 256. }
@@ -72,7 +75,7 @@ SfLiesN16 || (d | []N8; p | N64) -> N32
     ergo N32(d[p]) * 256 + N32(d[p + 1]).
 }
 
-SfLiesG16 || (d | []N8; p | N64) -> G32
+#lokal SfLiesG16 || (d | []N8; p | N64) -> G32
 {
     u | N32 = SfLiesN16(d; p).
     wenn u >= 32768 { ergo G32(u) - 65536. }
@@ -84,14 +87,14 @@ SfLiesN32 || (d | []N8; p | N64) -> N32
     ergo N32(N64(d[p]) * 16777216 + N64(d[p + 1]) * 65536 + N64(d[p + 2]) * 256 + N64(d[p + 3])).
 }
 
-SfLiesG32 || (d | []N8; p | N64) -> G32
+#lokal SfLiesG32 || (d | []N8; p | N64) -> G32
 {
     u | N64 = N64(d[p]) * 16777216 + N64(d[p + 1]) * 65536 + N64(d[p + 2]) * 256 + N64(d[p + 3]).
     wenn u >= 2147483648 { ergo G32(G64(u) - 4294967296). }
     ergo G32(u).
 }
 
-SfLiesN || (d | []N8; p | N64; breite | N64) -> N64
+#lokal SfLiesN || (d | []N8; p | N64; breite | N64) -> N64
 {
     erg | N64 = 0.
     für i | N64(0)..breite
@@ -263,7 +266,7 @@ impl MitFreigabe für Schrift
 ## CFF-Hilfsroutinen (INDEX, DICT, FDSelect)
 ## ---------------------------------------------------------------------------
 
-SfCffLiesIndex || (d | []N8; grenze | N64; ab | N64) -> (idx | SfCffIndex = {}; ok | Bool = unwahr)
+#lokal SfCffLiesIndex || (d | []N8; grenze | N64; ab | N64) -> (idx | SfCffIndex = {}; ok | Bool = unwahr)
 {
     leer | SfCffIndex = {}.
     wenn ab > grenze ∨ grenze - ab < 2 { ergo leer; unwahr. }
@@ -285,7 +288,7 @@ SfCffLiesIndex || (d | []N8; grenze | N64; ab | N64) -> (idx | SfCffIndex = {}; 
            /daten = daten; /ende = daten + (letzter - 1) }; wahr.
 }
 
-SfCffIndexElement || (d | []N8; idx | *SfCffIndex; nr | N64) -> (b | SfBereich = {}; ok | Bool = unwahr)
+#lokal SfCffIndexElement || (d | []N8; idx | *SfCffIndex; nr | N64) -> (b | SfBereich = {}; ok | Bool = unwahr)
 {
     leer | SfBereich = {}.
     wenn nr >= idx/anzahl { ergo leer; unwahr. }
@@ -299,7 +302,7 @@ SfCffIndexElement || (d | []N8; idx | *SfCffIndex; nr | N64) -> (b | SfBereich =
 }
 
 ## Liest eine CFF-Fließkommazahl im Halbbyte-Format (Opcode 30)
-SfCffLiesReal || (d | []N8; pos | *N64; ende | N64) -> (zahl | D64 = 0; ok | Bool = unwahr)
+#lokal SfCffLiesReal || (d | []N8; pos | *N64; ende | N64) -> (zahl | D64 = 0; ok | Bool = unwahr)
 {
     negativ | Bool = unwahr.
     nach_punkt | Bool = unwahr.
@@ -355,7 +358,7 @@ SfCffLiesReal || (d | []N8; pos | *N64; ende | N64) -> (zahl | D64 = 0; ok | Boo
     ergo mantisse; wahr.
 }
 
-SfCffDictErgebnis || schablone
+#lokal SfCffDictErgebnis || schablone
 {
     charstrings_ab | N64.
     hat_charstrings | Bool.
@@ -373,7 +376,7 @@ SfCffDictErgebnis || schablone
     matrix_yy      | D64.
 }
 
-SfCffLiesDict || (d | []N8; ab | N64; länge | N64) -> (erg | SfCffDictErgebnis = {}; ok | Bool = unwahr)
+#lokal SfCffLiesDict || (d | []N8; ab | N64; länge | N64) -> (erg | SfCffDictErgebnis = {}; ok | Bool = unwahr)
 {
     erg | SfCffDictErgebnis = {}.
     ende | N64 = ab + länge.
@@ -500,7 +503,7 @@ SfCffLiesDict || (d | []N8; ab | N64; länge | N64) -> (erg | SfCffDictErgebnis 
     ergo erg; wahr.
 }
 
-SfCffPrivatSubrs || (d | []N8; cff_ab | N64; cff_ende | N64; privat_ab | N64; privat_größe | N64)
+#lokal SfCffPrivatSubrs || (d | []N8; cff_ab | N64; cff_ende | N64; privat_ab | N64; privat_größe | N64)
     -> (subrs | SfCffIndex = {}; ok | Bool = unwahr)
 {
     leer | SfCffIndex = {}.
@@ -517,7 +520,7 @@ SfCffPrivatSubrs || (d | []N8; cff_ab | N64; cff_ende | N64; privat_ab | N64; pr
     ergo subrs; h.
 }
 
-SfCffInit || (d | []N8; bereich | SfBereich; einheiten_je_em | N32) -> (info | SfCffInfo = {}; ok | Bool = unwahr)
+#lokal SfCffInit || (d | []N8; bereich | SfBereich; einheiten_je_em | N32) -> (info | SfCffInfo = {}; ok | Bool = unwahr)
 {
     erg | SfCffInfo = { /skala_x = 1; /skala_y = 1 }.
     ab | N64 = bereich/ab.
@@ -577,7 +580,7 @@ SfCffInit || (d | []N8; bereich | SfBereich; einheiten_je_em | N32) -> (info | S
     ergo erg; wahr.
 }
 
-SfCffFdLokalSubrs || (d | []N8; s | *Schrift; gid | N32) -> (subrs | SfCffIndex = {}; ok | Bool = unwahr)
+#lokal SfCffFdLokalSubrs || (d | []N8; s | *Schrift; gid | N32) -> (subrs | SfCffIndex = {}; ok | Bool = unwahr)
 {
     leer | SfCffIndex = {}.
     wenn ¬s/cff/hat_fd { ergo s/cff/lokal_subrs; wahr. }
@@ -638,7 +641,7 @@ SfCffFdLokalSubrs || (d | []N8; s | *Schrift; gid | N32) -> (subrs | SfCffIndex 
 ## ---------------------------------------------------------------------------
 
 ## Wählt die beste Unicode-Untertabelle in `cmap` (Format 12 > Format 4 > Format 6 > Format 0)
-SfWähleCmap || (d | []N8; cmap | SfBereich) -> (unter | SfBereich = {}; format | N32 = 0; ok | Bool = unwahr)
+#lokal SfWähleCmap || (d | []N8; cmap | SfBereich) -> (unter | SfBereich = {}; format | N32 = 0; ok | Bool = unwahr)
 {
     leer | SfBereich = {}.
     wenn cmap/länge < 4 { ergo leer; 0; unwahr. }
@@ -1068,7 +1071,7 @@ impl Schrift
 ## Unterschneidung (`kern` Format 0 und `GPOS` PairPos Format 1 & 2)
 ## ---------------------------------------------------------------------------
 
-SfKernRoh || (d | []N8; kern | SfBereich; links | N32; rechts | N32) -> G32
+#lokal SfKernRoh || (d | []N8; kern | SfBereich; links | N32; rechts | N32) -> G32
 {
     wenn kern/länge < 4 { ergo 0. }
     version | N32 = SfLiesN16(d; kern/ab).
@@ -1111,7 +1114,7 @@ SfKernRoh || (d | []N8; kern | SfBereich; links | N32; rechts | N32) -> G32
     ergo 0.
 }
 
-SfGposAbdeckung || (d | []N8; ab | N64; ende | N64; gid | N32) -> G32
+#lokal SfGposAbdeckung || (d | []N8; ab | N64; ende | N64; gid | N32) -> G32
 {
     wenn ab > ende ∨ ende - ab < 4 { ergo -1. }
     fmt | N32 = SfLiesN16(d; ab).
@@ -1153,7 +1156,7 @@ SfGposAbdeckung || (d | []N8; ab | N64; ende | N64; gid | N32) -> G32
     ergo -1.
 }
 
-SfGposKlasse || (d | []N8; ab | N64; ende | N64; gid | N32) -> N32
+#lokal SfGposKlasse || (d | []N8; ab | N64; ende | N64; gid | N32) -> N32
 {
     wenn ab > ende ∨ ende - ab < 4 { ergo 0. }
     fmt | N32 = SfLiesN16(d; ab).
@@ -1187,7 +1190,7 @@ SfGposKlasse || (d | []N8; ab | N64; ende | N64; gid | N32) -> N32
     ergo 0.
 }
 
-SfGposWertGröße || (format | N32) -> N64
+#lokal SfGposWertGröße || (format | N32) -> N64
 {
     erg | N64 = 0.
     für bit | N32(0)..8
@@ -1197,7 +1200,7 @@ SfGposWertGröße || (format | N32) -> N64
     ergo erg.
 }
 
-SfGposLiesXVorschub || (d | []N8; pos | N64; ende | N64; format | N32) -> G32
+#lokal SfGposLiesXVorschub || (d | []N8; pos | N64; ende | N64; format | N32) -> G32
 {
     wenn ¬SfHatBit(format; 2) { ergo 0. }
     versatz | N64 = 0.
@@ -1207,7 +1210,7 @@ SfGposLiesXVorschub || (d | []N8; pos | N64; ende | N64; format | N32) -> G32
     ergo SfLiesG16(d; pos + versatz).
 }
 
-SfGposPaarUntertabelle || (d | []N8; ab | N64; ende | N64; links | N32; rechts | N32)
+#lokal SfGposPaarUntertabelle || (d | []N8; ab | N64; ende | N64; links | N32; rechts | N32)
     -> (abstand | G32 = 0; gefunden | Bool = unwahr)
 {
     wenn ab > ende ∨ ende - ab < 10 { ergo 0; unwahr. }
@@ -1261,7 +1264,7 @@ SfGposPaarUntertabelle || (d | []N8; ab | N64; ende | N64; links | N32; rechts |
     ergo 0; unwahr.
 }
 
-SfGposSucheLookup || (d | []N8; ll_ab | N64; ende | N64; lookup_zahl | N64;
+#lokal SfGposSucheLookup || (d | []N8; ll_ab | N64; ende | N64; lookup_zahl | N64;
                       lookup_idx | N64; links | N32; rechts | N32) -> (abstand | G32 = 0; gefunden | Bool = unwahr)
 {
     wenn lookup_idx >= lookup_zahl { ergo 0; unwahr. }
@@ -1290,7 +1293,7 @@ SfGposSucheLookup || (d | []N8; ll_ab | N64; ende | N64; lookup_zahl | N64;
     ergo 0; unwahr.
 }
 
-SfGposKernRoh || (d | []N8; gpos | SfBereich; links | N32; rechts | N32) -> G32
+#lokal SfGposKernRoh || (d | []N8; gpos | SfBereich; links | N32; rechts | N32) -> G32
 {
     wenn gpos/länge < 10 { ergo 0. }
     ab | N64 = gpos/ab.
@@ -1390,7 +1393,7 @@ impl Schrift
 ## Umriss-Dekodierung: TrueType (`glyf` + `loca`)
 ## ---------------------------------------------------------------------------
 
-SfAffin || schablone
+#lokal SfAffin || schablone
 {
     m00 | D32 = 1.
     m01 | D32 = 0.
@@ -1400,12 +1403,12 @@ SfAffin || schablone
     dy  | D32 = 0.
 }
 
-SfAffinPunkt || (a | *SfAffin; x | D32; y | D32) -> Vek2
+#lokal SfAffinPunkt || (a | *SfAffin; x | D32; y | D32) -> Vek2
 {
     ergo { /x = a/m00 * x + a/m10 * y + a/dx; /y = a/m01 * x + a/m11 * y + a/dy }.
 }
 
-SfAffinVerknüpfe || (außen | *SfAffin; innen | *SfAffin) -> SfAffin
+#lokal SfAffinVerknüpfe || (außen | *SfAffin; innen | *SfAffin) -> SfAffin
 {
     ergo {
         /m00 = außen/m00 * innen/m00 + außen/m10 * innen/m01;
@@ -1417,13 +1420,13 @@ SfAffinVerknüpfe || (außen | *SfAffin; innen | *SfAffin) -> SfAffin
     }.
 }
 
-SfTtfPunkt || schablone
+#lokal SfTtfPunkt || schablone
 {
     x, y      | D32.
     auf_kurve | Bool.
 }
 
-SfTtfLocaBereich || (d | []N8; s | *Schrift; gid | N32) -> (ab | N64 = 0; ende | N64 = 0; ok | Bool = unwahr)
+#lokal SfTtfLocaBereich || (d | []N8; s | *Schrift; gid | N32) -> (ab | N64 = 0; ende | N64 = 0; ok | Bool = unwahr)
 {
     o0 | N64 = 0.
     o1 | N64 = 0.
@@ -1443,7 +1446,7 @@ SfTtfLocaBereich || (d | []N8; s | *Schrift; gid | N32) -> (ab | N64 = 0; ende |
     ergo s/glyf/ab + o0; s/glyf/ab + o1; wahr.
 }
 
-SfTtfUmriss || (d | []N8; s | *Schrift; gid | N32; affin | *SfAffin; tiefe | N64;
+#lokal SfTtfUmriss || (d | []N8; s | *Schrift; gid | N32; affin | *SfAffin; tiefe | N64;
                 aus | *Umriss; wirt | *dyn Speicherwirt) -> Fehler
 {
     wenn tiefe > SCHRIFT_KOMPOSIT_TIEFE { ergo /UngültigesFormat. }
@@ -1705,7 +1708,7 @@ SfTtfUmriss || (d | []N8; s | *Schrift; gid | N32; affin | *SfAffin; tiefe | N64
 ## Umriss-Dekodierung: OpenType CFF (`CFF ` Type-2-Charstrings)
 ## ---------------------------------------------------------------------------
 
-SfCffZustand || schablone
+#lokal SfCffZustand || schablone
 {
     stapel      | [SCHRIFT_CFF_STAPEL_MAX]D32.
     tiefe       | N64.
@@ -1720,19 +1723,19 @@ SfCffZustand || schablone
     beendet     | Bool.
 }
 
-SfCffBias || (anzahl | N64) -> G32
+#lokal SfCffBias || (anzahl | N64) -> G32
 {
     wenn anzahl < 1240 { ergo 107. }
     wenn anzahl < 33900 { ergo 1131. }
     ergo 32768.
 }
 
-SfCffPunkt || (z | *SfCffZustand; x | D32; y | D32) -> Vek2
+#lokal SfCffPunkt || (z | *SfCffZustand; x | D32; y | D32) -> Vek2
 {
     ergo { /x = x * z/skala_x; /y = y * z/skala_y }.
 }
 
-SfCffSchließe || (z | *SfCffZustand; aus | *Umriss) -> Fehler
+#lokal SfCffSchließe || (z | *SfCffZustand; aus | *Umriss) -> Fehler
 {
     wenn z/offen
     {
@@ -1746,7 +1749,7 @@ SfCffSchließe || (z | *SfCffZustand; aus | *Umriss) -> Fehler
     ergo /KeinFehler.
 }
 
-SfCffGehe || (z | *SfCffZustand; aus | *Umriss; dx | D32; dy | D32) -> Fehler
+#lokal SfCffGehe || (z | *SfCffZustand; aus | *Umriss; dx | D32; dy | D32) -> Fehler
 {
     SfCffSchließe(z; aus) oder_ergo.
     z/x += dx.
@@ -1757,14 +1760,14 @@ SfCffGehe || (z | *SfCffZustand; aus | *Umriss; dx | D32; dy | D32) -> Fehler
     ergo aus/befehle/VersucheAnhängen(/GeheZu(SfCffPunkt(z; z/x; z/y))).
 }
 
-SfCffLinie || (z | *SfCffZustand; aus | *Umriss; dx | D32; dy | D32) -> Fehler
+#lokal SfCffLinie || (z | *SfCffZustand; aus | *Umriss; dx | D32; dy | D32) -> Fehler
 {
     z/x += dx.
     z/y += dy.
     ergo aus/befehle/VersucheAnhängen(/LinieZu(SfCffPunkt(z; z/x; z/y))).
 }
 
-SfCffKubisch || (z | *SfCffZustand; aus | *Umriss; dx1 | D32; dy1 | D32; dx2 | D32; dy2 | D32; dx3 | D32; dy3 | D32) -> Fehler
+#lokal SfCffKubisch || (z | *SfCffZustand; aus | *Umriss; dx1 | D32; dy1 | D32; dx2 | D32; dy2 | D32; dx3 | D32; dy3 | D32) -> Fehler
 {
     c1x | D32 = z/x + dx1.
     c1y | D32 = z/y + dy1.
@@ -1779,14 +1782,14 @@ SfCffKubisch || (z | *SfCffZustand; aus | *Umriss; dx1 | D32; dy1 | D32; dx2 | D
     }).
 }
 
-SfCffEntferneErstes || (z | *SfCffZustand)
+#lokal SfCffEntferneErstes || (z | *SfCffZustand)
 {
     wenn z/tiefe == 0 { ergo. }
     für i | N64(1)..z/tiefe { z/stapel[i - 1] = z/stapel[i]. }
     z/tiefe -= 1.
 }
 
-SfCffAusführen || (d | []N8; s | *Schrift; lokal | *SfCffIndex; bereich | SfBereich;
+#lokal SfCffAusführen || (d | []N8; s | *Schrift; lokal | *SfCffIndex; bereich | SfBereich;
                    aufruf_tiefe | N64; z | *SfCffZustand; aus | *Umriss) -> Fehler
 {
     wenn aufruf_tiefe > SCHRIFT_CFF_AUFRUF_MAX { ergo /UngültigesFormat. }
@@ -2212,13 +2215,13 @@ impl Schrift
 ## Analytischer Scanline-Rasterer (Flächenabdeckung, Nicht-Null-Windungsregel)
 ## ---------------------------------------------------------------------------
 
-SfStrecke || schablone
+#lokal SfStrecke || schablone
 {
     x0, y0 | D32.
     x1, y1 | D32.
 }
 
-SfGlätteQuadratisch || (p0 | Vek2; p1 | Vek2; p2 | Vek2; tiefe | N64; strecken | *Liste[SfStrecke]) -> Fehler
+#lokal SfGlätteQuadratisch || (p0 | Vek2; p1 | Vek2; p2 | Vek2; tiefe | N64; strecken | *Liste[SfStrecke]) -> Fehler
 {
     mx | D32 = (p0/x + p2/x) * 0,5 - p1/x.
     my | D32 = (p0/y + p2/y) * 0,5 - p1/y.
@@ -2233,7 +2236,7 @@ SfGlätteQuadratisch || (p0 | Vek2; p1 | Vek2; p2 | Vek2; tiefe | N64; strecken 
     ergo SfGlätteQuadratisch(m; q1; p2; tiefe + 1; strecken).
 }
 
-SfGlätteKubisch || (p0 | Vek2; p1 | Vek2; p2 | Vek2; p3 | Vek2; tiefe | N64; strecken | *Liste[SfStrecke]) -> Fehler
+#lokal SfGlätteKubisch || (p0 | Vek2; p1 | Vek2; p2 | Vek2; p3 | Vek2; tiefe | N64; strecken | *Liste[SfStrecke]) -> Fehler
 {
     d1x | D32 = 3 * p1/x - 2 * p0/x - p3/x.
     d1y | D32 = 3 * p1/y - 2 * p0/y - p3/y.
@@ -2259,7 +2262,7 @@ SfGlätteKubisch || (p0 | Vek2; p1 | Vek2; p2 | Vek2; p3 | Vek2; tiefe | N64; st
 }
 
 ## Trägt den Beitrag einer Teil-Strecke in einer einzelnen Pixelzelle (px; py) ein
-SfRasterZelle || (delta | []D32; spalten | N64; breite | G64; py | N64;
+#lokal SfRasterZelle || (delta | []D32; spalten | N64; breite | G64; py | N64;
                   px | G64; x_mitte | D32; cdy | D32; richtung | D32)
 {
     zeile | N64 = py * spalten.
@@ -2277,7 +2280,7 @@ SfRasterZelle || (delta | []D32; spalten | N64; breite | G64; py | N64;
     }
 }
 
-SfRasterStrecke || (delta | []D32; spalten | N64; breite | G64; höhe | G64; st | SfStrecke)
+#lokal SfRasterStrecke || (delta | []D32; spalten | N64; breite | G64; höhe | G64; st | SfStrecke)
 {
     x0 | D32 = st/x0.
     y0 | D32 = st/y0.

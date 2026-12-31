@@ -101,13 +101,16 @@ Regexgruppe || schablone
 ##* So viele Gruppen hat ein Muster höchstens
 REGEX_GRUPPEN_MAX  || 64.
 ## Größe des übersetzten Musters, Verschachtelung und größte Zahl in `{n,m}`
-REGEX_BEFEHLE_MAX  || 20000.
-REGEX_TIEFE_MAX    || 60.
-REGEX_WIEDERHOLUNG || 1000.
+#lokal
+{
+    REGEX_BEFEHLE_MAX  || 20000.
+    REGEX_TIEFE_MAX    || 60.
+    REGEX_WIEDERHOLUNG || 1000.
+}
 ## Nicht belegte Stelle
-REGEX_LEER         || N64/MAX.
+#lokal REGEX_LEER         || N64/MAX.
 ## `{n,}`, `*` und `+`: ohne Obergrenze
-REGEX_OFFEN        || N32/MAX.
+#lokal REGEX_OFFEN        || N32/MAX.
 
 RegexBefehlsart || variante(N8)
 {
@@ -158,7 +161,7 @@ RegexRückweg || schablone
 ## ---------------------------------------------------------------------------
 
 ##* Das Zeichen ab Byte `i` und seine Länge; ungültiges UTF-8 ist ein Ersatzzeichen von einem Byte
-RegexLies || (t | Text; i | N64) -> (zeichen | N32; länge | N64)
+#lokal RegexLies || (t | Text; i | N64) -> (zeichen | N32; länge | N64)
 {
     b | N8 = t/daten[i].
     wenn b < 128 { ergo N32(b); 1. }
@@ -178,7 +181,7 @@ RegexLies || (t | Text; i | N64) -> (zeichen | N32; länge | N64)
 }
 
 ##* Der Kleinbuchstabe zu `z` (lateinisch samt Umlauten, griechisch, kyrillisch)
-RegexKlein || (z | N32) -> N32
+#lokal RegexKlein || (z | N32) -> N32
 {
     wenn z >= 65 ∧ z <= 90 { ergo z + 32. }
     wenn z < 192 { ergo z. }
@@ -193,7 +196,7 @@ RegexKlein || (z | N32) -> N32
 }
 
 ##* Gehört `z` zu einem Wort: Buchstabe, Ziffer oder Unterstrich
-RegexWortzeichen || (z | N32) -> Bool
+#lokal RegexWortzeichen || (z | N32) -> Bool
 {
     wenn z < 128 { ergo (z >= 48 ∧ z <= 57) ∨ (z >= 65 ∧ z <= 90) ∨ (z >= 97 ∧ z <= 122) ∨ z == 95. }
     wenn z == 215 ∨ z == 247 { ergo unwahr. }
@@ -201,7 +204,7 @@ RegexWortzeichen || (z | N32) -> Bool
 }
 
 ##* Steht ab Byte `i` ein Wortzeichen?
-RegexWortAn || (text | Text; i | N64) -> Bool
+#lokal RegexWortAn || (text | Text; i | N64) -> Bool
 {
     wenn i >= text/länge { ergo unwahr. }
     z; * |= RegexLies(text; i).

@@ -72,7 +72,7 @@
         CoTaskMemFree    || (block | Option[[*]N16]).
     }
 
-    SchreibtischSchale || fremd »shell32«
+    #lokal SchreibtischSchale || fremd »shell32«
     {
         ShellExecuteW               || (hwnd | Option[[*]N8]; tat | [*]N16; datei | [*]N16; argumente | Option[[*]N16]; ordner | Option[[*]N16];
                                         zeigen | G32) -> N64.
@@ -80,7 +80,7 @@
     }
 
     ## Eine Kennung aus ihren Zahlen, wie sie in ShObjIdl.h stehen
-    SchreibtischKennungAus || (a | N32; b | N16; c | N16; d | N64) -> SchreibtischKennung
+    #lokal SchreibtischKennungAus || (a | N32; b | N16; c | N16; d | N64) -> SchreibtischKennung
     {
         erg | SchreibtischKennung = { /a = a; /b = b; /c = c }.
         rest | N64 = d.
@@ -93,14 +93,14 @@
     }
 
     ## `merkmale` mit dem Bit `bit`
-    SchreibtischMit || (merkmale | N32; bit | N32) -> N32
+    #lokal SchreibtischMit || (merkmale | N32; bit | N32) -> N32
     {
         wenn (merkmale : bit) % 2 == 1 { ergo merkmale. }
         ergo merkmale + bit.
     }
 
     ## Ein COM-Aufruf ohne Erfolg
-    SchreibtischNio || (ergebnis | G32) -> Fehler { ergo /System(G64(ergebnis)). }
+    #lokal SchreibtischNio || (ergebnis | G32) -> Fehler { ergo /System(G64(ergebnis)). }
 
     ## Legt den Dialog an und stellt alles ein, zeigt ihn aber noch nicht. COM ist schon da
     SchreibtischBauen || (stil | *Dateidialogstil) -> (dialog | Option[*SchreibtischDialog] = /Nichts; fehler | Fehler = /KeinFehler)
@@ -134,7 +134,7 @@
         ergo neu; /KeinFehler.
     }
 
-    SchreibtischEinstellen || (d | *SchreibtischDialog; stil | *Dateidialogstil) -> Fehler
+    #lokal SchreibtischEinstellen || (d | *SchreibtischDialog; stil | *Dateidialogstil) -> Fehler
     {
         merkmale | N32 = 0.
         status | G32 = d/tabelle/GetOptions(d; &merkmale).
@@ -189,7 +189,7 @@
     }
 
     ## Die Dateitypen und beim Speichern die Endung, die ein Name ohne Endung bekommt
-    SchreibtischFiltern || (d | *SchreibtischDialog; stil | *Dateidialogstil) -> Fehler
+    #lokal SchreibtischFiltern || (d | *SchreibtischDialog; stil | *Dateidialogstil) -> Fehler
     {
         weit, alle | Liste[N16] = {}.
         final weit/Freigeben().
@@ -255,7 +255,7 @@
         ergo ziel/Abschließen().
     }
 
-    SchreibtischErgebnis || (d | *SchreibtischDialog; art | Dateidialogart; ziel | *Dateiauswahl) -> Fehler
+    #lokal SchreibtischErgebnis || (d | *SchreibtischDialog; art | Dateidialogart; ziel | *Dateiauswahl) -> Fehler
     {
         wenn art != /Mehrere
         {
@@ -306,7 +306,7 @@
         ergo /KeinFehler.
     }
 
-    SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
+    #lokal SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
     {
         besitzer | Option[[*]N8] = /Nichts.
         weiche fenster
@@ -342,7 +342,7 @@
         ergo fehler.
     }
 
-    SchreibtischBsAdresse || (adresse | Text) -> Fehler
+    #lokal SchreibtischBsAdresse || (adresse | Text) -> Fehler
     {
         tat, ziel | Liste[N16] = {}.
         final tat/Freigeben().
@@ -356,7 +356,7 @@
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux
 {
-    SchreibtischC || fremd »c«
+    #lokal SchreibtischC || fremd »c«
     {
         popen  || (befehl | [*]N8; art | [*]N8) -> Option[[*]N8].
         pclose || (strom | [*]N8) -> G32.
@@ -416,7 +416,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ## Der Anfang der Auswahl: Ordner und vorgeschlagener Name zusammen
-    SchreibtischAnfang || (stil | *Dateidialogstil; ziel | *Textwirt) -> Fehler
+    #lokal SchreibtischAnfang || (stil | *Dateidialogstil; ziel | *Textwirt) -> Fehler
     {
         ## Ein Name wie »-x« ist für die Programme sonst eine Angabe
         wenn stil/ordner/länge > 0
@@ -505,7 +505,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo ziel/VersucheAnhängenText(» 2>/dev/null«).
     }
 
-    SchreibtischOhneStrich || (t | Text; ziel | *Textwirt) -> Fehler
+    #lokal SchreibtischOhneStrich || (t | Text; ziel | *Textwirt) -> Fehler
     {
         für i | 0..t/länge
         {
@@ -533,7 +533,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo /KeinFehler.
     }
 
-    SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
+    #lokal SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
     {
         zeile, ausgabe | Textwirt = {}.
         final zeile/Freigeben().
@@ -549,7 +549,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo SchreibtischZeilen(ausgabe/AlsText(); ziel).
     }
 
-    SchreibtischBsAdresse || (adresse | Text) -> Fehler
+    #lokal SchreibtischBsAdresse || (adresse | Text) -> Fehler
     {
         wenn ¬SchreibtischHat(»xdg-open«) { ergo /NichtUnterstützt. }
         zeile, leer | Textwirt = {}.
@@ -567,7 +567,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 }
 sonst #wenn BETRIEBSSYSTEM == /Web
 {
-    SchreibtischSeite || fremd »erkunder«
+    #lokal SchreibtischSeite || fremd »erkunder«
     {
         vorhanden       || () -> G32.
         ##* Öffnet die Adresse in einem neuen Tab
@@ -575,9 +575,9 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     }
 
     ## Der Erkunder gibt Programmen keine Pfade
-    SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
 
-    SchreibtischBsAdresse || (adresse | Text) -> Fehler
+    #lokal SchreibtischBsAdresse || (adresse | Text) -> Fehler
     {
         wenn SchreibtischSeite/vorhanden() == 0 { ergo /NichtUnterstützt. }
         SchreibtischSeite/adresse_öffnen(adresse/daten; adresse/länge).
@@ -586,8 +586,8 @@ sonst #wenn BETRIEBSSYSTEM == /Web
 }
 sonst
 {
-    SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
-    SchreibtischBsAdresse || (adresse | Text) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal SchreibtischBsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal SchreibtischBsAdresse || (adresse | Text) -> Fehler { ergo /NichtUnterstützt. }
 }
 
 ## »png;jpg« wird zu `*.png;*.jpg`; `*` und leer nehmen alles

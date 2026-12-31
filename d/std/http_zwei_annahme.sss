@@ -6,16 +6,16 @@
 ## Die Sperre des Betriebs kommt vor der einer Verbindung, nie umgekehrt.
 
 ## So viele zurückgesetzte Ströme merkt sich eine Verbindung: Was für sie noch ankommt, war unterwegs, für andere ist es ein Fehler
-HTTP2_VERLASSENE || 100.
+#lokal HTTP2_VERLASSENE || 100.
 ## Um so viele darf die Zahl der Ströme, aus denen nichts wurde, die der ordentlich beendeten übersteigen. Wer ständig Aufträge
 ## schickt und gleich wieder abbricht, macht uns Arbeit und sich keine.
 HTTP2_ABBRÜCHE   || 200.
 
-HTTP2_ANGABENZAHL || 4.
-HTTP2_ANGABEN | [HTTP2_ANGABENZAHL]Text = { »:method«; »:scheme«; »:authority«; »:path« }.
+#lokal HTTP2_ANGABENZAHL || 4.
+#lokal HTTP2_ANGABEN | [HTTP2_ANGABENZAHL]Text = { »:method«; »:scheme«; »:authority«; »:path« }.
 
 ## Was hinter `name` steht, sonst leer
-Http2Wert || (zeilen | *HpackZeilen; name | Text) -> Text
+#lokal Http2Wert || (zeilen | *HpackZeilen; name | Text) -> Text
 {
     für i | 0..zeilen/Anzahl()
     {
@@ -26,7 +26,7 @@ Http2Wert || (zeilen | *HpackZeilen; name | Text) -> Text
 }
 
 ## Hat diese Anfrage die Form, die HTTP/2 verlangt? Wenn nicht, bekommt sie keine Antwort, sondern wird zurückgesetzt.
-Http2AnfrageGilt || (zeilen | *HpackZeilen) -> Bool
+#lokal Http2AnfrageGilt || (zeilen | *HpackZeilen) -> Bool
 {
     da | [HTTP2_ANGABENZAHL]N64 = {}.
     gewöhnliche | Bool = unwahr.
@@ -272,7 +272,7 @@ impl Http2Verbindung
 }
 
 ## Der Auftrag aus `s` ist erledigt; `grund`, falls er nicht zu Ende ist
-Http2Abgeben || (s | *Http2Strom; grund | N64)
+#lokal Http2Abgeben || (s | *Http2Strom; grund | N64)
 {
     v | *Http2Verbindung = s/verbindung.
     ## Die Antwort ist ganz draußen, nur den Rest der Anfrage wollte niemand
@@ -284,7 +284,7 @@ Http2Abgeben || (s | *Http2Strom; grund | N64)
 }
 
 ## Der Faden einer Verbindung, die sich auf HTTP/2 geeinigt hat
-Http2Bedienen || (b | *HttpBedienung)
+#lokal Http2Bedienen || (b | *HttpBedienung)
 {
     a | *HttpAuftrag = &b/auftrag.
     neu; * |= Http2VerbindungNeu(a/verbindung; »«; /Etwas(b)).
@@ -305,7 +305,7 @@ Http2Bedienen || (b | *HttpBedienung)
 }
 
 ## Ein Faden für Aufträge über HTTP/2: erst `erster`, dann, was wartet
-Http2AufträgeBearbeiten || (erster | *Http2Strom)
+#lokal Http2AufträgeBearbeiten || (erster | *Http2Strom)
 {
     betrieb | *HttpBetrieb = weiche erster/verbindung/dienst { /Etwas(b) => b/betrieb. /Nichts => unerreichbar. }.
     ## `erster` gibt es bald nicht mehr; wessen Auftrag es ist, setzt `Bearbeiten` jedes Mal

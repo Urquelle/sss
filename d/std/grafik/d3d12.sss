@@ -34,10 +34,13 @@ D3D12Stil || schablone
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ## Größte Kantenlänge einer Textur in D3D12
-    D3D_SEITE_MAX      || 16384.
-    D3D_KONSTANTEN     || 4194304.   ## Bytes für die Uniforms einer Abgabe
-    D3D_LESESICHTEN    || 4096.      ## Plätze für Texturbindungen einer Abgabe
-    D3D_ABTASTERSÄTZE  || 256.       ## jede Kombination aus vier Abtasterarten
+    #lokal
+    {
+        D3D_SEITE_MAX      || 16384.
+        D3D_KONSTANTEN     || 4194304.   ## Bytes für die Uniforms einer Abgabe
+        D3D_LESESICHTEN    || 4096.      ## Plätze für Texturbindungen einer Abgabe
+        D3D_ABTASTERSÄTZE  || 256.       ## jede Kombination aus vier Abtasterarten
+    }
 
     D3dPuffer || schablone
     {
@@ -91,7 +94,7 @@ D3D12Stil || schablone
     }
 
     ## Legt `kette` über das Fenster; `/Nichts`, wenn das nicht geht, dann ist nichts davon übrig
-    D3dSchichtBauen || (hwnd | [*]N8; kette | *DxKette) -> Option[D3dSchicht]
+    #lokal D3dSchichtBauen || (hwnd | [*]N8; kette | *DxKette) -> Option[D3dSchicht]
     {
         modul | Option[*N8] = DxSystem/Lade(»dcomp.dll«/daten).
         wenn ¬DxDa(modul) { ergo /Nichts. }
@@ -124,7 +127,7 @@ D3D12Stil || schablone
     }
 
     ## Vor der Kette freigeben
-    D3dSchichtFreigeben || (schicht | Option[D3dSchicht])
+    #lokal D3dSchichtFreigeben || (schicht | Option[D3dSchicht])
     {
         weiche schicht
         {
@@ -207,7 +210,7 @@ D3D12Stil || schablone
     }
 
     ## Hält bei einem Fehler an, der nur ein Fehler in dieser Einheit oder im Treiber sein kann
-    D3dGut || (ergebnis | G32; was | Text)
+    #lokal D3dGut || (ergebnis | G32; was | Text)
     {
         wenn ergebnis >= 0 { ergo. }
         #ausgabe was
@@ -216,7 +219,7 @@ D3D12Stil || schablone
     }
 
     ## `E_OUTOFMEMORY` wird zu `KeinSpeicher`, alles andere zu `GrafikFehler`
-    D3dFehler || (ergebnis | G32) -> Fehler
+    #lokal D3dFehler || (ergebnis | G32) -> Fehler
     {
         wenn ergebnis >= 0 { ergo /KeinFehler. }
         wenn ergebnis == -2147024882 { ergo /KeinSpeicher. }
@@ -224,14 +227,14 @@ D3D12Stil || schablone
     }
 
     ## Die Fehlerausgabe von `D3DCompile` (ein Programmfehler im Übersetzer)
-    D3dBlobText || (blob | *DxBlob) -> Text
+    #lokal D3dBlobText || (blob | *DxBlob) -> Text
     {
         anfang |= blob/tabelle/GetBufferPointer(blob).
         länge |= blob/tabelle/GetBufferSize(blob).
         ergo { /daten = anfang; /länge = länge }.
     }
 
-    D3dÜbersetze || (kern | *D3dKern; quelle | Text; einstieg | [*]N8; ziel | [*]N8) -> *DxBlob
+    #lokal D3dÜbersetze || (kern | *D3dKern; quelle | Text; einstieg | [*]N8; ziel | [*]N8) -> *DxBlob
     {
         code | Option[*DxBlob] = /Nichts.
         meldungen | Option[*DxBlob] = /Nichts.
@@ -261,10 +264,10 @@ D3D12Stil || schablone
     }
 
     ## Merkmale eines Haufens: nur die Grafikeinheit selbst greift zu, oder auch die Shader
-    D3D_HAUFEN_INTERN || 0.
-    D3D_HAUFEN_FÜR_SHADER || 1.
+    #lokal D3D_HAUFEN_INTERN || 0.
+    #lokal D3D_HAUFEN_FÜR_SHADER || 1.
 
-    D3dHaufen || (gerät | *DxGerät; art | G32; anzahl | N32; merkmale | G32) -> *DxHaufen
+    #lokal D3dHaufen || (gerät | *DxGerät; art | G32; anzahl | N32; merkmale | G32) -> *DxHaufen
     {
         beschreibung | DxHaufenArt = { /art = art; /anzahl = anzahl; /merkmale = merkmale }.
         kennung | DxGuid = DxKennungHaufen().
@@ -279,14 +282,14 @@ D3D12Stil || schablone
         unerreichbar.
     }
 
-    D3dPufferArt || (größe | N64) -> DxRessourcenArt
+    #lokal D3dPufferArt || (größe | N64) -> DxRessourcenArt
     {
         ergo { /dimension = 1; /ausrichtung = 0; /breite = größe; /höhe = 1; /tiefe = 1; /stufen = 1; /format = 0;
                /muster = 1; /güte = 0; /anordnung = 1; /merkmale = 0 }.
     }
 
     ## `art`: 1 = Grafikspeicher, 2 = Hochladen, 3 = Zurücklesen
-    D3dRessource || (gerät | *DxGerät; art | G32; beschreibung | *DxRessourcenArt; zustand | G32)
+    #lokal D3dRessource || (gerät | *DxGerät; art | G32; beschreibung | *DxRessourcenArt; zustand | G32)
         -> (ressource | Option[*DxRessource] = /Nichts; fehler | Fehler = /KeinFehler)
     {
         halde | DxHaldenArt = { /art = art; /seiten = 0; /speicher = 0; /erzeuger = 1; /sichtbar = 1 }.
@@ -296,7 +299,7 @@ D3D12Stil || schablone
         ergo ressource; D3dFehler(ergebnis).
     }
 
-    D3dBilde || (ressource | *DxRessource) -> [*]N8
+    #lokal D3dBilde || (ressource | *DxRessource) -> [*]N8
     {
         ## Gelesen wird nichts: der Bereich ist leer
         bereich | DxBereich = { /anfang = 0; /ende = 0 }.
@@ -311,12 +314,12 @@ D3D12Stil || schablone
         unerreichbar.
     }
 
-    D3dEntferne || (ressource | *DxRessource)
+    #lokal D3dEntferne || (ressource | *DxRessource)
     {
         rest |= ressource/tabelle/Release(ressource).
     }
 
-    D3dAbtasterArt || (art | Abtasterbeschreibung) -> DxAbtasterArt
+    #lokal D3dAbtasterArt || (art | Abtasterbeschreibung) -> DxAbtasterArt
     {
         d | DxAbtasterArt = { /filter = 0; /u = 3; /v = 3; /w = 3; /verschiebung = 0; /anisotropie = 1; /vergleich = 1;
                               /rand = {}; /stufe_min = 0; /stufe_max = 0 }.
@@ -1696,7 +1699,7 @@ sonst
     ##* D3D12 gibt es nur unter Windows: `Neu` liefert hier `NichtUnterstützt`.
     D3D12Grafikeinheit || schablone { wirt | Option[*dyn Speicherwirt]. }
 
-    D3dFehlt || ()
+    #lokal D3dFehlt || ()
     {
         Panik(»Grafikeinheit: D3D12 gibt es nur unter Windows«).
     }

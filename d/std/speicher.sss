@@ -462,7 +462,7 @@ Arenablock || schablone
 }
 
 ## Ausrichtung der Blöcke beim Basiswirt; so liegt auch der Anfang der Nutzdaten (Kopf: 16 Bytes) richtig
-ARENABLOCK_AUSRICHTUNG || 16.
+#lokal ARENABLOCK_AUSRICHTUNG || 16.
 
 ##* Eine `Arenawirt`-Arena, die nicht an einer festen Größe scheitert: Reicht der aktuelle Block nicht, holt sie
 ##* beim Basiswirt einen neuen (mindestens so groß wie der letzte, wie `startgröße` und wie die Anforderung),
@@ -952,9 +952,9 @@ standard_wirt | Haldenwirt = { /belegt = 0 }.
 ## »Ausführen« meldet der Ersteller offene Blöcke und doppelte Freigaben auf stderr.
 #wenn SICHERHEITSMODUS == /Debug
 {
-    standard_prüfwirt | Prüfwirt = undefiniert.
+    #lokal standard_prüfwirt | Prüfwirt = undefiniert.
 
-    StandardPrüfwirt || (basis | *dyn Speicherwirt) -> *dyn Speicherwirt
+    #lokal StandardPrüfwirt || (basis | *dyn Speicherwirt) -> *dyn Speicherwirt
     {
         standard_prüfwirt = Prüfwirt/Neu(basis).
         ergo &standard_prüfwirt.

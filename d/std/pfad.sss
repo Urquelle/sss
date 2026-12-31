@@ -15,13 +15,13 @@ PfadTrenner || (b | N8) -> Bool
     ergo b == 47 ∨ b == 92.
 }
 
-PfadBytes || (t | Text) -> []N8
+#lokal PfadBytes || (t | Text) -> []N8
 {
     ergo { /daten = t/daten; /länge = t/länge }.
 }
 
 ## Bytes der Wurzel: »/«, »C:«, »C:/« oder »//server/freigabe/«; 0 bei relativen Pfaden
-PfadWurzel || (p | []N8) -> N64
+#lokal PfadWurzel || (p | []N8) -> N64
 {
     wenn p/länge >= 2
     {
@@ -55,7 +55,7 @@ PfadWurzel || (p | []N8) -> N64
 }
 
 ## Ende ohne die Trenner am Schluss, aber nie in die Wurzel hinein
-PfadEnde || (p | []N8; wurzel | N64) -> N64
+#lokal PfadEnde || (p | []N8; wurzel | N64) -> N64
 {
     ende | N64 = p/länge.
     solange ende > wurzel
@@ -67,7 +67,7 @@ PfadEnde || (p | []N8; wurzel | N64) -> N64
 }
 
 ## Beginn des letzten Namens in p[..ende]
-PfadNamensanfang || (p | []N8; wurzel | N64; ende | N64) -> N64
+#lokal PfadNamensanfang || (p | []N8; wurzel | N64; ende | N64) -> N64
 {
     i | N64 = ende.
     solange i > wurzel
@@ -80,7 +80,7 @@ PfadNamensanfang || (p | []N8; wurzel | N64; ende | N64) -> N64
 
 ## Stelle des Punktes, der die Erweiterung beginnt, sonst die Länge des Namens.
 ## Ein Punkt am Anfang (».profil«) und die Namen ».« und »..« haben keine Erweiterung.
-PfadPunkt || (name | []N8) -> N64
+#lokal PfadPunkt || (name | []N8) -> N64
 {
     wenn name/länge == 2
     {

@@ -197,14 +197,14 @@ Beliebig || schablone #eingebaut
 }
 
 ##* Der Aufbau einer Sicht im Speicher
-Sichtkopf || schablone
+#lokal Sichtkopf || schablone
 {
     daten | [*]N8.
     länge | N64.
 }
 
 ##* Ein Zeiger im Speicher
-Zeigerzelle || schablone
+#lokal Zeigerzelle || schablone
 {
     zeiger | [*]N8.
 }
@@ -231,7 +231,7 @@ Als || (?T | typ; beliebig | Beliebig) -> *T
 }
 
 ##* Die Zahl, auf die `daten` zeigt; für die Routinen darunter
-LeseGanzzahl || (daten | [*]N8; größe | N64; vorzeichen | Bool) -> G128
+#lokal LeseGanzzahl || (daten | [*]N8; größe | N64; vorzeichen | Bool) -> G128
 {
     wenn vorzeichen
     {

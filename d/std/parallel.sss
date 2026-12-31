@@ -69,7 +69,7 @@ Loslösen || (faden | *Faden)
     }
 
     ## Dieselben Funktionen gelten für beide Arten von Sperren, der Name der Bindung unterscheidet sie
-    SystemLesen || fremd »kernel32«
+    #lokal SystemLesen || fremd »kernel32«
     {
         AcquireSRWLockShared    || (sperre | *LeseSchreibSperre).
         ReleaseSRWLockShared    || (sperre | *LeseSchreibSperre).
@@ -506,7 +506,7 @@ Auswahlplatz || schablone
 
 ## Die folgenden drei nur unter der Sperre des Kanals, zu dem die Liste gehört
 
-AuswahlWecken || (liste | Option[*Auswahlplatz])
+#lokal AuswahlWecken || (liste | Option[*Auswahlplatz])
 {
     rest | Option[*Auswahlplatz] = liste.
     solange wahr
@@ -533,14 +533,14 @@ AuswahlWecken || (liste | Option[*Auswahlplatz])
     }
 }
 
-AuswahlEintragen || (liste | *Option[*Auswahlplatz]; platz | *Auswahlplatz; zeichen | *Auswahlzeichen)
+#lokal AuswahlEintragen || (liste | *Option[*Auswahlplatz]; platz | *Auswahlplatz; zeichen | *Auswahlzeichen)
 {
     platz/zeichen = /Etwas(zeichen).
     platz/nächster = *liste.
     *liste = /Etwas(platz).
 }
 
-AuswahlAustragen || (liste | *Option[*Auswahlplatz]; platz | *Auswahlplatz)
+#lokal AuswahlAustragen || (liste | *Option[*Auswahlplatz]; platz | *Auswahlplatz)
 {
     stelle | *Option[*Auswahlplatz] = liste.
     solange wahr
@@ -673,7 +673,7 @@ impl[T] Auswahlfall für Sendeauswahl[T]
 }
 
 ## Der erste bereite Fall, ohne zu warten
-AuswahlVersuchen || (fälle | []*dyn Auswahlfall) -> Option[N64]
+#lokal AuswahlVersuchen || (fälle | []*dyn Auswahlfall) -> Option[N64]
 {
     für i | 0..fälle/länge
     {
@@ -686,7 +686,7 @@ AuswahlVersuchen || (fälle | []*dyn Auswahlfall) -> Option[N64]
 }
 
 ## Schläft auf dem Zeichen, bis ein Fall bereit ist oder die Zeit um ist; ohne `wartezeit` beliebig lange
-AuswahlWarten || (fälle | []*dyn Auswahlfall; wartezeit | Option[Zeitspanne]) -> Option[N64]
+#lokal AuswahlWarten || (fälle | []*dyn Auswahlfall; wartezeit | Option[Zeitspanne]) -> Option[N64]
 {
     beginn | Uhr = Uhr/Starten().
     zeichen | Auswahlzeichen = {}.
@@ -879,7 +879,7 @@ Pool || schablone
     fäden     | []Faden.   ##* leer: nicht gestartet
 }
 
-PoolArbeiter || (pool | *Pool)
+#lokal PoolArbeiter || (pool | *Pool)
 {
     solange wahr
     {

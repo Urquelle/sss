@@ -7,12 +7,12 @@
 #import "std/text.sss".
 
 ## Platz für einen Dateinamen als UTF-8: 260 Einheiten UTF-16 zu höchstens 3 Bytes, unter Linux höchstens 255 Bytes
-DATEI_NAME_PLATZ || 780.
+#lokal DATEI_NAME_PLATZ || 780.
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ## Aufbau wie WIN32_FIND_DATAW
-    DateiSuchdaten || schablone
+    #lokal DateiSuchdaten || schablone
     {
         merkmale     | N32.
         zeiten       | [6]N32.
@@ -23,7 +23,7 @@ DATEI_NAME_PLATZ || 780.
         kurzname     | [14]N16.
     }
 
-    DateiBs || fremd »kernel32«
+    #lokal DateiBs || fremd »kernel32«
     {
         CreateFileW          || (name | [*]N16; zugriff | N32; teilen | N32; schutz | Option[*N8]; wie | N32;
                                  merkmale | N32; vorlage | N64) -> N64.
@@ -46,7 +46,7 @@ DATEI_NAME_PLATZ || 780.
         GetLastError         || () -> N32.
     }
 
-    DateiBsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
+    #lokal DateiBsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
     {
         da |= DateiBs/GetLogicalDrives().
         wenn da == 0 { ergo BsFehler(). }
@@ -81,10 +81,10 @@ DATEI_NAME_PLATZ || 780.
     }
 
     ## INVALID_HANDLE_VALUE
-    DATEI_KEINE_KENNUNG || () -> N64 { ergo N64/MAX. }
+    #lokal DATEI_KEINE_KENNUNG || () -> N64 { ergo N64/MAX. }
 
     ## art: 0 lesen, 1 neu schreiben, 2 anhängen, 3 lesen und schreiben, 4 neu lesen und schreiben
-    DateiBsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
+    #lokal DateiBsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
@@ -103,13 +103,13 @@ DATEI_NAME_PLATZ || 780.
         ergo kennung; /KeinFehler.
     }
 
-    DateiBsSchließen || (kennung | N64) -> Fehler
+    #lokal DateiBsSchließen || (kennung | N64) -> Fehler
     {
         wenn DateiBs/CloseHandle(kennung) == 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiBsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    #lokal DateiBsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wunsch | N32 = 1073741824.
         wenn ziel/länge < 1073741824 { wunsch = N32(ziel/länge). }
@@ -122,7 +122,7 @@ DATEI_NAME_PLATZ || 780.
         ergo N64(gelesen); /KeinFehler.
     }
 
-    DateiBsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    #lokal DateiBsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         wunsch | N32 = 1073741824.
         wenn daten/länge < 1073741824 { wunsch = N32(daten/länge). }
@@ -132,7 +132,7 @@ DATEI_NAME_PLATZ || 780.
     }
 
     ## ab: 0 Anfang, 1 aktuell, 2 Ende
-    DateiBsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
+    #lokal DateiBsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
     {
         neu | G64 = 0.
         wenn DateiBs/SetFilePointerEx(kennung; versatz; &neu; ab) == 0 { ergo 0; /UngültigePosition. }
@@ -140,7 +140,7 @@ DATEI_NAME_PLATZ || 780.
     }
 
     ## art: 0 Datei, 1 Verzeichnis, 2 sonstiges; geändert: Nanosekunden seit 1970
-    DateiBsInfo || (pfad | Text) -> (größe | N64; art | N8; geändert | G64; fehler | Fehler)
+    #lokal DateiBsInfo || (pfad | Text) -> (größe | N64; art | N8; geändert | G64; fehler | Fehler)
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
@@ -158,7 +158,7 @@ DATEI_NAME_PLATZ || 780.
         ergo größe; art; (ticks - 116444736000000000) * 100; /KeinFehler.
     }
 
-    DateiBsLöschen || (pfad | Text) -> Fehler
+    #lokal DateiBsLöschen || (pfad | Text) -> Fehler
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
@@ -168,7 +168,7 @@ DATEI_NAME_PLATZ || 780.
         ergo /KeinFehler.
     }
 
-    DateiBsUmbenennen || (von | Text; nach | Text) -> Fehler
+    #lokal DateiBsUmbenennen || (von | Text; nach | Text) -> Fehler
     {
         a | Liste[N16] = {}.
         final a/Freigeben().
@@ -183,7 +183,7 @@ DATEI_NAME_PLATZ || 780.
         ergo /KeinFehler.
     }
 
-    DateiBsVerzeichnisAnlegen || (pfad | Text) -> Fehler
+    #lokal DateiBsVerzeichnisAnlegen || (pfad | Text) -> Fehler
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
@@ -193,7 +193,7 @@ DATEI_NAME_PLATZ || 780.
         ergo /KeinFehler.
     }
 
-    DateiBsVerzeichnisLöschen || (pfad | Text) -> Fehler
+    #lokal DateiBsVerzeichnisLöschen || (pfad | Text) -> Fehler
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
@@ -204,7 +204,7 @@ DATEI_NAME_PLATZ || 780.
     }
 
     ## Zustand einer offenen Verzeichnisaufzählung, den sich alle Kopien von `Verzeichnisinhalt` teilen
-    DateiSuche || schablone
+    #lokal DateiSuche || schablone
     {
         sperre  | DateiSperre.
         kennung | N64.
@@ -212,7 +212,7 @@ DATEI_NAME_PLATZ || 780.
         daten   | DateiSuchdaten.
     }
 
-    DateiBsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
+    #lokal DateiBsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
     {
         ## FindFirstFileW braucht ein Muster: pfad/*
         muster | Textwirt = {}.
@@ -232,7 +232,7 @@ DATEI_NAME_PLATZ || 780.
     }
 
     ## Schreibt den nächsten Namen nach `ziel` und liefert seine Länge, 0 am Ende
-    DateiBsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
+    #lokal DateiBsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
     {
         wenn ¬suche/erster
         {
@@ -247,7 +247,7 @@ DATEI_NAME_PLATZ || 780.
         ergo N64(n); art.
     }
 
-    DateiBsSucheSchließen || (suche | *DateiSuche)
+    #lokal DateiBsSucheSchließen || (suche | *DateiSuche)
     {
         DateiBs/FindClose(suche/kennung).
     }
@@ -255,7 +255,7 @@ DATEI_NAME_PLATZ || 780.
 sonst
 {
     ## Die Wurzel und was unter /media, /run/media oder /mnt eingehängt ist; ohne /proc (Erkunder) nur die Wurzel
-    DateiBsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
+    #lokal DateiBsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
     {
         ziel/Hinzufügen(»/«; »«; /Fest) oder_ergo.
         tabelle; status |= Datei/LeseAlles(»/proc/self/mounts«).
@@ -266,7 +266,7 @@ sonst
     }
 
     ## struct stat auf x86-64-Linux
-    DateiStat || schablone
+    #lokal DateiStat || schablone
     {
         gerät      | N64.
         knoten     | N64.
@@ -286,7 +286,7 @@ sonst
     }
 
     ## struct dirent auf x86-64-Linux
-    DateiEintrag || schablone
+    #lokal DateiEintrag || schablone
     {
         knoten  | N64.
         versatz | G64.
@@ -295,7 +295,7 @@ sonst
         name    | [256]N8.
     }
 
-    DateiBs || fremd »c«
+    #lokal DateiBs || fremd »c«
     {
         open     || (name | [*]N8; merkmale | G32; args | ...) -> G32.
         close    || (datei | G32) -> G32.
@@ -312,7 +312,7 @@ sonst
         closedir || (verzeichnis | [*]N8) -> G32.
     }
 
-    DateiBsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
+    #lokal DateiBsÖffnen || (pfad | Text; art | N8) -> (kennung | N64; fehler | Fehler)
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
@@ -331,34 +331,34 @@ sonst
         ergo N64(datei); /KeinFehler.
     }
 
-    DateiBsSchließen || (kennung | N64) -> Fehler
+    #lokal DateiBsSchließen || (kennung | N64) -> Fehler
     {
         wenn DateiBs/close(G32(kennung)) != 0 { ergo BsFehler(). }
         ergo /KeinFehler.
     }
 
-    DateiBsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
+    #lokal DateiBsLies || (kennung | N64; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         n |= DateiBs/read(G32(kennung); ziel/daten; ziel/länge).
         wenn n < 0 { ergo 0; BsFehler(). }
         ergo N64(n); /KeinFehler.
     }
 
-    DateiBsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
+    #lokal DateiBsSchreibe || (kennung | N64; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         n |= DateiBs/write(G32(kennung); daten/daten; daten/länge).
         wenn n < 0 { ergo 0; BsFehler(). }
         ergo N64(n); /KeinFehler.
     }
 
-    DateiBsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
+    #lokal DateiBsSpringe || (kennung | N64; versatz | G64; ab | N32) -> (position | N64; fehler | Fehler)
     {
         n |= DateiBs/lseek(G32(kennung); versatz; G32(ab)).
         wenn n < 0 { ergo 0; /UngültigePosition. }
         ergo N64(n); /KeinFehler.
     }
 
-    DateiBsInfo || (pfad | Text) -> (größe | N64; art | N8; geändert | G64; fehler | Fehler)
+    #lokal DateiBsInfo || (pfad | Text) -> (größe | N64; art | N8; geändert | G64; fehler | Fehler)
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
@@ -376,7 +376,7 @@ sonst
         ergo größe; art; s/änderung[0] * 1000000000 + s/änderung[1]; /KeinFehler.
     }
 
-    DateiBsLöschen || (pfad | Text) -> Fehler
+    #lokal DateiBsLöschen || (pfad | Text) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
@@ -386,7 +386,7 @@ sonst
         ergo /KeinFehler.
     }
 
-    DateiBsUmbenennen || (von | Text; nach | Text) -> Fehler
+    #lokal DateiBsUmbenennen || (von | Text; nach | Text) -> Fehler
     {
         a | Liste[N8] = {}.
         final a/Freigeben().
@@ -400,7 +400,7 @@ sonst
         ergo /KeinFehler.
     }
 
-    DateiBsVerzeichnisAnlegen || (pfad | Text) -> Fehler
+    #lokal DateiBsVerzeichnisAnlegen || (pfad | Text) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
@@ -410,7 +410,7 @@ sonst
         ergo /KeinFehler.
     }
 
-    DateiBsVerzeichnisLöschen || (pfad | Text) -> Fehler
+    #lokal DateiBsVerzeichnisLöschen || (pfad | Text) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
@@ -421,13 +421,13 @@ sonst
     }
 
     ## Zustand einer offenen Verzeichnisaufzählung, den sich alle Kopien von `Verzeichnisinhalt` teilen
-    DateiSuche || schablone
+    #lokal DateiSuche || schablone
     {
         sperre  | DateiSperre.
         kennung | Option[[*]N8].
     }
 
-    DateiBsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
+    #lokal DateiBsSucheÖffnen || (pfad | Text; suche | *DateiSuche) -> Fehler
     {
         c | Liste[N8] = {}.
         final c/Freigeben().
@@ -443,7 +443,7 @@ sonst
         ergo /KeinFehler.
     }
 
-    DateiBsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
+    #lokal DateiBsSucheWeiter || (suche | *DateiSuche; ziel | []N8) -> (länge | N64; art | N8)
     {
         weiche suche/kennung
         {
@@ -471,7 +471,7 @@ sonst
         }
     }
 
-    DateiBsSucheSchließen || (suche | *DateiSuche)
+    #lokal DateiBsSucheSchließen || (suche | *DateiSuche)
     {
         weiche suche/kennung
         {

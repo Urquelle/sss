@@ -15,20 +15,20 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
-    SystemStartdaten || schablone
+    #lokal SystemStartdaten || schablone
     {
         größe | N32.
         rest  | [25]N32.   ##* STARTUPINFOW, alles 0: Konsole und Standardkennungen erben
     }
 
-    SystemProzessdaten || schablone
+    #lokal SystemProzessdaten || schablone
     {
         prozess | N64.
         faden   | N64.
         nummern | [2]N32.
     }
 
-    SystemBs || fremd »kernel32«
+    #lokal SystemBs || fremd »kernel32«
     {
         GetCommandLineW         || () -> [*]N16.
         LocalFree               || (speicher | [*][*]N16) -> N64.
@@ -42,19 +42,19 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         CloseHandle             || (kennung | N64) -> G32.
     }
 
-    SystemShell || fremd »shell32«
+    #lokal SystemShell || fremd »shell32«
     {
         CommandLineToArgvW || (zeile | [*]N16; anzahl | *G32) -> Option[[*][*]N16].
     }
 
-    SystemCLaufzeit || fremd »c«
+    #lokal SystemCLaufzeit || fremd »c«
     {
         exit   || (code | G32).
         fflush || (strom | Option[*N8]) -> G32.
     }
 
     ## Jedes Argument als UTF-8 mit Nullbyte nach `block`
-    SystemBsArgumente || (block | *Textwirt) -> Fehler
+    #lokal SystemBsArgumente || (block | *Textwirt) -> Fehler
     {
         anzahl | G32 = 0.
         liste |= SystemShell/CommandLineToArgvW(SystemBs/GetCommandLineW(); &anzahl).
@@ -104,7 +104,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         ergo unwahr.
     }
 
-    SystemBsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
+    #lokal SystemBsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
     {
         puffer | Liste[N16] = {}.
         final puffer/Freigeben().
@@ -122,13 +122,13 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         ergo /KeinFehler.
     }
 
-    SystemBsBeenden || (code | G32)
+    #lokal SystemBsBeenden || (code | G32)
     {
         SystemCLaufzeit/exit(code).
     }
 
     ## Ein Argument so anhängen, wie CommandLineToArgvW und die C-Laufzeit es zurücklesen
-    SystemZitiere || (zeile | *Textwirt; t | Text)
+    #lokal SystemZitiere || (zeile | *Textwirt; t | Text)
     {
         bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
         zitieren | Bool = bytes/länge == 0.
@@ -162,7 +162,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         zeile/AnhängenZeichen(34).
     }
 
-    SystemBsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
+    #lokal SystemBsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
     {
         zeile | Textwirt = {}.
         final zeile/Freigeben().
@@ -187,7 +187,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         ergo daten/prozess; /KeinFehler.
     }
 
-    SystemBsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
+    #lokal SystemBsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
     {
         wenn SystemBs/WaitForSingleObject(kennung; N32/MAX) != 0 { ergo 0; BsFehler(). }
         code | N32 = 0.
@@ -198,7 +198,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
 }
 sonst
 {
-    SystemBs || fremd »c«
+    #lokal SystemBs || fremd »c«
     {
         getenv       || (name | [*]N8) -> Option[[*]N8].
         getcwd       || (ziel | [*]N8; platz | N64) -> Option[[*]N8].
@@ -209,7 +209,7 @@ sonst
         waitpid      || (nummer | G32; zustand | *G32; merkmale | G32) -> G32.
     }
 
-    SystemBsArgumente || (block | *Textwirt) -> Fehler
+    #lokal SystemBsArgumente || (block | *Textwirt) -> Fehler
     {
         inhalt; status |= Datei/LeseAlles(»/proc/self/cmdline«).
         wenn status/IstNio() { ergo status. }
@@ -238,7 +238,7 @@ sonst
         }
     }
 
-    SystemBsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
+    #lokal SystemBsArbeitsverzeichnis || (ziel | *Textwirt) -> Fehler
     {
         puffer | [4096]N8.
         weiche SystemBs/getcwd(puffer/daten; 4096)
@@ -252,13 +252,13 @@ sonst
         ergo ziel/VersucheAnhängenBytes(bytes).
     }
 
-    SystemBsBeenden || (code | G32)
+    #lokal SystemBsBeenden || (code | G32)
     {
         SystemBs/exit(code).
     }
 
     ## Zeiger auf die durch Nullbytes getrennten Texte in `block`, mit Nullzeiger am Ende
-    SystemZeigerliste || (block | []N8) -> (liste | [][*]N8 = {}; fehler | Fehler = /KeinFehler)
+    #lokal SystemZeigerliste || (block | []N8) -> (liste | [][*]N8 = {}; fehler | Fehler = /KeinFehler)
     {
         anzahl | N64 = 0.
         für i | 0..block/länge
@@ -282,7 +282,7 @@ sonst
         ergo zeiger.
     }
 
-    SystemBsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
+    #lokal SystemBsStarten || (argumente | []Text) -> (kennung | N64; fehler | Fehler)
     {
         block | Liste[N8] = {}.
         final block/Freigeben().
@@ -310,7 +310,7 @@ sonst
         ergo N64(nummer); /KeinFehler.
     }
 
-    SystemBsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
+    #lokal SystemBsWarten || (kennung | N64) -> (code | G32; fehler | Fehler)
     {
         zustand | G32 = 0.
         solange wahr

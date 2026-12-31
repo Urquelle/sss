@@ -15,13 +15,13 @@
 #import "std/zeit.sss".
 
 ##* So viel Klartext fasst ein Satz höchstens
-TLS_SATZ || 16384.
+#lokal TLS_SATZ || 16384.
 ##* Startgröße von `eingang`: ein Satz mit allem, was die Verschlüsselung hinzufügen darf (RFC 8446 5.2, RFC 5246 6.2.3)
-TLS_EINGANG || 18437.
+#lokal TLS_EINGANG || 18437.
 ##* Größer wird `eingang` nie; nur eine lange Kette von Zertifikaten braucht mehr als einen Satz
-TLS_EINGANG_HÖCHSTENS || 262144.
+#lokal TLS_EINGANG_HÖCHSTENS || 262144.
 
-TlsSchritt || variante(N8)
+#lokal TlsSchritt || variante(N8)
 {
     Fertig.
     Wartet.      ##* braucht mehr von der Gegenseite
@@ -103,7 +103,7 @@ impl TlsEingang
 }
 
 ##* Hängt `anzahl` Bytes an und liefert sie; ihr Inhalt ist noch beliebig
-TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fehler = /KeinFehler)
+#lokal TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fehler = /KeinFehler)
 {
     von | N64 = ziel/länge.
     ziel/VersucheReserviere(von + anzahl) oder_ergo.
@@ -202,7 +202,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Werte aus wincrypt.h und winerror.h unter ihren Namen
-    TlsZertifikatwert || schablone { }
+    #lokal TlsZertifikatwert || schablone { }
     impl TlsZertifikatwert
     {
         X509_ASN_ENCODING                       | N32 = 1.
@@ -220,18 +220,18 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         CERT_E_UNTRUSTEDCA                      | N32 = 2148204818.
     }
 
-    TLS_PAKET          || »Microsoft Unified Security Protocol Provider«. ## UNISP_NAME
-    TLS_ZWECK          || »1.3.6.1.5.5.7.3.1«.                            ## szOID_PKIX_KP_SERVER_AUTH
+    #lokal TLS_PAKET          || »Microsoft Unified Security Protocol Provider«. ## UNISP_NAME
+    #lokal TLS_ZWECK          || »1.3.6.1.5.5.7.3.1«.                            ## szOID_PKIX_KP_SERVER_AUTH
     ##* Länger sucht Windows je Zertifikat nicht nach einem fehlenden, Millisekunden
-    TLS_SUCHZEIT       || 15000.
+    #lokal TLS_SUCHZEIT       || 15000.
 
     TLS_SCHLÜSSELPAKET || »Microsoft Software Key Storage Provider«.      ## MS_KEY_STORAGE_PROVIDER
-    TLS_SCHLÜSSELFORM  || »PKCS8_PRIVATEKEY«.                             ## NCRYPT_PKCS8_PRIVATE_KEY_BLOB
+    #lokal TLS_SCHLÜSSELFORM  || »PKCS8_PRIVATEKEY«.                             ## NCRYPT_PKCS8_PRIVATE_KEY_BLOB
     ##* So beginnen die Namen der abgelegten Schlüssel; dahinter Rechner, Prozess, dessen Beginn und eine laufende Nummer
-    TLS_SCHLÜSSELNAME  || »SSS-TLS-«.
+    #lokal TLS_SCHLÜSSELNAME  || »SSS-TLS-«.
     ## So oft, mit so vielen Millisekunden dazwischen, versucht `TlsBsSchlüsselLöschen` es
-    TLS_LÖSCHVERSUCHE  || 50.
-    TLS_LÖSCHPAUSE     || 1.
+    #lokal TLS_LÖSCHVERSUCHE  || 50.
+    #lokal TLS_LÖSCHPAUSE     || 1.
 
     ## CredHandle und CtxtHandle
     TlsBsKennung || schablone
@@ -240,7 +240,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## TLS_PARAMETERS
-    TlsBsFassungen || schablone
+    #lokal TlsBsFassungen || schablone
     {
         protokolle     | N32.
         namen          | Option[*N8].
@@ -251,7 +251,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## SCH_CREDENTIALS
-    TlsBsAngaben || schablone
+    #lokal TlsBsAngaben || schablone
     {
         fassung        | N32.
         format         | N32.
@@ -267,7 +267,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## SecBuffer
-    TlsBsPuffer || schablone
+    #lokal TlsBsPuffer || schablone
     {
         länge | N32.
         art   | N32.
@@ -275,7 +275,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## SecBufferDesc
-    TlsBsPufferliste || schablone
+    #lokal TlsBsPufferliste || schablone
     {
         fassung | N32.
         anzahl  | N32.
@@ -289,17 +289,17 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## SecPkgContext_ConnectionInfo
-    TlsBsVerbindungsart || schablone
+    #lokal TlsBsVerbindungsart || schablone
     {
         fassung | N32.
         verfahren, stärke, streuwert, streuwertstärke, austausch, austauschstärke | N32.
     }
 
     ## So lang ist ein Protokollname höchstens, MAX_PROTOCOL_ID_SIZE
-    TLS_PROTOKOLL_PLATZ || 255.
+    #lokal TLS_PROTOKOLL_PLATZ || 255.
 
     ## SecPkgContext_ApplicationProtocol
-    TlsBsProtokollwahl || schablone
+    #lokal TlsBsProtokollwahl || schablone
     {
         stand | N32.
         art   | N32.
@@ -309,14 +309,14 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
 
     ## Anfang von SEC_APPLICATION_PROTOCOLS mit einer einzigen Liste. Deren Länge (2 Bytes) und die Namen folgen direkt, deshalb
     ## stehen sie nicht hier: Eine Schablone hätte dahinter Lücken.
-    TlsBsProtokollkopf || schablone
+    #lokal TlsBsProtokollkopf || schablone
     {
         größe | N32. ##* von allem, was dahinter kommt
         art   | N32.
     }
 
     ## CERT_CONTEXT
-    TlsBsZertifikat || schablone
+    #lokal TlsBsZertifikat || schablone
     {
         kodierung | N32.
         daten     | Option[*N8].
@@ -326,7 +326,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## CERT_CHAIN_PARA; was in C eine eigene Struktur ist, beginnt dort auf einer Achterstelle
-    TlsBsKettenwunsch || schablone
+    #lokal TlsBsKettenwunsch || schablone
     {
         größe, lücke1             | N32.
         zweck_art, lücke2         | N32.
@@ -344,7 +344,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## SSL_EXTRA_CERT_CHAIN_POLICY_PARA
-    TlsBsNamenswunsch || schablone
+    #lokal TlsBsNamenswunsch || schablone
     {
         größe     | N32.
         art       | N32.
@@ -353,7 +353,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## CERT_CHAIN_POLICY_PARA
-    TlsBsRichtlinie || schablone
+    #lokal TlsBsRichtlinie || schablone
     {
         größe     | N32.
         ausnahmen | N32.
@@ -361,7 +361,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## CERT_CHAIN_POLICY_STATUS
-    TlsBsBefund || schablone
+    #lokal TlsBsBefund || schablone
     {
         größe     | N32.
         fehler    | N32.
@@ -371,7 +371,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## CERT_CHAIN_ENGINE_CONFIG
-    TlsBsPrüfwerk || schablone
+    #lokal TlsBsPrüfwerk || schablone
     {
         größe               | N32.
         nur_wurzeln         | N64.
@@ -414,7 +414,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## CRYPT_KEY_PROV_INFO
-    TlsBsSchlüsselort || schablone
+    #lokal TlsBsSchlüsselort || schablone
     {
         name     | [*]N16.
         anbieter | [*]N16.
@@ -450,7 +450,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         GetComputerNameW    || (puffer | [*]N16; länge | *N32) -> G32.
     }
 
-    TlsBsSecur || fremd »secur32«
+    #lokal TlsBsSecur || fremd »secur32«
     {
         AcceptSecurityContext      || (berechtigung | *TlsBsKennung; alt | Option[*TlsBsKennung]; ein | Option[*TlsBsPufferliste]; wunsch | N32;
                                        darstellung | N32; neu | Option[*TlsBsKennung]; aus | *TlsBsPufferliste; merkmale | *N32; bis | *G64) -> N32.
@@ -471,7 +471,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         FreeContextBuffer          || (puffer | [*]N8) -> N32.
     }
 
-    TlsBsCrypt || fremd »crypt32«
+    #lokal TlsBsCrypt || fremd »crypt32«
     {
         CertOpenStore                    || (art | N64; kodierung | N32; anbieter | N64; merkmale | N32; zusatz | Option[*N8]) -> N64.
         CertCloseStore                   || (beutel | N64; merkmale | N32) -> G32.
@@ -490,7 +490,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         CertVerifyCertificateChainPolicy || (was | N64; kette | N64; richtlinie | *TlsBsRichtlinie; befund | *TlsBsBefund) -> G32.
     }
 
-    TlsBsFehlerAus || (code | N32) -> Fehler
+    #lokal TlsBsFehlerAus || (code | N32) -> Fehler
     {
         weiche code
         {
@@ -504,8 +504,8 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
 
     ## Nur unter der Sperre von »std/tls.sss«. Lebt bis zum Programmende; SChannel merkt sich daran Sitzungen, damit die
     ## nächste Verbindung zum selben Ziel schneller steht.
-    tls_bs_berechtigt   | Bool.
-    tls_bs_berechtigung | TlsBsKennung.
+    #lokal tls_bs_berechtigt   | Bool.
+    #lokal tls_bs_berechtigung | TlsBsKennung.
 
     TlsBsBereitmachen || () -> Fehler
     {
@@ -547,9 +547,9 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         hat_berechtigung | Bool.
     }
 
-    tls_bs_aufgeräumt    | Bool. ##* nur unter der Sperre von »std/tls.sss«
+    #lokal tls_bs_aufgeräumt    | Bool. ##* nur unter der Sperre von »std/tls.sss«
     tls_bs_schlüsselzahl | N64.
-    TLS_ZIFFERN_ZEHN || »0123456789«.
+    #lokal TLS_ZIFFERN_ZEHN || »0123456789«.
 
     ## `SSS-TLS-<Rechner>-`. Der Speicher kann mit dem Benutzer auf andere Rechner wandern, und dort zählen die Prozesse anders.
     TlsBsNamensanfang || (ziel | *Textwirt) -> Fehler
@@ -571,7 +571,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## Im Zweifel ja: Lieber bleibt ein Schlüssel liegen, als dass ein laufendes Programm seinen verliert
-    TlsBsLebt || (nummer | N32; beginn | N64) -> Bool
+    #lokal TlsBsLebt || (nummer | N32; beginn | N64) -> Bool
     {
         prozess |= TlsBsProzess/OpenProcess(TlsSchlüsselwert/SYNCHRONIZE + TlsSchlüsselwert/PROCESS_QUERY_LIMITED_INFORMATION; 0; nummer).
         wenn prozess == 0 { ergo BsZeichen/GetLastError() != TlsSchlüsselwert/ERROR_INVALID_PARAMETER. }
@@ -582,7 +582,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## Liest die Zahl vor dem nächsten Bindestrich und stellt `rest` dahinter
-    TlsBsZahl || (rest | *Text) -> Option[N64]
+    #lokal TlsBsZahl || (rest | *Text) -> Option[N64]
     {
         zahl | N64 = 0.
         i | N64 = 0.
@@ -714,7 +714,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Nach einem Fehler gibt `TlsBsAusweisFrei` frei, was schon da ist. `kette` beginnt mit dem eigenen Zertifikat.
-    TlsBsAusweisNeu || (a | *TlsBsAusweis; kette | *TlsStücke; pkcs8 | []N8; fassungen | TlsFassungen) -> Fehler
+    #lokal TlsBsAusweisNeu || (a | *TlsBsAusweis; kette | *TlsStücke; pkcs8 | []N8; fassungen | TlsFassungen) -> Fehler
     {
         anbietername | Liste[N16] = Liste[N16]/Neu(&netz_wirt).
         final anbietername/Freigeben().
@@ -784,7 +784,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         ergo /KeinFehler.
     }
 
-    TlsBsAusweisFrei || (a | *TlsBsAusweis)
+    #lokal TlsBsAusweisFrei || (a | *TlsBsAusweis)
     {
         wenn a/hat_berechtigung { TlsBsSecur/FreeCredentialsHandle(&a/berechtigung). }
         wenn a/zertifikat != 0 { TlsBsCrypt/ZertifikatFrei(a/zertifikat). }
@@ -812,7 +812,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Bereitet eine Verbindung zu `name` vor
-    TlsBsBeginne || (s | *TlsBsSitzung; name | Text; ist_adresse | Bool; wurzeln | *TlsStücke) -> Fehler
+    #lokal TlsBsBeginne || (s | *TlsBsSitzung; name | Text; ist_adresse | Bool; wurzeln | *TlsStücke) -> Fehler
     {
         s/ausgang = Liste[N8]/Neu(&netz_wirt).
         s/name = Liste[N16]/Neu(&netz_wirt).
@@ -821,7 +821,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Bereitet die Seite vor, die angenommen hat. `ausweis` muss die Sitzung überleben.
-    TlsBsBeginneAnnehmen || (s | *TlsBsSitzung; ausweis | *TlsBsAusweis) -> Fehler
+    #lokal TlsBsBeginneAnnehmen || (s | *TlsBsSitzung; ausweis | *TlsBsAusweis) -> Fehler
     {
         s/ausgang = Liste[N8]/Neu(&netz_wirt).
         s/name = Liste[N16]/Neu(&netz_wirt).
@@ -830,7 +830,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         ergo /KeinFehler.
     }
 
-    TlsBsFreigeben || (s | *TlsBsSitzung)
+    #lokal TlsBsFreigeben || (s | *TlsBsSitzung)
     {
         wenn s/hat_kontext { TlsBsSecur/DeleteSecurityContext(&s/kontext). }
         s/hat_kontext = unwahr.
@@ -842,7 +842,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
 
     ##* Welche Protokolle über die Verbindung gehen könnten, das liebste zuerst, je mit einem Byte für die Länge davor
     ##* (RFC 7301). Nach `TlsBsBeginne`, vor dem Handschlag; nie leer.
-    TlsBsBiete || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler
+    #lokal TlsBsBiete || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler
     {
         länge | N16 = N16(protokolle/länge).
         kopf | TlsBsProtokollkopf = {
@@ -855,7 +855,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Worauf sich beide geeinigt haben, nach dem Handschlag; nichts, wenn es keine Einigung gab
-    TlsBsProtokoll || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler
+    #lokal TlsBsProtokoll || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler
     {
         wahl | TlsBsProtokollwahl = {}.
         code |= TlsBsSecur/FrageProtokoll(&s/kontext; TlsWert/SECPKG_ATTR_APPLICATION_PROTOCOL; &wahl).
@@ -864,7 +864,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## Das Angebot für den ersten Aufruf, solange es noch keinen Kontext gibt
-    TlsBsAngebot || (s | *TlsBsSitzung) -> TlsBsPuffer
+    #lokal TlsBsAngebot || (s | *TlsBsSitzung) -> TlsBsPuffer
     {
         wenn s/hat_kontext ∨ s/protokolle/länge == 0 { ergo { /art = TlsWert/SECBUFFER_EMPTY }. }
         roh | []N8 = s/protokolle/Sicht().
@@ -872,7 +872,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## Stellt `eingang` auf das, was SChannel übrig gelassen hat: Es steht immer am Ende
-    TlsBsRest || (s | *TlsBsSitzung; puffer | []TlsBsPuffer)
+    #lokal TlsBsRest || (s | *TlsBsSitzung; puffer | []TlsBsPuffer)
     {
         rest | N64 = 0.
         für b | puffer { wenn b/art == TlsWert/SECBUFFER_EXTRA { rest = N64(b/länge). } }
@@ -880,7 +880,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## Ein Aufruf von InitializeSecurityContextW oder AcceptSecurityContext; was er hinausschicken will, kommt in `ausgang`
-    TlsBsVerhandeln || (s | *TlsBsSitzung; ein | Option[*TlsBsPufferliste]) -> (code | N32; fehler | Fehler)
+    #lokal TlsBsVerhandeln || (s | *TlsBsSitzung; ein | Option[*TlsBsPufferliste]) -> (code | N32; fehler | Fehler)
     {
         aus | [3]TlsBsPuffer = { { /art = TlsWert/SECBUFFER_TOKEN }; { /art = TlsWert/SECBUFFER_ALERT }; { /art = TlsWert/SECBUFFER_EMPTY } }.
         aus_liste | TlsBsPufferliste = { /anzahl = N32(aus/länge); /puffer = aus/daten }.
@@ -930,7 +930,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Bringt den Handschlag so weit wie möglich
-    TlsBsHandschlag || (s | *TlsBsSitzung) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
+    #lokal TlsBsHandschlag || (s | *TlsBsSitzung) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
     {
         solange wahr
         {
@@ -981,17 +981,17 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         unerreichbar.
     }
 
-    TlsBsIstTls13 || (s | *TlsBsSitzung) -> Bool
+    #lokal TlsBsIstTls13 || (s | *TlsBsSitzung) -> Bool
     {
         art | TlsBsVerbindungsart = {}.
         wenn TlsBsSecur/FrageArt(&s/kontext; TlsWert/SECPKG_ATTR_CONNECTION_INFO; &art) != TlsWert/SEC_E_OK { ergo unwahr. }
         ergo art/fassung == TlsWert/SP_PROT_TLS1_3_CLIENT ∨ art/fassung == TlsWert/SP_PROT_TLS1_3_SERVER.
     }
 
-    TlsBsIstLeer || (s | *TlsBsSitzung) -> Bool { ergo s/klar_von == s/klar_bis ∧ s/eingang/IstLeer(). }
+    #lokal TlsBsIstLeer || (s | *TlsBsSitzung) -> Bool { ergo s/klar_von == s/klar_bis ∧ s/eingang/IstLeer(). }
 
     ##* Holt Klartext aus dem, was schon da ist
-    TlsBsLese || (s | *TlsBsSitzung; ziel | []N8) -> (anzahl | N64 = 0; schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
+    #lokal TlsBsLese || (s | *TlsBsSitzung; ziel | []N8) -> (anzahl | N64 = 0; schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
     {
         solange wahr
         {
@@ -1050,7 +1050,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Verschlüsselt höchstens `TLS_SATZ` Bytes nach `ausgang`
-    TlsBsSchreibe || (s | *TlsBsSitzung; daten | []N8) -> Fehler
+    #lokal TlsBsSchreibe || (s | *TlsBsSitzung; daten | []N8) -> Fehler
     {
         vorher | N64 = s/ausgang/länge.
         kopf | N64 = N64(s/größen/kopf).
@@ -1075,7 +1075,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Legt den Abschied nach `ausgang`
-    TlsBsVerabschiede || (s | *TlsBsSitzung) -> Fehler
+    #lokal TlsBsVerabschiede || (s | *TlsBsSitzung) -> Fehler
     {
         was | N32 = TlsWert/SCHANNEL_SHUTDOWN.
         roh | []N8 = ObjektAlsBytes(&was).
@@ -1089,7 +1089,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         ergo TlsBsFehlerAus(code).
     }
 
-    TlsBsMangel || (code | N32) -> Zertifikatmangel
+    #lokal TlsBsMangel || (code | N32) -> Zertifikatmangel
     {
         weiche code
         {
@@ -1104,7 +1104,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## Prüft mit einem Prüfwerk; 0 ist das des Systems
-    TlsBsKettePrüfen || (s | *TlsBsSitzung; werk | N64; zertifikat | *TlsBsZertifikat; frist | Frist) -> Fehler
+    #lokal TlsBsKettePrüfen || (s | *TlsBsSitzung; werk | N64; zertifikat | *TlsBsZertifikat; frist | Frist) -> Fehler
     {
         zweck | [*]N8 = TLS_ZWECK/daten.
         wunsch | TlsBsKettenwunsch = {
@@ -1130,7 +1130,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ## Prüft so, als gäbe es nur die Wurzeln des Programms
-    TlsBsMitWurzelnPrüfen || (s | *TlsBsSitzung; wurzeln | *TlsStücke; zertifikat | *TlsBsZertifikat; frist | Frist) -> Fehler
+    #lokal TlsBsMitWurzelnPrüfen || (s | *TlsBsSitzung; wurzeln | *TlsStücke; zertifikat | *TlsBsZertifikat; frist | Frist) -> Fehler
     {
         beutel |= TlsBsCrypt/CertOpenStore(TlsZertifikatwert/CERT_STORE_PROV_MEMORY; 0; 0; 0; /Nichts).
         wenn beutel == 0 { ergo BsFehler(). }
@@ -1154,7 +1154,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     }
 
     ##* Nach dem Handschlag, vor dem ersten Byte des Programms: Gehört das Zertifikat zum Namen, und vertrauen wir ihm?
-    TlsBsPrüfe || (s | *TlsBsSitzung; wurzeln | *TlsStücke; frist | Frist) -> Fehler
+    #lokal TlsBsPrüfe || (s | *TlsBsSitzung; wurzeln | *TlsStücke; frist | Frist) -> Fehler
     {
         gefunden | Option[*TlsBsZertifikat] = /Nichts.
         TlsBsFehlerAus(TlsBsSecur/FrageZertifikat(&s/kontext; TlsWert/SECPKG_ATTR_REMOTE_CERT_CONTEXT; &gefunden)) oder_ergo.
@@ -1283,10 +1283,10 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ctx     | N64.
     }
 
-    TLS_UMFELDER || 8.
+    #lokal TLS_UMFELDER || 8.
 
     ## Nur unter der Sperre von »std/tls.sss«
-    tls_bs_f          | Option[*TlsBsFunktionen]. ##* bleibt nach dem Laden bis zum Programmende stehen
+    #lokal tls_bs_f          | Option[*TlsBsFunktionen]. ##* bleibt nach dem Laden bis zum Programmende stehen
     tls_bs_umfelder   | Liste[TlsBsUmfeld]. ##* das älteste zuerst
 
     ## Erst nach `TlsBsBereitmachen`
@@ -1306,7 +1306,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ## Über libssl findet `dlsym` auch, was in libcrypto steht
-    TlsBsBinden || (b | *N8; f | *TlsBsFunktionen) -> Bool
+    #lokal TlsBsBinden || (b | *N8; f | *TlsBsFunktionen) -> Bool
     {
         ergo TlsBsBinde(b; »ERR_clear_error«; ObjektAlsBytes(&f/fehler_vergessen))
            ∧ TlsBsBinde(b; »TLS_client_method«; ObjektAlsBytes(&f/verfahren))
@@ -1380,7 +1380,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         }
     }
 
-    TlsBsLaden || (f | *TlsBsFunktionen) -> Bool
+    #lokal TlsBsLaden || (f | *TlsBsFunktionen) -> Bool
     {
         für name | TLS_BIBLIOTHEKEN
         {
@@ -1393,7 +1393,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo unwahr.
     }
 
-    TlsBsUmfeldNeu || (wurzeln | *TlsStücke) -> (ctx | N64 = 0; fehler | Fehler = /KeinFehler)
+    #lokal TlsBsUmfeldNeu || (wurzeln | *TlsStücke) -> (ctx | N64 = 0; fehler | Fehler = /KeinFehler)
     {
         f | *TlsBsFunktionen = TlsBsF().
         ctx |= f/umfeld_neu(f/verfahren()).
@@ -1425,7 +1425,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo ctx.
     }
 
-    TlsBsUmfeldFür || (wurzeln | *TlsStücke) -> (ctx | N64 = 0; fehler | Fehler = /KeinFehler)
+    #lokal TlsBsUmfeldFür || (wurzeln | *TlsStücke) -> (ctx | N64 = 0; fehler | Fehler = /KeinFehler)
     {
         gesucht | []N8 = wurzeln/bytes/Sicht().
         für u | tls_bs_umfelder
@@ -1462,7 +1462,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Nach einem Fehler gibt `TlsBsAusweisFrei` frei, was schon da ist. `kette` beginnt mit dem eigenen Zertifikat.
-    TlsBsAusweisNeu || (a | *TlsBsAusweis; kette | *TlsStücke; pkcs8 | []N8; fassungen | TlsFassungen) -> Fehler
+    #lokal TlsBsAusweisNeu || (a | *TlsBsAusweis; kette | *TlsStücke; pkcs8 | []N8; fassungen | TlsFassungen) -> Fehler
     {
         f | *TlsBsFunktionen = TlsBsF().
         ## OpenSSL sammelt Fehler je Faden; was hier übrig bleibt, verwirrte sonst den nächsten Aufruf
@@ -1506,7 +1506,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo /KeinFehler.
     }
 
-    TlsBsAusweisFrei || (a | *TlsBsAusweis)
+    #lokal TlsBsAusweisFrei || (a | *TlsBsAusweis)
     {
         wenn a/ctx != 0 { TlsBsF()/umfeld_frei(a/ctx). }
         *a = {}.
@@ -1524,10 +1524,10 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ## Diese Stelle hält OpenSSL für das Programm frei, SSL_set_app_data
-    TLS_ZUSATZ_PROGRAMM || 0.
+    #lokal TLS_ZUSATZ_PROGRAMM || 0.
 
     ## Rückruf von OpenSSL während des Handschlags. Gewählt hat std/tls.sss schon.
-    TlsBsProtokollWählen || (ssl | N64; ziel | *[*]N8; länge | *N8; angebot | [*]N8; angebotslänge | N32; zusatz | Option[*N8]) -> G32
+    #lokal TlsBsProtokollWählen || (ssl | N64; ziel | *[*]N8; länge | *N8; angebot | [*]N8; angebotslänge | N32; zusatz | Option[*N8]) -> G32
     {
         weiche TlsBsF()/zusatz(ssl; TLS_ZUSATZ_PROGRAMM)
         {
@@ -1543,7 +1543,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     ##* Welche Protokolle über die Verbindung gehen könnten, das liebste zuerst, je mit einem Byte für die Länge davor
     ##* (RFC 7301). Nach `TlsBsBeginne`, vor dem Handschlag; nie leer.
-    TlsBsBiete || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler
+    #lokal TlsBsBiete || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler
     {
         f | *TlsBsFunktionen = TlsBsF().
         ## Wer verbindet, bietet an; wer annimmt, wird in `TlsBsProtokollWählen` gefragt
@@ -1557,7 +1557,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Worauf sich beide geeinigt haben, nach dem Handschlag; nichts, wenn es keine Einigung gab
-    TlsBsProtokoll || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler
+    #lokal TlsBsProtokoll || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler
     {
         name | Option[[*]N8] = /Nichts.
         länge | N32 = 0.
@@ -1569,7 +1569,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         }
     }
 
-    TlsBsEinrichten || (s | *TlsBsSitzung; ctx | N64) -> Fehler
+    #lokal TlsBsEinrichten || (s | *TlsBsSitzung; ctx | N64) -> Fehler
     {
         f | *TlsBsFunktionen = TlsBsF().
         s/ssl = f/neu(ctx).
@@ -1587,7 +1587,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Bereitet die Seite vor, die angenommen hat. `ausweis` muss die Sitzung überleben.
-    TlsBsBeginneAnnehmen || (s | *TlsBsSitzung; ausweis | *TlsBsAusweis) -> Fehler
+    #lokal TlsBsBeginneAnnehmen || (s | *TlsBsSitzung; ausweis | *TlsBsAusweis) -> Fehler
     {
         s/ausgang = Liste[N8]/Neu(&netz_wirt).
         TlsBsF()/fehler_vergessen().
@@ -1597,7 +1597,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Bereitet eine Verbindung zu `name` vor
-    TlsBsBeginne || (s | *TlsBsSitzung; name | Text; ist_adresse | Bool; wurzeln | *TlsStücke) -> Fehler
+    #lokal TlsBsBeginne || (s | *TlsBsSitzung; name | Text; ist_adresse | Bool; wurzeln | *TlsStücke) -> Fehler
     {
         s/ausgang = Liste[N8]/Neu(&netz_wirt).
         f | *TlsBsFunktionen = TlsBsF().
@@ -1622,7 +1622,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo /KeinFehler.
     }
 
-    TlsBsFreigeben || (s | *TlsBsSitzung)
+    #lokal TlsBsFreigeben || (s | *TlsBsSitzung)
     {
         wenn s/ssl != 0 { TlsBsF()/frei(s/ssl). }
         s/ssl = 0.
@@ -1632,7 +1632,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ## Reicht weiter, was angekommen ist
-    TlsBsZuführen || (s | *TlsBsSitzung) -> Fehler
+    #lokal TlsBsZuführen || (s | *TlsBsSitzung) -> Fehler
     {
         offen | []N8 = s/eingang/Offen().
         wenn offen/länge == 0 { ergo /KeinFehler. }
@@ -1651,7 +1651,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo /KeinFehler.
     }
 
-    TlsBsMangel || (code | G64) -> Zertifikatmangel
+    #lokal TlsBsMangel || (code | G64) -> Zertifikatmangel
     {
         weiche code
         {
@@ -1668,7 +1668,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Bringt den Handschlag so weit wie möglich
-    TlsBsHandschlag || (s | *TlsBsSitzung) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
+    #lokal TlsBsHandschlag || (s | *TlsBsSitzung) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
     {
         f | *TlsBsFunktionen = TlsBsF().
         TlsBsZuführen(s) oder_ergo.
@@ -1686,13 +1686,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo fehler = /UngültigesFormat.
     }
 
-    TlsBsIstLeer || (s | *TlsBsSitzung) -> Bool
+    #lokal TlsBsIstLeer || (s | *TlsBsSitzung) -> Bool
     {
         ergo s/eingang/IstLeer() ∧ TlsBsF()/bio_ctrl(s/ein; TlsWert/BIO_CTRL_PENDING; 0; /Nichts) == 0.
     }
 
     ##* Holt Klartext aus dem, was schon da ist
-    TlsBsLese || (s | *TlsBsSitzung; ziel | []N8) -> (anzahl | N64 = 0; schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
+    #lokal TlsBsLese || (s | *TlsBsSitzung; ziel | []N8) -> (anzahl | N64 = 0; schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
     {
         f | *TlsBsFunktionen = TlsBsF().
         TlsBsZuführen(s) oder_ergo.
@@ -1709,7 +1709,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Verschlüsselt höchstens `TLS_SATZ` Bytes nach `ausgang`
-    TlsBsSchreibe || (s | *TlsBsSitzung; daten | []N8) -> Fehler
+    #lokal TlsBsSchreibe || (s | *TlsBsSitzung; daten | []N8) -> Fehler
     {
         f | *TlsBsFunktionen = TlsBsF().
         f/fehler_vergessen().
@@ -1721,7 +1721,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Legt den Abschied nach `ausgang`
-    TlsBsVerabschiede || (s | *TlsBsSitzung) -> Fehler
+    #lokal TlsBsVerabschiede || (s | *TlsBsSitzung) -> Fehler
     {
         f | *TlsBsFunktionen = TlsBsF().
         f/fehler_vergessen().
@@ -1731,7 +1731,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* OpenSSL hat das Zertifikat schon im Handschlag geprüft
-    TlsBsPrüfe || (s | *TlsBsSitzung; wurzeln | *TlsStücke; frist | Frist) -> Fehler { ergo /KeinFehler. }
+    #lokal TlsBsPrüfe || (s | *TlsBsSitzung; wurzeln | *TlsStücke; frist | Frist) -> Fehler { ergo /KeinFehler. }
 }
 sonst
 {
@@ -1744,22 +1744,22 @@ sonst
 
     TlsBsAusweis || schablone { }
 
-    TlsBsAusweisNeu      || (a | *TlsBsAusweis; kette | *TlsStücke; pkcs8 | []N8; fassungen | TlsFassungen) -> Fehler { ergo /NichtUnterstützt. }
-    TlsBsAusweisFrei     || (a | *TlsBsAusweis) { }
-    TlsBsBeginneAnnehmen || (s | *TlsBsSitzung; ausweis | *TlsBsAusweis) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal TlsBsAusweisNeu      || (a | *TlsBsAusweis; kette | *TlsStücke; pkcs8 | []N8; fassungen | TlsFassungen) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal TlsBsAusweisFrei     || (a | *TlsBsAusweis) { }
+    #lokal TlsBsBeginneAnnehmen || (s | *TlsBsSitzung; ausweis | *TlsBsAusweis) -> Fehler { ergo /NichtUnterstützt. }
 
     TlsBsBereitmachen || () -> Fehler { ergo /NichtUnterstützt. }
-    TlsBsBeginne      || (s | *TlsBsSitzung; name | Text; ist_adresse | Bool; wurzeln | *TlsStücke) -> Fehler { ergo /NichtUnterstützt. }
-    TlsBsBiete        || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler { ergo /NichtUnterstützt. }
-    TlsBsProtokoll    || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler { ergo /NichtUnterstützt. }
-    TlsBsHandschlag   || (s | *TlsBsSitzung) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler) { ergo fehler = /NichtUnterstützt. }
-    TlsBsPrüfe        || (s | *TlsBsSitzung; wurzeln | *TlsStücke; frist | Frist) -> Fehler { ergo /NichtUnterstützt. }
-    TlsBsIstLeer      || (s | *TlsBsSitzung) -> Bool { ergo wahr. }
-    TlsBsLese         || (s | *TlsBsSitzung; ziel | []N8) -> (anzahl | N64 = 0; schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
+    #lokal TlsBsBeginne      || (s | *TlsBsSitzung; name | Text; ist_adresse | Bool; wurzeln | *TlsStücke) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal TlsBsBiete        || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal TlsBsProtokoll    || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal TlsBsHandschlag   || (s | *TlsBsSitzung) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler) { ergo fehler = /NichtUnterstützt. }
+    #lokal TlsBsPrüfe        || (s | *TlsBsSitzung; wurzeln | *TlsStücke; frist | Frist) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal TlsBsIstLeer      || (s | *TlsBsSitzung) -> Bool { ergo wahr. }
+    #lokal TlsBsLese         || (s | *TlsBsSitzung; ziel | []N8) -> (anzahl | N64 = 0; schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler)
     {
         ergo fehler = /NichtUnterstützt.
     }
-    TlsBsSchreibe     || (s | *TlsBsSitzung; daten | []N8) -> Fehler { ergo /NichtUnterstützt. }
-    TlsBsVerabschiede || (s | *TlsBsSitzung) -> Fehler { ergo /NichtUnterstützt. }
-    TlsBsFreigeben    || (s | *TlsBsSitzung) { }
+    #lokal TlsBsSchreibe     || (s | *TlsBsSitzung; daten | []N8) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal TlsBsVerabschiede || (s | *TlsBsSitzung) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal TlsBsFreigeben    || (s | *TlsBsSitzung) { }
 }

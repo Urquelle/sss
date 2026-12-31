@@ -20,7 +20,7 @@
 #import "std/sammlung/liste.sss".
 
 ## Erzeugt von `s/bidi_tafeln.mjs`; dort steht der Aufbau
-BIDI_DATEN || #einbetten »std/daten/bidi.bin«.
+#lokal BIDI_DATEN || #einbetten »std/daten/bidi.bin«.
 
 ## ---------------------------------------------------------------------------
 ## Tafeln
@@ -41,12 +41,12 @@ BIDI_DATEN || #einbetten »std/daten/bidi.bin«.
     KEIN_PARTNER || 4294967295.
 }
 
-Lies16 || (ab | N64) -> N32
+#lokal Lies16 || (ab | N64) -> N32
 {
     ergo N32(BIDI_DATEN[ab]) + N32(BIDI_DATEN[ab + 1]) * 256.
 }
 
-Lies32 || (ab | N64) -> N32
+#lokal Lies32 || (ab | N64) -> N32
 {
     ergo Lies16(ab) + Lies16(ab + 2) * 65536.
 }
@@ -66,10 +66,10 @@ Suche || (ab | N64; anzahl | N64; breite | N64; teiler | N32; gesucht | N32) -> 
     ergo von - 1.
 }
 
-BereicheAb  || () -> N64 { ergo 16. }
-SpiegelAb   || () -> N64 { ergo BereicheAb() + N64(Lies32(0)) * 4. }
-KlammernAb  || () -> N64 { ergo SpiegelAb() + N64(Lies32(4)) * 8. }
-FormenAb    || () -> N64 { ergo KlammernAb() + N64(Lies32(8)) * 8. }
+#lokal BereicheAb  || () -> N64 { ergo 16. }
+#lokal SpiegelAb   || () -> N64 { ergo BereicheAb() + N64(Lies32(0)) * 4. }
+#lokal KlammernAb  || () -> N64 { ergo SpiegelAb() + N64(Lies32(4)) * 8. }
+#lokal FormenAb    || () -> N64 { ergo KlammernAb() + N64(Lies32(8)) * 8. }
 
 ## Die Klasse eines Zeichens
 Klasse || (z | N32) -> N8
@@ -110,7 +110,7 @@ Klammer || (z | N32) -> (partner | N32 = 0; öffnet | Bool = unwahr)
 }
 
 ## U+2329 und U+232A sind dieselben Klammern wie U+3008 und U+3009
-Einheitlich || (z | N32) -> N32
+#lokal Einheitlich || (z | N32) -> N32
 {
     wenn z == 9001 { ergo 12296. }
     wenn z == 9002 { ergo 12297. }
@@ -339,25 +339,25 @@ Ungerade || (e | N8) -> Bool
 }
 
 ## Die Klasse der Richtung einer Ebene
-Richtungsklasse || (e | N8) -> N8
+#lokal Richtungsklasse || (e | N8) -> N8
 {
     wenn Ungerade(e) { ergo K_R. }
     ergo K_L.
 }
 
-IstIsolat || (k | N8) -> Bool
+#lokal IstIsolat || (k | N8) -> Bool
 {
     ergo k == K_LRI ∨ k == K_RLI ∨ k == K_FSI.
 }
 
 ## Von X9 entfernt: Einbettungen und Zeichen ohne Breite
-IstEntfernt || (k | N8) -> Bool
+#lokal IstEntfernt || (k | N8) -> Bool
 {
     ergo k == K_BN ∨ (k >= K_LRE ∧ k <= K_PDF).
 }
 
 ## Neutral im Sinn von N1 und N2
-IstNeutral || (k | N8) -> Bool
+#lokal IstNeutral || (k | N8) -> Bool
 {
     ergo k == K_B ∨ k == K_S ∨ k == K_WS ∨ k == K_ON ∨ k >= K_LRI.
 }
@@ -903,7 +903,7 @@ impl Bidi
 }
 
 ## Zahlen zählen für Neutrales als R
-AlsRichtung || (k | N8) -> N8
+#lokal AlsRichtung || (k | N8) -> N8
 {
     wenn k == K_L { ergo K_L. }
     ergo K_R.

@@ -87,11 +87,11 @@ TextBytestelle || (bytes | []N8; byte | N8; ab | N64) -> N64
 }
 
 ## Ab dieser Stelle sucht `Finde` mit 32 Byte weiter, wenn der Prozessor es kann
-TEXT_BREIT_AB | N64 = 64.
+#lokal TEXT_BREIT_AB | N64 = 64.
 
 ## Womit `Finde` vergleicht: Ein Byte `b` passt, wenn `b | dazu == byte`. Bei Buchstaben ohne Unterschied von Groß und
 ## Klein ist `dazu` das Bit, das beide trennt.
-TextSuchbyte || (b | N8; vergleich | Textvergleich) -> (byte | N8; dazu | N8)
+#lokal TextSuchbyte || (b | N8; vergleich | Textvergleich) -> (byte | N8; dazu | N8)
 {
     wenn vergleich == /GroßKleinschreibungIgnorieren ∧ KleinByte(b) != GroßByte(b) { ergo KleinByte(b); 32. }
     ergo b; 0.
@@ -99,7 +99,7 @@ TextSuchbyte || (b | N8; vergleich | Textvergleich) -> (byte | N8; dazu | N8)
 
 ## Sucht wie `Text/Finde` ab `ab`, immer 32 Stellen auf einmal. Liefert die Fundstelle oder die erste Stelle, die noch
 ## nicht geprüft ist; was es ist, prüft der Aufrufer dort selbst.
-TextFindeBreit || (t | Text; teil | Text; vergleich | Textvergleich; ab | N64) -> N64 #prozessor /Avx2
+#lokal TextFindeBreit || (t | Text; teil | Text; vergleich | Textvergleich; ab | N64) -> N64 #prozessor /Avx2
 {
     bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
     stellen | N64 = t/länge - teil/länge + 1.
@@ -185,7 +185,7 @@ IstUtf8Folgebyte || (b | N8) -> Bool
 }
 
 ##* Ob nach `b` ein Wort beginnt (Leerraum, Bindestrich, Unterstrich, Punkt, Schrägstrich, Klammer auf)
-IstWorttrenner || (b | N8) -> Bool
+#lokal IstWorttrenner || (b | N8) -> Bool
 {
     ergo IstLeerraum(b) ∨ b == 45 ∨ b == 95 ∨ b == 46 ∨ b == 47 ∨ b == 40.
 }
@@ -812,7 +812,7 @@ FormatiereTemp || (format | Text; werte | ..*dyn Formatierbar) -> Text
 ## Fehler: `UngültigesFormat` (keine Zahl) oder `UngültigeGröße` (passt nicht in den Typ).
 
 ## Ziffern ab `von` bis zum Ende des Textes
-LeseZiffern || (bytes | []N8; von | N64) -> (wert | N64; fehler | Fehler)
+#lokal LeseZiffern || (bytes | []N8; von | N64) -> (wert | N64; fehler | Fehler)
 {
     wenn von >= bytes/länge { ergo 0; /UngültigesFormat. }
     summe | N64 = 0.
