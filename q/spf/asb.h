@@ -334,6 +334,7 @@ struct SYN_muster_knoten_t
         {
             BIS_text_t name;
             w32 ist_eskapiert;
+            w32 ist_feldname; // aus der Kurzform `{ /breite }`: der Name nennt zuerst das Feld
         } bindung;
 
         struct

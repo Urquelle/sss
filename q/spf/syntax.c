@@ -3314,6 +3314,7 @@ spf_syn_muster_felder_einlesen(
                 sub = syn_muster_knoten(speicher, SYN_MUSTER_BINDUNG, name_g->spanne);
                 sub->bindung.name = name_g->text;
                 sub->bindung.ist_eskapiert = name_g->ist_eskapiert;
+                sub->bindung.ist_feldname = true;
             }
             SPF_spanne_t fsp = spf_spanne_bereich(name_g->spanne, sub->spanne);
             SYN_muster_feld_t* feld = syn_muster_feld(speicher, fsp, name_g->text, sub);

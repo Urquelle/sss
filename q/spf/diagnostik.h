@@ -63,7 +63,9 @@
     X(SPF_FEHLER_KENNUNG_ZU_VIELE_ELEMENTE,                      63, "Zu viele Elemente") \
     X(SPF_FEHLER_KENNUNG_KEIN_WERT,                              64, "Kein Wert") \
     X(SPF_FEHLER_KENNUNG_ERWEITERUNG,                            65, "Erweiterung fehlerhaft") \
-    X(SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG,                    66, "Meldung einer Erweiterung")
+    X(SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG,                    66, "Meldung einer Erweiterung") \
+    X(SPF_FEHLER_KENNUNG_KONSTANTE_VERDECKT,                     67, "Muster verdeckt eine Konstante") \
+    X(SPF_FEHLER_KENNUNG_ZWEIG_UNERREICHBAR,                     68, "Unerreichbarer Zweig")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -122,6 +124,8 @@ void spf_diagnostik_melden(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnosti
 void spf_diagnostik_übernehmen(BIS_speicher_t* speicher, SPF_diagnostik_t* ziel, SPF_diagnostik_t* quelle);
 void spf_diagnostik_melden_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, SPF_fehler_t* fehler);
 void spf_diagnostik_melden_warnung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht, g32 kennung);
+// Je Stelle und Kennung nur einmal: Eine generische Routine wird für jede Ausprägung geprüft. Kopiert den Text nicht
+void spf_diagnostik_melden_warnung_einmal(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht, g32 kennung);
 void spf_diagnostik_meldungen_löschen(SPF_diagnostik_t* diagnostik);
 void spf_diagnostik_sortieren(SPF_diagnostik_t* diagnostik);
 void spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe);

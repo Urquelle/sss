@@ -170,6 +170,8 @@ Patterns compose recursively to arbitrary depth across:
 ### 3.5 Binding Semantics
 
 - Variables introduced by patterns are **immutable by default**.
+- A bare name is always a new binding, never a comparison, even if a constant has that name. Constants are written `Typ/NAME` or `Modul/NAME`, or compared in a guard (`x wenn x == NAME`). A bare name that hides a visible constant gives warning E0067; the field shorthand `{ /breite }` and `als` do not, because there the binding is evident.
+- The arm after an unguarded arm that matches everything gives warning E0068 (one per `weiche`).
 - Small/register-sized values bind by value without overhead; larger aggregates avoid unnecessary hidden copies. Exact borrowing/mutability syntax for pattern bindings will be finalized alongside the Memory Safety concept (`sss-wy9`, #23).
 
 ### 3.6 Pattern Shorthands (`wenn` / `solange`)

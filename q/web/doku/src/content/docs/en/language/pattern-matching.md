@@ -46,6 +46,28 @@ Kategorie || (x | G32) -> Text
 }
 ```
 
+## Constants in patterns
+
+A bare name in a pattern is always a new variable and matches everything, even if a constant has that name. Compare with
+`Typ/NAME` or `Modul/NAME`, and with a constant of the same file through a guard:
+
+```sss
+GRENZE || 100.
+
+Nenne || (x | G32) -> Text
+{
+    ergo weiche x
+    {
+        G32/MAX            => »größte Zahl«.
+        n wenn n == GRENZE => »Grenze«.
+        sonst              => »andere«.
+    }.
+}
+```
+
+With just `GRENZE => …` the arm would match every number. The compiler then gives warning E0067, and E0068 at the first
+arm after it, which is never reached. The shorthand `{ /breite }` and `als` clearly bind and give no warning.
+
 ## Comparing variants
 
 A `variante` with payload can be compared with an entry that has none; only the tag is compared.

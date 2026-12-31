@@ -421,19 +421,7 @@ sem_closure_schleife_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, const SY
     {
         return;
     }
-    // Eine generische Routine wird je Ausprägung geprüft: eine Warnung genügt
-    BIS_feld_t meldungen = semantik->diagnostik->meldungen;
-    for (g32 i = 0; i < bis_feld_anzahl(meldungen); ++i)
-    {
-        SPF_meldung_t* m = bis_feld_zgr_element(meldungen, i);
-        if (m->fehler != NULL && m->fehler->kennung == SPF_FEHLER_KENNUNG_CLOSURE_IN_SCHLEIFE &&
-            m->spanne.von.versatz == knoten->spanne.von.versatz &&
-            bis_text_ist_gleich(m->spanne.von.quelldatei, knoten->spanne.von.quelldatei))
-        {
-            return;
-        }
-    }
-    spf_diagnostik_melden_warnung(speicher, semantik->diagnostik, knoten->spanne,
+    spf_diagnostik_melden_warnung_einmal(speicher, semantik->diagnostik, knoten->spanne,
         bis_text("Alle Durchläufe der Schleife legen diese Closure an dieselbe Stelle. Behält der Empfänger den "
                  "Zeiger (Liste, Pool), sehen alle die Werte des letzten Durchlaufs. Braucht er ihn nur während "
                  "des Aufrufs, lege sie zuerst in eine Variable: f | *dyn V = (…) mit (…) { … }."),

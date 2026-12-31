@@ -47,6 +47,28 @@ Kategorie || (x | G32) -> Text
 }
 ```
 
+## Konstanten in Mustern
+
+Ein bloßer Name im Muster ist immer eine neue Variable und passt auf alles, auch wenn eine Konstante so heißt. Verglichen
+wird mit `Typ/NAME` oder `Modul/NAME`, mit einer Konstanten derselben Datei über eine Bedingung:
+
+```sss
+GRENZE || 100.
+
+Nenne || (x | G32) -> Text
+{
+    ergo weiche x
+    {
+        G32/MAX            => »größte Zahl«.
+        n wenn n == GRENZE => »Grenze«.
+        sonst              => »andere«.
+    }.
+}
+```
+
+Stünde dort nur `GRENZE => …`, träfe der Zweig jede Zahl. Der Ersteller warnt dann mit E0067, und mit E0068 am ersten
+Zweig dahinter, weil er nie erreicht wird. Die Kurzform `{ /breite }` und `als` binden erkennbar und warnen nicht.
+
 ## Varianten vergleichen
 
 Eine `variante` mit Nutzdaten lässt sich mit einem Fall vergleichen, der keine hat; verglichen wird dann nur das

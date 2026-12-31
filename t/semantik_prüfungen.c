@@ -131,6 +131,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Varianten und Eigenschaft"), semantik_prüfer_option_varianten_und_eigenschaft_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Variante Layout, Tag-Typ & Fehler"), semantik_prüfer_variante_layout_und_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche: verdeckte Konstanten und unerreichbare Zweige"), semantik_prüfer_weiche_warnungen_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Rückgabe, benamtes ergo & oder_ergo"), semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Werte ohne Anfangswert: nullbare Typen, Zuweisung vor dem Lesen"), semantik_prüfer_wert_vor_lesen_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Felder und Fälle verdecken keine Typen und Konstanten"), semantik_prüfer_mitglieder_verdecken_nichts_prüfen, ausgabe);
@@ -1471,6 +1472,57 @@ semantik_prüfer_weiche_erschöpfung_und_muster_prüfen(SPF_schöpfer_t* schöpf
         "Mutation einer gebundenen Muster-Variable muss Fehler melden");
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem5->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG),
         "wert ausserhalb von weiche muss Fehler melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+// Warnungen E0067 (Konstante verdeckt) und E0068 (Zweig unerreichbar), sss-k8jl
+Prüfung_Ergebnis
+semantik_prüfer_weiche_warnungen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define QS_W "EINS || 1.\nZWEI || 2.\nbreite || 5.\n" \
+    "O || variante { Etwas | G32. Nichts. }\n" \
+    "P || schablone { breite | G32. höhe | G32. }\n" \
+    "Z || schablone { }\nimpl Z { DREI | G32 = 3. }\n"
+
+    static const struct { char* quelle; g32 verdeckt; g32 unerreichbar; } fälle[] = {
+        { QS_W "R || (a | G32) -> G32 { ergo weiche a { EINS => 1. ZWEI => 2. sonst => 0. }. }", 2, 1 },
+        { QS_W "R || (o | O) { wenn /Etwas(EINS) = o { } solange /Etwas(ZWEI) = o { raus. } }", 2, 0 },
+        { QS_W "R || (p | P) { weiche p { { /breite = EINS; .. } => { } } }", 1, 0 },
+        { QS_W "R || (a | G32) { LOKAL || 7. weiche a { LOKAL => { } } }", 1, 0 },
+        { QS_W "R || (f | [?n]G32) -> G32 { ergo weiche 3 { n => 1. }. }", 1, 0 },
+        // je Stelle nur eine Meldung, auch bei mehreren Ausprägungen
+        { QS_W "G || (x | ?T) -> G32 { ergo weiche 3 { EINS => 1. sonst => 2. }. }\n"
+               "R || () -> G32 { ergo G(1) + G(wahr) + G(»a«). }", 1, 1 },
+        { QS_W "R || (a | G32) { weiche a { 1 => { } * => { } 2 => { } sonst => { } } }", 0, 1 },
+        { QS_W "R || (o | O) { weiche o { x => { } /Nichts => { } } }", 0, 1 },
+        // Vergleiche mit Konstanten, gewollte Bindungen und Bedingungen bleiben still
+        { QS_W "R || (a | G32) -> G32 { ergo weiche a { Z/DREI => 1. x wenn x == EINS => 2. sonst => 0. }. }", 0, 0 },
+        { QS_W "R || (p | P) { weiche p { { /breite; /höhe } => { } } }", 0, 0 },
+        { QS_W "R || (a | G32) { weiche a { * als EINS => { } } }", 0, 0 },
+        { QS_W "R || (a | G32) { v |= a. weiche v { a => { } } weiche v { v => { } } }", 0, 0 },
+        { QS_W "R || (a | G32) { für i | 0..2 { weiche a { i => { } } } }", 0, 0 },
+        { QS_W "R || (o | O) { weiche o { /Etwas(x) => { } /Nichts => { } sonst => { } } }", 0, 0 },
+    };
+#undef QS_W
+
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(fälle[i].quelle));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+        g32 verdeckt = 0;
+        g32 unerreichbar = 0;
+        for (g32 k = 0; k < bis_feld_anzahl(sem->diagnostik->meldungen); ++k)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, k);
+            verdeckt += m->fehler->kennung == SPF_FEHLER_KENNUNG_KONSTANTE_VERDECKT;
+            unerreichbar += m->fehler->kennung == SPF_FEHLER_KENNUNG_ZWEIG_UNERREICHBAR;
+        }
+        TEST_ANNAHME(!spf_diagnostik_hat_fehler(*sem->diagnostik), fälle[i].quelle);
+        TEST_ANNAHME_GL_G32(fälle[i].verdeckt, verdeckt, fälle[i].quelle);
+        TEST_ANNAHME_GL_G32(fälle[i].unerreichbar, unerreichbar, fälle[i].quelle);
+    }
 
     return prüfung_ergebnis_erfolg();
 }

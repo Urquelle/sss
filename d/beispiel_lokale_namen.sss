@@ -10,7 +10,7 @@
 BREITE || TypGröße(N32).
 roh | [BREITE]N8.
 
-Form || variante { Kreis | G32. Punkt. }
+Form || variante { Kreis | { breite | G32. }. Punkt. }
 Kasten || schablone { breite | G32. höhe | G32. }
 
 ## `breite` ist hier Parameter, Feld und Wert eines Musters, unten eine Konstante
@@ -22,10 +22,10 @@ Fläche || (breite | G32) -> G32
 
 Maß || (f | Form) -> G32
 {
-    ergo weiche f { /Kreis(breite) => breite * 2. /Punkt => 1. }.
+    ergo weiche f { /Kreis { /breite } => breite * 2. /Punkt => 1. }.
 }
 
-breite || Fläche(4) + Maß(Form/Kreis(3)).
+breite || Fläche(4) + Maß(Form/Kreis { /breite = 3 }).
 
 ## Vor der lokalen Deklaration gilt noch die Konstante der Dateiebene: das bleibt eine Abhängigkeit
 SCHRITT || 5.

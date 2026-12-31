@@ -3578,6 +3578,34 @@ typedef struct SEM_muster_bindung_eintrag_t
     SYN_muster_knoten_t* knoten;
 } SEM_muster_bindung_eintrag_t;
 
+// `weiche art { EINS => … }`: Ein bloßer Name ist immer eine neue Bindung, auch wenn eine Konstante so heißt. Bei der
+// Kurzform `{ /breite }` und bei `als` ist klar, dass gebunden wird
+static void
+sem_muster_verdeckte_konstante_melden(BIS_speicher_t* speicher, SEM_t* semantik, const SYN_muster_knoten_t* muster)
+{
+    if (muster->bindung.ist_feldname)
+    {
+        return;
+    }
+    BIS_text_t name = muster->bindung.name;
+    const SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(semantik->zone, name, true);
+    // Auch Parameter, `für`-Elemente und Bindungen sind SYM_KONSTANTE, haben aber keinen festen Wert
+    if (symbol == NULL || symbol->art != SYM_KONSTANTE || symbol->ist_mit_fall ||
+        !(symbol->hat_konst_wert || symbol->konst_ausdruck != NULL ||
+          (symbol->knoten != NULL && symbol->knoten->art == AST_KNOTEN_DEKLARATION_KONSTANTE)))
+    {
+        return;
+    }
+    BIS_text_t text = sem_texte_verbinden(speicher, bis_text("Ein bloßer Name im Muster bindet eine Variable und passt "
+        "auf alles; mit der Konstanten »"), name);
+    text = sem_texte_verbinden(speicher, text, bis_text("« wird hier nicht verglichen. Vergleichen lässt sie sich als "
+        "»Modul/NAME« oder »Typ/NAME« oder mit einer Bedingung: »x wenn x == "));
+    text = sem_texte_verbinden(speicher, sem_texte_verbinden(speicher, text, name),
+        bis_text(" => …«. Soll es eine Variable sein, gib ihr einen anderen Namen."));
+    spf_diagnostik_melden_warnung_einmal(
+        speicher, semantik->diagnostik, muster->spanne, text, SPF_FEHLER_KENNUNG_KONSTANTE_VERDECKT);
+}
+
 static void
 sem_muster_knoten_analysieren_intern(
     BIS_speicher_t* speicher,
@@ -3667,6 +3695,7 @@ sem_muster_knoten_analysieren_intern(
             {
                 break;
             }
+            sem_muster_verdeckte_konstante_melden(speicher, semantik, muster);
 
             if (sammler != NULL)
             {
@@ -4404,6 +4433,28 @@ sem_sonst_korrektur(BIS_speicher_t* speicher, SEM_t* semantik)
     }
 }
 
+// Der Zweig hinter einem, der alles trifft. Eine Meldung genügt, auch wenn mehrere folgen
+static void
+sem_weiche_unerreichbar_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SYN_muster_t* trifft_alles, const SYN_muster_t* danach)
+{
+    if (danach == NULL || danach->muster == NULL)
+    {
+        return;
+    }
+    SPF_spanne_t spanne = trifft_alles->muster->spanne;
+    const char* quelle = spf_spanne_daten(spanne);
+    BIS_text_t text = bis_text("Dieser Zweig wird nie erreicht: Das Muster davor trifft schon alles.");
+    if (quelle != NULL && memchr(quelle, '\n', (size_t)spanne.länge) == NULL)
+    {
+        text = sem_texte_verbinden(speicher, bis_text("Dieser Zweig wird nie erreicht: »"),
+            spf_spanne_text_kopieren(speicher, spanne));
+        text = sem_texte_verbinden(speicher, text, bis_text("« davor trifft schon alles."));
+    }
+    spf_diagnostik_melden_warnung_einmal(
+        speicher, semantik->diagnostik, danach->muster->spanne, text, SPF_FEHLER_KENNUNG_ZWEIG_UNERREICHBAR);
+}
+
 static void
 sem_weiche_erschöpfung_prüfen(
     BIS_speicher_t* speicher,
@@ -4425,6 +4476,10 @@ sem_weiche_erschöpfung_prüfen(
         SYN_muster_t* arm = bis_feld_zgr_element(arme, i);
         if (arm != NULL && arm->wächter == NULL && sem_muster_ist_unbedingt(arm->muster))
         {
+            if (i + 1 < anz_arme)
+            {
+                sem_weiche_unerreichbar_melden(speicher, semantik, arm, bis_feld_zgr_element(arme, i + 1));
+            }
             return;
         }
     }

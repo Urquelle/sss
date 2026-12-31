@@ -1,0 +1,41 @@
+## Beispielprogramm: Konstanten in Mustern (k/variante-and-weiche.md)
+## Ausführen: e/sss d/beispiel_muster_konstanten.sss
+##
+## Ein bloßer Name im Muster ist immer eine neue Variable und passt auf alles, auch wenn eine Konstante so heißt:
+##
+##     weiche art { EINS => … ZWEI => … sonst => … }    ## nimmt immer den ersten Zweig
+##
+## Der Ersteller warnt deshalb: E0067 bei »EINS« und »ZWEI«, E0068 beim Zweig dahinter, der nie erreicht wird.
+## So vergleicht man wirklich mit Konstanten:
+
+GRENZE || 100.
+
+Meldung || schablone { }
+
+impl Meldung
+{
+    START | G32 = 1.
+    ENDE  | G32 = 2.
+}
+
+Nenne || (art | G32) -> Text
+{
+    ergo weiche art
+    {
+        Meldung/START         => »Start«.          ## Konstante eines Typs, ebenso Modul/NAME
+        Meldung/ENDE          => »Ende«.
+        G32/MAX               => »größte Zahl«.
+        x wenn x == GRENZE    => »Grenze«.         ## Konstante der Datei: über eine Bedingung
+        sonst                 => »unbekannt«.
+    }.
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe Nenne(1)
+    #ausgabe Nenne(2)
+    #ausgabe Nenne(G32/MAX)
+    #ausgabe Nenne(100)
+    #ausgabe Nenne(7)
+    ergo 0.
+}

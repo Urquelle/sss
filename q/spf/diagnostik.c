@@ -163,6 +163,30 @@ spf_diagnostik_melden_warnung(
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, warnung);
 }
 
+void
+spf_diagnostik_melden_warnung_einmal(
+    BIS_speicher_t* speicher,
+    SPF_diagnostik_t* diagnostik,
+    SPF_spanne_t spanne,
+    BIS_text_t nachricht,
+    g32 kennung)
+{
+    if (speicher == NULL || diagnostik == NULL)
+    {
+        return;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(diagnostik->meldungen); ++i)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(diagnostik->meldungen, i);
+        if (m->fehler != NULL && m->fehler->kennung == kennung && m->spanne.von.versatz == spanne.von.versatz &&
+            bis_text_ist_gleich(m->spanne.von.quelldatei, spanne.von.quelldatei))
+        {
+            return;
+        }
+    }
+    spf_diagnostik_melden_warnung(speicher, diagnostik, spanne, nachricht, kennung);
+}
+
 w32
 spf_diagnostik_hat_meldung(SPF_diagnostik_t diagnostik, g32 kennung)
 {
