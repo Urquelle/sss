@@ -1,0 +1,103 @@
+## Prüfprogramm (t/stdlib_prüfungen.c, mit clang t/erweiterung_prüfungen.c): Verbunde, die eine Routine liefert, überleben ihr
+## Ende auf jedem Weg dorthin (sss-ae3c)
+
+#import "std/prüf.sss".
+
+Punkt || schablone { x, y, z | G64. }
+Groß || schablone { feld | [700]G64. }
+
+##* Überschreibt den Stapel, damit ein zu früh freigegebener Verbund auffällt
+Wühle || (tiefe | G64) -> G64
+{
+    feld | [64]G64.
+    für i | 0..64 { feld[N64(i)] = -tiefe - G64(i). }
+    wenn tiefe <= 0 { ergo feld[63]. }
+    ergo Wühle(tiefe - 1) + feld[N64(tiefe) % 64].
+}
+
+##* Mehrere Verbunde: Jeder kommt als Adresse zurück
+Zwei || (n | G64) -> (Punkt; Punkt; G64)
+{
+    zwischen | Punkt = { /x = n; /y = n; /z = n }.
+    a | Punkt = { /x = n; /y = zwischen/y + 1; /z = 3 }.
+    b | Punkt = { /x = 10 * n; /y = 20; /z = zwischen/z }.
+    ergo a; b; zwischen/x + a/x.
+}
+
+##* Welcher Verbund es ist, entscheidet erst der Sprung
+Wähle || (n | G64) -> (Punkt; Text)
+{
+    a | Punkt = { /x = n; /y = 1; /z = 2 }.
+    b | Punkt = { /x = n; /y = 5; /z = 6 }.
+    wenn n > 3 { ergo a; »viele«. }
+    solange b/x < 3 { b/x += 1. }
+    ergo b; »wenig«.
+}
+
+##* Ein großer Verbund in der Arena, ein kleiner als Ergebnis
+Summe || (n | G64) -> Punkt
+{
+    g | Groß.
+    für i | 0..700 { g/feld[N64(i)] = G64(i) + n. }
+    ergo { /x = g/feld[0]; /y = g/feld[699]; /z = n }.
+}
+
+##* Das Ergebnis selbst ist zu groß für den Stapel
+Fülle || (n | G64) -> Groß
+{
+    zwischen | Punkt = Summe(n).
+    erg | Groß.
+    für i | 0..700 { erg/feld[N64(i)] = zwischen/x * G64(i). }
+    ergo erg.
+}
+
+##* Die Adresse geht durch eine andere Routine und kommt von dort zurück
+Gleiche || (p | *Punkt) -> *Punkt
+{
+    p/z += 1.
+    ergo p.
+}
+
+Durch || (p | *Punkt; n | G64) -> *Punkt
+{
+    eigener | Punkt = { /x = n }.
+    Gleiche(&eigener).
+    p/x += eigener/z.
+    ergo Gleiche(p).
+}
+
+##* Rekursiv: Jede Ebene liefert zwei Verbunde aus denen darunter
+Tief || (n | G64) -> (Punkt; Punkt)
+{
+    wenn n == 0 { ergo { /x = 1 }; { /y = 1 }. }
+    a; b |= Tief(n - 1).
+    ergo { /x = a/x + b/y; /y = a/y; /z = n }; { /x = b/x; /y = a/x; /z = b/z + n }.
+}
+
+Ausführen || () -> G32
+{
+    a; b; s |= Zwei(3).
+    klein; t |= Wähle(1).
+    groß; u |= Wähle(5).
+    w | G64 = Wühle(5).
+    PrüfeWahr(w == -93; »Wühlen«).
+    PrüfeWahr(a/x == 3 ∧ a/y == 4 ∧ a/z == 3; »erster von zweien«).
+    PrüfeWahr(b/x == 30 ∧ b/y == 20 ∧ b/z == 3 ∧ s == 6; »zweiter von zweien«).
+    PrüfeWahr(klein/x == 3 ∧ klein/y == 5 ∧ klein/z == 6 ∧ t/länge == 5; »nach der Schleife«).
+    PrüfeWahr(groß/x == 5 ∧ groß/y == 1 ∧ groß/z == 2 ∧ u/länge == 5; »aus dem Zweig«).
+
+    p | Punkt = Summe(4).
+    Wühle(3).
+    PrüfeWahr(p/x == 4 ∧ p/y == 703 ∧ p/z == 4; »klein neben groß«).
+    g | Groß = Fülle(2).
+    Wühle(3).
+    PrüfeWahr(g/feld[1] == 2 ∧ g/feld[699] == 1398; »zu groß für den Stapel«).
+    q | *Punkt = Durch(&p; 7).
+    Wühle(3).
+    PrüfeWahr(q == &p ∧ q/x == 5 ∧ q/z == 5; »durch eine andere Routine«).
+    x; y |= Tief(20).
+    Wühle(3).
+    PrüfeWahr(x/x == 17711 ∧ x/z == 20 ∧ y/y == 10946 ∧ y/z == 210; »rekursiv«).
+    #ausgabe 1618
+    ergo 0.
+}

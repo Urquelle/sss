@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Übersetzte Programme im Browser und mit `--backend clang` rechnen schneller (`sss-ae3c`):** Liefert eine Routine eine Adresse, liegen nur noch die Verbunde in der Arena der Laufzeit, die sie wirklich liefern kann, und nicht mehr alle. Eine Wieland-Oberfläche mit 504 Elementen braucht je Einzelbild rund 27 % weniger Rechenzeit, nativ mit `--backend clang` rund 25 %. Das eingebaute Backend x64 machte es schon so.
+
 ## [0.68.2] - 2026-12-31
 
 ### Behoben

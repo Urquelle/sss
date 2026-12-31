@@ -1978,6 +1978,7 @@ erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs)
         { "d/beispiel_stapelverlauf.sss", "Ergebnis 42\n" },
         { "d/beispiel_vereinigung.sss", "ZahlBits [00 00 80 3f]\n" },
         { "t/stdlib/dyn_obervertrag.sss", "1618\n" },
+        { "t/stdlib/gelieferte_verbunde.sss", "1618\n" },
     };
     for (g32 i = 0; i < (g32)(sizeof(weitere) / sizeof(weitere[0])); ++i)
     {

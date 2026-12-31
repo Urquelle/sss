@@ -51,7 +51,9 @@ typedef struct routine_t
 {
     int64_t nummer;
     SSS_routine_t r;
-    int arena;   // ihre ALLOKA liegen in der Arena der Laufzeit
+    int arena;   // eine ihrer ALLOKA liegt in der Arena der Laufzeit
+    int platz;   // sie liefert ihren Verbund in einem eigenen Platz, nicht als Adresse einer ALLOKA
+    unsigned char* geliefert; // je Wert, ob ihn die Routine liefern kann (WERT_GELIEFERT); NULL: keinen
     int ergebnis; // sie fragt mit ERGEBNIS nach Rückgaben
 } routine_t;
 
@@ -456,6 +458,132 @@ aufruf(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_bef
     }
 }
 
+// --- Welche ALLOKA in die Arena müssen ---
+
+#define WERT_GELIEFERT 1    // er kann eine Rückgabe sein
+#define WERT_AUS_DER_HAND 2 // andere kennen die Adresse: gespeichert, übergeben oder über eine Blockgrenze gereicht
+
+static int
+in_arena(const routine_t* f, const SSS_befehl_t* alloka)
+{
+    return alloka->zahl > ARENA_AB || (f->geliefert != NULL && f->geliefert[alloka->ziel] & WERT_GELIEFERT);
+}
+
+// Setzt `merkmal` für eine Adresse und liefert, ob das neu war
+static int
+merken(bau_t* b, const routine_t* f, int64_t wert, int merkmal)
+{
+    if (wert < 0 || (f->geliefert[wert] & merkmal) == merkmal)
+    {
+        return 0;
+    }
+    uint32_t t = b->e->WertTyp(b->lauf, f->nummer, wert);
+    if (t != SSS_TYP_ZEIGER && t != SSS_TYP_TEXT)
+    {
+        return 0;
+    }
+    f->geliefert[wert] |= (unsigned char)merkmal;
+    return 1;
+}
+
+// Die Argumente eines Sprungs: Was an einen gelieferten Blockparameter geht, wird geliefert
+static int
+sprung_merken(bau_t* b, const routine_t* f, int64_t block, int64_t index, int64_t ziel, int64_t ab, int64_t anzahl)
+{
+    int neu = 0;
+    for (int64_t k = 0; k < anzahl; ++k)
+    {
+        int64_t w = b->e->Argument(b->lauf, f->nummer, block, index, ab + k);
+        int64_t parameter = b->e->Blockparameter(b->lauf, f->nummer, ziel, k);
+        int geliefert = parameter >= 0 && f->geliefert[parameter] & WERT_GELIEFERT;
+        neu |= merken(b, f, w, WERT_AUS_DER_HAND | (geliefert ? WERT_GELIEFERT : 0));
+    }
+    return neu;
+}
+
+// Ein Durchgang rückwärts über alle Befehle, weil Werte meist vor ihrer Nutzung entstehen. `fremd`: Eine Rückgabe kommt aus
+// einem Aufruf oder dem Speicher und kann jede Adresse sein, die andere kennen
+static int
+gelieferte_verfolgen(bau_t* b, const routine_t* f, int* fremd)
+{
+    int neu = 0;
+    for (int64_t i = f->r.blöcke; i-- > 0;)
+    {
+        for (int64_t k = b->e->Befehlszahl(b->lauf, f->nummer, i); k-- > 0;)
+        {
+            SSS_befehl_t a;
+            b->e->Befehl(b->lauf, f->nummer, i, k, &a);
+            int geliefert = a.ziel >= 0 && f->geliefert[a.ziel] & WERT_GELIEFERT;
+            switch (a.art)
+            {
+                case SSS_BEFEHL_ALLOKA:
+                case SSS_BEFEHL_PARAMETER:
+                case SSS_BEFEHL_KONST_TEXT:
+                case SSS_BEFEHL_KONST_NICHTS:
+                case SSS_BEFEHL_GLOBAL_ADRESSE:
+                case SSS_BEFEHL_VTABLE_ADRESSE:
+                case SSS_BEFEHL_ROUTINE_ADRESSE:
+                case SSS_BEFEHL_RÜCKRUF_ADRESSE:
+                case SSS_BEFEHL_NULLEN:
+                case SSS_BEFEHL_KOPIEREN:
+                case SSS_BEFEHL_SPEICHER_KOPIEREN:
+                case SSS_BEFEHL_SPEICHER_SETZEN:
+                case SSS_BEFEHL_SPEICHER_VERGLEICHEN:
+                case SSS_BEFEHL_TEXT_VERGLEICHEN: break;
+                case SSS_BEFEHL_KOPIE:
+                case SSS_BEFEHL_ADRESSE_VERSATZ:
+                case SSS_BEFEHL_ADRESSE_INDEX:
+                    if (a.ziel >= 0 && f->geliefert[a.ziel] != 0) neu |= merken(b, f, a.links, f->geliefert[a.ziel]);
+                    break;
+                case SSS_BEFEHL_LADEN: *fremd |= geliefert; break;
+                case SSS_BEFEHL_SPEICHERN: neu |= merken(b, f, a.rechts, WERT_AUS_DER_HAND); break;
+                case SSS_BEFEHL_SPRUNG: neu |= sprung_merken(b, f, i, k, a.dann_block, 0, a.argumente); break;
+                case SSS_BEFEHL_VERZWEIGUNG:
+                    neu |= sprung_merken(b, f, i, k, a.dann_block, 0, a.argumente);
+                    neu |= sprung_merken(b, f, i, k, a.sonst_block, a.argumente, a.sonst_argumente);
+                    break;
+                case SSS_BEFEHL_RÜCKGABE:
+                    neu |= merken(b, f, a.links, WERT_GELIEFERT);
+                    for (int64_t j = 0; j < a.argumente; ++j)
+                    {
+                        neu |= merken(b, f, b->e->Argument(b->lauf, f->nummer, i, k, j), WERT_GELIEFERT);
+                    }
+                    break;
+                default:
+                    *fremd |= geliefert;
+                    neu |= merken(b, f, a.links, WERT_AUS_DER_HAND);
+                    neu |= merken(b, f, a.rechts, WERT_AUS_DER_HAND);
+                    for (int64_t j = 0; j < a.argumente; ++j)
+                    {
+                        neu |= merken(b, f, b->e->Argument(b->lauf, f->nummer, i, k, j), WERT_AUS_DER_HAND);
+                    }
+                    break;
+            }
+        }
+    }
+    return neu;
+}
+
+// Ein Verbund auf dem Stapel von C wäre nach der Rückkehr fort. Kann die Routine seine Adresse liefern, liegt er darum in der
+// Arena, wo er lange genug hält; alle anderen dürfen auf den Stapel, und Clang spart dort meist auch das Nullen.
+// So entscheidet auch das eingebaute Backend (aw_rückgaben_suchen in q/spf/x64_auswahl.c)
+static void
+gelieferte_suchen(bau_t* b, routine_t* f)
+{
+    f->geliefert = calloc((size_t)f->r.werte + 1, 1);
+    if (f->geliefert == NULL)
+    {
+        b->voll = 1;
+        return;
+    }
+    int fremd = 0;
+    while (gelieferte_verfolgen(b, f, &fremd)) {}
+    for (int64_t w = 0; fremd && w < f->r.werte; ++w)
+    {
+        if (f->geliefert[w] & WERT_AUS_DER_HAND) f->geliefert[w] |= WERT_GELIEFERT;
+    }
+}
+
 static void
 rückgabe(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_befehl_t* a)
 {
@@ -464,15 +592,20 @@ rückgabe(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_
     {
         ergebnis_ablegen(b, f, k, b->e->Argument(b->lauf, f->nummer, block, index, k));
     }
+    int platz = f->platz && erster >= 0;
+    if (platz)
+    {
+        nicht_null(b, a, erster);
+        schreib(b, "__builtin_memmove(platz, P(v%lld), sizeof(platz)); ", (long long)erster);
+    }
     if (f->arena)
     {
         // Was hinter der Marke steht, bleibt bis zur nächsten ALLOKA erhalten; länger braucht es niemand
         schreib(b, "sss_rt_marke_setzen(marke); ");
     }
-    else if (f->r.rückgabe_bytes > 0 && erster >= 0)
+    if (platz)
     {
-        nicht_null(b, a, erster);
-        schreib(b, "__builtin_memmove(platz, P(v%lld), sizeof(platz)); return (Z)platz;", (long long)erster);
+        schreib(b, "return (Z)platz;");
         return;
     }
     if (f->r.rückgabe == SSS_TYP_EINHEIT)
@@ -850,7 +983,7 @@ befehl(bau_t* b, const routine_t* f, int64_t block, int64_t index)
         case SSS_BEFEHL_ALLOKA:
         {
             long long bytes = a.zahl > 0 ? zahl : 8;
-            if (f->arena || bytes > ARENA_AB) schreib(b, "v%lld = (Z)sss_rt_alloka(%lld);", z, bytes);
+            if (in_arena(f, &a)) schreib(b, "v%lld = (Z)sss_rt_alloka(%lld);", z, bytes);
             else schreib(b, "__builtin_memset(a%lld, 0, %lld); v%lld = (Z)a%lld;", z, bytes, z, z);
         } break;
         case SSS_BEFEHL_GLOBAL_ADRESSE: schreib(b, "v%lld = (Z)g%lld;", z, zahl); break;
@@ -966,9 +1099,9 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
         uint32_t t = b->e->RückgabeTyp(b->lauf, nummer, i);
         liefert_adresse = liefert_adresse || t == SSS_TYP_ZEIGER || t == SSS_TYP_TEXT;
     }
-    // Eine Adresse unbekannter Größe zeigt vielleicht auf einen eigenen Verbund. Auf dem Stapel wäre er nach der Rückkehr
-    // fort, in der Arena hält er lange genug
-    f.arena = liefert_adresse && (r->rückgabe_bytes <= 0 || r->rückgabe_bytes > ARENA_AB || r->rückgaben > 1);
+    // Eine Adresse unbekannter Größe zeigt vielleicht auf einen eigenen Verbund
+    f.platz = r->rückgabe_bytes > 0 && r->rückgabe_bytes <= ARENA_AB && r->rückgaben <= 1;
+    if (liefert_adresse && !f.platz) gelieferte_suchen(b, &f);
 
     schreib(b, "LOKAL ");
     kopf(b, nummer, r, 'f');
@@ -990,14 +1123,13 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
             f.ergebnis = f.ergebnis || (a.art == SSS_BEFEHL_ERGEBNIS && a.zahl == 0);
             if (a.art == SSS_BEFEHL_ALLOKA)
             {
-                long long n = a.zahl > 0 ? (long long)a.zahl : 8;
-                if (n > ARENA_AB) f.arena = 1;
-                else schreib(b, "    _Alignas(16) char a%lld[%lld];\n", (long long)a.ziel, n);
+                if (in_arena(&f, &a)) f.arena = 1;
+                else schreib(b, "    _Alignas(16) char a%lld[%lld];\n", (long long)a.ziel, a.zahl > 0 ? (long long)a.zahl : 8);
             }
         }
     }
     if (f.arena) schreib(b, "    G64 marke = sss_rt_marke_laden();\n");
-    else if (r->rückgabe_bytes > 0) schreib(b, "    static _Thread_local _Alignas(16) char platz[%lld];\n", (long long)r->rückgabe_bytes);
+    if (f.platz) schreib(b, "    static _Thread_local _Alignas(16) char platz[%lld];\n", (long long)r->rückgabe_bytes);
     for (int64_t i = 0; i < r->blöcke; ++i)
     {
         schreib(b, "b%lld:;\n", (long long)i);
@@ -1007,6 +1139,7 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
         }
     }
     schreib(b, "}\n");
+    free(f.geliefert);
 }
 
 // Ein Einstieg für C: `c7` für Rückrufe, `x7` mit dem Namen eines Exports
