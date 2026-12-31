@@ -657,7 +657,7 @@ wahl | G32 = ui/Befehlspalette(»commands«; &palette; befehle).
 | Menu entries | `m/Eintrag`, `m/Untermenü`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (see below), `angehakt`, `gefahr`, `deaktiviert`. `Hoch`, `Runter`, `Pos1` and `Ende` skip disabled entries; `Eingabe` or `Leertaste` choose; typing jumps to the next entry that starts that way; the menu takes the focus and gives it back when it closes |
 | `m/Untermenü(text)` | A menu beside its entry | Opens when the pointer rests on the entry, on a click, and with `Rechts` or `Eingabe`; `Links` and `Escape` close only this level. It stays open while the pointer crosses other entries on its way there. Choosing an entry closes all levels |
 | `Befehlspalette` | A search over your `[]Befehl` | Modal, at the top centre. Fuzzy search (`Text/UnscharfeWertung`) ranks the hits; with an empty search the commands stand under their `gruppe`. Returns the chosen index or -1 and closes. You bind the shortcut that opens it; the `kürzel` of a command picks that command while the palette is closed. When it opens, open menus, lists and popovers close, unless it stands inside one itself. `ui/Befehlspalettentext(»commands«)` reads the text typed so far, for commands you create on the fly |
-| `Aufklappfenster(anker; &offen)` | A popover at a control | Not modal; `Escape` and a press outside it and outside the anchor close it. `AufklappStil`: `breite`, `platz`, `innenabstand`, `abstand` |
+| `Aufklappfenster(anker; &offen)` | A popover at a control | Not modal; `Escape` and a press outside it and outside the anchor close it. While it is open, the anchor shows no tooltip. `AufklappStil`: `breite`, `platz`, `innenabstand`, `abstand` |
 | `Schublade` | A sheet that slides in from a `Seite` | Modal with a veil; `Escape`, the veil and the cross close it, and the focus goes back. The block runs while it is visible, also while it slides out. Content scrolls |
 | `Seitenleiste` | Sidebar navigation | One highlight glides to the selected entry; you keep the selection (`/gewählt`). `schmal` shows the symbols only, with the name as a tooltip |
 | `Brotkrumen` | The path to the page | Returns the index of the clicked level or -1; the last level is the page itself |
@@ -1029,7 +1029,7 @@ mit k |= ui/Karussell(»pages«; 3; &page) { für 0..3 { mit k/Folie() { … } }
 |---|---|---|
 | `Teilknopf`, `Knopfgruppe`, `Umschaltgruppe` | Split button and groups | The split button returns 0 for the main action, the entry number from 1 on, otherwise -1 |
 | `Bestätigungsknopf`, `Halteknopf`, `Statusknopf` | Careful buttons | Click twice, hold down, or show idle/running/done/failed (`Vorgang`) |
-| `Auswahlchip`, `Reaktionen`, `Schnellwahl`, `Wischzeile` | Chips, reactions, speed dial, swipe row | A row pulled far enough triggers its first action; `Entf` works too |
+| `Auswahlchip`, `Reaktionen`, `Schnellwahl`, `Wischzeile` | Chips, reactions, speed dial, swipe row | A row pulled far enough triggers its first action; `Entf` works too. The check of a chip gets its room smoothly; with `symbol` the width stays the same |
 | `Moduswahl`, `Modusknopf`, `Benutzermenü`, `Tastenzeichen`, `Kürzelzeichen` | Theme, account, key caps | `mit m \|= ui/Benutzermenü(…) { m/Eintrag(…). }` |
 | `Bereichsregler`, `Histogrammregler`, `Linealregler` | Range and ruler sliders | Each handle is a stop of its own and never passes the other |
 | `Walzenwähler`, `Zifferblatt` | Wheel and clock face | The wheel can be endless; the clock goes from hours to minutes |

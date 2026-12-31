@@ -505,6 +505,10 @@ impl Wieland
 ## 4. Chip, Reaktionen und Schnellwahl
 ## ---------------------------------------------------------------------------
 
+## Das Symbol oder der Haken eines Chips und der Abstand dahinter, in Punkten
+CHIP_SYMBOL || 13,0.
+CHIP_ABSTAND || 5,0.
+
 ChipStil || schablone
 {
     symbol | Option[SymbolArt].
@@ -542,7 +546,7 @@ SchnellwahlStil || schablone
 impl Wieland
 {
     ##* Ein kleiner Umschalter für Filter und Schlagwörter; mehrere stehen in einer Zeile mit `/umbruch`. `wahr`, wenn er gerade
-    ##* umgeschaltet wurde.
+    ##* umgeschaltet wurde. Der Platz für den Haken geht weich auf und zu; hat der Chip ein Symbol, steht er an dessen Stelle.
     Auswahlchip || (*ego; beschriftung | Text; stand | *Bool; stil | ChipStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
@@ -561,15 +565,31 @@ impl Wieland
         ego/MeldeStellung(id; Zugangsstellung/Von(*stand)).
         höhe | D32 = t/Zeilenhöhe(28,0).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /quer = /Mitte; /höhe = /Punkt(höhe); /abstand = 5,0;
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /quer = /Mitte; /höhe = /Punkt(höhe); /abstand = CHIP_ABSTAND;
             /innen = { /anfang = 11,0; /ende = 11,0 };
             /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = 1,0; /radius = höhe * 0,5; /ring = i/Ring() }
         })
         {
-            ## der Haken macht den Stand auch ohne Farbe kenntlich
-            wenn *stand { ego/Symbolblatt(/Haken; 13,0; schrift). }
-            sonst { weiche stil/symbol { /Etwas(s) => { ego/Symbolblatt(s; 13,0; schrift). } /Nichts => {} } }
-            ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_sm }; schrift).
+            ## der Haken macht den Stand auch ohne Farbe kenntlich; ohne Symbol wächst er mit seinem Platz
+            zeichen | SymbolArt = /Haken.
+            raum | D32 = a.
+            weiche stil/symbol
+            {
+                /Etwas(s) =>
+                {
+                    raum = 1,0.
+                    wenn ¬*stand { zeichen = s. }
+                }
+                /Nichts => {}
+            }
+            mit ego/Zeile({ /quer = /Mitte })
+            {
+                wenn raum > 0,0
+                {
+                    mit ego/Zeile({ /quer = /Mitte; /breite = /Punkt((CHIP_SYMBOL + CHIP_ABSTAND) * raum) }) { ego/Symbolblatt(zeichen; CHIP_SYMBOL * raum; schrift). }
+                }
+                ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_sm }; schrift).
+            }
             ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = stil/deaktiviert }).
         }
         ergo erg.

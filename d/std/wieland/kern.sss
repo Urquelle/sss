@@ -3519,7 +3519,21 @@ impl Wieland
         z/text = ego/KopiereText(text).
     }
 
-    ##* Baut die bestellte Kurzinfo, sobald Zeiger oder Fokus lange genug verweilen. Escape und ein Klick schließen sie.
+    ##* Ob aus dem Element `ziel` in diesem Einzelbild etwas aufgeklappt ist: ein Menü, eine Liste oder ein Aufklappfenster
+    HatOffenes || (*ego; ziel | Kennung) -> Bool
+    {
+        menü | Kennung = ego/KennungAus(ziel; »menü«).
+        fenster | Kennung = ego/KennungAus(ziel; »aufklapp«).
+        für i | 0..ego/anordnung/wurzeln/länge
+        {
+            k | *Knoten = ego/anordnung/Hole(ego/anordnung/wurzeln[N64(i)]).
+            wenn k/stil/kennung == menü ∨ k/stil/kennung == fenster { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ##* Baut die bestellte Kurzinfo, sobald Zeiger oder Fokus lange genug verweilen. Escape und ein Klick schließen sie, und
+    ##* über dem, was aus ihrem Ziel aufgeklappt ist, erscheint sie nicht.
     BaueKurzinfo || (*ego)
     {
         z | *KurzinfoStand = &ego/kurzinfo.
@@ -3527,7 +3541,7 @@ impl Wieland
         wenn z/neu != z/ziel { z/seit = ego/zeit. }
         z/ziel = z/neu.
         wenn z/ziel == 0 { ergo. }
-        wenn ego/escape_gedrückt ∨ ego/eingabe/drücke_links > 0 { z/zu = z/ziel. }
+        wenn ego/escape_gedrückt ∨ ego/eingabe/drücke_links > 0 ∨ ego/HatOffenes(z/ziel) { z/zu = z/ziel. }
         wenn z/zu == z/ziel { ergo. }
         gewartet | D32 = D32(ego/zeit - z/seit).
         wenn gewartet < KURZINFO_VERZÖGERUNG

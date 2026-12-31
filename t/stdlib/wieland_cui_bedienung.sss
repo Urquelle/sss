@@ -1,10 +1,12 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Mausrad an Reglern, Zeilenende in langen Wörtern, Hervorhebung in Menüs
-## Fehler, die Wieland mit CUI gemeinsam hatte, ohne Fenster nachgestellt: CUI #372 (sss-fxst.1), #378 (sss-fxst.2), #382 (sss-fxst.3).
+## Fehler, die Wieland mit CUI gemeinsam hatte, ohne Fenster nachgestellt: CUI #372 (sss-fxst.1), #378 (sss-fxst.2), #382 (sss-fxst.3),
+## #366 (sss-fxst.7), #387 (sss-fxst.8).
 
 #import "std/wieland.sss".
 #import "std/grafik/software.sss".
 #import "std/fenster.sss".
 #import "std/prüf.sss".
+#import "std/kern.sss".
 #import "std/mathe.sss".
 #import "std/mathe/rechteck.sss".
 #import "std/text.sss".
@@ -25,6 +27,8 @@ Prüfseite || variante(N8)
     Auswahl.
     Kombi.
     Mehrfach.
+    Kurzinfo.
+    Chips.
 }
 
 Prüfstand || schablone
@@ -35,6 +39,7 @@ Prüfstand || schablone
     text, stadt | Textwirt.
     gewählt, farbe | G32.
     farben | [3]Bool.
+    klappe, chip, chip_symbol, chip_an | Bool.
 }
 
 Bau || (ui | *Wieland; s | *Prüfstand; takt | D32 = TAKT)
@@ -73,6 +78,22 @@ Bau || (ui | *Wieland; s | *Prüfstand; takt | D32 = TAKT)
                 /Auswahl => { ui/Auswahlfeld(»farbe«; namen; &s/farbe). }
                 /Kombi => { ui/Kombifeld(»stadt«; namen; &s/stadt). }
                 /Mehrfach => { ui/Mehrfachauswahl(»farben«; namen; s/farben). }
+                /Kurzinfo =>
+                {
+                    wenn ui/Symbolknopf(»Filter«; /Suche) { s/klappe = ¬s/klappe. }
+                    mit ui/Aufklappfenster(ui/Kennung(»Filter«); &s/klappe) { ui/Symbolknopf(»Drin«; /Plus). }
+                    ui/Auswahlfeld(»farbe«; namen; &s/farbe).
+                    ui/Kurzinfo(ui/Kennung(»farbe«); »Die Farbe«).
+                }
+                /Chips =>
+                {
+                    mit ui/Zeile({ /abstand = 4,0 })
+                    {
+                        ui/Auswahlchip(»Offen«; &s/chip).
+                        ui/Auswahlchip(»Mit Symbol«; &s/chip_symbol; { /symbol = /Etwas(/Suche) }).
+                        ui/Auswahlchip(»Gewählt«; &s/chip_an).
+                    }
+                }
             }
         }
     }
@@ -339,6 +360,111 @@ PrüfeListen || (ui | *Wieland; s | *Prüfstand)
     PrüfeWahr(s/farben[0] ∧ ¬s/farben[1]; »#382 Mehrfachauswahl: die Pfeile gehen dort weiter«).
 }
 
+## ---------------------------------------------------------------------------
+## 4. #366 Keine Kurzinfo über dem, was ihr Ziel aufgeklappt hat
+## ---------------------------------------------------------------------------
+PrüfeKurzinfo || (ui | *Wieland; s | *Prüfstand)
+{
+    s/seite = /Kurzinfo.
+    s/farbe = 0.
+    für 0..2 { Bau(ui; s). }
+    filter | Kennung = ui/Kennung(»Filter«).
+    ## geschlossen erscheint sie
+    Zeige(ui; s; filter).
+    für 0..2 { Bau(ui; s; PAUSE). }
+    PrüfeWahr(ui/kurzinfo/sichtbar ∧ ui/kurzinfo/ziel == filter; »#366 am Knopf erscheint sie«).
+    ## offen, vom Programm wie von einem Klick: Sie schweigt
+    s/klappe = wahr.
+    für 0..3 { Bau(ui; s; PAUSE). }
+    PrüfeWahr(s/klappe ∧ ¬ui/kurzinfo/sichtbar; »#366 über dem Aufklappfenster nicht«).
+    ui/MausWeg().
+    ui/FordereFokus(filter).
+    für 0..3 { Bau(ui; s; PAUSE). }
+    PrüfeWahr(ui/HatFokus(filter) ∧ ¬ui/kurzinfo/sichtbar; »#366 auch nicht mit dem Fokus auf dem Knopf«).
+    ## was im Fenster steht, zeigt seine
+    Zeige(ui; s; ui/Kennung(»Drin«)).
+    für 0..2 { Bau(ui; s; PAUSE). }
+    PrüfeWahr(ui/kurzinfo/sichtbar ∧ ui/kurzinfo/ziel == ui/Kennung(»Drin«); »#366 ein Knopf im Fenster zeigt seine«).
+    ## danach wieder, sobald der Zeiger neu kommt
+    s/klappe = unwahr.
+    ui/fokus = 0.
+    GeheWeg(ui; s).
+    Zeige(ui; s; filter).
+    für 0..2 { Bau(ui; s; PAUSE). }
+    PrüfeWahr(ui/kurzinfo/sichtbar ∧ ui/kurzinfo/ziel == filter; »#366 geschlossen erscheint sie wieder«).
+    ## die Liste eines Auswahlfelds
+    GeheWeg(ui; s).
+    farbe | Kennung = ui/Kennung(»farbe«).
+    ui/FordereFokus(farbe).
+    für 0..3 { Bau(ui; s; PAUSE). }
+    PrüfeWahr(ui/kurzinfo/sichtbar; »#366 am Auswahlfeld erscheint sie«).
+    Drücke(ui; s; { /taste = /Runter }).
+    für 0..3 { Bau(ui; s; PAUSE). }
+    PrüfeWahr(Zustand(ui; AuswahlZustand; farbe)/offen ∧ ¬ui/kurzinfo/sichtbar; »#366 über seiner Liste nicht«).
+    Drücke(ui; s; { /taste = /Escape }).
+    ui/fokus = 0.
+    GeheWeg(ui; s).
+}
+
+## ---------------------------------------------------------------------------
+## 5. #387 Der Platz für den Haken eines Chips
+## ---------------------------------------------------------------------------
+Breite || (ui | *Wieland; name | Text) -> D32
+{
+    ergo Platz(ui; ui/Kennung(name))/breite.
+}
+
+## Schaltet um und misst den größten Sprung der Breite von einem Einzelbild zum nächsten
+GrößterSprung || (ui | *Wieland; s | *Prüfstand; an | Bool) -> D32
+{
+    erg | D32 = 0,0.
+    alt | D32 = Breite(ui; »Offen«).
+    s/chip = an.
+    für 0..40
+    {
+        Bau(ui; s).
+        jetzt | D32 = Breite(ui; »Offen«).
+        erg = Max(erg; Abs(jetzt - alt)).
+        alt = jetzt.
+    }
+    ergo erg.
+}
+
+PrüfeChips || (ui | *Wieland; s | *Prüfstand)
+{
+    ## 13 Punkte Haken und 5 Abstand
+    platz | D32 = 18,0.
+    s/seite = /Chips.
+    s/chip = unwahr.
+    s/chip_an = wahr.
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    Bau(ui; s).
+    gewählt | D32 = Breite(ui; »Gewählt«).
+    symbol | D32 = Breite(ui; »Mit Symbol«).
+    schmal | D32 = Breite(ui; »Offen«).
+    PrüfeWahr(schmal > 0,0; »#387 Chips gebaut«).
+    für 0..10 { Bau(ui; s). }
+    PrüfeWahr(Breite(ui; »Gewählt«) == gewählt; »#387 von Anfang an gewählt: gleich mit Platz«).
+    weite | D32 = GrößterSprung(ui; s; wahr).
+    PrüfeWahr(Abs(Breite(ui; »Offen«) - schmal - platz) < 0,1; »#387 am Ende hat der Haken seinen Platz«).
+    PrüfeWahr(weite > 0,0 ∧ weite < platz * 0,5; »#387 er geht weich auf«).
+    weite = GrößterSprung(ui; s; unwahr).
+    PrüfeWahr(Abs(Breite(ui; »Offen«) - schmal) < 0,1; »#387 danach so schmal wie vorher«).
+    PrüfeWahr(weite > 0,0 ∧ weite < platz * 0,5; »#387 er geht weich zu«).
+    ## mit Symbol ändert sich nichts
+    s/chip_symbol = wahr.
+    für 0..20
+    {
+        Bau(ui; s).
+        PrüfeWahr(Breite(ui; »Mit Symbol«) == symbol; »#387 mit Symbol bleibt die Breite«).
+    }
+    ## reduzierte Bewegung: sofort
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    s/chip = wahr.
+    Bau(ui; s).
+    PrüfeWahr(Abs(Breite(ui; »Offen«) - schmal - platz) < 0,1; »#387 reduzierte Bewegung: sofort«).
+}
+
 ## Die Kennung der Zeile `zeile` in der Liste des Felds `feld`
 ZeileVon || (ui | *Wieland; feld | Text; zeile | Text) -> Kennung
 {
@@ -368,6 +494,8 @@ Ausführen || () -> G32
     PrüfeZeilenende(&ui; &s).
     PrüfeMenü(&ui; &s).
     PrüfeListen(&ui; &s).
+    PrüfeKurzinfo(&ui; &s).
+    PrüfeChips(&ui; &s).
 
     #ausgabe 1618.
     ergo 0.

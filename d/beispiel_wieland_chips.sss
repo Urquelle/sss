@@ -1,0 +1,99 @@
+## Beispielprogramm: std/wieland — Auswahlchips, die weich breiter werden, und eine Kurzinfo, die schweigt, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_chips.sss
+##
+## Der Haken eines gewählten Chips braucht Platz. Er geht weich auf, damit die Chips dahinter nicht springen; mit reduzierter
+## Bewegung geschieht es sofort. Ein Symbolknopf zeigt beim Verweilen seinen Namen, aber nicht über dem Aufklappfenster, das er
+## geöffnet hat.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+## Der Arbeitsspeicher des Programms in Bytes
+SPEICHER || 917504.
+## Sekunden je Einzelbild
+TAKT || 0,04.
+## So lange, bis eine Kurzinfo erscheint, reichlich gerechnet
+VERWEILEN || 0,6.
+
+Filter || schablone
+{
+    offen, erledigt | Bool.
+    klappe | Bool.
+}
+
+Bauen || (ui | *Wieland; w | *Filter; takt | D32 = TAKT)
+{
+    mit ui/Einzelbild(320,0; 200,0; 1,0; takt)
+    {
+        mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 8,0 })
+        {
+            mit ui/Zeile({ /abstand = 6,0 })
+            {
+                ui/Auswahlchip(»Offen«; &w/offen).
+                ui/Auswahlchip(»Erledigt«; &w/erledigt).
+            }
+            wenn ui/Symbolknopf(»Weitere Filter«; /Filter) { w/klappe = ¬w/klappe. }
+            mit ui/Aufklappfenster(ui/Kennung(»Weitere Filter«); &w/klappe) { ui/Text(»Nach Datum«). }
+        }
+    }
+}
+
+Platz || (ui | *Wieland; name | Text) -> Rechteck
+{
+    weiche ui/Vorbild(ui/Kennung(name)) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+ZeigeInfo || (ui | *Wieland; w | *Filter; wann | Text)
+{
+    für 0..3 { Bauen(ui; w; VERWEILEN). }
+    AusgabeZeile(»{}: Kurzinfo zu sehen: {}«; wann; ui/kurzinfo/sichtbar).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [SPEICHER]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        w | Filter = {}.
+        für 0..2 { Bauen(&ui; &w). }
+
+        ## »Offen« wählen und zusehen, wie »Erledigt« zur Seite rückt
+        anfang | D32 = Platz(&ui; »Erledigt«)/x.
+        w/offen = wahr.
+        für i | 1..=6
+        {
+            Bauen(&ui; &w).
+            AusgabeZeile(»Einzelbild {}: um {} Punkte gerückt«; i; Runde(Platz(&ui; »Erledigt«)/x - anfang)).
+        }
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        w/offen = unwahr.
+        Bauen(&ui; &w).
+        AusgabeZeile(»Mit reduzierter Bewegung sofort zurück: {}«; Runde(Platz(&ui; »Erledigt«)/x - anfang)).
+
+        ## auf dem Symbolknopf verweilen, erst geschlossen, dann offen
+        r | Rechteck = Platz(&ui; »Weitere Filter«).
+        ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+        ZeigeInfo(&ui; &w; »Geschlossen«).
+        w/klappe = wahr.
+        ZeigeInfo(&ui; &w; »Mit offenem Fenster«).
+    }
+    ergo 0.
+}
