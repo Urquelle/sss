@@ -830,11 +830,13 @@ Programms und nicht in eine lokale Variable. Ohne Oberfläche zeigt `d/beispiel_
 
 `CodeeditorKern` lässt den Editor offen: `AnZeile` setzt beliebige
 Komponenten mit `/Ende` hinter eine Zeile oder mit `/Rand` vor ihre Nummer. Der Block läuft nur, wenn die Zeile zu sehen ist.
+Mit `/Darüber` stehen sie zwischen zwei Zeilen. Den Platz dafür nennt `räume` im Stil, und ein Raum wandert beim Tippen mit seiner Zeile mit.
 
 ```sss fragment
-mit editor |= ui/CodeeditorKern(»editor«; &quelle; { /syntax = /Etwas(&NOTIZEN); /randbreite = 34,0 }; &ed_erg)
+räume | [1]Zeilenraum = { { /zeile = 12; /höhe = 28,0 } }.
+mit editor |= ui/CodeeditorKern(»editor«; &quelle; { /syntax = /Etwas(&NOTIZEN); /räume = räume }; &ed_erg)
 {
-    mit editor/AnZeile(12; /Rand) { wenn ui/Symbolknopf(»Senden«; /Senden; { /art = /Geist; /größe = /Klein }) { Sende(). } }
+    mit editor/AnZeile(12; /Darüber) { wenn ui/Knopf(»Senden«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Senden) }) { Sende(). } }
 }
 ```
 

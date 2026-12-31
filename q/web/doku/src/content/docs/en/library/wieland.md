@@ -842,11 +842,13 @@ and not in a local variable. `d/beispiel_syntax_sprache.sss` shows both ways wit
 
 `CodeeditorKern` leaves the editor open: `AnZeile` puts any components behind a
 line with `/Ende`, or in front of its number with `/Rand`. The block only runs while the line is visible.
+With `/Darüber` they sit between two lines. `räume` in the style names the space for them, and a space moves along with its line while you type.
 
 ```sss fragment
-mit editor |= ui/CodeeditorKern(»editor«; &source; { /syntax = /Etwas(&NOTES); /randbreite = 34,0 }; &ed_erg)
+spaces | [1]Zeilenraum = { { /zeile = 12; /höhe = 28,0 } }.
+mit editor |= ui/CodeeditorKern(»editor«; &source; { /syntax = /Etwas(&NOTES); /räume = spaces }; &ed_erg)
 {
-    mit editor/AnZeile(12; /Rand) { wenn ui/Symbolknopf(»Send«; /Senden; { /art = /Geist; /größe = /Klein }) { Send(). } }
+    mit editor/AnZeile(12; /Darüber) { wenn ui/Knopf(»Send«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Senden) }) { Send(). } }
 }
 ```
 

@@ -20,12 +20,23 @@
 ##     {
 ##         mit editor/AnZeile(12; /Ende) { wenn ui/Knopf(»Senden«) { … } }
 ##     }
+##
+## Mit `/Darüber` stehen sie zwischen zwei Zeilen; den Platz dafür nennt `CodeeditorStil/räume`.
 
 #lade "code.sss"
 
 ## ---------------------------------------------------------------------------
 ## Typen
 ## ---------------------------------------------------------------------------
+
+##* Freier Platz über einer Zeile (`CodeeditorStil/räume`); `CodeeditorRahmen/AnZeile` füllt ihn mit `/Darüber`
+Zeilenraum || schablone
+{
+    ##* Ab 1; eine Zeile, die es nicht gibt, bekommt keinen Platz
+    zeile | N32.
+    ##* In Punkten. Bei zwei Räumen über derselben Zeile gilt der höhere.
+    höhe | D32.
+}
 
 ##* Beschreibung eines Code-Editors
 CodeeditorStil || schablone
@@ -53,6 +64,8 @@ CodeeditorStil || schablone
     marken | []Textmarke.
     ##* So viele Punkte bleiben ganz links für Komponenten frei (`AnZeile` mit `/Rand`)
     randbreite | D32.
+    ##* Platz zwischen den Zeilen für Komponenten (`AnZeile` mit `/Darüber`), in beliebiger Reihenfolge
+    räume | []Zeilenraum.
 }
 
 ##* Rückmeldung des Code-Editors für das aktuelle Einzelbild
@@ -85,6 +98,8 @@ CodeeditorZustand || schablone
     w_anker, w_cursor | N64.
     w_zeile, w_spalte | N32.
     letzter_cursor | N64.
+    ##* So weit unter dem Anfang des Texts stand der Cursor zuletzt
+    cursor_oben | D32.
     ##* Der Stand des Zerlegers vor den ersten Zeilen, und wofür er gilt
     stände | Liste[N64].
     stand_text | Textwirt.
@@ -119,6 +134,81 @@ Zeilenplatz || variante(N8)
     Ende.
     ##* Ganz links vor den Zeilennummern, im Platz von `CodeeditorStil/randbreite`
     Rand.
+    ##* Über der Zeile, so weit eingerückt wie sie, im Platz von `CodeeditorStil/räume`; blättert waagerecht mit
+    Darüber.
+}
+
+## So viel Luft bleibt über der ersten Zeile und unter der letzten
+EDITOR_LUFT || 6,0.
+
+## Ein Raum im Aufbau: die Zeile darunter (ab 0), und wie hoch alle Räume bis hierher zusammen sind
+Raumstelle || schablone
+{
+    zeile | N32.
+    summe | D32.
+}
+
+##* Wo die Zeilen eines Code-Editors stehen: alle gleich hoch, dazwischen die Räume, aufsteigend nach der Zeile. Höhen
+##* zählen ab der Oberkante des Texts, Zeilen ab 0.
+Zeilengitter || schablone
+{
+    lh | D32.
+    räume | []Raumstelle.
+}
+
+impl Zeilengitter
+{
+    ## So hoch sind die ersten `n` Räume zusammen
+    Summe || (*ego; n | N64) -> D32
+    {
+        wenn n == 0 { ergo 0,0. }
+        ergo ego/räume[n - 1]/summe.
+    }
+
+    ## So viele Räume stehen über der Zeile oder weiter oben
+    RäumeBis || (*ego; zeile | N32) -> N64
+    {
+        lo | N64 = 0.
+        hi | N64 = ego/räume/länge.
+        solange lo < hi
+        {
+            mitte | N64 = (lo + hi) : 2.
+            wenn ego/räume[mitte]/zeile <= zeile { lo = mitte + 1. }
+            sonst { hi = mitte. }
+        }
+        ergo lo.
+    }
+
+    ##* Die Oberkante der Zeile, unter ihrem Raum
+    Oben || (*ego; zeile | N32) -> D32 { ergo D32(zeile) * ego/lh + ego/Summe(ego/RäumeBis(zeile)). }
+
+    ##* So hoch ist der Raum über der Zeile; 0 ohne Raum
+    Raum || (*ego; zeile | N32) -> D32
+    {
+        n | N64 = ego/RäumeBis(zeile).
+        wenn n == 0 ∨ ego/räume[n - 1]/zeile != zeile { ergo 0,0. }
+        ergo ego/Summe(n) - ego/Summe(n - 1).
+    }
+
+    ##* So hoch sind alle Zeilen samt Räumen
+    Höhe || (*ego; zeilen | N32) -> D32 { ergo D32(zeilen) * ego/lh + ego/Summe(ego/räume/länge). }
+
+    ##* Die Zeile auf der Höhe `y`; ein Raum gehört zur Zeile darunter
+    ZeileBei || (*ego; y | D32; zeilen | N32) -> N32
+    {
+        ## So viele Räume beginnen darüber
+        lo | N64 = 0.
+        hi | N64 = ego/räume/länge.
+        solange lo < hi
+        {
+            mitte | N64 = (lo + hi) : 2.
+            wenn D32(ego/räume[mitte]/zeile) * ego/lh + ego/Summe(mitte) <= y { lo = mitte + 1. }
+            sonst { hi = mitte. }
+        }
+        zeile | N32 = N32(Max(Boden((y - ego/Summe(lo)) : ego/lh); 0,0)).
+        wenn lo > 0 { zeile = Max(zeile; ego/räume[lo - 1]/zeile). }
+        ergo Min(zeile; zeilen - 1).
+    }
 }
 
 ##* Ein offener Code-Editor (`mit editor |= ui/CodeeditorKern(…) { … }`)
@@ -130,7 +220,8 @@ CodeeditorRahmen || schablone
     text | Text.
     anfänge | []N64.
     erste, anzahl, tab | N32.
-    lh, cw, sy, sx, randspalte, randbreite | D32.
+    gitter | Zeilengitter.
+    cw, sy, sx, randspalte, randbreite | D32.
 }
 
 impl MitRahmen für CodeeditorRahmen
@@ -166,6 +257,7 @@ impl CodeeditorRahmen
     ##* Setzt beliebige Komponenten an die Zeile `zeile` (ab 1). Ist sie nicht zu sehen, entfällt der ganze Block. Gleiche
     ##* Beschriftungen an verschiedenen Zeilen stören sich nicht: Der Block hat einen Kennungsbereich nach der Zeilennummer
     ##* oder nach `kennung`. Mit ihr behalten die Komponenten ihren Zustand auch, wenn ihre Zeile wandert.
+    ##* Mit `/Darüber` entfällt er auch, wenn die Zeile keinen Raum hat; er ist so hoch wie dieser und füllt die Breite.
     AnZeile || (*ego; zeile | N32; platz | Zeilenplatz; kennung | Kennung = 0) -> Option[Zeilenrahmen]
     {
         wenn zeile <= ego/erste ∨ zeile > ego/erste + ego/anzahl { ergo /Nichts. }
@@ -173,20 +265,35 @@ impl CodeeditorRahmen
         n | N32 = zeile - 1.
         ## Eine Schicht so groß wie die Fläche, damit nichts über den Rand oder die Zeilennummern ragt
         schicht | Kastenstil = { /art = /Stapel; /breite = /Füllen; /höhe = /Füllen; /beschneiden = wahr }.
+        oben | D32 = EDITOR_LUFT + ego/gitter/Oben(n) - ego/sy.
         reihe | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /abstand = 4,0; /höhe = /Punkt(ego/lh + ZEILE_ÜBERSTAND * 2,0);
-            /außen = { /oben = 6,0 + D32(n) * ego/lh - ego/sy - ZEILE_ÜBERSTAND }
+            /art = /Zeile; /quer = /Mitte; /abstand = 4,0; /höhe = /Punkt(ego/gitter/lh + ZEILE_ÜBERSTAND * 2,0);
+            /außen = { /oben = oben - ZEILE_ÜBERSTAND }
         }.
-        wenn platz == /Rand
+        la | N64 = ego/anfänge[N64(n)].
+        le | N64 = EdZeileEnde(ego/anfänge; n).
+        weiche platz
         {
-            reihe/breite = /Punkt(ego/randbreite).
-            reihe/haupt = /Mitte.
-        }
-        sonst
-        {
-            schicht/außen/anfang = ego/randspalte.
-            spalten | N32 = EdSpalte(ego/text; ego/anfänge[N64(n)]; EdZeileEnde(ego/anfänge; n); ego/tab).
-            reihe/außen/anfang = 8,0 - ego/sx + D32(spalten + 1) * ego/cw.
+            /Rand =>
+            {
+                reihe/breite = /Punkt(ego/randbreite).
+                reihe/haupt = /Mitte.
+            }
+            /Ende =>
+            {
+                schicht/außen/anfang = ego/randspalte.
+                reihe/außen/anfang = 8,0 - ego/sx + D32(EdSpalte(ego/text; la; le; ego/tab) + 1) * ego/cw.
+            }
+            /Darüber =>
+            {
+                raum | D32 = ego/gitter/Raum(n).
+                wenn raum <= 0,0 { ergo /Nichts. }
+                schicht/außen/anfang = ego/randspalte.
+                reihe/breite = /Füllen.
+                reihe/höhe = /Punkt(raum).
+                reihe/außen/oben = oben - raum.
+                reihe/außen/anfang = 8,0 - ego/sx + D32(EdSpalte(ego/text; la; EdErsterText(ego/text; la; le); ego/tab)) * ego/cw.
+            }
         }
         ui/anordnung/Öffne(schicht).
         ui/anordnung/Öffne(reihe).
@@ -291,6 +398,70 @@ EdErsterText || (s | Text; a | N64; e | N64) -> N64
     i | N64 = a.
     solange i < e ∧ (s/daten[i] == 32 ∨ s/daten[i] == 9) { i += 1. }
     ergo i.
+}
+
+## ---------------------------------------------------------------------------
+## Räume zwischen den Zeilen
+## ---------------------------------------------------------------------------
+
+EdGitter || (ui | *Wieland; lh | D32; räume | []Zeilenraum; zeilen | N32) -> Zeilengitter
+{
+    wenn räume/länge == 0 { ergo { /lh = lh }. }
+    feld; * |= FeldAnfordern(Raumstelle; räume/länge; &ui/arena).
+    n | N64 = 0.
+    für i | N64(0)..räume/länge
+    {
+        r | Zeilenraum = räume[i].
+        wenn r/zeile == 0 ∨ r/zeile > zeilen ∨ r/höhe <= 0,0 { weiter. }
+        zeile | N32 = r/zeile - 1.
+        ## Meist kommen sie schon in der richtigen Reihenfolge
+        stelle | N64 = n.
+        solange stelle > 0 ∧ feld[stelle - 1]/zeile > zeile { stelle -= 1. }
+        wenn stelle > 0 ∧ feld[stelle - 1]/zeile == zeile
+        {
+            feld[stelle - 1]/summe = Max(feld[stelle - 1]/summe; r/höhe).
+            weiter.
+        }
+        k | N64 = n.
+        solange k > stelle
+        {
+            feld[k] = feld[k - 1].
+            k -= 1.
+        }
+        feld[stelle] = { /zeile = zeile; /summe = r/höhe }.
+        n += 1.
+    }
+    ## Bis hier steht in `summe` nur die eigene Höhe
+    für i | N64(1)..n { feld[i]/summe += feld[i - 1]/summe. }
+    ergo { /lh = lh; /räume = feld[0..n] }.
+}
+
+## Das Programm nennt die Räume vor den Eingaben. Ändern die den Text, wandern die Räume im selben Einzelbild mit ihrer Zeile.
+EdRäumeWandern || (ui | *Wieland; räume | []Zeilenraum; alt | Text; anf_alt | []N64; zeilen_alt | N32;
+                   neu | Text; anf_neu | []N64; zeilen_neu | N32; cursor | N64) -> []Zeilenraum
+{
+    ## Getippt oder eingerückt: Jede Zeile behält ihre Nummer
+    wenn zeilen_alt == zeilen_neu { ergo räume. }
+    kurz | N64 = Min(alt/länge; neu/länge).
+    ## Erst von hinten: Gleicht das Eingefügte dem, was folgt (Zeilenumbruch samt Einzug), rückt das Folgende trotzdem
+    ## weiter. Vor dem Cursor kann es nicht beginnen.
+    hinten_höchstens | N64 = Min(kurz; neu/länge - cursor).
+    hinten | N64 = 0.
+    solange hinten < hinten_höchstens ∧ alt/daten[alt/länge - 1 - hinten] == neu/daten[neu/länge - 1 - hinten] { hinten += 1. }
+    vorn | N64 = 0.
+    solange vorn < kurz - hinten ∧ alt/daten[vorn] == neu/daten[vorn] { vorn += 1. }
+    feld; * |= FeldAnfordern(Zeilenraum; räume/länge; &ui/arena).
+    für i | N64(0)..räume/länge
+    {
+        feld[i] = räume[i].
+        wenn räume[i]/zeile == 0 ∨ räume[i]/zeile > zeilen_alt { feld[i]/zeile = 0. weiter. }
+        stelle | N64 = anf_alt[N64(räume[i]/zeile) - 1].
+        ## Hinter der Änderung bleibt der Abstand zum Ende gleich; was gelöscht ist, landet dort, wo es war
+        wenn stelle >= alt/länge - hinten { stelle = neu/länge - (alt/länge - stelle). }
+        sonst { stelle = Min(stelle; vorn). }
+        feld[i]/zeile = EdZeileVon(anf_neu; zeilen_neu; stelle) + 1.
+    }
+    ergo feld.
 }
 
 ## ---------------------------------------------------------------------------
@@ -452,6 +623,7 @@ CodeeditorInhalt || schablone
     fokus, blinkt_an | Bool.
     ##* Dorthin meldet der Editor mit dem Fokus seinen Cursor, für Eingabemethoden
     lage | *Rechteck.
+    gitter | Zeilengitter.
     größe, lh, cw, randspalte, sy, sx, max_sy, max_sx, skalierung | D32.
     farben | [SYNTAX_ANZAHL]Farbe.
     marken_farben | [13]Farbe.
@@ -475,7 +647,7 @@ impl Maler für CodeeditorInhalt
             ## Aktive Zeile hervorheben (über Randspalte und Code)
             wenn ego/fokus ∧ s0 == s1 ∧ ego/cursor_zeile >= ego/erste ∧ ego/cursor_zeile < ego/erste + ego/anzahl
             {
-                zy | D32 = rechteck/y + 6,0 + D32(ego/cursor_zeile) * ego/lh - ego/sy.
+                zy | D32 = rechteck/y + EDITOR_LUFT + ego/gitter/Oben(ego/cursor_zeile) - ego/sy.
                 zeichner/RundRechteck({ /x = rechteck/x; /y = zy; /breite = rechteck/breite; /höhe = ego/lh }; 0,0; ego/band).
             }
 
@@ -485,7 +657,7 @@ impl Maler für CodeeditorInhalt
                 für k | 0..ego/anzahl
                 {
                     zn | N32 = ego/erste + N32(k).
-                    zy | D32 = rechteck/y + 6,0 + D32(zn) * ego/lh - ego/sy.
+                    zy | D32 = rechteck/y + EDITOR_LUFT + ego/gitter/Oben(zn) - ego/sy.
                     pos | N64 = 16.
                     v | N32 = zn + 1.
                     solange wahr
@@ -517,7 +689,7 @@ impl Maler für CodeeditorInhalt
                     zn | N32 = ego/erste + N32(k).
                     la | N64 = ego/anfänge[N64(zn)].
                     le | N64 = EdZeileEnde(ego/anfänge; zn).
-                    zy | D32 = rechteck/y + 6,0 + D32(zn) * ego/lh - ego/sy.
+                    zy | D32 = rechteck/y + EDITOR_LUFT + ego/gitter/Oben(zn) - ego/sy.
 
                     ## Auswahl
                     wenn s1 > s0 ∧ s1 > la ∧ s0 <= le
@@ -585,14 +757,14 @@ impl Maler für CodeeditorInhalt
                 wenn ego/text/länge == 0 ∧ ego/platzhalter/länge > 0
                 {
                     zeichner/TextMittig(ego/satz; ego/platzhalter; {
-                        /x = x0; /y = rechteck/y + 6,0 - ego/sy; /breite = code_r/breite; /höhe = ego/lh
+                        /x = x0; /y = rechteck/y + EDITOR_LUFT + ego/gitter/Oben(0) - ego/sy; /breite = code_r/breite; /höhe = ego/lh
                     }; &ts; ego/gedämpft).
                 }
 
                 ## Blinkender Cursor
                 wenn ego/fokus ∧ ego/cursor_zeile >= ego/erste ∧ ego/cursor_zeile < ego/erste + ego/anzahl
                 {
-                    cy | D32 = rechteck/y + 6,0 + D32(ego/cursor_zeile) * ego/lh - ego/sy.
+                    cy | D32 = rechteck/y + EDITOR_LUFT + ego/gitter/Oben(ego/cursor_zeile) - ego/sy.
                     cx | D32 = x0 + D32(ego/cursor_spalte) * ego/cw.
                     strich | Rechteck = { /x = cx - 0,75; /y = cy + 2,0; /breite = 1,5; /höhe = ego/lh - 4,0 }.
                     *ego/lage = strich.
@@ -838,6 +1010,14 @@ impl Wieland
             randspalte = D32(ziffern) * cw + 20,0.
         }
         randspalte += stil/randbreite.
+        gitter | Zeilengitter = EdGitter(ego; lh; stil/räume; zeilen).
+        ## Der Stand vor den Eingaben, damit die Räume mitwandern können
+        räume_wandern | Bool = stil/räume/länge > 0 ∧ ¬stil/schreibgeschützt ∧
+            (ego/eingabe/tasten/länge > 0 ∨ ego/eingabe/zeichen/länge > 0 ∨ z/ed/einfügen_erwartet).
+        text_alt | Text = »«.
+        anfänge_alt | []N64 = anfänge.
+        zeilen_alt | N32 = zeilen.
+        wenn räume_wandern { text_alt = ego/KopiereText(text/AlsText()). }
 
         br | Rechteck = {}.
         hat_br | Bool = unwahr.
@@ -850,7 +1030,7 @@ impl Wieland
         wenn hat_br { sicht_h = br/höhe. }
         code_b | D32 = 400,0.
         wenn hat_br { code_b = Max(br/breite - randspalte - 16,0; 40,0). }
-        inhalt_h | D32 = D32(zeilen) * lh + 12,0.
+        inhalt_h | D32 = gitter/Höhe(zeilen) + EDITOR_LUFT * 2,0.
         max_sy | D32 = Max(inhalt_h - sicht_h; 0,0).
         max_sx | D32 = Max(D32(max_sp + 4) * cw - code_b; 0,0).
 
@@ -924,10 +1104,7 @@ impl Wieland
         wenn druck ∨ (z/ziehen > 0 ∧ ego/eingabe/halte_links ∧ hat_br)
         {
             s | Text = text/AlsText().
-            z_f | D32 = (ego/MausY() - br/y - 6,0 + z/sy) : lh.
-            zn | N32 = 0.
-            wenn z_f > 0,0 { zn = N32(Boden(z_f)). }
-            wenn zn >= zeilen { zn = zeilen - 1. }
+            zn | N32 = gitter/ZeileBei(ego/MausY() - br/y - EDITOR_LUFT + z/sy; zeilen).
             in_rand | Bool = ego/MausX() < br/x + randspalte.
             col_f | D32 = (ego/MausX() - (br/x + randspalte + 8,0 - z/sx)) : cw.
             wenn col_f < 0,0 { col_f = 0,0. }
@@ -1120,8 +1297,9 @@ impl Wieland
                     /BildAuf =>
                     {
                         wenn z/wunsch_spalte < 0 { z/wunsch_spalte = G32(EdSpalte(s; anfänge[N64(cz)]; z/ed/cursor; tab)). }
-                        nz | N32 = 0.
-                        wenn cz > seite_zeilen { nz = cz - seite_zeilen. }
+                        ## Die Mitte der Zeile, damit Runden keine Zeile kostet
+                        nz | N32 = gitter/ZeileBei(gitter/Oben(cz) + (0,5 - D32(seite_zeilen)) * lh; zeilen).
+                        wenn nz >= cz ∧ cz > 0 { nz = cz - 1. }
                         z/ed/cursor = EdByteAnSpalte(s; anfänge[N64(nz)]; EdZeileEnde(anfänge; nz); D32(z/wunsch_spalte); tab).
                         wenn ¬e/umschalt { z/ed/anker = z/ed/cursor. }
                         z/ed/art = 0. zeige_cursor = wahr.
@@ -1129,8 +1307,8 @@ impl Wieland
                     /BildAb =>
                     {
                         wenn z/wunsch_spalte < 0 { z/wunsch_spalte = G32(EdSpalte(s; anfänge[N64(cz)]; z/ed/cursor; tab)). }
-                        nz | N32 = cz + seite_zeilen.
-                        wenn nz >= zeilen { nz = zeilen - 1. }
+                        nz | N32 = gitter/ZeileBei(gitter/Oben(cz) + (0,5 + D32(seite_zeilen)) * lh; zeilen).
+                        wenn nz <= cz { nz = Min(cz + 1; zeilen - 1). }
                         z/ed/cursor = EdByteAnSpalte(s; anfänge[N64(nz)]; EdZeileEnde(anfänge; nz); D32(z/wunsch_spalte); tab).
                         wenn ¬e/umschalt { z/ed/anker = z/ed/cursor. }
                         z/ed/art = 0. zeige_cursor = wahr.
@@ -1352,23 +1530,37 @@ impl Wieland
         cz | N32 = EdZeileVon(anfänge; zeilen; z/ed/cursor).
         cs | N32 = EdSpalte(s_end; anfänge[N64(cz)]; z/ed/cursor; tab).
 
-        inhalt_h = D32(zeilen) * lh + 12,0.
+        wenn räume_wandern ∧ erg/geändert
+        {
+            gitter = EdGitter(ego; lh; EdRäumeWandern(ego; stil/räume; text_alt; anfänge_alt; zeilen_alt; s_end; anfänge; zeilen;
+                                                   z/ed/cursor); zeilen).
+            ## Das Programm nennt sie erst im nächsten Einzelbild neu
+            ego/Animiert().
+        }
+        inhalt_h = gitter/Höhe(zeilen) + EDITOR_LUFT * 2,0.
         max_sy = Max(inhalt_h - sicht_h; 0,0).
         max_sx = Max(D32(max_sp + 4) * cw - code_b; 0,0).
 
-        ## Cursor sichtbar halten
-        wenn zeige_cursor ∨ z/letzter_cursor != z/ed/cursor
+        ## Cursor sichtbar halten, auch wenn ihn ein Raum über ihm verschiebt
+        cy | D32 = gitter/Oben(cz).
+        bewegt | Bool = zeige_cursor ∨ z/letzter_cursor != z/ed/cursor.
+        verschoben | Bool = fokus ∧ cy != z/cursor_oben ∧ z/cursor_oben >= z/sy ∧ z/cursor_oben + lh <= z/sy + sicht_h.
+        wenn bewegt ∨ verschoben
         {
-            cy | D32 = D32(cz) * lh.
             wenn zentrieren
             {
                 z/sy = cy - sicht_h * 0,5 + lh * 0,5.
             }
             sonst
             {
-                wenn cy < z/sy { z/sy = cy. }
-                wenn cy + lh + 12,0 > z/sy + sicht_h { z/sy = cy + lh + 12,0 - sicht_h. }
+                ## Nach oben kommt der Raum über der Zeile mit ins Bild, soweit beides passt
+                wenn cy < z/sy { z/sy = cy - gitter/Raum(cz). }
+                unten | D32 = cy + lh + EDITOR_LUFT * 2,0.
+                wenn unten > z/sy + sicht_h { z/sy = unten - sicht_h. }
             }
+        }
+        wenn bewegt
+        {
             cx | D32 = D32(cs) * cw.
             wenn cx < z/sx { z/sx = cx. }
             wenn cx + cw * 2,0 > z/sx + code_b { z/sx = cx + cw * 2,0 - code_b. }
@@ -1376,13 +1568,12 @@ impl Wieland
         z/sy = Begrenze(z/sy; 0,0; max_sy).
         z/sx = Begrenze(z/sx; 0,0; max_sx).
         z/letzter_cursor = z/ed/cursor.
+        z/cursor_oben = cy.
 
         ## Sichtbare Zeilen bestimmen
-        erste | N32 = 0.
-        wenn z/sy > 6,0 { erste = N32(Boden((z/sy - 6,0) : lh)). }
-        wenn erste >= zeilen { erste = zeilen - 1. }
-        sicht_anzahl | N32 = N32(Boden((sicht_h + lh * 2,0) : lh)) + 2.
-        wenn erste + sicht_anzahl > zeilen { sicht_anzahl = zeilen - erste. }
+        ## Unten etwas mehr, denn `sicht_h` ist noch die Höhe aus dem letzten Einzelbild
+        erste | N32 = gitter/ZeileBei(z/sy - EDITOR_LUFT; zeilen).
+        sicht_anzahl | N32 = gitter/ZeileBei(z/sy + sicht_h + lh * 2,0; zeilen) + 1 - erste.
 
         syntax | *dyn SyntaxZerleger = sprache/zerleger.
         stand | N64 = EdStandVor(z; syntax; s_end; anfänge; zeilen; erste).
@@ -1454,7 +1645,7 @@ impl Wieland
                             {
                                 z/ed/anker = N64(tr).
                                 z/ed/cursor = N64(tr) + z/suche/länge.
-                                z/sy = Begrenze(D32(EdZeileVon(anfänge; zeilen; N64(tr))) * lh - sicht_h * 0,4; 0,0; max_sy).
+                                z/sy = Begrenze(gitter/Oben(EdZeileVon(anfänge; zeilen; N64(tr))) - sicht_h * 0,4; 0,0; max_sy).
                             }
                         }
                         wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/vorheriger_treffer; »#zurück«); /WinkelOben; { /art = /Geist; /größe = /Klein })
@@ -1488,7 +1679,7 @@ impl Wieland
                                 wenn zn >= zeilen { zn = zeilen - 1. }
                                 z/ed/cursor = anfänge[N64(zn)].
                                 z/ed/anker = z/ed/cursor.
-                                z/sy = Begrenze(D32(zn) * lh - sicht_h * 0,4; 0,0; max_sy).
+                                z/sy = Begrenze(gitter/Oben(zn) - sicht_h * 0,4; 0,0; max_sy).
                             }
                             z/leiste = 0.
                             ego/FordereFokus(lid).
@@ -1541,7 +1732,7 @@ impl Wieland
             /kl_zeile = kl_zeile; /kl_spalte = kl_spalte; /suche = suche_anzeige; /marken = marken_kopie;
             /platzhalter = ego/KopiereText(stil/platzhalter); /fokus = fokus; /blinkt_an = an;
             /lage = &ego/wünsche/eingabelage;
-            /größe = größe; /lh = lh; /cw = cw; /randspalte = randspalte; /sy = z/sy; /sx = z/sx;
+            /größe = größe; /gitter = gitter; /lh = lh; /cw = cw; /randspalte = randspalte; /sy = z/sy; /sx = z/sx;
             /max_sy = max_sy; /max_sx = max_sx; /skalierung = ego/skalierung; /farben = SyntaxFarben(ego);
             /marken_farben = mf;
             /num_farbe = MitAlpha(ego/Farbe(/TextGedämpft); 0,7); /num_aktiv = ego/Farbe(/Vordergrund);
@@ -1569,7 +1760,7 @@ impl Wieland
         erg/auswahl_länge = s1 - s0.
         ergo {
             /ui = ego; /kennung = id; /text = maler_daten/text; /anfänge = anfänge; /erste = erste; /anzahl = sicht_anzahl; /tab = tab;
-            /lh = lh; /cw = cw; /sy = z/sy; /sx = z/sx; /randspalte = randspalte; /randbreite = stil/randbreite
+            /gitter = gitter; /cw = cw; /sy = z/sy; /sx = z/sx; /randspalte = randspalte; /randbreite = stil/randbreite
         }.
     }
 }

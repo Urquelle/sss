@@ -2,6 +2,7 @@
 ## Prüft Codeblock (Kopieren), JsonAnsicht (Baum, Falten, Pfad, Wert, Fehler)
 ## und Codeeditor (Tippen, Auto-Einzug, Tab/Umschalt+Tab, Rückgängig/Wiederholen, Suche, GeheZu, Schreibschutz).
 
+#import "std/fenster.sss".
 #import "std/wieland.sss".
 #import "std/grafik/software.sss".
 #import "std/kern.sss".
@@ -344,6 +345,133 @@ ZeilenPrüfen || (ui | *Wieland)
     ui/MausWeg().
 }
 
+RAUM_EINS || 30,0.
+RAUM_DREI || 50,0.
+## Die Blätter in den Räumen und am Ende der Zeilen; dazu kommt die Zeile
+RAUM_BLATT || 4800.
+ENDE_BLATT || 4900.
+RAUM_ZEILEN || 9.
+RAUM_LUFT || 6,0.
+EINZELBILD_DAUER || 0,016.
+## So lange, dass der nächste Klick kein Doppelklick ist
+KLICK_PAUSE || 2,0.
+
+Raumprobe || schablone
+{
+    text | Textwirt.
+    syntax | Zählsyntax.
+    erg | CodeeditorErgebnis.
+    ##* Die Zeile mit dem zweiten Raum, wie das Programm sie vor den Eingaben kennt
+    zweite | N32.
+    ##* Über welchen Zeilen in diesem Einzelbild ein Raum stand
+    raum | [RAUM_ZEILEN]Bool.
+}
+
+RaumBild || (ui | *Wieland; p | *Raumprobe; dauer | D32 = EINZELBILD_DAUER)
+{
+    p/raum = {}.
+    p/syntax = {}.
+    sprache | SyntaxSprache = { /zerleger = &p/syntax }.
+    ## Durcheinander, doppelt, und zwei Zeilen, die es nicht gibt
+    räume | [5]Zeilenraum = {
+        { /zeile = p/zweite; /höhe = RAUM_DREI }; { /zeile = 0; /höhe = 70,0 }; { /zeile = 1; /höhe = RAUM_EINS };
+        { /zeile = p/zweite; /höhe = 10,0 }; { /zeile = 500; /höhe = 70,0 }
+    }.
+    mit ui/Einzelbild(440,0; 220,0; 1,0; dauer)
+    {
+        mit editor |= ui/CodeeditorKern(»räume«; &p/text; { /höhe = /Punkt(180,0); /syntax = /Etwas(&sprache); /räume = räume }; &p/erg)
+        {
+            für zeile | N32(0)..N32(RAUM_ZEILEN)
+            {
+                mit editor/AnZeile(zeile; /Darüber)
+                {
+                    p/raum[zeile] = wahr.
+                    ui/Blatt({ /breite = /Füllen; /höhe = /Füllen; /kennung = RAUM_BLATT + Kennung(zeile) }).
+                }
+                mit editor/AnZeile(zeile; /Ende) { ui/Blatt({ /breite = /Punkt(10,0); /höhe = /Punkt(10,0); /kennung = ENDE_BLATT + Kennung(zeile) }). }
+            }
+        }
+    }
+}
+
+RaumKlick || (ui | *Wieland; p | *Raumprobe; x | D32; y | D32) -> N32
+{
+    ui/MausBewegt(x; y).
+    RaumBild(ui; p; KLICK_PAUSE).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    RaumBild(ui; p).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+    RaumBild(ui; p).
+    ergo p/erg/zeile.
+}
+
+RaumTaste || (ui | *Wieland; p | *Raumprobe; taste | Tastenereignis)
+{
+    ui/TasteGedrückt(taste).
+    RaumBild(ui; p).
+}
+
+##* Räume zwischen den Zeilen: `CodeeditorStil/räume` und `AnZeile(…; /Darüber)`
+RäumePrüfen || (ui | *Wieland)
+{
+    p | Raumprobe = { /text = Textwirt/Neu(); /zweite = 3 }.
+    final p/text/Freigeben().
+    für 0..100 { p/text/AnhängenText(»  +abc\n«). }
+    für 0..3 { RaumBild(ui; &p). }
+    für zeile | N64(0)..RAUM_ZEILEN { annahme(p/raum[zeile] == (zeile == 1 ∨ zeile == 3)). }
+
+    ## Die Zeilen rücken um ihre Räume nach unten, und die Räume füllen genau den Platz dazwischen
+    fläche | Rechteck = Lage(ui; ui/KennungAus(ui/Kennung(»räume«); »zeilen«)).
+    eins | Rechteck = Lage(ui; ENDE_BLATT + 1).
+    zwei | Rechteck = Lage(ui; ENDE_BLATT + 2).
+    drei | Rechteck = Lage(ui; ENDE_BLATT + 3).
+    lh | D32 = zwei/y - eins/y.
+    annahme(lh > 15,0 ∧ Abs(drei/y - zwei/y - lh - RAUM_DREI) < 0,6).
+    annahme(Abs(eins/y + 5,0 - (fläche/y + RAUM_LUFT + RAUM_EINS + lh * 0,5)) < 0,6).
+    raum | Rechteck = Lage(ui; RAUM_BLATT + 3).
+    annahme(Abs(raum/höhe - RAUM_DREI) < 0,6 ∧ Abs(raum/y - (fläche/y + RAUM_LUFT + RAUM_EINS + lh * 2,0)) < 0,6).
+    ## So weit eingerückt wie die Zeile
+    annahme(raum/x > fläche/x + 40,0 ∧ raum/x < drei/x ∧ raum/breite > 200,0).
+
+    ## Die Maus trifft die Zeile, die zu sehen ist; ein Raum gehört zur Zeile darunter
+    getroffen_1 | N32 = RaumKlick(ui; &p; eins/x; eins/y).
+    annahme(getroffen_1 == 1).
+    getroffen_2 | N32 = RaumKlick(ui; &p; drei/x; drei/y).
+    annahme(getroffen_2 == 3).
+    getroffen_3 | N32 = RaumKlick(ui; &p; zwei/x; zwei/y).
+    annahme(getroffen_3 == 2).
+    getroffen_4 | N32 = RaumKlick(ui; &p; raum/x - 4,0; raum/y + 5,0).
+    annahme(getroffen_4 == 3).
+    getroffen_5 | N32 = RaumKlick(ui; &p; raum/x - 4,0; raum/y - 3,0).
+    annahme(getroffen_5 == 2).
+
+    ## Der Raum wandert schon im Einzelbild der Taste mit, obwohl das Programm noch die alte Zeile nennt
+    RaumTaste(ui; &p; { /taste = /Ende }).
+    RaumTaste(ui; &p; { /taste = /Eingabe }).
+    annahme(p/erg/geändert ∧ p/erg/zeilen == 102 ∧ p/raum[1] ∧ ¬p/raum[3] ∧ p/raum[4]).
+    p/zweite = 4.
+    RaumTaste(ui; &p; { /taste = /Z; /strg = wahr }).
+    annahme(p/erg/geändert ∧ p/erg/zeilen == 101 ∧ p/raum[1] ∧ ¬p/raum[2] ∧ p/raum[3] ∧ ¬p/raum[4]).
+    p/zweite = 3.
+
+    ## Eine Seite weiter und zurück; oben kommt der Raum der ersten Zeile wieder ganz ins Bild
+    RaumTaste(ui; &p; { /taste = /Pos1; /strg = wahr }).
+    RaumTaste(ui; &p; { /taste = /BildAb }).
+    seite | N32 = p/erg/zeile.
+    annahme(seite > 2 ∧ seite < 8).
+    für 0..3 { RaumTaste(ui; &p; { /taste = /BildAb }). }
+    annahme(p/erg/zeile > seite + 12 ∧ ¬p/raum[3]).
+    für 0..5 { RaumTaste(ui; &p; { /taste = /BildAuf }). }
+    für 0..2 { RaumBild(ui; &p). }
+    annahme(p/erg/zeile == 1 ∧ Abs(Lage(ui; ENDE_BLATT + 1)/y - eins/y) < 0,6).
+
+    ## Am Ende ist die letzte Zeile zu sehen, und zerlegt wird nur, was zu sehen ist
+    RaumTaste(ui; &p; { /taste = /Ende; /strg = wahr }).
+    RaumBild(ui; &p).
+    annahme(p/erg/zeile == 101 ∧ p/syntax/rufe > 6 ∧ p/syntax/rufe < 16 ∧ p/syntax/erster == 0).
+    ui/MausWeg().
+}
+
 ##* Eine eigene Sprache auch im Codeblock und in der Diff-Ansicht
 AndereAnsichtenPrüfen || (ui | *Wieland)
 {
@@ -435,6 +563,7 @@ Ausführen || () -> G32
     JsonPrüfen(&ui).
     CodeeditorPrüfen(&ui).
     ZeilenPrüfen(&ui).
+    RäumePrüfen(&ui).
     AndereAnsichtenPrüfen(&ui).
     AngemeldetPrüfen(&ui).
 

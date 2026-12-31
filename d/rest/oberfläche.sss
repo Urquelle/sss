@@ -28,8 +28,6 @@ ZEIGE_HÖCHSTENS || 524288.
 BAUM_HÖCHSTENS || 131072.
 ZEILE_HOCH || 32,0.
 SCHRIFT_KLEIN || 11,0.
-## Platz für »Senden« vor den Zeilennummern der Dateiansicht
-SENDE_RAND || 34,0.
 SCHRIFT_ZEILE || 12,5.
 RAND || 12,0.
 SPALT || 8,0.
@@ -39,6 +37,7 @@ NEUE_DATEI || »neu.http«.
 
 DATEI_EDITOR || »###datei«.
 RUMPF_EDITOR || »###rumpf«.
+SENDE_NAME || »Senden##senden«.
 
 ANFRAGE_REITER | [5]Text = { »Parameter«; »Kopfzeilen«; »Inhalt«; »Vorschau«; »Datei« }.
 ANTWORT_REITER | [4]Text = { »Inhalt«; »Baum«; »Kopfzeilen«; »Verlauf« }.
@@ -773,13 +772,15 @@ Dateiansicht || (ui | *Wieland; p | *Prüfstand)
             ui/CodeeditorGeheZu(DATEI_EDITOR; p/datei_zeile).
         }
         mit editor |= ui/CodeeditorKern(DATEI_EDITOR; &p/datei/text; {
-            /höhe = /Füllen; /syntax = /Etwas(&ANFRAGESPRACHE); /marken = VariablenMarken(ui; p/datei/text/AlsText()); /randbreite = SENDE_RAND
+            /höhe = /Füllen; /syntax = /Etwas(&ANFRAGESPRACHE); /marken = VariablenMarken(ui; p/datei/text/AlsText()); /räume = Senderäume(ui; p)
         }; &e)
         {
             wenn e/geändert
             {
                 p/datei/Lies().
                 p/Geändert().
+                ## Eine neue Anfrage bekommt ihren Platz erst im nächsten Einzelbild
+                ui/Animiert().
             }
             SendeknöpfeBauen(ui; p; &editor).
         }
@@ -794,15 +795,26 @@ Dateiansicht || (ui | *Wieland; p | *Prüfstand)
     }
 }
 
-## Neben jeder Anfrage der Datei »Senden«
+## Über jeder Anfrage der Datei Platz für »Senden«
+Senderäume || (ui | *Wieland; p | *Prüfstand) -> []Zeilenraum
+{
+    erg | Liste[Zeilenraum] = Liste[Zeilenraum]/Neu(&ui/arena).
+    für nr | N64(0)..p/datei/blöcke/länge { erg/Anhängen({ /zeile = p/datei/blöcke[nr]/zeile; /höhe = ui/Maße()/höhe_klein }). }
+    ergo erg/Sicht().
+}
+
 SendeknöpfeBauen || (ui | *Wieland; p | *Prüfstand; editor | *CodeeditorRahmen)
 {
     für nr | N64(0)..p/datei/blöcke/länge
     {
-        mit editor/AnZeile(p/datei/blöcke[nr]/zeile; /Rand)
+        mit editor/AnZeile(p/datei/blöcke[nr]/zeile; /Darüber)
         {
-            name | Text = TextFormat(ui; »{} senden##senden«; p/datei/Anzeigename(nr)).
-            wenn ui/Symbolknopf(name; /Senden; { /art = /Geist; /größe = /Klein; /deaktiviert = p/laufend != /Nichts })
+            gesendet | Bool = ui/Knopf(SENDE_NAME; {
+                /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Senden); /deaktiviert = p/laufend != /Nichts
+            }).
+            ## Alle heißen gleich; ein Bildschirmleser soll sie unterscheiden können
+            ui/MeldeZugang(ui/Kennung(SENDE_NAME); /Knopf; TextFormat(ui; »{} senden«; p/datei/Anzeigename(nr))).
+            wenn gesendet
             {
                 p/gewählt = nr.
                 p/Übernimm().
