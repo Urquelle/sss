@@ -2542,6 +2542,7 @@ bed_teilprogramm_lauf(
     }
 
     SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), b->semantik->system);
+    global->ausprägung = spf_sem_zone_ausprägung(b->semantik->global); // dieselben Typen wie im Programm darum herum
     SEM_t* sem = sem_neu(sp, asb, b->semantik->system, global);
     sem->verzeichnis = b->semantik->verzeichnis; // Konstanten und Bedingungen liest nur dieser Lauf
     sem->ist_teilprogramm = true;

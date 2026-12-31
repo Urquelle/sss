@@ -28,6 +28,7 @@ typedef struct SPF_modul_t SPF_modul_t;
 struct SPF_modul_t
 {
     BIS_text_t schlüssel; // Pfad, bei einer Ausprägung mit Argumenten dahinter `{Name=Wert;…}`
+    BIS_text_t angaben; // nur `{Name=Wert;…}`, für Meldungen und Metadaten; leer bei einem Import ohne Argumente
     BIS_text_t pfad;
     BIS_text_t dateiname;
     BIS_text_t typargumente;   // Identität der übergebenen Typen: im Schlüssel steht nur ihr Name

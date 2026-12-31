@@ -210,6 +210,135 @@ sem_typ_identität(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
     return sem_typ_kurzname(speicher, dt);
 }
 
+static BIS_text_t
+sem_typ_text_verbinden(
+    BIS_speicher_t* speicher, const char* anfang, BIS_text_t mitte, const char* ende, BIS_text_t rest)
+{
+    BIS_text_t erg = sem_texte_verbinden(speicher, bis_text((char*)anfang), mitte);
+    erg = sem_texte_verbinden(speicher, sem_texte_verbinden(speicher, erg, bis_text((char*)ende)), rest);
+    return bis_text(erg.daten);
+}
+
+// Schreibweise eines Typs. Mit `schlüssel` unterscheidet sie auch gleichnamige Deklarationen, sodass
+// derselbe Typ (auch aus verschiedenen Modulen) dieselbe Tabelle bekommt.
+BIS_text_t
+sem_typ_text(BIS_speicher_t* speicher, SEM_datentyp_t* dt, w32 schlüssel, g32 tiefe)
+{
+    char puffer[64];
+    BIS_text_t leer = bis_text("");
+    if (dt == NULL || tiefe > 32)
+    {
+        return bis_text("?");
+    }
+    switch (dt->art)
+    {
+        case SPF_DATENTYP_ART_GANZE_ZAHL:
+        case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
+        {
+            const char* art = dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ? "D"
+                : sem_datentyp_ist_vorzeichenlos(dt) ? "N" : "G";
+            int n = snprintf(puffer, sizeof(puffer), "%s%lld", art, (long long)(dt->größe * 8));
+            return bis_text(sem_text_kopieren(speicher, puffer, n).daten);
+        }
+        case SPF_DATENTYP_ART_BOOL: return bis_text("Bool");
+        case SPF_DATENTYP_ART_TEXT: return bis_text("Text");
+        case SPF_DATENTYP_ART_CODE: return bis_text("Code");
+        case SPF_DATENTYP_ART_EINHEIT: return bis_text("Einheit");
+        case SPF_DATENTYP_ART_ZEIGER:
+        case SPF_DATENTYP_ART_FELD:
+        {
+            w32 ist_zeiger = dt->art == SPF_DATENTYP_ART_ZEIGER;
+            SEM_datentyp_t* basis = ist_zeiger ? dt->zeiger.basis : dt->feld.basis;
+            if (ist_zeiger)
+            {
+                snprintf(puffer, sizeof(puffer), "%s", dt->zeiger.ist_mehrfach ? "[*]" : "*");
+            }
+            else if (dt->feld.anzahl >= 0)
+            {
+                snprintf(puffer, sizeof(puffer), "[%lld]", (long long)dt->feld.anzahl);
+            }
+            else
+            {
+                snprintf(puffer, sizeof(puffer), "[]");
+            }
+            BIS_text_t element = sem_typ_text(speicher, basis, schlüssel, tiefe + 1);
+            return sem_typ_text_verbinden(speicher, puffer, element, "", leer);
+        }
+        case SPF_DATENTYP_ART_ROUTINE:
+        {
+            BIS_text_t parameter = leer;
+            for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
+            {
+                SEM_datentyp_t* p = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i);
+                parameter = sem_typ_text_verbinden(speicher, "", parameter, i > 0 ? "; " : "",
+                    sem_typ_text(speicher, p, schlüssel, tiefe + 1));
+            }
+            BIS_text_t rückgabe = leer;
+            g32 rückgaben = sem_routine_rückgaben_anzahl(dt);
+            for (g32 i = 0; rückgaben > 1 && i < rückgaben; ++i)
+            {
+                rückgabe = sem_typ_text_verbinden(speicher, i == 0 ? " -> (" : "", rückgabe, i > 0 ? "; " : "",
+                    sem_typ_text(speicher, sem_routine_rückgabe(dt, i), schlüssel, tiefe + 1));
+            }
+            if (rückgaben > 1)
+            {
+                rückgabe = sem_typ_text_verbinden(speicher, "", rückgabe, ")", leer);
+            }
+            else if (dt->routine.rückgabe != NULL && dt->routine.rückgabe->art != SPF_DATENTYP_ART_EINHEIT)
+            {
+                rückgabe = sem_typ_text_verbinden(speicher, " -> ",
+                    sem_typ_text(speicher, dt->routine.rückgabe, schlüssel, tiefe + 1), "", leer);
+            }
+            return sem_typ_text_verbinden(speicher, dt->routine.ist_c ? "fremd (" : "(", parameter, ")", rückgabe);
+        }
+        case SPF_DATENTYP_ART_DYN:
+            return sem_typ_text_verbinden(
+                speicher, "dyn ", sem_typ_text(speicher, dt->dyn.vertrag, schlüssel, tiefe + 1), "", leer);
+        case SPF_DATENTYP_ART_GENERIK_PARAM: // Platzhalter in einer Vertragsmethode
+            return schlüssel
+                ? sem_typ_text_verbinden(speicher, "Platzhalter:", dt->generik_param.name, "", leer)
+                : dt->generik_param.name;
+        default:
+            break;
+    }
+
+    if (dt->ist_umgebung)
+    {
+        return bis_text("Umgebung"); // jedes Modul hat seine Sicht auf dieselbe Schablone
+    }
+    BIS_text_t name = dt->monomorph_name.größe > 0 ? dt->monomorph_name
+        : dt->symbol != NULL ? dt->symbol->name : bis_text("?");
+    if (!schlüssel)
+    {
+        return name;
+    }
+    // Der Ort der Deklaration, nicht ihr Knoten: Ein Teilprogramm liest dieselbe Deklaration erneut
+    SEM_datentyp_t* vorlage = dt->generik_vorlage != NULL ? dt->generik_vorlage : dt;
+    if (vorlage->deklaration == NULL)
+    {
+        int n = snprintf(puffer, sizeof(puffer), "%p:", (void*)vorlage);
+        return sem_typ_text_verbinden(speicher, "", bis_text(sem_text_kopieren(speicher, puffer, n).daten), "", name);
+    }
+    int n = snprintf(puffer, sizeof(puffer), "@%lld:", (long long)vorlage->deklaration->spanne.von.versatz);
+    // Jede Ausprägung eines Moduls mit `#parameter` hat ihre eigenen Typen aus derselben Deklaration
+    BIS_text_t ausprägung = spf_sem_zone_ausprägung(vorlage->modul_zone != NULL ? vorlage->modul_zone
+        : vorlage->symbol != NULL ? vorlage->symbol->zone : NULL);
+    BIS_text_t ort = sem_typ_text_verbinden(speicher, "", vorlage->deklaration->spanne.von.quelldatei, "",
+        sem_typ_text_verbinden(speicher, "", ausprägung, "", bis_text(sem_text_kopieren(speicher, puffer, n).daten)));
+    BIS_text_t erg = sem_typ_text_verbinden(speicher, "", ort, "", name);
+    // Der Name nennt die Typargumente nur kurz: Gleichnamige aus verschiedenen Modulen fielen zusammen
+    for (g32 i = 0; dt->generik_vorlage != NULL && i < bis_feld_anzahl(dt->generik_typ_args); ++i)
+    {
+        SEM_datentyp_t* arg = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->generik_typ_args, i);
+        if (arg != NULL)
+        {
+            erg = sem_typ_text_verbinden(speicher, "", erg, "<", sem_typ_text_verbinden(
+                speicher, "", sem_typ_text(speicher, arg, true, tiefe + 1), ">", leer));
+        }
+    }
+    return erg;
+}
+
 // `Adresse der Vorlage:Arg;Arg`
 static BIS_text_t
 sem_ausprägung_schlüssel(

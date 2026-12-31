@@ -11,6 +11,8 @@ Groß || #import "modulparameter_ring.sss" { /PLÄTZE = ZEILEN * 2; /VOLL = /Üb
 ## Dieselben Werte wie der Standard: dasselbe Modul wie `Klein`
 Gleich || #import "modulparameter_ring.sss" { /PLÄTZE = 4 }.
 
+Selbst || #import "std/selbst.sss".
+
 ZEILEN || 3.
 
 Ausführen || () -> G32
@@ -27,6 +29,11 @@ Ausführen || () -> G32
     #ausgabe Groß/PLÄTZE
     #ausgabe b/Ältester()       ## 2: die ältesten wurden überschrieben
     #ausgabe b/verloren         ## das Feld gibt es nur mit STATISTIK
+
+    ## Metadaten nennen die Ausprägung, und jede hat ihre eigenen Typen
+    #ausgabe Selbst/Info(Klein)/name
+    #ausgabe Selbst/Info(Groß)/name
+    annahme(Selbst/Info(Klein/Ring) != Selbst/Info(Groß/Ring) ∧ Selbst/Info(Klein/Ring) == Selbst/Info(Gleich/Ring)).
 
     c | Gleich/Ring = a.        ## gleicher Typ, weil gleiche Werte
     alt_a |= a/Ältester().

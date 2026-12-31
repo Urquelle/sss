@@ -28,110 +28,10 @@ senker_selbst_voll(SEM_datentyp_t* dt)
     return sem_datentyp_voll(dt);
 }
 
-// Schreibweise eines Typs. Mit `schlüssel` unterscheidet sie auch gleichnamige Deklarationen, sodass
-// derselbe Typ (auch aus verschiedenen Modulen) dieselbe Tabelle bekommt.
 static BIS_text_t
 senker_selbst_typ_text(SPF_senker_t* s, SEM_datentyp_t* dt, w32 schlüssel, g32 tiefe)
 {
-    char puffer[64];
-    BIS_text_t leer = bis_text("");
-    if (dt == NULL || tiefe > 32)
-    {
-        return bis_text("?");
-    }
-    switch (dt->art)
-    {
-        case SPF_DATENTYP_ART_GANZE_ZAHL:
-        case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
-        {
-            const char* art = dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ? "D"
-                : sem_datentyp_ist_vorzeichenlos(dt) ? "N" : "G";
-            int n = snprintf(puffer, sizeof(puffer), "%s%lld", art, (long long)(dt->größe * 8));
-            return senker_selbst_text(s, puffer, n);
-        }
-        case SPF_DATENTYP_ART_BOOL: return bis_text("Bool");
-        case SPF_DATENTYP_ART_TEXT: return bis_text("Text");
-        case SPF_DATENTYP_ART_CODE: return bis_text("Code");
-        case SPF_DATENTYP_ART_EINHEIT: return bis_text("Einheit");
-        case SPF_DATENTYP_ART_ZEIGER:
-        case SPF_DATENTYP_ART_FELD:
-        {
-            w32 ist_zeiger = dt->art == SPF_DATENTYP_ART_ZEIGER;
-            SEM_datentyp_t* basis = ist_zeiger ? dt->zeiger.basis : dt->feld.basis;
-            if (ist_zeiger)
-            {
-                snprintf(puffer, sizeof(puffer), "%s", dt->zeiger.ist_mehrfach ? "[*]" : "*");
-            }
-            else if (dt->feld.anzahl >= 0)
-            {
-                snprintf(puffer, sizeof(puffer), "[%lld]", (long long)dt->feld.anzahl);
-            }
-            else
-            {
-                snprintf(puffer, sizeof(puffer), "[]");
-            }
-            BIS_text_t element = senker_selbst_typ_text(s, basis, schlüssel, tiefe + 1);
-            return senker_selbst_verbinden(s, puffer, element, "", leer);
-        }
-        case SPF_DATENTYP_ART_ROUTINE:
-        {
-            BIS_text_t parameter = leer;
-            for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
-            {
-                SEM_datentyp_t* p = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i);
-                parameter = senker_selbst_verbinden(s, "", parameter, i > 0 ? "; " : "",
-                    senker_selbst_typ_text(s, p, schlüssel, tiefe + 1));
-            }
-            BIS_text_t rückgabe = leer;
-            g32 rückgaben = sem_routine_rückgaben_anzahl(dt);
-            for (g32 i = 0; rückgaben > 1 && i < rückgaben; ++i)
-            {
-                rückgabe = senker_selbst_verbinden(s, i == 0 ? " -> (" : "", rückgabe, i > 0 ? "; " : "",
-                    senker_selbst_typ_text(s, sem_routine_rückgabe(dt, i), schlüssel, tiefe + 1));
-            }
-            if (rückgaben > 1)
-            {
-                rückgabe = senker_selbst_verbinden(s, "", rückgabe, ")", leer);
-            }
-            else if (dt->routine.rückgabe != NULL && dt->routine.rückgabe->art != SPF_DATENTYP_ART_EINHEIT)
-            {
-                rückgabe = senker_selbst_verbinden(s, " -> ",
-                    senker_selbst_typ_text(s, dt->routine.rückgabe, schlüssel, tiefe + 1), "", leer);
-            }
-            return senker_selbst_verbinden(s, dt->routine.ist_c ? "fremd (" : "(", parameter, ")", rückgabe);
-        }
-        case SPF_DATENTYP_ART_DYN:
-            return senker_selbst_verbinden(
-                s, "dyn ", senker_selbst_typ_text(s, dt->dyn.vertrag, schlüssel, tiefe + 1), "", leer);
-        case SPF_DATENTYP_ART_GENERIK_PARAM: // Platzhalter in einer Vertragsmethode
-            return schlüssel
-                ? senker_selbst_verbinden(s, "Platzhalter:", dt->generik_param.name, "", leer)
-                : dt->generik_param.name;
-        default:
-            break;
-    }
-
-    if (dt->ist_umgebung)
-    {
-        return bis_text("Umgebung"); // jedes Modul hat seine Sicht auf dieselbe Schablone
-    }
-    BIS_text_t name = dt->monomorph_name.größe > 0 ? dt->monomorph_name
-        : dt->symbol != NULL ? dt->symbol->name : bis_text("?");
-    if (!schlüssel)
-    {
-        return name;
-    }
-    // Der Ort der Deklaration, nicht ihr Knoten: Ein Teilprogramm liest dieselbe Deklaration erneut
-    SEM_datentyp_t* vorlage = dt->generik_vorlage != NULL ? dt->generik_vorlage : dt;
-    if (vorlage->deklaration == NULL)
-    {
-        int n = snprintf(puffer, sizeof(puffer), "%p:", (void*)vorlage);
-        return senker_selbst_verbinden(s, "", senker_selbst_text(s, puffer, n), "", name);
-    }
-    int n = snprintf(puffer, sizeof(puffer), "@%lld:", (long long)vorlage->deklaration->spanne.von.versatz);
-    BIS_text_t ort = senker_selbst_verbinden(
-        s, "", vorlage->deklaration->spanne.von.quelldatei, "", senker_selbst_text(s, puffer, n));
-    return senker_selbst_verbinden(s, "", ort, "", name);
+    return sem_typ_text(s->speicher, dt, schlüssel, tiefe);
 }
 
 static g32
@@ -157,7 +57,7 @@ senker_selbst_dauerhaft(SPF_senker_t* s, const SPF_senker_selbst_t* e)
     }
     if (e->modul != NULL)
     {
-        return senker_selbst_verbinden(s, "M", e->modul->name, "", bis_text(""));
+        return senker_selbst_verbinden(s, "M", e->modul->name, "", spf_sem_zone_ausprägung(e->modul));
     }
     BIS_text_t signatur = e->signatur != NULL ? senker_selbst_typ_text(s, e->signatur, true, 0) : bis_text("");
     if (e->dekl == NULL || e->dekl->spanne.von.text.daten == NULL)
@@ -167,7 +67,8 @@ senker_selbst_dauerhaft(SPF_senker_t* s, const SPF_senker_selbst_t* e)
     char puffer[40];
     int n = snprintf(puffer, sizeof(puffer), "@%lld ", (long long)e->dekl->spanne.von.versatz);
     BIS_text_t ort = senker_selbst_verbinden(
-        s, "", e->dekl->spanne.von.quelldatei, "", senker_selbst_text(s, puffer, n));
+        s, "", e->dekl->spanne.von.quelldatei, "", senker_selbst_verbinden(
+            s, "", spf_sem_zone_ausprägung(e->zone), "", senker_selbst_text(s, puffer, n)));
     return senker_selbst_verbinden(s, "", ort, "", senker_selbst_verbinden(s, "", e->name, " ", signatur));
 }
 
@@ -214,18 +115,21 @@ senker_selbst_typ_eintrag(SPF_senker_t* s, SEM_datentyp_t* typ)
 // Methode eines Vertrags; `was` unterscheidet sie
 static g32
 senker_selbst_routine_eintrag(
-    SPF_senker_t* s, const void* was, BIS_text_t name, SEM_datentyp_t* signatur, SYN_knoten_t* dekl)
+    SPF_senker_t* s, const void* was, BIS_text_t name, SEM_datentyp_t* signatur, SYN_knoten_t* dekl,
+    const SEM_zone_t* zone)
 {
     return senker_selbst_anlegen(s, (SPF_senker_selbst_t){
-        .schlüssel = senker_selbst_schlüssel(s, "R", was), .name = name, .signatur = signatur, .dekl = dekl });
+        .schlüssel = senker_selbst_schlüssel(s, "R", was), .name = name, .signatur = signatur, .dekl = dekl,
+        .zone = zone });
 }
 
 // Noch ohne Typargumente: nur Name und Marken
 static g32
-senker_selbst_generisch_eintrag(SPF_senker_t* s, BIS_text_t name, SYN_knoten_t* dekl)
+senker_selbst_generisch_eintrag(SPF_senker_t* s, BIS_text_t name, SYN_knoten_t* dekl, const SEM_zone_t* zone)
 {
     return senker_selbst_anlegen(s, (SPF_senker_selbst_t){
-        .schlüssel = senker_selbst_schlüssel(s, "G", dekl), .name = name, .dekl = dekl, .generisch = true });
+        .schlüssel = senker_selbst_schlüssel(s, "G", dekl), .name = name, .dekl = dekl, .generisch = true,
+        .zone = zone });
 }
 
 // Wie `Info` sie sieht: Typ, Routine, Methode oder Modul
@@ -253,7 +157,8 @@ senker_selbst_eintrag(SPF_senker_t* s, SEM_datentyp_t* typ, SEM_symbol_t* symbol
     }
     return senker_selbst_anlegen(s, (SPF_senker_selbst_t){
         .schlüssel = senker_selbst_schlüssel(s, "R", symbol->knoten != NULL ? (void*)symbol->knoten : (void*)symbol),
-        .name = name, .signatur = symbol->datentyp, .dekl = symbol->knoten, .routine = symbol });
+        .name = name, .signatur = symbol->datentyp, .dekl = symbol->knoten, .routine = symbol,
+        .zone = symbol->zone });
 }
 
 // `zeiger` ist ein `*konst Selbst/Symbol`: Daraus kennt der Senker die Schablone `Symbol`
@@ -666,7 +571,7 @@ senker_selbst_methoden(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, BIS_tex
                 .name = me->name,
                 .vertrag = vertrag,
                 .signatur = dt == NULL || dt->ist_generisch_vorlage
-                    ? senker_selbst_generisch_eintrag(s, me->name, me->deklaration)
+                    ? senker_selbst_generisch_eintrag(s, me->name, me->deklaration, imp->modul_zone)
                     : senker_selbst_eintrag(s, NULL, me->symbol),
                 .dekl = me->deklaration,
             };
@@ -708,8 +613,8 @@ senker_selbst_vertrag(SPF_senker_t* s, g32 adr, SEM_datentyp_t* angaben, SEM_dat
     {
         SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(vertrag->vertrag.methoden, i);
         g32 signatur = vm->signatur != NULL
-            ? senker_selbst_routine_eintrag(s, vm, vm->name, vm->signatur, vm->deklaration)
-            : senker_selbst_generisch_eintrag(s, vm->name, vm->deklaration);
+            ? senker_selbst_routine_eintrag(s, vm, vm->name, vm->signatur, vm->deklaration, vertrag->modul_zone)
+            : senker_selbst_generisch_eintrag(s, vm->name, vm->deklaration, vertrag->modul_zone);
         senker_selbst_methode(s, senker_adresse_versetzen(s, daten, i * senker_datentyp_größe(element)),
             element, vm->name, signatur, vertrag_name, vm->deklaration);
     }
@@ -749,9 +654,9 @@ senker_selbst_vertrag(SPF_senker_t* s, g32 adr, SEM_datentyp_t* angaben, SEM_dat
     senker_selbst_verweisliste(s, senker_selbst_feld(s, adr, angaben, "oberverträge", NULL), ober);
 }
 
-// Dateiname ohne Verzeichnis und Endung
+// Dateiname ohne Verzeichnis und Endung, bei einem Import mit Argumenten samt diesen: `liste{KAPAZITÄT=64}`
 static BIS_text_t
-senker_selbst_modul_name(SPF_senker_t* s, BIS_text_t datei)
+senker_selbst_modul_name(SPF_senker_t* s, BIS_text_t datei, BIS_text_t angaben)
 {
     g64 anfang = datei.größe;
     while (anfang > 0 && datei.daten[anfang - 1] != '/' && datei.daten[anfang - 1] != '\\')
@@ -763,7 +668,7 @@ senker_selbst_modul_name(SPF_senker_t* s, BIS_text_t datei)
     {
         größe -= 4;
     }
-    return senker_selbst_text(s, datei.daten + anfang, größe);
+    return senker_selbst_verbinden(s, "", senker_selbst_text(s, datei.daten + anfang, größe), "", angaben);
 }
 
 // Typen, Routinen und Verträge der obersten Ebene in Quelltextreihenfolge
@@ -771,6 +676,7 @@ static void
 senker_selbst_modul(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, g32 liste_adr, SEM_zone_t* zone)
 {
     SYN_asb_t* asb = s->semantik->asb;
+    BIS_text_t angaben = s->semantik->modul != NULL ? s->semantik->modul->angaben : bis_text("");
     SPF_modul_speicher_t* ms = s->schöpfer != NULL ? s->schöpfer->module : NULL;
     for (n64 m = 0; ms != NULL && zone != s->semantik->global && m < bis_sf_anzahl(&ms->module); ++m)
     {
@@ -778,9 +684,10 @@ senker_selbst_modul(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, g32 liste_
         if (modul->zone == zone)
         {
             asb = modul->asb;
+            angaben = modul->angaben;
         }
     }
-    senker_selbst_name(s, adr, symbol, "name", senker_selbst_modul_name(s, asb->dateiname));
+    senker_selbst_name(s, adr, symbol, "name", senker_selbst_modul_name(s, asb->dateiname, angaben));
 
     BIS_Feld(g32) tabellen = bis_feld_zgr(s->speicher, sizeof(g32));
     for (g32 i = 0; i < bis_feld_anzahl(asb->anweisungen); ++i)
@@ -808,7 +715,7 @@ senker_selbst_modul(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, g32 liste_
         g32 tabelle;
         if (sym->datentyp->ist_generisch_vorlage || bis_feld_anzahl(k->deklaration->generik_parameter) > 0)
         {
-            tabelle = senker_selbst_generisch_eintrag(s, sym->name, k);
+            tabelle = senker_selbst_generisch_eintrag(s, sym->name, k, zone);
         }
         else
         {

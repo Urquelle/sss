@@ -680,7 +680,8 @@ wb_asb_symbol_ermitteln(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, const wb_as
             BIS_text_t name = dt->symbol != NULL && dt->symbol->name.größe > 0
                 ? dt->symbol->name : syn_deklaration_name(gk);
             return wb_selbst_generisch(&b,
-                wb_selbst_ort_schlüssel(sp, "G:", gk, name, gk != NULL ? (void*)gk : (void*)dt),
+                wb_selbst_ort_schlüssel(sp, "G:", gk, name, gk != NULL ? (void*)gk : (void*)dt,
+                    dt->modul_zone),
                 wb_selbst_kurzname(sp, name), gk);
         }
         return wb_selbst_typ(&b, dt);
@@ -752,11 +753,12 @@ wb_asb_symbol_ermitteln(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, const wb_as
              bis_feld_anzahl(rk->deklaration->generik_parameter) > 0))
         {
             return wb_selbst_generisch(&b,
-                wb_selbst_ort_schlüssel(sp, "G:", rk, sym->name, rk != NULL ? (void*)rk : (void*)sym),
+                wb_selbst_ort_schlüssel(sp, "G:", rk, sym->name, rk != NULL ? (void*)rk : (void*)sym,
+                    wb_selbst_zone(sym, sem != NULL ? sem->global : NULL)),
                 wb_selbst_kurzname(sp, sym->name), rk);
         }
         return wb_selbst_routine(&b,
-            wb_selbst_ort_schlüssel(sp, "R:", rk, sym->name, sym),
+            wb_selbst_ort_schlüssel(sp, "R:", rk, sym->name, sym, wb_selbst_zone(sym, sem != NULL ? sem->global : NULL)),
             wb_selbst_kurzname(sp, sym->name), sym->datentyp, rk);
     }
     if (sym->art == SYM_DATENTYP && Datentyp_Gültig(sym->datentyp))
@@ -767,7 +769,8 @@ wb_asb_symbol_ermitteln(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, const wb_as
              bis_feld_anzahl(tk->deklaration->generik_parameter) > 0))
         {
             return wb_selbst_generisch(&b,
-                wb_selbst_ort_schlüssel(sp, "G:", tk, sym->name, tk != NULL ? (void*)tk : (void*)sym),
+                wb_selbst_ort_schlüssel(sp, "G:", tk, sym->name, tk != NULL ? (void*)tk : (void*)sym,
+                    wb_selbst_zone(sym, sem != NULL ? sem->global : NULL)),
                 wb_selbst_kurzname(sp, sym->name), tk);
         }
         return wb_selbst_typ(&b, sym->datentyp);
@@ -782,7 +785,7 @@ wb_asb_symbol_ermitteln(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, const wb_as
                 wb_selbst_bauer_t mb = b;
                 mb.semantik = m->semantik != NULL ? m->semantik : sem;
                 BIS_text_t schlüssel = wb_selbst_verbinden(sp, "M:", m->schlüssel, "", bis_text(""));
-                return wb_selbst_modul_symbol(&mb, schlüssel, m->asb, m->zone);
+                return wb_selbst_modul_symbol(&mb, schlüssel, m->asb, m->zone, m->angaben);
             }
         }
     }

@@ -148,7 +148,7 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine although i
 - The key of an instance is `path{NAME=value;…}` from the arguments; IR and object symbols contain it. After resolution all values, defaults included, are compared with the existing instances of the file; an equal one replaces the new one. The second file is still parsed once for that.
 - A built-in type name in the list and in conversions (`N64(x)`) no longer counts as a dependency of a constant. Otherwise `TIEFE | N64 = 4` would depend on every `impl … für N64` of the module.
 - Equally named types of two instances have separate vtables; before, two modules with the same type and contract name shared one.
-- Not distinguished yet: `Selbst/EigenesModul()` gives all instances of a file the same name.
+- In metadata (`sss-by8.6`, `sss-by8.11`) an instance is called like its file plus the arguments of its shortest import: `liste{KAPAZITÄT=64}`, and `liste` if one import passes none. The zone of the module holds all values as a text without addresses (`SEM_zone_t.ausprägung`); it is part of the key of every type declared there, so each instance has its own tables.
 
 ### 5.2 Notes on stage 2
 

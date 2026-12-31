@@ -83,6 +83,7 @@ struct SPF_senker_selbst_t
     SEM_datentyp_t* typ;
     SEM_datentyp_t* signatur; // Routine, Methode oder Vertragsmethode
     SEM_zone_t* modul;
+    const SEM_zone_t* zone;   // liegt im Modul der Deklaration; außer bei Typ und Modul
     w32 generisch;
     BIS_text_t name;          // Routine und generisches Symbol
     SYN_knoten_t* dekl;       // für Marken und Parameternamen

@@ -562,6 +562,31 @@ werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs)
         "  d2 |= ohne/Deklarationen().\n"
         "  m2 |= ohne/Module().\n"
         "  annahme(d2/länge == 2 ∧ m2/länge == 1).\n"
+        "\n"
+        "  ## Zwei Ausprägungen eines Moduls: eigene Namen, Typen und Routinen (sss-by8.6, sss-by8.11)\n"
+        "  zwei |= Werkbank/Neu(»ausprägungen«).\n"
+        "  final zwei/Zerstöre().\n"
+        "  zwei/einstellungen/arbeitsverzeichnis = »e«.\n"
+        "  zwei/FügeDateiHinzu(»qs_wb_dekl_zwei.sss«).\n"
+        "  annahme(zwei/Erstellen()).\n"
+        "  m3 |= zwei/Module().\n"
+        "  annahme(m3/länge == 3).\n"
+        "  klein | []*Selbst/Symbol. groß | []*Selbst/Symbol.\n"
+        "  für m | m3\n"
+        "  {\n"
+        "    weiche m/art\n"
+        "    {\n"
+        "      /Modul(symbole) =>\n"
+        "      {\n"
+        "        wenn m/name == »qs_wb_dekl_param« { klein = symbole. }\n"
+        "        wenn m/name == »qs_wb_dekl_param{N=9}« { groß = symbole. }\n"
+        "      }\n"
+        "      sonst => { annahme(unwahr). }\n"
+        "    }\n"
+        "  }\n"
+        "  annahme(klein/länge == 3 ∧ groß/länge == 3).\n"
+        "  annahme(klein[0]/größe == 4 ∧ groß[0]/größe == 9).\n"
+        "  für i | 0..3 { annahme(klein[i]/name == groß[i]/name ∧ klein[i] != groß[i]). }\n"
         "  #ausgabe »dekl_ok«\n"
         "  ergo 0.\n"
         "}\n";
@@ -597,6 +622,16 @@ werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs)
 
     TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_dekl_mod.sss", modul), "Modul schreiben");
     TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_dekl_ziel.sss", ziel), "Ziel schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_dekl_param.sss",
+        "#parameter (N | N64 = 4).\n"
+        "Halter || schablone { x | [N]N8. }\n"
+        "Lies || (h | *Halter) -> N8 { ergo h/x[0]. }\n"
+        "Gleich || (x | ?T) -> N64 { ergo N. }\n"), "Modul mit Parameter schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_dekl_zwei.sss",
+        "A || #import \"qs_wb_dekl_param.sss\".\n"
+        "B || #import \"qs_wb_dekl_param.sss\" { /N = 9 }.\n"
+        "Ausführen || () -> G32 { a | A/Halter = {}. b | B/Halter = {}. ergo G32(A/Lies(&a) + B/Lies(&b)). }\n"),
+        "Ziel mit zwei Ausprägungen schreiben");
     TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_dekl_bau.sss", prüf_skript), "Prüfskript schreiben");
 
     static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
@@ -621,6 +656,8 @@ werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs)
 
     bis_bs_datei_löschen(bs, bis_text("e/qs_wb_dekl_mod.sss"));
     bis_bs_datei_löschen(bs, bis_text("e/qs_wb_dekl_ziel.sss"));
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_dekl_param.sss"));
+    bis_bs_datei_löschen(bs, bis_text("e/qs_wb_dekl_zwei.sss"));
     bis_bs_datei_löschen(bs, bis_text("e/qs_wb_dekl_bau.sss"));
     bis_bs_datei_löschen(bs, bis_text("e/qs_wb_dekl_tot.sss"));
     return prüfung_ergebnis_erfolg();

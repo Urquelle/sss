@@ -289,9 +289,10 @@ modul_typargumente_identität(BIS_speicher_t* speicher, const SYN_knoten_t* argu
     return erg;
 }
 
-// Alle Werte nach der Auflösung, auch die Standardwerte; leer ohne Parameter oder nach einem Fehler
+// Alle Werte nach der Auflösung, auch die Standardwerte; leer ohne Parameter oder nach einem Fehler. Typen stehen
+// mit ihrer Adresse darin, mit `dauerhaft` mit dem Ort ihrer Deklaration: der ist bei jedem Lauf derselbe
 static BIS_text_t
-modul_parameter_text(BIS_speicher_t* speicher, const SYN_asb_t* asb)
+modul_parameter_text(BIS_speicher_t* speicher, const SYN_asb_t* asb, w32 dauerhaft)
 {
     MODUL_wertangaben_t liste = {0};
     bis_sf_init(&liste);
@@ -310,7 +311,9 @@ modul_parameter_text(BIS_speicher_t* speicher, const SYN_asb_t* asb)
                 return bis_text("");
             }
             MODUL_wertangabe_t typ = { .name = modul_parameter_name(dekl),
-                .eintrag = sem_typ_identität(speicher, symbol->datentyp), .ist_typ = true };
+                .eintrag = dauerhaft ? sem_typ_text(speicher, symbol->datentyp, true, 0)
+                    : sem_typ_identität(speicher, symbol->datentyp),
+                .ist_typ = true };
             modul_wertangabe_einsortieren(speicher, &liste, typ);
             continue;
         }
@@ -784,7 +787,7 @@ spf_modul_ausprägung_eintragen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
     {
         return true;
     }
-    modul->parameterwerte = modul_parameter_text(schöpfer->pspeicher, semantik->asb);
+    modul->parameterwerte = modul_parameter_text(schöpfer->pspeicher, semantik->asb, false);
     if (modul->parameterwerte.größe == 0)
     {
         return true;
@@ -796,9 +799,15 @@ spf_modul_ausprägung_eintragen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
             && bis_text_ist_gleich(m->parameterwerte, modul->parameterwerte))
         {
             modul->ersatz = m;
+            // Sie heißt nach dem kürzesten Import, sonst hinge der Name an der Reihenfolge
+            if (modul->angaben.größe < m->angaben.größe)
+            {
+                m->angaben = modul->angaben;
+            }
             return false;
         }
     }
+    semantik->global->ausprägung = modul_parameter_text(schöpfer->pspeicher, semantik->asb, true);
     return true;
 }
 

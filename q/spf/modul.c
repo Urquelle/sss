@@ -502,6 +502,8 @@ spf_modul_importieren(
     }
 
     modul->schlüssel = modul_schlüssel(schöpfer, schlüssel, zusatz, typargumente);
+    modul->angaben = (BIS_text_t){ .daten = modul->schlüssel.daten + schlüssel.größe,
+        .größe = modul->schlüssel.größe - schlüssel.größe, .länge = modul->schlüssel.länge - schlüssel.länge };
     modul->typargumente = typargumente;
     modul->pfad = schlüssel;
     modul->dateiname = dateiname;

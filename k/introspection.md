@@ -33,7 +33,7 @@ Zeige(Selbst/Info(Punkt)).
 
 - `Info` is an `#eingebaut` routine in `std/selbst.sss`. There is no new syntax and no reserved name.
 - It accepts a type, a routine, a method (`Type/Name`), a `schablone`, a `variante`, a `vertrag`, a module, or a value. A value yields the symbol of its **static** type.
-- `Selbst/EigenesModul()` describes the module the call stands in, with everything it includes by `#lade`.
+- `Selbst/EigenesModul()` describes the module the call stands in, with everything it includes by `#lade`. The name of an instance with `#parameter` contains its arguments (`liste{KAPAZITÄT=64}`).
 - Accepting every symbol is a special rule of this built-in routine; routines written in SSS cannot do it.
 - The result is always `*Selbst/Symbol`, so it can be stored and passed to any routine.
 - The same symbol gives the same pointer, across modules. Comparing pointers compares types. There is no separate value type for types.
@@ -222,7 +222,7 @@ Each is a separate concept or ticket:
 - Contract signatures have no types of their own, so they are resolved once more with placeholders for `Ego` and the associated types (`q/spf/semantik_selbst.c`). This happens only if `std/selbst` is loaded.
 - A dependent condition is still split by the evaluator of `q/spf/semantik_bedingt.c` at `∧`, `∨`, `¬` and parentheses. A part that contains a call runs as a small program on the VM, like other conditions (`q/spf/bedingt.c`), with the type and value parameters of the instance bound to the real types. `∧` and `∨` stop at the left side if it decides, so that `HatFeld(T; »x«) ∧ FeldTyp(T; »x«) == …` works.
 - `EigenesModul` is an error in `#wenn` and constants, because the module is incomplete there.
-- A table is found by the place of the declaration, not by its node, so that the small program and the main program agree on types.
+- A table is found by the place of the declaration, not by its node, so that the small program and the main program agree on types. The parameter values of the module and the keys of the type arguments belong to it (`sem_typ_text` in `q/spf/semantik_generik.c`, also used by the workbench).
 
 ---
 

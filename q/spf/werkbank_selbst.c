@@ -191,124 +191,29 @@ wb_selbst_dekl_marken(SYN_knoten_t* dekl)
         : (BIS_feld_t){0};
 }
 
-// Wie senker_selbst_typ_text: eindeutiger Schlüssel über Ort der Deklaration (stabil über ASB-Klone)
-static BIS_text_t
-wb_selbst_typ_text(BIS_speicher_t* sp, SEM_datentyp_t* dt, w32 schlüssel, g32 tiefe)
-{
-    char puffer[64];
-    BIS_text_t leer = bis_text("");
-    if (dt == NULL || tiefe > 32)
-    {
-        return bis_text("?");
-    }
-    switch (dt->art)
-    {
-        case SPF_DATENTYP_ART_GANZE_ZAHL:
-        case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
-        {
-            const char* art = dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ? "D"
-                : sem_datentyp_ist_vorzeichenlos(dt) ? "N" : "G";
-            int n = snprintf(puffer, sizeof(puffer), "%s%lld", art, (long long)(dt->größe * 8));
-            return wb_selbst_arena_text(sp, puffer, n);
-        }
-        case SPF_DATENTYP_ART_BOOL: return bis_text("Bool");
-        case SPF_DATENTYP_ART_TEXT: return bis_text("Text");
-        case SPF_DATENTYP_ART_CODE: return bis_text("Code");
-        case SPF_DATENTYP_ART_EINHEIT: return bis_text("Einheit");
-        case SPF_DATENTYP_ART_ZEIGER:
-        case SPF_DATENTYP_ART_FELD:
-        {
-            w32 ist_zeiger = dt->art == SPF_DATENTYP_ART_ZEIGER;
-            SEM_datentyp_t* basis = ist_zeiger ? dt->zeiger.basis : dt->feld.basis;
-            if (ist_zeiger)
-            {
-                snprintf(puffer, sizeof(puffer), "%s", dt->zeiger.ist_mehrfach ? "[*]" : "*");
-            }
-            else if (dt->feld.anzahl >= 0)
-            {
-                snprintf(puffer, sizeof(puffer), "[%lld]", (long long)dt->feld.anzahl);
-            }
-            else
-            {
-                snprintf(puffer, sizeof(puffer), "[]");
-            }
-            BIS_text_t element = wb_selbst_typ_text(sp, basis, schlüssel, tiefe + 1);
-            return wb_selbst_verbinden(sp, puffer, element, "", leer);
-        }
-        case SPF_DATENTYP_ART_ROUTINE:
-        {
-            BIS_text_t parameter = leer;
-            for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
-            {
-                SEM_datentyp_t* p = *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i);
-                parameter = wb_selbst_verbinden(sp, "", parameter, i > 0 ? "; " : "",
-                    wb_selbst_typ_text(sp, p, schlüssel, tiefe + 1));
-            }
-            BIS_text_t rückgabe = leer;
-            g32 rückgaben = sem_routine_rückgaben_anzahl(dt);
-            for (g32 i = 0; rückgaben > 1 && i < rückgaben; ++i)
-            {
-                rückgabe = wb_selbst_verbinden(sp, i == 0 ? " -> (" : "", rückgabe, i > 0 ? "; " : "",
-                    wb_selbst_typ_text(sp, sem_routine_rückgabe(dt, i), schlüssel, tiefe + 1));
-            }
-            if (rückgaben > 1)
-            {
-                rückgabe = wb_selbst_verbinden(sp, "", rückgabe, ")", leer);
-            }
-            else if (dt->routine.rückgabe != NULL && dt->routine.rückgabe->art != SPF_DATENTYP_ART_EINHEIT)
-            {
-                rückgabe = wb_selbst_verbinden(sp, " -> ",
-                    wb_selbst_typ_text(sp, dt->routine.rückgabe, schlüssel, tiefe + 1), "", leer);
-            }
-            return wb_selbst_verbinden(sp, dt->routine.ist_c ? "fremd (" : "(", parameter, ")", rückgabe);
-        }
-        case SPF_DATENTYP_ART_DYN:
-            return wb_selbst_verbinden(
-                sp, "dyn ", wb_selbst_typ_text(sp, dt->dyn.vertrag, schlüssel, tiefe + 1), "", leer);
-        case SPF_DATENTYP_ART_GENERIK_PARAM:
-            return schlüssel
-                ? wb_selbst_verbinden(sp, "Platzhalter:", dt->generik_param.name, "", leer)
-                : dt->generik_param.name;
-        default:
-            break;
-    }
-
-    if (dt->ist_umgebung)
-    {
-        return bis_text("Umgebung");
-    }
-    BIS_text_t name = dt->monomorph_name.größe > 0 ? dt->monomorph_name
-        : dt->symbol != NULL ? dt->symbol->name : bis_text("?");
-    if (!schlüssel)
-    {
-        return name;
-    }
-    SEM_datentyp_t* vorlage = dt->generik_vorlage != NULL ? dt->generik_vorlage : dt;
-    if (vorlage->deklaration == NULL)
-    {
-        int n = snprintf(puffer, sizeof(puffer), "%p:", (void*)vorlage);
-        return wb_selbst_verbinden(sp, "", wb_selbst_arena_text(sp, puffer, n), "", name);
-    }
-    int n = snprintf(puffer, sizeof(puffer), "@%lld:", (long long)vorlage->deklaration->spanne.von.versatz);
-    BIS_text_t ort = wb_selbst_verbinden(
-        sp, "", vorlage->deklaration->spanne.von.quelldatei, "", wb_selbst_arena_text(sp, puffer, n));
-    return wb_selbst_verbinden(sp, "", ort, "", name);
-}
-
+// Eine Deklaration steht in jeder Ausprägung ihres Moduls an derselben Stelle: `zone` hält sie auseinander
 static BIS_text_t
 wb_selbst_ort_schlüssel(
-    BIS_speicher_t* sp, const char* präfix, SYN_knoten_t* dekl, BIS_text_t name, const void* ersatz)
+    BIS_speicher_t* sp, const char* präfix, SYN_knoten_t* dekl, BIS_text_t name, const void* ersatz,
+    const SEM_zone_t* zone)
 {
     char puffer[64];
     if (dekl != NULL)
     {
         int n = snprintf(puffer, sizeof(puffer), "@%lld:", (long long)dekl->spanne.von.versatz);
         BIS_text_t ort = wb_selbst_verbinden(
-            sp, präfix, dekl->spanne.von.quelldatei, "", wb_selbst_arena_text(sp, puffer, n));
+            sp, präfix, dekl->spanne.von.quelldatei, "",
+            wb_selbst_verbinden(sp, "", spf_sem_zone_ausprägung(zone), "", wb_selbst_arena_text(sp, puffer, n)));
         return wb_selbst_verbinden(sp, "", ort, "", name);
     }
     int n = snprintf(puffer, sizeof(puffer), "%s%p:", präfix, ersatz);
     return wb_selbst_verbinden(sp, "", wb_selbst_arena_text(sp, puffer, n), "", name);
+}
+
+static const SEM_zone_t*
+wb_selbst_zone(const SEM_symbol_t* symbol, const SEM_zone_t* sonst)
+{
+    return symbol != NULL && symbol->zone != NULL ? symbol->zone : sonst;
 }
 
 static BIS_text_t
@@ -325,7 +230,7 @@ wb_selbst_kurzname(BIS_speicher_t* sp, BIS_text_t name)
 }
 
 static BIS_text_t
-wb_selbst_modul_name(BIS_speicher_t* sp, BIS_text_t datei)
+wb_selbst_modul_name(BIS_speicher_t* sp, BIS_text_t datei, BIS_text_t angaben)
 {
     g64 anfang = datei.größe;
     while (anfang > 0 && datei.daten[anfang - 1] != '/' && datei.daten[anfang - 1] != '\\')
@@ -337,7 +242,7 @@ wb_selbst_modul_name(BIS_speicher_t* sp, BIS_text_t datei)
     {
         größe -= 4;
     }
-    return wb_selbst_arena_text(sp, datei.daten + anfang, größe);
+    return wb_selbst_verbinden(sp, "", wb_selbst_arena_text(sp, datei.daten + anfang, größe), "", angaben);
 }
 
 static BIS_text_t
@@ -613,7 +518,7 @@ wb_selbst_impl_schlüssel(SPF_werkbank_t* bank, const SEM_impl_eintrag_t* imp, n
     SEM_datentyp_t* ziel = sem_datentyp_voll(imp->ziel_typ);
     if (e->ziel != ziel)
     {
-        *e = (wb_impl_schlüssel_t){ .ziel = ziel, .text = wb_selbst_typ_text(sp, ziel, true, 0) };
+        *e = (wb_impl_schlüssel_t){ .ziel = ziel, .text = sem_typ_text(sp, ziel, true, 0) };
     }
     return e->text;
 }
@@ -642,7 +547,7 @@ wb_selbst_methoden_schreiben(wb_selbst_bauer_t* b, n8* host, BIS_text_t schlüss
         BIS_text_t vertrag = bis_text("");
         if (imp->vertrag_typ != NULL && imp->vertrag_typ->art == SPF_DATENTYP_ART_VERTRAG)
         {
-            vertrag = wb_selbst_typ_text(sp, imp->vertrag_typ, false, 0);
+            vertrag = sem_typ_text(sp, imp->vertrag_typ, false, 0);
             n64 v_adr = wb_selbst_typ(b, imp->vertrag_typ);
             w32 neu = true;
             for (g32 v = 0; v < bis_feld_anzahl(verträge); ++v)
@@ -659,10 +564,11 @@ wb_selbst_methoden_schreiben(wb_selbst_bauer_t* b, n8* host, BIS_text_t schlüss
             SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
             SEM_datentyp_t* dt = me->symbol != NULL ? me->symbol->datentyp : NULL;
             BIS_text_t voller = me->symbol != NULL ? me->symbol->name : me->name;
+            const SEM_zone_t* zone = wb_selbst_zone(me->symbol, imp->modul_zone);
             n64 sig_adr = dt == NULL || dt->ist_generisch_vorlage
-                ? wb_selbst_generisch(b, wb_selbst_ort_schlüssel(sp, "G:", me->deklaration, voller, me),
+                ? wb_selbst_generisch(b, wb_selbst_ort_schlüssel(sp, "G:", me->deklaration, voller, me, zone),
                     me->name, me->deklaration)
-                : wb_selbst_routine(b, wb_selbst_ort_schlüssel(sp, "R:", me->deklaration, voller, me->symbol),
+                : wb_selbst_routine(b, wb_selbst_ort_schlüssel(sp, "R:", me->deklaration, voller, me->symbol, zone),
                     me->name, dt, me->deklaration);
             wb_selbst_methode_t eintrag = {
                 .name = me->name,
@@ -706,7 +612,7 @@ wb_selbst_vertrag_schreiben(wb_selbst_bauer_t* b, n8* ziel, SEM_datentyp_t* vert
 {
     const SPF_selbst_schema_t* sc = b->sc;
     BIS_speicher_t* sp = b->bank->bau_speicher;
-    BIS_text_t vertrag_name = wb_selbst_typ_text(sp, vertrag, false, 0);
+    BIS_text_t vertrag_name = sem_typ_text(sp, vertrag, false, 0);
 
     g32 m_anz = bis_feld_anzahl(vertrag->vertrag.methoden);
     n8* m_daten = wb_selbst_sicht_anlegen(b, ziel + sc->vertrag_methoden,
@@ -715,7 +621,7 @@ wb_selbst_vertrag_schreiben(wb_selbst_bauer_t* b, n8* ziel, SEM_datentyp_t* vert
     {
         SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(vertrag->vertrag.methoden, i);
         BIS_text_t m_key = wb_selbst_ort_schlüssel(sp, "VM:", vm->deklaration,
-            wb_selbst_verbinden(sp, "", vertrag_name, "::", vm->name), vm);
+            wb_selbst_verbinden(sp, "", vertrag_name, "::", vm->name), vm, vertrag->modul_zone);
         n64 sig_adr = vm->signatur != NULL
             ? wb_selbst_routine(b, m_key, vm->name, vm->signatur, vm->deklaration)
             : wb_selbst_generisch(b, m_key, vm->name, vm->deklaration);
@@ -802,7 +708,7 @@ wb_selbst_typ(wb_selbst_bauer_t* b, SEM_datentyp_t* dt)
         return 0;
     }
     BIS_speicher_t* sp = b->bank->bau_speicher;
-    BIS_text_t schlüssel = wb_selbst_typ_text(sp, dt, true, 0);
+    BIS_text_t schlüssel = sem_typ_text(sp, dt, true, 0);
     w32 neu = false;
     wb_symbol_eintrag_t* e = wb_selbst_suchen_oder_anlegen(b, schlüssel, &neu);
     if (e == NULL)
@@ -826,7 +732,7 @@ wb_selbst_typ(wb_selbst_bauer_t* b, SEM_datentyp_t* dt)
     n8* art = host + sc->symbol_art;
     n8* payload = art + sc->art_payload;
 
-    wb_selbst_text_schreiben(b, host + sc->symbol_name, wb_selbst_typ_text(sp, dt, false, 0));
+    wb_selbst_text_schreiben(b, host + sc->symbol_name, sem_typ_text(sp, dt, false, 0));
     if (dt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
     {
         wb_selbst_tag(art, 0, (SPF_ir_typ_e)sc->art_tag_typ, sc->tag_platzhalter);
@@ -938,7 +844,8 @@ wb_selbst_typ(wb_selbst_bauer_t* b, SEM_datentyp_t* dt)
 }
 
 static n64
-wb_selbst_modul_symbol(wb_selbst_bauer_t* b, BIS_text_t schlüssel, SYN_asb_t* asb, SEM_zone_t* zone)
+wb_selbst_modul_symbol(
+    wb_selbst_bauer_t* b, BIS_text_t schlüssel, SYN_asb_t* asb, SEM_zone_t* zone, BIS_text_t angaben)
 {
     if (asb == NULL || zone == NULL)
     {
@@ -958,7 +865,7 @@ wb_selbst_modul_symbol(wb_selbst_bauer_t* b, BIS_text_t schlüssel, SYN_asb_t* a
 
     const SPF_selbst_schema_t* sc = b->sc;
     BIS_speicher_t* sp = b->bank->bau_speicher;
-    wb_selbst_text_schreiben(b, e->host + sc->symbol_name, wb_selbst_modul_name(sp, asb->dateiname));
+    wb_selbst_text_schreiben(b, e->host + sc->symbol_name, wb_selbst_modul_name(sp, asb->dateiname, angaben));
     n8* art = e->host + sc->symbol_art;
     wb_selbst_tag(art, 0, (SPF_ir_typ_e)sc->art_tag_typ, sc->tag_modul);
 
@@ -1005,11 +912,11 @@ wb_selbst_modul_symbol(wb_selbst_bauer_t* b, BIS_text_t schlüssel, SYN_asb_t* a
         n64 adr = 0;
         if (sym->datentyp->ist_generisch_vorlage || bis_feld_anzahl(k->deklaration->generik_parameter) > 0)
         {
-            adr = wb_selbst_generisch(b, wb_selbst_ort_schlüssel(sp, "G:", k, sym->name, k), sym->name, k);
+            adr = wb_selbst_generisch(b, wb_selbst_ort_schlüssel(sp, "G:", k, sym->name, k, wb_selbst_zone(sym, zone)), sym->name, k);
         }
         else if (sym->art == SYM_ROUTINE)
         {
-            adr = wb_selbst_routine(b, wb_selbst_ort_schlüssel(sp, "R:", k, sym->name, sym),
+            adr = wb_selbst_routine(b, wb_selbst_ort_schlüssel(sp, "R:", k, sym->name, sym, wb_selbst_zone(sym, zone)),
                 wb_selbst_kurzname(sp, sym->name), sym->datentyp, k);
         }
         else
@@ -1058,22 +965,23 @@ wb_selbst_deklaration_bauen(
     SEM_datentyp_t* dt = ereignis->deklaration.datentyp;
     BIS_text_t name = ereignis->deklaration.name;
     BIS_text_t voller = sym != NULL ? sym->name : name;
+    const SEM_zone_t* zone = wb_selbst_zone(sym, b.semantik != NULL ? b.semantik->global : NULL);
 
     BIS_text_t dekl_schlüssel = bis_text("");
     n64 adr = 0;
     if (ereignis->deklaration.generisch)
     {
-        dekl_schlüssel = wb_selbst_ort_schlüssel(sp, "G:", k, voller, k != NULL ? (void*)k : (void*)sym);
+        dekl_schlüssel = wb_selbst_ort_schlüssel(sp, "G:", k, voller, k != NULL ? (void*)k : (void*)sym, zone);
         adr = wb_selbst_generisch(&b, dekl_schlüssel, wb_selbst_kurzname(sp, name), k);
     }
     else if (ereignis->deklaration.ist_methode || (sym != NULL && sym->art == SYM_ROUTINE))
     {
-        dekl_schlüssel = wb_selbst_ort_schlüssel(sp, "R:", k, voller, sym != NULL ? (void*)sym : (void*)k);
+        dekl_schlüssel = wb_selbst_ort_schlüssel(sp, "R:", k, voller, sym != NULL ? (void*)sym : (void*)k, zone);
         adr = wb_selbst_routine(&b, dekl_schlüssel, wb_selbst_kurzname(sp, name), dt, k);
     }
     else
     {
-        dekl_schlüssel = wb_selbst_typ_text(sp, sem_datentyp_voll(dt), true, 0);
+        dekl_schlüssel = sem_typ_text(sp, sem_datentyp_voll(dt), true, 0);
         adr = wb_selbst_typ(&b, dt);
     }
 
@@ -1149,7 +1057,7 @@ wb_selbst_module_abfragen(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, n64* erge
     if (bank->haupt_semantik != NULL && bank->haupt_semantik->asb != NULL && bank->haupt_semantik->global != NULL)
     {
         n64 haupt = wb_selbst_modul_symbol(&b, bis_text("M:<haupt>"),
-            bank->haupt_semantik->asb, bank->haupt_semantik->global);
+            bank->haupt_semantik->asb, bank->haupt_semantik->global, bis_text(""));
         if (haupt != 0)
         {
             bis_feld_zgr_hinzufügen(sp, &liste, &haupt);
@@ -1167,7 +1075,7 @@ wb_selbst_module_abfragen(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, n64* erge
             wb_selbst_bauer_t mb = b;
             mb.semantik = m->semantik != NULL ? m->semantik : bank->haupt_semantik;
             BIS_text_t schlüssel = wb_selbst_verbinden(sp, "M:", m->schlüssel, "", bis_text(""));
-            n64 adr = wb_selbst_modul_symbol(&mb, schlüssel, m->asb, m->zone);
+            n64 adr = wb_selbst_modul_symbol(&mb, schlüssel, m->asb, m->zone, m->angaben);
             if (adr != 0)
             {
                 bis_feld_zgr_hinzufügen(sp, &liste, &adr);

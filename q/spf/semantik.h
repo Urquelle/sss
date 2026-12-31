@@ -350,6 +350,8 @@ void sem_routine_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symb
 void sem_variante_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 void sem_schablone_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration, w32 zirkularität_ignorieren);
 void sem_vertrag_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
+// Schreibweise eines Typs, für Metadaten und mit `schlüssel` als eindeutiger Schlüssel (semantik_generik.c)
+BIS_text_t sem_typ_text(BIS_speicher_t* speicher, SEM_datentyp_t* dt, w32 schlüssel, g32 tiefe);
 w32 sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
 SEM_symbol_t* sem_lambda_symbol(const SYN_knoten_t* k); // namenlose Routine eines Lambdas, sonst NULL
 SEM_impl_eintrag_t* sem_impl_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
