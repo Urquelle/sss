@@ -647,6 +647,25 @@ NetzVerabschieden || (p | *NetzPlatz)
     }
 }
 
+## So viele Stücke dieser Größe nimmt `NetzWegwerfen` höchstens, damit eine Gegenseite, die immer weiter schickt, nicht aufhält
+NETZ_WEGWERFEN_STÜCKE || 16.
+NETZ_WEGWERFEN_GRÖSSE || 4096.
+
+## Holt ab, was schon angekommen ist, ohne zu warten. Schließt man, während noch etwas ungelesen ist, bricht das Betriebssystem
+## die Verbindung ab, und die Gegenseite verliert, was sie noch nicht gelesen hat. Mit TLS 1.3 liegt fast immer etwas da, denn
+## der Auftragnehmer schickt nach dem Handschlag noch Sitzungskarten.
+NetzWegwerfen || (sockel | N64; stelle | *NetzStelle)
+{
+    puffer | [NETZ_WEGWERFEN_GRÖSSE]N8 = {}.
+    für 0..NETZ_WEGWERFEN_STÜCKE
+    {
+        v | NetzVorgang = { /auftrag = /Empfangen; /sockel = sockel; /puffer = puffer }.
+        stand | NetzStand = NetzBsStarten(&v; &stelle/bs).
+        wenn stand == /Wartet { stand = NetzBsAbbrechen(&v; &stelle/bs). }
+        wenn stand != /Fertig ∨ v/anzahl == 0 { ergo. }
+    }
+}
+
 ## Weckt die Wartenden, wartet, bis der letzte gegangen ist, und schließt dann. Danach ist auch der Port wieder frei.
 NetzSchließen || (kennung | NetzKennung)
 {
@@ -667,6 +686,12 @@ NetzSchließen || (kennung | NetzKennung)
             NetzWecken(p; /Lesen).
             NetzWecken(p; /Schreiben).
             solange p/laufend > 0 { p/leer/Warten(&p/sperre). }
+            ## Hat nie jemand gelesen oder geschrieben, gibt es keine Stelle, aber auch keinen Abschied, der verloren ginge
+            weiche p/aufsatz
+            {
+                /Nichts   => {}
+                /Etwas(*) => { weiche p/vorrat { /Etwas(s) => { NetzWegwerfen(p/sockel; s). } /Nichts => {} } }
+            }
             NetzBsSchließen(p/sockel).
             p/sockel = NETZ_KEIN_SOCKEL.
             vorrat | Option[*NetzStelle] = p/vorrat.

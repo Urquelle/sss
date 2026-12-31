@@ -33,6 +33,7 @@ Rolle || variante(N8)
 {
     Spiegel.    ##* liest `MENGE` Bytes, schickt ebenso viele, wartet auf das Ende und sagt »ende«
     Schweigen.  ##* liest nur, bis Schluss ist
+    Trödeln.    ##* ebenso, fängt aber erst an, wenn der Auftraggeber fertig ist
     Abreißen.   ##* schickt »abc« und bricht ohne Abschied weg
     Unsinn.     ##* schickt »abc« und dann etwas, das niemand verschlüsselt hat
     Klartext.   ##* spricht gar kein TLS
@@ -42,15 +43,16 @@ Rolle || variante(N8)
 
 Gegner || schablone
 {
-    lauscher  | TcpLauscher.
-    faden     | Faden.
-    rolle  | Rolle.
-    ausweis   | TlsAusweis.
-    fertig    | Semaphor. ##* der Auftraggeber ist fertig
-    handschlag | Fehler.
-    gelesen   | N64.      ##* so viele Bytes des Programms kamen an
-    fehler    | Fehler.   ##* womit das Lesen endete
-    muster    | Bool.     ##* und es waren die richtigen
+    lauscher      | TcpLauscher.
+    faden         | Faden.
+    rolle         | Rolle.
+    ausweis       | TlsAusweis.
+    fertig        | Semaphor. ##* der Auftraggeber ist fertig
+    verschlüsselt | Semaphor. ##* der Handschlag ist auf dieser Seite vorbei
+    handschlag    | Fehler.
+    gelesen       | N64.      ##* so viele Bytes des Programms kamen an
+    fehler        | Fehler.   ##* womit das Lesen endete
+    muster        | Bool.     ##* und es waren die richtigen
 }
 
 MusterByte || (stelle | N64) -> N8 { ergo N8(stelle % MUSTER). }
@@ -68,6 +70,17 @@ LiesMuster || (v | *dyn Verbindung; puffer | []N8; menge | N64) -> (gelesen | N6
     ergo gelesen; wahr; /KeinFehler.
 }
 
+Lies_nur || (g | *Gegner; v | *dyn Verbindung; puffer | []N8)
+{
+    solange wahr
+    {
+        n; fehler |= v/LeseRoh(puffer).
+        g/gelesen += n.
+        g/fehler = fehler.
+        wenn n == 0 { raus. }
+    }
+}
+
 Bedienen || (g | *Gegner)
 {
     v; status |= g/lauscher/Annehmen().
@@ -83,6 +96,7 @@ Bedienen || (g | *Gegner)
     }
     handschlag; * |= Verschlüssle(&v; g/ausweis).
     g/handschlag = handschlag.
+    g/verschlüsselt/Abgeben().
     wenn g/handschlag/IstNio() { ergo. }
     puffer | [PUFFER]N8 = {}.
     weiche g/rolle
@@ -107,15 +121,11 @@ Bedienen || (g | *Gegner)
             g/fehler = fehler2.
             v/SchreibeRoh(Textbytes(»ende«)).
         }
-        /Schweigen =>
+        /Schweigen => { Lies_nur(g; &v; puffer). }
+        /Trödeln =>
         {
-            solange wahr
-            {
-                n; fehler |= v/LeseRoh(puffer).
-                g/gelesen += n.
-                g/fehler = fehler.
-                wenn n == 0 { raus. }
-            }
+            g/fertig/Nehmen().
+            Lies_nur(g; &v; puffer).
         }
         /Abreißen =>
         {
@@ -141,7 +151,7 @@ impl Gegner
     {
         lauscher; fehler |= TcpLauscher/Lauschen(0).
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
-        *ego = { /lauscher = lauscher; /rolle = rolle; /ausweis = ausweis; /fertig = Semaphor/Neu(0); /muster = wahr }.
+        *ego = { /lauscher = lauscher; /rolle = rolle; /ausweis = ausweis; /fertig = Semaphor/Neu(0); /verschlüsselt = Semaphor/Neu(0); /muster = wahr }.
         faden; status |= Starten(Bedienen; ego).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         ego/faden = faden.
@@ -268,18 +278,23 @@ Hin_und_her || (fassung | TlsFassungen)
     ausweis/Freigeben().
 }
 
-## Schließen allein genügt, damit die andere Seite ein ordentliches Ende sieht. Kopien der TCP-Verbindung gehen mit.
+## Schließen allein genügt, damit die andere Seite alles und ein ordentliches Ende sieht, auch wenn sie erst später liest
+## (sss-6vzt). Kopien der TCP-Verbindung gehen mit.
 Kopien || (ausweis | TlsAusweis)
 {
     g | Gegner = { /ausweis = ausweis }.
-    g/Beginne(/Schweigen; ausweis).
+    g/Beginne(/Trödeln; ausweis).
     tcp | TcpVerbindung = g/Tcp().
     v; fehler |= TlsVerbindung/Über(tcp; »localhost«; Bald(); { /wurzeln = Wurzel() }).
     PrüfeFehler(fehler; /KeinFehler; »Über«).
     PrüfeWahr(v/Adresse() == tcp/Adresse() ∧ v/Gegenstelle() == g/lauscher/Adresse(); »Adressen«).
     tcp/SchreibeRoh(Textbytes(»hallo«)).
     v/SchreibeRoh(Textbytes(» du«)).
+    ## Danach sind die Sitzungskarten von TLS 1.3 unterwegs, die hier niemand liest
+    g/verschlüsselt/Nehmen().
     tcp/Schließen().
+    *; zu |= tcp/SchreibeRoh(Textbytes(»x«)).
+    PrüfeFehler(zu; /Geschlossen; »beide Kopien zu«).
     g/Ende().
     PrüfeWahr(g/gelesen == »hallo du«/länge; »über beide Kopien«).
     PrüfeFehler(g/fehler; /KeinFehler; »Abschied beim Schließen«).
