@@ -1447,6 +1447,29 @@ semantik_prüfer_weiche_erschöpfung_und_muster_prüfen(SPF_schöpfer_t* schöpf
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem3->diagnostik->meldungen),
         "Lueckenlose Ganzzahlbereiche muessen ohne sonst erschoepfend sein");
 
+    // Sichten: Die Muster müssen jede Länge abdecken (sss-l40a)
+    static const struct { char* arme; w32 erschöpfend; } sichten[] = {
+        { "[a; b] => 1.", false },
+        { "[a; ..] => 1.", false },
+        { "[] => 0. [a; b; ..] => 1.", false },
+        { "[] => 0. [1; ..] => 1.", false },
+        { "[] => 0. [a; ..] wenn a > 0 => 1.", false },
+        { "[..] => 1.", true },
+        { "[a; b; ..] => 2. [] => 0. [a] => 1.", true },
+        { "[] ∨ [*] => 0. [*; *; ..] als alle => 1.", true },
+        { "[a; b] => 1. sonst => 0.", true },
+    };
+    for (size_t i = 0; i < sizeof(sichten) / sizeof(sichten[0]); ++i)
+    {
+        char* quelle = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, 256);
+        snprintf(quelle, 256, "Ausführen || () -> G32 { s | []G32. ergo weiche s { %s }. }\n", sichten[i].arme);
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(
+            schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
+        TEST_ANNAHME_GL_G32(sichten[i].erschöpfend ? 0 : 1, bis_feld_anzahl(sem->diagnostik->meldungen), sichten[i].arme);
+        TEST_ANNAHME(sichten[i].erschöpfend ||
+            spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_WEICHE_NICHT_ERSCHÖPFEND), sichten[i].arme);
+    }
+
     // 4. OR-Muster mit abweichenden Bindings -> Fehler
     SYN_asb_t* asb4 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
         "Form || variante { Kreis | G32. Quadrat | G32. }\n"
@@ -1497,6 +1520,8 @@ semantik_prüfer_weiche_warnungen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
                "R || () -> G32 { ergo G(1) + G(wahr) + G(»a«). }", 1, 1 },
         { QS_W "R || (a | G32) { weiche a { 1 => { } * => { } 2 => { } sonst => { } } }", 0, 1 },
         { QS_W "R || (o | O) { weiche o { x => { } /Nichts => { } } }", 0, 1 },
+        { QS_W "R || (s | []G32) { weiche s { [..] => { } sonst => { } } }", 0, 1 },
+        { QS_W "R || (s | []G32) { weiche s { [a; b] => { } [a; ..] => { } sonst => { } } }", 0, 0 },
         // Vergleiche mit Konstanten, gewollte Bindungen und Bedingungen bleiben still
         { QS_W "R || (a | G32) -> G32 { ergo weiche a { Z/DREI => 1. x wenn x == EINS => 2. sonst => 0. }. }", 0, 0 },
         { QS_W "R || (p | P) { weiche p { { /breite; /höhe } => { } } }", 0, 0 },

@@ -4139,6 +4139,12 @@ sem_muster_analysieren(
 
 // --- Erschoepfungspruefung (Exhaustiveness Checking) ---
 static w32
+sem_datentyp_ist_sicht(const SEM_datentyp_t* dt)
+{
+    return dt != NULL && dt->art == SPF_DATENTYP_ART_FELD && dt->feld.anzahl < 0;
+}
+
+static w32
 sem_muster_ist_unbedingt(SYN_muster_knoten_t* m)
 {
     if (m == NULL) return false;
@@ -4179,6 +4185,11 @@ sem_muster_ist_unbedingt(SYN_muster_knoten_t* m)
         case SYN_MUSTER_TUPEL:
         {
             g32 anz = bis_feld_anzahl(m->sammlung.elemente);
+            // Eine Sicht kann jede Länge haben: Nur `[..]` trifft alle
+            if (sem_datentyp_ist_sicht(m->datentyp) && !(m->sammlung.hat_rest && anz == 0))
+            {
+                return false;
+            }
             for (g32 i = 0; i < anz; ++i)
             {
                 if (!sem_muster_ist_unbedingt(bis_feld_zgr_element(m->sammlung.elemente, i)))
@@ -4304,6 +4315,95 @@ sem_sammle_bool(SYN_muster_knoten_t* m, SEM_t* semantik, w32* hat_wahr, w32* hat
         if (m->literal.ausdruck->symbol == semantik->typen.symbol_wahr) *hat_wahr = true;
         if (m->literal.ausdruck->symbol == semantik->typen.symbol_unwahr) *hat_unwahr = true;
     }
+}
+
+// Trifft das Muster jede Sicht mit `länge` Elementen?
+static w32
+sem_muster_deckt_länge(SYN_muster_knoten_t* m, g32 länge)
+{
+    if (m == NULL) return false;
+    if (m->art == SYN_MUSTER_ALS)
+    {
+        return sem_muster_deckt_länge(m->als.innen, länge);
+    }
+    if (m->art == SYN_MUSTER_ODER)
+    {
+        for (g32 i = 0; i < bis_feld_anzahl(m->oder.alternativen); ++i)
+        {
+            if (sem_muster_deckt_länge(bis_feld_zgr_element(m->oder.alternativen, i), länge))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (m->art != SYN_MUSTER_FELD)
+    {
+        return sem_muster_ist_unbedingt(m);
+    }
+    g32 anz = bis_feld_anzahl(m->sammlung.elemente);
+    if (m->sammlung.hat_rest ? länge < anz : länge != anz)
+    {
+        return false;
+    }
+    for (g32 i = 0; i < anz; ++i)
+    {
+        if (!sem_muster_ist_unbedingt(bis_feld_zgr_element(m->sammlung.elemente, i)))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Die meisten Elemente, die ein Feldmuster darin nennt
+static g32
+sem_muster_größte_länge(SYN_muster_knoten_t* m)
+{
+    if (m == NULL) return 0;
+    if (m->art == SYN_MUSTER_ALS)
+    {
+        return sem_muster_größte_länge(m->als.innen);
+    }
+    if (m->art == SYN_MUSTER_ODER)
+    {
+        g32 erg = 0;
+        for (g32 i = 0; i < bis_feld_anzahl(m->oder.alternativen); ++i)
+        {
+            g32 länge = sem_muster_größte_länge(bis_feld_zgr_element(m->oder.alternativen, i));
+            erg = länge > erg ? länge : erg;
+        }
+        return erg;
+    }
+    return m->art == SYN_MUSTER_FELD ? bis_feld_anzahl(m->sammlung.elemente) : 0;
+}
+
+// `[] => … [erster; ..] => …`: Jede Länge ist abgedeckt. Ab der größten genannten hilft nur noch `..`, eine Länge darüber
+// steht deshalb für alle weiteren
+static w32
+sem_sicht_ist_abgedeckt(BIS_feld_t arme)
+{
+    g32 bis = 0;
+    for (g32 i = 0; i < bis_feld_anzahl(arme); ++i)
+    {
+        SYN_muster_t* arm = bis_feld_zgr_element(arme, i);
+        g32 länge = arm != NULL && arm->wächter == NULL ? sem_muster_größte_länge(arm->muster) : 0;
+        bis = länge > bis ? länge : bis;
+    }
+    for (g32 länge = 0; länge <= bis + 1; ++länge)
+    {
+        w32 gedeckt = false;
+        for (g32 i = 0; i < bis_feld_anzahl(arme) && !gedeckt; ++i)
+        {
+            SYN_muster_t* arm = bis_feld_zgr_element(arme, i);
+            gedeckt = arm != NULL && arm->wächter == NULL && sem_muster_deckt_länge(arm->muster, länge);
+        }
+        if (!gedeckt)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 static w32
@@ -4627,6 +4727,11 @@ sem_weiche_erschöpfung_prüfen(
         spf_diagnostik_melden_fehler_weiche_nicht_erschöpfend(
             speicher, semantik->diagnostik, spanne, bis_text("sonst-Zweig fehlt"));
         sem_sonst_korrektur(speicher, semantik);
+        return;
+    }
+
+    if (sem_datentyp_ist_sicht(scrutinee_dt) && sem_sicht_ist_abgedeckt(arme))
+    {
         return;
     }
 

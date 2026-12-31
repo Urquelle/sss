@@ -2299,6 +2299,24 @@ senker_muster_prüfen(
                 ? ziel_dt->feld.basis
                 : NULL;
             g32 e_anz = bis_feld_anzahl(muster->sammlung.elemente);
+            g32 elemente = ziel_wert;
+            if (elem_dt != NULL && ziel_dt->feld.anzahl < 0)
+            {
+                // Sicht: Die Länge steht erst zur Laufzeit fest, und vor ihr darf kein Element gelesen werden
+                SPF_ir_anweisung_t länge_passt = {
+                    .op = muster->sammlung.hat_rest ? SPF_IR_OP_GRÖSSER_GLEICH : SPF_IR_OP_GLEICH,
+                    .typ = SPF_IR_TYP_BOOL,
+                    .op1 = senker_emit_laden(s, senker_adresse_versetzen(s, ziel_wert, 8), SPF_IR_TYP_N64),
+                    .op2 = senker_konst_ganz(s, SPF_IR_TYP_N64, e_anz),
+                };
+                g32 b_elemente = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("sicht_elemente"))->id;
+                senker_emit_verzweigung(s, senker_emit(s, länge_passt, true), b_elemente, fail_block);
+                s->aktueller_block = b_elemente;
+                if (e_anz > 0)
+                {
+                    elemente = senker_emit_laden(s, ziel_wert, SPF_IR_TYP_ZEIGER);
+                }
+            }
             if (elem_dt == NULL || e_anz == 0)
             {
                 senker_emit_sprung(s, ok_block);
@@ -2311,7 +2329,7 @@ senker_muster_prüfen(
                 SPF_ir_anweisung_t e_off = {
                     .op = SPF_IR_OP_ADRESSE_VERSATZ,
                     .typ = SPF_IR_TYP_ZEIGER,
-                    .op1 = ziel_wert,
+                    .op1 = elemente,
                     .op2 = SPF_IR_WERT_UNGÜLTIG,
                     .ganz_wert = (g64)k * stride,
                 };

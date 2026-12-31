@@ -1,0 +1,87 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Feldmuster auf Sichten vergleichen die Länge und lesen die Elemente (sss-l40a)
+
+Punkt || schablone { x, y | G32. }
+Hülle || schablone { kennung | G32. teile | []G32. }
+
+Zwei || (s | []G32) -> G32
+{
+    ergo weiche s { [a; b] => a * 100 + b. sonst => -1. }.
+}
+
+## Ohne sonst: [] und [erster; ..] decken jede Länge ab
+Erster || (s | []G32) -> G32
+{
+    ergo weiche s { [] => -1. [erster; ..] => erster. }.
+}
+
+Lang || (s | []G32) -> G32
+{
+    ergo weiche s
+    {
+        [] ∨ [*] => 0.
+        [1; *] => 10.
+        [a; 2] wenn a > 5 => a.
+        [*; *] => 20.
+        [*; *; c; ..] als alle => c + G32(alle/länge).
+    }.
+}
+
+Alles || (s | []G32) -> G32 { ergo weiche s { [..] => 7. }. }
+
+Texte || (s | []Text) -> G32
+{
+    ergo weiche s { [»a«; »b«] => 1. [»a«; ..] => 2. sonst => 3. }.
+}
+
+Punkte || (s | []Punkt) -> G32
+{
+    ergo weiche s { [{ /x = 1; /y }; p; ..] => y + p/x. sonst => 0. }.
+}
+
+InHülle || (h | Hülle) -> G32
+{
+    ergo weiche h { { /kennung = 1; /teile = [a; ..] } => a. { /teile = [*]; .. } => 5. sonst => 6. }.
+}
+
+Bytes || (s | []N8) -> N8 { ergo weiche s { [*; b; ..] => b. sonst => 0. }. }
+
+Wähle || (s | []?T; ersatz | T) -> T { ergo weiche s { [a; b] => b. [a; ..] => a. sonst => ersatz. }. }
+
+Ausführen || () -> G32
+{
+    f | [4]G32 = { 1; 2; 30; 40 }.
+    leer | []G32.
+    annahme(Zwei(f[..2]) == 102 ∧ Zwei(f[..1]) == -1 ∧ Zwei(f[..]) == -1 ∧ Zwei(leer) == -1).
+    annahme(Zwei(f[2..]) == 3040).
+    annahme(Erster(leer) == -1 ∧ Erster(f[1..]) == 2 ∧ Erster(f[3..]) == 40).
+    annahme(Lang(leer) == 0 ∧ Lang(f[..1]) == 0 ∧ Lang(f[..2]) == 10 ∧ Lang(f[1..3]) == 20).
+    annahme(Lang(f[..3]) == 33 ∧ Lang(f[..]) == 34).
+    g | [2]G32 = { 9; 2 }.
+    annahme(Lang(g[..]) == 9 ∧ Alles(leer) == 7 ∧ Alles(f[..]) == 7).
+
+    t | [2]Text = { »a«; »b« }.
+    annahme(Texte(t[..]) == 1 ∧ Texte(t[..1]) == 2 ∧ Texte(t[1..]) == 3).
+
+    p | [2]Punkt = { { /x = 1; /y = 2 }; { /x = 5; /y = 6 } }.
+    annahme(Punkte(p[..]) == 7 ∧ Punkte(p[..1]) == 0 ∧ Punkte(p[1..]) == 0).
+
+    annahme(InHülle({ /kennung = 1; /teile = f[1..] }) == 2).
+    annahme(InHülle({ /kennung = 2; /teile = f[..1] }) == 5).
+    annahme(InHülle({ /kennung = 1; /teile = leer }) == 6).
+
+    b | [3]N8 = { 7; 8; 9 }.
+    annahme(Bytes(b[..]) == 8 ∧ Bytes(b[..1]) == 0).
+    annahme(Wähle(f[2..]; 0) == 40 ∧ Wähle(f[1..]; 0) == 2 ∧ Wähle(t[..0]; »leer«) == »leer«).
+
+    summe |= 0.
+    rest |= f[..].
+    solange [kopf; ..] = rest { summe += kopf. rest = rest[1..]. }
+    annahme(summe == 73).
+    wenn [x; y; ..] = f[2..] { annahme(x == 30 ∧ y == 40). } sonst { annahme(unwahr). }
+
+    ## Ein festes Feld wie bisher
+    annahme((weiche g { [a; b] => a - b. }) == 7).
+
+    #ausgabe 1618
+    ergo 0.
+}

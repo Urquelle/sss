@@ -47,6 +47,18 @@ Kategorie || (x | G32) -> Text
 }
 ```
 
+## Felder und Sichten
+
+`[a; b]` zerlegt ein Feld oder eine Sicht. Auf eine Sicht passt es nur, wenn sie genau zwei Elemente hat, `[a; b; ..]`
+bei mindestens zweien und `[..]` immer. Ohne `sonst` müssen die Zweige jede Länge abdecken:
+
+```sss
+Summe || (zahlen | []G32) -> G32
+{
+    ergo weiche zahlen { [] => 0. [erste; ..] => erste + Summe(zahlen[1..]). }.
+}
+```
+
 ## Konstanten in Mustern
 
 Ein bloßer Name im Muster ist immer eine neue Variable und passt auf alles, auch wenn eine Konstante so heißt. Verglichen

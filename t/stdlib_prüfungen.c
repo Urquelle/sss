@@ -1246,6 +1246,14 @@ stdlib_prüfer_globale_reihenfolge_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Pr
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_muster_sicht_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/muster_sicht.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_lade_und_import_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2273,6 +2281,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Endlose und tief verschachtelte Generik"), stdlib_prüfer_generik_grenzen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Module: Anweisungen auf Dateiebene (sss-aaxh)"), stdlib_prüfer_modulanweisungen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Globale Variablen nach Abhängigkeit (sss-0npp)"), stdlib_prüfer_globale_reihenfolge_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Feldmuster auf Sichten (sss-l40a)"), stdlib_prüfer_muster_sicht_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("impl-Rümpfe in tiefer Verschachtelung"), stdlib_prüfer_generik_impl_tiefe_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Lange Operatorketten (sss-da9)"), stdlib_prüfer_lange_ausdrücke_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/fenster"), stdlib_prüfer_fenster_prüfen, ausgabe, QS_ANSPRUCH_BILDSCHIRM);

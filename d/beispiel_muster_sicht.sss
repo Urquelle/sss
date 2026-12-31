@@ -1,0 +1,34 @@
+## Beispielprogramm: Feldmuster auf Sichten (k/variante-and-weiche.md)
+## Ausführen: e/sss d/beispiel_muster_sicht.sss
+##
+## `[a; b]` passt auf eine Sicht mit genau zwei Elementen, `[a; b; ..]` auf eine mit mindestens zweien. `[]` und
+## `[erster; ..]` decken zusammen jede Länge ab, ein `sonst` ist dann nicht nötig.
+
+Summe || (zahlen | []G32) -> G32
+{
+    ergo weiche zahlen { [] => 0. [erste; ..] => erste + Summe(zahlen[1..]). }.
+}
+
+Befehl || (worte | []Text) -> Text
+{
+    ergo weiche worte
+    {
+        []                   => »nichts zu tun«.
+        [»hilfe«; ..]        => »zeigt die Hilfe«.
+        [»kopiere«; von; *]  => von.
+        [»kopiere«; ..]      => »kopiere braucht Quelle und Ziel«.
+        [unbekannt; ..]      => unbekannt.
+    }.
+}
+
+Ausführen || () -> G32
+{
+    zahlen | [4]G32 = { 1; 2; 30; 40 }.
+    #ausgabe Summe(zahlen[..])
+
+    worte | [3]Text = { »kopiere«; »a.txt«; »b.txt« }.
+    #ausgabe Befehl(worte[..])
+    #ausgabe Befehl(worte[..2])
+    #ausgabe Befehl(worte[..0])
+    ergo 0.
+}

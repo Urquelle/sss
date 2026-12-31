@@ -46,6 +46,18 @@ Kategorie || (x | G32) -> Text
 }
 ```
 
+## Arrays and slices
+
+`[a; b]` takes an array or a slice apart. It matches a slice only if it has exactly two elements, `[a; b; ..]` matches at
+least two and `[..]` always. Without `sonst` the arms must cover every length:
+
+```sss
+Summe || (zahlen | []G32) -> G32
+{
+    ergo weiche zahlen { [] => 0. [erste; ..] => erste + Summe(zahlen[1..]). }.
+}
+```
+
 ## Constants in patterns
 
 A bare name in a pattern is always a new variable and matches everything, even if a constant has that name. Compare with

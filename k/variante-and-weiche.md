@@ -151,6 +151,7 @@ Patterns compose recursively to arbitrary depth across:
    - Partial matching via rest pattern: `{ /x = 0; .. }`
 3. **Tuples & Arrays:**
    - Positional destructuring: `(a; b)`, `[erster; zweiter; ..]`
+   - On a slice `[]T` the length is part of the pattern: `[a; b]` matches exactly two elements, `[a; b; ..]` at least two, `[..]` everything. The length is compared before any element is read. Arms are exhaustive when they cover every length, e.g. `[]` and `[erster; ..]`.
 4. **Primitive literals:**
    - Integers (`0`, `-42`, `16bFF`), booleans (`wahr`, `unwahr`), UTF-8 `Text` (value equality: `»hallo« => ...`).
 5. **Integer ranges:**
