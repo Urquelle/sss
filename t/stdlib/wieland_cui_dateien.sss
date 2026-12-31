@@ -1,0 +1,313 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Funktionen nach dem Vorbild von CUI: #376 (sss-fxst.9) mehrere Dateien
+## wählen und #274 (sss-fxst.12) die Sortierung am Spaltenkopf aufheben.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/kern.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+#import "std/prüf.sss".
+
+Speicherquelle || schablone { gelesen | N64. }
+
+impl Dateiquelle für Speicherquelle
+{
+    Auflisten || (*ego; pfad | Text; ziel | *Ordnerinhalt) -> Fehler
+    {
+        ego/gelesen += 1.
+        wenn pfad == »/bilder«
+        {
+            ziel/Hinzufügen(»alt«; /Verzeichnis).
+            ziel/Hinzufügen(»a.png«; /Datei; 300; 1600000000).
+            ziel/Hinzufügen(»b.txt«; /Datei; 100; 1600000000).
+            ziel/Hinzufügen(»c.png«; /Datei; 200; 1600000000).
+            ergo /KeinFehler.
+        }
+        wenn pfad == »/bilder/alt« { ziel/Hinzufügen(»d.png«; /Datei; 9; 0). ergo /KeinFehler. }
+        ergo /NichtGefunden.
+    }
+}
+
+Prüfstand || schablone
+{
+    quelle | Speicherquelle.
+    pfad | Textwirt.
+    ziel | Textwirt.
+    ziele | Dateipfade.
+    ## im letzten Einzelbild: die gewählten Pfade mit Leerzeichen dazwischen und der geöffnete
+    gewählte | Textwirt.
+    geöffnet | Textwirt.
+    nur_ordner, einzeln | Bool.
+    dialog, fertig, dialog_einzeln | Bool.
+}
+
+Umschalter || schablone
+{
+    strg, umschalt | Bool.
+}
+
+Bau || (ui | *Wieland; s | *Prüfstand)
+{
+    mit ui/Einzelbild(380,0; 240,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            erg | DateierkunderErgebnis = ui/Dateierkunder(»dateien«; &s/pfad; {
+                /quelle = /Etwas(&s/quelle); /ohne_orte = wahr; /mehrere = ¬s/einzeln; /nur_ordner = s/nur_ordner
+            }).
+            s/gewählte/Leeren().
+            für p | erg/gewählte { s/gewählte/AnhängenText(p). s/gewählte/AnhängenText(» «). }
+            wenn s/einzeln { s/gewählte/AnhängenText(erg/gewählt). }
+            s/geöffnet/Leeren().
+            s/geöffnet/AnhängenText(erg/geöffnet).
+        }
+    }
+}
+
+Dialogbau || (ui | *Wieland; s | *Prüfstand)
+{
+    mit ui/Einzelbild(800,0; 480,0; 1,0; 0,016)
+    {
+        stil | DateidialogStil = { /quelle = /Etwas(&s/quelle); /höhe = 200,0 }.
+        wenn ¬s/dialog_einzeln { stil/ziele = /Etwas(&s/ziele). }
+        wenn ui/Dateidialog(»Öffnen«; &s/dialog; &s/pfad; &s/ziel; stil) { s/fertig = wahr. }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+KlickAuf || (ui | *Wieland; id | Kennung; u | Umschalter = {})
+{
+    r | Rechteck = Platz(ui; id).
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/eingabe/strg = u/strg.
+    ui/eingabe/umschalt = u/umschalt.
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+
+Drücke || (ui | *Wieland; taste | Taste; u | Umschalter = {})
+{
+    ui/TasteGedrückt({ /taste = taste; /strg = u/strg; /umschalt = u/umschalt }).
+    ui/TasteLosgelassen({ /taste = taste }).
+}
+
+##* Die Liste im Erkunder mit der Beschriftung `erkunder`
+Körper || (ui | *Wieland; erkunder | Text) -> Kennung
+{
+    ui/SchiebeKennung(erkunder).
+    erg | Kennung = ui/KennungAus(ui/Kennung(»liste«); »körper«).
+    ui/PopKennung().
+    ergo erg.
+}
+
+Wahl || (ui | *Wieland; s | *Prüfstand; soll | Text; was | Text)
+{
+    Bau(ui; s).
+    PrüfeWahr(s/gewählte/AlsText() == soll; was).
+}
+
+PrüfeErkunder || (ui | *Wieland; s | *Prüfstand)
+{
+    s/pfad/AnhängenText(»/bilder«).
+    für 0..2 { Bau(ui; s). }
+    k | Kennung = Körper(ui; »dateien«).
+    ## Zeilen: 0 alt, 1 a.png, 2 b.txt, 3 c.png
+    KlickAuf(ui; KennungNr(k; 1)).
+    Wahl(ui; s; »/bilder/a.png «; »#376 ein Klick wählt eine«).
+    KlickAuf(ui; KennungNr(k; 3); { /strg = wahr }).
+    Wahl(ui; s; »/bilder/a.png /bilder/c.png «; »#376 Strg+Klick nimmt eine dazu«).
+    KlickAuf(ui; KennungNr(k; 1); { /strg = wahr }).
+    Wahl(ui; s; »/bilder/c.png «; »#376 Strg+Klick nimmt sie wieder weg«).
+    KlickAuf(ui; KennungNr(k; 0)).
+    Wahl(ui; s; »«; »#376 ein Ordner ist keine Datei«).
+    KlickAuf(ui; KennungNr(k; 2); { /umschalt = wahr }).
+    Wahl(ui; s; »/bilder/a.png /bilder/b.txt «; »#376 Umschalt+Klick wählt den Bereich, ohne den Ordner«).
+    KlickAuf(ui; KennungNr(k; 1)).
+    Wahl(ui; s; »/bilder/a.png «; »#376 ein Klick wählt wieder nur eine«).
+    Drücke(ui; /Runter; { /umschalt = wahr }).
+    Wahl(ui; s; »/bilder/a.png /bilder/b.txt «; »#376 Umschalt+Runter«).
+    ## nach dem Sortieren sind dieselben Dateien gewählt, der Cursor steht noch auf b.txt
+    KlickAuf(ui; ui/KennungAus(k; »kopf0«)).
+    für 0..2 { Bau(ui; s). }
+    Wahl(ui; s; »/bilder/b.txt /bilder/a.png «; »#376 sortiert: dieselben, in der neuen Reihenfolge«).
+    ui/FordereFokus(k).
+    Bau(ui; s).
+    Drücke(ui; /Eingabe).
+    Bau(ui; s).
+    PrüfeWahr(s/geöffnet/AlsText() == »/bilder/b.txt«; »#376 der Cursor bleibt bei seiner Datei«).
+    KlickAuf(ui; ui/KennungAus(k; »kopf0«)).
+    für 0..2 { Bau(ui; s). }
+    ## alle, dann der Filter: Was er ausblendet, ist abgewählt
+    ui/FordereFokus(k).
+    Bau(ui; s).
+    Drücke(ui; /A; { /strg = wahr }).
+    Wahl(ui; s; »/bilder/a.png /bilder/b.txt /bilder/c.png «; »#376 Strg+A«).
+    z | *DateierkunderZustand = Zustand(ui; DateierkunderZustand; ui/Kennung(»dateien«)).
+    z/suche/AnhängenText(»png«).
+    z/ordnung_gültig = unwahr.
+    Wahl(ui; s; »/bilder/a.png /bilder/c.png «; »#376 gefiltert«).
+    z/suche/Leeren().
+    z/ordnung_gültig = unwahr.
+    Wahl(ui; s; »/bilder/a.png /bilder/c.png «; »#376 Ausgeblendetes kommt abgewählt zurück«).
+    ## im nächsten Ordner ist nichts gewählt
+    KlickAuf(ui; KennungNr(k; 0)).
+    Bau(ui; s).
+    Drücke(ui; /Eingabe).
+    für 0..2 { Bau(ui; s). }
+    PrüfeWahr(s/pfad/AlsText() == »/bilder/alt« ∧ s/gewählte/länge == 0; »#376 im neuen Ordner ist nichts gewählt«).
+    ## nur Ordner
+    s/nur_ordner = wahr.
+    ui/FordereFokus(k).
+    Bau(ui; s).
+    Drücke(ui; /Rücktaste).
+    für 0..2 { Bau(ui; s). }
+    Wahl(ui; s; »/bilder/alt «; »#376 nur Ordner: der, aus dem man kam«).
+    s/nur_ordner = unwahr.
+    ## ohne `mehrere` bleibt es bei einer
+    s/einzeln = wahr.
+    z/ordnung_gültig = unwahr.
+    Bau(ui; s).
+    KlickAuf(ui; KennungNr(k; 1)).
+    Bau(ui; s).
+    KlickAuf(ui; KennungNr(k; 3); { /strg = wahr }).
+    Wahl(ui; s; »/bilder/c.png«; »#376 einzeln bleibt einzeln«).
+    ## auch dort wandert die Wahl beim Sortieren mit ihrer Datei
+    KlickAuf(ui; ui/KennungAus(k; »kopf0«)).
+    für 0..2 { Bau(ui; s). }
+    Wahl(ui; s; »/bilder/c.png«; »#376 einzeln: sortiert bleibt es dieselbe«).
+}
+
+PrüfeDialog || (ui | *Wieland; s | *Prüfstand)
+{
+    s/dialog = wahr.
+    für 0..3 { Dialogbau(ui; s). }
+    k | Kennung = Körper(ui; »erkunder«).
+    knopf | Kennung = ui/Kennung(»Öffnen##öffnen«).
+    KlickAuf(ui; knopf).
+    Dialogbau(ui; s).
+    PrüfeWahr(s/dialog ∧ ¬s/fertig; »#376 ohne Wahl ist Öffnen gesperrt«).
+    KlickAuf(ui; KennungNr(k; 1)).
+    Dialogbau(ui; s).
+    KlickAuf(ui; KennungNr(k; 3); { /umschalt = wahr }).
+    für 0..2 { Dialogbau(ui; s). }
+    KlickAuf(ui; knopf).
+    für 0..2 { Dialogbau(ui; s). }
+    PrüfeWahr(s/fertig ∧ ¬s/dialog ∧ s/ziele/Anzahl() == 3; »#376 Öffnen liefert alle«).
+    PrüfeWahr(s/ziel/AlsText() == »/bilder/a.png« ∧ s/ziele/Pfad(0) == »/bilder/a.png«; »#376 der erste steht auch in ziel«).
+    PrüfeWahr(s/ziele/Pfad(1) == »/bilder/b.txt« ∧ s/ziele/Pfad(2) == »/bilder/c.png« ∧ s/ziele/Pfad(3) == »«; »#376 die übrigen«).
+    ## die Eingabetaste nimmt alle gewählten
+    s/dialog = wahr.
+    s/fertig = unwahr.
+    für 0..3 { Dialogbau(ui; s). }
+    KlickAuf(ui; KennungNr(k; 2)).
+    Dialogbau(ui; s).
+    Drücke(ui; /Runter; { /umschalt = wahr }).
+    Dialogbau(ui; s).
+    Drücke(ui; /Eingabe).
+    für 0..2 { Dialogbau(ui; s). }
+    PrüfeWahr(s/fertig ∧ s/ziele/Anzahl() == 2 ∧ s/ziele/Pfad(0) == »/bilder/b.txt«; »#376 Eingabetaste nimmt alle«).
+    ## ohne `ziele` wie bisher
+    s/dialog_einzeln = wahr.
+    s/dialog = wahr.
+    s/fertig = unwahr.
+    für 0..3 { Dialogbau(ui; s). }
+    KlickAuf(ui; KennungNr(k; 3)).
+    Dialogbau(ui; s).
+    Drücke(ui; /Eingabe).
+    für 0..2 { Dialogbau(ui; s). }
+    PrüfeWahr(s/fertig ∧ s/ziel/AlsText() == »/bilder/c.png« ∧ s/ziele/Anzahl() == 2; »#376 ohne ziele nur eine«).
+}
+
+## ---------------------------------------------------------------------------
+## #274 Die Sortierung aufheben
+## ---------------------------------------------------------------------------
+
+Kopfbau || (ui | *Wieland; sortierung | *Sortierung; raster | Bool)
+{
+    mit ui/Einzelbild(380,0; 240,0; 1,0; 0,016)
+    {
+        wenn raster
+        {
+            spalten | [1]Rasterspalte = { { /titel = »Zahl«; /sortierbar = wahr; /absteigend_zuerst = wahr } }.
+            mit r |= ui/Datenraster(»raster«; spalten; 0; { /sortierung = /Etwas(sortierung) }) {}
+            ergo.
+        }
+        spalten | [1]Tabellenspalte = { { /titel = »Name«; /sortierbar = wahr } }.
+        mit t |= ui/Tabelle(»tabelle«; spalten; { /sortierung = /Etwas(sortierung) }) {}
+    }
+}
+
+PrüfeSortierung || (ui | *Wieland)
+{
+    s | Sortierung = {}.
+    s/Wechseln(2).
+    s/Wechseln(2).
+    s/Wechseln(2).
+    PrüfeWahr(s/spalte == 2 ∧ ¬s/absteigend; »#274 ohne aufhebbar wechselt nur die Richtung«).
+    für raster | 0..2
+    {
+        s = { /aufhebbar = wahr }.
+        für 0..2 { Kopfbau(ui; &s; raster == 1). }
+        name | Text = »tabelle«.
+        wenn raster == 1 { name = »raster«. }
+        kopf | Kennung = ui/KennungAus(ui/KennungAus(ui/Kennung(name); »körper«); »kopf0«).
+        ## die Spalte des Rasters beginnt absteigend
+        zuerst | Bool = raster == 1.
+        KlickAuf(ui; kopf).
+        Kopfbau(ui; &s; raster == 1).
+        PrüfeWahr(s/spalte == 0 ∧ s/absteigend == zuerst; »#274 erster Klick«).
+        KlickAuf(ui; kopf).
+        Kopfbau(ui; &s; raster == 1).
+        PrüfeWahr(s/spalte == 0 ∧ s/absteigend == ¬zuerst; »#274 zweiter Klick: umgekehrt«).
+        KlickAuf(ui; kopf).
+        Kopfbau(ui; &s; raster == 1).
+        PrüfeWahr(s/spalte == -1 ∧ ¬s/absteigend ∧ s/aufhebbar; »#274 dritter Klick: aufgehoben«).
+        KlickAuf(ui; kopf).
+        Kopfbau(ui; &s; raster == 1).
+        PrüfeWahr(s/spalte == 0 ∧ s/absteigend == zuerst; »#274 und von vorn«).
+    }
+    ## eine andere Spalte beginnt neu, statt aufzuheben
+    s = { /spalte = 0; /absteigend = wahr; /aufhebbar = wahr }.
+    s/Wechseln(1).
+    PrüfeWahr(s/spalte == 1 ∧ ¬s/absteigend; »#274 eine andere Spalte beginnt neu«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    s | Prüfstand = {}.
+    s/pfad = Textwirt/Neu().
+    final s/pfad/Freigeben().
+    s/ziel = Textwirt/Neu().
+    final s/ziel/Freigeben().
+    s/ziele = Dateipfade/Neu().
+    final s/ziele/Freigeben().
+    s/gewählte = Textwirt/Neu().
+    final s/gewählte/Freigeben().
+    s/geöffnet = Textwirt/Neu().
+    final s/geöffnet/Freigeben().
+    PrüfeErkunder(&ui; &s).
+    PrüfeDialog(&ui; &s).
+    PrüfeSortierung(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

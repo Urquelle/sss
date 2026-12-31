@@ -1646,6 +1646,30 @@ stdlib_prüfer_wieland_cui_tasten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_cui_dateien_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_cui_dateien.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_cui_abfragen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_cui_abfragen.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_cui_anordnung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_cui_anordnung.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_mausrad_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2411,6 +2435,9 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Fehlerbehebungen aus CUI-PRs (Ecken, Falten, Tipp, Scroll-Bindung, Komponenten)"), stdlib_prüfer_wieland_cui_fehler_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Rad an Reglern mit Schritt, Zeilenende in langen Wörtern, Menü ohne Zeiger, Kurzinfo, Chips"), stdlib_prüfer_wieland_cui_bedienung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kürzel an Reglern, Befehlspalette über Offenem, Rechtsklick auf Inneres"), stdlib_prüfer_wieland_cui_tasten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Mehrere Dateien wählen, Sortierung aufheben"), stdlib_prüfer_wieland_cui_dateien_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Menü oder Dialog offen, Hexwert im Farbwähler, Termine ziehen"), stdlib_prüfer_wieland_cui_abfragen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Texte auf einer Grundlinie, Abstand der Einzelbilder"), stdlib_prüfer_wieland_cui_anordnung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Der Textvorrat ändert kein Ergebnis"), stdlib_prüfer_wieland_textvorrat_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/regex: Muster, Gruppen, Fehler, Schrittgrenze"), stdlib_prüfer_regex_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Spuransicht, Flammendiagramm, Netzwerk-Wasserfall"), stdlib_prüfer_wieland_spuren_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

@@ -493,16 +493,6 @@ MesswertStil || schablone
     breite | Maß.
 }
 
-## Abstand der Grundlinie vom unteren Rand einer Zeile in Festbreite, in Punkten
-GrundlinieUnten || (ui | *Wieland; größe | D32) -> D32
-{
-    s | D32 = ui/skalierung.
-    stil | Textstil = { /rolle = /Festbreite; /größe = größe }.
-    ph | D32 = Schriftsatz/Pixelhöhe(größe; s).
-    m | Schriftmetrik = ui/Schriften()/Metrik(/Festbreite; ph).
-    ergo (ui/Schriften()/Zeilenhöhe(&stil; ph) - m/oberlänge - m/unterlänge) * 0,5 : s.
-}
-
 ## ---------------------------------------------------------------------------
 ## 5. Punktmatrixanzeige
 ## ---------------------------------------------------------------------------
@@ -929,14 +919,13 @@ impl Wieland
         mit ego/Spalte({ /breite = stil/breite; /quer = quer; /abstand = 4,0 })
         {
             wenn beschriftung/länge > 0 { ego/Textblatt(beschriftung; klein; ego/Farbe(/TextGedämpft)). }
-            mit ego/Zeile({ /quer = /Ende; /abstand = Max(4,0; größe * 0,18) })
+            mit ego/Zeile({ /quer = /Grundlinie; /abstand = Max(4,0; größe * 0,18) })
             {
                 ego/Textblatt(messwert; { /rolle = /Festbreite; /größe = größe }; ego/Farbe(FarbtonToken(stil/farbe; /Vordergrund))).
                 wenn stil/einheit/länge > 0
                 {
                     eg | D32 = Max(t/text_xs; größe * 0,42).
-                    tiefer | D32 = Max(GrundlinieUnten(ego; größe) - GrundlinieUnten(ego; eg); 0,0).
-                    ego/Textblatt(stil/einheit; { /rolle = /Festbreite; /größe = eg }; ego/Farbe(/TextSekundär); { /außen = { /unten = tiefer } }).
+                    ego/Textblatt(stil/einheit; { /rolle = /Festbreite; /größe = eg }; ego/Farbe(/TextSekundär)).
                 }
             }
             wenn stil/zusatz/länge > 0

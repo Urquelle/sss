@@ -743,6 +743,9 @@ MonatskalenderStil || schablone
     zellhöhe | D32 = 96,0.
     breite | Maß.
     schlicht | Bool.
+    ##* Termine lassen sich mit der Maus oder dem Finger auf einen anderen Tag ziehen. Das Ergebnis sagt es in
+    ##* `verschoben`; ändern muss den Termin das Programm. In der schmalen Ansicht geht es nicht.
+    verschiebbar | Bool.
 }
 
 MonatsErgebnis || schablone
@@ -752,11 +755,31 @@ MonatsErgebnis || schablone
     ##* Ein Tag wurde doppelt geklickt oder mit Eingabe aktiviert
     tag_aktiviert | Bool.
     tag | Datum.
+    ##* Nummer des Termins, der auf einen anderen Tag gezogen wurde, oder -1: `von` und ein gültiges `bis` gehören um
+    ##* `verschoben_tage` Tage verschoben (negativ: früher)
+    verschoben | G32 = -1.
+    verschoben_tage | G32.
+}
+
+##* Was im Monatskalender mit einem gedrückten Termin geschieht
+MonatsZug || variante(N8)
+{
+    Ruht.
+    ##* Gedrückt, aber noch nicht weit genug bewegt: Es kann ein Klick werden
+    Gedrückt.
+    Zieht.
+    ##* Mit Escape abgebrochen; bis zum Loslassen geschieht nichts mehr
+    Abgebrochen.
 }
 
 MonatsZustand || schablone
 {
     gewählt | Datum.
+    zug | MonatsZug.
+    ##* Der gedrückte Termin, der Tag unter dem Druck und um wie viele Tage er gerade verschoben ist
+    zug_termin | G32.
+    zug_tag | Datum.
+    zug_tage | G32.
     mehr_offen | Bool.
     mehr_tag | Datum.
     mehr_anker | Rechteck.
@@ -1377,8 +1400,51 @@ impl Wieland
         ergo aktiviert.
     }
 
+    ## Führt den gedrückten Termin des Monatskalenders. `tage_id` und `anfang` sagen, welche Tage zu sehen sind, `darf`, ob
+    ## Ziehen gerade geht. `wahr`, solange einer gezogen wird, auch noch in dem Einzelbild, das ihn loslässt.
+    MonatsZiehen || (*ego; z | *MonatsZustand; erg | *MonatsErgebnis; tage_id | Kennung; anfang | Datum; tage | G32; darf | Bool) -> Bool
+    {
+        wenn z/zug == /Ruht { ergo unwahr. }
+        wenn ¬darf { z/zug = /Ruht. ergo unwahr. }
+        wenn z/zug == /Zieht ∧ ego/NimmTaste(/Escape) { z/zug = /Abgebrochen. }
+        mx | D32 = ego/MausX().
+        my | D32 = ego/MausY().
+        wenn z/zug == /Gedrückt ∧ (Abs(mx - ego/druck_x) >= ZIEH_SCHWELLE ∨ Abs(my - ego/druck_y) >= ZIEH_SCHWELLE) { z/zug = /Zieht. }
+        zieht | Bool = z/zug == /Zieht.
+        wenn zieht
+        {
+            ego/SetzeZeiger(/Hand).
+            ## zwischen zwei Tagen und außerhalb bleibt es beim letzten
+            für n | 0..tage
+            {
+                weiche ego/Vorbild(KennungNr(tage_id; N64(n)))
+                {
+                    /Etwas(r) => { wenn r/Enthält(mx; my) { z/zug_tage = G32((anfang + { /tage = n })/VergangenSeit(z/zug_tag; /Tage)). } }
+                    /Nichts => {}
+                }
+            }
+        }
+        wenn ¬ego/eingabe/halte_links
+        {
+            wenn zieht ∧ z/zug_tage != 0
+            {
+                erg/verschoben = z/zug_termin.
+                erg/verschoben_tage = z/zug_tage.
+            }
+            ## ein abgebrochener Zug ist auch kein Klick
+            zieht = z/zug != /Gedrückt.
+            wenn z/zug == /Abgebrochen { z/zug_tage = 0. }
+            z/zug = /Ruht.
+        }
+        ergo zieht.
+    }
+
     ##* Monatskalender mit Kopf (Monatswechsel, Heute), mehrtägigen Balken, zeitgesteuerten Terminen, `+N weitere`-Überlauf
-    ##* und kompakter Punktansicht auf schmalen Flächen (< 520 Punkte).
+    ##* und kompakter Punktansicht auf schmalen Flächen (< 520 Punkte). Mit `verschiebbar` zieht man Termine auf einen anderen
+    ##* Tag; beim Ziehen stehen sie schon dort, und Escape bricht ab:
+    ##*
+    ##*     r | MonatsErgebnis = ui/Monatskalender(»monat«; &monat; termine; { /verschiebbar = wahr }).
+    ##*     wenn r/verschoben >= 0 { termine[N64(r/verschoben)]/von += { /tage = r/verschoben_tage }. }
     Monatskalender || (*ego; beschriftung | Text; monat | *Datum; termine | []Monatstermin; stil | MonatskalenderStil = {}) -> MonatsErgebnis
     {
         id | Kennung = ego/Kennung(beschriftung).
@@ -1511,6 +1577,18 @@ impl Wieland
             wenn wochen < 4 { wochen = 4. }
             wenn wochen > 6 { wochen = 6. }
 
+            ## Ein Termin wird gezogen: das Raster entsteht aus einer Kopie, in der er schon verschoben ist
+            war_zug | Bool = ego/MonatsZiehen(z; &erg; ego/KennungAus(id; »tag«); erster + { /tage = -versatz }; wochen * 7;
+                                              stil/verschiebbar ∧ ¬schmal ∧ N64(z/zug_termin) < termine/länge).
+            sicht | []Monatstermin = termine.
+            wenn war_zug ∧ z/zug_tage != 0
+            {
+                sicht = KopiereFeld(ego; termine).
+                gezogen | *Monatstermin = &sicht[N64(z/zug_termin)].
+                gezogen/von += { /tage = z/zug_tage }.
+                wenn gezogen/bis/Gültig() { gezogen/bis += { /tage = z/zug_tage }. }
+            }
+
             max_zeilen | G32 = 3.
             wenn stil/zellhöhe >= 110,0 { max_zeilen = 4. }
             zell_h | D32 = stil/zellhöhe.
@@ -1574,9 +1652,9 @@ impl Wieland
                                 treffer_n | G32 = 0.
                                 gesamt_n | G32 = 0.
                                 ## Zuerst mehrtägige/ganztägige
-                                für ti | 0..termine/länge
+                                für ti | 0..sicht/länge
                                 {
-                                    t | Monatstermin = termine[ti].
+                                    t | Monatstermin = sicht[ti].
                                     wenn ¬MonatsIstMehrtägig(t) { weiter. }
                                     wenn dt >= t/von ∧ dt <= MonatsEndeTag(t)
                                     {
@@ -1586,9 +1664,9 @@ impl Wieland
                                 }
                                 ## Dann zeitgesteuerte Termine dieses Tages (aufsteigend nach stunde)
                                 zeit_start | G32 = treffer_n.
-                                für ti | 0..termine/länge
+                                für ti | 0..sicht/länge
                                 {
-                                    t | Monatstermin = termine[ti].
+                                    t | Monatstermin = sicht[ti].
                                     wenn MonatsIstMehrtägig(t) { weiter. }
                                     wenn t/von == dt
                                     {
@@ -1597,7 +1675,7 @@ impl Wieland
                                         {
                                             ## Einfügesortierung nach stunde
                                             pos | G32 = treffer_n.
-                                            solange pos > zeit_start ∧ termine[N64(treffer[N64(pos - 1)])]/stunde > t/stunde
+                                            solange pos > zeit_start ∧ sicht[N64(treffer[N64(pos - 1)])]/stunde > t/stunde
                                             {
                                                 treffer[N64(pos)] = treffer[N64(pos - 1)].
                                                 pos -= 1.
@@ -1619,7 +1697,7 @@ impl Wieland
                                             wenn pmax > 3 { pmax = 3. }
                                             für k | 0..N64(pmax)
                                             {
-                                                ev | Monatstermin = termine[N64(treffer[k])].
+                                                ev | Monatstermin = sicht[N64(treffer[k])].
                                                 pf | Farbe = ego/palette/Farbe(FarbtonToken(ev/farbe; /Reihe1)).
                                                 ego/Blatt({ /breite = /Punkt(6,0); /höhe = /Punkt(6,0); /dekor = { /füllung = pf; /radius = 3,0 } }).
                                             }
@@ -1634,25 +1712,50 @@ impl Wieland
                                     {
                                         zeigen = max_zeilen - 1.
                                         überlauf = gesamt_n - zeigen.
+                                        ## der gezogene Termin bleibt zu sehen
+                                        für k | zeigen..treffer_n
+                                        {
+                                            wenn war_zug ∧ treffer[N64(k)] == z/zug_termin ∧ zeigen > 0
+                                            {
+                                                treffer[N64(k)] = treffer[N64(zeigen - 1)].
+                                                treffer[N64(zeigen - 1)] = z/zug_termin.
+                                                raus.
+                                            }
+                                        }
                                     }
                                     für k | 0..N64(zeigen)
                                     {
                                         ti | G32 = treffer[k].
-                                        ev | Monatstermin = termine[N64(ti)].
+                                        ev | Monatstermin = sicht[N64(ti)].
                                         eid | Kennung = KennungNr(ego/KennungAus(zid; »ev«); N64(ti)).
                                         ei | Interaktion = ego/Interagiere(eid).
                                         wenn ei/schwebt { ego/SetzeZeiger(/Hand). }
-                                        wenn ei/geklickt { erg/termin = ti. }
+                                        wenn ei/geklickt ∧ ¬war_zug { erg/termin = ti. }
+                                        wenn stil/verschiebbar
+                                        {
+                                            ego/MeldeZiehbar(eid).
+                                            wenn ei/gedrückt ∧ ego/eingabe/drücke_links > 0
+                                            {
+                                                z/zug = /Gedrückt.
+                                                z/zug_termin = ti.
+                                                z/zug_tag = dt.
+                                                z/zug_tage = 0.
+                                            }
+                                        }
+                                        gezogen | Bool = war_zug ∧ ti == z/zug_termin.
+                                        umriss | Dekor = {}.
+                                        wenn gezogen { umriss = { /füllung = ego/palette/Farbe(/AkzentLeise); /rand_farbe = ego/palette/Farbe(/Akzent); /rand_breite = 1,0; /radius = 4,0 }. }
                                         ak | Farbe = ego/palette/Farbe(FarbtonToken(ev/farbe; /Reihe1)).
                                         wenn MonatsIstMehrtägig(ev)
                                         {
                                             bg | Farbe = FarbeMischen(ego/palette/Farbe(/Fläche); ak; 0,25).
+                                            wenn gezogen { umriss/füllung = bg. } sonst { umriss = { /füllung = bg; /radius = 4,0 }. }
                                             mit ego/Zeile({
                                                 /breite = /Füllen;
                                                 /innen = { /anfang = 4,0; /ende = 4,0; /oben = 1,0; /unten = 1,0 };
                                                 /kennung = eid;
                                                 /interaktiv = wahr;
-                                                /dekor = { /füllung = bg; /radius = 4,0 }
+                                                /dekor = umriss
                                             })
                                             {
                                                 ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(10,5); /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
@@ -1665,7 +1768,8 @@ impl Wieland
                                                 /abstand = 4,0;
                                                 /quer = /Mitte;
                                                 /kennung = eid;
-                                                /interaktiv = wahr
+                                                /interaktiv = wahr;
+                                                /dekor = umriss
                                             })
                                             {
                                                 ego/Blatt({ /breite = /Punkt(6,0); /höhe = /Punkt(6,0); /dekor = { /füllung = ak; /radius = 3,0 } }).

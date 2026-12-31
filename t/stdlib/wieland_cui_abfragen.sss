@@ -1,0 +1,381 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Funktionen nach dem Vorbild von CUI: #401 (sss-fxst.10) ob ein Menü oder
+## ein Dialog offen ist, #278 (sss-fxst.11) der Hexwert im Farbwähler und #266 (sss-fxst.13) Termine im Monatskalender ziehen.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/grafik/bild.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/datum.sss".
+#import "std/kern.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+ZeigeAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Knopfdruck || (ui | *Wieland; an | Tastenstellung)
+{
+    ui/MausTaste(/Links; an; ui/MausX(); ui/MausY()).
+}
+
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    ZeigeAuf(ui; id).
+    Knopfdruck(ui; /Gedrückt).
+    Knopfdruck(ui; /Losgelassen).
+}
+
+Drücke || (ui | *Wieland; taste | Taste)
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    ui/TasteLosgelassen({ /taste = taste }).
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+}
+
+## ---------------------------------------------------------------------------
+## #401 Ist etwas offen?
+## ---------------------------------------------------------------------------
+
+Abfragen || schablone
+{
+    klappe, dialog, schublade, palette, karte | Bool.
+    wahl | G32.
+    ## vor und nach dem Aufbau gefragt
+    menü_vor, menü_nach, dialog_vor, dialog_nach | Bool.
+    karte_da | Bool.
+}
+
+Offenbau || (ui | *Wieland; a | *Abfragen)
+{
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,3)
+    {
+        a/menü_vor = ui/MenüOffen().
+        a/dialog_vor = ui/DialogOffen().
+        a/karte_da = unwahr.
+        mit ui/Spalte({ /breite = /Punkt(200,0); /abstand = 8,0 })
+        {
+            ui/Knopf(»Anker«).
+            namen | [2]Text = { »Rot«; »Blau« }.
+            ui/Auswahlfeld(»farbe«; namen; &a/wahl).
+            mit ui/Aufklappfenster(ui/Kennung(»Anker«); &a/klappe) {}
+            wenn a/karte { mit ui/Schwebekarte(ui/Kennung(»Anker«)) { a/karte_da = wahr. } }
+            mit d |= ui/Dialog(»dialog«; &a/dialog) {}
+            mit s |= ui/Schublade(»schublade«; &a/schublade) {}
+            befehle | [1]Befehl = { { /titel = »Neu« } }.
+            ui/Befehlspalette(»palette«; &a/palette; befehle).
+        }
+        a/menü_nach = ui/MenüOffen().
+        a/dialog_nach = ui/DialogOffen().
+    }
+}
+
+Soll || (a | *Abfragen; menü | Bool; dialog | Bool; was | Text)
+{
+    PrüfeWahr(a/menü_vor == menü ∧ a/menü_nach == menü ∧ a/dialog_vor == dialog ∧ a/dialog_nach == dialog; was).
+}
+
+PrüfeOffen || (ui | *Wieland)
+{
+    a | Abfragen = {}.
+    ui/MausWeg().
+    für 0..2 { Offenbau(ui; &a). }
+    Soll(&a; unwahr; unwahr; »#401 nichts offen«).
+    ## nacheinander: Aufklappfenster, Dialog, Schublade, Palette
+    für was | 0..4
+    {
+        weiche was
+        {
+            0 => { a/klappe = wahr. }
+            1 => { a/dialog = wahr. }
+            2 => { a/schublade = wahr. }
+            sonst => { a/palette = wahr. }
+        }
+        für 0..3 { Offenbau(ui; &a). }
+        Soll(&a; was == 0; was > 0; »#401 offen, vor und nach dem Aufbau«).
+        Drücke(ui; /Escape).
+        Offenbau(ui; &a).
+        PrüfeWahr(¬a/klappe ∧ ¬a/dialog ∧ ¬a/schublade ∧ ¬a/palette; »#401 Escape schließt«).
+        Soll(&a; was == 0; was > 0; »#401 noch offen in dem Einzelbild, das schließt«).
+        für 0..2 { Offenbau(ui; &a). }
+        Soll(&a; unwahr; unwahr; »#401 danach geschlossen«).
+    }
+    ## die Liste eines Felds; die Eingabetaste, die wählt, gehört noch dem Menü
+    farbe | Kennung = ui/Kennung(»farbe«).
+    KlickAuf(ui; farbe).
+    für 0..3 { Offenbau(ui; &a). }
+    Soll(&a; wahr; unwahr; »#401 Liste eines Auswahlfelds«).
+    Drücke(ui; /Runter).
+    Offenbau(ui; &a).
+    Drücke(ui; /Eingabe).
+    Offenbau(ui; &a).
+    PrüfeWahr(a/wahl == 1 ∧ a/menü_vor ∧ a/menü_nach; »#401 beim Wählen noch offen«).
+    für 0..2 { Offenbau(ui; &a). }
+    Soll(&a; unwahr; unwahr; »#401 Liste geschlossen«).
+    ## eine Schwebekarte zählt nicht
+    a/karte = wahr.
+    ui/fokus = 0.
+    ZeigeAuf(ui; ui/Kennung(»Anker«)).
+    für 0..4 { Offenbau(ui; &a). }
+    PrüfeWahr(a/karte_da; »#401 die Schwebekarte ist da«).
+    Soll(&a; unwahr; unwahr; »#401 eine Schwebekarte ist kein Menü«).
+    ui/MausWeg().
+}
+
+## ---------------------------------------------------------------------------
+## #278 Der Hexwert im Farbwähler
+## ---------------------------------------------------------------------------
+
+Farbbau || (ui | *Wieland; f | *Farbe) -> Bool
+{
+    erg | Bool = unwahr.
+    mit ui/Einzelbild(400,0; 400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Punkt(200,0) }) { erg = ui/Farbwähler(»ton«; f). }
+    }
+    ergo erg.
+}
+
+Ist || (f | Farbe; rgb | N32) -> Bool
+{
+    soll | Farbe = Hex(rgb; 128).
+    ergo f/r == soll/r ∧ f/g == soll/g ∧ f/b == soll/b ∧ f/a == 128.
+}
+
+PrüfeLesen || ()
+{
+    violett | Farbe = Hex(7817215).
+    f; n |= FarbeAusText(»#7747ff«).
+    PrüfeWahr(n == 6 ∧ f == violett; »#278 #7747ff«).
+    f; n = FarbeAusText(» 7747FF «).
+    PrüfeWahr(n == 6 ∧ f == violett; »#278 ohne Raute, groß, mit Leerzeichen«).
+    f; n = FarbeAusText(»#74f«).
+    PrüfeWahr(n == 3 ∧ f == Hex(7816447); »#278 #74f«).
+    falsch | [6]Text = { »«; »#«; »#7747f«; »#7747fg«; »#7747ff0«; »##74f« }.
+    für t | falsch
+    {
+        *; m |= FarbeAusText(t).
+        PrüfeWahr(m == 0; »#278 keine Farbe«).
+    }
+}
+
+PrüfeHexfeld || (ui | *Wieland)
+{
+    f | Farbe = Hex(255; 128).
+    für 0..2 { Farbbau(ui; &f). }
+    id | Kennung = ui/Kennung(»ton«).
+    KlickAuf(ui; id).
+    für 0..3 { Farbbau(ui; &f). }
+    hid | Kennung = 0.
+    mit ui/Kennungsbereich(»ton«) { hid = ui/Kennung(»###hexwert«). }
+    z | *FarbZustand = Zustand(ui; FarbZustand; ui/KennungAus(id; »farbe«)).
+    PrüfeWahr(z/offen ∧ Platz(ui; hid)/breite > 200,0 ∧ z/eingabe/AlsText() == »#0000FF«; »#278 das Feld zeigt die Farbe«).
+    ## mit der Tastatur: der alte Wert ist gewählt, Tippen ersetzt ihn
+    für 0..20
+    {
+        wenn ui/HatFokus(hid) { raus. }
+        Drücke(ui; /Tabulator).
+        für 0..2 { Farbbau(ui; &f). }
+    }
+    PrüfeWahr(ui/HatFokus(hid); »#278 Tab führt hinein«).
+    Tippe(ui; »77«).
+    Farbbau(ui; &f).
+    PrüfeWahr(z/eingabe/AlsText() == »77« ∧ Ist(f; 255); »#278 Tippen ersetzt den alten Wert«).
+    Tippe(ui; »4«).
+    Farbbau(ui; &f).
+    PrüfeWahr(Ist(f; 255); »#278 drei Ziffern gelten noch nicht«).
+    Tippe(ui; »7ff«).
+    PrüfeWahr(Farbbau(ui; &f) ∧ Ist(f; 7817215); »#278 sechs gelten sofort, das Alpha bleibt«).
+    PrüfeWahr(¬Farbbau(ui; &f) ∧ z/eingabe/AlsText() == »7747ff«; »#278 der getippte Text bleibt stehen«).
+    ## drei Ziffern und die Eingabetaste
+    für 0..6 { Drücke(ui; /Rücktaste). }
+    Tippe(ui; »#0f0«).
+    Farbbau(ui; &f).
+    Drücke(ui; /Eingabe).
+    PrüfeWahr(Farbbau(ui; &f) ∧ Ist(f; 65280) ∧ z/offen; »#278 drei mit der Eingabetaste«).
+    Farbbau(ui; &f).
+    PrüfeWahr(z/eingabe/AlsText() == »#00FF00«; »#278 danach steht der ganze Wert da«).
+    ## Unsinn verfällt
+    Tippe(ui; »xy«).
+    Farbbau(ui; &f).
+    Drücke(ui; /Eingabe).
+    für 0..2 { Farbbau(ui; &f). }
+    PrüfeWahr(Ist(f; 65280) ∧ z/eingabe/AlsText() == »#00FF00«; »#278 Unsinn verfällt«).
+    ## ändert das Programm die Farbe, verfällt der Entwurf
+    Tippe(ui; »1«).
+    Farbbau(ui; &f).
+    f = Hex(16711680; 128).
+    für 0..2 { Farbbau(ui; &f). }
+    PrüfeWahr(Ist(f; 16711680) ∧ z/eingabe/AlsText() == »#FF0000«; »#278 das Programm geht vor«).
+    ## Escape schließt und verwirft drei Ziffern, ein Klick daneben übernimmt sie
+    für durchgang | 0..2
+    {
+        ui/FordereFokus(hid).
+        für 0..2 { Farbbau(ui; &f). }
+        für 0..8 { Drücke(ui; /Ende). Drücke(ui; /Rücktaste). }
+        Tippe(ui; »00f«).
+        Farbbau(ui; &f).
+        wenn durchgang == 0
+        {
+            Drücke(ui; /Escape).
+            Farbbau(ui; &f).
+            PrüfeWahr(¬z/offen ∧ Ist(f; 16711680); »#278 Escape verwirft«).
+            für 0..2 { Farbbau(ui; &f). }
+            KlickAuf(ui; id).
+            für 0..3 { Farbbau(ui; &f). }
+            weiter.
+        }
+        ui/MausBewegt(390,0; 390,0).
+        Knopfdruck(ui; /Gedrückt).
+        gemeldet | Bool = Farbbau(ui; &f).
+        Knopfdruck(ui; /Losgelassen).
+        Farbbau(ui; &f).
+        PrüfeWahr(gemeldet ∧ ¬z/offen ∧ Ist(f; 255); »#278 ein Klick daneben übernimmt«).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## #266 Termine auf einen anderen Tag ziehen
+## ---------------------------------------------------------------------------
+
+Kalender || schablone
+{
+    monat | Datum = { /jahr = 2026; /monat = 11; /tag = 1 }.
+    ## 0 geht über drei Tage, 1 und 2 haben eine Uhrzeit
+    termine | [2]Monatstermin = {
+        { /titel = »A«; /von = { /jahr = 2026; /monat = 11; /tag = 3 }; /bis = { /jahr = 2026; /monat = 11; /tag = 5 }; /ganztägig = wahr };
+        { /titel = »B«; /von = { /jahr = 2026; /monat = 11; /tag = 10 }; /stunde = 9,5 }
+    }.
+    fest | Bool.
+    erg | MonatsErgebnis.
+    ## alle Klicks und Züge seit `Kalenderbau` begann
+    klicks, züge | G32.
+}
+
+Kalenderbau || (ui | *Wieland; k | *Kalender)
+{
+    mit ui/Einzelbild(640,0; 560,0; 1,0; 0,016)
+    {
+        k/erg = ui/Monatskalender(»monat«; &k/monat; k/termine; { /zellhöhe = 70,0; /verschiebbar = ¬k/fest }).
+    }
+    wenn k/erg/termin >= 0 { k/klicks += 1. }
+    wenn k/erg/verschoben >= 0 { k/züge += 1. }
+}
+
+## Der November 2026 beginnt an einem Sonntag, das Raster also mit dem 26. Oktober
+Tag || (ui | *Wieland; tag | N64) -> Kennung
+{
+    ergo KennungNr(ui/KennungAus(ui/Kennung(»monat«); »tag«); tag + 5).
+}
+
+Eintrag || (ui | *Wieland; tag | N64; termin | N64) -> Kennung
+{
+    ergo KennungNr(ui/KennungAus(Tag(ui; tag); »ev«); termin).
+}
+
+## Ob das Element im letzten Einzelbild stand (`Vorbild` kennt auch noch, was eben verschwunden ist)
+Gebaut || (ui | *Wieland; id | Kennung) -> Bool
+{
+    für k | ui/anordnung/knoten { wenn k/stil/kennung == id { ergo wahr. } }
+    ergo unwahr.
+}
+
+## Drückt auf den Termin am Tag `von` und zieht ihn auf den Tag `nach`
+Ziehe || (ui | *Wieland; k | *Kalender; termin | N64; von | N64; nach | N64)
+{
+    ZeigeAuf(ui; Eintrag(ui; von; termin)).
+    Kalenderbau(ui; k).
+    Knopfdruck(ui; /Gedrückt).
+    Kalenderbau(ui; k).
+    ZeigeAuf(ui; Tag(ui; nach)).
+    Kalenderbau(ui; k).
+}
+
+Lasse || (ui | *Wieland; k | *Kalender)
+{
+    Knopfdruck(ui; /Losgelassen).
+    Kalenderbau(ui; k).
+}
+
+PrüfeZiehen || (ui | *Wieland)
+{
+    k | Kalender = {}.
+    für 0..2 { Kalenderbau(ui; &k). }
+    PrüfeWahr(Gebaut(ui; Eintrag(ui; 10; 1)); »#266 der Termin steht am 10.«).
+    ## B vom 10. auf den 19.: beim Ziehen steht er schon dort, gemeldet wird erst beim Loslassen
+    Ziehe(ui; &k; 1; 10; 19).
+    PrüfeWahr(k/erg/verschoben < 0 ∧ Gebaut(ui; Eintrag(ui; 19; 1)) ∧ ¬Gebaut(ui; Eintrag(ui; 10; 1)); »#266 beim Ziehen schon am neuen Tag«).
+    PrüfeWahr(k/termine[1]/von/tag == 10; »#266 die Termine des Programms bleiben«).
+    Lasse(ui; &k).
+    PrüfeWahr(k/erg/verschoben == 1 ∧ k/erg/verschoben_tage == 9; »#266 neun Tage später«).
+    PrüfeWahr(Gebaut(ui; Eintrag(ui; 19; 1)); »#266 kein Rücksprung beim Loslassen«).
+    k/termine[1]/von += { /tage = k/erg/verschoben_tage }.
+    Kalenderbau(ui; &k).
+    PrüfeWahr(k/züge == 1 ∧ k/klicks == 0; »#266 einmal gemeldet und kein Klick«).
+    ## A am mittleren Tag gefasst und in die Woche davor gezogen, in den Oktober
+    Ziehe(ui; &k; 0; 4; 0).
+    Lasse(ui; &k).
+    PrüfeWahr(k/erg/verschoben == 0 ∧ k/erg/verschoben_tage == -4; »#266 mehrtägig, gezählt vom gefassten Tag«).
+    ## ein Klick bleibt ein Klick
+    k/klicks = 0.
+    k/züge = 0.
+    KlickAuf(ui; Eintrag(ui; 19; 1)).
+    für 0..2 { Kalenderbau(ui; &k). }
+    PrüfeWahr(k/klicks == 1 ∧ k/züge == 0; »#266 ein Klick bleibt ein Klick«).
+    ## hin und zurück ist weder ein Zug noch ein Klick
+    Ziehe(ui; &k; 1; 19; 20).
+    ZeigeAuf(ui; Tag(ui; 19)).
+    Kalenderbau(ui; &k).
+    Lasse(ui; &k).
+    Kalenderbau(ui; &k).
+    PrüfeWahr(k/klicks == 1 ∧ k/züge == 0; »#266 am selben Tag losgelassen: nichts«).
+    ## Escape bricht ab
+    Ziehe(ui; &k; 1; 19; 25).
+    Drücke(ui; /Escape).
+    Kalenderbau(ui; &k).
+    PrüfeWahr(Gebaut(ui; Eintrag(ui; 19; 1)) ∧ ¬Gebaut(ui; Eintrag(ui; 25; 1)); »#266 Escape stellt ihn zurück«).
+    ZeigeAuf(ui; Eintrag(ui; 19; 1)).
+    Kalenderbau(ui; &k).
+    Lasse(ui; &k).
+    Kalenderbau(ui; &k).
+    PrüfeWahr(k/klicks == 1 ∧ k/züge == 0; »#266 nach Escape weder Zug noch Klick«).
+    ## ohne `verschiebbar` geht es nicht
+    k/fest = wahr.
+    Ziehe(ui; &k; 1; 19; 25).
+    Lasse(ui; &k).
+    PrüfeWahr(k/züge == 0; »#266 ohne verschiebbar nicht«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    PrüfeLesen().
+    PrüfeOffen(&ui).
+    PrüfeHexfeld(&ui).
+    PrüfeZiehen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

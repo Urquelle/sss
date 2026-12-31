@@ -518,6 +518,9 @@ DateierkunderStil || schablone
     orte | []Ort.
     ##* Ohne die Orte
     ohne_orte | Bool.
+    ##* Mehrere Einträge wählen, wie im `Datenraster`: Strg+Klick und Leertaste schalten einen um, Umschalt+Klick und
+    ##* Umschalt+Pfeile wählen einen Bereich, Strg+A alle, Escape keinen. Die Dateien stehen in `gewählte`.
+    mehrere | Bool.
     ##* Standard: füllt den Restplatz
     höhe | Maß.
 }
@@ -525,13 +528,67 @@ DateierkunderStil || schablone
 ##* Was im Einzelbild im Dateierkunder geschah. Die Pfade gelten bis zum Ende des Einzelbilds.
 DateierkunderErgebnis || schablone
 {
-    ##* Voller Pfad des gewählten Eintrags (leer: keiner)
+    ##* Voller Pfad des gewählten Eintrags (leer: keiner); mit `mehrere` der am Cursor
     gewählt | Text.
     gewählt_ordner | Bool.
+    ##* Nur mit `mehrere`: die vollen Pfade aller gewählten Dateien in der Reihenfolge der Liste (mit `nur_ordner` die der
+    ##* Ordner). Was der Filter ausblendet, ist nicht mehr gewählt.
+    gewählte | []Text.
     ##* Eine Datei wurde geöffnet (Doppelklick oder Eingabetaste); voller Pfad
     geöffnet | Text.
     ##* Der Ordner hat gewechselt (`pfad` ist neu)
     gewechselt | Bool.
+}
+
+##* Die Pfade, die ein `Dateidialog` mit `ziele` liefert
+Dateipfade || schablone
+{
+    ## Alle Pfade hintereinander und wo jeder endet
+    text  | Textwirt.
+    enden | Liste[N64].
+}
+
+impl Dateipfade
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        ergo { /text = Textwirt/Neu(wirt); /enden = Liste[N64]/Neu(wirt) }.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/text/Freigeben().
+        ego/enden/Freigeben().
+    }
+
+    Leeren || (*ego)
+    {
+        ego/text/Leeren().
+        ego/enden/Leeren().
+    }
+
+    Anzahl || (*ego) -> N64 { ergo ego/enden/länge. }
+
+    ##* Der Pfad `nr`; die Sicht gilt, bis sich die Pfade ändern
+    Pfad || (*ego; nr | N64) -> Text
+    {
+        wenn nr >= ego/enden/länge { ergo »«. }
+        anfang | N64 = 0.
+        wenn nr > 0 { anfang = ego/enden[nr - 1]. }
+        ergo ego/text/AlsText()/Teiltext(anfang; ego/enden[nr]).
+    }
+
+    ##* Hängt den Pfad zu `name` im Ordner `ordner` an
+    Anhängen || (*ego; ordner | Text; name | Text)
+    {
+        ego/text/AnhängenText(ordner).
+        wenn name/länge > 0
+        {
+            ego/text/AnhängenText(Trenner(ordner)).
+            ego/text/AnhängenText(name).
+        }
+        ego/enden/Anhängen(ego/text/länge).
+    }
 }
 
 DateierkunderZustand || schablone
@@ -547,6 +604,10 @@ DateierkunderZustand || schablone
     hilf | Liste[N64].
     ordnung_gültig | Bool.
     sortierung | Sortierung.
+    ##* Mit `mehrere`: ob gewählt, je Eintrag in `inhalt`, und die Pfade daraus
+    markiert | Liste[Bool].
+    wahl | Dateipfade.
+    wahl_texte | Liste[Text].
     ##* Was der Benutzer ins Filterfeld tippt
     suche | Textwirt.
     ##* Verlauf
@@ -566,6 +627,9 @@ DateierkunderFreigeben || (z | *DateierkunderZustand)
     z/geladen/Freigeben().
     z/ordnung/Freigeben().
     z/hilf/Freigeben().
+    z/markiert/Freigeben().
+    z/wahl/Freigeben().
+    z/wahl_texte/Freigeben().
     z/suche/Freigeben().
     für i | 0..z/zurück/länge { z/zurück[N64(i)]/Freigeben(). }
     z/zurück/Freigeben().
@@ -635,10 +699,10 @@ ZeitText || (ui | *Wieland; sekunden | G64; versatz | G64 = 0) -> Text
 
 impl Wieland
 {
-    ##* Liest den Ordner, wenn er sich geändert hat oder neu gelesen werden soll, und ordnet den Inhalt
-    DateierkunderLesen || (*ego; z | *DateierkunderZustand; pfad | Text; quelle | *dyn Dateiquelle)
+    ##* Liest den Ordner, wenn er sich geändert hat oder neu gelesen werden soll; `wahr`, wenn er gelesen wurde
+    DateierkunderLesen || (*ego; z | *DateierkunderZustand; pfad | Text; quelle | *dyn Dateiquelle) -> Bool
     {
-        wenn z/gelesen ∧ ¬z/neu_lesen ∧ z/geladen/AlsText() == pfad { ergo. }
+        wenn z/gelesen ∧ ¬z/neu_lesen ∧ z/geladen/AlsText() == pfad { ergo unwahr. }
         z/inhalt/Leeren().
         z/fehler = quelle/Auflisten(pfad; &z/inhalt).
         z/geladen/Leeren().
@@ -648,6 +712,46 @@ impl Wieland
         wenn z/neu_lesen { z/orte_gelesen = unwahr. }
         z/neu_lesen = unwahr.
         z/ordnung_gültig = unwahr.
+        z/markiert/länge = 0.
+        für i | 0..z/inhalt/einträge/länge { z/markiert/Anhängen(unwahr). }
+        ergo wahr.
+    }
+
+    ##* Ordnet den Inhalt neu. Cursor und Auswahl bleiben bei ihren Einträgen, auch wenn diese in eine andere Zeile
+    ##* wandern; was nicht mehr zu sehen ist, ist nicht mehr gewählt.
+    DateierkunderUmordnen || (*ego; z | *DateierkunderZustand; rz | *DatenrasterZustand; stil | *DateierkunderStil)
+    {
+        cursor | Option[N64] = /Nichts.
+        anker | Option[N64] = /Nichts.
+        wenn rz/cursor > 0 ∧ rz/cursor <= z/ordnung/länge { cursor = /Etwas(z/ordnung[rz/cursor - 1]). }
+        wenn rz/anker < z/ordnung/länge { anker = /Etwas(z/ordnung[rz/anker]). }
+        ego/DateierkunderOrdnen(z; stil).
+        rz/cursor = 0.
+        rz/anker = 0.
+        gewählt | Liste[Bool] = Liste[Bool]/MitKapazität(z/markiert/länge + 1; &ego/arena).
+        für i | 0..z/markiert/länge { gewählt/Anhängen(unwahr). }
+        für r | 0..z/ordnung/länge
+        {
+            stelle | N64 = z/ordnung[N64(r)].
+            gewählt[stelle] = z/markiert[stelle].
+            weiche cursor { /Etwas(c) => { wenn c == stelle { rz/cursor = N64(r) + 1. } } /Nichts => {} }
+            weiche anker { /Etwas(a) => { wenn a == stelle { rz/anker = N64(r). } } /Nichts => {} }
+        }
+        für i | 0..z/markiert/länge { z/markiert[N64(i)] = gewählt[N64(i)]. }
+    }
+
+    ##* Schreibt die Pfade der gewählten Dateien (mit `nur_ordner` der Ordner) neu
+    DateierkunderSammeln || (*ego; z | *DateierkunderZustand; pfad | Text; stil | *DateierkunderStil)
+    {
+        z/wahl/Leeren().
+        für stelle | z/ordnung
+        {
+            ordner | Bool = z/inhalt/einträge[stelle]/art == /Verzeichnis.
+            wenn z/markiert[stelle] ∧ ordner == stil/nur_ordner { z/wahl/Anhängen(pfad; z/inhalt/Name(stelle)). }
+        }
+        ## erst jetzt steht der Text fest
+        z/wahl_texte/länge = 0.
+        für i | 0..z/wahl/Anzahl() { z/wahl_texte/Anhängen(z/wahl/Pfad(N64(i))). }
     }
 
     ##* Filtert und sortiert den Inhalt nach `ordnung` (stabiles Mischsortieren)
@@ -826,7 +930,7 @@ impl Wieland
     ##* »datei10«); ein Klick auf einen Spaltenkopf sortiert. Darüber Zurück, Vor, Hoch, eine Pfadleiste, ein Filterfeld
     ##* und Neu lesen, links die Orte. Doppelklick oder Eingabetaste öffnen einen Ordner oder melden eine Datei
     ##* (`geöffnet`); Rücktaste geht hinauf, Alt+Links und Alt+Rechts im Verlauf, F5 liest neu, Buchstaben springen zum
-    ##* nächsten Namen. `pfad` gehört dem Programm; der Erkunder schreibt hinein, wenn man wandert. Gelesen wird nur beim
+    ##* nächsten Namen. Mit `mehrere` lassen sich mehrere Dateien wählen. `pfad` gehört dem Programm; der Erkunder schreibt hinein, wenn man wandert. Gelesen wird nur beim
     ##* Betreten und beim Neu lesen, und nur die sichtbaren Zeilen entstehen.
     Dateierkunder || (*ego; beschriftung | Text; pfad | *Textwirt; stil | DateierkunderStil = {}) -> DateierkunderErgebnis
     {
@@ -841,6 +945,9 @@ impl Wieland
             z/geladen = Textwirt/Neu(w).
             z/ordnung = Liste[N64]/Neu(w).
             z/hilf = Liste[N64]/Neu(w).
+            z/markiert = Liste[Bool]/Neu(w).
+            z/wahl = Dateipfade/Neu(w).
+            z/wahl_texte = Liste[Text]/Neu(w).
             z/suche = Textwirt/Neu(w).
             z/zurück = Liste[Textwirt]/Neu(w).
             z/vor = Liste[Textwirt]/Neu(w).
@@ -922,8 +1029,13 @@ impl Wieland
                     z/nach_lesen/AnhängenText(name).
                 }
                 ## lesen und ordnen
-                ego/DateierkunderLesen(z; pfad/AlsText(); quelle).
-                wenn ¬z/ordnung_gültig { ego/DateierkunderOrdnen(z; &stil). }
+                sammeln | Bool = ¬z/ordnung_gültig.
+                wenn ego/DateierkunderLesen(z; pfad/AlsText(); quelle)
+                {
+                    ego/DateierkunderOrdnen(z; &stil).
+                    sammeln = wahr.
+                }
+                sonst wenn sammeln { ego/DateierkunderUmordnen(z; rz; &stil). }
                 anzahl | N64 = z/ordnung/länge.
                 ## nach dem Hinaufgehen steht der Cursor auf dem Ordner, aus dem man kam
                 wenn z/nach_lesen/länge > 0
@@ -934,15 +1046,22 @@ impl Wieland
                         {
                             rz/cursor = N64(r) + 1.
                             rz/anker = N64(r).
+                            z/markiert[z/ordnung[N64(r)]] = wahr.
+                            sammeln = wahr.
                             ego/ZeileZeigen(körper; N64(r); 30,0).
                             cursor_gesetzt = wahr.
                         }
                     }
                     z/nach_lesen/Leeren().
                 }
-                ## die Wahl ist der Cursor
+                ## ohne `mehrere` ist die Wahl der Cursor
                 auswahl_liste | Liste[Bool] = Liste[Bool]/MitKapazität(anzahl + 1; &ego/arena).
-                für r | 0..anzahl { auswahl_liste/Anhängen(rz/cursor == N64(r) + 1). }
+                für r | 0..anzahl
+                {
+                    gewählt | Bool = rz/cursor == N64(r) + 1.
+                    wenn stil/mehrere { gewählt = z/markiert[z/ordnung[N64(r)]]. }
+                    auswahl_liste/Anhängen(gewählt).
+                }
                 schmal | Bool = unwahr.
                 weiche ego/Vorbild(id)
                 {
@@ -976,6 +1095,16 @@ impl Wieland
                         /sortierung = /Etwas(&z/sortierung); /namen = /Etwas(namen)
                     })
                     {
+                        wenn stil/mehrere
+                        {
+                            wenn r/auswahl_geändert
+                            {
+                                für n | 0..anzahl { z/markiert[z/ordnung[N64(n)]] = auswahl_liste[N64(n)]. }
+                                sammeln = wahr.
+                            }
+                            wenn sammeln { ego/DateierkunderSammeln(z; pfad/AlsText(); &stil). }
+                            erg/gewählte = z/wahl_texte/Sicht().
+                        }
                         wenn anzahl == 0
                         {
                             text | Text = ego/Sprache()/ordner_leer.
@@ -1164,6 +1293,9 @@ DateidialogStil || schablone
     quelle | Option[*dyn Dateiquelle].
     orte | []Ort.
     versteckte | Bool.
+    ##* Nur `/Öffnen`: Damit lassen sich mehrere Dateien wählen, und hier stehen danach alle Pfade in der Reihenfolge der
+    ##* Liste. In `ziel` steht der erste.
+    ziele | Option[*Dateipfade].
     ##* Breite in Punkten (0: 760) und Höhe der Liste (0: 380)
     breite | D32.
     höhe | D32.
@@ -1185,7 +1317,7 @@ impl Wieland
     ##* Ein Dialog mit einem Dateierkunder zum Öffnen, Speichern (Name unten) oder Wählen eines Ordners, solange `offen`
     ##* wahr ist. `ordner` ist der gezeigte Ordner (er bleibt beim Programm und damit beim nächsten Öffnen). Liefert `wahr`
     ##* einmal mit dem gewählten vollen Pfad in `ziel`; dann und bei Abbrechen, Escape oder einem Klick daneben wird `offen`
-    ##* unwahr.
+    ##* unwahr. Mit `ziele` im Stil lassen sich beim Öffnen mehrere Dateien wählen; Eingabetaste und Öffnen nehmen alle.
     Dateidialog || (*ego; beschriftung | Text; offen | *Bool; ordner | *Textwirt; ziel | *Textwirt;
                     stil | DateidialogStil = {}) -> Bool
     {
@@ -1204,11 +1336,12 @@ impl Wieland
         wenn breite <= 0,0 { breite = 760,0. }
         höhe | D32 = stil/höhe.
         wenn höhe <= 0,0 { höhe = 380,0. }
+        mehrere | Bool = stil/art == /Öffnen ∧ stil/ziele != /Nichts.
         mit d |= ego/Dialog(beschriftung; offen; { /breite = breite })
         {
             e | DateierkunderErgebnis = ego/Dateierkunder(»erkunder«; ordner; {
                 /quelle = stil/quelle; /filter = stil/filter; /nur_ordner = stil/art == /Ordner; /versteckte = stil/versteckte;
-                /orte = stil/orte; /höhe = /Punkt(höhe)
+                /orte = stil/orte; /mehrere = mehrere; /höhe = /Punkt(höhe)
             }).
             ## eine gewählte Datei gibt beim Speichern ihren Namen ins Feld
             wenn stil/art == /Speichern ∧ e/gewählt/länge > 0 ∧ ¬e/gewählt_ordner
@@ -1221,7 +1354,13 @@ impl Wieland
                 }
             }
             fertig | Text = »«.
-            wenn e/geöffnet/länge > 0 ∧ stil/art != /Ordner { fertig = e/geöffnet. }
+            alle | Bool = unwahr.
+            wenn e/geöffnet/länge > 0 ∧ stil/art != /Ordner
+            {
+                fertig = e/geöffnet.
+                ## die Eingabetaste auf einer der gewählten nimmt alle, auf einer anderen nur diese
+                für p | e/gewählte { wenn p == fertig { alle = wahr. } }
+            }
             mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
             {
                 wenn stil/art == /Speichern
@@ -1233,6 +1372,11 @@ impl Wieland
                         fertig = TextFormat(ego; »{}{}{}«; ordner/AlsText(); Trenner(ordner/AlsText()); z/name/AlsText()).
                     }
                 }
+                sonst wenn e/gewählte/länge > 1
+                {
+                    ego/Textblatt(MusterText(ego; ego/Sprache()/ausgewählt; e/gewählte/länge); { /größe = t/text_sm }; ego/Farbe(/TextSekundär);
+                                  { /breite = /Füllen }).
+                }
                 sonst { ego/Dehner(). }
                 wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/abbrechen; »abbrechen«); { /art = /Sekundär; /größe = /Klein }) { *offen = unwahr. }
                 weiche stil/art
@@ -1240,9 +1384,11 @@ impl Wieland
                     /Öffnen =>
                     {
                         aus | Bool = e/gewählt/länge == 0 ∨ e/gewählt_ordner.
+                        wenn mehrere { aus = e/gewählte/länge == 0. }
                         wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/öffnen; »öffnen«); { /art = /Primär; /größe = /Klein; /deaktiviert = aus })
                         {
                             fertig = e/gewählt.
+                            alle = mehrere.
                         }
                     }
                     /Speichern =>
@@ -1262,10 +1408,23 @@ impl Wieland
                     }
                 }
             }
+            wenn alle { fertig = e/gewählte[0]. }
             wenn fertig/länge > 0
             {
                 ziel/Leeren().
                 ziel/AnhängenText(fertig).
+                wenn mehrere
+                {
+                    weiche stil/ziele
+                    {
+                        /Etwas(pfade) =>
+                        {
+                            pfade/Leeren().
+                            wenn alle { für p | e/gewählte { pfade/Anhängen(p; »«). } } sonst { pfade/Anhängen(fertig; »«). }
+                        }
+                        /Nichts => {}
+                    }
+                }
                 *offen = unwahr.
                 erg = wahr.
             }

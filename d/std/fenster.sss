@@ -406,6 +406,8 @@ FensterZustand || schablone
     breite      | N64.
     höhe        | N64.
     skalierung  | D32.            ## 0 bis zur ersten Abfrage des Systems
+    schirm      | N64.            ## der Bildschirm, für den `bildrate` gilt (0: neu fragen)
+    bildrate    | D32.
     zeiger      | Zeigerform.
     wirt        | Option[*dyn Speicherwirt].
     ersatz      | N32.            ## erste Hälfte eines UTF-16-Ersatzpaars
@@ -620,6 +622,19 @@ impl Fenster
             }
         }
         ergo 1,0.
+    }
+
+    ##* Wie viele Bilder je Sekunde der Bildschirm zeigt, auf dem das Fenster steht (bei zweien der mit dem größeren Teil);
+    ##* 0, wenn das System es nicht sagt. Bisher weiß es nur Windows. Zieht jemand das Fenster auf einen anderen
+    ##* Bildschirm, gilt dessen Rate; die Frage kostet fast nichts und darf in jedem Einzelbild stehen.
+    Bildrate || (*ego) -> D32
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo 0,0. }
+            /Etwas(z) => { ergo FensterBsBildrate(z). }
+        }
+        ergo 0,0.
     }
 
     ##* Wer Bildschirmlesern antwortet; der Anbieter muss leben, bis hier `/Nichts` steht. Es fragen nur Windows und der Erkunder.

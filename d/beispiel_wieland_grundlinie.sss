@@ -1,0 +1,78 @@
+## Beispielprogramm: std/wieland — verschieden große Texte auf einer Grundlinie und der Bildtakt, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_grundlinie.sss
+##
+## Mit `/quer = /Grundlinie` stehen in einer Zeile alle Texte auf einer Linie, auch der in einem Knopf. Mit `/Ende` stünden nur
+## ihre Kästen unten gleich, und die kleine Schrift säße zu tief. `Bildabstand` nennt den Abstand der Einzelbilder einer
+## Animation; das Programmgerüst `Anwendung` nimmt dafür die Bildrate des Bildschirms (`Fenster/Bildrate`).
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+## Der Arbeitsspeicher des Programms in Bytes
+SPEICHER || 917504.
+
+## Schriftgrößen in Punkten
+ZAHL || 40,0.
+EINHEIT || 12,0.
+
+Maße || schablone
+{
+    zahl, einheit | N32.
+}
+
+Bauen || (ui | *Wieland; lage | Querlage) -> Maße
+{
+    m | Maße = {}.
+    mit ui/Einzelbild(400,0; 200,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen })
+        {
+            mit ui/Zeile({ /quer = lage; /abstand = 4,0 })
+            {
+                m/zahl = ui/Textblatt(»42«; { /größe = ZAHL }; ui/Farbe(/Vordergrund)).
+                m/einheit = ui/Textblatt(»km/h«; { /größe = EINHEIT }; ui/Farbe(/TextSekundär)).
+                ui/Knopf(»Zurücksetzen«).
+            }
+        }
+    }
+    ergo m.
+}
+
+##* Auf welcher Höhe im Fenster die Grundlinie des Textblatts `knoten` liegt
+Linie || (ui | *Wieland; knoten | N32; größe | D32) -> D32
+{
+    stil | Textstil = { /größe = größe }.
+    ergo ui/anordnung/Hole(knoten)/rechteck/y + ui/Schriften()/GrundlinieOben(&stil; ui/skalierung).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [SPEICHER]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+
+        m | Maße = Bauen(&ui; /Ende).
+        AusgabeZeile(»/Ende:       Zahl auf {}, Einheit auf {}«; Linie(&ui; m/zahl; ZAHL); Linie(&ui; m/einheit; EINHEIT)).
+        m = Bauen(&ui; /Grundlinie).
+        AusgabeZeile(»/Grundlinie: Zahl auf {}, Einheit auf {}«; Linie(&ui; m/zahl; ZAHL); Linie(&ui; m/einheit; EINHEIT)).
+    }
+    raten | [3]D32 = { 60,0; 144,0; 0,0 }.
+    für rate | raten { AusgabeZeile(»{} Bilder je Sekunde: alle {:.1} ms eines«; rate; Bildabstand(rate) * 1000,0). }
+    ergo 0.
+}

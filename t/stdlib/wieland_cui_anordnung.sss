@@ -1,0 +1,151 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Funktionen nach dem Vorbild von CUI: #301 (sss-fxst.14) Texte auf einer
+## Grundlinie und #359 (sss-fxst.15) der Abstand der Einzelbilder nach der Bildrate.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+
+##* Wo der Knoten `i` steht
+Knotenplatz || (ui | *Wieland; i | N32) -> Rechteck
+{
+    ergo ui/anordnung/Hole(i)/rechteck.
+}
+
+##* Auf welcher Höhe der Text im Textblatt `i` seine Grundlinie hat
+Linie || (ui | *Wieland; i | N32; größe | D32) -> D32
+{
+    stil | Textstil = { /größe = größe }.
+    ergo Knotenplatz(ui; i)/y + ui/Schriften()/GrundlinieOben(&stil; ui/skalierung).
+}
+
+Trifft || (a | D32; b | D32) -> Bool { ergo Abs(a - b) < 0,01. }
+
+Schreibe || (ui | *Wieland; text | Text; größe | D32; kasten | Kastenstil = {}) -> N32
+{
+    ergo ui/Textblatt(text; { /größe = größe }; ui/Farbe(/Vordergrund); kasten).
+}
+
+ZAHL_GRÖSSE || 40,0.
+EINHEIT_GRÖSSE || 12,0.
+
+PrüfeZeile || (ui | *Wieland; skalierung | D32)
+{
+    groß, klein, symbol, tief, zeile | N32.
+    mit ui/Einzelbild(400,0; 300,0; skalierung; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /quer = /Anfang })
+        {
+            zeile = ui/anordnung/Öffne({ /art = /Zeile; /quer = /Grundlinie; /abstand = 4,0 }).
+            groß = Schreibe(ui; »42«; ZAHL_GRÖSSE).
+            klein = Schreibe(ui; »km/h«; EINHEIT_GRÖSSE).
+            symbol = ui/Symbolblatt(/Suche; 14,0; ui/Farbe(/Vordergrund)).
+            ## ein Rand unten zählt unter der Linie und macht die Zeile höher
+            tief = Schreibe(ui; »x«; EINHEIT_GRÖSSE; { /außen = { /unten = 30,0 } }).
+            ui/anordnung/Schließe().
+        }
+    }
+    l | D32 = Linie(ui; groß; ZAHL_GRÖSSE).
+    PrüfeWahr(Trifft(Linie(ui; klein; EINHEIT_GRÖSSE); l) ∧ Knotenplatz(ui; klein)/y > Knotenplatz(ui; groß)/y; »#301 Zahl und Einheit auf einer Linie«).
+    s | Rechteck = Knotenplatz(ui; symbol).
+    PrüfeWahr(Trifft(s/y + s/höhe; l); »#301 ein Symbol steht mit der Unterkante darauf«).
+    t | Rechteck = Knotenplatz(ui; tief).
+    z | Rechteck = Knotenplatz(ui; zeile).
+    PrüfeWahr(Trifft(Linie(ui; tief; EINHEIT_GRÖSSE); l) ∧ Trifft(z/y + z/höhe; t/y + t/höhe + 30,0) ∧ Trifft(z/y; Knotenplatz(ui; groß)/y); »#301 die Zeile ist so hoch wie alles darüber und darunter«).
+}
+
+PrüfeVerschachtelt || (ui | *Wieland)
+{
+    zahl, knopftext, spalte_oben, mitte, erste, zweite, in_spalte, hoch | N32.
+    text | Textwirt = Textwirt/Neu().
+    final text/Freigeben().
+    text/AnhängenText(»Wert«).
+    mit ui/Einzelbild(600,0; 400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /quer = /Anfang; /abstand = 10,0 })
+        {
+            mit ui/Zeile({ /quer = /Grundlinie; /abstand = 4,0 })
+            {
+                zahl = Schreibe(ui; »42«; ZAHL_GRÖSSE).
+                ## wie ein Knopf: feste Höhe, der Text in der Mitte
+                mit ui/Zeile({ /höhe = /Punkt(36,0); /quer = /Mitte; /innen = { /oben = 4,0 } })
+                {
+                    ui/Symbolblatt(/Suche; 14,0; ui/Farbe(/Vordergrund)).
+                    knopftext = Schreibe(ui; »Los«; EINHEIT_GRÖSSE).
+                }
+                ## in einer Spalte zählt die erste Zeile
+                mit ui/Spalte({ /quer = /Anfang })
+                {
+                    spalte_oben = Schreibe(ui; »oben«; EINHEIT_GRÖSSE).
+                    Schreibe(ui; »unten«; ZAHL_GRÖSSE).
+                }
+                ui/Textfeld(»feld«; &text; { /breite = /Punkt(80,0) }).
+                ## ein Kind, das sich selbst anders ausrichtet, macht nicht mit
+                mitte = Schreibe(ui; »m«; EINHEIT_GRÖSSE; { /selbst_quer = /Ende }).
+            }
+            ## umbrechend: jede Zeile hat ihre eigene Linie
+            mit ui/Zeile({ /quer = /Grundlinie; /umbruch = wahr; /breite = /Punkt(100,0) })
+            {
+                Schreibe(ui; »a«; ZAHL_GRÖSSE; { /breite = /Punkt(50,0) }).
+                erste = Schreibe(ui; »b«; EINHEIT_GRÖSSE; { /breite = /Punkt(50,0) }).
+                zweite = Schreibe(ui; »c«; EINHEIT_GRÖSSE; { /breite = /Punkt(50,0) }).
+            }
+            ## in einer Spalte ist es dasselbe wie Anfang
+            mit ui/Spalte({ /breite = /Punkt(100,0); /quer = /Grundlinie }) { in_spalte = Schreibe(ui; »d«; EINHEIT_GRÖSSE). }
+            ## höher als nötig: alles steht oben
+            mit ui/Zeile({ /quer = /Grundlinie; /höhe = /Punkt(90,0) }) { hoch = Schreibe(ui; »e«; EINHEIT_GRÖSSE). }
+        }
+    }
+    l | D32 = Linie(ui; zahl; ZAHL_GRÖSSE).
+    PrüfeWahr(Trifft(Linie(ui; knopftext; EINHEIT_GRÖSSE); l); »#301 der Text in einem Knopf«).
+    PrüfeWahr(Trifft(Linie(ui; spalte_oben; EINHEIT_GRÖSSE); l); »#301 die erste Zeile einer Spalte«).
+    fid | Kennung = ui/KennungAus(ui/Kennung(»feld«); »text«).
+    ts | Textstil = { /größe = SteuerSchrift(/Mittel; ui/Maße()) }.
+    weiche ui/Vorbild(fid)
+    {
+        /Etwas(r) => { PrüfeWahr(Trifft(r/y + ui/Schriften()/GrundlinieOben(&ts; 1,0); l); »#301 der Wert in einem Textfeld«). }
+        /Nichts => { PrüfeWahr(unwahr; »#301 Textfeld gebaut«). }
+    }
+    zeile | Rechteck = Knotenplatz(ui; ui/anordnung/Hole(mitte)/eltern).
+    m | Rechteck = Knotenplatz(ui; mitte).
+    PrüfeWahr(Trifft(m/y + m/höhe; zeile/y + zeile/höhe); »#301 selbst_quer geht vor«).
+    umbruch | Rechteck = Knotenplatz(ui; ui/anordnung/Hole(erste)/eltern).
+    PrüfeWahr(Knotenplatz(ui; erste)/y > umbruch/y + 10,0 ∧ Knotenplatz(ui; zweite)/y >= Knotenplatz(ui; erste)/y + Knotenplatz(ui; erste)/höhe; »#301 umbrechend«).
+    c | Rechteck = Knotenplatz(ui; zweite).
+    PrüfeWahr(Trifft(umbruch/y + umbruch/höhe; c/y + c/höhe); »#301 die zweite Zeile ist nur so hoch wie nötig«).
+    d | Rechteck = Knotenplatz(ui; in_spalte).
+    PrüfeWahr(d/breite < 50,0 ∧ Trifft(d/x; Knotenplatz(ui; ui/anordnung/Hole(in_spalte)/eltern)/x); »#301 in einer Spalte wie Anfang«).
+    PrüfeWahr(Trifft(Knotenplatz(ui; hoch)/y; Knotenplatz(ui; ui/anordnung/Hole(hoch)/eltern)/y); »#301 in einer hohen Zeile oben«).
+}
+
+PrüfeBildabstand || ()
+{
+    PrüfeWahr(Trifft(Bildabstand(60,0); 0,016); »#359 60 je Sekunde wie bisher«).
+    PrüfeWahr(Bildabstand(144,0) < 1,0 : 144,0 ∧ Bildabstand(144,0) > 0,9 : 144,0; »#359 144 je Sekunde: etwas vor dem nächsten Bild«).
+    PrüfeWahr(Bildabstand(0,0) == ANWENDUNG_TAKT ∧ Bildabstand(1,0) == ANWENDUNG_TAKT ∧ Bildabstand(100000,0) == ANWENDUNG_TAKT; »#359 unbekannt oder Unsinn: 60«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    PrüfeZeile(&ui; 1,0).
+    PrüfeZeile(&ui; 1,25).
+    PrüfeVerschachtelt(&ui).
+    PrüfeBildabstand().
+    #ausgabe 1618
+    ergo 0.
+}

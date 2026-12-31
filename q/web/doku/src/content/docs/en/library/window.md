@@ -94,6 +94,7 @@ when nothing is pending.
 | `WarteAufEreignisBis(&e; wartezeit)` | like `WarteAufEreignis`, but gives up after a `Zeitspanne`; `unwahr` if nothing came |
 | `Größe()` | `(breite; höhe)` of the client area in pixels |
 | `Skalierung()` | display scale factor as `D32`: `1,0` at 96 dpi, `1,5`, `2,0`, … |
+| `Bildrate()` | refresh rate of the screen the window is on, as `D32`; `0` when the system does not tell (so far everywhere but Windows) |
 | `SetzeZeiger(form)` | mouse pointer shape over the window |
 | `SetzeBerührung(weise)` | `/Eigen`: fingers and pens arrive as `/Berührung`; `/AlsMaus` (default): the system imitates a mouse (takes effect only on Windows) |
 | `ZwischenablageLesen(&text)` | read the clipboard text (UTF-8) into a `Textwirt`; returns `Fehler` |

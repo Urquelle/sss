@@ -438,6 +438,9 @@ FensterBsEingabelage || (z | *FensterZustand)
 }
 
 FensterBsEingabeVerwerfen || (z | *FensterZustand) {}
+## Der Erkunder verrät sie nicht
+FensterBsBildrate || (z | *FensterZustand) -> D32 { ergo 0,0. }
+
 FensterBsReduzierteBewegung || () -> Bool { ergo ErkunderBs/reduzierte_bewegung() != 0. }
 
 FensterBsSystemwerte || () -> Systemwerte

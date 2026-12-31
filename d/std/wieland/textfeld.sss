@@ -994,6 +994,9 @@ impl Wieland
             /Etwas(*) => { k/innen/anfang = 8,0. }
             /Nichts => {}
         }
+        ## neben einem Text in einer Zeile auf `/Grundlinie` steht der Wert auf derselben Linie
+        zeilenmesser | *Zeilenmesser = Bilddaten(ego; Zeilenmesser; { /höhe = lh; /grundlinie = ego/Schriften()/GrundlinieOben(&ts; ego/skalierung) }).
+        messer | *dyn Inhaltsmesser = zeilenmesser.
         ## der Rahmen bleibt offen: der Aufrufer setzt im `mit`-Block hinein, was hinter dem Wert steht
         ego/anordnung/Öffne(k).
         weiche stil/symbol
@@ -1004,7 +1007,7 @@ impl Wieland
         wenn stil/vorsatz/länge > 0 { ego/Textblatt(stil/vorsatz; ts; platz). }
         ego/Blatt({
             /breite = /Füllen; /höhe = /Punkt(lh); /kennung = tid; /maler = /Etwas(maler)
-        }).
+        }; /Etwas(messer)).
         wenn stil/nachsatz/länge > 0 { ego/Textblatt(stil/nachsatz; ts; platz). }
         ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
         ergo { /ui = ego }.

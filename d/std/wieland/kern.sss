@@ -427,6 +427,9 @@ Schichtart || variante(N8)
     Modal.
     ##* Liste, Menü, Aufklappfenster: der Fokus bleibt, wo er ist
     Auswahl.
+    ##* Die Karte einer Vorschau, die beim Verweilen von selbst erscheint: wie `/Auswahl`, zählt aber nicht als offenes
+    ##* Menü (`MenüOffen`)
+    Vorschau.
 }
 
 ##* Eine offene modale Schicht, solange sie sich in jedem Einzelbild meldet
@@ -1097,6 +1100,8 @@ Wieland || schablone
     ##* Die zuletzt gemeldete, also oberste schwebende Schicht dieses und des vorigen Einzelbilds (0: keine)
     oberste_schicht, oberste_schicht_vorher | Kennung.
     oberste_art | Schichtart.
+    ##* Ob sich in diesem und im vorigen Einzelbild ein Menü oder ein Dialog gemeldet hat
+    menü_da, menü_vorher, dialog_da, dialog_vorher | Bool.
     halte_links | Bool.
     finger | Fingerstand.
     ##* Der schnelle Tipp dieses Einzelbilds hat seinen Klick schon ausgelöst (das verzögerte Loslassen feuert nicht erneut)
@@ -1769,6 +1774,10 @@ impl Wieland
         wenn ego/palette/Schritt(delta) { ego/animiert = wahr. }
         ego/oberste_schicht_vorher = ego/oberste_schicht.
         ego/oberste_schicht = 0.
+        ego/menü_vorher = ego/menü_da.
+        ego/dialog_vorher = ego/dialog_da.
+        ego/menü_da = unwahr.
+        ego/dialog_da = unwahr.
         ego/zugang/länge = 0.
         ego/zugangstexte/länge = 0.
         ego/ansagen/länge = 0.
@@ -3004,7 +3013,9 @@ impl Wieland
     {
         ego/oberste_schicht = kennung.
         ego/oberste_art = art.
+        wenn art == /Auswahl { ego/menü_da = wahr. }
         wenn art != /Modal { ergo. }
+        ego/dialog_da = wahr.
         für i | 0..ego/schichten/länge
         {
             s | *Schichteintrag = &ego/schichten[N64(i)].
@@ -3016,6 +3027,18 @@ impl Wieland
         }
         ego/schichten/Anhängen({ /kennung = kennung; /öffner = ego/fokus_anfang; /zuletzt = ego/einzelbild }).
     }
+
+    ##* Ob ein Menü, ein Aufklappfenster oder die Liste eines Felds offen ist, gleich welches und auch in einer größeren
+    ##* Komponente. Für Kürzel des Programms, die dann nicht gelten sollen:
+    ##*
+    ##*     wenn ¬ui/MenüOffen() ∧ ¬ui/DialogOffen() ∧ ui/NimmKürzel({ /taste = /Entf }) { LöscheGewählte(). }
+    ##*
+    ##* Gilt an jeder Stelle im Einzelbild und auch noch in dem, das schließt: Die Taste, die das Menü schließt oder darin
+    ##* wählt, löst also nicht auch noch das Kürzel aus.
+    MenüOffen || (*ego) -> Bool { ergo ego/menü_da ∨ ego/menü_vorher. }
+
+    ##* Ob ein Dialog, eine Schublade oder die Befehlspalette offen ist; sonst wie `MenüOffen`
+    DialogOffen || (*ego) -> Bool { ergo ego/dialog_da ∨ ego/dialog_vorher. }
 
     ##* Escape galt der Schicht `kennung`: Sie war im vorigen Einzelbild die oberste
     NimmEscape || (*ego; kennung | Kennung) -> Bool

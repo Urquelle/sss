@@ -112,6 +112,10 @@ Querlage || variante(N8)
     Mitte.
     Ende.
     Dehnen.
+    ##* Nur in einer Zeile, sonst wie `/Anfang`: Die Texte stehen auf einer Linie, auch wenn sie verschieden groß sind, etwa
+    ##* eine Zahl und ihre Einheit. Von einem Kasten, Knopf oder Feld zählt der erste Text (in einer Spalte die erste
+    ##* Zeile); was keinen hat, steht mit der Unterkante auf der Linie. Ist die Zeile höher als nötig, steht alles oben.
+    Grundlinie.
 }
 
 ##* Schreib- und Leserichtung. An einem Kasten gilt sie für seine Kinder und alles darin: Mit `/Rnl` steht das erste
@@ -289,6 +293,9 @@ Kastenstil || schablone
     maler | Option[*dyn Maler].
 }
 
+## Was ein Kasten ohne Text als Grundlinie nennt
+KEINE_GRUNDLINIE || -1,0.
+
 ##* Liefert die Inhaltsmaße eines Blatts (Text, Symbol, Bild). Die Anordnung kennt keine Schrift.
 Inhaltsmesser || vertrag
 {
@@ -296,6 +303,9 @@ Inhaltsmesser || vertrag
     Breite || (*ego) -> (bevorzugt | D32; kleinste | D32).
     ##* Höhe bei gegebener Breite (Text bricht hier um)
     Höhe   || (*ego; breite | D32) -> D32.
+    ##* Wie weit unter der Oberkante die Grundlinie der ersten Textzeile liegt (`Querlage/Grundlinie`); negativ: Der
+    ##* Inhalt hat keinen Text
+    Grundlinie || (*ego) -> D32 { ergo KEINE_GRUNDLINIE. }
 }
 
 ##* Ein angeordneter Knoten. Eltern, Kinder und Geschwister sind Stellen in `Anordnung/knoten`.
@@ -1066,6 +1076,135 @@ LöseBreiten || (a | *Anordnung; i | N32)
 }
 
 ## ---------------------------------------------------------------------------
+## Die Grundlinie
+## ---------------------------------------------------------------------------
+
+##* Was die Kinder einer Zeile auf `/Grundlinie` über und unter der Linie brauchen
+Linienmaß || schablone
+{
+    oben, unten | D32.
+}
+
+impl Linienmaß
+{
+    ##* Nimmt den Knoten `i` hinzu, wenn er `höhe` hoch ist; liefert, wie weit seine Oberkante über der Linie liegt
+    Nimm || (*ego; a | *Anordnung; i | N32; höhe | D32) -> D32
+    {
+        k | *Knoten = a/Hole(i).
+        g | D32 = GrundlinieVon(a; i; höhe).
+        wenn g < 0,0 { g = höhe. }
+        ego/oben = Max(ego/oben; k/rand_außen/oben + g).
+        ego/unten = Max(ego/unten; höhe - g + k/rand_außen/unten).
+        ergo g.
+    }
+}
+
+##* Die gemessene Höhe eines Kinds, ohne Außenabstand; Anteile und Prozente zählen nicht
+GemesseneHöhe || (ch | *Knoten) -> D32
+{
+    m | Maß = MaßAchse(ch; /Senkrecht).
+    h | D32 = weiche m
+    {
+        /Punkt(v) => v.
+        /Prozent(*) => 0,0.
+        sonst => ch/pref_h.
+    }.
+    ergo Begrenze(h; ch/stil/min_höhe; ch/stil/max_höhe).
+}
+
+##* Wie weit unter der Oberkante des Knotens `i` die Grundlinie seines ersten Texts liegt, wenn er `höhe` hoch ist; ohne Text
+##* `KEINE_GRUNDLINIE`. Seine Kinder müssen gemessen, aber noch nicht platziert sein.
+GrundlinieVon || (a | *Anordnung; i | N32; höhe | D32) -> D32
+{
+    k | *Knoten = a/Hole(i).
+    oben | D32 = k/rand_innen/oben.
+    weiche k/messer
+    {
+        /Etwas(m) =>
+        {
+            g | D32 = m/Grundlinie().
+            wenn g < 0,0 { ergo KEINE_GRUNDLINIE. }
+            ergo oben + g.
+        }
+        /Nichts => {}
+    }
+    wenn k/kinder == 0 { ergo KEINE_GRUNDLINIE. }
+    innen | D32 = Max(höhe - oben - k/rand_innen/unten; 0,0).
+    zeile | Bool = k/stil/art == /Zeile.
+    y | D32 = oben.
+    abstand | D32 = k/stil/abstand.
+    wenn k/stil/art == /Spalte
+    {
+        lücken | D32 = SpaltenLücken(a; k).
+        rest | D32 = Max(innen - k/inhalt_h; 0,0).
+        weiche k/stil/haupt
+        {
+            /Mitte => { y += rest : 2,0. }
+            /Ende => { y += rest. }
+            /Verteilen => { wenn lücken > 0,0 { abstand += rest : lücken. } }
+            /Umgeben => { abstand += rest : (lücken + 1,0). y += rest : (lücken + 1,0) : 2,0. }
+            /Gleichmäßig => { abstand += rest : (lücken + 2,0). y += rest : (lücken + 2,0). }
+            sonst => {}
+        }
+    }
+    ## In einer umbrechenden Zeile und im Raster zählt die erste Reihe, und sie ist nur so hoch wie ihr Inhalt
+    reihe | N32 = k/kinder.
+    wenn k/stil/art == /Raster { reihe = Max(k/spalten_ist; 1). }
+    linie | Linienmaß = {}.
+    mit_linie | Bool = unwahr.
+    wenn zeile ∨ k/stil/art == /Raster
+    {
+        gebrochen | Bool = k/stil/umbruch ∨ k/stil/art == /Raster.
+        größt | D32 = 0,0.
+        c | N32 = k/erstes.
+        n | N32 = 0.
+        solange c != KEIN ∧ n < reihe
+        {
+            ch | *Knoten = a/Hole(c).
+            wenn zeile ∧ k/stil/umbruch ∧ n > 0 ∧ ch/zeilenstart == /An { reihe = n. raus. }
+            größt = Max(größt; GemesseneHöhe(ch) + RandAchse(ch; /Senkrecht)).
+            wenn zeile ∧ WirksameQuerlage(k; ch) == /Grundlinie
+            {
+                linie/Nimm(a; c; GemesseneHöhe(ch)).
+                mit_linie = wahr.
+            }
+            n += 1.
+            c = ch/nächstes.
+        }
+        wenn gebrochen { innen = Max(größt; linie/oben + linie/unten). }
+    }
+    c | N32 = k/erstes.
+    n | N32 = 0.
+    solange c != KEIN ∧ n < reihe
+    {
+        ch | *Knoten = a/Hole(c).
+        lage | Querlage = WirksameQuerlage(k; ch).
+        h | D32 = GemesseneHöhe(ch).
+        wenn k/stil/art != /Spalte { h = QuerGröße(ch; /Senkrecht; innen; lage). }
+        g | D32 = GrundlinieVon(a; c; h).
+        wenn g >= 0,0
+        {
+            wenn mit_linie ∧ lage == /Grundlinie { ergo oben + linie/oben. }
+            rest | D32 = Max(innen - h - RandAchse(ch; /Senkrecht); 0,0).
+            wenn k/stil/art != /Spalte
+            {
+                weiche lage
+                {
+                    /Mitte => { y += rest : 2,0. }
+                    /Ende => { y += rest. }
+                    sonst => {}
+                }
+            }
+            ergo y + ch/rand_außen/oben + g.
+        }
+        wenn k/stil/art == /Spalte { y += h + RandAchse(ch; /Senkrecht) + abstand * (1,0 - Begrenze(ch/stil/gefaltet; 0,0; 1,0)). }
+        n += 1.
+        c = ch/nächstes.
+    }
+    ergo KEINE_GRUNDLINIE.
+}
+
+## ---------------------------------------------------------------------------
 ## Durchgang 3: Höhen messen (von unten nach oben; Text bricht hier um)
 ## ---------------------------------------------------------------------------
 
@@ -1094,6 +1233,7 @@ MissHöhe || (a | *Anordnung; i | N32)
         größt | D32 = 0,0.
         c = k/erstes.
         zeile_h | D32 = 0,0.
+        linie | Linienmaß = {}.
         zeilen | D32 = 0,0.
         zeilen_n | N64 = 0.
         reihe_h | D32 = 0,0.
@@ -1131,8 +1271,17 @@ MissHöhe || (a | *Anordnung; i | N32)
                 zeilen += zeile_h.
                 zeilen_n += 1.
                 zeile_h = 0,0.
+                linie = {}.
             }
             zeile_h = Max(zeile_h; cp).
+            wenn k/stil/art == /Zeile ∧ WirksameQuerlage(k; ch) == /Grundlinie
+            {
+                ## auf einer Linie braucht die Zeile mehr Höhe als ihr höchstes Kind
+                linie/Nimm(a; c; cp - RandAchse(ch; /Senkrecht)).
+                zeile_h = Max(zeile_h; linie/oben + linie/unten).
+                größt = Max(größt; zeile_h).
+                min_größt = Max(min_größt; linie/oben + linie/unten).
+            }
             ## Raster: eine Reihe hat `spalten` Zellen
             wenn n % spalten == 0 ∧ n > 0
             {
@@ -1254,6 +1403,20 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
         /Umgeben => { extra = rest : (lücken_zahl + 1,0). versatz = extra : 2,0. }
         /Gleichmäßig => { extra = rest : (lücken_zahl + 2,0). versatz = extra. }
     }
+    ## Die Linie liegt so tief, dass alles darüber Platz hat
+    linie | Linienmaß = {}.
+    wenn achse == /Waagerecht
+    {
+        c = erstes.
+        n = 0.
+        solange c != KEIN ∧ n < anzahl
+        {
+            ch | *Knoten = a/Hole(c).
+            wenn WirksameQuerlage(eltern; ch) == /Grundlinie { linie/Nimm(a; c; ch/rechteck/höhe). }
+            c = ch/nächstes.
+            n += 1.
+        }
+    }
     pos | D32 = haupt_start + versatz.
     lücken_rest | D32 = lücken_zahl.
     c = erstes.
@@ -1268,6 +1431,15 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
         {
             /Mitte => { q = (quer_innen - außen_quer) : 2,0. }
             /Ende => { q = quer_innen - außen_quer. }
+            /Grundlinie =>
+            {
+                wenn achse == /Waagerecht
+                {
+                    eigene | Linienmaß = {}.
+                    eigene/Nimm(a; c; ch/rechteck/höhe).
+                    q = linie/oben - eigene/oben.
+                }
+            }
             sonst => {}
         }
         wenn q < 0,0 { q = 0,0. }
@@ -1329,6 +1501,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
                         start | N32 = c.
                         anzahl | N64 = 0.
                         zeile_h | D32 = 0,0.
+                        linie | Linienmaß = {}.
                         solange c != KEIN
                         {
                             ch | *Knoten = a/Hole(c).
@@ -1339,6 +1512,11 @@ LöseHöhen || (a | *Anordnung; i | N32)
                             wenn art == 3 { h = MaßWert(m). }
                             sonst wenn art == 4 { h = 0,0. }
                             zeile_h = Max(zeile_h; Begrenze(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; /Senkrecht)).
+                            wenn WirksameQuerlage(k; ch) == /Grundlinie
+                            {
+                                linie/Nimm(a; c; GemesseneHöhe(ch)).
+                                zeile_h = Max(zeile_h; linie/oben + linie/unten).
+                            }
                             anzahl += 1.
                             c = ch/nächstes.
                         }

@@ -150,6 +150,9 @@ FarbStil || schablone
     deaktiviert | Bool.
 }
 
+## So viele Bytes nimmt das Feld für den Hexwert an: genug, um eine Farbe samt Leerzeichen einzufügen
+HEXFELD_MAX || 16.
+
 ##* Der Zustand eines Farbwählers
 FarbZustand || schablone
 {
@@ -159,6 +162,15 @@ FarbZustand || schablone
     ##* Die Farbe, die `h`, `s` und `v` zuletzt eingestellt haben
     zuletzt | Farbe.
     bereit | Bool.
+    ##* Das Feld für den Hexwert; mit `entwurf` hat der Benutzer etwas getippt, das noch nicht übernommen sein muss
+    eingabe | Textwirt.
+    entwurf | Bool.
+    feld_fokus | Bool.
+}
+
+FarbFreigeben || (z | *FarbZustand)
+{
+    z/eingabe/Freigeben().
 }
 
 ##* Beschreibung eines Emoji-Wählers
@@ -237,6 +249,50 @@ FarbeZuHsv || (f | Farbe) -> (h | D32; s | D32; v | D32)
 FarbeText || (ui | *Wieland; f | Farbe) -> Text
 {
     ergo TextFormat(ui; »#{:02X}{:02X}{:02X}«; f/r; f/g; f/b).
+}
+
+## Übernimmt, was im Feld für den Hexwert steht; `wahr`, wenn die Farbe danach eine andere ist
+FarbeÜbernehmen || (z | *FarbZustand; farbe | *Farbe) -> Bool
+{
+    neu; ziffern |= FarbeAusText(z/eingabe/AlsText()).
+    wenn ziffern == 0 ∨ (neu/r == farbe/r ∧ neu/g == farbe/g ∧ neu/b == farbe/b) { ergo unwahr. }
+    neu/a = farbe/a.
+    h; s; v |= FarbeZuHsv(neu).
+    ## ein Grau behält den Farbton
+    wenn s > 0,0 { z/h = h. }
+    z/s = s.
+    z/v = v.
+    *farbe = neu.
+    z/zuletzt = neu.
+    ergo wahr.
+}
+
+##* Eine Farbe aus `#7747ff`, `7747FF` oder `#74f`, Leerzeichen davor und dahinter schaden nicht. `ziffern` sagt, wie viele
+##* es waren (3 oder 6); 0: Das ist keine Farbe.
+FarbeAusText || (text | Text) -> (farbe | Farbe = {}; ziffern | N64 = 0)
+{
+    von | N64 = 0.
+    bis | N64 = text/länge.
+    solange bis > 0 ∧ text/daten[bis - 1] == 32 { bis -= 1. }
+    solange von < bis ∧ text/daten[von] == 32 { von += 1. }
+    wenn von < bis ∧ text/daten[von] == 35 { von += 1. }
+    anzahl | N64 = bis - von.
+    wenn anzahl != 3 ∧ anzahl != 6 { ergo {}; 0. }
+    zahl | N32 = 0.
+    für i | von..bis
+    {
+        weiche HexWert(text/daten[i])
+        {
+            /Etwas(w) =>
+            {
+                zahl = zahl * 16 + N32(w).
+                ## `#74f` ist kurz für `#7744ff`
+                wenn anzahl == 3 { zahl = zahl * 16 + N32(w). }
+            }
+            /Nichts => { ergo {}; 0. }
+        }
+    }
+    ergo Hex(zahl); anzahl.
 }
 
 ## ---------------------------------------------------------------------------
@@ -1247,8 +1303,9 @@ impl Wieland
     }
 
     ##* Ein Feld für eine Farbe: zeigt ein Farbfeld mit `#RRGGBB` und öffnet ein Menü mit Farbfeld (Sättigung und Helligkeit),
-    ##* Farbtonband und ein paar Vorschlägen. Ziehen im Feld oder Band ändert die Farbe fortlaufend. Das Alpha bleibt
-    ##* erhalten. `wahr`, wenn die Farbe geändert wurde.
+    ##* Farbtonband, ein paar Vorschlägen und einem Feld für den Hexwert. Ziehen im Feld oder Band ändert die Farbe
+    ##* fortlaufend. Der Hexwert gilt mit sechs Ziffern sofort, mit drei (`#74f`) ab der Eingabetaste oder wenn das Feld den
+    ##* Fokus verliert; was keine Farbe ist, verfällt dann. Das Alpha bleibt erhalten. `wahr`, wenn die Farbe geändert wurde.
     ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Farbwähler || (*ego; beschriftung | Text; farbe | *Farbe; stil | FarbStil = {}) -> Bool
     {
@@ -1256,7 +1313,8 @@ impl Wieland
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
         menü | Kennung = ego/KennungAus(id; »menü«).
-        z | *FarbZustand = Zustand(ego; FarbZustand; ego/KennungAus(id; »farbe«)).
+        z; neuer_zustand |= ZustandNeu(ego; FarbZustand; ego/KennungAus(id; »farbe«); /Etwas(FarbFreigeben)).
+        wenn neuer_zustand { z/eingabe = Textwirt/Neu(ego/Wirt()). }
         aktiv | Bool = ¬stil/deaktiviert.
         ## von außen geändert: Farbton, Sättigung und Helligkeit folgen
         wenn ¬z/bereit ∨ z/zuletzt/r != farbe/r ∨ z/zuletzt/g != farbe/g ∨ z/zuletzt/b != farbe/b
@@ -1268,12 +1326,20 @@ impl Wieland
             z/v = v.
             z/zuletzt = *farbe.
             z/bereit = wahr.
+            ## was getippt wurde, galt der alten Farbe
+            z/entwurf = unwahr.
         }
         i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         war_offen | Bool = z/offen.
         wenn war_offen
         {
-            wenn ego/WählerSchließt(id; menü) { z/offen = unwahr. }
+            wenn ego/WählerSchließt(id; menü)
+            {
+                z/offen = unwahr.
+                ## ein Klick daneben schließt den Entwurf ab, Escape verwirft ihn
+                wenn z/entwurf ∧ ¬ego/escape_gedrückt { erg = FarbeÜbernehmen(z; farbe). }
+                z/entwurf = unwahr.
+            }
         }
         sonst wenn aktiv ∧ (i/geklickt ∨ (i/fokussiert ∧ ego/NimmTaste(/Runter))) { z/offen = wahr. }
         ## das Feld: Farbfeld und Text
@@ -1396,21 +1462,69 @@ impl Wieland
                                     }
                                 }
                             }
-                            ego/Textblatt(FarbeText(ego; HsvFarbe(z/h; z/s; z/v)); { /rolle = /Festbreite; /größe = t/text_sm };
-                                          ego/Farbe(/TextSekundär)).
                             wenn geändert
                             {
                                 neu | Farbe = HsvFarbe(z/h; z/s; z/v; farbe/a).
                                 *farbe = neu.
                                 z/zuletzt = neu.
+                                z/entwurf = unwahr.
                                 erg = wahr.
                             }
+                            wenn ego/FarbeEintippen(z; farbe) { erg = wahr. }
                         }
                     }
                 }
                 /Nichts => {}
             }
         }
+        ergo erg.
+    }
+
+    ##* Das Feld für den Hexwert im Menü des Farbwählers; `wahr`, wenn es die Farbe geändert hat
+    FarbeEintippen || (*ego; z | *FarbZustand; farbe | *Farbe) -> Bool
+    {
+        erg | Bool = unwahr.
+        name | Text = Beschriftet(ego; ego/Sprache()/farbe; »#hexwert«).
+        hid | Kennung = ego/Kennung(name).
+        fokus | Bool = ego/HatFokus(hid).
+        wenn z/entwurf ∧ ¬fokus
+        {
+            erg = FarbeÜbernehmen(z; farbe).
+            z/entwurf = unwahr.
+        }
+        ## ohne Entwurf zeigt das Feld immer die Farbe
+        wenn ¬z/entwurf
+        {
+            soll | Text = FarbeText(ego; *farbe).
+            wenn z/eingabe/AlsText() != soll
+            {
+                z/eingabe/Leeren().
+                z/eingabe/AnhängenText(soll).
+            }
+        }
+        fe | TextfeldErgebnis = ego/Textfeld(name; &z/eingabe; { /breite = /Füllen; /größe = /Klein; /eigene_eingabe = wahr; /max_länge = HEXFELD_MAX }).
+        wenn fe/geändert
+        {
+            z/entwurf = wahr.
+            ## drei Ziffern könnten der Anfang von sechs sein
+            *; ziffern |= FarbeAusText(z/eingabe/AlsText()).
+            wenn ziffern == 6 ∧ FarbeÜbernehmen(z; farbe) { erg = wahr. }
+        }
+        wenn fe/bestätigt
+        {
+            wenn z/entwurf ∧ FarbeÜbernehmen(z; farbe) { erg = wahr. }
+            z/entwurf = unwahr.
+            ego/Animiert().
+        }
+        ## Wer mit der Tastatur kommt, tippt über den alten Wert
+        wenn fokus ∧ ¬z/feld_fokus ∧ ego/fokus_sichtbar
+        {
+            tz | *TextfeldZustand = Zustand(ego; TextfeldZustand; hid).
+            tz/anker = 0.
+            tz/cursor = z/eingabe/länge.
+            ego/Animiert().
+        }
+        z/feld_fokus = fokus.
         ergo erg.
     }
 

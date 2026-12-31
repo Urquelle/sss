@@ -46,6 +46,9 @@ impl Prüffrist
 {
     KURZ_MS       | G64 = 60.
     MINDESTENS_MS | G64 = 50.
+    ## ein Bild bei 144 je Sekunde; mit dem groben Takt des Systems würden daraus rund 15
+    TAKT_MS           | G64 = 7.
+    TAKT_HÖCHSTENS_MS | G64 = 12.
     LANG_S        | G64 = 10.
     ## So schnell kommt, was schon ansteht
     SOFORT_MS     | G64 = 5000.
@@ -702,6 +705,36 @@ KANAL_WERTE || N32(256).
         uhr = Uhr/Starten().
         PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/KURZ_MS))).
         PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= Prüffrist/MINDESTENS_MS).
+
+        ## Kurze Fristen hält es genau ein, statt auf den groben Takt des Systems (15,6 ms) zu warten. Die kürzeste von zehn
+        ## zählt: Auf einem beschäftigten Rechner kommt eine einzelne später dran.
+        kürzeste | G64 = G64/MAX.
+        für 0..10
+        {
+            uhr = Uhr/Starten().
+            PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/TAKT_MS))).
+            kürzeste = Min(kürzeste; uhr/Vergangen()/nanos).
+        }
+        PrüfeWahr(kürzeste >= Prüffrist/TAKT_MS * 1000000 ∧ kürzeste < Prüffrist/TAKT_HÖCHSTENS_MS * 1000000).
+        ## ein Ereignis beendet auch eine kurze Frist
+        Prüfer/PostMessageW(hwnd; FensterWert/WM_KEYDOWN; FensterTastencode/VK_F1; 1).
+        PrüfeWahr(f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/TAKT_MS))).
+
+        ## Die Bildrate des Bildschirms: 0 heißt unbekannt (etwa auf einem Rechner ohne Bildschirm). Nach
+        ## WM_DISPLAYCHANGE fragt das Fenster neu.
+        rate | D32 = f/Bildrate().
+        PrüfeWahr(rate == 0,0 ∨ (rate > 1,0 ∧ rate <= 1000,0)).
+        weiche f/zustand
+        {
+            /Etwas(z) =>
+            {
+                z/bildrate = 7,0.
+                PrüfeWahr(f/Bildrate() == 7,0).
+                Prüfer/SendMessageW(hwnd; FensterWert/WM_DISPLAYCHANGE; 0; 0).
+                PrüfeWahr(f/Bildrate() == rate).
+            }
+            /Nichts => { Panik(»Fenster erwartet«). }
+        }
 
         ## Systemeinstellungen
         schema | Farbschema = Fenster/SystemFarbschema().

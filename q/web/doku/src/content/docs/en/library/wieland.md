@@ -202,7 +202,8 @@ With your own loop, call `Fenster/SetzeBerührung(/Eigen)` once; `ui/Ereignis` t
 The `Anordnung` is a small, predictable subset of flexbox and grid on a tree of boxes: `Spalte`, `Zeile` (with
 `umbruch`), `Stapel` and `Raster`. Sizes are `Maß` values: `/Passend`, `/Füllen`, `/Anteil(w)`, `/Punkt(p)` and
 `/Prozent(p)`, with minimum and maximum. Alignment uses logical terms (`Anfang`, `Mitte`, `Ende`, `Dehnen`,
-`Verteilen`, `Umgeben`, `Gleichmäßig`). `Teiler` splits two panes with a draggable handle. `Schwebend` opens a
+`Verteilen`, `Umgeben`, `Gleichmäßig`). In a row, `/quer = /Grundlinie` puts texts of different sizes on one baseline,
+including those in buttons and text fields (`d/beispiel_wieland_grundlinie.sss`). `Teiler` splits two panes with a draggable handle. `Schwebend` opens a
 floating layer at an anchor that flips to the other side and stays inside the view.
 
 ### Right to left
@@ -537,6 +538,9 @@ A floating component of your own joins the same order: call `ui/MeldeSchicht(id;
 which it is open, before its content, and close it when `ui/SchichtSchließt(id)` is `wahr`. The runnable example
 `d/beispiel_wieland_schichten.sss` operates a dialog with the keyboard only.
 
+`ui/MenüOffen()` tells whether a menu, a list or a popover is open, `ui/DialogOffen()` the same for dialogs, sheets and the
+command palette. A game or a video behind them can pause that way (`d/beispiel_wieland_abfragen.sss`).
+
 ### More options for the basics
 
 These are fields of the style, so a call without them looks as before:
@@ -587,7 +591,7 @@ changed it in this frame, the label is the id, and everything works with the key
 | `Datumswähler` | `*Datum` | A calendar menu: month arrows, weeks from Monday, `heute` outlined, `klein` and `groß` lock days, months and years. A click on the title shows the months of the year, a second one twelve years to pick from. Arrows, `BildAuf`, `BildAb` (with `Umschalt`: a year), `Strg+Hoch`/`Runter` (level) and `Eingabe` on the keyboard |
 | `Zeitraumwähler` | two `*Datum` | The first click sets the start, the second the end (swapped if earlier), with a preview up to the pointer; the same calendar, with months and years. `/vorgaben = ui/ÜblicheZeiträume(today)` lists ready-made ranges beside it, or pass your own `Zeitraumvorgabe`s |
 | `Zeitwähler` | `*Uhrzeit` | A grid of hours and minutes (`minuten_schritt`); closed, `Hoch` and `Runter` change the minutes. `zwölf_stunden` shows a 12-hour clock with AM and PM |
-| `Farbwähler` | `*Farbe` | A field of saturation and brightness, a hue band, eight swatches and `#RRGGBB`; it keeps the hue of a gray and the alpha |
+| `Farbwähler` | `*Farbe` | A field of saturation and brightness, a hue band, eight swatches and `#RRGGBB`; it keeps the hue of a gray and the alpha. The hex value can be typed: six digits apply at once, three with `Eingabe` or on leaving the field, `Escape` discards them |
 | `Emojiwähler` | `*Textwirt` | A scrolling grid of 240 emojis in five categories, plus the recently used ones, with a choice of skin tones. Pass `zuletzt` (a `*Textwirt`) and `hautton` (a `*N32`) to keep both in your program. The tone is stored in the text, but the embedded font cannot show it. Shown in the embedded monochrome emoji font; others need your own font via `FügeErsatzschriftHinzu` |
 | `Drehregler` | `*D32` | A knob: drag (with `Umschalt` finer), wheel, arrows, double click for the default. `ab_mitte` fills from the centre (balance), `logarithmisch` suits frequencies. One notch of the wheel moves 2 % of the track, but at least one `schritt`; a touchpad adds up fractions. The wheel on a `Fader` works the same |
 | `Fader` | `*D32` | A slider with a handle, vertical or `waagerecht`. `marken` labels the track, `pegel` draws a live level per channel beside it |
@@ -733,14 +737,14 @@ wenn ui/Dateidialog(»Save as«; &offen; &ordner; &ziel; { /art = /Speichern; /n
 | Component | What it is | Notes |
 |---|---|---|
 | `VirtuelleListe` | A scrolling list of equally high rows | You build rows `v/erste` to `v/letzte`; spacers stand for the rest. `v/Zeigen(nr)` scrolls the least to show a row |
-| `Tabelle` | Rows and columns with a header | Any components in a cell (`t/Zelle()`, `t/ZellText`). A click on a sortable header changes your `Sortierung` (`absteigend_zuerst` for counts and dates). `wählbar`, `gestreift`, `kompakt`, `schlicht`; with `höhe` the body scrolls under a fixed header. Narrower than its columns allow (`min_breite`, 96 by default), it scrolls sideways. `t/Gruppenzeile(&offen)` folds the rows under it |
+| `Tabelle` | Rows and columns with a header | Any components in a cell (`t/Zelle()`, `t/ZellText`). A click on a sortable header changes your `Sortierung` (`absteigend_zuerst` for counts and dates). `wählbar`, `gestreift`, `kompakt`, `schlicht`; with `höhe` the body scrolls under a fixed header. Narrower than its columns allow (`min_breite`, 96 by default), it scrolls sideways. `t/Gruppenzeile(&offen)` folds the rows under it. With `aufhebbar` in the `Sortierung`, the third click on the same header returns to your own order (`spalte` is then -1), also in `Datenraster` and `Baumtabelle` |
 | `Datenraster` | A grid for very many rows | Fixed header, drag a header edge to resize (double click resets), sort, and with `auswahl` (your `[]Bool`) select like a spreadsheet: click, Shift+click, Ctrl+click, a check box column, Ctrl+A, Esc, Space; arrows, Page Up/Down, Home, End move the cursor (Shift extends, Ctrl moves only). Enter or a double click report `aktiviert`; columns with `bearbeitbar` edit in place. Narrow, columns with a `priorität` step aside; if that is not enough, header and body scroll sideways together (Left and Right, Shift+wheel, the bar). With `namen` typing jumps to the next row that starts so. `r/Kontextmenü()` builds a menu for the right-clicked row (`r/menü_zeile`) or, with Shift+F10, for the cursor |
 | `Filterleiste` | Search and filter chips | One bit mask per field (`FilterPasst(maske; wert)`); »Filter« adds a field and opens its values, which stay open while you tick them |
 | `Baumknoten`, `Baumblatt` | A small tree from code | Children are indented and scoped by their parent, so the same name in two folders is fine; click, Enter, Right and Left fold |
 | `Baumtabelle` | A tree with columns | Your nodes (`Baumeintrag`: `eltern`, `erstes_kind`, `nächstes`, `offen`, `gewählt`, `hat_kinder`, `lädt`); only the open part becomes rows, without recursion and stopping on loops. Right opens or goes to the first child, Left closes or goes to the parent, `*` opens all siblings. Children can arrive later (`laden`, a loading row). With `ziehbar` the selected nodes can be dragged before, into or after another node: `b/abgelegt` reports the drop, `BaumVerschieben` carries it out, an `Ablageregel` forbids targets. Resting on a closed folder opens it, the edges scroll, Esc cancels. `namen` and `b/Kontextmenü()` work as in the grid, per node; Shift+Left/Right scroll sideways. `BaumSortieren` re-sorts every sibling list stably |
 | `Pfadleiste` | A path as clickable levels | Middle levels move into a »…« menu when narrow. A click on the empty part or Ctrl+L turns it into a text field with the whole path selected; Enter takes it |
-| `Dateierkunder` | A folder view | Folders first, names in natural order (`file2` before `file10`), sort by name, date or size; back, forward, up, path bar, filter field, reload and places. Backspace goes up, Alt+Left/Right through history, F5 reloads, typing jumps to a name. It reads through a `Dateiquelle` (default `LokaleDateien`), only on entering a folder or reloading |
-| `Dateidialog` | Open, save or choose a folder | The browser in a modal dialog with a footer; returns `wahr` once with the full path |
+| `Dateierkunder` | A folder view | Folders first, names in natural order (`file2` before `file10`), sort by name, date or size; back, forward, up, path bar, filter field, reload and places. Backspace goes up, Alt+Left/Right through history, F5 reloads, typing jumps to a name. It reads through a `Dateiquelle` (default `LokaleDateien`), only on entering a folder or reloading. With `/mehrere`, Ctrl, Shift and Shift+arrows select several entries; they are in `gewählte` |
+| `Dateidialog` | Open, save or choose a folder | The browser in a modal dialog with a footer; returns `wahr` once with the full path; with `/ziele = /Etwas(&pfade)` (a `Dateipfade`) it opens several files at once |
 
 The runnable example `d/beispiel_wieland_daten.sss` shows a data grid over 10 000 people with a filter bar, a table
 with group rows, a tree table of 2 000 nodes with a folder that loads later, and a file browser with open and save
@@ -767,7 +771,7 @@ ui/DockLaden(»main«; saved/AlsText()).
 | `Dockbereich` | Split and tabbed workspace panels | Submit all panels via `d/Feld(…)` in any order; hidden tabs skip their body. Drag tabs to reorder, stack, split a leaf or split an outer edge; drag dividers; close with cross, middle click, `Entfernen` or `Strg+W` and reopen in the old leaf. `DockSpeichern` / `DockLaden` use the one-line `dock1` format and reject malformed text without altering the layout |
 | `Kanban` | Stage columns with draggable cards | `k/Spalte(…)` with color dot, WIP `grenze` and optional `+`; `sp/Karte(id)` lifts on drag or `Leertaste` (arrows move, `Eingabe` drops, `Escape` cancels). Moves report in `k/verschoben` and `k/zug` |
 | `Wochenkalender` | 7-day timed event grid | Overlapping events split into lanes; drag to move (15-min snap), pull bottom edge to resize, `schreibgeschützt` keeps click/Enter activation; arrows and `Umschalt+Hoch`/`Runter` edit |
-| `Monatskalender` | Month grid with multi-day bars and timed events | Header with prev/next/Today, `+N weitere` overflow popover, narrow (< 520 pt) dot view with day list below; keyboard crosses month boundaries |
+| `Monatskalender` | Month grid with multi-day bars and timed events | Header with prev/next/Today, `+N weitere` overflow popover, narrow (< 520 pt) dot view with day list below; keyboard crosses month boundaries. With `/verschiebbar`, events can be dragged to another day: `verschoben` names the event and `verschoben_tage` how far; your program changes it |
 | `Gantt` | Task list and horizontally scrollable timeline | Month/day bands, shaded weekends, Today line, `GanttZustand` (`/Auto`, `/Geplant`, `/Aktiv`, `/Fertig`), progress fill, milestones and dependency arrows (`abhängig_von`); drag bar or edges to reschedule/resize |
 | `Kurveneditor`, `KurveAuswerten` | Keyframe easing & response curve editor | `Kurvenart`: `/Weich` (monotone cubic, no overshoot), `/Frei` (Bézier tangent handles), `/Linear`, `/Stufe`. Drag keys/handles, double-click to insert, `Entfernen` to delete (keeps ≥ 2); `KurveAuswerten` evaluates the exact same curve at runtime |
 | `Zeitleiste` | Dope sheet for keyframes and clips | Shares `Kurvenschlüssel` directly with `Kurveneditor` (`aktuelle_spur`/`aktueller_schlüssel`). Track groups, hide/lock toggles, zoomable ruler (`/Bilder`, `/Sekunden`, `/Zeitcode`), playhead, in/out range, box/multi-select keys, draggable/trimmable clips |
@@ -1145,7 +1149,8 @@ Ausführen || () -> G32
 Between two calls of `NächstesEinzelbild` one frame is open and your code builds the interface. The next call closes
 it, carries out the wishes of the core (pointer shape, writing and reading the clipboard), draws and shows the frame,
 and then sleeps in `WarteAufEreignisBis` until an event arrives or the core needs the next frame: with nothing moving the
-application uses no processor time, and while something animates it runs at about 60 frames a second. A frame that
+application uses no processor time, and while something animates it runs at the refresh rate of the screen on Windows
+(`Fenster/Bildrate`) and at about 60 frames a second elsewhere. A frame that
 equals the one on the screen is not rasterized again. Every window event goes into the core; a size change, minimizing
 and a change of the screen scale follow the events, and the system's color scheme, reduced-motion setting,
 double-click time and wheel lines apply at start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the `Anwendungsstil` fixes the mode).

@@ -62,16 +62,25 @@ Sortierung || schablone
     spalte | G32 = -1.
     ##* Vom größten zum kleinsten Wert
     absteigend | Bool.
+    ##* Der dritte Klick auf denselben Kopf hebt die Sortierung auf: `spalte` ist dann -1, und das Programm zeigt seine
+    ##* eigene Reihenfolge. Ohne das wechselt nur die Richtung, und `spalte` bleibt eine gültige Spalte.
+    aufhebbar | Bool.
 }
 
 impl Sortierung
 {
     ##* Der Klick auf den Kopf der Spalte `spalte`: dieselbe Spalte kehrt die Richtung um, eine andere beginnt in der
-    ##* Richtung `zuerst`
+    ##* Richtung `zuerst`. Mit `aufhebbar` endet die Folge nach beiden Richtungen bei »unsortiert«.
     Wechseln || (*ego; spalte | G32; zuerst | Sortierrichtung = /Aufsteigend)
     {
         wenn ego/spalte == spalte
         {
+            wenn ego/aufhebbar ∧ ego/absteigend != (zuerst == /Absteigend)
+            {
+                ego/spalte = -1.
+                ego/absteigend = unwahr.
+                ergo.
+            }
             ego/absteigend = ¬ego/absteigend.
             ergo.
         }

@@ -1,0 +1,131 @@
+## Beispielprogramm: std/wieland — mehrere Dateien wählen und eine Sortierung wieder aufheben, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_dateiwahl.sss
+##
+## Mit `/ziele` im Stil wählt man im `Dateidialog` mehrere Dateien: mit Strg, mit Umschalt oder mit Umschalt und den
+## Pfeiltasten. Die Dateien kommen hier aus dem Speicher. Eine Tabelle mit `/aufhebbar` in der Sortierung kehrt nach dem
+## dritten Klick auf denselben Spaltenkopf zu ihrer eigenen Reihenfolge zurück.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/mathe/rechteck.sss".
+
+## Der Arbeitsspeicher des Programms in Bytes
+SPEICHER || 917504.
+
+##* Ein Ordner, den es nur im Speicher gibt
+Album || schablone { }
+
+impl Dateiquelle für Album
+{
+    Auflisten || (*ego; pfad | Text; ziel | *Ordnerinhalt) -> Fehler
+    {
+        wenn pfad != »/album« { ergo /NichtGefunden. }
+        ziel/Hinzufügen(»berge.png«; /Datei; 2400).
+        ziel/Hinzufügen(»hafen.png«; /Datei; 1800).
+        ziel/Hinzufügen(»markt.png«; /Datei; 3100).
+        ziel/Hinzufügen(»strand.png«; /Datei; 900).
+        ergo /KeinFehler.
+    }
+}
+
+Bilderwahl || schablone
+{
+    album | Album.
+    offen | Bool.
+    ordner, ziel | Textwirt.
+    ziele | Dateipfade.
+    sortierung | Sortierung = { /aufhebbar = wahr }.
+}
+
+Bauen || (ui | *Wieland; a | *Bilderwahl)
+{
+    mit ui/Einzelbild(800,0; 480,0; 1,0; 0,016)
+    {
+        wenn a/offen
+        {
+            wenn ui/Dateidialog(»Bilder öffnen«; &a/offen; &a/ordner; &a/ziel; { /quelle = /Etwas(&a/album); /höhe = 200,0; /ziele = /Etwas(&a/ziele) })
+            {
+                AusgabeZeile(»{} Bilder gewählt:«; a/ziele/Anzahl()).
+                für i | 0..a/ziele/Anzahl() { AusgabeZeile(»  {}«; a/ziele/Pfad(N64(i))). }
+            }
+            ergo.
+        }
+        spalten | [1]Tabellenspalte = { { /titel = »Bild«; /sortierbar = wahr } }.
+        mit t |= ui/Tabelle(»bilder«; spalten; { /sortierung = /Etwas(&a/sortierung) }) {}
+    }
+}
+
+##* Klickt auf die Mitte des Elements `ziel`
+Klicke || (ui | *Wieland; a | *Bilderwahl; ziel | Kennung)
+{
+    weiche ui/Vorbild(ziel)
+    {
+        /Etwas(r) =>
+        {
+            x | D32 = r/x + r/breite * 0,5.
+            y | D32 = r/y + r/höhe * 0,5.
+            ui/MausBewegt(x; y).
+            ui/MausTaste(/Links; /Gedrückt; x; y).
+            ui/MausTaste(/Links; /Losgelassen; x; y).
+        }
+        /Nichts => {}
+    }
+    für 0..2 { Bauen(ui; a). }
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [SPEICHER]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        a | Bilderwahl = {}.
+        a/ordner = Textwirt/Neu().
+        a/ziel = Textwirt/Neu().
+        a/ziele = Dateipfade/Neu().
+        a/ordner/AnhängenText(»/album«).
+
+        ## »hafen.png« anklicken, mit Umschalt »strand.png«, dann Öffnen
+        a/offen = wahr.
+        für 0..3 { Bauen(&ui; &a). }
+        ui/SchiebeKennung(»erkunder«).
+        liste | Kennung = ui/KennungAus(ui/Kennung(»liste«); »körper«).
+        ui/PopKennung().
+        Klicke(&ui; &a; KennungNr(liste; 1)).
+        ui/eingabe/umschalt = wahr.
+        Klicke(&ui; &a; KennungNr(liste; 3)).
+        ui/eingabe/umschalt = unwahr.
+        Klicke(&ui; &a; ui/Kennung(»Öffnen##öffnen«)).
+
+        ## viermal auf den Spaltenkopf
+        für 0..2 { Bauen(&ui; &a). }
+        kopf | Kennung = ui/KennungAus(ui/KennungAus(ui/Kennung(»bilder«); »körper«); »kopf0«).
+        für klick | 1..=4
+        {
+            Klicke(&ui; &a; kopf).
+            stand | Text = »aufsteigend«.
+            wenn a/sortierung/absteigend { stand = »absteigend«. }
+            wenn a/sortierung/spalte < 0 { stand = »eigene Reihenfolge«. }
+            AusgabeZeile(»Klick {}: {}«; klick; stand).
+        }
+    }
+    ergo 0.
+}

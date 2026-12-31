@@ -484,6 +484,16 @@ impl Schriftsatz
         ergo h.
     }
 
+    ##* Wie weit unter der Oberkante eines Texts die Grundlinie seiner ersten Zeile liegt, in logischen Punkten und auf
+    ##* ganze Pixel, so wie sie gemalt wird
+    GrundlinieOben || (*ego; stil | *Textstil; skalierung | D32) -> D32
+    {
+        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; skalierung).
+        m | Schriftmetrik = ego/Metrik(stil/rolle; ph).
+        halb | D32 = (ego/Zeilenhöhe(stil; ph) - (m/oberlänge - m/unterlänge)) * 0,5.
+        ergo Boden(m/oberlänge + halb + 0,5) : skalierung.
+    }
+
     ## -----------------------------------------------------------------------
     ## Messen
     ## -----------------------------------------------------------------------
@@ -1552,6 +1562,21 @@ impl Inhaltsmesser für TextInhalt
         *; h |= ego/satz/Maß(ego/text; &ego/stil; ego/skalierung; breite).
         ergo h.
     }
+
+    Grundlinie || (*ego) -> D32 { ergo ego/satz/GrundlinieOben(&ego/stil; ego/skalierung). }
+}
+
+##* Der Messer für eine Textzeile, die eine Komponente selbst malt (Textfeld): Er nennt der Anordnung nur Höhe und Grundlinie
+Zeilenmesser || schablone
+{
+    höhe, grundlinie | D32.
+}
+
+impl Inhaltsmesser für Zeilenmesser
+{
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0) { ergo 0,0; 0,0. }
+    Höhe || (*ego; breite | D32) -> D32 { ergo ego/höhe. }
+    Grundlinie || (*ego) -> D32 { ergo ego/grundlinie. }
 }
 
 impl Maler für TextInhalt

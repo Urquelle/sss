@@ -1,0 +1,131 @@
+## Beispielprogramm: std/wieland — einen Termin verschieben, seine Farbe als Hexwert tippen und fragen, ob etwas offen ist,
+## ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_abfragen.sss
+##
+## Mit `/verschiebbar` zieht man Termine im `Monatskalender` auf einen anderen Tag. Der Kalender ändert sie nicht selbst: Er
+## meldet, welcher um wie viele Tage verschoben wurde. Im `Farbwähler` lässt sich der Wert auch tippen. Und mit
+## `ui/MenüOffen()` hält ein Programm an, was hinter einem offenen Aufklappfenster nicht weiterlaufen soll.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/grafik/bild.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/datum.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/mathe/rechteck.sss".
+
+## Der Arbeitsspeicher des Programms in Bytes
+SPEICHER || 917504.
+
+Planer || schablone
+{
+    monat | Datum = { /jahr = 2026; /monat = 11; /tag = 1 }.
+    termine | [1]Monatstermin = { { /titel = »Probe«; /von = { /jahr = 2026; /monat = 11; /tag = 10 }; /stunde = 18,0 } }.
+    farbe | Farbe = { /r = 51; /g = 102; /b = 153 }.
+    ## Welche der beiden Seiten zu sehen ist
+    farbseite | Bool.
+    ## zählt nur, solange nichts offen ist
+    sekunden | D32.
+}
+
+Bauen || (ui | *Wieland; p | *Planer)
+{
+    mit ui/Einzelbild(640,0; 480,0; 1,0; 1,0)
+    {
+        wenn ¬ui/MenüOffen() ∧ ¬ui/DialogOffen() { p/sekunden += 1,0. }
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+        {
+            wenn p/farbseite { ui/Farbwähler(»farbe«; &p/farbe). ergo. }
+            e | MonatsErgebnis = ui/Monatskalender(»monat«; &p/monat; p/termine; { /zellhöhe = 48,0; /verschiebbar = wahr }).
+            wenn e/verschoben >= 0
+            {
+                termin | *Monatstermin = &p/termine[N64(e/verschoben)].
+                termin/von += { /tage = e/verschoben_tage }.
+                AusgabeZeile(»{} um {} Tage verschoben, jetzt am {}.{}.«; termin/titel; e/verschoben_tage; termin/von/tag; termin/von/monat).
+            }
+        }
+    }
+}
+
+##* Stellt den Zeiger auf die Mitte des Elements `ziel`
+ZeigeAuf || (ui | *Wieland; ziel | Kennung)
+{
+    weiche ui/Vorbild(ziel)
+    {
+        /Etwas(r) => { ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5). }
+        /Nichts => {}
+    }
+}
+
+Maustaste || (ui | *Wieland; stellung | Tastenstellung)
+{
+    ui/MausTaste(/Links; stellung; ui/MausX(); ui/MausY()).
+}
+
+##* Der Tag des Novembers im Kalender: Das Raster beginnt mit dem 26. Oktober
+Tagesfeld || (ui | *Wieland; tag | N64) -> Kennung
+{
+    ergo KennungNr(ui/KennungAus(ui/Kennung(»monat«); »tag«); tag + 5).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [SPEICHER]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        p | Planer = {}.
+        für 0..2 { Bauen(&ui; &p). }
+
+        ## den Termin vom 10. auf den 19. ziehen
+        ZeigeAuf(&ui; KennungNr(ui/KennungAus(Tagesfeld(&ui; 10); »ev«); 0)).
+        Bauen(&ui; &p).
+        Maustaste(&ui; /Gedrückt).
+        Bauen(&ui; &p).
+        ZeigeAuf(&ui; Tagesfeld(&ui; 19)).
+        Bauen(&ui; &p).
+        Maustaste(&ui; /Losgelassen).
+        Bauen(&ui; &p).
+
+        ## den Farbwähler öffnen
+        p/farbseite = wahr.
+        für 0..2 { Bauen(&ui; &p). }
+        ZeigeAuf(&ui; ui/Kennung(»farbe«)).
+        Maustaste(&ui; /Gedrückt).
+        Maustaste(&ui; /Losgelassen).
+        für 0..2 { Bauen(&ui; &p). }
+        vorher | D32 = p/sekunden.
+        für 0..2 { Bauen(&ui; &p). }
+        wenn ui/MenüOffen() ∧ p/sekunden == vorher { AusgabeZeile(»Der Farbwähler ist offen, die Uhr steht.«). }
+
+        ## in das Feld für den Hexwert tippen
+        feld | Kennung = 0.
+        mit ui/Kennungsbereich(»farbe«) { feld = ui/Kennung(»###hexwert«). }
+        ui/FordereFokus(feld).
+        für 0..2 { Bauen(&ui; &p). }
+        für 0..7 { ui/TasteGedrückt({ /taste = /Ende }). ui/TasteGedrückt({ /taste = /Rücktaste }). }
+        neu | Text = »ff8800«.
+        für i | 0..neu/länge { ui/TextEingabe(Zeichen(neu/daten[N64(i)])). }
+        Bauen(&ui; &p).
+        AusgabeZeile(»Farbe: rot {}, grün {}, blau {}«; p/farbe/r; p/farbe/g; p/farbe/b).
+        ui/TasteGedrückt({ /taste = /Escape }).
+        für 0..2 { Bauen(&ui; &p). }
+        wenn ¬ui/MenüOffen() ∧ p/sekunden > vorher { AusgabeZeile(»Geschlossen, die Uhr geht weiter.«). }
+    }
+    ergo 0.
+}

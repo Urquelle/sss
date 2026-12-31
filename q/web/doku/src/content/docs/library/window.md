@@ -89,6 +89,7 @@ Ein Programm mit Bewegung benutzt stattdessen `solange f/NächstesEreignis(&e)`:
 | `WarteAufEreignisBis(&e; wartezeit)` | wie `WarteAufEreignis`, gibt aber nach einer `Zeitspanne` auf; `unwahr`, wenn nichts kam |
 | `Größe()` | `(breite; höhe)` der Innenfläche in Pixeln |
 | `Skalierung()` | Skalierung der Anzeige als `D32`: `1,0` bei 96 dpi, `1,5`, `2,0`, … |
+| `Bildrate()` | Bilder je Sekunde des Bildschirms, auf dem das Fenster steht, als `D32`; `0`, wenn das System sie nicht nennt (bisher überall außer Windows) |
 | `SetzeZeiger(form)` | Form des Mauszeigers über dem Fenster |
 | `SetzeBerührung(weise)` | `/Eigen`: Finger und Stift kommen als `/Berührung` an; `/AlsMaus` (Vorgabe): das System ahmt eine Maus nach (wirkt nur unter Windows) |
 | `ZwischenablageLesen(&text)` | den Text der Zwischenablage (UTF-8) in einen `Textwirt` lesen; gibt `Fehler` zurück |

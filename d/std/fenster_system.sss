@@ -449,6 +449,22 @@ FensterTaste || (code | N64) -> Taste
         merkmale    | N32.
     }
 
+    FensterSchirmname || schablone   ## MONITORINFOEXW
+    {
+        angaben     | FensterSchirm.
+        gerät       | [32]N16.
+    }
+
+    ## DEVMODEW; zwischen `größe` und `bildrate` steht, was hier niemand braucht
+    FensterBildmodus || schablone
+    {
+        davor       | [34]N16.
+        größe       | N16.
+        dazwischen  | [57]N16.
+        bildrate    | N32.
+        danach      | [8]N32.
+    }
+
     FensterStellung || schablone   ## WINDOWPOS
     {
         fenster, davor      | N64.
@@ -567,6 +583,15 @@ FensterTaste || (code | N64) -> Taste
         PostMessageW             || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G32.
     }
 
+    ## Was der Bildtakt braucht
+    FensterTakt || fremd »user32«
+    {
+        MonitorFromWindow         || (hwnd | [*]N8; merkmale | N32) -> N64.
+        GetMonitorInfoW           || (schirm | N64; angaben | *FensterSchirmname) -> G32.
+        EnumDisplaySettingsW      || (gerät | *[32]N16; modus | N32; angaben | *FensterBildmodus) -> G32.
+        MsgWaitForMultipleObjects || (anzahl | N32; kennungen | *N64; alle | G32; ms | N32; maske | N32) -> N32.
+    }
+
     ## Werte aus den Kopfdateien von Windows unter ihren Namen von dort, dazu wenige eigene
     FensterWert || schablone { }
     impl FensterWert
@@ -617,6 +642,7 @@ FensterTaste || (code | N64) -> Taste
         WM_IME_SETCONTEXT       | N32 = 641.
         WM_NCMOUSELEAVE         | N32 = 674.
         WM_MOUSELEAVE           | N32 = 675.
+        WM_DISPLAYCHANGE        | N32 = 126.
         WM_DPICHANGED           | N32 = 736.
         WM_PRINTCLIENT          | N32 = 792.
         ## Fensterklasse und Fensterstile
@@ -750,6 +776,14 @@ FensterTaste || (code | N64) -> Taste
         QS_ALLINPUT                | N32 = 7423.   ## ab Windows 8 auch QS_TOUCH und QS_POINTER
         ERROR_CLASS_ALREADY_EXISTS | N32 = 1410.
         NANOS_JE_MS | G64 = 1000000.
+        ## Der Zeitgeber zählt in 100 Nanosekunden
+        NANOS_JE_ZÄHLER | G64 = 100.
+        ## Kürzere Fristen brauchen den genauen Zeitgeber: Ohne ihn wartet Windows in Schritten von rund 15,6 ms
+        NANOS_GENAU | G64 = 50000000.
+        CREATE_WAITABLE_TIMER_HIGH_RESOLUTION | N32 = 2.
+        TIMER_ALL_ACCESS | N32 = 2031619.
+        INFINITE | N32 = 4294967295.
+        ENUM_CURRENT_SETTINGS | N32 = 4294967295.
         ## Die Zwischenablage öffnen: so oft, mit so viel Pause dazwischen (ms)
         ABLAGE_VERSUCHE | N64 = 10.
         ABLAGE_PAUSE    | N32 = 5.
@@ -862,6 +896,9 @@ FensterTaste || (code | N64) -> Taste
         GlobalLock       || (speicher | [*]N8) -> Option[[*]N16].
         GlobalUnlock     || (speicher | [*]N8) -> G32.
         Sleep            || (ms | N32).
+        CreateWaitableTimerExW || (rechte | N64; name | N64; merkmale | N32; zugriff | N32) -> N64.
+        SetWaitableTimer       || (zeitgeber | N64; wann | *G64; periode | G32; routine | N64; daten | N64; wecken | G32) -> G32.
+        CloseHandle            || (kennung | N64) -> G32.
     }
 
     FensterBsVorhanden || () -> Bool { ergo wahr. }
@@ -1193,9 +1230,50 @@ FensterTaste || (code | N64) -> Taste
         ergo /UngültigesArgument.
     }
 
+    ## Wartet mit dem hochauflösenden Zeitgeber, auf Bruchteile einer Millisekunde genau; `unwahr`, wenn es ihn nicht gibt
+    ## (vor Windows 10, Fassung 1803)
+    FensterGenauWarten || (nanos | G64) -> Bool
+    {
+        zeitgeber | N64 = FensterKern/CreateWaitableTimerExW(0; 0; FensterWert/CREATE_WAITABLE_TIMER_HIGH_RESOLUTION; FensterWert/TIMER_ALL_ACCESS).
+        wenn zeitgeber == 0 { ergo unwahr. }
+        ## negativ heißt: von jetzt an
+        wann | G64 = -((nanos + FensterWert/NANOS_JE_ZÄHLER - 1) : FensterWert/NANOS_JE_ZÄHLER).
+        gestellt | Bool = FensterKern/SetWaitableTimer(zeitgeber; &wann; 0; 0; 0; 0) != 0.
+        wenn gestellt { FensterTakt/MsgWaitForMultipleObjects(1; &zeitgeber; 0; FensterWert/INFINITE; FensterWert/QS_ALLINPUT). }
+        FensterKern/CloseHandle(zeitgeber).
+        ergo gestellt.
+    }
+
+    ## Die Bildrate des Bildschirms, auf dem das Fenster gerade steht. Nachgesehen wird nur, wenn es ein anderer ist oder
+    ## jemand den Bildschirm umgestellt hat (`WM_DISPLAYCHANGE`)
+    FensterBsBildrate || (z | *FensterZustand) -> D32
+    {
+        weiche FensterBsHwnd(z)
+        {
+            /Nichts      => { ergo 0,0. }
+            /Etwas(hwnd) =>
+            {
+                schirm | N64 = FensterTakt/MonitorFromWindow(hwnd; FensterWert/MONITOR_DEFAULTTONEAREST).
+                wenn z/schirm == schirm { ergo z/bildrate. }
+                z/schirm = schirm.
+                z/bildrate = 0,0.
+                name | FensterSchirmname = {}.
+                name/angaben/größe = N32(TypGröße(FensterSchirmname)).
+                wenn FensterTakt/GetMonitorInfoW(schirm; &name) == 0 { ergo 0,0. }
+                modus | FensterBildmodus = { /größe = N16(TypGröße(FensterBildmodus)) }.
+                wenn FensterTakt/EnumDisplaySettingsW(&name/gerät; FensterWert/ENUM_CURRENT_SETTINGS; &modus) == 0 { ergo 0,0. }
+                ## 0 und 1 heißen: was die Karte von selbst nimmt
+                wenn modus/bildrate > 1 { z/bildrate = D32(modus/bildrate). }
+                ergo z/bildrate.
+            }
+        }
+        ergo 0,0.
+    }
+
     ## Wartet höchstens `nanos`, bis eine Nachricht ansteht
     FensterBsWartenBis || (nanos | G64)
     {
+        wenn nanos < FensterWert/NANOS_GENAU ∧ FensterGenauWarten(nanos) { ergo. }
         ms | G64 = (nanos + FensterWert/NANOS_JE_MS - 1) : FensterWert/NANOS_JE_MS.
         länger_nicht | G64 = G64(G32/MAX) - 1.
         wenn ms > länger_nicht { ms = länger_nicht. }
@@ -2339,6 +2417,7 @@ FensterTaste || (code | N64) -> Taste
                     ergo wahr; 1.
                 }
             }
+            FensterWert/WM_DISPLAYCHANGE => { z/schirm = 0. }
             FensterWert/WM_DPICHANGED =>
             {
                 neu | D32 = D32(wparam % FensterWert/HÄLFTE) : FensterWert/USER_DEFAULT_SCREEN_DPI.
@@ -2874,6 +2953,7 @@ sonst
     FensterBsZeichnen || (z | *FensterZustand; teil | Schnittbereich) {}
     FensterBsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64) {}
     FensterBsSkalierung || (z | *FensterZustand) -> D32 { ergo 1,0. }
+    FensterBsBildrate || (z | *FensterZustand) -> D32 { ergo 0,0. }
     FensterBsSetzeZeiger || (z | *FensterZustand) {}
     FensterBsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler { ergo /NichtUnterstützt. }
     FensterBsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler { ergo /NichtUnterstützt. }
