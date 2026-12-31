@@ -377,7 +377,7 @@ Programm vorher ab, löscht ihn das nächste, das auf diesem Rechner unter demse
 
 ## HTTP
 
-`Http || #import "std/http.sss".`. Der `HttpAuftraggeber` schickt Anfragen über HTTP/1.1 und empfängt die Antworten. Er hebt freie
+`Http || #import "std/http.sss".`. Der `HttpAuftraggeber` schickt Anfragen über HTTP/1.1 oder HTTP/2 und empfängt die Antworten. Er hebt freie
 Verbindungen auf und benutzt sie wieder, folgt Weiterleitungen und entpackt gzip von selbst. Mehrere Fäden dürfen ihn zugleich
 benutzen.
 
@@ -434,6 +434,7 @@ Ausführen || () -> G32
 | `q/Abbrechen()` | aus einem anderen Faden: Alles, was aus der Anfrage läuft, meldet `Geschlossen` |
 | `w/Status()`, `w/IstErfolg()` | 404 oder 500 ist kein Fehler; `IstErfolg` heißt 200 bis 299 |
 | `w/Kopf(name)`, `w/Kopfzeilen()`, `w/Adresse()` | gelten bis `Freigeben`; `Adresse` nennt die Herkunft nach allen Weiterleitungen |
+| `w/Fassung()` | `/Http10`, `/Http11` oder `/Http2` |
 | `w/LeseAlles(grenze)` | der ganze Inhalt; `PufferVoll`, wenn er länger ist |
 | `w/LeseRoh(puffer)` | stückweise; `HttpAntwort` ist eine `LeserQuelle` |
 | `Webadresse/Lese(text)` | zerlegt eine Adresse in Schema, Rechner, Port, Pfad, Abfrage und Abschnitt |
@@ -451,7 +452,13 @@ warten beide aufeinander, bis die Frist abläuft.
 alles, wie es war. Zu einem anderen Rechner oder Port gehen `Authorization`, `Cookie`, `Proxy-Authorization` und ein eigener `Host` nicht mit.
 
 **Wiederholen.** Bricht eine aufgehobene Verbindung weg, bevor etwas von der Antwort da ist, versucht er es einmal neu, aber nicht bei
-`POST` und `PATCH`: Die Gegenseite könnte schon gehandelt haben.
+`POST` und `PATCH`: Die Gegenseite könnte schon gehandelt haben. Sagt sie bei HTTP/2 ausdrücklich, dass sie eine Anfrage nicht bearbeitet
+hat, gilt das für jede Methode. Ein Rumpf aus einer Quelle geht nur einmal hinaus.
+
+**HTTP/2.** Bei `https` nimmt er es von selbst, wenn die Gegenseite es anbietet. Dann laufen viele Anfragen zugleich über eine
+Verbindung; lässt die Gegenseite keine weitere zu, öffnet er noch eine. Am Programm ändert sich nichts, und `http` bleibt bei HTTP/1.1.
+Macht eine Gegenseite dabei Ärger, schaltet `HttpAuftraggeber/Neu({}; /NurHttp11)` es ab. Der `HttpAuftragnehmer` spricht bisher nur
+HTTP/1.1.
 
 **https.** Geht ohne weiteres Zutun; das Zertifikat wird immer geprüft, wie bei [std/tls](#verschlüsselt-tls). Eigene Wurzeln gelten für alle
 Verbindungen eines Auftraggebers: `HttpAuftraggeber/Neu({ /wurzeln = pem })`. Eine Weiterleitung von `https` nach `http` ist ein Fehler

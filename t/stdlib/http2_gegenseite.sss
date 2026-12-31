@@ -1,0 +1,326 @@
+## Prüfmodul für http2.sss und http2_warten.sss: ein Auftragnehmer, der einzelne HTTP/2-Rahmen liest und schickt, auch falsche. Was
+## er tut, steht je Prüfung in einem Drehbuch, einer Routine in einem eigenen Faden. Nur Loopback, Port 0.
+
+#import "std/ea.sss".
+#import "std/hpack.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/tls.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+
+GEDULD || 20.     ##* Sekunden, die ein Schritt höchstens dauern darf
+GRENZE || 100000. ##* für `LeseAlles`
+PUFFER || 16384.
+
+##* So nennt `Leitung/Nimm` das Ende der Verbindung
+KEIN_RAHMEN | N8 = #! 255.
+
+BEIDE_PROTOKOLLE | [2]Text = { »h2«; »http/1.1« }.
+NUR_ALTES        | [1]Text = { »http/1.1« }.
+
+Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
+In   || (millisekunden | N32) -> Frist { ergo Frist/In(Zeitspanne/AusMillisekunden(millisekunden)). }
+
+## Lebt länger als der Speicherwirt des Fadens, der sie startet
+gegenseite_wirt | Haldenwirt.
+
+Gegenseite || schablone
+{
+    drehbuch | Option[(*Gegenseite)].
+    lauscher | TcpLauscher.
+    ausweis  | TlsAusweis.
+    faden    | Faden.
+    beendet  | Bool.
+    nummer   | N64.      ##* für Drehbücher, die mehrere Fälle spielen
+    angekommen, weiter | Semaphor. ##* damit sich beide Seiten absprechen können
+}
+
+impl Gegenseite
+{
+    Beginne || (*ego; drehbuch | (*Gegenseite); nummer | N64 = 0)
+    {
+        lauscher; fehler |= TcpLauscher/Lauschen(0).
+        PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
+        *ego = {
+            /drehbuch = /Etwas(drehbuch); /lauscher = lauscher; /ausweis = LiesAusweis(GUT); /nummer = nummer;
+            /angekommen = Semaphor/Neu(0); /weiter = Semaphor/Neu(0)
+        }.
+        faden; status |= Starten(Spielen; ego).
+        PrüfeFehler(status; /KeinFehler; »Starten«).
+        ego/faden = faden.
+    }
+
+    ##* `https://127.0.0.1:port` und dahinter `pfad`; gehört dem Aufrufer
+    Adresse || (*ego; pfad | Text) -> Textwirt
+    {
+        ergo FormatiereText(»https://{}{}«; ego/lauscher/Adresse(); pfad).
+    }
+
+    ##* Nimmt die nächste Verbindung an und verschlüsselt sie
+    NimmAn || (*ego; protokolle | []Text = BEIDE_PROTOKOLLE) -> Leitung
+    {
+        ego/lauscher/SetzeFrist(Bald()).
+        v; fehler |= ego/lauscher/Annehmen().
+        PrüfeFehler(fehler; /KeinFehler; »Annehmen«).
+        ausweise | [1]TlsAusweis = { ego/ausweis }.
+        urkunden | Liste[*TlsUrkunde] = {}.
+        final TlsUrkundenLoslassen(&urkunden).
+        PrüfeFehler(TlsUrkundenHalten(ausweise; &urkunden); /KeinFehler; »Halten«).
+        PrüfeFehler(TlsAnnehmen(v/kennung; urkunden/Sicht(); Bald(); protokolle); /KeinFehler; »Handschlag«).
+        v/SetzeFrist(Bald()).
+        ergo {
+            /v = v; /eingang = Liste[N8]/Neu(&gegenseite_wirt); /inhalt = Liste[N8]/Neu(&gegenseite_wirt);
+            /entschlüssler = HpackEntschlüssler/Neu(&gegenseite_wirt); /zeilen = HpackZeilen/Neu(&gegenseite_wirt)
+        }.
+    }
+
+    ##* Wie `NimmAn`; danach ist der Vorspann gelesen und die eigenen Einstellungen (ein fertiger Inhalt) sind geschickt
+    NimmZwei || (*ego; einstellungen | []N8 = {}) -> Leitung
+    {
+        l | Leitung = ego/NimmAn().
+        l/NimmVorspann().
+        l/Schicke(Http2Art/EINSTELLUNGEN; 0; 0; einstellungen).
+        l/Schicke(Http2Art/EINSTELLUNGEN; Http2Flagge/BESTÄTIGT; 0; {}).
+        ergo l.
+    }
+
+    ##* Wartet, bis das Drehbuch zu Ende ist. Vorher muss der Auftraggeber freigegeben sein.
+    Ende || (*ego)
+    {
+        Warten(&ego/faden).
+        ego/lauscher/Freigeben().
+        ego/ausweis/Freigeben().
+    }
+}
+
+Spielen || (g | *Gegenseite) { weiche g/drehbuch { /Etwas(spiele) => { spiele(g). } /Nichts => {} } }
+
+##* Eine angenommene Verbindung. Was `Nimm` zuletzt gelesen hat, steht in `flaggen`, `strom` und `inhalt`.
+Leitung || schablone
+{
+    v             | TcpVerbindung.
+    eingang       | Liste[N8].
+    entschlüssler | HpackEntschlüssler.
+    zeilen        | HpackZeilen.
+    flaggen       | N8.
+    strom         | N64.
+    inhalt        | Liste[N8].
+}
+
+impl Leitung
+{
+    ##* Liest, bis so viele Bytes da sind; unwahr, wenn die Verbindung vorher endet
+    Fülle || (*ego; anzahl | N64) -> Bool
+    {
+        puffer | [PUFFER]N8 = {}.
+        solange ego/eingang/länge < anzahl
+        {
+            n; fehler |= ego/v/LeseRoh(puffer).
+            PrüfeWahr(fehler != /Zeitüberschreitung; »Gegenseite wartet vergeblich«).
+            wenn n == 0 ∨ fehler/IstNio() { ergo unwahr. }
+            ego/eingang/VersucheAnhängenAlle(puffer[..n]).
+        }
+        ergo wahr.
+    }
+
+    ##* Womit jeder Auftraggeber beginnt, samt seinen Einstellungen
+    NimmVorspann || (*ego)
+    {
+        PrüfeWahr(TlsSpricht(ego/v/kennung; »h2«); »HTTP/2 ausgehandelt«).
+        ego/Fülle(HTTP2_VORSPANN/länge).
+        PrüfeGleich(BytesAlsText(ego/eingang/Sicht()[..HTTP2_VORSPANN/länge]); HTTP2_VORSPANN; »Vorspann«).
+        ego/Verbrauche(HTTP2_VORSPANN/länge).
+        PrüfeGleich(ego/Nimm(); Http2Art/EINSTELLUNGEN; »zuerst die Einstellungen«).
+    }
+
+    Verbrauche || (*ego; anzahl | N64)
+    {
+        alles | []N8 = ego/eingang/Sicht().
+        SpeicherVerschieben(alles/daten; alles/daten + anzahl; alles/länge - anzahl).
+        ego/eingang/länge -= anzahl.
+    }
+
+    ##* Der nächste Rahmen, gleich welcher
+    Nimm || (*ego) -> N8
+    {
+        wenn ¬ego/Fülle(HTTP2_RAHMENKOPF) { ergo KEIN_RAHMEN. }
+        länge | N64 = Http2ZahlLesen(ego/eingang/Sicht()[..HTTP2_BYTES_LÄNGE]).
+        PrüfeWahr(länge <= HTTP2_RAHMEN; »Rahmen nicht zu groß«).
+        wenn ¬ego/Fülle(HTTP2_RAHMENKOPF + länge) { ergo KEIN_RAHMEN. }
+        da | []N8 = ego/eingang/Sicht().
+        art | N8 = da[HTTP2_BYTES_LÄNGE].
+        ego/flaggen = da[HTTP2_BYTES_LÄNGE + 1].
+        ego/strom = Http2ZahlLesen(da[HTTP2_BYTES_LÄNGE + 2..HTTP2_RAHMENKOPF]).
+        ego/inhalt/Leeren().
+        ego/inhalt/VersucheAnhängenAlle(da[HTTP2_RAHMENKOPF..HTTP2_RAHMENKOPF + länge]).
+        ego/Verbrauche(HTTP2_RAHMENKOPF + länge).
+        ergo art.
+    }
+
+    ##* Der nächste Rahmen dieser Art; Fenster und Bestätigungen dürfen davor kommen, sonst nichts
+    Erwarte || (*ego; art | N8; name | Text)
+    {
+        solange wahr
+        {
+            da | N8 = ego/Nimm().
+            wenn da == art { ergo. }
+            nebenher | Bool = da == Http2Art/FENSTER ∨ (da == Http2Art/EINSTELLUNGEN ∧ ego/flaggen == Http2Flagge/BESTÄTIGT).
+            wenn ¬nebenher { PrüfeGleich(da; art; name). }
+        }
+    }
+
+    ##* Der nächste Auftrag; liefert seinen Strom, seine Kopfzeilen stehen in `zeilen`
+    NimmAuftrag || (*ego; name | Text) -> N64
+    {
+        ego/Erwarte(Http2Art/KOPF; name).
+        PrüfeWahr(Http2HatFlagge(ego/flaggen; Http2Flagge/KOPFENDE); name).
+        PrüfeFehler(ego/entschlüssler/Lies(ego/inhalt/Sicht(); &ego/zeilen; GRENZE; HTTP_KOPF_ZEILEN); /KeinFehler; name).
+        ergo ego/strom.
+    }
+
+    Kopf || (*ego; name | Text) -> Text
+    {
+        für i | 0..ego/zeilen/Anzahl()
+        {
+            z | HpackFeld = ego/zeilen/Zeile(N64(i)).
+            wenn z/name == name { ergo z/wert. }
+        }
+        ergo »«.
+    }
+
+    ##* Liest den Rumpf eines Auftrags bis zu seinem Ende
+    NimmRumpf || (*ego; ziel | *Liste[N8]; name | Text)
+    {
+        solange wahr
+        {
+            ego/Erwarte(Http2Art/DATEN; name).
+            ziel/VersucheAnhängenAlle(ego/inhalt/Sicht()).
+            wenn Http2HatFlagge(ego/flaggen; Http2Flagge/STROMENDE) { ergo. }
+        }
+    }
+
+    Schicke || (*ego; art | N8; flaggen | N8; strom | N64; inhalt | []N8)
+    {
+        rahmen | Liste[N8] = Liste[N8]/Neu(&gegenseite_wirt).
+        final rahmen/Freigeben().
+        vorn | [HTTP2_RAHMENKOPF]N8 = {}.
+        Http2ZahlSchreiben(vorn[..HTTP2_BYTES_LÄNGE]; inhalt/länge).
+        vorn[HTTP2_BYTES_LÄNGE] = art.
+        vorn[HTTP2_BYTES_LÄNGE + 1] = flaggen.
+        Http2ZahlSchreiben(vorn[HTTP2_BYTES_LÄNGE + 2..]; strom).
+        rahmen/VersucheAnhängenAlle(vorn).
+        rahmen/VersucheAnhängenAlle(inhalt).
+        ego/v/SchreibeRoh(rahmen/Sicht()).
+    }
+
+    ##* Ein Rahmen, der aus einer Zahl besteht: Fenster oder Zurücksetzen
+    SchickeZahl || (*ego; art | N8; strom | N64; zahl | N64)
+    {
+        inhalt | [HTTP2_BYTES_NUMMER]N8 = {}.
+        Http2ZahlSchreiben(inhalt; zahl).
+        ego/Schicke(art; 0; strom; inhalt).
+    }
+
+    SchickeAbschied || (*ego; letzter | N64; grund | N64)
+    {
+        inhalt | [HTTP2_BYTES_ABSCHIED]N8 = {}.
+        Http2ZahlSchreiben(inhalt[..HTTP2_BYTES_NUMMER]; letzter).
+        Http2ZahlSchreiben(inhalt[HTTP2_BYTES_NUMMER..]; grund).
+        ego/Schicke(Http2Art/ABSCHIED; 0; 0; inhalt).
+    }
+
+    SchickeKopf || (*ego; strom | N64; flaggen | N8; felder | []HpackFeld)
+    {
+        block | Liste[N8] = Liste[N8]/Neu(&gegenseite_wirt).
+        final block/Freigeben().
+        für f | felder { HpackKodiere(&block; f/name; f/wert). }
+        ego/Schicke(Http2Art/KOPF; flaggen + Http2Flagge/KOPFENDE; strom; block/Sicht()).
+    }
+
+    ##* Status 200, sonst nichts; der Rumpf kommt noch
+    Beginne || (*ego; strom | N64)
+    {
+        felder | [1]HpackFeld = { { /name = »:status«; /wert = »200« } }.
+        ego/SchickeKopf(strom; 0; felder).
+    }
+
+    SchickeEnde || (*ego; strom | N64; text | Text) { ego/Schicke(Http2Art/DATEN; Http2Flagge/STROMENDE; strom; Textbytes(text)). }
+
+    Antworte || (*ego; strom | N64; text | Text)
+    {
+        ego/Beginne(strom).
+        ego/SchickeEnde(strom; text).
+    }
+
+    ##* Wartet, bis der Auftraggeber geht, und nimmt bis dahin alles hin
+    Zu || (*ego)
+    {
+        solange ego/Nimm() != KEIN_RAHMEN { }
+        ego/Freigeben().
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/v/Freigeben().
+        ego/eingang/Freigeben().
+        ego/inhalt/Freigeben().
+        ego/zeilen/Freigeben().
+        ego/entschlüssler/Freigeben().
+    }
+}
+
+##* Ein Auftraggeber, der den Ausweis der Gegenseite kennt
+MitWurzel || (fassungen | HttpFassungen = /AuchHttp2) -> HttpAuftraggeber
+{
+    a; fehler |= HttpAuftraggeber/Neu({ /wurzeln = Wurzel() }; fassungen).
+    PrüfeFehler(fehler; /KeinFehler; »Neu mit Wurzel«).
+    ergo a.
+}
+
+##* Schickt eine Anfrage und liest die Antwort ganz; `soll` ist ihr Rumpf
+Frage || (a | *HttpAuftraggeber; g | *Gegenseite; methode | HttpMethode; rumpf | []N8; soll | Text; name | Text) -> HttpFassung
+{
+    adresse | Textwirt = g/Adresse(»/«).
+    final adresse/Freigeben().
+    anfrage |= HttpAnfrage/Neu(methode; adresse/AlsText()).
+    final anfrage/Freigeben().
+    wenn rumpf/länge > 0 { anfrage/SetzeRumpf(rumpf). }
+    antwort; fehler |= a/Sende(&anfrage; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; name).
+    final antwort/Freigeben().
+    LiesGanz(&antwort; soll; name).
+    ergo antwort/Fassung().
+}
+
+LiesGanz || (antwort | *HttpAntwort; soll | Text; name | Text)
+{
+    text; status |= antwort/LeseAlles(GRENZE).
+    PrüfeFehler(status; /KeinFehler; name).
+    PrüfeGleich(BytesAlsText(text/Sicht()); soll; name).
+    text/Freigeben().
+}
+
+##* Holt etwas, das misslingen soll, im Kopf oder erst im Rumpf
+Misslingt || (a | *HttpAuftraggeber; g | *Gegenseite; methode | HttpMethode; soll | Fehler; name | Text)
+{
+    adresse | Textwirt = g/Adresse(»/«).
+    final adresse/Freigeben().
+    anfrage |= HttpAnfrage/Neu(methode; adresse/AlsText()).
+    final anfrage/Freigeben().
+    antwort; fehler |= a/Sende(&anfrage; Bald()).
+    final antwort/Freigeben().
+    wenn fehler/IstIo()
+    {
+        text; status |= antwort/LeseAlles(GRENZE).
+        text/Freigeben().
+        fehler = status.
+    }
+    PrüfeFehler(fehler; soll; name).
+}

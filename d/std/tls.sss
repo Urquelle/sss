@@ -145,6 +145,7 @@ TlsSitzung || schablone
     unterwegs     | Liste[N8].   ##* verschlüsselt und noch nicht ganz verschickt; gehört dem, der gerade schreibt
     unterwegs_von | N64.
     urkunde       | Option[*TlsUrkunde]. ##* mit der sie angenommen wurde
+    protokoll     | Liste[N8].   ##* worauf sich beide geeinigt haben (ALPN); ändert sich nach dem Handschlag nicht mehr
 }
 
 impl TlsSitzung
@@ -223,29 +224,54 @@ impl TlsSitzung
         unerreichbar.
     }
 
-    ## Welche der Urkunden passt zu dem Namen, den die Gegenseite nennt? Die Bytes bleiben für den Handschlag liegen.
-    Wählen || (*ego; p | *NetzPlatz; urkunden | []*TlsUrkunde) -> (stelle | N64 = 0; fehler | Fehler = /KeinFehler)
+    ## Wartet, bis die Begrüßung ganz da ist. Ihre Bytes bleiben für den Handschlag liegen.
+    Begrüßung || (*ego; p | *NetzPlatz; speicher | *Liste[N8]) -> (inhalt | []N8 = {}; fehler | Fehler = /KeinFehler)
     {
-        wenn urkunden/länge == 1 { ergo 0. }
-        gruß | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
-        final gruß/Freigeben().
         solange wahr
         {
-            fertig; name |= TlsGrußLesen(ego/bs/eingang/Offen(); &gruß) oder_ergo.
-            wenn fertig { ergo TlsUrkundeFür(urkunden; name). }
+            fertig; inhalt |= TlsGrußInhalt(ego/bs/eingang/Offen(); speicher) oder_ergo.
+            wenn fertig { ergo inhalt. }
             ego/MehrHandschlag(p) oder_ergo.
         }
         unerreichbar.
     }
 
-    Annehmen || (*ego; p | *NetzPlatz; urkunden | []*TlsUrkunde) -> Fehler
+    ##* Bietet die Protokolle im Handschlag an, das liebste zuerst
+    Biete || (*ego; protokolle | []Text) -> Fehler
     {
-        stelle |= ego/Wählen(p; urkunden) oder_ergo.
+        wenn protokolle/länge == 0 { ergo /KeinFehler. }
+        liste | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
+        final liste/Freigeben().
+        für t | protokolle
+        {
+            liste/VersucheAnhängen(N8(t/länge)) oder_ergo.
+            liste/VersucheAnhängenAlle(Textbytes(t)) oder_ergo.
+        }
+        ergo TlsBsBiete(&ego/bs; liste/Sicht()).
+    }
+
+    ## Nur bei mehreren Urkunden oder Protokollen gibt es vor dem Handschlag etwas zu wählen
+    Annehmen || (*ego; p | *NetzPlatz; urkunden | []*TlsUrkunde; protokolle | []Text) -> Fehler
+    {
+        gruß | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
+        final gruß/Freigeben().
+        inhalt | []N8 = {}.
+        wenn urkunden/länge > 1 ∨ protokolle/länge > 0
+        {
+            gelesen |= ego/Begrüßung(p; &gruß) oder_ergo.
+            inhalt = gelesen.
+        }
+        stelle | N64 = 0.
+        wenn urkunden/länge > 1 { stelle = TlsUrkundeFür(urkunden; TlsGrußName(inhalt)). }
         urkunde | *TlsUrkunde = urkunden[stelle].
         TlsUrkundeHalten(urkunde).
         ego/urkunde = /Etwas(urkunde).
         TlsBsBeginneAnnehmen(&ego/bs; &urkunde/bs) oder_ergo.
-        ergo ego/Handschlag(p).
+        ## Passt keins, geht es ohne weiter
+        gewählt | [1]Text = { TlsGrußProtokoll(inhalt; protokolle) }.
+        wenn gewählt[0]/länge > 0 { ego/Biete(gewählt) oder_ergo. }
+        ego/Handschlag(p) oder_ergo.
+        ergo TlsBsProtokoll(&ego/bs; &ego/protokoll).
     }
 }
 
@@ -316,11 +342,14 @@ impl NetzAufsatz für TlsSitzung
 
     IstLeer || (*ego) -> Bool { ergo ¬ego/zu_ende ∧ TlsBsIstLeer(&ego/bs). }
 
+    Protokoll || (*ego) -> Text { ergo BytesAlsText(ego/protokoll/Sicht()). }
+
     Freigeben || (*ego)
     {
         TlsBsFreigeben(&ego/bs).
         weiche ego/urkunde { /Etwas(u) => { TlsUrkundeLoslassen(u). } /Nichts => {} }
         ego/unterwegs/Freigeben().
+        ego/protokoll/Freigeben().
         Freigeben(ego; &netz_wirt).
     }
 }
@@ -377,6 +406,7 @@ TlsAuftraggeber || schablone
 {
     name          | Text.
     einstellungen | *TlsEinstellungen.
+    protokolle    | []Text. ##* die sie sprechen könnte, das liebste zuerst
     frist         | Frist.
     nochmal       | Bool. ##* gescheitert, aber eine neue Verbindung kann gelingen
 }
@@ -389,6 +419,7 @@ impl TlsRolle für TlsAuftraggeber
         final wurzeln/Freigeben().
         TlsPemLesen(ego/einstellungen/wurzeln; &wurzeln) oder_ergo.
         TlsBeginne(s; ego/name; &wurzeln) oder_ergo.
+        s/Biete(ego/protokolle) oder_ergo.
         ## Der erste Schritt schreibt nur die Begrüßung
         *; begonnen |= TlsBsHandschlag(&s/bs).
         wenn begonnen/IstNio() { ergo begonnen. }
@@ -396,7 +427,13 @@ impl TlsRolle für TlsAuftraggeber
         status | Fehler = s/Handschlag(p).
         ego/Merke(bietet_13; status).
         wenn status/IstNio() { ergo status. }
-        ergo TlsBsPrüfe(&s/bs; &wurzeln; ego/frist).
+        TlsBsPrüfe(&s/bs; &wurzeln; ego/frist) oder_ergo.
+        TlsBsProtokoll(&s/bs; &s/protokoll) oder_ergo.
+        gewählt | Text = BytesAlsText(s/protokoll/Sicht()).
+        wenn gewählt/länge == 0 { ergo /KeinFehler. }
+        für t | ego/protokolle { wenn t == gewählt { ergo /KeinFehler. } }
+        ## Das hat niemand angeboten
+        ergo /UngültigesFormat.
     }
 }
 
@@ -417,12 +454,13 @@ impl TlsAuftraggeber
 
 TlsAuftragnehmer || schablone
 {
-    urkunden | []*TlsUrkunde. ##* mindestens eine
+    urkunden   | []*TlsUrkunde. ##* mindestens eine
+    protokolle | []Text.        ##* wie bei `TlsAuftraggeber`
 }
 
 impl TlsRolle für TlsAuftragnehmer
 {
-    Durchführen || (*ego; s | *TlsSitzung; p | *NetzPlatz) -> Fehler { ergo s/Annehmen(p; ego/urkunden). }
+    Durchführen || (*ego; s | *TlsSitzung; p | *NetzPlatz) -> Fehler { ergo s/Annehmen(p; ego/urkunden; ego/protokolle). }
 }
 
 ## Der Handschlag auf einem Platz, den der Aufrufer betreten hat
@@ -436,6 +474,7 @@ TlsAufsetzen || (p | *NetzPlatz; rolle | *dyn TlsRolle) -> Fehler
         /Etwas(s) =>
         {
             s/unterwegs = Liste[N8]/Neu(&netz_wirt).
+            s/protokoll = Liste[N8]/Neu(&netz_wirt).
             status | Fehler = NetzSchreibenBeginnen(p).
             wenn status/IstIo()
             {
@@ -481,19 +520,38 @@ TlsVerschlüsselnAls || (kennung | NetzKennung; rolle | *dyn TlsRolle; frist | F
 TLS_VERSUCHE || 2.
 
 ##* `nochmal`: Es ist gescheitert, kann mit einer neuen Verbindung aber gelingen (`TlsAuftraggeber/Merke`)
-TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstellungen | *TlsEinstellungen)
+##* `protokolle`: was über die Verbindung gehen könnte, das liebste zuerst; was es wird, sagt danach `TlsSpricht`
+TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstellungen | *TlsEinstellungen; protokolle | []Text = {})
     -> (nochmal | Bool; fehler | Fehler)
 {
-    rolle | TlsAuftraggeber = { /name = name; /einstellungen = einstellungen; /frist = frist }.
+    rolle | TlsAuftraggeber = { /name = name; /einstellungen = einstellungen; /protokolle = protokolle; /frist = frist }.
     status | Fehler = TlsVerschlüsselnAls(kennung; &rolle; frist).
     ergo rolle/nochmal; status.
 }
 
-## `urkunden` muss der Aufrufer so lange halten
-TlsAnnehmen || (kennung | NetzKennung; urkunden | []*TlsUrkunde; frist | Frist) -> Fehler
+## `urkunden` muss der Aufrufer so lange halten; `protokolle` wie bei `TlsVerschlüsseln`
+TlsAnnehmen || (kennung | NetzKennung; urkunden | []*TlsUrkunde; frist | Frist; protokolle | []Text = {}) -> Fehler
 {
-    rolle | TlsAuftragnehmer = { /urkunden = urkunden }.
+    rolle | TlsAuftragnehmer = { /urkunden = urkunden; /protokolle = protokolle }.
     ergo TlsVerschlüsselnAls(kennung; &rolle; frist).
+}
+
+##* Haben sich beide Seiten im Handschlag auf dieses Protokoll geeinigt?
+TlsSpricht || (kennung | NetzKennung; protokoll | Text) -> Bool
+{
+    weiche NetzBetreten(kennung)
+    {
+        /Nichts   => { ergo unwahr. }
+        /Etwas(p) =>
+        {
+            final NetzVerlassen(p).
+            weiche NetzAufsatzVon(p)
+            {
+                /Nichts   => { ergo unwahr. }
+                /Etwas(a) => { ergo a/Protokoll() == protokoll. }
+            }
+        }
+    }
 }
 
 ##* Eine verschlüsselte Verbindung aus `Verbinden`, `Über` oder `Annehmen`. Kopien meinen dieselbe Verbindung.

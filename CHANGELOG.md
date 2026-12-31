@@ -6,6 +6,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **HTTP/2 im `HttpAuftraggeber` (`std/http.sss`, `sss-knhy.4`):** Bei `https` spricht er HTTP/2, wenn die Gegenseite es anbietet; viele Anfragen laufen dann zugleich über eine Verbindung. Programme bleiben, wie sie sind. `antwort/Fassung()` nennt die Fassung, `HttpAuftraggeber/Neu({}; /NurHttp11)` schaltet HTTP/2 ab. Frist und `Abbrechen` treffen nur die eine Anfrage. Hat die Gegenseite eine Anfrage ausdrücklich nicht bearbeitet, wird sie einmal wiederholt, auch bei `POST`. `http` und WebSocket bleiben bei HTTP/1.1, ebenso der `HttpAuftragnehmer`.
+  - Neues Modul `std/hpack.sss`: die Kompression der Kopfzeilen nach RFC 7541.
+
 ### Behoben
 - **Wieland: Doppelklick an zwei Stellen (`sss-2qxg`):** Zwei schnelle Klicks an verschiedenen Stellen derselben Fläche galten als Doppelklick, etwa im Codeeditor. Jetzt dürfen sie höchstens 4 Punkte auseinanderliegen, beim Finger 16.
 - **`std/tls` und `https` unter Windows: Rechner nach der Umstellung auf TLS 1.3 (`sss-8x9e`):** Sprach ein Rechner erst nur TLS 1.2 und dann nur noch TLS 1.3, scheiterte die nächste Verbindung mit `UngültigesFormat` oder `VerbindungGetrennt`. `TlsVerbindung/Verbinden` und `HttpAuftraggeber` verbinden sich in diesem Fall jetzt einmal neu. Bei `TlsVerbindung/Über` gelingt es weiterhin erst mit der nächsten Verbindung.

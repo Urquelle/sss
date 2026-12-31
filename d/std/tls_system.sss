@@ -161,8 +161,12 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         SECBUFFER_STREAM_TRAILER        | N32 = 6.
         SECBUFFER_STREAM_HEADER         | N32 = 7.
         SECBUFFER_ALERT                 | N32 = 17.
+        SECBUFFER_APPLICATION_PROTOCOLS | N32 = 18.
+        SecApplicationProtocolNegotiationExt_ALPN        | N32 = 2.
+        SecApplicationProtocolNegotiationStatus_Success  | N32 = 1.
         SCHANNEL_SHUTDOWN               | N32 = 1.
         SECPKG_ATTR_STREAM_SIZES        | N32 = 4.
+        SECPKG_ATTR_APPLICATION_PROTOCOL | N32 = 35.
         SECPKG_ATTR_REMOTE_CERT_CONTEXT | N32 = 83.
         SECPKG_ATTR_CONNECTION_INFO     | N32 = 90.
 
@@ -284,6 +288,26 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
     {
         fassung | N32.
         verfahren, stärke, streuwert, streuwertstärke, austausch, austauschstärke | N32.
+    }
+
+    ## So lang ist ein Protokollname höchstens, MAX_PROTOCOL_ID_SIZE
+    TLS_PROTOKOLL_PLATZ || 255.
+
+    ## SecPkgContext_ApplicationProtocol
+    TlsBsProtokollwahl || schablone
+    {
+        stand | N32.
+        art   | N32.
+        länge | N8.
+        name  | [TLS_PROTOKOLL_PLATZ]N8.
+    }
+
+    ## Anfang von SEC_APPLICATION_PROTOCOLS mit einer einzigen Liste. Deren Länge (2 Bytes) und die Namen folgen direkt, deshalb
+    ## stehen sie nicht hier: Eine Schablone hätte dahinter Lücken.
+    TlsBsProtokollkopf || schablone
+    {
+        größe | N32. ##* von allem, was dahinter kommt
+        art   | N32.
     }
 
     ## CERT_CONTEXT
@@ -435,6 +459,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         DecryptMessage             || (kontext | *TlsBsKennung; puffer | *TlsBsPufferliste; nummer | N32; güte | Option[*N32]) -> N32.
         FrageGrößen                || (kontext | *TlsBsKennung; was | N32; ziel | *TlsBsGrößen) -> N32 = »QueryContextAttributesW«.
         FrageArt                   || (kontext | *TlsBsKennung; was | N32; ziel | *TlsBsVerbindungsart) -> N32 = »QueryContextAttributesW«.
+        FrageProtokoll             || (kontext | *TlsBsKennung; was | N32; ziel | *TlsBsProtokollwahl) -> N32 = »QueryContextAttributesW«.
         FrageZertifikat            || (kontext | *TlsBsKennung; was | N32; ziel | *Option[*TlsBsZertifikat]) -> N32 = »QueryContextAttributesW«.
         DeleteSecurityContext      || (kontext | *TlsBsKennung) -> N32.
         FreeContextBuffer          || (puffer | [*]N8) -> N32.
@@ -762,6 +787,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         ohne_ausweis  | Bool.        ##* die Gegenseite wollte ein Zertifikat, wir haben keins
         ausweis       | Option[*TlsBsAusweis]. ##* hat ihn, wer die Verbindung angenommen hat
         name          | Liste[N16].
+        protokolle    | Liste[N8].   ##* SEC_APPLICATION_PROTOCOLS; leer: nichts anzubieten
         größen        | TlsBsGrößen.
         ## Entschlüsselt wird an Ort und Stelle: Klartext in `eingang`, den noch niemand abgeholt hat
         klar_von, klar_bis | N64.
@@ -793,6 +819,38 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         s/eingang/puffer/Freigeben().
         s/ausgang/Freigeben().
         s/name/Freigeben().
+        s/protokolle/Freigeben().
+    }
+
+    ##* Welche Protokolle über die Verbindung gehen könnten, das liebste zuerst, je mit einem Byte für die Länge davor
+    ##* (RFC 7301). Nach `TlsBsBeginne`, vor dem Handschlag; nie leer.
+    TlsBsBiete || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler
+    {
+        länge | N16 = N16(protokolle/länge).
+        kopf | TlsBsProtokollkopf = {
+            /größe = N32(TypGröße(N32) + TypGröße(N16) + protokolle/länge); /art = TlsWert/SecApplicationProtocolNegotiationExt_ALPN
+        }.
+        s/protokolle = Liste[N8]/Neu(&netz_wirt).
+        s/protokolle/VersucheAnhängenAlle(ObjektAlsBytes(&kopf)) oder_ergo.
+        s/protokolle/VersucheAnhängenAlle(ObjektAlsBytes(&länge)) oder_ergo.
+        ergo s/protokolle/VersucheAnhängenAlle(protokolle).
+    }
+
+    ##* Worauf sich beide geeinigt haben, nach dem Handschlag; nichts, wenn es keine Einigung gab
+    TlsBsProtokoll || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler
+    {
+        wahl | TlsBsProtokollwahl = {}.
+        code |= TlsBsSecur/FrageProtokoll(&s/kontext; TlsWert/SECPKG_ATTR_APPLICATION_PROTOCOL; &wahl).
+        wenn code != TlsWert/SEC_E_OK ∨ wahl/stand != TlsWert/SecApplicationProtocolNegotiationStatus_Success { ergo /KeinFehler. }
+        ergo ziel/VersucheAnhängenAlle(wahl/name[..N64(wahl/länge)]).
+    }
+
+    ## Das Angebot für den ersten Aufruf, solange es noch keinen Kontext gibt
+    TlsBsAngebot || (s | *TlsBsSitzung) -> TlsBsPuffer
+    {
+        wenn s/hat_kontext ∨ s/protokolle/länge == 0 { ergo { /art = TlsWert/SECBUFFER_EMPTY }. }
+        roh | []N8 = s/protokolle/Sicht().
+        ergo { /länge = N32(roh/länge); /art = TlsWert/SECBUFFER_APPLICATION_PROTOCOLS; /daten = /Etwas(roh/daten) }.
     }
 
     ## Stellt `eingang` auf das, was SChannel übrig gelassen hat: Es steht immer am Ende
@@ -859,7 +917,7 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
         solange wahr
         {
             code | N32 = 0.
-            ein | [2]TlsBsPuffer = { { /art = TlsWert/SECBUFFER_TOKEN }; { /art = TlsWert/SECBUFFER_EMPTY } }.
+            ein | [3]TlsBsPuffer = { { /art = TlsWert/SECBUFFER_TOKEN }; { /art = TlsWert/SECBUFFER_EMPTY }; TlsBsAngebot(s) }.
             ## Wer annimmt, hört zuerst zu
             nimmt_an | Bool = weiche s/ausweis { /Etwas(*) => wahr. /Nichts => unwahr. }.
             wenn s/hat_kontext ∨ nimmt_an
@@ -874,7 +932,11 @@ TlsAnbauen || (ziel | *Liste[N8]; anzahl | N64) -> (neu | []N8 = {}; fehler | Fe
             }
             sonst
             {
-                antwort |= TlsBsVerhandeln(s; /Nichts) oder_ergo.
+                angebot | [1]TlsBsPuffer = { TlsBsAngebot(s) }.
+                liste | TlsBsPufferliste = { /anzahl = N32(angebot/länge); /puffer = angebot/daten }.
+                mit_angebot | Option[*TlsBsPufferliste] = /Nichts.
+                wenn s/protokolle/länge > 0 { mit_angebot = /Etwas(&liste). }
+                antwort |= TlsBsVerhandeln(s; mit_angebot) oder_ergo.
                 code = antwort.
             }
             weiche code
@@ -1105,6 +1167,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         BIO_CTRL_PENDING                    | G32 = 10.
         SSL_CTRL_SET_TLSEXT_HOSTNAME        | G32 = 55.
         TLSEXT_NAMETYPE_host_name           | G64 = 0.
+        SSL_TLSEXT_ERR_OK                   | G32 = 0.
+        SSL_TLSEXT_ERR_NOACK                | G32 = 3.
         SSL_CTRL_SET_MIN_PROTO_VERSION      | G32 = 123.
         SSL_CTRL_SET_MAX_PROTO_VERSION      | G32 = 124.
         SSL_CTRL_EXTRA_CHAIN_CERT           | G32 = 14.
@@ -1135,6 +1199,9 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         dlopen || (name | [*]N8; art | G32) -> Option[*N8].
         dlsym  || (bibliothek | *N8; name | [*]N8) -> N64.
+        ## Die Adresse, unter der C eine Routine rufen kann. An eine Funktion aus `dlsym` lässt sich keine Routine übergeben;
+        ## `memcpy` gibt sein Ziel zurück und fasst es bei 0 Bytes nicht an.
+        RückrufAdresse || (routine | (N64; *[*]N8; *N8; [*]N8; N32; Option[*N8]) -> G32; quelle | *N8; länge | N64) -> N64 = »memcpy«.
     }
 
     ## Nur Zeiger auf C-Funktionen: `TlsBsBereitmachen` füllt sie mit `dlsym`. SSL, SSL_CTX, BIO und die übrigen Objekte von
@@ -1183,6 +1250,11 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         schlüssel_passt      | fremd (N64) -> G32.
         schlüssel_frei       | fremd (N64).
         als_auftragnehmer    | fremd (N64).
+        biete_protokolle     | fremd (N64; [*]N8; N32) -> G32. ##* 0: angenommen
+        protokoll            | fremd (N64; *Option[[*]N8]; *N32).
+        protokollwahl        | fremd (N64; N64; Option[*N8]).
+        setze_zusatz         | fremd (N64; G32; [*]N8) -> G32.
+        zusatz               | fremd (N64; G32) -> Option[[*]N8].
     }
 
     ## Ein SSL_CTX mit den Wurzeln des Systems und denen des Programms. Die des Systems einzulesen dauert länger als ein
@@ -1259,7 +1331,12 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
            ∧ TlsBsBinde(b; »SSL_CTX_use_PrivateKey«; ObjektAlsBytes(&f/setze_schlüssel))
            ∧ TlsBsBinde(b; »SSL_CTX_check_private_key«; ObjektAlsBytes(&f/schlüssel_passt))
            ∧ TlsBsBinde(b; »EVP_PKEY_free«; ObjektAlsBytes(&f/schlüssel_frei))
-           ∧ TlsBsBinde(b; »SSL_set_accept_state«; ObjektAlsBytes(&f/als_auftragnehmer)).
+           ∧ TlsBsBinde(b; »SSL_set_accept_state«; ObjektAlsBytes(&f/als_auftragnehmer))
+           ∧ TlsBsBinde(b; »SSL_set_alpn_protos«; ObjektAlsBytes(&f/biete_protokolle))
+           ∧ TlsBsBinde(b; »SSL_get0_alpn_selected«; ObjektAlsBytes(&f/protokoll))
+           ∧ TlsBsBinde(b; »SSL_CTX_set_alpn_select_cb«; ObjektAlsBytes(&f/protokollwahl))
+           ∧ TlsBsBinde(b; »SSL_set_ex_data«; ObjektAlsBytes(&f/setze_zusatz))
+           ∧ TlsBsBinde(b; »SSL_get_ex_data«; ObjektAlsBytes(&f/zusatz)).
     }
 
     ## Die Fassungen 1.1.1 bis 4 bieten alles, was hier gebraucht wird, unter denselben Namen
@@ -1379,6 +1456,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         f/umfeld_ctrl(a/ctx; TlsWert/SSL_CTRL_SET_MIN_PROTO_VERSION; mindestens; /Nichts).
         wenn fassungen == /Nur12 { f/umfeld_ctrl(a/ctx; TlsWert/SSL_CTRL_SET_MAX_PROTO_VERSION; TlsWert/TLS1_2_VERSION; /Nichts). }
         f/umfeld_optionen(a/ctx; TlsWert/SSL_OP_NO_RENEGOTIATION).
+        nirgends | N8 = 0.
+        f/protokollwahl(a/ctx; TlsLader/RückrufAdresse(TlsBsProtokollWählen; &nirgends; 0); /Nichts).
         für i | 0..kette/enden/länge
         {
             eines | []N8 = kette/Eine(i).
@@ -1423,6 +1502,53 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ssl     | N64.
         ein     | N64. ##* BIO, gehört `ssl`
         aus     | N64.
+        protokolle | Liste[N8]. ##* beim Annehmen nur das eine, das es werden soll, mit seiner Länge davor
+    }
+
+    ## Diese Stelle hält OpenSSL für das Programm frei, SSL_set_app_data
+    TLS_ZUSATZ_PROGRAMM || 0.
+
+    ## Rückruf von OpenSSL während des Handschlags. Gewählt hat std/tls.sss schon.
+    TlsBsProtokollWählen || (ssl | N64; ziel | *[*]N8; länge | *N8; angebot | [*]N8; angebotslänge | N32; zusatz | Option[*N8]) -> G32
+    {
+        weiche TlsBsF()/zusatz(ssl; TLS_ZUSATZ_PROGRAMM)
+        {
+            /Nichts      => { ergo TlsWert/SSL_TLSEXT_ERR_NOACK. }
+            /Etwas(wahl) =>
+            {
+                *länge = wahl[0].
+                *ziel = wahl + 1.
+                ergo TlsWert/SSL_TLSEXT_ERR_OK.
+            }
+        }
+    }
+
+    ##* Welche Protokolle über die Verbindung gehen könnten, das liebste zuerst, je mit einem Byte für die Länge davor
+    ##* (RFC 7301). Nach `TlsBsBeginne`, vor dem Handschlag; nie leer.
+    TlsBsBiete || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler
+    {
+        f | *TlsBsFunktionen = TlsBsF().
+        ## Wer verbindet, bietet an; wer annimmt, wird in `TlsBsProtokollWählen` gefragt
+        wenn f/biete_protokolle(s/ssl; protokolle/daten; N32(protokolle/länge)) != 0 { ergo /KeinSpeicher. }
+        s/protokolle = Liste[N8]/Neu(&netz_wirt).
+        s/protokolle/VersucheAnhängenAlle(protokolle) oder_ergo.
+        ## Bleibt stehen, bis die Sitzung freigegeben ist
+        wahl | []N8 = s/protokolle/Sicht().
+        wenn f/setze_zusatz(s/ssl; TLS_ZUSATZ_PROGRAMM; wahl/daten) != 1 { ergo /KeinSpeicher. }
+        ergo /KeinFehler.
+    }
+
+    ##* Worauf sich beide geeinigt haben, nach dem Handschlag; nichts, wenn es keine Einigung gab
+    TlsBsProtokoll || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler
+    {
+        name | Option[[*]N8] = /Nichts.
+        länge | N32 = 0.
+        TlsBsF()/protokoll(s/ssl; &name; &länge).
+        weiche name
+        {
+            /Nichts   => { ergo /KeinFehler. }
+            /Etwas(d) => { ergo ziel/VersucheAnhängenAlle({ /daten = d; /länge = N64(länge) }). }
+        }
     }
 
     TlsBsEinrichten || (s | *TlsBsSitzung; ctx | N64) -> Fehler
@@ -1484,6 +1610,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         s/ssl = 0.
         s/eingang/puffer/Freigeben().
         s/ausgang/Freigeben().
+        s/protokolle/Freigeben().
     }
 
     ## Reicht weiter, was angekommen ist
@@ -1605,6 +1732,8 @@ sonst
 
     TlsBsBereitmachen || () -> Fehler { ergo /NichtUnterstützt. }
     TlsBsBeginne      || (s | *TlsBsSitzung; name | Text; ist_adresse | Bool; wurzeln | *TlsStücke) -> Fehler { ergo /NichtUnterstützt. }
+    TlsBsBiete        || (s | *TlsBsSitzung; protokolle | []N8) -> Fehler { ergo /NichtUnterstützt. }
+    TlsBsProtokoll    || (s | *TlsBsSitzung; ziel | *Liste[N8]) -> Fehler { ergo /NichtUnterstützt. }
     TlsBsHandschlag   || (s | *TlsBsSitzung) -> (schritt | TlsSchritt = /Gescheitert; fehler | Fehler = /KeinFehler) { ergo fehler = /NichtUnterstützt. }
     TlsBsPrüfe        || (s | *TlsBsSitzung; wurzeln | *TlsStücke; frist | Frist) -> Fehler { ergo /NichtUnterstützt. }
     TlsBsIstLeer      || (s | *TlsBsSitzung) -> Bool { ergo wahr. }

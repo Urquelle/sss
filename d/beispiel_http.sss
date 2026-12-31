@@ -18,10 +18,16 @@ PUFFER  || 4096.
 
 Bald || () -> Frist { ergo Frist/In(Zeitspanne/AusSekunden(GEDULD)). }
 
-## Status, Adresse, Kopfzeilen und Inhalt
+## Bei https nimmt der Auftraggeber HTTP/2, wenn die Gegenseite es anbietet. `HttpAuftraggeber/Neu({}; /NurHttp11)` verhindert das.
+Fassungsname || (fassung | Http/HttpFassung) -> Text
+{
+    ergo weiche fassung { /Http10 => »HTTP/1.0«. /Http11 => »HTTP/1.1«. /Http2 => »HTTP/2«. }.
+}
+
+## Status, Adresse, Fassung, Kopfzeilen und Inhalt
 Zeige || (antwort | *Http/HttpAntwort) -> Fehler
 {
-    AusgabeZeile(»{} von {}«; antwort/Status(); antwort/Adresse()).
+    AusgabeZeile(»{} von {} über {}«; antwort/Status(); antwort/Adresse(); Fassungsname(antwort/Fassung())).
     für zeile | antwort/Kopfzeilen() { AusgabeZeile(»  {}: {}«; zeile/name; zeile/wert). }
     inhalt |= antwort/LeseAlles(GRENZE) oder_ergo.
     final inhalt/Freigeben().

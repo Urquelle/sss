@@ -536,12 +536,12 @@ Gruß || ()
         sätze | Liste[N8] = {}.
         Grußsätze(stück; &sätze).
         bytes | []N8 = sätze/Sicht().
-        fertig; name; fehler |= TlsGrußLesen(bytes; &speicher).
+        fertig; inhalt; fehler |= TlsGrußInhalt(bytes; &speicher).
         PrüfeWahr(fertig ∧ fehler/IstIo(); »Begrüßung ganz«).
-        PrüfeGleich(name; »ab.example.org«; »gewünschter Name«).
+        PrüfeGleich(TlsGrußName(inhalt); »ab.example.org«; »gewünschter Name«).
         für bis | 0..bytes/länge
         {
-            halb; *; * |= TlsGrußLesen(bytes[..bis]; &speicher).
+            halb; *; * |= TlsGrußInhalt(bytes[..bis]; &speicher).
             PrüfeWahr(¬halb; »Begrüßung halb«).
         }
         sätze/Freigeben().
@@ -564,17 +564,114 @@ Gruß || ()
         PrüfeWahr(status/IstIo() ∧ bietet == (letzte == 4); »angebotene Fassungen«).
     }
     ## Was keine Begrüßung ist, überlässt es dem Handschlag
-    fertig; name; * |= TlsGrußLesen(Textbytes(»GET / HTTP/1.1\r\n\r\n«); &speicher).
-    PrüfeWahr(fertig ∧ name == »«; »Klartext«).
+    fertig; inhalt; * |= TlsGrußInhalt(Textbytes(»GET / HTTP/1.1\r\n\r\n«); &speicher).
+    PrüfeWahr(fertig ∧ inhalt/länge == 0 ∧ TlsGrußName(inhalt) == »«; »Klartext«).
     ## Eine kaputte Länge an jeder Stelle: Hauptsache, es greift nichts daneben
     für i | 0..GRUSS/länge
     {
         sätze | Liste[N8] = {}.
         Grußsätze(GRUSS/länge; &sätze).
         sätze[5 + i] = N8/MAX.
-        TlsGrußLesen(sätze/Sicht(); &speicher).
+        *; kaputt; * |= TlsGrußInhalt(sätze/Sicht(); &speicher).
+        TlsGrußName(kaputt).
         sätze/Freigeben().
     }
+}
+
+## ---------------------------------------------------------------------------
+## Protokolle aushandeln (ALPN, RFC 7301)
+## ---------------------------------------------------------------------------
+
+## Bietet `h2` und `http/1.1` an
+PROTOKOLLE_GRUSS | [18]N8 = { 0; 16; 0; 14; 0; 12; 2; 104; 50; 8; 104; 116; 116; 112; 47; 49; 46; 49 }.
+FASSUNG_ZUFALL_UND_LEERES || 41. ##* Fassung, Zufall, keine Sitzung, zwei Bytes Verfahren, ein Byte Kompression
+
+Protokollwahl || ()
+{
+    inhalt | Liste[N8] = {}.
+    final inhalt/Freigeben().
+    für i | 0..FASSUNG_ZUFALL_UND_LEERES
+    {
+        b | N8 = 0.
+        wenn i == 36 { b = 2. } ## so lang sind die Verfahren
+        wenn i == 39 { b = 1. } ## und die Kompression
+        inhalt/Anhängen(b).
+    }
+    inhalt/Anhängen(0).
+    inhalt/Anhängen(N8(PROTOKOLLE_GRUSS/länge)).
+    ab | N64 = inhalt/länge.
+    inhalt/VersucheAnhängenAlle(PROTOKOLLE_GRUSS).
+    neu_zuerst | [2]Text = { »h2«; »http/1.1« }.
+    alt_zuerst | [2]Text = { »http/1.1«; »h2« }.
+    fremde | [2]Text = { »h3«; »http/1.0« }.
+    PrüfeGleich(TlsGrußProtokoll(inhalt/Sicht(); neu_zuerst); »h2«; »eigene Reihenfolge«).
+    PrüfeGleich(TlsGrußProtokoll(inhalt/Sicht(); alt_zuerst); »http/1.1«; »eigene Reihenfolge, andersherum«).
+    PrüfeGleich(TlsGrußProtokoll(inhalt/Sicht(); fremde); »«; »nichts gemeinsam«).
+    PrüfeGleich(TlsGrußProtokoll({}; neu_zuerst); »«; »keine Begrüßung«).
+    für i | ab..inhalt/länge
+    {
+        vorher | N8 = inhalt[i].
+        inhalt[i] = N8/MAX.
+        TlsGrußProtokoll(inhalt/Sicht(); neu_zuerst).
+        inhalt[i] = vorher.
+    }
+}
+
+Verhandler || schablone
+{
+    lauscher   | TcpLauscher.
+    ausweis    | TlsAusweis.
+    protokolle | []Text.
+    erwartet   | Text.
+    fehler     | Fehler.
+    einig      | Bool.
+}
+
+Verhandeln || (a | *Verhandler)
+{
+    tcp; * |= a/lauscher/Annehmen().
+    final tcp/Freigeben().
+    ausweise | [1]TlsAusweis = { a/ausweis }.
+    urkunden | Liste[*TlsUrkunde] = {}.
+    final TlsUrkundenLoslassen(&urkunden).
+    TlsUrkundenHalten(ausweise; &urkunden).
+    a/fehler = TlsAnnehmen(tcp/kennung; urkunden/Sicht(); Bald(); a/protokolle).
+    a/einig = TlsSpricht(tcp/kennung; a/erwartet).
+    ## Erst gehen, wenn die andere Seite nachgesehen hat
+    eines | [1]N8 = {}.
+    tcp/SetzeFrist(Bald()).
+    tcp/LeseRoh(eines).
+}
+
+Einigung || (ausweis | TlsAusweis; angebot | []Text; protokolle | []Text; erwartet | Text; name | Text)
+{
+    lauscher; * |= TcpLauscher/Lauschen(0).
+    final lauscher/Freigeben().
+    a | Verhandler = { /lauscher = lauscher; /ausweis = ausweis; /protokolle = protokolle; /erwartet = erwartet }.
+    faden; * |= Starten(Verhandeln; &a).
+    einstellungen | TlsEinstellungen = { /wurzeln = Wurzel() }.
+    tcp; fehler |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+    PrüfeFehler(fehler; /KeinFehler; name).
+    *; status |= TlsVerschlüsseln(tcp/kennung; »localhost«; Bald(); &einstellungen; angebot).
+    PrüfeFehler(status; /KeinFehler; name).
+    PrüfeWahr(TlsSpricht(tcp/kennung; erwartet); name).
+    tcp/Freigeben().
+    Warten(&faden).
+    PrüfeFehler(a/fehler; /KeinFehler; name).
+    PrüfeWahr(a/einig; name).
+}
+
+Einigungen || (ausweis | TlsAusweis)
+{
+    beide | [2]Text = { »h2«; »http/1.1« }.
+    nur_alt | [1]Text = { »http/1.1« }.
+    anderes | [1]Text = { »xmpp« }.
+    Einigung(ausweis; beide; beide; »h2«; »beide können h2«).
+    Einigung(ausweis; beide; nur_alt; »http/1.1«; »einer kann kein h2«).
+    Einigung(ausweis; beide; anderes; »«; »nichts gemeinsam«).
+    Einigung(ausweis; beide; {}; »«; »der eine weiß von nichts«).
+    Einigung(ausweis; {}; beide; »«; »der andere bietet nichts an«).
+    PrüfeWahr(¬TlsSpricht({}; »h2«); »keine Verbindung«).
 }
 
 ## Mehrere Ausweise an einem Lauscher
@@ -756,6 +853,7 @@ Ausführen || ()
     Pem().
     Namen().
     Gruß().
+    Protokollwahl().
     wenn ¬TlsVorhanden()
     {
         ## Linux ohne OpenSSL
@@ -773,6 +871,7 @@ Ausführen || ()
         Kopien(gut).
         Zertifikate(gut).
         Kaputte(gut).
+        Einigungen(gut).
         gut/Freigeben().
         Wahl(f).
         Freigegeben(f).

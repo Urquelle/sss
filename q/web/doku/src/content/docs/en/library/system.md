@@ -384,7 +384,7 @@ before that, the next one that creates a credential on this computer as the same
 
 ## HTTP
 
-`Http || #import "std/http.sss".`. The `HttpAuftraggeber` (the side that asks, a client) sends requests over HTTP/1.1 and receives the
+`Http || #import "std/http.sss".`. The `HttpAuftraggeber` (the side that asks, a client) sends requests over HTTP/1.1 or HTTP/2 and receives the
 answers. It keeps free connections and uses them again, follows redirects and unpacks gzip by itself. Several threads may use one at
 the same time.
 
@@ -441,6 +441,7 @@ Ausführen || () -> G32
 | `q/Abbrechen()` | from another thread: everything started by this request reports `Geschlossen` |
 | `w/Status()`, `w/IstErfolg()` | 404 or 500 is not an error; `IstErfolg` means 200 to 299 |
 | `w/Kopf(name)`, `w/Kopfzeilen()`, `w/Adresse()` | valid until `Freigeben`; `Adresse` tells where the answer came from after all redirects |
+| `w/Fassung()` | the version: `/Http10`, `/Http11` or `/Http2` |
 | `w/LeseAlles(grenze)` | the whole content; `PufferVoll` if it is longer |
 | `w/LeseRoh(puffer)` | piece by piece; `HttpAntwort` is a `LeserQuelle` |
 | `Webadresse/Lese(text)` | splits an address into scheme, host, port, path, query and fragment |
@@ -458,7 +459,13 @@ other until the deadline passes.
 everything stays as it was. `Authorization`, `Cookie`, `Proxy-Authorization` and your own `Host` are not sent to another host or port.
 
 **Retrying.** If a kept connection breaks before anything of the answer has arrived, the request is tried once more, but not for `POST`
-and `PATCH`: the other side may already have acted.
+and `PATCH`: the other side may already have acted. If it says explicitly, with HTTP/2, that it did not process a request, this holds for
+every method. A body from a source is sent only once.
+
+**HTTP/2.** With `https` it is used automatically if the other side offers it. Many requests then run over one connection at the same
+time; if the other side allows no more, another connection is opened. Nothing changes for your program, and `http` stays with HTTP/1.1.
+If some other side causes trouble with it, `HttpAuftraggeber/Neu({}; /NurHttp11)` switches it off. The `HttpAuftragnehmer` only speaks
+HTTP/1.1 so far.
 
 **https.** Works without further ado; the certificate is always checked, as in [std/tls](#encrypted-tls). Your own roots hold for all
 connections of one Auftraggeber: `HttpAuftraggeber/Neu({ /wurzeln = pem })`. A redirect from `https` to `http` is an error (`Nachricht`),

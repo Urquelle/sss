@@ -1,0 +1,423 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): HTTP/2 im HttpAuftraggeber (sss-knhy.4), was mehrere Fäden auf einer Verbindung betrifft:
+## wer liest, Fristen, Abbrechen, volle und tote Verbindungen. Nur Loopback, Port 0.
+
+#import "http2_gegenseite.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/tls.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+
+KURZ   || 60.  ##* Millisekunden
+ZÜGIG  || 5.   ##* Sekunden; dauert ein geweckter Aufruf länger, hat ihn nichts geweckt
+FÄDEN  || 6.
+RUNDEN || 20.
+GROSS  || 300000.
+RIESIG || 16777216. ##* mehr, als alle Puffer dazwischen fassen
+
+## Eine Anfrage in einem eigenen Faden
+Läufer || schablone
+{
+    a       | Option[*HttpAuftraggeber].
+    adresse | Text.
+    soll    | Text.
+    fehler  | Fehler.
+    anfrage | HttpAnfrage.
+    faden   | Faden.
+}
+
+Auftraggeber || (l | *Läufer) -> *HttpAuftraggeber
+{
+    weiche l/a { /Etwas(a) => { ergo a. } /Nichts => { unerreichbar. } }
+}
+
+Laufe || (l | *Läufer)
+{
+    antwort; fehler |= Auftraggeber(l)/Sende(&l/anfrage; Bald()).
+    l/fehler = fehler.
+    wenn fehler/IstIo()
+    {
+        text; status |= antwort/LeseAlles(GRENZE).
+        l/fehler = status.
+        wenn status/IstIo() { PrüfeGleich(BytesAlsText(text/Sicht()); l/soll; »Läufer«). }
+        text/Freigeben().
+    }
+    antwort/Freigeben().
+}
+
+Los || (l | *Läufer)
+{
+    l/anfrage = HttpAnfrage/Neu(/GET; l/adresse).
+    faden; status |= Starten(Laufe; l).
+    PrüfeFehler(status; /KeinFehler; »Starten«).
+    l/faden = faden.
+}
+
+Fertig || (l | *Läufer; soll | Fehler; name | Text)
+{
+    Warten(&l/faden).
+    PrüfeFehler(l/fehler; soll; name).
+    l/anfrage/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Zwei auf einer Verbindung
+## ---------------------------------------------------------------------------
+
+Zu_zweit_dort || (g | *Gegenseite)
+{
+    l | Leitung = g/NimmZwei().
+    s |= l/NimmAuftrag(»Anlauf«).
+    l/Antworte(s; »da«).
+
+    ## Der erste liest für beide; ist er fertig, muss der zweite übernehmen
+    für 0..2
+    {
+        erster |= l/NimmAuftrag(»erster«).
+        g/angekommen/Abgeben().
+        zweiter |= l/NimmAuftrag(»zweiter«).
+        l/Antworte(erster; »eins«).
+        g/weiter/Nehmen().
+        l/Antworte(zweiter; »zwei«).
+
+        ## Andersherum: Der zweite bekommt seine Antwort, obwohl der erste liest und weiter wartet
+        erster = l/NimmAuftrag(»erster wartet«).
+        g/angekommen/Abgeben().
+        zweiter = l/NimmAuftrag(»zweiter ist dran«).
+        l/Antworte(zweiter; »zwei«).
+        g/weiter/Nehmen().
+        l/Antworte(erster; »eins«).
+    }
+
+    ## Der Lesende gibt auf, der andere bekommt seine Antwort trotzdem
+    für 0..2
+    {
+        erster |= l/NimmAuftrag(»gibt auf«).
+        g/angekommen/Abgeben().
+        zweiter |= l/NimmAuftrag(»bleibt«).
+        g/angekommen/Abgeben().
+        l/Erwarte(Http2Art/ZURÜCKSETZEN; »gibt auf«).
+        PrüfeGleich(l/strom; erster; »gibt auf«).
+        PrüfeGleich(Http2ZahlLesen(l/inhalt/Sicht()); Http2Grund/ABGEBROCHEN; »gibt auf«).
+        l/Antworte(zweiter; »zwei«).
+    }
+    l/Zu().
+}
+
+Zu_zweit || ()
+{
+    g | Gegenseite = {}.
+    g/Beginne(Zu_zweit_dort).
+    a | HttpAuftraggeber = MitWurzel().
+    Frage(&a; &g; /GET; {}; »da«; »Anlauf«).
+    adresse | Textwirt = g/Adresse(»/«).
+    für 0..2
+    {
+        eins | Läufer = { /a = /Etwas(&a); /adresse = adresse/AlsText(); /soll = »eins« }.
+        zwei | Läufer = { /a = /Etwas(&a); /adresse = adresse/AlsText(); /soll = »zwei« }.
+        Los(&eins).
+        g/angekommen/Nehmen().
+        Los(&zwei).
+        Fertig(&eins; /KeinFehler; »erster«).
+        g/weiter/Abgeben().
+        Fertig(&zwei; /KeinFehler; »zweiter übernimmt«).
+
+        Los(&eins).
+        g/angekommen/Nehmen().
+        Los(&zwei).
+        Fertig(&zwei; /KeinFehler; »zweiter ist dran«).
+        g/weiter/Abgeben().
+        Fertig(&eins; /KeinFehler; »erster wartet«).
+    }
+    für 0..2
+    {
+        eins | Läufer = { /a = /Etwas(&a); /adresse = adresse/AlsText() }.
+        zwei | Läufer = { /a = /Etwas(&a); /adresse = adresse/AlsText(); /soll = »zwei« }.
+        Los(&eins).
+        g/angekommen/Nehmen().
+        Los(&zwei).
+        g/angekommen/Nehmen().
+        uhr | Uhr = Uhr/Starten().
+        eins/anfrage/Abbrechen().
+        Fertig(&eins; /Geschlossen; »abgebrochen«).
+        PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(ZÜGIG)/nanos; »Abbrechen weckt«).
+        Fertig(&zwei; /KeinFehler; »der andere merkt nichts«).
+    }
+    adresse/Freigeben().
+    a/Freigeben().
+    g/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Fristen und Freigeben
+## ---------------------------------------------------------------------------
+
+Fristen_dort || (g | *Gegenseite)
+{
+    ## Es kam die ganze Zeit nichts: Der Nächste bekommt eine andere Verbindung
+    tot | Leitung = g/NimmZwei().
+    tot/Antworte(tot/NimmAuftrag(»Anlauf«); »da«).
+    tot/NimmAuftrag(»keine Antwort«).
+    l | Leitung = g/NimmZwei().
+    s |= l/NimmAuftrag(»neue Verbindung«).
+    l/Beginne(s).
+    l/Schicke(Http2Art/DATEN; 0; s; Textbytes(»d«)).
+    g/weiter/Nehmen().
+    l/SchickeEnde(s; »a«).
+
+    ## Freigegeben, bevor alles da ist: Er hört nur auf zu senden, die Verbindung bleibt
+    s = l/NimmAuftrag(»freigegeben«).
+    l/Beginne(s).
+    l/Erwarte(Http2Art/ZURÜCKSETZEN; »freigegeben«).
+    PrüfeGleich(l/strom; s; »freigegeben«).
+
+    ## Ein Freigeben weckt den, der gerade liest
+    s = l/NimmAuftrag(»von außen freigegeben«).
+    l/Beginne(s).
+    l/Erwarte(Http2Art/ZURÜCKSETZEN; »von außen freigegeben«).
+
+    ## Noch während der Rumpf hinausgeht, ist die Antwort fertig
+    s = l/NimmAuftrag(»will nicht alles«).
+    l/Erwarte(Http2Art/DATEN; »will nicht alles«).
+    l/Antworte(s; »zu groß«).
+    l/SchickeZahl(Http2Art/ZURÜCKSETZEN; s; Http2Grund/KEINER).
+
+    ## Die Verbindung endet mitten im Rumpf
+    ## Vorher kann noch etwas von dem Rumpf kommen, den niemand wollte
+    solange l/Nimm() != Http2Art/KOPF { }
+    s = l/strom.
+    l/Beginne(s).
+    l/Schicke(Http2Art/DATEN; 0; s; Textbytes(»d«)).
+    l/Freigeben().
+    tot/Zu().
+}
+
+Abholer || schablone
+{
+    antwort | HttpAntwort.
+    fehler  | Fehler.
+}
+
+Lies || (l | *Abholer)
+{
+    puffer | [8]N8 = {}.
+    *; status |= l/antwort/LeseRoh(puffer).
+    l/fehler = status.
+}
+
+Fristen || ()
+{
+    g | Gegenseite = {}.
+    g/Beginne(Fristen_dort).
+    a | HttpAuftraggeber = MitWurzel().
+    Frage(&a; &g; /GET; {}; »da«; »Anlauf«).
+    adresse | Textwirt = g/Adresse(»/«).
+    *; zu_spät |= a/Hole(adresse/AlsText(); In(KURZ)).
+    PrüfeFehler(zu_spät; /Zeitüberschreitung; »keine Antwort«).
+
+    ## Nach einer abgelaufenen Frist geht es mit einer neuen ohne Verlust weiter
+    antwort; fehler |= a/Hole(adresse/AlsText(); Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »neue Verbindung«).
+    puffer | [8]N8 = {}.
+    n; status |= antwort/LeseRoh(puffer).
+    PrüfeWahr(n == 1 ∧ status/IstIo(); »erstes Byte«).
+    PrüfeFehler(antwort/SetzeFrist(In(KURZ)); /KeinFehler; »SetzeFrist«).
+    *; später |= antwort/LeseRoh(puffer).
+    PrüfeFehler(später; /Zeitüberschreitung; »Frist im Rumpf«).
+    antwort/SetzeFrist(Bald()).
+    g/weiter/Abgeben().
+    LiesGanz(&antwort; »a«; »danach geht es weiter«).
+    antwort/Freigeben().
+
+    halb; * |= a/Hole(adresse/AlsText(); Bald()).
+    halb/Freigeben().
+
+    außen; * |= a/Hole(adresse/AlsText(); Bald()).
+    leser | Abholer = { /antwort = außen }.
+    faden; * |= Starten(Lies; &leser).
+    Schlafen(KURZ).
+    außen/Freigeben().
+    Warten(&faden).
+    PrüfeFehler(leser/fehler; /Geschlossen; »von außen freigegeben«).
+
+    viel | Liste[N8] = {}.
+    viel/VersucheReserviere(GROSS).
+    für 0..GROSS { viel/Anhängen(0). }
+    Frage(&a; &g; /POST; viel/Sicht(); »zu groß«; »will nicht alles«).
+    viel/Freigeben().
+
+    Misslingt(&a; &g; /GET; /UnerwartetesEnde; »bricht weg«).
+    adresse/Freigeben().
+    a/Freigeben().
+    g/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Volle und ausgeruhte Verbindungen
+## ---------------------------------------------------------------------------
+
+Voll_dort || (g | *Gegenseite)
+{
+    nur_einer | [HTTP2_BYTES_ANGABE]N8 = { 0; 3; 0; 0; 0; 1 }.
+    l | Leitung = g/NimmZwei(nur_einer).
+    l/Antworte(l/NimmAuftrag(»Anlauf«); »da«).
+    erster |= l/NimmAuftrag(»belegt«).
+    g/angekommen/Abgeben().
+    zweite | Leitung = g/NimmZwei().
+    zweite/Antworte(zweite/NimmAuftrag(»daneben«); »zwei«).
+    l/Antworte(erster; »eins«).
+    g/weiter/Nehmen().
+    ## In der Pause gehen beide, ohne dass jemand liest; die eine sagt es, die andere nicht
+    zweite/SchickeAbschied(HTTP2_NUMMERN - 1; Http2Grund/KEINER).
+    l/Freigeben().
+    g/angekommen/Abgeben().
+    dritte | Leitung = g/NimmZwei().
+    dritte/Antworte(dritte/NimmAuftrag(»nach der Pause«); »da«).
+    zweite/Zu().
+    dritte/Zu().
+}
+
+Voll || ()
+{
+    g | Gegenseite = {}.
+    g/Beginne(Voll_dort).
+    a | HttpAuftraggeber = MitWurzel().
+    Frage(&a; &g; /GET; {}; »da«; »Anlauf«).
+    adresse | Textwirt = g/Adresse(»/«).
+    eins | Läufer = { /a = /Etwas(&a); /adresse = adresse/AlsText(); /soll = »eins« }.
+    Los(&eins).
+    g/angekommen/Nehmen().
+    Frage(&a; &g; /GET; {}; »zwei«; »daneben«).
+    Fertig(&eins; /KeinFehler; »belegt«).
+    g/weiter/Abgeben().
+    g/angekommen/Nehmen().
+    Schlafen(HTTP2_NACHSEHEN_AB * 1000 + KURZ).
+    ## POST darf nicht auf gut Glück wiederholt werden; er muss gleich die richtige Verbindung bekommen
+    Frage(&a; &g; /POST; {}; »da«; »nach der Pause«).
+    adresse/Freigeben().
+    a/Freigeben().
+    g/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Beide Seiten schreiben, und keine liest
+## ---------------------------------------------------------------------------
+
+Klemmt_dort || (g | *Gegenseite)
+{
+    ## Fenster, in die alles auf einmal passt
+    weit | [HTTP2_BYTES_ANGABE]N8 = { 0; 4; 127; 255; 255; 255 }.
+    l | Leitung = g/NimmZwei(weit).
+    l/SchickeZahl(Http2Art/FENSTER; 0; RIESIG).
+    l/Antworte(l/NimmAuftrag(»Anlauf«); »da«).
+    s |= l/NimmAuftrag(»klemmt«).
+    l/Erwarte(Http2Art/DATEN; »klemmt«).
+    ## Erst alles loswerden, dann weiterlesen
+    l/Beginne(s).
+    stück | [HTTP2_RAHMEN]N8 = {}.
+    für 0..HTTP2_FENSTER_STROM : HTTP2_RAHMEN { l/Schicke(Http2Art/DATEN; 0; s; stück). }
+    gelesen | N64 = l/inhalt/länge.
+    solange ¬Http2HatFlagge(l/flaggen; Http2Flagge/STROMENDE)
+    {
+        l/Erwarte(Http2Art/DATEN; »klemmt«).
+        gelesen += l/inhalt/länge.
+    }
+    PrüfeGleich(gelesen; N64(RIESIG); »alles angekommen«).
+    l/SchickeEnde(s; »«).
+    l/Zu().
+}
+
+Klemmt || ()
+{
+    g | Gegenseite = {}.
+    g/Beginne(Klemmt_dort).
+    a | HttpAuftraggeber = MitWurzel().
+    Frage(&a; &g; /GET; {}; »da«; »Anlauf«).
+    viel | Liste[N8] = {}.
+    PrüfeFehler(viel/VersucheReserviere(RIESIG); /KeinFehler; »Speicher«).
+    viel/länge = RIESIG.
+    adresse | Textwirt = g/Adresse(»/«).
+    anfrage |= HttpAnfrage/Neu(/PUT; adresse/AlsText()).
+    anfrage/SetzeRumpf(viel/Sicht()).
+    antwort; fehler |= a/Sende(&anfrage; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »klemmt«).
+    text; status |= antwort/LeseAlles(RIESIG).
+    PrüfeFehler(status; /KeinFehler; »klemmt«).
+    PrüfeGleich(text/länge; N64(HTTP2_FENSTER_STROM); »klemmt«).
+    text/Freigeben().
+    antwort/Freigeben().
+    anfrage/Freigeben().
+    adresse/Freigeben().
+    viel/Freigeben().
+    a/Freigeben().
+    g/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Viele zugleich
+## ---------------------------------------------------------------------------
+
+Viele_dort || (g | *Gegenseite)
+{
+    l | Leitung = g/NimmZwei().
+    für 0..FÄDEN * RUNDEN + 1 { l/Antworte(l/NimmAuftrag(»viele«); »da«). }
+    l/Zu().
+}
+
+Runden || (l | *Läufer)
+{
+    für i | 0..RUNDEN
+    {
+        antwort; fehler |= Auftraggeber(l)/Hole(l/adresse; Bald()).
+        PrüfeFehler(fehler; /KeinFehler; »viele«).
+        LiesGanz(&antwort; »da«; »viele«).
+        antwort/Freigeben().
+    }
+}
+
+Viele || ()
+{
+    g | Gegenseite = {}.
+    g/Beginne(Viele_dort).
+    a | HttpAuftraggeber = MitWurzel().
+    adresse | Textwirt = g/Adresse(»/«).
+    ## Die erste Verbindung steht, bevor alle loslaufen; sonst machte jeder seine eigene auf
+    Frage(&a; &g; /GET; {}; »da«; »viele«).
+    läufer | [FÄDEN]Läufer = {}.
+    für i | 0..FÄDEN
+    {
+        läufer[i] = { /a = /Etwas(&a); /adresse = adresse/AlsText() }.
+        faden; * |= Starten(Runden; &läufer[i]).
+        läufer[i]/faden = faden.
+    }
+    für i | 0..FÄDEN { Warten(&läufer[i]/faden). }
+    adresse/Freigeben().
+    a/Freigeben().
+    g/Ende().
+}
+
+Ausführen || ()
+{
+    EigeneNummern().
+    wenn ¬TlsVorhanden()
+    {
+        ## Linux ohne OpenSSL
+        #ausgabe »ohne OpenSSL, HTTP/2 nicht geprüft«.
+        #ausgabe 1618.
+        ergo.
+    }
+    Zu_zweit().
+    Fristen().
+    Voll().
+    Klemmt().
+    Viele().
+    Keine_Ausweise_übrig().
+    #ausgabe 1618.
+}

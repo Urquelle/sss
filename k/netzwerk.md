@@ -1,7 +1,7 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4: WebSocket implemented (section 17, `d/std/websocket.sss`, `t/stdlib/websocket*.sss`), HTTP/2 still has to be grilled.  
-**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 15), `sss-knhy.9` (WebSocket, section 17), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4: WebSocket implemented (section 17, `d/std/websocket.sss`, `t/stdlib/websocket*.sss`); HTTP/2 implemented in the `HttpAuftraggeber` (section 18, `d/std/http_zwei.sss`, `d/std/hpack.sss`, `t/stdlib/http2*.sss`, `t/stdlib/hpack.sss`), still open in the `HttpAuftragnehmer` (`sss-knhy.10`).  
+**Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 15), `sss-knhy.9` (WebSocket, section 17), `sss-knhy.4` and `sss-knhy.10` (HTTP/2, section 18), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
 ---
@@ -411,7 +411,7 @@ auftraggeber |= HttpAuftraggeber/Neu({ /wurzeln = pem }) oder_ergo.
 - `TlsVerbindung` implements `Verbindung`. Deadlines, copies, closing from another thread, one reader beside one writer: everything as in section 2 and 3.
 - The deadline covers resolving, connecting and the handshake. Afterwards the connection has none.
 - `Über` encrypts an existing connection (`STARTTLS`). The TCP connection then belongs to it: its copies read and write encrypted, and closing one closes all. If the handshake fails, it is closed. A second `Über` is `BereitsVorhanden`.
-- TLS 1.2 and 1.3. No client certificates, no ALPN (comes with HTTP/2 in stage 4).
+- TLS 1.2 and 1.3. No client certificates. ALPN exists for `std/http` only (18.3).
 
 ### 14.2 Where it comes from
 
@@ -610,3 +610,64 @@ Both sides name a list. The accepting side takes the first of its own that the o
 Loopback and port 0 only, on Windows and Linux, natively and in the VM. Each side is tested against prepared bytes, also broken ones, then both against each other, with and without TLS: fragments with a ping in between, lengths at the borders 125, 126, 65535 and 65536, UTF-8 cut across fragments, several senders at once, silence, `Beenden` with waiting and busy Steuerungen, memory that stays constant over many messages. By hand also the Autobahn test suite against both sides.
 
 Autobahn on 2026-12-30, native under Linux, without groups 12 and 13 (compression): 301 cases for each side, none failed. 294 are "OK" and 3 only informational. 6.4.1 to 6.4.4 are "NON-STRICT": text that is not UTF-8 is reported at the end of the message, not at the first wrong byte, which the RFC allows.
+
+## 18. HTTP/2 (`std/http`)
+
+RFC 9113 and RFC 7541. The point is many requests at once over one connection. Nothing changes for programs: `Hole`, `Sende` and `HttpAntwort` are the same, `antwort/Fassung()` tells which version it was.
+
+### 18.1 What it covers
+
+- **Both sides, in two issues.** `sss-knhy.4` is frames, HPACK, ALPN and the `HttpAuftraggeber`, `sss-knhy.10` the `HttpAuftragnehmer`. Rejected: the asking side only; everything in one issue.
+- **Only with `https`, chosen by ALPN.** `http://` stays HTTP/1.1. Rejected: `h2c` on request; browsers do not speak it either, and it can be added later without breaking anything.
+- **On by default.** `HttpAuftraggeber/Neu(tls; /NurHttp11)` switches it off. Rejected: no switch (some other sides have a broken HTTP/2, and nobody can fix that from here); off by default.
+- WebSocket always takes a connection of its own with HTTP/1.1.
+
+### 18.2 Connections and streams
+
+- An exchange has either a TCP connection or a stream (`Http2Strom`) of a shared `Http2Verbindung`. The stream is the `LeserQuelle` behind the same `HttpEingang` and `HttpRumpf` as with HTTP/1.1.
+- **No helper thread.** Whoever waits for something reads for everybody, hands out what arrives, and passes this role on when it has what it wants. So it also works in `#!`, and nothing runs that nobody started. The price: while nobody waits, nobody answers a `PING`, and a server that insists on one closes the connection. The next request then opens a new one. Rejected: a thread per connection, as in Go.
+- Only one thread writes at a time, and it takes along everything that is pending. A writer that gets stuck looks every 100 ms for what has arrived; otherwise two sides that both only write would block each other forever.
+- **Full.** If the other side allows no further stream (`MAX_CONCURRENT_STREAMS`), a further connection is opened. Rejected: waiting (a few long downloads would stop everything else). Several first requests at once may each open a connection; the ones nobody needs any more expire.
+- Idle connections count together with those of HTTP/1.1: 2 per target, 100 in total, 90 seconds. After more than a second of rest the next request first looks whether the other side has left.
+- **Deadline and abort** concern one stream. The others do not notice, and the connection stays. If a request reaches its deadline and nothing at all arrived on the connection in the meantime, it is probably dead and gets no new streams.
+- Freeing an answer that was not read to its end sends `RST_STREAM` instead of closing the connection.
+
+### 18.3 Repeating, and ALPN
+
+- If the other side says explicitly that it did not process a request (`GOAWAY` with a smaller stream number, `REFUSED_STREAM`), it is sent once more on another connection, **with any method**, within the same deadline, as long as the body can be repeated. Without this assurance the rule of 10.1 holds. Rejected: only the rule of 10.1; a server that restarts would make `POST` fail although nothing has happened.
+- `HTTP_1_1_REQUIRED` is such an assurance too; the second attempt then does not offer HTTP/2.
+- ALPN has no public interface: `TlsVerschlüsseln` and `TlsAnnehmen` take the protocols, `TlsSpricht` asks for the result. The accepting side reads the ClientHello itself, chooses by its own order, and offers the system library exactly this one. So SChannel and OpenSSL behave the same, and without a match the connection continues without a protocol instead of failing.
+
+### 18.4 HPACK (`std/hpack`)
+
+- A module of its own, because it depends on nothing else and both sides need it.
+- **Reading** supports everything, with a table of 4096 bytes. **Writing** uses only the fixed table and the Huffman code. That costs some bytes per request, but no shared state, and what is secret never ends up in a table from which it could be guessed. `Authorization`, `Cookie` and `Proxy-Authorization` are marked as never to be indexed.
+- The Huffman code is canonical, so the lengths are enough; `#!` computes the rest.
+
+### 18.5 Limits
+
+| What | Value |
+|---|---|
+| window per stream | 1 MiB, refilled as the program reads |
+| window per connection | 4 MiB, refilled at once, so that a slow reader does not stop the others |
+| headers of an answer | 64 KiB and 100 lines, as with HTTP/1.1 |
+| packed headers | 128 KiB in at most 1025 frames, otherwise the connection ends |
+| frames | 16384 bytes in both directions |
+| pending answers to `PING` and `SETTINGS` | 64 KiB, otherwise the connection ends |
+
+### 18.6 Errors
+
+- A violation that concerns the connection ends it with `GOAWAY`, and all its requests report `UngültigesFormat`. One that concerns a stream ends only that with `RST_STREAM`.
+- Headers are read as strictly as with HTTP/1.1: exactly one `:status` and before everything else, names in lower case, no `Connection`, `Transfer-Encoding` and the like, no control characters, no 101.
+- `RST_STREAM` before the headers is `VerbindungGetrennt`, during the body `UnerwartetesEnde`. An answer that was already complete stays valid.
+- Trailers are checked and dropped, 1xx answers skipped.
+
+### 18.7 Not in it
+
+`h2c`, server push (switched off), priorities, trailers for programs, WebSocket over HTTP/2, a dynamic table for writing.
+
+### 18.8 Tests
+
+Loopback and port 0 only. `t/stdlib/http2_gegenseite.sss` plays the other side frame by frame, also with broken ones: `t/stdlib/http2.sss` for the protocol, `t/stdlib/http2_warten.sss` for several threads, deadlines, aborting, full and dead connections. `t/stdlib/hpack.sss` has the examples of the RFC.
+
+By hand on 2026-12-31, Windows and Linux: against the HTTP/2 server of Node 26 (Windows only) with 16 threads and 1, 5 and 100 streams per connection, bodies of several megabytes in both directions, refused streams; and six public sites, all answered over HTTP/2.

@@ -635,7 +635,7 @@ TLS 1.2 und 1.3 kommen aus dem System: SChannel unter Windows, OpenSSL unter Lin
 
 #### HTTP (`std/http.sss`)
 
-Der `HttpAuftraggeber` holt Seiten und schickt Anfragen über HTTP/1.1, mit `http` und `https`. Er benutzt freie Verbindungen wieder, folgt Weiterleitungen und entpackt gzip von selbst. Die Frist gilt für alles zusammen, `anfrage/Abbrechen()` wirkt aus jedem anderen Faden:
+Der `HttpAuftraggeber` holt Seiten und schickt Anfragen mit `http` und `https`, über HTTP/1.1 oder HTTP/2. Er benutzt freie Verbindungen wieder, folgt Weiterleitungen und entpackt gzip von selbst. Die Frist gilt für alles zusammen, `anfrage/Abbrechen()` wirkt aus jedem anderen Faden:
 
 ```sss
 Http || #import "std/http.sss".
@@ -650,6 +650,8 @@ wenn antwort/IstErfolg()                          ## 404 ist kein Fehler, sonder
     final inhalt/Freigeben().
 }
 ```
+
+HTTP/2 nimmt er bei `https` von selbst, wenn die Gegenseite es anbietet; dann laufen viele Anfragen zugleich über eine Verbindung. `antwort/Fassung()` nennt die Fassung, `HttpAuftraggeber/Neu({}; /NurHttp11)` schaltet HTTP/2 ab. Der `HttpAuftragnehmer` spricht bisher nur HTTP/1.1.
 
 Der `HttpAuftragnehmer` beantwortet Anfragen. Er ruft die Steuerung für jeden Auftrag auf, in mehreren Fäden zugleich; `umgebung/temp_speicherwirt` ist darin eine Arena, die nach dem Auftrag geleert wird. Ohne `/Überall` erreicht ihn nur dieser Rechner:
 
@@ -1435,7 +1437,7 @@ Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller be
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (436 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–10, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `idna.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `netz.sss`, `tls.sss`, `http.sss`, `websocket.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `idna.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `netz.sss`, `tls.sss`, `http.sss`, `hpack.sss`, `websocket.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

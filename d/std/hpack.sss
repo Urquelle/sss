@@ -1,0 +1,542 @@
+## Standardmodul: HPACK, die Kompression der Kopfzeilen in HTTP/2 (RFC 7541, k/netzwerk.md 18.4)
+##
+## Einbinden mit:  #import "std/hpack.sss".
+##
+## std/http benutzt es für jede HTTP/2-Verbindung; ein Programm braucht es selbst nur, wenn es HTTP/2 nachbaut. Der
+## `HpackEntschlüssler` merkt sich, was die Gegenseite schon geschickt hat, und muss deshalb jeden Block einer Verbindung
+## sehen, in der Reihenfolge, in der sie ankommen. `HpackKodiere` merkt sich nichts: Es benutzt nur die feste Tafel und den
+## Huffman-Code.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+
+## ---------------------------------------------------------------------------
+## Feste Tafeln (RFC 7541, Anhang A und B)
+## ---------------------------------------------------------------------------
+
+HpackFeld || schablone
+{
+    name | Text.
+    wert | Text.
+}
+
+HPACK_FEST_ZAHL || 61.
+## Gezählt wird ab 1
+HPACK_FEST | [HPACK_FEST_ZAHL]HpackFeld = {
+    { /name = »:authority« };
+    { /name = »:method«; /wert = »GET« };
+    { /name = »:method«; /wert = »POST« };
+    { /name = »:path«; /wert = »/« };
+    { /name = »:path«; /wert = »/index.html« };
+    { /name = »:scheme«; /wert = »http« };
+    { /name = »:scheme«; /wert = »https« };
+    { /name = »:status«; /wert = »200« };
+    { /name = »:status«; /wert = »204« };
+    { /name = »:status«; /wert = »206« };
+    { /name = »:status«; /wert = »304« };
+    { /name = »:status«; /wert = »400« };
+    { /name = »:status«; /wert = »404« };
+    { /name = »:status«; /wert = »500« };
+    { /name = »accept-charset« };
+    { /name = »accept-encoding«; /wert = »gzip, deflate« };
+    { /name = »accept-language« };
+    { /name = »accept-ranges« };
+    { /name = »accept« };
+    { /name = »access-control-allow-origin« };
+    { /name = »age« };
+    { /name = »allow« };
+    { /name = »authorization« };
+    { /name = »cache-control« };
+    { /name = »content-disposition« };
+    { /name = »content-encoding« };
+    { /name = »content-language« };
+    { /name = »content-length« };
+    { /name = »content-location« };
+    { /name = »content-range« };
+    { /name = »content-type« };
+    { /name = »cookie« };
+    { /name = »date« };
+    { /name = »etag« };
+    { /name = »expect« };
+    { /name = »expires« };
+    { /name = »from« };
+    { /name = »host« };
+    { /name = »if-match« };
+    { /name = »if-modified-since« };
+    { /name = »if-none-match« };
+    { /name = »if-range« };
+    { /name = »if-unmodified-since« };
+    { /name = »last-modified« };
+    { /name = »link« };
+    { /name = »location« };
+    { /name = »max-forwards« };
+    { /name = »proxy-authenticate« };
+    { /name = »proxy-authorization« };
+    { /name = »range« };
+    { /name = »referer« };
+    { /name = »refresh« };
+    { /name = »retry-after« };
+    { /name = »server« };
+    { /name = »set-cookie« };
+    { /name = »strict-transport-security« };
+    { /name = »transfer-encoding« };
+    { /name = »user-agent« };
+    { /name = »vary« };
+    { /name = »via« };
+    { /name = »www-authenticate« }
+}.
+
+## 256 Bytes und das Zeichen für das Ende, das in Daten nie vorkommen darf
+HPACK_ZEICHEN    || 257.
+HPACK_ENDE       || 256.
+HPACK_BITS_MAX   || 30.
+HPACK_BITS_PLATZ || 31. ##* Platz für die Längen 0 bis 30
+
+## Wie viele Bits jedes Zeichen im Huffman-Code hat. Die Codes selbst folgen daraus: Sie zählen der Reihe nach hoch, erst nach
+## Länge, dann nach Zeichen.
+HPACK_LÄNGEN | [HPACK_ZEICHEN]N8 = {
+    13; 23; 28; 28; 28; 28; 28; 28; 28; 24; 30; 28; 28; 30; 28; 28; 28; 28; 28; 28; 28; 28; 30; 28; 28; 28; 28; 28; 28; 28; 28; 28;
+    6; 10; 10; 12; 13; 6; 8; 11; 10; 10; 8; 11; 8; 6; 6; 6; 5; 5; 5; 6; 6; 6; 6; 6; 6; 6; 7; 8; 15; 6; 12; 10;
+    13; 6; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 7; 8; 7; 8; 13; 19; 13; 14; 6;
+    15; 5; 6; 5; 6; 5; 6; 6; 6; 5; 7; 7; 6; 6; 6; 5; 6; 7; 6; 5; 5; 6; 7; 7; 7; 7; 7; 15; 11; 14; 13; 28;
+    20; 22; 20; 20; 22; 22; 22; 23; 22; 23; 23; 23; 23; 23; 24; 23; 24; 24; 22; 23; 24; 23; 23; 23; 23; 21; 22; 23; 22; 23; 23; 24;
+    22; 21; 20; 22; 22; 23; 23; 21; 23; 22; 22; 24; 21; 22; 23; 23; 21; 21; 22; 21; 23; 22; 23; 23; 20; 22; 22; 22; 23; 22; 22; 23;
+    26; 26; 20; 19; 22; 23; 22; 25; 26; 26; 26; 27; 27; 26; 24; 25; 19; 21; 26; 27; 27; 26; 27; 24; 21; 21; 26; 26; 28; 27; 27; 27;
+    20; 24; 20; 21; 22; 21; 21; 23; 22; 22; 25; 25; 24; 24; 26; 23; 26; 27; 26; 26; 27; 27; 27; 27; 27; 28; 27; 27; 27; 27; 27; 26;
+    30
+}.
+
+HpackHuffman || schablone
+{
+    codes   | [HPACK_ZEICHEN]N32.
+    erster  | [HPACK_BITS_PLATZ]N32. ##* der kleinste Code dieser Länge
+    anzahl  | [HPACK_BITS_PLATZ]N32.
+    ab      | [HPACK_BITS_PLATZ]N32. ##* wo in `zeichen` diese Länge beginnt
+    zeichen | [HPACK_ZEICHEN]N16.    ##* nach Code geordnet
+}
+
+HpackHuffmanBauen || () -> HpackHuffman
+{
+    erg | HpackHuffman = {}.
+    für länge | HPACK_LÄNGEN { erg/anzahl[N64(länge)] += 1. }
+    code, stelle | N32 = 0.
+    für länge | 1..=HPACK_BITS_MAX
+    {
+        code = code * 2.
+        erg/erster[länge] = code.
+        erg/ab[länge] = stelle.
+        code += erg/anzahl[länge].
+        stelle += erg/anzahl[länge].
+    }
+    vergeben | [HPACK_BITS_PLATZ]N32 = {}.
+    für z | 0..HPACK_ZEICHEN
+    {
+        länge | N64 = N64(HPACK_LÄNGEN[z]).
+        nummer | N32 = vergeben[länge].
+        vergeben[länge] = nummer + 1.
+        erg/codes[z] = erg/erster[länge] + nummer.
+        erg/zeichen[N64(erg/ab[länge] + nummer)] = N16(z).
+    }
+    ergo erg.
+}
+
+HPACK_HUFFMAN | HpackHuffman = #! HpackHuffmanBauen().
+
+## ---------------------------------------------------------------------------
+## Zahlen und Texte
+## ---------------------------------------------------------------------------
+
+## Womit eine Angabe beginnt; darunter liegen die Bits ihrer ersten Zahl
+HpackArt || schablone { }
+impl HpackArt
+{
+    BEKANNT        | N8 = 128. ##* Name und Wert stehen in einer Tafel
+    MERKEN         | N8 = 64.  ##* neu, kommt in die Tafel
+    TAFELGRÖSSE    | N8 = 32.
+    GEHEIM         | N8 = 16.  ##* neu, soll auch ein Vermittler nie in eine Tafel schreiben
+    NICHT_MERKEN   | N8 = 0.
+    HUFFMAN        | N8 = 128. ##* vor einem Text
+}
+
+HPACK_BITS_BEKANNT || 7.
+HPACK_BITS_MERKEN  || 6.
+HPACK_BITS_GRÖSSE  || 5.
+HPACK_BITS_SONST   || 4.
+HPACK_BITS_TEXT    || 7.
+HPACK_BYTE         || 256.
+HPACK_BYTE_BITS    || 8.
+HPACK_WEITER       || 128. ##* in jedem weiteren Byte einer Zahl: Danach kommt noch eins
+## Größere Zahlen braucht niemand; eine Folge von Bytes, die immer weiter geht, endet so
+HPACK_ZAHL_HÖCHSTENS || 1073741824.
+
+##* Liest einen Block; was darin nicht stimmt, ist `UngültigesFormat`
+HpackLeser || schablone
+{
+    bytes  | []N8.
+    stelle | N64.
+}
+
+impl HpackLeser
+{
+    IstZuEnde || (*ego) -> Bool { ergo ego/stelle == ego/bytes/länge. }
+
+    ##* Eine Zahl, deren erste `bits` Bits im aktuellen Byte stehen; was darüber liegt, zählt nicht mit
+    Zahl || (*ego; bits | N64) -> (zahl | N64 = 0; fehler | Fehler = /KeinFehler)
+    {
+        wenn ego/IstZuEnde() { ergo fehler = /UngültigesFormat. }
+        voll | N64 = N64(1) <| bits.
+        zahl | N64 = N64(ego/bytes[ego/stelle]) % voll.
+        ego/stelle += 1.
+        wenn zahl < voll - 1 { ergo zahl. }
+        faktor | N64 = 1.
+        solange wahr
+        {
+            wenn ego/IstZuEnde() { ergo fehler = /UngültigesFormat. }
+            b | N64 = N64(ego/bytes[ego/stelle]).
+            ego/stelle += 1.
+            zahl += b % HPACK_WEITER * faktor.
+            faktor *= HPACK_WEITER.
+            wenn zahl > HPACK_ZAHL_HÖCHSTENS ∨ faktor > HPACK_ZAHL_HÖCHSTENS * HPACK_WEITER { ergo fehler = /UngültigesFormat. }
+            wenn b < HPACK_WEITER { ergo zahl. }
+        }
+        unerreichbar.
+    }
+
+    ##* Hängt einen Text an `ziel` an
+    LiesText || (*ego; ziel | *Liste[N8]) -> Fehler
+    {
+        wenn ego/IstZuEnde() { ergo /UngültigesFormat. }
+        gepackt | Bool = ego/bytes[ego/stelle] >= HpackArt/HUFFMAN.
+        länge |= ego/Zahl(HPACK_BITS_TEXT) oder_ergo.
+        wenn länge > ego/bytes/länge - ego/stelle { ergo /UngültigesFormat. }
+        roh | []N8 = ego/bytes[ego/stelle..ego/stelle + länge].
+        ego/stelle += länge.
+        wenn gepackt { ergo HpackHuffmanLesen(roh; ziel). }
+        ergo ziel/VersucheAnhängenAlle(roh).
+    }
+}
+
+HpackHuffmanLesen || (gepackt | []N8; ziel | *Liste[N8]) -> Fehler
+{
+    code | N32 = 0.
+    länge | N64 = 0.
+    für b | gepackt
+    {
+        bit | N64 = HPACK_BYTE_BITS.
+        solange bit > 0
+        {
+            bit -= 1.
+            code = code * 2 + N32((N64(b) |> bit) % 2).
+            länge += 1.
+            wenn länge > HPACK_BITS_MAX { ergo /UngültigesFormat. }
+            ## Kleiner als der erste kann ein Code nicht sein, der nicht schon mit weniger Bits fertig war
+            nummer | N32 = code - HPACK_HUFFMAN/erster[länge].
+            wenn nummer >= HPACK_HUFFMAN/anzahl[länge] { weiter. }
+            zeichen | N16 = HPACK_HUFFMAN/zeichen[N64(HPACK_HUFFMAN/ab[länge] + nummer)].
+            wenn zeichen == HPACK_ENDE { ergo /UngültigesFormat. }
+            ziel/VersucheAnhängen(N8(zeichen)) oder_ergo.
+            code = 0.
+            länge = 0.
+        }
+    }
+    ## Aufgefüllt wird mit dem Anfang des Zeichens für das Ende, lauter Einsen, und nie mit einem ganzen Byte
+    wenn länge >= HPACK_BYTE_BITS ∨ N64(code) != (N64(1) <| länge) - 1 { ergo /UngültigesFormat. }
+    ergo /KeinFehler.
+}
+
+HpackHuffmanLänge || (bytes | []N8) -> N64
+{
+    bits | N64 = 0.
+    für b | bytes { bits += N64(HPACK_LÄNGEN[N64(b)]). }
+    ergo (bits + HPACK_BYTE_BITS - 1) : HPACK_BYTE_BITS.
+}
+
+HpackHuffmanSchreiben || (bytes | []N8; ziel | *Liste[N8]) -> Fehler
+{
+    vorrat | N64 = 0.
+    bits | N64 = 0.
+    für b | bytes
+    {
+        länge | N64 = N64(HPACK_LÄNGEN[N64(b)]).
+        vorrat = (vorrat <| länge) + N64(HPACK_HUFFMAN/codes[N64(b)]).
+        bits += länge.
+        solange bits >= HPACK_BYTE_BITS
+        {
+            bits -= HPACK_BYTE_BITS.
+            ziel/VersucheAnhängen(N8(vorrat |> bits)) oder_ergo.
+            vorrat = vorrat % (N64(1) <| bits).
+        }
+    }
+    wenn bits == 0 { ergo /KeinFehler. }
+    fehlt | N64 = HPACK_BYTE_BITS - bits.
+    ergo ziel/VersucheAnhängen(N8((vorrat <| fehlt) + (N64(1) <| fehlt) - 1)).
+}
+
+##* Schreibt eine Zahl, deren erste `bits` Bits sich ein Byte mit `art` teilen
+HpackZahlSchreiben || (ziel | *Liste[N8]; art | N8; bits | N64; zahl | N64) -> Fehler
+{
+    voll | N64 = (N64(1) <| bits) - 1.
+    wenn zahl < voll { ergo ziel/VersucheAnhängen(art + N8(zahl)). }
+    ziel/VersucheAnhängen(art + N8(voll)) oder_ergo.
+    rest | N64 = zahl - voll.
+    solange rest >= HPACK_WEITER
+    {
+        ziel/VersucheAnhängen(N8(rest % HPACK_WEITER + HPACK_WEITER)) oder_ergo.
+        rest = rest : HPACK_WEITER.
+    }
+    ergo ziel/VersucheAnhängen(N8(rest)).
+}
+
+HpackTextSchreiben || (ziel | *Liste[N8]; bytes | []N8) -> Fehler
+{
+    gepackt | N64 = HpackHuffmanLänge(bytes).
+    wenn gepackt < bytes/länge
+    {
+        HpackZahlSchreiben(ziel; HpackArt/HUFFMAN; HPACK_BITS_TEXT; gepackt) oder_ergo.
+        ergo HpackHuffmanSchreiben(bytes; ziel).
+    }
+    HpackZahlSchreiben(ziel; 0; HPACK_BITS_TEXT; bytes/länge) oder_ergo.
+    ergo ziel/VersucheAnhängenAlle(bytes).
+}
+
+## ---------------------------------------------------------------------------
+## Schreiben
+## ---------------------------------------------------------------------------
+
+HpackSchutz || variante(N8)
+{
+    Offen.
+    Geheim. ##* Zugangsdaten: Kein Vermittler darf sie in eine Tafel schreiben, aus der sie sich erraten ließen
+}
+
+##* Hängt eine Kopfzeile an `ziel` an. `name` muss schon klein geschrieben sein, HTTP/2 verlangt das.
+HpackKodiere || (ziel | *Liste[N8]; name | Text; inhalt | Text; schutz | HpackSchutz = /Offen) -> Fehler
+{
+    nummer | N64 = 0.
+    für i | 0..HPACK_FEST_ZAHL
+    {
+        wenn HPACK_FEST[i]/name != name { weiter. }
+        wenn nummer == 0 { nummer = N64(i) + 1. }
+        wenn schutz == /Offen ∧ HPACK_FEST[i]/wert/länge > 0 ∧ HPACK_FEST[i]/wert == inhalt
+        {
+            ergo HpackZahlSchreiben(ziel; HpackArt/BEKANNT; HPACK_BITS_BEKANNT; N64(i) + 1).
+        }
+    }
+    art | N8 = HpackArt/NICHT_MERKEN.
+    wenn schutz == /Geheim { art = HpackArt/GEHEIM. }
+    HpackZahlSchreiben(ziel; art; HPACK_BITS_SONST; nummer) oder_ergo.
+    wenn nummer == 0 { HpackTextSchreiben(ziel; Textbytes(name)) oder_ergo. }
+    ergo HpackTextSchreiben(ziel; Textbytes(inhalt)).
+}
+
+##* Sagt der Gegenseite am Anfang eines Blocks, dass wir ihre Tafel nicht benutzen; einmal je Verbindung
+HpackOhneTafel || (ziel | *Liste[N8]) -> Fehler { ergo HpackZahlSchreiben(ziel; HpackArt/TAFELGRÖSSE; HPACK_BITS_GRÖSSE; 0). }
+
+## ---------------------------------------------------------------------------
+## Lesen
+## ---------------------------------------------------------------------------
+
+##* Die Kopfzeilen eines Blocks. Name und Wert liegen hintereinander in `bytes`, ihre Enden abwechselnd in `enden`.
+HpackZeilen || schablone
+{
+    bytes      | Liste[N8].
+    enden      | Liste[N64].
+    größe      | N64.
+    ##* Es waren mehr, als `HpackEntschlüssler/Lies` erlaubt hat; hier stehen nur die davor
+    abgeschnitten | Bool.
+}
+
+impl HpackZeilen
+{
+    Neu || (wirt | *dyn Speicherwirt) -> HpackZeilen { ergo { /bytes = Liste[N8]/Neu(wirt); /enden = Liste[N64]/Neu(wirt) }. }
+
+    Anzahl || (*ego) -> N64 { ergo ego/enden/länge : 2. }
+
+    ##* Gültig, bis wieder in `ego` gelesen wird
+    Zeile || (*ego; nummer | N64) -> HpackFeld
+    {
+        von | N64 = 0.
+        wenn nummer > 0 { von = ego/enden[nummer * 2 - 1]. }
+        trenner | N64 = ego/enden[nummer * 2].
+        bytes | []N8 = ego/bytes/Sicht().
+        ergo { /name = BytesAlsText(bytes[von..trenner]); /wert = BytesAlsText(bytes[trenner..ego/enden[nummer * 2 + 1]]) }.
+    }
+
+    Leeren || (*ego)
+    {
+        ego/bytes/Leeren().
+        ego/enden/Leeren().
+        ego/größe = 0.
+        ego/abgeschnitten = unwahr.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/bytes/Freigeben().
+        ego/enden/Freigeben().
+    }
+}
+
+##* So groß wird die Tafel höchstens; das ist der Wert, der ohne andere Abrede gilt
+HPACK_TAFEL || 4096.
+##* So viele Bytes zählt eine Zeile außer Name und Wert
+HPACK_JE_ZEILE || 32.
+
+HpackEintrag || schablone
+{
+    bytes      | Liste[N8]. ##* Name und Wert hintereinander
+    name_länge | N64.
+}
+
+## Was von einem Eintrag gebraucht wird
+HpackTeil || variante(N8)
+{
+    NurName.
+    Ganz.
+}
+
+##* Liest die Blöcke einer Verbindung. Nach einem Fehler passt seine Tafel nicht mehr zu der der Gegenseite, und die
+##* Verbindung ist nicht mehr zu gebrauchen.
+HpackEntschlüssler || schablone
+{
+    wirt       | *dyn Speicherwirt.
+    tafel      | Liste[HpackEintrag]. ##* der älteste zuerst
+    größe      | N64.
+    höchstens  | N64.
+    zeile      | Liste[N8].
+    name_länge | N64.
+}
+
+impl HpackEntschlüssler
+{
+    Neu || (wirt | *dyn Speicherwirt) -> HpackEntschlüssler
+    {
+        ergo { /wirt = wirt; /tafel = Liste[HpackEintrag]/Neu(wirt); /höchstens = HPACK_TAFEL; /zeile = Liste[N8]/Neu(wirt) }.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/Verkleinern(0).
+        ego/tafel/Freigeben().
+        ego/zeile/Freigeben().
+    }
+
+    ## Wirft die ältesten weg, bis höchstens `ziel` Bytes belegt sind
+    Verkleinern || (*ego; ziel | N64)
+    {
+        weg | N64 = 0.
+        solange ego/größe > ziel
+        {
+            e | *HpackEintrag = &ego/tafel[weg].
+            ego/größe -= e/bytes/länge + HPACK_JE_ZEILE.
+            e/bytes/Freigeben().
+            weg += 1.
+        }
+        wenn weg == 0 { ergo. }
+        für i | weg..ego/tafel/länge { ego/tafel[i - weg] = ego/tafel[i]. }
+        ego/tafel/länge -= weg.
+    }
+
+    ## Schreibt `zeile` in die Tafel. Eine, die allein schon zu groß ist, leert sie nur.
+    Merken || (*ego) -> Fehler
+    {
+        größe | N64 = ego/zeile/länge + HPACK_JE_ZEILE.
+        wenn größe > ego/höchstens
+        {
+            ego/Verkleinern(0).
+            ergo /KeinFehler.
+        }
+        ego/Verkleinern(ego/höchstens - größe).
+        neu | HpackEintrag = { /bytes = Liste[N8]/Neu(ego/wirt); /name_länge = ego/name_länge }.
+        status | Fehler = neu/bytes/VersucheAnhängenAlle(ego/zeile/Sicht()).
+        wenn status/IstIo() { status = ego/tafel/VersucheAnhängen(neu). }
+        wenn status/IstNio()
+        {
+            neu/bytes/Freigeben().
+            ergo status.
+        }
+        ego/größe += größe.
+        ergo /KeinFehler.
+    }
+
+    ## Holt den Eintrag `nummer` nach `zeile`, ganz oder nur seinen Namen
+    Nachschlagen || (*ego; nummer | N64; teil | HpackTeil) -> Fehler
+    {
+        ego/zeile/Leeren().
+        wenn nummer == 0 { ergo /UngültigesFormat. }
+        wenn nummer <= HPACK_FEST_ZAHL
+        {
+            f | HpackFeld = HPACK_FEST[nummer - 1].
+            ego/name_länge = f/name/länge.
+            ego/zeile/VersucheAnhängenAlle(Textbytes(f/name)) oder_ergo.
+            wenn teil == /NurName { ergo /KeinFehler. }
+            ergo ego/zeile/VersucheAnhängenAlle(Textbytes(f/wert)).
+        }
+        zurück | N64 = nummer - HPACK_FEST_ZAHL.
+        wenn zurück > ego/tafel/länge { ergo /UngültigesFormat. }
+        e | *HpackEintrag = &ego/tafel[ego/tafel/länge - zurück].
+        ego/name_länge = e/name_länge.
+        bytes | []N8 = e/bytes/Sicht().
+        wenn teil == /Ganz { ergo ego/zeile/VersucheAnhängenAlle(bytes). }
+        ergo ego/zeile/VersucheAnhängenAlle(bytes[..e/name_länge]).
+    }
+
+    ## Eine Angabe mit eigenem Wert und vielleicht auch eigenem Namen
+    NeueZeile || (*ego; leser | *HpackLeser; bits | N64) -> Fehler
+    {
+        nummer |= leser/Zahl(bits) oder_ergo.
+        wenn nummer > 0 { ego/Nachschlagen(nummer; /NurName) oder_ergo. }
+        sonst
+        {
+            ego/zeile/Leeren().
+            leser/LiesText(&ego/zeile) oder_ergo.
+            ego/name_länge = ego/zeile/länge.
+        }
+        ergo leser/LiesText(&ego/zeile).
+    }
+
+    ##* Liest einen ganzen Block nach `ziel`. Darüber hinaus, was `grenze` Bytes (je Zeile zählen 32 zusätzlich) oder
+    ##* `höchstens` Zeilen erlauben, wird nur noch die Tafel nachgeführt; `ziel/abgeschnitten` sagt es.
+    Lies || (*ego; block | []N8; ziel | *HpackZeilen; grenze | N64; höchstens | N64) -> Fehler
+    {
+        ziel/Leeren().
+        leser | HpackLeser = { /bytes = block }.
+        am_anfang | Bool = wahr.
+        solange ¬leser/IstZuEnde()
+        {
+            b | N8 = block[leser/stelle].
+            wenn b >= HpackArt/BEKANNT
+            {
+                nummer |= leser/Zahl(HPACK_BITS_BEKANNT) oder_ergo.
+                ego/Nachschlagen(nummer; /Ganz) oder_ergo.
+            }
+            sonst wenn b >= HpackArt/MERKEN
+            {
+                ego/NeueZeile(&leser; HPACK_BITS_MERKEN) oder_ergo.
+                ego/Merken() oder_ergo.
+            }
+            sonst wenn b >= HpackArt/TAFELGRÖSSE
+            {
+                ## Das darf nur vor der ersten Zeile stehen
+                größe |= leser/Zahl(HPACK_BITS_GRÖSSE) oder_ergo.
+                wenn ¬am_anfang ∨ größe > HPACK_TAFEL { ergo /UngültigesFormat. }
+                ego/höchstens = größe.
+                ego/Verkleinern(größe).
+                weiter.
+            }
+            sonst { ego/NeueZeile(&leser; HPACK_BITS_SONST) oder_ergo. }
+            am_anfang = unwahr.
+
+            ziel/größe += ego/zeile/länge + HPACK_JE_ZEILE.
+            wenn ziel/größe > grenze ∨ ziel/Anzahl() == höchstens { ziel/abgeschnitten = wahr. }
+            wenn ziel/abgeschnitten { weiter. }
+            ziel/enden/VersucheAnhängen(ziel/bytes/länge + ego/name_länge) oder_ergo.
+            ziel/bytes/VersucheAnhängenAlle(ego/zeile/Sicht()) oder_ergo.
+            ziel/enden/VersucheAnhängen(ziel/bytes/länge) oder_ergo.
+        }
+        ergo /KeinFehler.
+    }
+}

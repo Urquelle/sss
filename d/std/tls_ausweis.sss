@@ -300,6 +300,7 @@ impl TlsGruß
     CLIENT_HELLO  | N64 = 1.
     SERVER_NAME   | N64 = 0.  ##* Art einer Erweiterung (RFC 6066)
     HOST_NAME     | N64 = 0.
+    APPLICATION_LAYER_PROTOCOL_NEGOTIATION | N64 = 16. ##* RFC 7301
     SUPPORTED_VERSIONS | N64 = 43. ##* RFC 8446 4.2.1
     TLS_1_3       | N64 = 772.
     SATZKOPF      | N64 = 5.
@@ -308,16 +309,9 @@ impl TlsGruß
     HÖCHSTENS     | N64 = 65536. ##* länger ist keine ernst gemeinte Begrüßung
 }
 
-##* Sucht im ersten Satz der Gegenseite den Rechnernamen, den sie erreichen will. `fertig` ist unwahr, solange die Begrüßung nicht
-##* ganz da ist. Leer ist der Name, wenn sie keinen nennt, und auch, wenn sie Unsinn schickt: Den lehnt der Handschlag ab.
-##* `speicher` hält, worauf `name` zeigt.
-TlsGrußLesen || (bytes | []N8; speicher | *Liste[N8]) -> (fertig | Bool = wahr; name | Text = »«; fehler | Fehler = /KeinFehler)
-{
-    fertig; inhalt |= TlsGrußInhalt(bytes; speicher) oder_ergo.
-    ergo fertig; TlsGrußName(inhalt).
-}
-
-##* Der Inhalt von ClientHello (RFC 8446 4.1.2), leer bei allem anderen; sonst wie `TlsGrußLesen`
+##* Der Inhalt von ClientHello (RFC 8446 4.1.2) aus dem, was die Gegenseite zuerst schickt. `fertig` ist unwahr, solange er nicht
+##* ganz da ist. Leer ist er, wenn sie etwas anderes schickt: Das lehnt der Handschlag ab. `speicher` hält, worauf `inhalt`
+##* zeigt.
 TlsGrußInhalt || (bytes | []N8; speicher | *Liste[N8]) -> (fertig | Bool = wahr; inhalt | []N8 = {}; fehler | Fehler = /KeinFehler)
 {
     speicher/Leeren().
@@ -361,6 +355,7 @@ TlsGrußErweiterung || (inhalt | []N8; gesucht | N64) -> []N8
     ergo {}.
 }
 
+##* Der Rechnername, den die Gegenseite erreichen will; leer, wenn sie keinen nennt
 TlsGrußName || (inhalt | []N8) -> Text
 {
     eine | TlsLeser = { /bytes = TlsGrußErweiterung(inhalt; TlsGruß/SERVER_NAME) }.
@@ -370,6 +365,18 @@ TlsGrußName || (inhalt | []N8) -> Text
         sorte | N64 = namen/Zahl(1).
         name | []N8 = namen/Gemessen(2).
         wenn sorte == TlsGruß/HOST_NAME ∧ ¬namen/kaputt { ergo BytesAlsText(name). }
+    }
+    ergo »«.
+}
+
+##* Das erste der Protokolle in `eigene`, das auch die Gegenseite anbietet (RFC 7301); leer, wenn es keins gibt
+TlsGrußProtokoll || (inhalt | []N8; eigene | []Text) -> Text
+{
+    für p | eigene
+    {
+        eine | TlsLeser = { /bytes = TlsGrußErweiterung(inhalt; TlsGruß/APPLICATION_LAYER_PROTOCOL_NEGOTIATION) }.
+        namen | TlsLeser = { /bytes = eine/Gemessen(2) }.
+        solange ¬namen/ZuEnde() { wenn BytesAlsText(namen/Gemessen(1)) == p { ergo p. } }
     }
     ergo »«.
 }

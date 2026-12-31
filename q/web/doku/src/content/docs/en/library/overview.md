@@ -56,6 +56,7 @@ for every one of them.
 | `std/netz.sss` | `#import` | `TcpVerbindung`, `TcpLauscher`, `UdpSockel`, `Auflösen`, `IpAdresse`, `Netzadresse` | [Files, time and system](../system/#networking) |
 | `std/tls.sss` | `Tls \|\| #import` | `TlsVerbindung`, `TlsEinstellungen`, `TlsAusweis`: open and accept encrypted connections, with a checked certificate | [Files, time and system](../system/#encrypted-tls) |
 | `std/http.sss` | `Http \|\| #import` | `HttpAuftraggeber`, `HttpAnfrage`, `HttpAntwort`, `HttpAuftragnehmer`, `HttpAuftrag`, `Webadresse`, `KodiereProzent`: fetch a page, send and answer requests, split and encode addresses | [Files, time and system](../system/#http) |
+| `std/hpack.sss` | `#import` | `HpackEntschlüssler`, `HpackKodiere`: the header compression of HTTP/2 (RFC 7541); `std/http` uses it by itself | [Files, time and system](../system/#http) |
 | `std/websocket.sss` | `Ws \|\| #import` | `WebsocketVerbindung`, `WebsocketNachricht`, `WebsocketEinstellungen`: messages in both directions over an open connection, `ws` and `wss` | [Files, time and system](../system/#websocket) |
 | `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Files, time and system](../system/) |
 | `std/bündel.sss` | `#import` | `Bündel[T; N]` and `Maske[T; N]`: several numbers per instruction, `D32x4`, `N8x16`, … | [Bundles (SIMD)](../bundles/) |

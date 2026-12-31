@@ -1,0 +1,236 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/hpack, die Kopfzeilen von HTTP/2 (RFC 7541), mit den Beispielen aus dessen Anhang C
+## (sss-knhy.4)
+
+#import "std/ea.sss".
+#import "std/hpack.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+
+GRENZE  || 65536.
+ZEILEN  || 100.
+ZIFFERN || »0123456789abcdef«.
+HEX     || 16.
+BYTES   || 256.
+
+## Bytes aus Hexadezimalziffern, Leerzeichen zählen nicht
+AusHex || (t | Text) -> Liste[N8]
+{
+    erg | Liste[N8] = {}.
+    hoch | N64 = HEX.
+    für z | Textbytes(t)
+    {
+        ziffer | N64 = HEX.
+        für i | 0..HEX { wenn Textbytes(ZIFFERN)[i] == z { ziffer = N64(i). } }
+        wenn ziffer == HEX { weiter. }
+        wenn hoch == HEX
+        {
+            hoch = ziffer.
+            weiter.
+        }
+        erg/Anhängen(N8(hoch * HEX + ziffer)).
+        hoch = HEX.
+    }
+    ergo erg.
+}
+
+## Jede Zeile als `name=wert|`
+AlsText || (z | *HpackZeilen) -> Textwirt
+{
+    erg | Textwirt = {}.
+    für i | 0..z/Anzahl()
+    {
+        f | HpackFeld = z/Zeile(i).
+        erg/FormatiereIn(»{}={}|«; f/name; f/wert).
+    }
+    ergo erg.
+}
+
+Erwarte || (e | *HpackEntschlüssler; hex | Text; soll | Text; tafel | N64)
+{
+    block | Liste[N8] = AusHex(hex).
+    final block/Freigeben().
+    zeilen | HpackZeilen = HpackZeilen/Neu(umgebung/speicherwirt).
+    final zeilen/Freigeben().
+    PrüfeFehler(e/Lies(block/Sicht(); &zeilen; GRENZE; ZEILEN); /KeinFehler; hex).
+    t | Textwirt = AlsText(&zeilen).
+    final t/Freigeben().
+    PrüfeGleich(t/AlsText(); soll; hex).
+    PrüfeGleich(e/größe; tafel; hex).
+}
+
+## Ein Block für einen neuen Entschlüssler
+Einzeln || (hex | Text; soll | Text; tafel | N64)
+{
+    e | HpackEntschlüssler = HpackEntschlüssler/Neu(umgebung/speicherwirt).
+    final e/Freigeben().
+    Erwarte(&e; hex; soll; tafel).
+}
+
+Falsch || (hex | Text; name | Text)
+{
+    e | HpackEntschlüssler = HpackEntschlüssler/Neu(umgebung/speicherwirt).
+    final e/Freigeben().
+    block | Liste[N8] = AusHex(hex).
+    final block/Freigeben().
+    zeilen | HpackZeilen = HpackZeilen/Neu(umgebung/speicherwirt).
+    final zeilen/Freigeben().
+    PrüfeFehler(e/Lies(block/Sicht(); &zeilen; GRENZE; ZEILEN); /UngültigesFormat; name).
+}
+
+BeispielePrüfen || ()
+{
+    ## C.2.1 bis C.2.4
+    Einzeln(»400a 6375 7374 6f6d 2d6b 6579 0d63 7573 746f 6d2d 6865 6164 6572«; »custom-key=custom-header|«; 55).
+    Einzeln(»040c 2f73 616d 706c 652f 7061 7468«; »:path=/sample/path|«; 0).
+    Einzeln(»1008 7061 7373 776f 7264 0673 6563 7265 74«; »password=secret|«; 0).
+    Einzeln(»82«; »:method=GET|«; 0).
+
+    ## C.4: drei Anfragen über eine Verbindung
+    e | HpackEntschlüssler = HpackEntschlüssler/Neu(umgebung/speicherwirt).
+    Erwarte(&e; »8286 8441 8cf1 e3c2 e5f2 3a6b a0ab 90f4 ff«; »:method=GET|:scheme=http|:path=/|:authority=www.example.com|«; 57).
+    Erwarte(&e; »8286 84be 5886 a8eb 1064 9cbf«; »:method=GET|:scheme=http|:path=/|:authority=www.example.com|cache-control=no-cache|«; 110).
+    Erwarte(&e; »8287 85bf 4088 25a8 49e9 5ba9 7d7f 8925 a849 e95b b8e8 b4bf«;
+        »:method=GET|:scheme=https|:path=/index.html|:authority=www.example.com|custom-key=custom-value|«; 164).
+    e/Freigeben().
+
+    ## C.6: drei Antworten; die Tafel ist so klein, dass Altes hinausfällt
+    k | HpackEntschlüssler = HpackEntschlüssler/Neu(umgebung/speicherwirt).
+    k/höchstens = 256.
+    Erwarte(&k; »4882 6402 5885 aec3 771a 4b61 96d0 7abe 9410 54d4 44a8 2005 9504 0b81 66e0 82a6 2d1b ff6e 919d 29ad 1718 63c7 8f0b 97c8 e9ae 82ae 43d3«;
+        »:status=302|cache-control=private|date=Mon, 21 Oct 2013 20:13:21 GMT|location=https://www.example.com|«; 222).
+    Erwarte(&k; »4883 640e ffc1 c0bf«;
+        »:status=307|cache-control=private|date=Mon, 21 Oct 2013 20:13:21 GMT|location=https://www.example.com|«; 222).
+    Erwarte(&k; »88c1 6196 d07a be94 1054 d444 a820 0595 040b 8166 e084 a62d 1bff c05a 839b d9ab 77ad 94e7 821d d7f2 e6c7 b335 dfdf cd5b 3960 d5af 2708 7f36 72c1 ab27 0fb5 291f 9587 3160 65c0 03ed 4ee5 b106 3d50 07«;
+        »:status=200|cache-control=private|date=Mon, 21 Oct 2013 20:13:22 GMT|location=https://www.example.com|content-encoding=gzip|set-cookie=foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1|«; 215).
+    k/Freigeben().
+}
+
+Zahl || (leser | *HpackLeser; bits | N64; soll | N64)
+{
+    zahl; fehler |= leser/Zahl(bits).
+    PrüfeFehler(fehler; /KeinFehler; »Zahl lesen«).
+    PrüfeGleich(zahl; soll; »Zahl lesen«).
+}
+
+ZahlenPrüfen || ()
+{
+    ## C.1: 10 und 1337 mit fünf Bits, 42 mit acht
+    bytes | Liste[N8] = {}.
+    final bytes/Freigeben().
+    HpackZahlSchreiben(&bytes; 0; 5; 10).
+    HpackZahlSchreiben(&bytes; 0; 5; 1337).
+    HpackZahlSchreiben(&bytes; 0; 8; 42).
+    soll | Liste[N8] = AusHex(»0a 1f9a0a 2a«).
+    final soll/Freigeben().
+    PrüfeGleich(BytesAlsText(bytes/Sicht()); BytesAlsText(soll/Sicht()); »Zahlen«).
+    leser | HpackLeser = { /bytes = bytes/Sicht() }.
+    Zahl(&leser; 5; 10).
+    Zahl(&leser; 5; 1337).
+    Zahl(&leser; 8; 42).
+    PrüfeWahr(leser/IstZuEnde(); »alles gelesen«).
+}
+
+FehlerPrüfen || ()
+{
+    Falsch(»80«; »Nummer 0«).
+    Falsch(»be«; »Nummer über der leeren Tafel«).
+    Falsch(»7f«; »Zahl bricht ab«).
+    Falsch(»ffff ffff ffff ffff ffff ffff«; »Zahl ohne Ende«).
+    Falsch(»ff80 8080 8080 8080 8080 8000«; »Zahl aus lauter Nullen«).
+    Falsch(»400a 6375«; »Text bricht ab«).
+    Falsch(»4001 61«; »Wert fehlt«).
+    Falsch(»0001 6184 ffff ffff«; »Zeichen für das Ende«).
+    Falsch(»0001 6182 1fff«; »ein ganzes Byte Füllung«).
+    Falsch(»0001 6181 00«; »Füllung aus Nullen«).
+    Falsch(»82 3f e11f«; »Größe der Tafel mitten im Block«).
+    Falsch(»3f e21f«; »Tafel größer als erlaubt«).
+    Einzeln(»3f e11f 82«; »:method=GET|«; 0).
+
+    ## Nach Größe 0 ist die Tafel leer
+    e | HpackEntschlüssler = HpackEntschlüssler/Neu(umgebung/speicherwirt).
+    final e/Freigeben().
+    Erwarte(&e; »4001 6101 62«; »a=b|«; 34).
+    Erwarte(&e; »be«; »a=b|«; 34).
+    Erwarte(&e; »20 82«; »:method=GET|«; 0).
+}
+
+## Mehr als erlaubt wird nicht aufgehoben, die Tafel stimmt danach trotzdem
+GrenzenPrüfen || ()
+{
+    e | HpackEntschlüssler = HpackEntschlüssler/Neu(umgebung/speicherwirt).
+    final e/Freigeben().
+    zeilen | HpackZeilen = HpackZeilen/Neu(umgebung/speicherwirt).
+    final zeilen/Freigeben().
+    block | Liste[N8] = AusHex(»4001 6101 62 4001 6301 64 82«).
+    final block/Freigeben().
+    PrüfeFehler(e/Lies(block/Sicht(); &zeilen; GRENZE; 1); /KeinFehler; »eine Zeile«).
+    PrüfeWahr(zeilen/abgeschnitten; »zu viele Zeilen«).
+    PrüfeGleich(zeilen/Anzahl(); N64(1); »nur die erste«).
+    PrüfeGleich(e/größe; N64(68); »beide in der Tafel«).
+    Erwarte(&e; »bebf«; »c=d|a=b|«; 68).
+    PrüfeFehler(e/Lies(block/Sicht(); &zeilen; 67; ZEILEN); /KeinFehler; »67 Bytes«).
+    PrüfeWahr(zeilen/abgeschnitten; »zu viele Bytes«).
+    PrüfeFehler(e/Lies(block/Sicht(); &zeilen; 110; ZEILEN); /KeinFehler; »110 Bytes«).
+    PrüfeWahr(¬zeilen/abgeschnitten; »genau so viele wie erlaubt«).
+}
+
+Hin || (bytes | *Liste[N8]; name | Text; inhalt | Text; schutz | HpackSchutz)
+{
+    PrüfeFehler(HpackKodiere(bytes; name; inhalt; schutz); /KeinFehler; name).
+}
+
+SchreibenPrüfen || ()
+{
+    alle | [BYTES]N8 = {}.
+    für i | 0..BYTES { alle[i] = N8(i). }
+    bytes | Liste[N8] = {}.
+    final bytes/Freigeben().
+    PrüfeFehler(HpackOhneTafel(&bytes); /KeinFehler; »ohne Tafel«).
+    Hin(&bytes; »:method«; »GET«; /Offen).
+    PrüfeGleich(bytes/länge; N64(2); »GET ist ein Byte«).
+    Hin(&bytes; »:path«; »/orte?name=K%C3%B6ln«; /Offen).
+    Hin(&bytes; »authorization«; »Basic Zm9v«; /Geheim).
+    Hin(&bytes; »x-eigenes«; BytesAlsText(alle); /Offen).
+    Hin(&bytes; »accept«; »«; /Offen).
+
+    e | HpackEntschlüssler = HpackEntschlüssler/Neu(umgebung/speicherwirt).
+    final e/Freigeben().
+    zeilen | HpackZeilen = HpackZeilen/Neu(umgebung/speicherwirt).
+    final zeilen/Freigeben().
+    PrüfeFehler(e/Lies(bytes/Sicht(); &zeilen; GRENZE; ZEILEN); /KeinFehler; »hin und zurück«).
+    PrüfeGleich(zeilen/Anzahl(); N64(5); »fünf Zeilen«).
+    PrüfeGleich(zeilen/Zeile(1)/wert; »/orte?name=K%C3%B6ln«; »Pfad«).
+    PrüfeGleich(zeilen/Zeile(2)/name; »authorization«; »Name aus der festen Tafel«).
+    PrüfeGleich(zeilen/Zeile(2)/wert; »Basic Zm9v«; »geheimer Wert«).
+    PrüfeGleich(zeilen/Zeile(3)/name; »x-eigenes«; »eigener Name«).
+    PrüfeGleich(zeilen/Zeile(3)/wert; BytesAlsText(alle); »jedes Byte«).
+    PrüfeGleich(zeilen/Zeile(4)/wert; »«; »leerer Wert«).
+
+    ## Huffman für jedes Byte einzeln und alle zusammen
+    gepackt, klar | Liste[N8] = {}.
+    final gepackt/Freigeben().
+    final klar/Freigeben().
+    PrüfeFehler(HpackHuffmanSchreiben(alle; &gepackt); /KeinFehler; »Huffman schreiben«).
+    PrüfeGleich(gepackt/länge; HpackHuffmanLänge(alle); »Huffman-Länge«).
+    PrüfeFehler(HpackHuffmanLesen(gepackt/Sicht(); &klar); /KeinFehler; »Huffman lesen«).
+    PrüfeGleich(BytesAlsText(klar/Sicht()); BytesAlsText(alle); »Huffman hin und zurück«).
+
+    geheim | Liste[N8] = {}.
+    final geheim/Freigeben().
+    Hin(&geheim; »cookie«; »a=b«; /Geheim).
+    PrüfeGleich(geheim[0] : 16; N8(1); »nie in eine Tafel«).
+}
+
+Ausführen || () -> G32
+{
+    BeispielePrüfen().
+    ZahlenPrüfen().
+    FehlerPrüfen().
+    GrenzenPrüfen().
+    SchreibenPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

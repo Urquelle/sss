@@ -447,6 +447,8 @@ NetzAufsatz || vertrag
     Verabschiede || (*ego; p | *NetzPlatz) -> Fehler.
     ##* Liegt nichts mehr da, was schon angekommen, aber nicht gelesen ist?
     IstLeer      || (*ego) -> Bool.
+    ##* Welches Protokoll beide Seiten beim Aufbau für den Inhalt vereinbart haben (ALPN); leer: keins. Ändert sich nie.
+    Protokoll    || (*ego) -> Text.
     ##* Der letzte Aufruf; niemand benutzt ihn mehr
     Freigeben    || (*ego).
 }
