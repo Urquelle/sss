@@ -1,12 +1,14 @@
 #include "spf/lsp.h"
 #include "spf/dokumentation.h"
 
+#include "spf/asb_kinder.h"
 #include "spf/bedingt.h"
 #include "spf/comptime.h"
 #include "spf/erweiterung.h"
 #include "spf/lexer.h"
 #include "spf/modul.h"
 #include "spf/schlüsselwörter.h"
+#include "spf/senker.h"
 #include "spf/syntax.h"
 
 #include <ctype.h>
@@ -502,6 +504,8 @@ lsp_dokument_öffnen_oder_aktualisieren(
     return dok;
 }
 
+#include "spf/lsp_kreise.c"
+
 static void
 lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok, w32 mit_comptime)
 {
@@ -610,6 +614,12 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok, w32 
     // Auch nach `#!`: dort werden weitere Routinen analysiert
     dok->semantik->verzeichnis = NULL;
     spf_verzeichnis_abschließen(dok->verzeichnis, &dok->schöpfer, pfad, inhalt);
+
+    // 5. Kreise globaler Variablen über Routinen; braucht die Werte der `#!`
+    if (mit_comptime && !spf_diagnostik_hat_fehler(*dok->diagnostik))
+    {
+        lsp_kreise_melden(dok);
+    }
 
     spf_diagnostik_sortieren(dok->diagnostik);
 }

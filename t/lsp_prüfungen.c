@@ -111,6 +111,9 @@ lsp_prüfer_alle_prüfungen_ausführen(
         schöpfer, prüfer,
         bis_text("LSP Typkonstanten (Completion & Hover für Zahltypen und impl-Konstanten)"),
         lsp_prüfer_typkonstanten_prüfen, ausgabe);
+    lsp_prüfer_prüfung_ausführen(
+        schöpfer, prüfer, bis_text("LSP Kreise globaler Variablen über Routinen (E0025)"),
+        lsp_prüfer_globale_kreise_prüfen, ausgabe);
 }
 
 // Hilfsfunktion: extrahiert den JSON-Körper aus einem Content-Length-Frame
@@ -2850,6 +2853,60 @@ lsp_prüfer_typkonstanten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüf
     TEST_ANNAHME(qs_text_enthält(hover_sw_val, "SCHWARZ") && qs_text_enthält(hover_sw_val, "Farbe"),
         "Hover auf 'Farbe/SCHWARZ' muss Name und Typ Farbe zeigen");
 
+    spf_lsp_server_zerstören(&server);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Dieselben Kreise wie beim Bauen (ir_vm_prüfer_globale_kreise_prüfen), jeder genau einmal (sss-qsj2)
+Prüfung_Ergebnis
+lsp_prüfer_globale_kreise_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const struct { char* quelle; g32 zeile; const char* weg; } fälle[] = {
+        { "x |= L().\\nL || () -> G32 { ergo x. }", 0, "x → L → x." },
+        { "L || () -> G32 { ergo x. }\\nx |= L().", 1, "x → L → x." },
+        { "a |= F(). F || () -> G32 { ergo b. }\\nb |= H(). H || () -> G32 { ergo a. }", 0, "a → F → b → H → a." },
+        { "p; q |= L().\\nL || () -> (G32; G32) { ergo 1; q. }", 0, "p → L → q." },
+        { "a | G32 = b.\\nb |= L(). L || () -> G32 { ergo a. }", 0, "a → b → L → a." },
+        { "K || schablone { n | G32. } impl K { Lies || (*ego) -> G32 { ergo ego/n + x. } }\\nk | K.\\nx |= k/Lies().",
+          2, "Lies → x." },
+        { "V || schablone { n | G32. } Addierbar || vertrag { Addiere || (*ego; andere | *Ego) -> Ego. }"
+          " impl Addierbar für V { Addiere || (*ego; andere | *V) -> V { ergo { /n = ego/n + v/n }. } }"
+          "\\na | V = { /n = 1 }.\\nv |= a + a.", 2, "Addiere → v." },
+        // Kein Kreis aus Lesen
+        { "x |= 5. L || () -> G32 { ergo x. } y |= L().", -1, NULL },
+        { "x |= L(). L || () -> G32 { x = 5. ergo 1. }", -1, NULL },
+        { "f | (G32) -> G32 = (n | G32) -> G32 { ergo f(n). }.", -1, NULL },
+        { "y |= L(). x | *G32 = &y. L || () -> G32 { ergo *x. }", -1, NULL },
+    };
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_lsp_server_t server;
+    spf_lsp_server_init(&server, schöpfer->bs, 1);
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        char anfrage[1024];
+        snprintf(anfrage, sizeof(anfrage),
+            "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{"
+            "\"uri\":\"file:///e/qs_kreis_%d.sss\",\"languageId\":\"sss\",\"version\":1,\"text\":\"%s\"}}}",
+            i, fälle[i].quelle);
+        BIS_json_wert_t* erg = qs_lsp_senden(&sp, &server, anfrage);
+        BIS_json_wert_t* meldungen = bis_json_objekt_feld(bis_json_objekt_feld(erg, "params"), "diagnostics");
+        TEST_ANNAHME_GL_G32(fälle[i].weg != NULL ? 1 : 0, (g32)bis_json_feld_anzahl(meldungen), fälle[i].quelle);
+        if (fälle[i].weg == NULL)
+        {
+            continue;
+        }
+        BIS_json_wert_t* m = bis_json_feld_element(meldungen, 0);
+        BIS_json_wert_t* start = bis_json_objekt_feld(bis_json_objekt_feld(m, "range"), "start");
+        TEST_ANNAHME_GL_G32(SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT,
+            (g32)bis_json_ganz_wert(bis_json_objekt_feld(m, "code"), -1), fälle[i].quelle);
+        TEST_ANNAHME_GL_G32(fälle[i].zeile,
+            (g32)bis_json_ganz_wert(bis_json_objekt_feld(start, "line"), -1), fälle[i].quelle);
+        TEST_ANNAHME(qs_text_enthält(bis_json_text_wert(bis_json_objekt_feld(m, "message")), fälle[i].weg),
+            fälle[i].quelle);
+    }
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

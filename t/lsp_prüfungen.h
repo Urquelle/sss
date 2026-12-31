@@ -47,5 +47,6 @@ Prüfung_Ergebnis lsp_prüfer_einbetten_prüfen(SPF_schöpfer_t* schöpfer, LSP_
 Prüfung_Ergebnis lsp_prüfer_modulparameter_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 Prüfung_Ergebnis lsp_prüfer_vereinigung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 Prüfung_Ergebnis lsp_prüfer_typkonstanten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
+Prüfung_Ergebnis lsp_prüfer_globale_kreise_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer);
 
 #endif
