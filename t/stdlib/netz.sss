@@ -30,7 +30,8 @@ AlsTextIst || (was | *dyn Formatierbar; soll | Text) -> Bool
 GutIp || (t | Text; soll | Text)
 {
     ip; fehler |= IpAdresse/Lese(t).
-    PrüfeWahr(fehler/IstIo() ∧ AlsTextIst(&ip; soll); t).
+    PrüfeFehler(fehler; /KeinFehler; t).
+    PrüfeWahr(AlsTextIst(&ip; soll); t).
     ## Was herauskommt, lässt sich wieder lesen
     nochmal; * |= IpAdresse/Lese(soll).
     PrüfeWahr(nochmal == ip; t).
@@ -39,19 +40,22 @@ GutIp || (t | Text; soll | Text)
 SchlechtIp || (t | Text)
 {
     ip; fehler |= IpAdresse/Lese(t).
-    PrüfeWahr(fehler == Fehler/UngültigesFormat ∧ ip == IpAdresse/ALLE; t).
+    PrüfeFehler(fehler; /UngültigesFormat; t).
+    PrüfeWahr(ip == IpAdresse/ALLE; t).
 }
 
 GutAdresse || (t | Text)
 {
     a; fehler |= Netzadresse/Lese(t).
-    PrüfeWahr(fehler/IstIo() ∧ AlsTextIst(&a; t); t).
+    PrüfeFehler(fehler; /KeinFehler; t).
+    PrüfeWahr(AlsTextIst(&a; t); t).
 }
 
 SchlechtAdresse || (t | Text)
 {
     a; fehler |= Netzadresse/Lese(t).
-    PrüfeWahr(fehler == Fehler/UngültigesFormat ∧ a/port == 0; t).
+    PrüfeFehler(fehler; /UngültigesFormat; t).
+    PrüfeWahr(a/port == 0; t).
 }
 
 Adressen || ()
@@ -129,36 +133,45 @@ Namen || ()
     für frist | fristen
     {
         gefunden; fehler |= Auflösen(»localhost«; frist).
-        PrüfeWahr(fehler/IstIo() ∧ gefunden/länge > 0; »localhost«).
+        PrüfeFehler(fehler; /KeinFehler; »localhost«).
+        PrüfeWahr(gefunden/länge > 0; »localhost«).
         für ip | gefunden { PrüfeWahr(ip/IstLokal(); »localhost ist lokal«). }
         gefunden/Freigeben().
 
         eine; gut |= Auflösen(»192.0.2.7«; frist).
-        PrüfeWahr(gut/IstIo() ∧ eine/länge == 1 ∧ eine[0] == IpAdresse/V4(192; 0; 2; 7); »IP als Name«).
+        PrüfeFehler(gut; /KeinFehler; »IP als Name«).
+        PrüfeWahr(eine/länge == 1 ∧ eine[0] == IpAdresse/V4(192; 0; 2; 7); »IP als Name«).
         eine/Freigeben().
 
         ## Breite Buchstaben und Ziffern meinen die einfachen (std/idna)
         breit; gut2 |= Auflösen(»ＬＯＣＡＬhost«; frist).
-        PrüfeWahr(gut2/IstIo() ∧ breit/länge > 0; »breites localhost«).
+        PrüfeFehler(gut2; /KeinFehler; »breites localhost«).
+        PrüfeWahr(breit/länge > 0; »breites localhost«).
         breit/Freigeben().
         ziffern; gut3 |= Auflösen(»１９２.0.2.7«; frist).
-        PrüfeWahr(gut3/IstIo() ∧ ziffern/länge == 1 ∧ ziffern[0] == IpAdresse/V4(192; 0; 2; 7); »breite IP«).
+        PrüfeFehler(gut3; /KeinFehler; »breite IP«).
+        PrüfeWahr(ziffern/länge == 1 ∧ ziffern[0] == IpAdresse/V4(192; 0; 2; 7); »breite IP«).
         ziffern/Freigeben().
         ungültige; schlecht |= Auflösen(»mü_ller.de«; frist).
-        PrüfeWahr(schlecht == Fehler/UngültigesFormat ∧ ungültige/IstLeer(); »Umlaute, aber kein Rechnername«).
+        PrüfeFehler(schlecht; /UngültigesFormat; »Umlaute, aber kein Rechnername«).
+        PrüfeWahr(ungültige/IstLeer(); »Umlaute, aber kein Rechnername«).
     }
     platz | Textwirt = {}.
     final platz/Freigeben().
     in_ascii; fehler |= NetzName(»Müller.de«; &platz).
-    PrüfeWahr(fehler/IstIo() ∧ in_ascii == »xn--mller-kva.de«; »Umlaut«).
+    PrüfeFehler(fehler; /KeinFehler; »Umlaut«).
+    PrüfeWahr(in_ascii == »xn--mller-kva.de«; »Umlaut«).
     ## ASCII geht unverändert ans System, auch was kein Rechnername im Internet wäre
     unverändert; fehler2 |= NetzName(»Mein_Rechner«; &platz).
-    PrüfeWahr(fehler2/IstIo() ∧ unverändert == »Mein_Rechner«; »ASCII«).
+    PrüfeFehler(fehler2; /KeinFehler; »ASCII«).
+    PrüfeWahr(unverändert == »Mein_Rechner«; »ASCII«).
 
     keine; leer |= Auflösen(»«).
-    PrüfeWahr(leer == Fehler/UngültigesArgument ∧ keine/IstLeer(); »leerer Name«).
+    PrüfeFehler(leer; /UngültigesArgument; »leerer Name«).
+    PrüfeWahr(keine/IstLeer(); »leerer Name«).
     keine2; vorbei |= Auflösen(»localhost«; Frist/In(Zeitspanne/NULL)).
-    PrüfeWahr(vorbei == Fehler/Zeitüberschreitung ∧ keine2/IstLeer(); »Frist vorbei«).
+    PrüfeFehler(vorbei; /Zeitüberschreitung; »Frist vorbei«).
+    PrüfeWahr(keine2/IstLeer(); »Frist vorbei«).
 }
 
 ## Verbunden über Loopback: `hier` hat verbunden, `dort` ist angenommen
@@ -170,11 +183,11 @@ impl Zwei
     {
         lauscher; fehler |= TcpLauscher/Lauschen(0).
         final lauscher/Freigeben().
-        PrüfeWahr(fehler/IstIo(); »Lauschen«).
+        PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
         hier; fehler2 |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
-        PrüfeWahr(fehler2/IstIo(); »Verbinden«).
+        PrüfeFehler(fehler2; /KeinFehler; »Verbinden«).
         dort; fehler3 |= lauscher/Annehmen().
-        PrüfeWahr(fehler3/IstIo(); »Annehmen«).
+        PrüfeFehler(fehler3; /KeinFehler; »Annehmen«).
         hier/SetzeFrist(Bald()).
         dort/SetzeFrist(Bald()).
         ergo { /hier = hier; /dort = dort }.
@@ -194,30 +207,34 @@ LiesZeile || (v | *dyn Verbindung; soll | Text)
     zeile | Textwirt = {}.
     final zeile/Freigeben().
     gefunden; fehler |= LeseZeile(&leser; &zeile).
-    PrüfeWahr(gefunden ∧ fehler/IstIo() ∧ zeile/AlsText() == soll; soll).
+    PrüfeFehler(fehler; /KeinFehler; soll).
+    PrüfeWahr(gefunden ∧ zeile/AlsText() == soll; soll).
 }
 
 Tcp || ()
 {
     lauscher; fehler |= TcpLauscher/Lauschen(0).
-    PrüfeWahr(fehler/IstIo(); »Lauschen«).
+    PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
     wo | Netzadresse = lauscher/Adresse().
     PrüfeWahr(wo/ip == IpAdresse/LOKAL ∧ wo/port != 0; »nur dieser Rechner«).
 
     *; belegt |= TcpLauscher/Lauschen(wo).
-    PrüfeWahr(belegt == Fehler/AdresseBelegt; »AdresseBelegt«).
+    PrüfeFehler(belegt; /AdresseBelegt; »AdresseBelegt«).
 
     ## Über den Namen: `localhost` darf zuerst ::1 heißen, dann hilft die zweite Familie
     hier; fehler2 |= TcpVerbindung/Verbinden(»localhost«; wo/port; Bald()).
-    PrüfeWahr(fehler2/IstIo() ∧ hier/Gegenstelle() == wo; »Verbinden«).
+    PrüfeFehler(fehler2; /KeinFehler; »Verbinden«).
+    PrüfeWahr(hier/Gegenstelle() == wo; »Verbinden«).
     dort; fehler3 |= lauscher/Annehmen().
-    PrüfeWahr(fehler3/IstIo() ∧ dort/Gegenstelle() == hier/Adresse() ∧ dort/Adresse() == wo; »Annehmen«).
+    PrüfeFehler(fehler3; /KeinFehler; »Annehmen«).
+    PrüfeWahr(dort/Gegenstelle() == hier/Adresse() ∧ dort/Adresse() == wo; »Annehmen«).
 
     ## Der Port bleibt für die angenommene Verbindung, der Lauscher ist weg
     lauscher/Schließen().
     lauscher/Schließen().
     *; zu |= lauscher/Annehmen().
-    PrüfeWahr(zu == Fehler/Geschlossen ∧ lauscher/Adresse()/port == 0; »Lauscher geschlossen«).
+    PrüfeFehler(zu; /Geschlossen; »Lauscher geschlossen«).
+    PrüfeWahr(lauscher/Adresse()/port == 0; »Lauscher geschlossen«).
 
     hier/SetzeFrist(Bald()).
     dort/SetzeFrist(Bald()).
@@ -225,15 +242,17 @@ Tcp || ()
     LiesZeile(&dort; »Grüße an 7«).
 
     ## Nur eine Richtung ist zu Ende
-    PrüfeWahr(hier/SchreibenBeenden()/IstIo(); »SchreibenBeenden«).
+    PrüfeFehler(hier/SchreibenBeenden(); /KeinFehler; »SchreibenBeenden«).
     puffer | [PUFFER]N8 = {}.
     für i | 0..2
     {
         n; ende |= dort/LeseRoh(puffer).
-        PrüfeWahr(n == 0 ∧ ende/IstIo(); »ordentliches Ende«).
+        PrüfeFehler(ende; /KeinFehler; »ordentliches Ende«).
+        PrüfeWahr(n == 0; »ordentliches Ende«).
     }
     n; nicht_mehr |= hier/SchreibeRoh(puffer).
-    PrüfeWahr(n == 0 ∧ nicht_mehr == Fehler/Geschlossen; »Schreiben nach SchreibenBeenden«).
+    PrüfeFehler(nicht_mehr; /Geschlossen; »Schreiben nach SchreibenBeenden«).
+    PrüfeWahr(n == 0; »Schreiben nach SchreibenBeenden«).
     dort/SchreibeZeile(»Antwort«).
     LiesZeile(&hier; »Antwort«).
 
@@ -242,7 +261,8 @@ Tcp || ()
     hier/Freigeben().
     hier/Freigeben().
     m; danach |= kopie/LeseRoh(puffer).
-    PrüfeWahr(m == 0 ∧ danach == Fehler/Geschlossen; »alte Kopie«).
+    PrüfeFehler(danach; /Geschlossen; »alte Kopie«).
+    PrüfeWahr(m == 0; »alte Kopie«).
     dort/Freigeben().
 
     ## Der Platz ist wieder vergeben, die alte Kopie bleibt trotzdem zu
@@ -250,9 +270,11 @@ Tcp || ()
     {
         zwei | Zwei = Zwei/Neu().
         k; alt |= kopie/SchreibeRoh(puffer).
-        PrüfeWahr(k == 0 ∧ alt == Fehler/Geschlossen; »alte Kopie nach Wiedervergabe«).
+        PrüfeFehler(alt; /Geschlossen; »alte Kopie nach Wiedervergabe«).
+        PrüfeWahr(k == 0; »alte Kopie nach Wiedervergabe«).
         kopie/Schließen().
-        PrüfeWahr(kopie/SetzeFrist(/Nie) == Fehler/Geschlossen ∧ kopie/SchreibenBeenden() == Fehler/Geschlossen; »alte Kopie einstellen«).
+        PrüfeFehler(kopie/SetzeFrist(/Nie); /Geschlossen; »alte Kopie einstellen«).
+        PrüfeFehler(kopie/SchreibenBeenden(); /Geschlossen; »alte Kopie einstellen«).
         zwei/hier/SchreibeZeile(»noch da«).
         LiesZeile(&zwei/dort; »noch da«).
         zwei/Freigeben().
@@ -260,7 +282,8 @@ Tcp || ()
 
     nie | TcpVerbindung = {}.
     p; ungeöffnet |= nie/LeseRoh(puffer).
-    PrüfeWahr(p == 0 ∧ ungeöffnet == Fehler/Geschlossen; »nie geöffnet«).
+    PrüfeFehler(ungeöffnet; /Geschlossen; »nie geöffnet«).
+    PrüfeWahr(p == 0; »nie geöffnet«).
     nie/Freigeben().
 }
 
@@ -271,9 +294,9 @@ Fehlerfälle || ()
     wo | Netzadresse = lauscher/Adresse().
     lauscher/Freigeben().
     *; abgelehnt |= TcpVerbindung/Verbinden(wo; Bald()).
-    PrüfeWahr(abgelehnt == Fehler/VerbindungAbgelehnt; »VerbindungAbgelehnt«).
+    PrüfeFehler(abgelehnt; /VerbindungAbgelehnt; »VerbindungAbgelehnt«).
     *; vorbei |= TcpVerbindung/Verbinden(wo; Frist/In(Zeitspanne/NULL)).
-    PrüfeWahr(vorbei == Fehler/Zeitüberschreitung; »Verbinden mit alter Frist«).
+    PrüfeFehler(vorbei; /Zeitüberschreitung; »Verbinden mit alter Frist«).
 
     ## Wer mit ungelesenen Daten schließt, bricht die Verbindung ab
     zwei | Zwei = Zwei/Neu().
@@ -288,7 +311,7 @@ Fehlerfälle || ()
         *; status |= zwei/dort/SchreibeRoh(puffer).
         weg = status.
     }
-    PrüfeWahr(weg == Fehler/VerbindungGetrennt; »VerbindungGetrennt«).
+    PrüfeFehler(weg; /VerbindungGetrennt; »VerbindungGetrennt«).
 }
 
 Udp || (reichweite | Reichweite)
@@ -297,7 +320,8 @@ Udp || (reichweite | Reichweite)
     final a/Freigeben().
     b; fehler2 |= UdpSockel/Öffnen(0; reichweite).
     final b/Freigeben().
-    PrüfeWahr(fehler/IstIo() ∧ fehler2/IstIo(); »Öffnen«).
+    PrüfeFehler(fehler; /KeinFehler; »Öffnen«).
+    PrüfeFehler(fehler2; /KeinFehler; »Öffnen«).
     a/SetzeFrist(Bald()).
     b/SetzeFrist(Bald()).
     an_a | Netzadresse = { /ip = IpAdresse/LOKAL; /port = a/Adresse()/port }.
@@ -305,18 +329,21 @@ Udp || (reichweite | Reichweite)
 
     daten | [PUFFER]N8 = {}.
     für i | 0..PUFFER { daten[N64(i)] = N8(i). }
-    PrüfeWahr(a/Sende(daten; an_b)/IstIo(); »Sende«).
-    PrüfeWahr(a/Sende(daten; an_b)/IstIo(); »Sende 2«).
-    PrüfeWahr(a/Sende(daten[..0]; an_b)/IstIo(); »Sende leer«).
+    PrüfeFehler(a/Sende(daten; an_b); /KeinFehler; »Sende«).
+    PrüfeFehler(a/Sende(daten; an_b); /KeinFehler; »Sende 2«).
+    PrüfeFehler(a/Sende(daten[..0]; an_b); /KeinFehler; »Sende leer«).
 
     ziel | [PUFFER]N8 = {}.
     n; von; gut |= b/Empfange(ziel).
-    PrüfeWahr(n == PUFFER ∧ von == an_a ∧ gut/IstIo() ∧ ziel[PUFFER - 1] == PUFFER - 1; »Empfange«).
+    PrüfeFehler(gut; /KeinFehler; »Empfange«).
+    PrüfeWahr(n == PUFFER ∧ von == an_a ∧ ziel[PUFFER - 1] == PUFFER - 1; »Empfange«).
     klein | [KLEIN]N8 = {}.
     n2; von2; voll |= b/Empfange(klein).
-    PrüfeWahr(n2 == KLEIN ∧ von2 == an_a ∧ voll == Fehler/PufferVoll ∧ klein[KLEIN - 1] == KLEIN - 1; »PufferVoll«).
+    PrüfeFehler(voll; /PufferVoll; »PufferVoll«).
+    PrüfeWahr(n2 == KLEIN ∧ von2 == an_a ∧ klein[KLEIN - 1] == KLEIN - 1; »PufferVoll«).
     n3; von3; leer |= b/Empfange(ziel).
-    PrüfeWahr(n3 == 0 ∧ von3 == an_a ∧ leer/IstIo(); »leeres Paket«).
+    PrüfeFehler(leer; /KeinFehler; »leeres Paket«).
+    PrüfeWahr(n3 == 0 ∧ von3 == an_a; »leeres Paket«).
 
     ## Ein Paket an einen Port, an dem niemand ist, stört den nächsten Empfang nicht
     c; * |= UdpSockel/Öffnen(0; reichweite).
@@ -325,11 +352,13 @@ Udp || (reichweite | Reichweite)
     b/Sende(daten; an_c).
     a/Sende(daten[..KLEIN]; an_b).
     n4; von4; heil |= b/Empfange(ziel).
-    PrüfeWahr(n4 == KLEIN ∧ von4 == an_a ∧ heil/IstIo(); »nach totem Port«).
+    PrüfeFehler(heil; /KeinFehler; »nach totem Port«).
+    PrüfeWahr(n4 == KLEIN ∧ von4 == an_a; »nach totem Port«).
 
     b/Schließen().
     n5; von5; zu |= b/Empfange(ziel).
-    PrüfeWahr(n5 == 0 ∧ von5/port == 0 ∧ zu == Fehler/Geschlossen; »UDP geschlossen«).
+    PrüfeFehler(zu; /Geschlossen; »UDP geschlossen«).
+    PrüfeWahr(n5 == 0 ∧ von5/port == 0; »UDP geschlossen«).
 }
 
 ## Lauscht für beide Familien; ohne IPv6 auf dem Rechner bleibt IPv4
@@ -337,14 +366,16 @@ Udp || (reichweite | Reichweite)
 {
     lauscher; fehler |= TcpLauscher/Lauschen(0; /Überall).
     final lauscher/Freigeben().
-    PrüfeWahr(fehler/IstIo(); »Lauschen überall«).
+    PrüfeFehler(fehler; /KeinFehler; »Lauschen überall«).
     lauscher/SetzeFrist(Bald()).
     hier; fehler2 |= TcpVerbindung/Verbinden({ /ip = IpAdresse/LOKAL; /port = lauscher/Adresse()/port }; Bald()).
     final hier/Freigeben().
     dort; fehler3 |= lauscher/Annehmen().
     final dort/Freigeben().
     ## Die IPv4-Gegenstelle erscheint als IPv4, auch wenn der Sockel IPv6 spricht
-    PrüfeWahr(fehler2/IstIo() ∧ fehler3/IstIo() ∧ dort/Gegenstelle() == hier/Adresse(); »IPv4 am gemeinsamen Sockel«).
+    PrüfeFehler(fehler2; /KeinFehler; »IPv4 am gemeinsamen Sockel«).
+    PrüfeFehler(fehler3; /KeinFehler; »IPv4 am gemeinsamen Sockel«).
+    PrüfeWahr(dort/Gegenstelle() == hier/Adresse(); »IPv4 am gemeinsamen Sockel«).
 }
 
 Fristen || ()
