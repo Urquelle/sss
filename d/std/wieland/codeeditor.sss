@@ -1609,6 +1609,8 @@ impl Wieland
         wenn fokus { rand = ego/Farbe(/Fokusring). rb = 2,0. }
         außen | Kastenstil = {
             /art = /Spalte; /breite = stil/breite; /höhe = stil/höhe; /beschneiden = wahr;
+            ## Fokus und Tasten hat die Fläche darin; so gilt `Kontextmenü(ui/Kennung(…))` dem ganzen Editor
+            /kennung = id; /interaktiv = wahr;
             /dekor = {
                 /füllung = CodeFläche(ego); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung
             }

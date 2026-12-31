@@ -472,8 +472,8 @@ impl Wieland
                 weg | D32 = 0,01.
                 wenn ego/eingabe/umschalt { weg = 0,001. }
                 neu | D32 = (*verlauf)[k]/stelle.
-                wenn ego/NimmTaste(/Links) { neu -= weg. }
-                wenn ego/NimmTaste(/Rechts) { neu += weg. }
+                wenn ego/NimmWerttaste(/Links) { neu -= weg. }
+                wenn ego/NimmWerttaste(/Rechts) { neu += weg. }
                 neu = Begrenze(neu; 0,0; 1,0).
                 wenn neu != (*verlauf)[k]/stelle
                 {

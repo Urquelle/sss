@@ -916,7 +916,7 @@ impl Wieland
             ri | Interaktion = ego/Interagiere(KennungNr(körper; r)).
             ki | Interaktion = {}.
             wenn kästchen { ki = ego/Interagiere(KennungNr(ego/KennungAus(körper; »kästchen«); r)). }
-            wenn ri/rechts_geklickt ∨ ki/rechts_geklickt
+            wenn ri/rechts_geklickt ∨ ki/rechts_geklickt ∨ ego/RechtsklickIn(KennungNr(körper; r))
             {
                 erg/rechts_zeile = G64(r).
                 erg/rechts_x = ego/MausX().
@@ -1512,6 +1512,8 @@ impl DatenrasterRahmen
         neu | Bool = unwahr.
         wenn ego/rechts_zeile >= 0
         {
+            ## ein Kontextmenü um das Raster bekommt ihn dann nicht mehr
+            wenn ego/rechts_art == /Maus { ui/rechtsklick = 0. }
             mz/x = ego/rechts_x.
             mz/y = ego/rechts_y.
             ui/MenüÖffnen(mz; ego/rechts_art).

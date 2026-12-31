@@ -399,7 +399,7 @@ impl Wieland
     ##* Escape und ein Klick außerhalb von Menü und Feld schließen ein offenes Menü; `wahr`, wenn es sich geschlossen hat
     WählerSchließt || (*ego; id | Kennung; menü | Kennung) -> Bool
     {
-        wenn ego/WarWeg(id) { ergo wahr. }
+        wenn ego/WarWeg(id) ∨ ego/Geräumt(menü; id) { ergo wahr. }
         wenn ego/NimmEscape(menü)
         {
             ego/FordereFokus(id).
@@ -1146,10 +1146,10 @@ impl Wieland
             wenn i/geklickt { z/offen = wahr. }
             sonst wenn i/fokussiert
             {
-                wenn ego/NimmTaste(/Hoch) { neu/minute += schritt. }
-                sonst wenn ego/NimmTaste(/Runter) { neu/minute -= schritt. }
-                sonst wenn ego/NimmTaste(/BildAuf) { neu/stunde += 1. }
-                sonst wenn ego/NimmTaste(/BildAb) { neu/stunde -= 1. }
+                wenn ego/NimmWerttaste(/Hoch) { neu/minute += schritt. }
+                sonst wenn ego/NimmWerttaste(/Runter) { neu/minute -= schritt. }
+                sonst wenn ego/NimmWerttaste(/BildAuf) { neu/stunde += 1. }
+                sonst wenn ego/NimmWerttaste(/BildAb) { neu/stunde -= 1. }
                 wenn neu/minute >= 60 { neu/minute -= 60. neu/stunde += 1. }
                 wenn neu/minute < 0 { neu/minute += 60. neu/stunde -= 1. }
                 wenn neu/stunde >= 24 { neu/stunde -= 24. }

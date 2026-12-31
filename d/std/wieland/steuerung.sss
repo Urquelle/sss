@@ -358,12 +358,12 @@ impl Wieland
             {
                 s | D32 = schritt.
                 wenn s <= 0,0 { s = spanne : 20,0. }
-                wenn ego/NimmTaste(ego/Pfeil(/Links)) { neu = neu - s. }
-                wenn ego/NimmTaste(/Runter) { neu = neu - s. }
-                wenn ego/NimmTaste(ego/Pfeil(/Rechts)) { neu = neu + s. }
-                wenn ego/NimmTaste(/Hoch) { neu = neu + s. }
-                wenn ego/NimmTaste(/Pos1) { neu = klein. }
-                wenn ego/NimmTaste(/Ende) { neu = groß. }
+                wenn ego/NimmWerttaste(ego/Pfeil(/Links)) { neu = neu - s. }
+                wenn ego/NimmWerttaste(/Runter) { neu = neu - s. }
+                wenn ego/NimmWerttaste(ego/Pfeil(/Rechts)) { neu = neu + s. }
+                wenn ego/NimmWerttaste(/Hoch) { neu = neu + s. }
+                wenn ego/NimmWerttaste(/Pos1) { neu = klein. }
+                wenn ego/NimmWerttaste(/Ende) { neu = groß. }
             }
             weiche ego/NimmZahl(id)
             {

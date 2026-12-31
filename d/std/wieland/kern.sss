@@ -416,6 +416,8 @@ Treffer || schablone
     ##* `blätterbereich`: senkrecht, waagerecht oder beides (der `Blätterzustand` sagt, wo es Platz gibt)
     ## fünf Byte statt zwanzig: Ein `Bool` belegt vier
     interaktiv, fokussierbar, blätterbereich, modal, rad_fänger | Schaltstellung.
+    ##* Der Eintrag, in dem dieser steckt, plus 1 (0: keiner). Eine schwebende Fläche steckt in keinem.
+    eltern | N32.
 }
 
 ##* Was eine schwebende Schicht mit dem Fokus tut (`MeldeSchicht`)
@@ -437,6 +439,19 @@ Schichteintrag || schablone
     zuletzt | N64.
     ##* Der Fokus war schon einmal in der Schicht
     geführt | Bool.
+}
+
+##* Eine Befehlspalette ist aufgegangen und schließt, was sonst noch schwebt: Menüs, Listen und Aufklappfenster. Der
+##* Auftrag gilt eine Runde, bis die Palette wieder an der Reihe ist: So erreicht er auch, was vor ihr gebaut wird.
+Räumung || schablone
+{
+    ##* Die Palette (0: kein Auftrag) und das Einzelbild, in dem sie aufging
+    palette | Kennung.
+    bild | N64.
+    ##* Wohin der Fokus geht, wenn sie sich schließt
+    fokus | Kennung.
+    ##* Die schwebenden Flächen, in denen sie selbst steht: Sie bleiben offen
+    darum | Liste[Kennung].
 }
 
 ##* Ein Element einer Fokusgruppe in der Reihenfolge des Aufbaus
@@ -465,6 +480,8 @@ Sammelstand || schablone
     lauf | Laufrichtung.
     ##* Ein Kasten darum bekommt selbst den Fokus
     im_fokus | Bool.
+    ##* Der innerste Kasten darum, der in der Trefferliste steht, plus 1 (0: keiner)
+    treffer | N32.
 }
 
 ##* Beschreibung einer Fokusgruppe
@@ -1070,10 +1087,13 @@ Wieland || schablone
     ##* Kennungen, die mehrere bedienbare Elemente tragen, und welches davon jeweils gemeint ist (0: das erste)
     doppelte | Liste[Doppelkennung].
     schwebt_nr, aktiv_nr, klick_nr, fokus_nr | N32.
+    ##* Die Stelle von `schwebt` in `treffer_vorher`; gilt nur, solange `schwebt` nicht 0 ist
+    schwebt_treffer | N64.
     ##* Die schon gemeldeten doppelten Kennungen
     gemeldet | Liste[Kennung].
     ##* Die offenen modalen Schichten von unten nach oben
     schichten | Liste[Schichteintrag].
+    räumung | Räumung.
     ##* Die zuletzt gemeldete, also oberste schwebende Schicht dieses und des vorigen Einzelbilds (0: keine)
     oberste_schicht, oberste_schicht_vorher | Kennung.
     oberste_art | Schichtart.
@@ -1175,6 +1195,7 @@ impl Wieland
         erg/fokus_reihe = Liste[Kennung]/Neu(wirt).
         erg/fokus_reihe_vorher = Liste[Kennung]/Neu(wirt).
         erg/schichten = Liste[Schichteintrag]/Neu(wirt).
+        erg/räumung/darum = Liste[Kennung]/Neu(wirt).
         ## gleich mit Platz: Später könnte eine feste Arena voll sein
         erg/glieder = Liste[Fokusglied]/MitKapazität(16; wirt).
         erg/glieder_vorher = Liste[Fokusglied]/MitKapazität(16; wirt).
@@ -1236,6 +1257,7 @@ impl Wieland
         ego/fokus_reihe/Freigeben().
         ego/fokus_reihe_vorher/Freigeben().
         ego/schichten/Freigeben().
+        ego/räumung/darum/Freigeben().
         ego/glieder/Freigeben().
         ego/glieder_vorher/Freigeben().
         ego/gruppenmeldungen/Freigeben().
@@ -2417,6 +2439,7 @@ impl Wieland
                     {
                         ego/schwebt = t/kennung.
                         ego/schwebt_nr = ego/ElementNummer(i).
+                        ego/schwebt_treffer = i.
                     }
                     raus.
                 }
@@ -3008,6 +3031,46 @@ impl Wieland
         ergo ego/NimmTaste(/Escape) ∨ ego/schleier_klick.
     }
 
+    ##* Die Befehlspalette `palette` ist eben aufgegangen: Alles Schwebende, worin sie nicht selbst steht, schließt sich
+    BeginneRäumung || (*ego; palette | Kennung)
+    {
+        r | *Räumung = &ego/räumung.
+        r/palette = palette.
+        r/bild = ego/einzelbild.
+        r/fokus = ego/fokus.
+        r/darum/länge = 0.
+        für i | 0..ego/anordnung/offen/länge
+        {
+            k | *Knoten = ego/anordnung/Hole(ego/anordnung/offen[N64(i)]).
+            wenn k/stil/ebene == /Schwebend ∧ k/stil/kennung != 0 { r/darum/Anhängen(k/stil/kennung). }
+        }
+    }
+
+    ##* Die Runde ist um; liefert, wohin der Fokus nach der Palette geht
+    BeendeRäumung || (*ego) -> Kennung
+    {
+        ego/räumung/palette = 0.
+        ergo ego/räumung/fokus.
+    }
+
+    ##* Ob gerade eine Befehlspalette aufgegangen ist und alles andere Offene sich schließt
+    Räumt || (*ego) -> Bool
+    {
+        ergo ego/räumung/palette != 0 ∧ ego/räumung/bild + 1 >= ego/einzelbild.
+    }
+
+    ##* `wahr`, wenn die schwebende Fläche `fläche` sich schließen soll, weil eine Befehlspalette aufgegangen ist. Lag der
+    ##* Fokus in ihr, geht er später an ihren Auslöser `anker`.
+    Geräumt || (*ego; fläche | Kennung; anker | Kennung) -> Bool
+    {
+        r | *Räumung = &ego/räumung.
+        wenn ¬ego/Räumt() { ergo unwahr. }
+        für i | 0..r/darum/länge { wenn r/darum[N64(i)] == fläche { ergo unwahr. } }
+        schicht | N32 = ego/SchichtVon(fläche).
+        wenn schicht != KEIN ∧ ego/SchichtVon(r/fokus) == schicht { r/fokus = anker. }
+        ergo wahr.
+    }
+
     ##* `wahr`, wenn die Komponente `kennung` im vorigen Einzelbild nicht gebaut wurde, obwohl es sie schon gab, etwa weil
     ##* ihr Dialog zu war. Wer eine offene Liste im Zustand hält, schließt sie dann, sonst stünde sie gleich wieder da.
     WarWeg || (*ego; kennung | Kennung) -> Bool
@@ -3035,15 +3098,17 @@ impl Wieland
                 /fokussierbar = Schaltstellung/Von(k/stil/fokussierbar);
                 /blätterbereich = Schaltstellung/Von(blätterbereich);
                 /modal = Schaltstellung/Von(k/stil/modal);
-                /rad_fänger = Schaltstellung/Von(k/stil/rad_fänger)
+                /rad_fänger = Schaltstellung/Von(k/stil/rad_fänger);
+                /eltern = stand/treffer
             }.
             ego/treffer/Anhängen(t).
+            innen/treffer = N32(ego/treffer/länge).
             wenn k/stil/fokussierbar
             {
                 ego/fokus_zahl += 1.
                 ego/SammleGlied(k; stand).
                 ## was in einem Element steckt (der Knopf in einer Tabellenzeile), bleibt ein eigener Halt
-                innen = { /im_fokus = wahr }.
+                innen = { /im_fokus = wahr; /treffer = innen/treffer }.
             }
         }
         wenn k/stil/gruppe != /Keine ∧ k/stil/kennung != 0
@@ -3917,6 +3982,52 @@ impl Wieland
     ## Abfragen für Komponenten
     ## -----------------------------------------------------------------------
 
+    ##* Ob der Treffer an der Stelle `stelle` das Element `ziel` ist oder darin steckt. Was in einer schwebenden Fläche
+    ##* liegt, steckt nicht in dem Element, aus dem sie aufging.
+    TrefferIn || (*ego; stelle | N64; ziel | Kennung) -> Bool
+    {
+        n | N64 = stelle + 1.
+        solange n > 0
+        {
+            t | *Treffer = &ego/treffer_vorher[n - 1].
+            wenn t/kennung == ziel { ergo wahr. }
+            n = N64(t/eltern).
+        }
+        ergo unwahr.
+    }
+
+    ##* Ob der Rechtsklick dieses Einzelbilds auf `ziel` oder etwas darin ging und ihn noch niemand genommen hat
+    RechtsklickIn || (*ego; ziel | Kennung) -> Bool
+    {
+        wenn ego/rechtsklick == 0 ∨ ziel == 0 ∨ ego/anordnung/sperren > 0 ∨ ego/anordnung/verdeckt > 0 { ergo unwahr. }
+        wenn ego/rechtsklick == ziel { ergo wahr. }
+        ## tragen mehrere Elemente die Kennung, ist nicht zu sagen, in welchem davon er lag
+        wenn ego/schwebt == 0 ∨ ego/DoppelStelle(ziel) < ego/doppelte/länge { ergo unwahr. }
+        ergo ego/TrefferIn(ego/schwebt_treffer; ziel).
+    }
+
+    ##* Nimmt den Rechtsklick auf `ziel` oder etwas darin, damit ihn nur eine Komponente bekommt. Von zwei Elementen
+    ##* ineinander fragt so das innere zuerst: Es wird vor dem Ende des äußeren gebaut.
+    NimmRechtsklick || (*ego; ziel | Kennung) -> Bool
+    {
+        wenn ¬ego/RechtsklickIn(ziel) { ergo unwahr. }
+        ego/rechtsklick = 0.
+        ergo wahr.
+    }
+
+    ##* Ob `ziel` oder etwas darin den Fokus hat
+    HatFokusIn || (*ego; ziel | Kennung) -> Bool
+    {
+        wenn ego/fokus == 0 ∨ ziel == 0 ∨ ego/anordnung/sperren > 0 ∨ ego/anordnung/verdeckt > 0 { ergo unwahr. }
+        wenn ego/fokus == ziel { ergo wahr. }
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/kennung == ego/fokus ∧ t/fokussierbar == /An { ergo ego/TrefferIn(N64(i); ziel). }
+        }
+        ergo unwahr.
+    }
+
     ##* Was die Eingaben dieses Einzelbilds für die Kennung bedeuten (gegen die Rechtecke des vorigen)
     Interagiere || (*ego; kennung | Kennung) -> Interaktion
     {
@@ -3996,6 +4107,18 @@ impl Wieland
         {
             t | *Tastenereignis = &ego/eingabe/tasten[N64(i)].
             wenn t/taste == taste { t/taste = /Unbekannt. ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ##* Wie `NimmTaste`, aber nicht mit Strg oder Alt: für Komponenten, denen die Pfeiltasten einen Wert verstellen. `Strg+Hoch`
+    ##* bleibt so ein Kürzel des Programms. Umschalt darf dabei sein, oft macht es den Schritt feiner oder gröber.
+    NimmWerttaste || (*ego; taste | Taste) -> Bool
+    {
+        für i | 0..ego/eingabe/tasten/länge
+        {
+            t | *Tastenereignis = &ego/eingabe/tasten[N64(i)].
+            wenn t/taste == taste ∧ ¬t/strg ∧ ¬t/alt { t/taste = /Unbekannt. ergo wahr. }
         }
         ergo unwahr.
     }
@@ -4672,10 +4795,10 @@ impl Wieland
         weiter_vor | Taste = ego/Pfeil(/Rechts).
         wenn senkrecht { zurück = /Hoch. weiter_vor = /Runter. }
         erg | D32 = 0,0.
-        solange ego/NimmTaste(zurück) { erg -= GRIFF_SCHRITT. }
-        solange ego/NimmTaste(weiter_vor) { erg += GRIFF_SCHRITT. }
-        wenn ego/NimmTaste(/Pos1) { erg = -GROSS. }
-        wenn ego/NimmTaste(/Ende) { erg = GROSS. }
+        solange ego/NimmWerttaste(zurück) { erg -= GRIFF_SCHRITT. }
+        solange ego/NimmWerttaste(weiter_vor) { erg += GRIFF_SCHRITT. }
+        wenn ego/NimmWerttaste(/Pos1) { erg = -GROSS. }
+        wenn ego/NimmWerttaste(/Ende) { erg = GROSS. }
         ergo erg.
     }
 

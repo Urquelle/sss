@@ -188,10 +188,10 @@ impl Wieland
             neu | D32 = ist.
             wenn griffe[k]/fokussiert
             {
-                wenn ego/NimmTaste(ego/Pfeil(/Links)) ∨ ego/NimmTaste(/Runter) { neu -= s. }
-                wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∨ ego/NimmTaste(/Hoch) { neu += s. }
-                wenn ego/NimmTaste(/Pos1) { neu = unten. }
-                wenn ego/NimmTaste(/Ende) { neu = oben. }
+                wenn ego/NimmWerttaste(ego/Pfeil(/Links)) ∨ ego/NimmWerttaste(/Runter) { neu -= s. }
+                wenn ego/NimmWerttaste(ego/Pfeil(/Rechts)) ∨ ego/NimmWerttaste(/Hoch) { neu += s. }
+                wenn ego/NimmWerttaste(/Pos1) { neu = unten. }
+                wenn ego/NimmWerttaste(/Ende) { neu = oben. }
             }
             weiche ego/NimmZahl(ids[k]) { /Etwas(w) => { wenn ¬stil/deaktiviert { neu = D32(w). } } /Nichts => {} }
             wenn neu != ist { neu = Begrenze(Gerastert(neu; klein; groß; stil/schritt); unten; oben). }
@@ -337,12 +337,12 @@ impl Wieland
             {
                 weit | D32 = 1,0.
                 wenn ego/eingabe/umschalt { weit = D32(haupt). }
-                wenn ego/NimmTaste(ego/Pfeil(/Links)) ∨ ego/NimmTaste(/Runter) { neu -= weit. }
-                wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∨ ego/NimmTaste(/Hoch) { neu += weit. }
-                wenn ego/NimmTaste(/BildAb) { neu -= D32(haupt). }
-                wenn ego/NimmTaste(/BildAuf) { neu += D32(haupt). }
-                wenn ego/NimmTaste(/Pos1) { neu = 0,0. }
-                wenn ego/NimmTaste(/Ende) { neu = letzter. }
+                wenn ego/NimmWerttaste(ego/Pfeil(/Links)) ∨ ego/NimmWerttaste(/Runter) { neu -= weit. }
+                wenn ego/NimmWerttaste(ego/Pfeil(/Rechts)) ∨ ego/NimmWerttaste(/Hoch) { neu += weit. }
+                wenn ego/NimmWerttaste(/BildAb) { neu -= D32(haupt). }
+                wenn ego/NimmWerttaste(/BildAuf) { neu += D32(haupt). }
+                wenn ego/NimmWerttaste(/Pos1) { neu = 0,0. }
+                wenn ego/NimmWerttaste(/Ende) { neu = letzter. }
             }
             weiche ego/NimmZahl(id) { /Etwas(w) => { wenn ¬stil/deaktiviert { neu = Runde((D32(w) - klein) : schritt). } } /Nichts => {} }
             neu = Begrenze(neu; 0,0; letzter).
@@ -575,12 +575,12 @@ impl Wieland
             sonst { z/rad/rest = 0,0. }
             wenn i/fokussiert
             {
-                wenn ego/NimmTaste(/Hoch) { weg = -1. }
-                wenn ego/NimmTaste(/Runter) { weg = 1. }
-                wenn ego/NimmTaste(/BildAuf) { weg = 0 - G32(zeilen). }
-                wenn ego/NimmTaste(/BildAb) { weg = G32(zeilen). }
-                wenn ego/NimmTaste(/Pos1) { neu = 0. }
-                wenn ego/NimmTaste(/Ende) { neu = Max(n - 1; 0). }
+                wenn ego/NimmWerttaste(/Hoch) { weg = -1. }
+                wenn ego/NimmWerttaste(/Runter) { weg = 1. }
+                wenn ego/NimmWerttaste(/BildAuf) { weg = 0 - G32(zeilen). }
+                wenn ego/NimmWerttaste(/BildAb) { weg = G32(zeilen). }
+                wenn ego/NimmWerttaste(/Pos1) { neu = 0. }
+                wenn ego/NimmWerttaste(/Ende) { neu = Max(n - 1; 0). }
             }
             wenn weg != 0 { neu = WalzenNr(D32(ist + weg); n; stil/endlos). }
             ## endlos auf dem kürzeren Weg dorthin
@@ -673,8 +673,8 @@ impl Wieland
                     wenn für_minuten { ist = minute. name = ego/Sprache()/minute. zahl = 60. }
                     wenn ki/fokussiert
                     {
-                        wenn ego/NimmTaste(/Hoch) { ist = (ist + 1) % zahl. }
-                        wenn ego/NimmTaste(/Runter) { ist = (ist + zahl - 1) % zahl. }
+                        wenn ego/NimmWerttaste(/Hoch) { ist = (ist + 1) % zahl. }
+                        wenn ego/NimmWerttaste(/Runter) { ist = (ist + zahl - 1) % zahl. }
                     }
                     wenn für_minuten { minute = ist. } sonst { stunde = ist. }
                     an | Bool = z/minuten == für_minuten.
@@ -935,10 +935,10 @@ impl Wieland
         {
             s | D64 = schritt.
             wenn ego/eingabe/umschalt { s = s * 0,1. }
-            wenn ego/NimmTaste(/Hoch) ∨ ego/NimmTaste(ego/Pfeil(/Rechts)) { neu += s. }
-            wenn ego/NimmTaste(/Runter) ∨ ego/NimmTaste(ego/Pfeil(/Links)) { neu -= s. }
-            wenn ego/NimmTaste(/Pos1) { neu = klein. }
-            wenn ego/NimmTaste(/Ende) { neu = groß. }
+            wenn ego/NimmWerttaste(/Hoch) ∨ ego/NimmWerttaste(ego/Pfeil(/Rechts)) { neu += s. }
+            wenn ego/NimmWerttaste(/Runter) ∨ ego/NimmWerttaste(ego/Pfeil(/Links)) { neu -= s. }
+            wenn ego/NimmWerttaste(/Pos1) { neu = klein. }
+            wenn ego/NimmWerttaste(/Ende) { neu = groß. }
         }
         weiche ego/NimmZahl(id) { /Etwas(w) => { wenn ¬stil/deaktiviert { neu = w. } } /Nichts => {} }
         wenn z/offen

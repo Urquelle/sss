@@ -451,6 +451,14 @@ impl Wieland
             z/wahl = -1.
             ergo /Nichts.
         }
+        wenn ego/Geräumt(menü; z/fokus_vorher)
+        {
+            z/offen = unwahr.
+            ## der Fokus gehört jetzt der Palette, sie gibt ihn weiter
+            z/war_offen = unwahr.
+            wenn ego/räumung/fokus == 0 { ego/räumung/fokus = z/fokus_vorher. }
+            ergo /Nichts.
+        }
         wenn ego/NimmEscape(menü)
         {
             z/offen = unwahr.
@@ -792,8 +800,9 @@ impl Wieland
         }).
     }
 
-    ##* Ein Menü an der Stelle eines Rechtsklicks auf `ziel` (oder bei Umschalt+F10, wenn `ziel` den Fokus hat). Das Ziel
-    ##* muss Eingaben bekommen (`interaktiv`, etwa ein Knopf oder eine Karte mit Kennung). Wird nach dem Ziel aufgerufen:
+    ##* Ein Menü an der Stelle eines Rechtsklicks auf `ziel` oder etwas darin, etwa einen Knopf (oder bei Umschalt+F10, wenn
+    ##* `ziel` oder etwas darin den Fokus hat). Das Ziel muss Eingaben bekommen (`interaktiv`, etwa ein Knopf oder eine Karte
+    ##* mit Kennung). Stecken zwei Ziele ineinander, öffnet sich nur das Menü des inneren. Wird nach dem Ziel aufgerufen:
     ##* `mit m |= ui/Kontextmenü(ui/Kennung(»Datei##7«)) { … }`
     Kontextmenü || (*ego; ziel | Kennung; breite | D32 = 0,0) -> Option[MenüRahmen]
     {
@@ -802,17 +811,22 @@ impl Wieland
         ego/MenüFokusZurück(z).
         i | Interaktion = ego/Interagiere(ziel).
         neu | Bool = unwahr.
-        wenn i/rechts_geklickt
+        rechts | Bool = i/rechts_geklickt.
+        wenn rechts { ego/rechtsklick = 0. } sonst { rechts = ego/rechtsklick != ziel ∧ ego/NimmRechtsklick(ziel). }
+        ## die Suche nach dem Fokus lohnt nur, wenn es eine Taste gibt
+        fokussiert | Bool = i/fokussiert ∨ ((ego/eingabe/tasten/länge > 0 ∨ ego/übrige_tasten/länge > 0) ∧ ego/HatFokusIn(ziel)).
+        wenn rechts
         {
             ego/MenüÖffnen(z; /Maus).
             z/x = ego/MausX().
             z/y = ego/MausY().
             neu = wahr.
         }
-        sonst wenn i/fokussiert ∧ ego/NimmKürzel({ /taste = /F10; /umschalt = wahr })
+        sonst wenn fokussiert ∧ ego/NimmKürzel({ /taste = /F10; /umschalt = wahr })
         {
+            element | Kennung = ego/fokus.
             ego/MenüÖffnen(z; /Tastatur).
-            weiche ego/Vorbild(ziel)
+            weiche ego/Vorbild(element)
             {
                 /Etwas(r) =>
                 {
@@ -823,7 +837,7 @@ impl Wieland
             }
             neu = wahr.
         }
-        wenn ¬z/offen ∧ i/fokussiert ∧ ego/Erreichbar(ziel) { ergo ego/StummesMenü(z; menü). }
+        wenn ¬z/offen ∧ fokussiert ∧ ego/Erreichbar(ziel) { ergo ego/StummesMenü(z; menü). }
         ergo ego/MenüKasten(z; {
             /kennung = menü; /anker = { /x = z/x; /y = z/y }; /platz = /Punkt; /modal = wahr; /breite = breite; /neu = neu
         }).
@@ -945,6 +959,9 @@ impl Wieland
             wenn z/offen != 0 { z/tastatur = unwahr. }
             z/offen = 0.
         }
+        ## eine Befehlspalette ist aufgegangen: Die Tasten gehören ihr, das offene Menü schließt sich in `Menü`
+        räumt | Bool = ego/Räumt().
+        wenn räumt { z/tastatur = unwahr. }
         n | G32 = z/anzahl.
         wenn ego/NimmTaste(/F10)
         {
@@ -960,7 +977,7 @@ impl Wieland
                 z/markiert = 0.
             }
         }
-        wenn z/offen != 0 ∧ n > 0
+        wenn z/offen != 0 ∧ n > 0 ∧ ¬räumt
         {
             ## im offenen Menü: zum Nachbarn, wenn die Taste kein Untermenü öffnet oder schließt
             wenn z/menü/unter == 0 ∧ ego/NimmTaste(ego/Pfeil(/Links))
@@ -1159,7 +1176,8 @@ impl Wieland
     ##* von `befehle`); bei leerer Suche stehen die Befehle unter den Überschriften ihrer Gruppen. Hoch und Runter bewegen
     ##* die Hervorhebung, Eingabetaste oder Klick führen aus, Escape oder ein Klick daneben schließen. Liefert die Nummer des
     ##* gewählten Befehls in `befehle` im Einzelbild der Wahl, sonst -1; die Wahl schließt die Palette. Das Kürzel eines
-    ##* Befehls wählt ihn auch bei geschlossener Palette.
+    ##* Befehls wählt ihn auch bei geschlossener Palette. Offene Menüs, Listen und Aufklappfenster schließen sich, wenn sie
+    ##* aufgeht, außer sie steht selbst darin.
     Befehlspalette || (*ego; beschriftung | Text; offen | *Bool; befehle | []Befehl; stil | BefehlspalettenStil = {}) -> G32
     {
         zh | D32 = ego/Maße()/Zeilenhöhe(GRUPPE_HÖHE).
@@ -1169,6 +1187,7 @@ impl Wieland
         ziel_a | D32 = 0,0.
         wenn *offen { ziel_a = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »alpha«); ziel_a; DAUER_ÖFFNEN).
+        wenn ego/räumung/palette == id ∧ z/war_offen { z/fokus_vorher = ego/BeendeRäumung(). }
         wenn ¬*offen
         {
             wenn z/war_offen
@@ -1187,6 +1206,7 @@ impl Wieland
         {
             z/war_offen = wahr.
             z/fokus_vorher = ego/fokus.
+            ego/BeginneRäumung(id).
             z/suche/Leeren().
             z/markiert = 0.
             z/maus_x = ego/MausX().

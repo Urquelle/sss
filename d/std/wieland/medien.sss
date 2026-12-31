@@ -513,10 +513,10 @@ impl Wieland
         weiche ego/BahnAnteil(id; &i; 0,0) { /Etwas(a) => { *teilung = a. } /Nichts => {} }
         wenn i/fokussiert
         {
-            wenn ego/NimmTaste(/Links) { *teilung = *teilung - 0,02. }
-            wenn ego/NimmTaste(/Rechts) { *teilung = *teilung + 0,02. }
-            wenn ego/NimmTaste(/Pos1) { *teilung = 0,0. }
-            wenn ego/NimmTaste(/Ende) { *teilung = 1,0. }
+            wenn ego/NimmWerttaste(/Links) { *teilung = *teilung - 0,02. }
+            wenn ego/NimmWerttaste(/Rechts) { *teilung = *teilung + 0,02. }
+            wenn ego/NimmWerttaste(/Pos1) { *teilung = 0,0. }
+            wenn ego/NimmWerttaste(/Ende) { *teilung = 1,0. }
         }
         *teilung = Begrenze(*teilung; 0,0; 1,0).
         wenn i/schwebt ∨ i/gedrückt { ego/SetzeZeiger(/Waagerecht). }
@@ -994,9 +994,9 @@ impl Wieland
         weiche ego/BahnAnteil(bid; &i; 0,0) { /Etwas(a) => { ziel = a * w/länge. } /Nichts => {} }
         wenn i/fokussiert
         {
-            wenn ego/NimmTaste(/Links) { ziel -= 5,0. }
-            wenn ego/NimmTaste(/Rechts) { ziel += 5,0. }
-            wenn ego/NimmTaste(/Pos1) { ziel = 0,0. }
+            wenn ego/NimmWerttaste(/Links) { ziel -= 5,0. }
+            wenn ego/NimmWerttaste(/Rechts) { ziel += 5,0. }
+            wenn ego/NimmWerttaste(/Pos1) { ziel = 0,0. }
         }
         ziel = Begrenze(ziel; 0,0; Max(w/länge; 0,0)).
         wenn ziel != w/position ∧ (i/gedrückt ∨ i/geklickt ∨ i/fokussiert) { w/position = ziel. erg/gesucht = wahr. }

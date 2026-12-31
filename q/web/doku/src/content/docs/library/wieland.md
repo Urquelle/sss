@@ -640,11 +640,11 @@ wahl | G32 = ui/Befehlspalette(»befehle«; &palette; befehle).
 | Komponente | Was sie ist | Hinweise |
 |---|---|---|
 | `Menüknopf` | ein Knopf mit einem Menü darunter | modal: Ein Druck daneben schließt das Menü und trifft sonst nichts. `Runter`, `Eingabe` oder `Leertaste` auf dem Knopf mit Fokus öffnen es, der erste Eintrag ist hervorgehoben. Verlässt der Zeiger das Menü, ist kein Eintrag mehr hervorgehoben; die Pfeile gehen dort weiter, wo er war. So auch in den Listen von `Auswahlfeld`, `Kombifeld` und `Mehrfachauswahl` (`d/beispiel_wieland_zeiger.sss`) |
-| `Kontextmenü(ziel)` | ein Menü bei Rechtsklick auf `ziel` | auch mit `Umschalt+F10`, solange `ziel` den Fokus hat. Das Ziel muss Eingaben nehmen (ein Knopf oder ein Kasten mit `kennung` und `interaktiv`) |
+| `Kontextmenü(ziel)` | ein Menü bei Rechtsklick auf `ziel` oder etwas darin | auch mit `Umschalt+F10`, solange `ziel` oder etwas darin den Fokus hat. Stecken zwei Ziele ineinander, öffnet sich nur das Menü des inneren; `ui/NimmRechtsklick(id)` nimmt den Klick für eine eigene Komponente. Das Ziel muss Eingaben nehmen (ein Knopf oder ein Kasten mit `kennung` und `interaktiv`) |
 | `Menüleiste` / `l/Menü(titel)` | Datei, Bearbeiten, Ansicht | ein Druck öffnet ein Menü; ist eines offen, wechselt der Zeiger über einem anderen Titel dorthin. `F10` setzt die Tastatur auf die Leiste; `Links` und `Rechts` wechseln, auch in einem offenen Menü. `Alt` und ein Buchstabe öffnen ein Menü: der erste Buchstabe A bis Z seines Titels, den kein Titel davor hat. Er ist unterstrichen, solange `Alt` gehalten wird. Nicht modal |
 | Menüeinträge | `m/Eintrag`, `m/Untermenü`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (siehe unten), `angehakt`, `gefahr`, `deaktiviert`. `Hoch`, `Runter`, `Pos1` und `Ende` überspringen gesperrte Einträge; `Eingabe` oder `Leertaste` wählen; Tippen springt zum nächsten Eintrag, der so beginnt; das Menü nimmt den Fokus und gibt ihn beim Schließen zurück |
 | `m/Untermenü(text)` | ein Menü neben seinem Eintrag | öffnet sich, wenn der Zeiger auf dem Eintrag ruht, bei einem Klick und mit `Rechts` oder `Eingabe`; `Links` und `Escape` schließen nur diese Ebene. Es bleibt offen, während der Zeiger auf dem Weg dorthin andere Einträge überquert. Einen Eintrag zu wählen schließt alle Ebenen |
-| `Befehlspalette` | eine Suche über die eigenen `[]Befehl` | modal, oben in der Mitte. Eine unscharfe Suche (`Text/UnscharfeWertung`) ordnet die Treffer; ohne Suchtext stehen die Befehle unter ihrer `gruppe`. Gibt die gewählte Nummer oder -1 zurück und schließt sich. Das Kürzel zum Öffnen bindet das Programm; das `kürzel` eines Befehls wählt ihn, solange die Palette zu ist. `ui/Befehlspalettentext(»befehle«)` liest den bisher getippten Text, für Befehle, die erst dabei entstehen |
+| `Befehlspalette` | eine Suche über die eigenen `[]Befehl` | modal, oben in der Mitte. Eine unscharfe Suche (`Text/UnscharfeWertung`) ordnet die Treffer; ohne Suchtext stehen die Befehle unter ihrer `gruppe`. Gibt die gewählte Nummer oder -1 zurück und schließt sich. Das Kürzel zum Öffnen bindet das Programm; das `kürzel` eines Befehls wählt ihn, solange die Palette zu ist. Geht sie auf, schließen sich offene Menüs, Listen und Aufklappfenster, außer sie steht selbst darin. `ui/Befehlspalettentext(»befehle«)` liest den bisher getippten Text, für Befehle, die erst dabei entstehen |
 | `Aufklappfenster(anker; &offen)` | ein Fenster an einem Steuerelement | nicht modal; `Escape` und ein Druck außerhalb von ihm und seinem Anker schließen es. `AufklappStil`: `breite`, `platz`, `innenabstand`, `abstand` |
 | `Schublade` | eine Fläche, die von einer `Seite` hereingleitet | modal mit Schleier; `Escape`, der Schleier und das Kreuz schließen sie, und der Fokus geht zurück. Der Block läuft, solange sie zu sehen ist, auch beim Hinausgleiten. Der Inhalt blättert |
 | `Seitenleiste` | Navigation an der Seite | eine Hervorhebung gleitet zum gewählten Eintrag; die Wahl behält das Programm (`/gewählt`). `schmal` zeigt nur die Symbole, mit dem Namen als Kurzinfo |
@@ -662,12 +662,13 @@ zeichnen; in seinen Rumpf gehören deshalb nur Einträge und ihre Aktionen.
 
 - Das Kürzel bekommt eine Taste nur, wenn im Einzelbild davor nichts anderes sie genommen hat. Ein Textfeld mit Fokus behält `Strg+C` und `Entfernen`,
   und das eigene `NimmKürzel` kommt zuerst. Während jemand tippt, lösen einzelne Tasten außer den F-Tasten nie aus.
-- Kürzel unter einem offenen Dialog sind aus. Die eines `Kontextmenü`s brauchen den Fokus auf seinem Ziel, in Datenraster und Baum die Marke auf einer
+- Kürzel unter einem offenen Dialog sind aus. Die eines `Kontextmenü`s brauchen den Fokus auf oder in seinem Ziel, in Datenraster und Baum die Marke auf einer
   gewählten Zeile.
 - Teilen sich zwei Einträge ein Kürzel, gewinnt der zuerst gebaute. Ein Menüknopf in jeder Zeile einer Liste ist also der falsche Ort dafür.
 
 `NimmKürzel(kürzel)` nimmt eine Taste mit genau den angegebenen Zusatztasten; ein Programm bindet so `Strg+K`, ohne einem Textfeld ein einfaches `K` zu
-stehlen.
+stehlen. Regler nehmen Pfeile, `Pos1` und `Ende` nur ohne `Strg` und `Alt`: `Strg+Hoch` bleibt ein Kürzel des Programms, auch wenn ein Regler den
+Fokus hat. Eigene Komponenten fragen dafür `ui/NimmWerttaste(/Hoch)`.
 
 Das lauffähige Beispiel `d/beispiel_wieland_navigation.sss` ist eine kleine Notizanwendung mit allen davon: Menüleiste, Werkzeugleiste,
 Dokumentregister, Seitenleiste, Brotkrumen, Aufklappfenster, Menüknopf, Kontextmenü, Akkordeon, Skelett, Schublade, Befehlspalette (`Strg+K`), Tour und

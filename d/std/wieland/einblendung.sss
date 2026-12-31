@@ -36,8 +36,8 @@ AufklappStil || schablone
 impl Wieland
 {
     ##* Eine kleine schwebende Fläche am Auslöser `anker` (dessen Kennung, etwa `ui/Kennung(»Filter«)`), solange `offen`
-    ##* wahr ist; der Auslöser schaltet `offen` selbst um. Nicht modal: Escape und ein Druck außerhalb von Fläche und
-    ##* Auslöser schließen es. Wird nach dem Auslöser aufgerufen, in jedem Einzelbild.
+    ##* wahr ist; der Auslöser schaltet `offen` selbst um. Nicht modal: Escape, ein Druck außerhalb von Fläche und
+    ##* Auslöser und eine Befehlspalette, die aufgeht, schließen es. Wird nach dem Auslöser aufgerufen, in jedem Einzelbild.
     ##* `mit ui/Aufklappfenster(ui/Kennung(»Filter«); &offen) { … }`
     Aufklappfenster || (*ego; anker | Kennung; offen | *Bool; stil | AufklappStil = {}) -> Option[Kastenrahmen]
     {
@@ -49,6 +49,11 @@ impl Wieland
         {
             /Etwas(r) => { a = r. }
             /Nichts => { ergo /Nichts. }
+        }
+        wenn ego/Geräumt(id; anker)
+        {
+            *offen = unwahr.
+            ergo /Nichts.
         }
         wenn ego/NimmEscape(id)
         {

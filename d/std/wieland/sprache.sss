@@ -181,10 +181,10 @@ impl Wieland
                 {
                     s | D32 = stil/schritt.
                     wenn s <= 0,0 { s = 0,05. }
-                    wenn ego/NimmTaste(/Links) { neu -= s. }
-                    wenn ego/NimmTaste(/Rechts) { neu += s. }
-                    wenn ego/NimmTaste(/Pos1) { neu = 0,0. }
-                    wenn ego/NimmTaste(/Ende) { neu = 1,0. }
+                    wenn ego/NimmWerttaste(/Links) { neu -= s. }
+                    wenn ego/NimmWerttaste(/Rechts) { neu += s. }
+                    wenn ego/NimmWerttaste(/Pos1) { neu = 0,0. }
+                    wenn ego/NimmWerttaste(/Ende) { neu = 1,0. }
                     neu = Begrenze(neu; 0,0; 1,0).
                 }
                 wenn neu != alt { *f = neu. erg = wahr. }

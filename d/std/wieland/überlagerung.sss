@@ -405,7 +405,7 @@ impl Wieland
         z | *AuswahlZustand = Zustand(ego; AuswahlZustand; id).
         anzahl | G32 = G32(optionen/länge).
         aktiv | Bool = ¬stil/deaktiviert.
-        wenn ego/WarWeg(id) { z/offen = unwahr. }
+        wenn ego/WarWeg(id) ∨ (z/offen ∧ ego/Geräumt(menü; id)) { z/offen = unwahr. }
         ## mitten im getippten Wort ist die Leertaste ein Zeichen und keine Wahl
         z/tippwort/mit_leerzeichen = z/offen ∧ z/tippwort/länge > 0 ∧ ego/zeit - z/tippwort/zeit <= D64(TIPP_ZEIT).
         wenn z/tippwort/mit_leerzeichen { ego/NimmTaste(/Leertaste). }

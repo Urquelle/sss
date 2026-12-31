@@ -317,8 +317,8 @@ impl Wieland
         neu_text | Bool = unwahr.
         wenn fokus ∧ ¬deaktiviert
         {
-            wenn ego/NimmTaste(/Hoch) { neu_wert = *stand + schr. neu_text = wahr. }
-            wenn ego/NimmTaste(/Runter) { neu_wert = *stand - schr. neu_text = wahr. }
+            wenn ego/NimmWerttaste(/Hoch) { neu_wert = *stand + schr. neu_text = wahr. }
+            wenn ego/NimmWerttaste(/Runter) { neu_wert = *stand - schr. neu_text = wahr. }
         }
         ## das Feld
         filter | Texteingabe = /Dezimal.
@@ -1131,7 +1131,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         menü | Kennung = ego/KennungAus(id; »menü«).
         z | *KombiZustand = Zustand(ego; KombiZustand; ego/KennungAus(id; »kombi«)).
-        wenn ego/WarWeg(id) { z/offen = unwahr. }
+        wenn ego/WarWeg(id) ∨ (z/offen ∧ ego/Geräumt(menü; id)) { z/offen = unwahr. }
         aktiv | Bool = ¬stil/deaktiviert.
         r | TextfeldErgebnis = ego/Textfeld(beschriftung; text; {
             /größe = stil/größe; /breite = stil/breite; /platzhalter = stil/platzhalter; /symbol = stil/symbol;
@@ -1335,7 +1335,7 @@ impl Wieland
         z | *AuswahlZustand = Zustand(ego; AuswahlZustand; id).
         anzahl | G32 = G32(optionen/länge).
         aktiv | Bool = ¬stil/deaktiviert.
-        wenn ego/WarWeg(id) { z/offen = unwahr. }
+        wenn ego/WarWeg(id) ∨ (z/offen ∧ ego/Geräumt(menü; id)) { z/offen = unwahr. }
         i | Interaktion = {}.
         wenn aktiv { i = ego/Interagiere(id). }
         vorher | G32 = z/markiert.

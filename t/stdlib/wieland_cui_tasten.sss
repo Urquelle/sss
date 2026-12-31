@@ -1,0 +1,414 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Kürzel an Reglern, Befehlspalette über Offenem, Rechtsklick auf Inneres
+## Fehler, die Wieland mit CUI gemeinsam hatte, ohne Fenster nachgestellt: CUI #368 (sss-fxst.4), #397 (sss-fxst.5), #373 (sss-fxst.6).
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+
+BREITE || 500,0.
+HÖHE || 400,0.
+TAKT || 0,016.
+## Weit weg von allem, was die Prüfungen bauen
+ABSEITS || 490,0.
+
+PrüfseiteTasten || variante(N8)
+{
+    Regler.
+    Palette.
+    Inneres.
+    Raster.
+}
+
+Prüfstand || schablone
+{
+    seite | PrüfseiteTasten.
+    dreh, fader, schieber, bereich_von, bereich_bis, lineal, sterne, stufe | D32.
+    zahl | D64.
+    walze | G32.
+    hoch | G32.
+    ## Palette
+    palette, palette_innen, klappe | Bool.
+    befehl, gewählt, farbe | G32.
+    ## Inneres: wie oft der Block des Menüs lief, während es offen war
+    karte, zeile, editor | G32.
+    entfernt | G32.
+    gesperrt, klappe_innen | Bool.
+    text | Textwirt.
+    raster_menü | Bool.
+    raster_zeile | G32.
+}
+
+BaueRegler || (ui | *Wieland; s | *Prüfstand)
+{
+    namen | [5]Text = { »A«; »B«; »C«; »D«; »E« }.
+    ui/Drehregler(»dreh«; &s/dreh; 0,0; 100,0; { /schritt = 1,0 }).
+    ui/Fader(»fader«; &s/fader; 0,0; 100,0; { /schritt = 1,0; /waagerecht = wahr }).
+    ui/Schieberegler(»schieber«; &s/schieber; 0,0; 100,0; 1,0).
+    ui/Bereichsregler(»bereich«; &s/bereich_von; &s/bereich_bis; 0,0; 100,0; { /schritt = 1,0 }).
+    ui/Linealregler(»lineal«; &s/lineal; 0,0; 100,0).
+    ui/Bewertung(»sterne«; &s/sterne).
+    ui/Zahlenfeld(»zahl«; &s/zahl).
+    ui/Walzenwähler(»walze«; namen; &s/walze).
+    ## ein Kürzel, das kein Regler verschluckt
+    mit m |= ui/Menüknopf(»Menü«) { wenn m/Eintrag(»Lauter«; { /kürzel = { /taste = /Hoch; /strg = wahr } }) { s/hoch += 1. } }
+}
+
+BauePalette || (ui | *Wieland; s | *Prüfstand)
+{
+    farben | [3]Text = { »Rot«; »Grün«; »Blau« }.
+    befehle | [2]Befehl = { { /titel = »Befehl A« }; { /titel = »Befehl B« } }.
+    mit l |= ui/Menüleiste(»leiste«)
+    {
+        mit m |= l/Menü(»Datei«)
+        {
+            wenn m/Eintrag(»Eins«) { s/gewählt = 1. }
+            wenn m/Eintrag(»Zwei«) { s/gewählt = 2. }
+        }
+    }
+    mit m |= ui/Menüknopf(»Davor«)
+    {
+        wenn m/Eintrag(»Drei«) { s/gewählt = 3. }
+        wenn m/Eintrag(»Vier«) { s/gewählt = 4. }
+    }
+    ui/Auswahlfeld(»farbe«; farben; &s/farbe).
+    b | G32 = ui/Befehlspalette(»palette«; &s/palette; befehle).
+    wenn b >= 0 { s/befehl = b. }
+    mit m |= ui/Menüknopf(»Danach«)
+    {
+        wenn m/Eintrag(»Fünf«) { s/gewählt = 5. }
+        wenn m/Eintrag(»Sechs«) { s/gewählt = 6. }
+    }
+    wenn ui/Knopf(»Filter«) { s/klappe = ¬s/klappe. }
+    mit ui/Aufklappfenster(ui/Kennung(»Filter«); &s/klappe)
+    {
+        ui/Knopf(»Drin«).
+        c | G32 = ui/Befehlspalette(»innen«; &s/palette_innen; befehle).
+        wenn c >= 0 { s/befehl = 10 + c. }
+    }
+}
+
+BaueInneres || (ui | *Wieland; s | *Prüfstand)
+{
+    karte | Kennung = ui/Kennung(»karte«).
+    zeile | Kennung = ui/Kennung(»zeile«).
+    mit ui/Sperrbereich({ /gesperrt = s/gesperrt })
+    {
+        mit ui/Kasten({ /kennung = karte; /interaktiv = wahr; /breite = /Punkt(300,0); /innenabstand = 10,0; /abstand = 4,0 })
+        {
+            ui/Knopf(»Knopf«).
+            mit ui/Kasten({ /kennung = zeile; /interaktiv = wahr; /breite = /Punkt(200,0); /innenabstand = 10,0 }) { ui/Knopf(»Innen«). }
+            mit m |= ui/Kontextmenü(zeile)
+            {
+                s/zeile += 1.
+                m/Eintrag(»Zeile«).
+            }
+            mit ui/Aufklappfenster(ui/Kennung(»Knopf«); &s/klappe_innen) { ui/Knopf(»Schwebt«). }
+        }
+        mit m |= ui/Kontextmenü(karte)
+        {
+            wenn m/Eintrag(»Entfernen«; { /kürzel = { /taste = /Entfernen } }) { s/entfernt += 1. }
+            s/karte += 1.
+        }
+    }
+    ui/Codeeditor(»editor«; &s/text; { /höhe = /Punkt(80,0) }).
+    mit m |= ui/Kontextmenü(ui/Kennung(»editor«))
+    {
+        s/editor += 1.
+        m/Eintrag(»Editor«).
+    }
+}
+
+BaueRaster || (ui | *Wieland; s | *Prüfstand)
+{
+    spalten | [2]Rasterspalte = { { /titel = »A«; /breite = 120,0 }; { /titel = »B«; /breite = 120,0 } }.
+    karte | Kennung = ui/Kennung(»karte«).
+    mit ui/Kasten({ /kennung = karte; /interaktiv = wahr; /breite = /Punkt(300,0); /innenabstand = 10,0 })
+    {
+        mit r |= ui/Datenraster(»raster«; spalten; 3; { /höhe = /Punkt(140,0) })
+        {
+            für i | r/erste..r/letzte
+            {
+                r/Zeile(i).
+                r/ZellText(»x«).
+                wenn r/Zelle() { ui/Knopf(TextFormat(ui; »K{}«; i); { /größe = /Klein }). }
+            }
+            wenn s/raster_menü { mit m |= r/Kontextmenü() { s/raster_zeile = G32(r/menü_zeile). m/Eintrag(»Zeile«). } }
+        }
+    }
+    mit m |= ui/Kontextmenü(karte)
+    {
+        s/karte += 1.
+        m/Eintrag(»Karte«).
+    }
+}
+
+Bau || (ui | *Wieland; s | *Prüfstand)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; TAKT)
+    {
+        mit ui/Spalte({ /breite = /Punkt(320,0); /abstand = 4,0 })
+        {
+            weiche s/seite
+            {
+                /Regler => { BaueRegler(ui; s). }
+                /Palette => { BauePalette(ui; s). }
+                /Inneres => { BaueInneres(ui; s). }
+                /Raster => { BaueRaster(ui; s). }
+            }
+        }
+    }
+}
+
+Zeige || (ui | *Wieland; s | *Prüfstand; id | Kennung)
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5). }
+        /Nichts => { PrüfeWahr(unwahr; »Ziel ist zu sehen«). }
+    }
+    Bau(ui; s).
+}
+
+Klicke || (ui | *Wieland; s | *Prüfstand; id | Kennung; knopf | Mausknopf = /Links)
+{
+    Zeige(ui; s; id).
+    ui/MausTaste(knopf; /Gedrückt; ui/MausX(); ui/MausY()).
+    Bau(ui; s).
+    ui/MausTaste(knopf; /Losgelassen; ui/MausX(); ui/MausY()).
+    für 0..3 { Bau(ui; s). }
+}
+
+Drücke || (ui | *Wieland; s | *Prüfstand; e | Tastenereignis)
+{
+    ui/TasteGedrückt(e).
+    für 0..2 { Bau(ui; s). }
+}
+
+Fokussiere || (ui | *Wieland; s | *Prüfstand; id | Kennung)
+{
+    ui/FordereFokus(id).
+    Bau(ui; s).
+    PrüfeWahr(ui/HatFokus(id); »Fokus gesetzt«).
+}
+
+## ---------------------------------------------------------------------------
+## 1. #373 Regler lassen Strg und Alt mit Pfeil liegen
+## ---------------------------------------------------------------------------
+
+## Der Wert des Reglers `nr`
+Wert || (s | *Prüfstand; nr | G32) -> D64
+{
+    werte | [8]D64 = {
+        D64(s/dreh); D64(s/fader); D64(s/schieber); D64(s/bereich_von); D64(s/lineal); D64(s/sterne); s/zahl; D64(s/walze)
+    }.
+    ergo werte[N64(nr)].
+}
+
+PrüfeRegler || (ui | *Wieland; s | *Prüfstand)
+{
+    s/seite = /Regler.
+    s/dreh = 50,0. s/fader = 50,0. s/schieber = 50,0. s/bereich_von = 20,0. s/bereich_bis = 80,0. s/lineal = 50,0.
+    s/sterne = 2,0. s/zahl = 50,0. s/walze = 2.
+    für 0..2 { Bau(ui; s). }
+    ids | [8]Kennung = {
+        ui/Kennung(»dreh«); ui/Kennung(»fader«); ui/Kennung(»schieber«); KennungNr(ui/Kennung(»bereich«); 0); ui/Kennung(»lineal«);
+        ui/Kennung(»sterne«); ui/Kennung(»zahl«); ui/Kennung(»walze«)
+    }.
+    für nr | 0..8
+    {
+        Fokussiere(ui; s; ids[N64(nr)]).
+        davor | D64 = Wert(s; nr).
+        kürzel | G32 = s/hoch.
+        Drücke(ui; s; { /taste = /Hoch; /strg = wahr }).
+        PrüfeWahr(Wert(s; nr) == davor ∧ s/hoch == kürzel + 1; »#373 Strg+Hoch bleibt dem Kürzel«).
+        Drücke(ui; s; { /taste = /Runter; /alt = wahr }).
+        Drücke(ui; s; { /taste = /Pos1; /strg = wahr }).
+        PrüfeWahr(Wert(s; nr) == davor; »#373 Alt+Runter und Strg+Pos1 ändern nichts«).
+        Drücke(ui; s; { /taste = /Hoch; /umschalt = wahr }).
+        PrüfeWahr(Wert(s; nr) != davor; »#373 Umschalt+Hoch verstellt weiter«).
+        jetzt | D64 = Wert(s; nr).
+        Drücke(ui; s; { /taste = /Runter }).
+        PrüfeWahr(Wert(s; nr) != jetzt; »#373 Runter verstellt weiter«).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. #368 Die Befehlspalette geht über etwas Offenem auf
+## ---------------------------------------------------------------------------
+
+## Öffnet die Palette, geht zum zweiten Befehl und wählt ihn
+WähleBefehl || (ui | *Wieland; s | *Prüfstand)
+{
+    s/gewählt = 0.
+    s/befehl = -1.
+    s/palette = wahr.
+    für 0..2 { Bau(ui; s). }
+    Drücke(ui; s; { /taste = /Runter }).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(s/befehl == 1 ∧ s/gewählt == 0 ∧ ¬s/palette; »#368 die Tasten gehören der Palette«).
+    für 0..2 { Bau(ui; s). }
+}
+
+PrüfePalette || (ui | *Wieland; s | *Prüfstand)
+{
+    s/seite = /Palette.
+    für 0..2 { Bau(ui; s). }
+    ## ein Menü vor und eines hinter der Palette; der Fokus kehrt zum Knopf zurück
+    namen | [2]Text = { »Davor«; »Danach« }.
+    für n | namen
+    {
+        id | Kennung = ui/Kennung(n).
+        z | *MenüZustand = Zustand(ui; MenüZustand; ui/KennungAus(id; »menü-zustand«)).
+        Fokussiere(ui; s; id).
+        Drücke(ui; s; { /taste = /Runter }).
+        PrüfeWahr(z/offen; »#368 Menü offen«).
+        WähleBefehl(ui; s).
+        PrüfeWahr(¬z/offen ∧ ui/HatFokus(id); »#368 Menü zu, Fokus auf seinem Knopf«).
+    }
+    ## die Menüleiste
+    leiste | *MenüleistenZustand = Zustand(ui; MenüleistenZustand; ui/Kennung(»leiste«)).
+    Drücke(ui; s; { /taste = /F10 }).
+    Drücke(ui; s; { /taste = /Runter }).
+    PrüfeWahr(leiste/offen == 1; »#368 Leiste offen«).
+    WähleBefehl(ui; s).
+    PrüfeWahr(leiste/offen == 0 ∧ ¬leiste/tastatur; »#368 Leiste zu«).
+    ## eine Liste: Die Wahl bleibt
+    farbe | Kennung = ui/Kennung(»farbe«).
+    a | *AuswahlZustand = Zustand(ui; AuswahlZustand; farbe).
+    Fokussiere(ui; s; farbe).
+    Drücke(ui; s; { /taste = /Runter }).
+    PrüfeWahr(a/offen; »#368 Liste offen«).
+    WähleBefehl(ui; s).
+    PrüfeWahr(¬a/offen ∧ s/farbe == 0 ∧ ui/HatFokus(farbe); »#368 Liste zu, Fokus auf dem Feld«).
+    ## ein Aufklappfenster mit Fokus darin: Er geht an den Auslöser
+    s/klappe = wahr.
+    für 0..2 { Bau(ui; s). }
+    Fokussiere(ui; s; ui/Kennung(»Drin«)).
+    WähleBefehl(ui; s).
+    PrüfeWahr(¬s/klappe ∧ ui/HatFokus(ui/Kennung(»Filter«)); »#368 Aufklappfenster zu, Fokus auf dem Auslöser«).
+    ## die Palette steht selbst im Aufklappfenster: Es bleibt offen
+    s/klappe = wahr.
+    für 0..2 { Bau(ui; s). }
+    s/befehl = -1.
+    s/palette_innen = wahr.
+    für 0..2 { Bau(ui; s). }
+    PrüfeWahr(s/klappe ∧ s/palette_innen; »#368 beide offen«).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(s/klappe ∧ s/befehl == 10; »#368 Palette im Aufklappfenster«).
+    ## danach geht alles wieder auf wie sonst
+    s/klappe = unwahr.
+    Bau(ui; s).
+    s/gewählt = 0.
+    Klicke(ui; s; ui/Kennung(»Davor«)).
+    Drücke(ui; s; { /taste = /Runter }).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(s/gewählt == 3; »#368 Menü danach«).
+}
+
+## ---------------------------------------------------------------------------
+## 3. #397 Rechtsklick auf etwas im Ziel
+## ---------------------------------------------------------------------------
+
+## Setzt die Zähler zurück und schließt, was offen ist
+Schließe || (ui | *Wieland; s | *Prüfstand)
+{
+    Drücke(ui; s; { /taste = /Escape }).
+    ui/MausBewegt(ABSEITS; ABSEITS - 100,0).
+    für 0..2 { Bau(ui; s). }
+    s/karte = 0. s/zeile = 0. s/editor = 0. s/raster_zeile = -1.
+    Bau(ui; s).
+    PrüfeWahr(s/karte == 0 ∧ s/zeile == 0 ∧ s/editor == 0; »alle Menüs zu«).
+}
+
+PrüfeInneres || (ui | *Wieland; s | *Prüfstand)
+{
+    s/seite = /Inneres.
+    für 0..2 { Bau(ui; s). }
+    Schließe(ui; s).
+    Klicke(ui; s; ui/Kennung(»Knopf«); /Rechts).
+    PrüfeWahr(s/karte > 0 ∧ s/zeile == 0; »#397 über einem Knopf in der Karte«).
+    Schließe(ui; s).
+    ## zwei Ziele ineinander: nur das innere
+    Klicke(ui; s; ui/Kennung(»Innen«); /Rechts).
+    PrüfeWahr(s/zeile > 0 ∧ s/karte == 0; »#397 das innere Ziel gewinnt«).
+    Schließe(ui; s).
+    Klicke(ui; s; ui/Kennung(»editor«); /Rechts).
+    PrüfeWahr(s/editor > 0; »#397 Codeeditor«).
+    Schließe(ui; s).
+    ## Tastatur: der Fokus steht auf etwas im Ziel
+    Fokussiere(ui; s; ui/Kennung(»Knopf«)).
+    Drücke(ui; s; { /taste = /F10; /umschalt = wahr }).
+    PrüfeWahr(s/karte > 0; »#397 Umschalt+F10 auf dem Knopf in der Karte«).
+    Schließe(ui; s).
+    PrüfeWahr(ui/HatFokus(ui/Kennung(»Knopf«)); »#397 der Fokus kehrt zum Knopf zurück«).
+    Fokussiere(ui; s; ui/KennungAus(ui/Kennung(»editor«); »zeilen«)).
+    Drücke(ui; s; { /taste = /F10; /umschalt = wahr }).
+    PrüfeWahr(s/editor > 0; »#397 Umschalt+F10 im Codeeditor«).
+    Schließe(ui; s).
+    ## die Kürzel des Menüs gelten auch dort
+    Fokussiere(ui; s; ui/Kennung(»Knopf«)).
+    s/entfernt = 0.
+    Drücke(ui; s; { /taste = /Entfernen }).
+    PrüfeWahr(s/entfernt == 1; »#397 Kürzel mit Fokus im Ziel«).
+    Schließe(ui; s).
+    ## was aus der Karte heraus schwebt, gehört nicht zu ihr
+    s/klappe_innen = wahr.
+    für 0..2 { Bau(ui; s). }
+    Klicke(ui; s; ui/Kennung(»Schwebt«); /Rechts).
+    PrüfeWahr(s/karte == 0; »#397 nicht aus dem Aufklappfenster«).
+    s/klappe_innen = unwahr.
+    Schließe(ui; s).
+    ## gesperrt öffnet sich nichts
+    s/gesperrt = wahr.
+    für 0..2 { Bau(ui; s). }
+    Klicke(ui; s; ui/Kennung(»Knopf«); /Rechts).
+    PrüfeWahr(s/karte == 0; »#397 nicht in einem Sperrbereich«).
+    s/gesperrt = unwahr.
+    für 0..2 { Bau(ui; s). }
+}
+
+PrüfeRaster || (ui | *Wieland; s | *Prüfstand)
+{
+    s/seite = /Raster.
+    s/raster_menü = wahr.
+    für 0..3 { Bau(ui; s). }
+    Schließe(ui; s).
+    Klicke(ui; s; ui/Kennung(»K1«); /Rechts).
+    PrüfeWahr(s/raster_zeile == 1 ∧ s/karte == 0; »#397 Knopf in einer Rasterzeile: nur das Menü der Zeile«).
+    Schließe(ui; s).
+    s/raster_menü = unwahr.
+    für 0..3 { Bau(ui; s). }
+    Klicke(ui; s; ui/Kennung(»K1«); /Rechts).
+    PrüfeWahr(s/karte > 0; »#397 ohne Menü der Zeile: das der Karte«).
+    Schließe(ui; s).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriftsatz«).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Wieland«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    s | Prüfstand = {}.
+    s/text = Textwirt/Neu().
+    final s/text/Freigeben().
+    s/text/AnhängenText(»eins«).
+
+    PrüfeRegler(&ui; &s).
+    PrüfePalette(&ui; &s).
+    PrüfeInneres(&ui; &s).
+    PrüfeRaster(&ui; &s).
+
+    #ausgabe 1618.
+    ergo 0.
+}

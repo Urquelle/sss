@@ -652,11 +652,11 @@ wahl | G32 = ui/Befehlspalette(»commands«; &palette; befehle).
 | Component | What it is | Notes |
 |---|---|---|
 | `Menüknopf` | A button with a menu below | Modal: a press beside it closes the menu and hits nothing else. `Runter`, `Eingabe` or `Leertaste` on the focused button open it with the first entry marked. When the pointer leaves the menu, no entry is marked any more; the arrows go on from where it was. The lists of `Auswahlfeld`, `Kombifeld` and `Mehrfachauswahl` do the same (`d/beispiel_wieland_zeiger.sss`) |
-| `Kontextmenü(ziel)` | A menu at a right click on `ziel` | Also `Umschalt+F10` while `ziel` has the focus. The target must take input (a button, or a box with `kennung` and `interaktiv`) |
+| `Kontextmenü(ziel)` | A menu at a right click on `ziel` or something inside it | Also `Umschalt+F10` while `ziel` or something inside it has the focus. Of two nested targets only the inner one opens its menu; `ui/NimmRechtsklick(id)` takes the click for a component of your own. The target must take input (a button, or a box with `kennung` and `interaktiv`) |
 | `Menüleiste` / `l/Menü(titel)` | File, Edit, View | A press opens a menu; while one is open, hovering another title switches. `F10` puts the keyboard on the bar; `Links` and `Rechts` move, also inside an open menu. `Alt` and a letter open a menu: the first letter A to Z of its title that no title before it has. It is underlined while `Alt` is held. Not modal |
 | Menu entries | `m/Eintrag`, `m/Untermenü`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (see below), `angehakt`, `gefahr`, `deaktiviert`. `Hoch`, `Runter`, `Pos1` and `Ende` skip disabled entries; `Eingabe` or `Leertaste` choose; typing jumps to the next entry that starts that way; the menu takes the focus and gives it back when it closes |
 | `m/Untermenü(text)` | A menu beside its entry | Opens when the pointer rests on the entry, on a click, and with `Rechts` or `Eingabe`; `Links` and `Escape` close only this level. It stays open while the pointer crosses other entries on its way there. Choosing an entry closes all levels |
-| `Befehlspalette` | A search over your `[]Befehl` | Modal, at the top centre. Fuzzy search (`Text/UnscharfeWertung`) ranks the hits; with an empty search the commands stand under their `gruppe`. Returns the chosen index or -1 and closes. You bind the shortcut that opens it; the `kürzel` of a command picks that command while the palette is closed. `ui/Befehlspalettentext(»commands«)` reads the text typed so far, for commands you create on the fly |
+| `Befehlspalette` | A search over your `[]Befehl` | Modal, at the top centre. Fuzzy search (`Text/UnscharfeWertung`) ranks the hits; with an empty search the commands stand under their `gruppe`. Returns the chosen index or -1 and closes. You bind the shortcut that opens it; the `kürzel` of a command picks that command while the palette is closed. When it opens, open menus, lists and popovers close, unless it stands inside one itself. `ui/Befehlspalettentext(»commands«)` reads the text typed so far, for commands you create on the fly |
 | `Aufklappfenster(anker; &offen)` | A popover at a control | Not modal; `Escape` and a press outside it and outside the anchor close it. `AufklappStil`: `breite`, `platz`, `innenabstand`, `abstand` |
 | `Schublade` | A sheet that slides in from a `Seite` | Modal with a veil; `Escape`, the veil and the cross close it, and the focus goes back. The block runs while it is visible, also while it slides out. Content scrolls |
 | `Seitenleiste` | Sidebar navigation | One highlight glides to the selected entry; you keep the selection (`/gewählt`). `schmal` shows the symbols only, with the name as a tooltip |
@@ -674,13 +674,14 @@ without drawing anything, so keep its body to entries and their actions.
 
 - The shortcut gets a key only when nothing else took it in the frame before. A focused text field keeps `Strg+C` and
   `Entfernen`, and your own `NimmKürzel` comes first. While someone types, single keys other than F keys never fire.
-- Shortcuts below an open dialog are off. Those of a `Kontextmenü` need the focus on its target, in a data grid or tree
+- Shortcuts below an open dialog are off. Those of a `Kontextmenü` need the focus on or inside its target, in a data grid or tree
   the cursor on a selected row.
 - If two entries share a shortcut, the one built first wins. A menu button in every row of a list is therefore the wrong
   place for one.
 
 `NimmKürzel(kürzel)` takes a key with exactly the given modifiers, so your program binds `Strg+K` without stealing a
-plain `K` from a text field.
+plain `K` from a text field. Sliders and knobs take arrows, `Pos1` and `Ende` only without `Strg` and `Alt`, so `Strg+Hoch`
+stays a shortcut of your program even while a slider has the focus. Your own components ask `ui/NimmWerttaste(/Hoch)` for that.
 
 The runnable example `d/beispiel_wieland_navigation.sss` is a small notes app with all of them: menu bar, toolbar,
 document tabs, sidebar, breadcrumbs, popover, menu button, context menu, accordion, skeleton, sheet, command palette

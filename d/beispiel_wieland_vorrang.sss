@@ -1,0 +1,129 @@
+## Beispielprogramm: std/wieland — wer eine Taste oder einen Rechtsklick bekommt, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_vorrang.sss
+##
+## Ein Regler nimmt Pfeiltasten nur ohne `Strg` und `Alt`: `Strg+Hoch` bleibt ein Kürzel des Programms. Eine Befehlspalette
+## schließt beim Öffnen das Menü darunter und gibt den Fokus danach dessen Knopf zurück. Ein Rechtsklick auf einen Knopf öffnet
+## das Kontextmenü der Karte, in der er steckt; das innerste Ziel gewinnt.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/mathe/rechteck.sss".
+
+## Der Arbeitsspeicher des Programms in Bytes
+SPEICHER || 917504.
+
+Werkbank || schablone
+{
+    lautstärke | D32.
+    szene | G32.
+    palette | Bool.
+    geschehen | Text.
+}
+
+Bauen || (ui | *Wieland; w | *Werkbank)
+{
+    befehle | [2]Befehl = { { /titel = »Neue Aufnahme« }; { /titel = »Aufnahme beenden« } }.
+    für 0..2
+    {
+        mit ui/Einzelbild(320,0; 300,0; 1,0; 0,05)
+        {
+            wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { w/palette = wahr. }
+            mit ui/Spalte({ /breite = /Punkt(240,0); /abstand = 8,0 })
+            {
+                ui/Drehregler(»Lautstärke«; &w/lautstärke; 0,0; 100,0; { /schritt = 5,0 }).
+                mit m |= ui/Menüknopf(»Szene«)
+                {
+                    wenn m/Eintrag(»Nächste«; { /kürzel = { /taste = /Hoch; /strg = wahr } }) { w/szene += 1. }
+                    wenn m/Eintrag(»Löschen«) { w/geschehen = »Szene gelöscht«. }
+                }
+                karte | Kennung = ui/Kennung(»Karte«).
+                spur | Kennung = ui/Kennung(»Spur«).
+                mit ui/Kasten({ /kennung = karte; /interaktiv = wahr; /breite = /Füllen; /innenabstand = 8,0; /abstand = 6,0 })
+                {
+                    ui/Knopf(»Abspielen«).
+                    mit ui/Kasten({ /kennung = spur; /interaktiv = wahr; /breite = /Füllen; /innenabstand = 8,0 }) { ui/Knopf(»Stumm«). }
+                    mit m |= ui/Kontextmenü(spur) { m/Eintrag(»Spur umbenennen«). w/geschehen = »Menü der Spur«. }
+                }
+                mit m |= ui/Kontextmenü(karte) { m/Eintrag(»Karte umbenennen«). w/geschehen = »Menü der Karte«. }
+            }
+            wahl | G32 = ui/Befehlspalette(»befehle«; &w/palette; befehle).
+            wenn wahl >= 0 { w/geschehen = befehle[N64(wahl)]/titel. }
+        }
+    }
+}
+
+Drücke || (ui | *Wieland; w | *Werkbank; taste | Taste; strg | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = taste; /strg = strg }).
+    Bauen(ui; w).
+}
+
+Fokussiere || (ui | *Wieland; w | *Werkbank; id | Kennung)
+{
+    ui/FordereFokus(id).
+    Bauen(ui; w).
+}
+
+Rechtsklick || (ui | *Wieland; w | *Werkbank; id | Kennung)
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5). }
+        /Nichts => {}
+    }
+    Bauen(ui; w).
+    ui/MausTaste(/Rechts; /Gedrückt; ui/MausX(); ui/MausY()).
+    Bauen(ui; w).
+    ui/MausTaste(/Rechts; /Losgelassen; ui/MausX(); ui/MausY()).
+    Bauen(ui; w).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [SPEICHER]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        w | Werkbank = { /lautstärke = 50,0; /szene = 1; /geschehen = »nichts« }.
+        Bauen(&ui; &w).
+
+        ## derselbe Pfeil, einmal für den Regler und einmal für das Kürzel
+        Fokussiere(&ui; &w; ui/Kennung(»Lautstärke«)).
+        Drücke(&ui; &w; /Hoch).
+        AusgabeZeile(»Hoch: Lautstärke {}, Szene {}«; w/lautstärke; w/szene).
+        Drücke(&ui; &w; /Hoch; wahr).
+        AusgabeZeile(»Strg+Hoch: Lautstärke {}, Szene {}«; w/lautstärke; w/szene).
+
+        ## ein Menü öffnen, dann mit Strg+K die Palette darüber
+        szene | Kennung = ui/Kennung(»Szene«).
+        Fokussiere(&ui; &w; szene).
+        Drücke(&ui; &w; /Runter).
+        Drücke(&ui; &w; /K; wahr).
+        Drücke(&ui; &w; /Runter).
+        Drücke(&ui; &w; /Eingabe).
+        AusgabeZeile(»Palette über dem Menü: {}, Fokus wieder am Knopf: {}«; w/geschehen; ui/HatFokus(szene)).
+
+        ## Rechtsklick auf Knöpfe
+        Rechtsklick(&ui; &w; ui/Kennung(»Abspielen«)).
+        AusgabeZeile(»Rechtsklick auf Abspielen: {}«; w/geschehen).
+        Drücke(&ui; &w; /Escape).
+        Rechtsklick(&ui; &w; ui/Kennung(»Stumm«)).
+        AusgabeZeile(»Rechtsklick auf Stumm: {}«; w/geschehen).
+    }
+    ergo 0.
+}

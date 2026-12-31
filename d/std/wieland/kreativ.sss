@@ -306,12 +306,12 @@ impl Wieland
                 s | D32 = stil/schritt.
                 wenn s <= 0,0 { s = spanne : 100,0. }
                 wenn ego/eingabe/umschalt { s = s * 10,0. }
-                wenn ego/NimmTaste(/Links) { neu -= s. }
-                wenn ego/NimmTaste(/Runter) { neu -= s. }
-                wenn ego/NimmTaste(/Rechts) { neu += s. }
-                wenn ego/NimmTaste(/Hoch) { neu += s. }
-                wenn ego/NimmTaste(/Pos1) { neu = klein. }
-                wenn ego/NimmTaste(/Ende) { neu = groß. }
+                wenn ego/NimmWerttaste(/Links) { neu -= s. }
+                wenn ego/NimmWerttaste(/Runter) { neu -= s. }
+                wenn ego/NimmWerttaste(/Rechts) { neu += s. }
+                wenn ego/NimmWerttaste(/Hoch) { neu += s. }
+                wenn ego/NimmWerttaste(/Pos1) { neu = klein. }
+                wenn ego/NimmWerttaste(/Ende) { neu = groß. }
             }
             wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
             neu = Begrenze(neu; klein; groß).
@@ -437,12 +437,12 @@ impl Wieland
             }
             wenn i/fokussiert
             {
-                wenn ego/NimmTaste(/Links) { neu -= 1. }
-                wenn ego/NimmTaste(/Runter) { neu -= 1. }
-                wenn ego/NimmTaste(/Rechts) { neu += 1. }
-                wenn ego/NimmTaste(/Hoch) { neu += 1. }
-                wenn ego/NimmTaste(/Pos1) { neu = klein. }
-                wenn ego/NimmTaste(/Ende) { neu = letzte. }
+                wenn ego/NimmWerttaste(/Links) { neu -= 1. }
+                wenn ego/NimmWerttaste(/Runter) { neu -= 1. }
+                wenn ego/NimmWerttaste(/Rechts) { neu += 1. }
+                wenn ego/NimmWerttaste(/Hoch) { neu += 1. }
+                wenn ego/NimmWerttaste(/Pos1) { neu = klein. }
+                wenn ego/NimmWerttaste(/Ende) { neu = letzte. }
             }
             neu = Begrenze(neu; klein; letzte).
         }
@@ -1017,10 +1017,10 @@ impl Wieland
             {
                 schritt | D32 = 0,01.
                 wenn ego/eingabe/umschalt { schritt = 0,1. }
-                wenn ego/NimmTaste(/Links) ∨ ego/NimmTaste(/Runter) { neu -= schritt. }
-                wenn ego/NimmTaste(/Rechts) ∨ ego/NimmTaste(/Hoch) { neu += schritt. }
-                wenn ego/NimmTaste(/Pos1) { neu = 0,0. }
-                wenn ego/NimmTaste(/Ende) { neu = 1,0. }
+                wenn ego/NimmWerttaste(/Links) ∨ ego/NimmWerttaste(/Runter) { neu -= schritt. }
+                wenn ego/NimmWerttaste(/Rechts) ∨ ego/NimmWerttaste(/Hoch) { neu += schritt. }
+                wenn ego/NimmWerttaste(/Pos1) { neu = 0,0. }
+                wenn ego/NimmWerttaste(/Ende) { neu = 1,0. }
                 neu = Runde(Begrenze(neu; 0,0; 1,0) * 100,0) : 100,0.
             }
             *anteil = neu.

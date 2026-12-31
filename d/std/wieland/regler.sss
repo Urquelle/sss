@@ -395,10 +395,10 @@ impl Wieland
             wenn i/fokussiert
             {
                 weg | D32 = 0,0.
-                wenn ego/NimmTaste(/Links) { weg -= 1,0. }
-                wenn ego/NimmTaste(/Runter) { weg -= 1,0. }
-                wenn ego/NimmTaste(/Rechts) { weg += 1,0. }
-                wenn ego/NimmTaste(/Hoch) { weg += 1,0. }
+                wenn ego/NimmWerttaste(/Links) { weg -= 1,0. }
+                wenn ego/NimmWerttaste(/Runter) { weg -= 1,0. }
+                wenn ego/NimmWerttaste(/Rechts) { weg += 1,0. }
+                wenn ego/NimmWerttaste(/Hoch) { weg += 1,0. }
                 ## auf logarithmischer Bahn wäre ein fester Schritt unten riesig und oben unmerklich
                 wenn stil/schritt > 0,0 ∧ ¬log { neu = neu + weg * stil/schritt. }
                 sonst wenn weg != 0,0
@@ -408,8 +408,8 @@ impl Wieland
                     ## mindestens ein Schritt, sonst rastete der Wert wieder auf den alten ein
                     wenn stil/schritt > 0,0 ∧ Abs(neu - davor) < stil/schritt { neu = davor + weg * stil/schritt. }
                 }
-                wenn ego/NimmTaste(/Pos1) { neu = klein. }
-                wenn ego/NimmTaste(/Ende) { neu = groß. }
+                wenn ego/NimmWerttaste(/Pos1) { neu = klein. }
+                wenn ego/NimmWerttaste(/Ende) { neu = groß. }
             }
             weiche ego/NimmZahl(id)
             {
@@ -520,14 +520,14 @@ impl Wieland
             {
                 s | D32 = stil/schritt.
                 wenn s <= 0,0 { s = spanne : 20,0. }
-                wenn ego/NimmTaste(/Hoch) { neu = neu + s. }
-                wenn ego/NimmTaste(/Rechts) { neu = neu + s. }
-                wenn ego/NimmTaste(/Runter) { neu = neu - s. }
-                wenn ego/NimmTaste(/Links) { neu = neu - s. }
-                wenn ego/NimmTaste(/BildAuf) { neu = neu + spanne * 0,1. }
-                wenn ego/NimmTaste(/BildAb) { neu = neu - spanne * 0,1. }
-                wenn ego/NimmTaste(/Pos1) { neu = klein. }
-                wenn ego/NimmTaste(/Ende) { neu = groß. }
+                wenn ego/NimmWerttaste(/Hoch) { neu = neu + s. }
+                wenn ego/NimmWerttaste(/Rechts) { neu = neu + s. }
+                wenn ego/NimmWerttaste(/Runter) { neu = neu - s. }
+                wenn ego/NimmWerttaste(/Links) { neu = neu - s. }
+                wenn ego/NimmWerttaste(/BildAuf) { neu = neu + spanne * 0,1. }
+                wenn ego/NimmWerttaste(/BildAb) { neu = neu - spanne * 0,1. }
+                wenn ego/NimmWerttaste(/Pos1) { neu = klein. }
+                wenn ego/NimmWerttaste(/Ende) { neu = groß. }
             }
             weiche ego/NimmZahl(id)
             {
@@ -672,12 +672,12 @@ impl Wieland
         }
         wenn aktiv ∧ i/fokussiert
         {
-            wenn ego/NimmTaste(/Rechts) { neu = neu + schritt. }
-            wenn ego/NimmTaste(/Hoch) { neu = neu + schritt. }
-            wenn ego/NimmTaste(/Links) { neu = neu - schritt. }
-            wenn ego/NimmTaste(/Runter) { neu = neu - schritt. }
-            wenn ego/NimmTaste(/Pos1) { neu = 0,0. }
-            wenn ego/NimmTaste(/Ende) { neu = höchst. }
+            wenn ego/NimmWerttaste(/Rechts) { neu = neu + schritt. }
+            wenn ego/NimmWerttaste(/Hoch) { neu = neu + schritt. }
+            wenn ego/NimmWerttaste(/Links) { neu = neu - schritt. }
+            wenn ego/NimmWerttaste(/Runter) { neu = neu - schritt. }
+            wenn ego/NimmWerttaste(/Pos1) { neu = 0,0. }
+            wenn ego/NimmWerttaste(/Ende) { neu = höchst. }
             neu = Begrenze(neu; 0,0; höchst).
         }
         wenn aktiv
