@@ -1,0 +1,63 @@
+## Standardmodul: Syntax — JSON
+##
+## Einbinden mit:  #import "std/syntax/json.sss".
+##
+## Ein eigener Zerleger, denn ein Schlüssel ist nur am Doppelpunkt dahinter von einem Text zu unterscheiden.
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+#import "std/text.sss".
+
+#lokal Jsonsyntax || schablone { }
+
+impl SyntaxZerleger für Jsonsyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        s | SyntaxSammler = { /aus = aus }.
+        i | N64 = 0.
+        solange i < zeile/länge
+        {
+            von | N64 = i.
+            b | N8 = zeile/daten[i].
+            wenn IstLeerraum(b) { i += 1. }
+            sonst wenn SyntaxSteht(zeile; i; »"«)
+            {
+                bis; * |= SyntaxBisEnde(zeile; i + 1; »"«; »\\«).
+                i = bis.
+                art | SyntaxArt = /Zeichenkette.
+                wenn SyntaxSteht(zeile; SyntaxNachLeerzeichen(zeile; i); »:«) { art = /Routine. }
+                s/Merke(von; i; art).
+            }
+            sonst wenn SyntaxIstZiffer(b) ∨ IstMinus(zeile; i)
+            {
+                i = SyntaxZahlende(zeile; i + 1).
+                s/Merke(von; i; /Zahl).
+            }
+            sonst wenn SyntaxIstWortStart(b)
+            {
+                ## `true`, `false`, `null`; mindestens ein Zeichen, auch wenn es zu keinem Wort gehört
+                i = Max(SyntaxWortende(zeile; i); zeile/ZeichenDanach(i)).
+                s/Merke(von; i; /Konstante).
+            }
+            sonst
+            {
+                i = zeile/ZeichenDanach(i).
+                s/Merke(von; i; /Zeichen).
+            }
+        }
+        ergo s/anzahl.
+    }
+
+    MerktStand || (*ego) -> Bool { ergo unwahr. }
+}
+
+## Das Vorzeichen einer Zahl
+#lokal IstMinus || (zeile | Text; i | N64) -> Bool
+{
+    wenn ¬SyntaxSteht(zeile; i; »-«) ∨ i + 1 == zeile/länge { ergo unwahr. }
+    ergo SyntaxIstZiffer(zeile/daten[i + 1]).
+}
+
+#lokal ZERLEGER | Jsonsyntax = {}.
+SYNTAX_JSON | SyntaxSprache = { /namen = »json«; /zerleger = &ZERLEGER; /einzug = /Klammern }.

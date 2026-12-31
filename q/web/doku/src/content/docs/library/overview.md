@@ -29,7 +29,8 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/akzente.sss` | `#import` | verbindet einen Buchstaben und einen einzelnen Akzent zu einem Zeichen | [Text](../text/#zerlegte-akzente) |
 | `std/idna.sss` | `#import` | `KodiereRechnername`, `EntschlüssleRechnername`: Rechnernamen mit Umlauten (IDNA), Punycode | [Text](../text/#rechnernamen-mit-umlauten) |
 | `std/diff.sss` | `Diff \|\| #import` | Unterschiede von Zeilen und Wörtern nach Myers O(ND), ohne Oberfläche (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
-| `std/syntax.sss` | `Syntax \|\| #import` | zerlegt Quelltext in 11 Sprachen samt HTML, ohne Oberfläche (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`), eigene Sprachen über den Vertrag `SyntaxZerleger` | |
+| `std/syntax.sss` | `Syntax \|\| #import` | zerlegt Quelltext für die Hervorhebung, ohne Oberfläche; eigene Sprachen als Beschreibung (`SyntaxRegeln`) oder über den Vertrag `SyntaxZerleger` | |
+| `std/syntax/sprachen.sss` | `#import` | die eingebauten Sprachen als `SYNTAX_SPRACHEN`; einzeln in `std/syntax/c.sss`, `go`, `html`, `js`, `json`, `python`, `rust`, `shell`, `sql` und `sss` | |
 | `std/regex.sss` | `Regex \|\| #import` | reguläre Ausdrücke auf UTF-8, ohne Oberfläche (`RegulärerAusdruck`, `Suche`, `Gruppe`): Klassen, benannte Gruppen, gierige und genügsame Wiederholungen, eine Schrittgrenze statt endloser Rückverfolgung; keine Vorausschau, keine Rückverweise | |
 | `std/mathe.sss` | `Mathe \|\| #import` | Funktionen für Zahlen, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Mathematik und Zufallszahlen](../math/) |
 | `std/mathe/rechteck.sss` | `#import` | `Rechteck` | [Mathematik und Zufallszahlen](../math/#rechtecke) |

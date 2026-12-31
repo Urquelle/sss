@@ -1,0 +1,113 @@
+## Beispielprogramm: Eigene Sprachen für die Syntaxhervorhebung, ohne die Standardbibliothek anzufassen
+## Aufruf: e/sss d/beispiel_syntax_sprache.sss
+## Nativ:  e/sss --backend x64 -o e/syntax_sprache.exe d/beispiel_syntax_sprache.sss
+##
+## Lua ist nur beschrieben (`SyntaxRegeln`), eine Änderungsliste zerlegt sich selbst (`SyntaxZerleger`) und reicht den Inhalt
+## ihrer Zeilen an Lua weiter. In Wieland meldet man beide mit einer Zeile an, danach kennt sie jede Ansicht am Namen:
+##
+##     ui/SetzeSyntaxsprachen(MEINE_SPRACHEN).
+##     ui/Codeeditor(»editor«; &text; { /sprache = »lua« }).
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/syntax.sss".
+#import "std/syntax/sprachen.sss".
+#import "std/text.sss".
+
+## ---------------------------------------------------------------------------
+## Lua: Regeln genügen
+## ---------------------------------------------------------------------------
+
+LUA_KETTEN | [3]SyntaxKette = {
+    SYNTAX_DOPPELT; SYNTAX_EINFACH; { /anfang = »[[«; /ende = »]]«; /maske = »«; /mehrzeilig = wahr }
+}.
+
+LUA_REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »and break do else elseif end for function goto if in local not or repeat return then until while«;
+    /konstanten = »true false nil«;
+    /zeilenkommentare = »--«;
+    /block = { /anfang = »--[[«; /ende = »]]« };
+    /ketten = LUA_KETTEN
+}.
+
+## ---------------------------------------------------------------------------
+## Änderungsliste: ein eigener Zerleger
+## ---------------------------------------------------------------------------
+
+Änderungssyntax || schablone { }
+
+impl SyntaxZerleger für Änderungssyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        s | SyntaxSammler = { /aus = aus }.
+        wenn zeile/StartetMit(»@@«)
+        {
+            s/Merke(0; zeile/länge; /Kommentar).
+            *stand = 0.
+            ergo s/anzahl.
+        }
+        zeichen | N64 = SyntaxStehtEines(zeile; 0; »+ -«).
+        s/Merke(0; zeichen; /Präprozessor).
+        s/MerkeTeil(&LUA_REGELN; zeile[zeichen..]; zeichen; stand).
+        ergo s/anzahl.
+    }
+}
+
+ÄNDERUNGEN | Änderungssyntax = {}.
+
+MEINE_SPRACHEN | [2]SyntaxSprache = {
+    { /namen = »lua«; /zerleger = &LUA_REGELN };
+    { /namen = »diff patch«; /zerleger = &ÄNDERUNGEN }
+}.
+
+## ---------------------------------------------------------------------------
+## Ausgabe
+## ---------------------------------------------------------------------------
+
+ArtName || (art | SyntaxArt) -> Text
+{
+    namen | [SYNTAX_ANZAHL]Text = {
+        »Text«; »Schlüsselwort«; »Typ«; »Zeichenkette«; »Zahl«; »Kommentar«; »Routine«; »Präprozessor«; »Zeichen«; »Konstante«
+    }.
+    ergo namen[N64(art)].
+}
+
+##* Eigene Sprachen zuerst, dann die eingebauten, so wie Wieland es macht
+Finde || (name | Text) -> *SyntaxSprache
+{
+    weiche SyntaxSuche(MEINE_SPRACHEN; name) { /Etwas(s) => { ergo s. } /Nichts => {} }
+    weiche SyntaxSuche(SYNTAX_SPRACHEN; name) { /Etwas(s) => { ergo s. } /Nichts => {} }
+    ergo &SYNTAX_ALLGEMEIN.
+}
+
+##* Zeigt alle Stücke von `quelle` und liefert ihre Zahl
+Zeige || (name | Text; quelle | Text) -> N64
+{
+    AusgabeZeile(»{}:«; name).
+    zerleger | *dyn SyntaxZerleger = Finde(name)/zerleger.
+    stand | N64 = 0.
+    zahl | N64 = 0.
+    für zeile | quelle/Zeilen()
+    {
+        stücke | [32]SyntaxToken = {}.
+        n | N64 = zerleger/Zerlege(zeile; &stand; stücke).
+        AusgabeZeile(»  {}«; zeile).
+        für s | stücke[..n]
+        {
+            von | N64 = N64(s/anfang).
+            AusgabeZeile(»    {:<14} {}«; ArtName(s/art); zeile/Teiltext(von; von + N64(s/länge))).
+        }
+        zahl += n.
+    }
+    ergo zahl.
+}
+
+Ausführen || () -> G32
+{
+    lua | N64 = Zeige(»lua«; »local text = [[über\nzwei Zeilen]] -- fertig«).
+    diff | N64 = Zeige(»diff«; »@@ -1 +1 @@\n-return nil\n+return 42«).
+    sql | N64 = Zeige(»sql«; »select 1«).
+    annahme(lua == 5 ∧ diff == 7 ∧ sql == 2).
+    ergo 0.
+}

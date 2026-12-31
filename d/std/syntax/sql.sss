@@ -1,0 +1,18 @@
+## Standardmodul: Syntax — SQL
+##
+## Einbinden mit:  #import "std/syntax/sql.sss".
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+
+#lokal REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »select from where and or not in is as on join inner left right outer group by order having
+        limit offset union distinct insert into values update set delete create table view index primary key drop«;
+    /typen = »integer int bigint decimal numeric real float double boolean bool varchar text date timestamp«;
+    /konstanten = »null true false«;
+    /vergleich = /GroßKleinschreibungIgnorieren;
+    /zeilenkommentare = »--«; /block = { /anfang = »/*«; /ende = »*/« };
+    /großes_wort = /Text
+}.
+
+SYNTAX_SQL | SyntaxSprache = { /namen = »sql«; /zerleger = &REGELN }.

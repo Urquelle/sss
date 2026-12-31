@@ -790,7 +790,7 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&sel); { /bearbeitb
 
 | Component | What it is | Notes |
 |---|---|---|
-| `Codeblock` | Syntax-highlighted code box | Uses standalone `std/syntax.sss` (`SyntaxZerlegen`) + OKLCH `SyntaxFarben` for SSS, C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON, HTML/XML and plain text; header with language badge and copy button (check feedback), line numbers, line highlight range and optional scrolling (`max_höhe`) |
+| `Codeblock` | Syntax-highlighted code box | Uses standalone `std/syntax.sss` + OKLCH `SyntaxFarben` for SSS, C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON, HTML/XML and plain text, plus your own languages; header with language badge and copy button (check feedback), line numbers, line highlight range and optional scrolling (`max_höhe`) |
 | `Codeeditor` | Multi-line highlighted code editor | Built on `TextfeldZustand` primitives and the shared tokenizer; virtualized monospace grid, `Tab`/`Umschalt+Tab` indent via `TabFangen` (`Escape` releases Tab for focus), auto-indent after `{`/`[`/`(` or `:`, bracket matching, inline find (`Strg+F`, `F3`) and go-to-line (`Strg+G`), custom `Textmarke` highlights, `CodeeditorGeheZu`/`CodeeditorWähle`/`CodeeditorSuche` |
 | `DiffAnsicht` | Side-by-side or unified diff viewer | Uses standalone `std/diff.sss` (`DiffBerechnen` Myers O(ND) with step budget & `DiffWörter` word-level spans); cached until texts change, collapses unchanged stretches into clickable fold rows, auto-switches to unified below 560 pt, hunk navigation (`DiffGeheZu`, `N`/`P`/`F7`) |
 | `MarkdownAnsicht` | Native CommonMark/GFM renderer | Headings `#`..`######`, paragraphs with **bold**, *italic* (sheared glyphs), ~~strikethrough~~, `inline code`, clickable `[links](url)` and bare URLs (`geklickter_link`), blockquotes, bullet/numbered/task lists, horizontal rules, GFM tables and fenced code blocks via `Codeblock`. With `/abhakbar = wahr` tasks can be ticked: `md_erg/HakeAb(&text)` writes the change into your `Textwirt` |
@@ -801,9 +801,23 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&sel); { /bearbeitb
 
 ### Your own languages and components in the editor
 
-Your own language implements the contract `SyntaxZerleger` from `std/syntax.sss`. It gets the text line by line and reports what
+For most languages a description with `SyntaxRegeln` from `std/syntax.sss` is enough. Whitespace separates the entries of all lists.
+
+```sss fragment
+LUA_REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »and break do else end for function if local return then while«; /konstanten = »true false nil«;
+    /zeilenkommentare = »--«; /block = { /anfang = »--[[«; /ende = »]]« }
+}.
+MY_LANGUAGES | [1]SyntaxSprache = { { /namen = »lua«; /zerleger = &LUA_REGELN } }.
+```
+
+Register them once with `ui/SetzeSyntaxsprachen(MY_LANGUAGES)`. From then on `/sprache = »lua«` works in every view, and for code
+blocks in Markdown too. Your own languages come first, so they also replace built-in ones of the same name. `einzug` tells the
+`Codeeditor` whether to indent after brackets (`/Klammern`) or after a colon (`/Doppelpunkt`).
+
+What cannot be described this way implements the contract `SyntaxZerleger` itself. It gets the text line by line and reports what
 stands out; the rest counts as text. In `stand` it keeps what it needs to know on the next line, starting at 0. `MerkeTeil`
-passes a piece on to a built-in language.
+passes a piece on to another language: `s/MerkeTeil(SYNTAX_JSON/zerleger; …)`.
 
 ```sss fragment
 Notizsyntax || schablone { }
@@ -817,15 +831,20 @@ impl SyntaxZerleger für Notizsyntax
         ergo s/anzahl.
     }
 }
+
+NOTIZSYNTAX | Notizsyntax = {}.
+NOTES | SyntaxSprache = { /namen = »note«; /zerleger = &NOTIZSYNTAX }.
 ```
 
-`Codeeditor`, `Codeblock` and `DiffAnsicht` take it as `zerleger`. It must live until the end of the frame, so keep it in the state
-of your program and not in a local variable. `CodeeditorKern` leaves the editor open: `AnZeile` puts any components behind a
+For a single view you do not have to register it: `Codeeditor`, `Codeblock` and `DiffAnsicht` take a language as `syntax`. The
+tokenizer must live until the end of the frame. A constant does; if it has fields of its own, keep it in the state of your program
+and not in a local variable. `d/beispiel_syntax_sprache.sss` shows both ways without a user interface.
+
+`CodeeditorKern` leaves the editor open: `AnZeile` puts any components behind a
 line with `/Ende`, or in front of its number with `/Rand`. The block only runs while the line is visible.
 
 ```sss fragment
-syntax | *dyn SyntaxZerleger = &programm/notizsyntax.
-mit editor |= ui/CodeeditorKern(»editor«; &source; { /zerleger = /Etwas(syntax); /randbreite = 34,0 }; &ed_erg)
+mit editor |= ui/CodeeditorKern(»editor«; &source; { /syntax = /Etwas(&NOTES); /randbreite = 34,0 }; &ed_erg)
 {
     mit editor/AnZeile(12; /Rand) { wenn ui/Symbolknopf(»Send«; /Senden; { /art = /Geist; /größe = /Klein }) { Send(). } }
 }

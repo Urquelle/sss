@@ -1,0 +1,15 @@
+## Standardmodul: Syntax — Shell
+##
+## Einbinden mit:  #import "std/syntax/shell.sss".
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+
+#lokal REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »if then else elif fi for in do done while case esac function return export local echo cd git
+        make«;
+    /zeilenkommentare = »#«;
+    /großes_wort = /Text
+}.
+
+SYNTAX_SHELL | SyntaxSprache = { /namen = »sh bash shell«; /zerleger = &REGELN }.

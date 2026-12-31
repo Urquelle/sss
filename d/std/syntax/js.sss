@@ -1,0 +1,23 @@
+## Standardmodul: Syntax — JavaScript und TypeScript
+##
+## Einbinden mit:  #import "std/syntax/js.sss".
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+
+#lokal KETTEN | [3]SyntaxKette = {
+    SYNTAX_DOPPELT;
+    SYNTAX_EINFACH;
+    { /anfang = »`«; /ende = »`«; /mehrzeilig = wahr }
+}.
+
+#lokal REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »if else for while do switch case default break continue return function const let var new
+        class extends import export from async await try catch throw typeof in of interface«;
+    /typen = »string number boolean any unknown never void Promise Array Record«;
+    /konstanten = »true false null undefined«;
+    /zeilenkommentare = »//«; /block = { /anfang = »/*«; /ende = »*/« };
+    /ketten = KETTEN
+}.
+
+SYNTAX_JS | SyntaxSprache = { /namen = »js ts javascript typescript«; /zerleger = &REGELN; /einzug = /Klammern }.

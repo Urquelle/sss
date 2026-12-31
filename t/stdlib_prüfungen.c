@@ -534,7 +534,8 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
         "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "http", "idna", "json", "kern",
         "mathe", "mathe/rechteck", "netz", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
-        "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "tls", "websocket", "zeit", "zeitplan", "zlib", "zufall",
+        "selbst", "speicher", "syntax", "syntax/c", "syntax/go", "syntax/html", "syntax/js", "syntax/json", "syntax/python",
+        "syntax/rust", "syntax/shell", "syntax/sprachen", "syntax/sql", "syntax/sss", "system", "system_gemeinsam", "text", "tls", "websocket", "zeit", "zeitplan", "zlib", "zufall",
         "grafik/bild", "grafik/bilddatei", "grafik/jpeg", "grafik/png", "grafik/d3d12", "grafik/einheit", "grafik/hlsl", "grafik/kennungsliste", "grafik/schrift",
         "grafik/software", "grafik/zeichner2d",
     };

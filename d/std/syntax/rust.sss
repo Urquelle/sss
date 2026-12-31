@@ -1,0 +1,16 @@
+## Standardmodul: Syntax — Rust
+##
+## Einbinden mit:  #import "std/syntax/rust.sss".
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+
+#lokal REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »fn let mut if else match for while loop return struct enum impl trait pub use mod crate self
+        Self where as async await const static unsafe in«;
+    /typen = »i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 usize isize bool char str String Vec Option Result Box«;
+    /konstanten = »true false«;
+    /zeilenkommentare = »//«; /block = { /anfang = »/*«; /ende = »*/« }
+}.
+
+SYNTAX_RUST | SyntaxSprache = { /namen = »rs rust«; /zerleger = &REGELN; /einzug = /Klammern }.

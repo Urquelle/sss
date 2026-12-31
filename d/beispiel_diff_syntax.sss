@@ -3,6 +3,8 @@
 ## Nativ:  e/sss --backend x64 -o e/diff_syntax.exe d/beispiel_diff_syntax.sss
 
 Syntax || #import "std/syntax.sss".
+#import "std/syntax/sprachen.sss".
+#import "std/kern.sss".
 Diff   || #import "std/diff.sss".
 #import "std/sammlung/liste.sss".
 #import "std/text.sss".
@@ -22,13 +24,13 @@ ART_NAMEN || (art | Syntax/SyntaxArt) -> Text
 Ausführen || () -> G32
 {
     ## 1. std/syntax: Quelltext ohne GUI zerlegen
-    sprache |= Syntax/SyntaxSpracheAusName(»SSS«).
-    annahme(sprache == /Sss).
+    sprache | *Syntax/SyntaxSprache = &Syntax/SYNTAX_ALLGEMEIN.
+    weiche Syntax/SyntaxSuche(SYNTAX_SPRACHEN; »SSS«) { /Etwas(s) => { sprache = s. } /Nichts => {} }
     zeile | Text = »#import "std/diff.sss". wenn n == 42 { ergo wahr. } ## ok«.
     toks | [64]Syntax/SyntaxToken = {}.
-    in_block | Bool = unwahr.
-    anzahl |= Syntax/SyntaxZerlegen(sprache; zeile; &in_block; toks).
-    annahme(anzahl > 8 ∧ ¬in_block).
+    stand | N64 = 0.
+    anzahl |= sprache/zerleger/Zerlege(zeile; &stand; toks).
+    annahme(anzahl > 8 ∧ stand == 0).
     AusgabeZeile(»Syntax ({} Tokens):«; anzahl).
     für i | 0..anzahl
     {

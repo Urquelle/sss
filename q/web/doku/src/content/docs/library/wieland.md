@@ -778,7 +778,7 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&auswahl); { /bearb
 
 | Komponente | Was sie ist | Hinweise |
 |---|---|---|
-| `Codeblock` | Kasten mit eingefärbtem Code | benutzt das eigenständige `std/syntax.sss` (`SyntaxZerlegen`) und `SyntaxFarben` in OKLCH für SSS, C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON, HTML/XML und reinen Text; Kopf mit Sprache und Knopf zum Kopieren (mit Haken als Rückmeldung), Zeilennummern, hervorgehobene Zeilen und auf Wunsch Blättern (`max_höhe`) |
+| `Codeblock` | Kasten mit eingefärbtem Code | benutzt das eigenständige `std/syntax.sss` und `SyntaxFarben` in OKLCH für SSS, C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON, HTML/XML und reinen Text, dazu eigene Sprachen; Kopf mit Sprache und Knopf zum Kopieren (mit Haken als Rückmeldung), Zeilennummern, hervorgehobene Zeilen und auf Wunsch Blättern (`max_höhe`) |
 | `Codeeditor` | mehrzeiliger Editor mit eingefärbtem Code | baut auf `TextfeldZustand` und derselben Zerlegung auf; virtuelles Raster in fester Breite, Einrücken mit `Tab`/`Umschalt+Tab` über `TabFangen` (`Escape` gibt Tab wieder für den Fokus frei), selbsttätiges Einrücken nach `{`/`[`/`(` oder `:`, passende Klammern, Suche im Text (`Strg+F`, `F3`) und Gehe zu Zeile (`Strg+G`), eigene Hervorhebungen mit `Textmarke`, `CodeeditorGeheZu`/`CodeeditorWähle`/`CodeeditorSuche` |
 | `DiffAnsicht` | Unterschiede nebeneinander oder untereinander | benutzt das eigenständige `std/diff.sss` (`DiffBerechnen`, Myers O(ND) mit Schrittgrenze, und `DiffWörter` für einzelne Wörter); bleibt gespeichert, bis sich die Texte ändern, klappt gleiche Abschnitte in anklickbare Zeilen ein, wechselt unter 560 pt selbst zur Ansicht untereinander, springt von Block zu Block (`DiffGeheZu`, `N`/`P`/`F7`) |
 | `MarkdownAnsicht` | eigene Darstellung von CommonMark/GFM | Überschriften `#`..`######`, Absätze mit **fett**, *kursiv* (geneigte Zeichen), ~~durchgestrichen~~, `Code im Text`, anklickbaren `[Verweisen](url)` und bloßen Adressen (`geklickter_link`), Zitate, Listen mit Punkten, Nummern und Aufgaben, Trennlinien, GFM-Tabellen und Codeblöcke über `Codeblock`. Mit `/abhakbar = wahr` lassen sich Aufgaben abhaken: `md_erg/HakeAb(&text)` schreibt die Änderung in den eigenen `Textwirt` |
@@ -789,9 +789,23 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&auswahl); { /bearb
 
 ### Eigene Sprachen und Komponenten im Editor
 
-Eine eigene Sprache erfüllt den Vertrag `SyntaxZerleger` aus `std/syntax.sss`. Er bekommt den Text Zeile für Zeile und meldet, was
+Den meisten Sprachen genügt eine Beschreibung mit `SyntaxRegeln` aus `std/syntax.sss`. In allen Listen trennt Leerraum die Einträge.
+
+```sss fragment
+LUA_REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »and break do else end for function if local return then while«; /konstanten = »true false nil«;
+    /zeilenkommentare = »--«; /block = { /anfang = »--[[«; /ende = »]]« }
+}.
+MEINE_SPRACHEN | [1]SyntaxSprache = { { /namen = »lua«; /zerleger = &LUA_REGELN } }.
+```
+
+Mit `ui/SetzeSyntaxsprachen(MEINE_SPRACHEN)` meldet man sie einmal an. Danach gilt `/sprache = »lua«` in jeder Ansicht, auch für
+einen Codeblock in Markdown. Eigene Sprachen gehen vor, ersetzen also auch eingebaute mit demselben Namen. `einzug` sagt dem
+`Codeeditor`, ob er nach Klammern (`/Klammern`) oder nach einem Doppelpunkt (`/Doppelpunkt`) tiefer einrückt.
+
+Was sich so nicht beschreiben lässt, erfüllt den Vertrag `SyntaxZerleger` selbst. Er bekommt den Text Zeile für Zeile und meldet, was
 darin hervorsticht; der Rest gilt als Text. In `stand` legt er ab, was er in der nächsten Zeile wissen muss, am Anfang steht dort 0.
-Mit `MerkeTeil` reicht er ein Stück an eine eingebaute Sprache weiter.
+Mit `MerkeTeil` reicht er ein Stück an eine andere Sprache weiter: `s/MerkeTeil(SYNTAX_JSON/zerleger; …)`.
 
 ```sss fragment
 Notizsyntax || schablone { }
@@ -805,15 +819,20 @@ impl SyntaxZerleger für Notizsyntax
         ergo s/anzahl.
     }
 }
+
+NOTIZSYNTAX | Notizsyntax = {}.
+NOTIZEN | SyntaxSprache = { /namen = »notiz«; /zerleger = &NOTIZSYNTAX }.
 ```
 
-`Codeeditor`, `Codeblock` und `DiffAnsicht` nehmen ihn als `zerleger`. Er muss bis zum Ende des Einzelbilds leben, gehört also in den
-Zustand des Programms und nicht in eine lokale Variable. `CodeeditorKern` lässt den Editor offen: `AnZeile` setzt beliebige
+Für eine einzelne Ansicht geht es auch ohne Anmelden: `Codeeditor`, `Codeblock` und `DiffAnsicht` nehmen eine Sprache als `syntax`.
+Der Zerleger muss bis zum Ende des Einzelbilds leben. Eine Konstante tut das; hat er eigene Felder, gehört er in den Zustand des
+Programms und nicht in eine lokale Variable. Ohne Oberfläche zeigt `d/beispiel_syntax_sprache.sss` beide Wege.
+
+`CodeeditorKern` lässt den Editor offen: `AnZeile` setzt beliebige
 Komponenten mit `/Ende` hinter eine Zeile oder mit `/Rand` vor ihre Nummer. Der Block läuft nur, wenn die Zeile zu sehen ist.
 
 ```sss fragment
-syntax | *dyn SyntaxZerleger = &programm/notizsyntax.
-mit editor |= ui/CodeeditorKern(»editor«; &quelle; { /zerleger = /Etwas(syntax); /randbreite = 34,0 }; &ed_erg)
+mit editor |= ui/CodeeditorKern(»editor«; &quelle; { /syntax = /Etwas(&NOTIZEN); /randbreite = 34,0 }; &ed_erg)
 {
     mit editor/AnZeile(12; /Rand) { wenn ui/Symbolknopf(»Senden«; /Senden; { /art = /Geist; /größe = /Klein }) { Sende(). } }
 }

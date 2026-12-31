@@ -13,7 +13,6 @@
 #import "std/pfad.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
-#import "std/syntax.sss".
 System || #import "std/system.sss".
 #import "std/text.sss".
 Http || #import "std/http.sss".
@@ -94,7 +93,6 @@ Prüfstand || schablone
     springe        | Bool.
     vorschau       | Textwirt.
     vorschau_alt   | Bool.
-    syntax         | Anfragesyntax.
 
     sätze          | Liste[Variablensatz].
     satz_wirt      | Flexarenawirt.
@@ -774,9 +772,8 @@ Dateiansicht || (ui | *Wieland; p | *Prüfstand)
             p/datei_zeile = p/datei/blöcke[p/gewählt]/zeile.
             ui/CodeeditorGeheZu(DATEI_EDITOR; p/datei_zeile).
         }
-        syntax | *dyn SyntaxZerleger = &p/syntax.
         mit editor |= ui/CodeeditorKern(DATEI_EDITOR; &p/datei/text; {
-            /höhe = /Füllen; /zerleger = /Etwas(syntax); /marken = VariablenMarken(ui; p/datei/text/AlsText()); /randbreite = SENDE_RAND
+            /höhe = /Füllen; /syntax = /Etwas(&ANFRAGESPRACHE); /marken = VariablenMarken(ui; p/datei/text/AlsText()); /randbreite = SENDE_RAND
         }; &e)
         {
             wenn e/geändert

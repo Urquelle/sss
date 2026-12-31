@@ -4,8 +4,8 @@
 ##
 ## Drei Bausteine nach CUI-Vorbild:
 ## - Gemeinsame Syntaxhervorhebung (`SyntaxFarben`, `ZeichneCodezeile` auf Basis von `std/syntax.sss`:
-##   `SyntaxArt`, `SyntaxSprache`, `SyntaxToken`, `SyntaxWahl`, `SyntaxZerleger`) für SSS, C/C++,
-##   JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext; geteilt von Codeblock,
+##   `SyntaxArt`, `SyntaxSprache`, `SyntaxToken`, `SyntaxZerleger`) für alle Sprachen aus
+##   `std/syntax/sprachen.sss` und die eigenen des Programms (`SetzeSyntaxsprachen`); geteilt von Codeblock,
 ##   Code-Editor, Diff-Ansicht und Markdown-Ansicht.
 ## - `Codeblock`: Syntaxhervorhebung in Festbreite, optionale Kopfzeile mit Titel, Sprach-Abzeichen und Kopierknopf
 ##   (mit kurzem Haken-Feedback), Zeilennummern, Zeilenhervorhebung und optionalem Blätterbereich (`max_höhe`).
@@ -62,7 +62,7 @@ SyntaxFarben || (ui | *Wieland) -> [SYNTAX_ANZAHL]Farbe
 
 ##* Zeichnet eine einzelne Monospace-Zeile mit Syntaxhervorhebung ab (`x`; `y`) bis höchstens `max_x`.
 ##* Liefert die End-X-Position in Punkten.
-ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; syntax | *SyntaxWahl; zeile | Text; stand | *N64;
+ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; syntax | *dyn SyntaxZerleger; zeile | Text; stand | *N64;
                      x | D32; y | D32; höhe | D32; größe | D32; skalierung | D32; farben | []Farbe;
                      max_x | D32; tab | N32 = 4) -> D32
 {
@@ -137,9 +137,9 @@ CodeblockStil || schablone
     breite | Maß.
     ##* Sprachname für Hervorhebung und Kopfzeile (z. B. »sss«, »c«, »json«, »sql«)
     sprache | Text.
-    ##* Eine eigene Sprache statt der eingebauten; `sprache` steht dann nur in der Kopfzeile. Der Zerleger muss bis zum Ende des Einzelbilds leben: ein Feld des Programms oder
-    ##* aus `Bilddaten`, keine Variable der aufrufenden Routine.
-    zerleger | Option[*dyn SyntaxZerleger].
+    ##* Eine Sprache nur für diese Ansicht, `sprache` steht dann nur in der Kopfzeile; für alle meldet man sie mit
+    ##* `SetzeSyntaxsprachen` an
+    syntax | Option[*SyntaxSprache].
     ##* Optionaler Dateiname oder Titel in der Kopfzeile
     titel | Text.
     ##* Zeilennummern links anzeigen
@@ -164,7 +164,7 @@ CodeblockInhalt || schablone
 {
     satz | *Schriftsatz.
     code | Text.
-    syntax | SyntaxWahl.
+    syntax | *dyn SyntaxZerleger.
     zeilennummern | Bool.
     hv_von, hv_bis | N32.
     größe, zeilenhöhe, randspalte, innen, skalierung | D32.
@@ -227,12 +227,12 @@ impl Maler für CodeblockInhalt
                         /breite = nw + 2,0; /höhe = ego/zeilenhöhe
                     }; &ts; ego/nummer_farbe).
                 }
-                ZeichneCodezeile(zeichner; ego/satz; &ego/syntax; zeile; &stand; x0; y; ego/zeilenhöhe;
+                ZeichneCodezeile(zeichner; ego/satz; ego/syntax; zeile; &stand; x0; y; ego/zeilenhöhe;
                                  ego/größe; ego/skalierung; ego/farben; rechteck/x + rechteck/breite + 16,0; 4).
             }
             sonst
             {
-                ego/syntax/Überspringe(zeile; &stand).
+                SyntaxÜberspringe(ego/syntax; zeile; &stand).
             }
             y += ego/zeilenhöhe.
             zeile_nr += 1.
@@ -340,7 +340,7 @@ impl Wieland
             hv_alpha | D32 = 0,08.
             wenn ego/palette/modus == /Dunkel { hv_alpha = 0,14. }
             maler_daten | *CodeblockInhalt = Bilddaten(ego; CodeblockInhalt; {
-                /satz = sk; /code = ego/KopiereText(code); /syntax = { /sprache = SyntaxSpracheAusName(stil/sprache); /eigener = stil/zerleger };
+                /satz = sk; /code = ego/KopiereText(code); /syntax = ego/Syntaxsprache(stil/sprache; stil/syntax)/zerleger;
                 /zeilennummern = stil/zeilennummern; /hv_von = stil/hervorheben_von; /hv_bis = hv_bis;
                 /größe = größe; /zeilenhöhe = lh; /randspalte = randspalte; /innen = innen;
                 /skalierung = ego/skalierung; /farben = SyntaxFarben(ego);

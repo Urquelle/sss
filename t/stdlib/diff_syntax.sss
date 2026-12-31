@@ -4,54 +4,141 @@ Syntax || #import "std/syntax.sss".
 Diff   || #import "std/diff.sss".
 #import "std/sammlung/liste.sss".
 #import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/syntax/c.sss".
+#import "std/syntax/go.sss".
+#import "std/syntax/html.sss".
+#import "std/syntax/js.sss".
+#import "std/syntax/json.sss".
+#import "std/syntax/python.sss".
+#import "std/syntax/rust.sss".
+#import "std/syntax/shell.sss".
+#import "std/syntax/sprachen.sss".
+#import "std/syntax/sql.sss".
+#import "std/syntax/sss.sss".
 
-PrüfeSyntax || ()
+##* Je Art ein Buchstabe, in der Reihenfolge von `SyntaxArt`
+ARTZEICHEN || »TSYKZCRPxW«.
+
+##* Zerlegt `zeile` und vergleicht die Stücke mit `erwartet`, geschrieben als »S:wenn Z:3«, und den Stand danach
+Stücke || (sprache | Syntax/SyntaxSprache; zeile | Text; erwartet | Text; stand | *N64; danach | N64 = 0)
+{
+    toks | [32]Syntax/SyntaxToken = {}.
+    nur_stand | N64 = *stand.
+    Syntax/SyntaxÜberspringe(sprache/zerleger; zeile; &nur_stand).
+    n | N64 = sprache/zerleger/Zerlege(zeile; stand; toks).
+    ist | Textwirt = Textwirt/Neu().
+    final ist/Freigeben().
+    für i | 0..n
+    {
+        wenn i > 0 { ist/AnhängenText(» «). }
+        art | N64 = N64(toks[i]/art).
+        von | N64 = N64(toks[i]/anfang).
+        ist/FormatiereIn(»{}:{}«; ARTZEICHEN[art..art + 1]; zeile/Teiltext(von; von + N64(toks[i]/länge))).
+    }
+    PrüfeGleich(ist/AlsText(); erwartet; zeile).
+    PrüfeWahr(*stand == danach ∧ nur_stand == danach; zeile).
+}
+
+##* Eine Zeile, die weder etwas Offenes vorfindet noch hinterlässt
+Zeile || (sprache | Syntax/SyntaxSprache; zeile | Text; erwartet | Text)
+{
+    stand | N64 = 0.
+    Stücke(sprache; zeile; erwartet; &stand).
+}
+
+PrüfeSuche || ()
 {
     PrüfeWahr(Syntax/SYNTAX_ANZAHL == 10; »SYNTAX_ANZAHL«).
     PrüfeWahr(N64(Syntax/SyntaxArt/Text) == 0 ∧ N64(Syntax/SyntaxArt/Konstante) == 9; »SyntaxArt als N64«).
-    PrüfeWahr(Syntax/SyntaxSpracheAusName(»SSS«) == /Sss; »SSS«).
-    PrüfeWahr(Syntax/SyntaxSpracheAusName(»C++«) == /C; »C++«).
-    PrüfeWahr(Syntax/SyntaxSpracheAusName(»TypeScript«) == /Js; »TS«).
-    PrüfeWahr(Syntax/SyntaxSpracheAusName(»SQL«) == /Sql; »SQL«).
-    PrüfeWahr(Syntax/SyntaxSpracheAusName(»unbekannt«) == /Keine; »unbekannt«).
-
-    toks | [64]Syntax/SyntaxToken = {}.
-    in_block | Bool = unwahr.
-    z1 | Text = »#import "std/diff.sss". ## Kommentar«.
-    n1 | N64 = Syntax/SyntaxZerlegen(/Sss; z1; &in_block; toks).
-    PrüfeWahr(n1 >= 4 ∧ ¬in_block; »SSS Zeile«).
-    PrüfeWahr(toks[0]/art == /Präprozessor; »SSS Direktive«).
-    PrüfeWahr(toks[n1 - 1]/art == /Kommentar; »SSS Kommentar«).
-
-    ## Mehrzeiliger Blockkommentar in C
-    n2 | N64 = Syntax/SyntaxZerlegen(/C; »int /* offen«; &in_block; toks).
-    PrüfeWahr(n2 >= 2 ∧ in_block; »Blockkommentar offen«).
-    PrüfeWahr(Syntax/SyntaxBlockStand(/C; »immer noch im kommentar«; in_block); »BlockStand bleibt offen«).
-    n3 | N64 = Syntax/SyntaxZerlegen(/C; »ende */ return 0;«; &in_block; toks).
-    PrüfeWahr(n3 >= 3 ∧ ¬in_block ∧ toks[0]/art == /Kommentar; »Blockkommentar geschlossen«).
-
-    ## SQL ohne Groß-/Kleinschreibung & JSON-Schlüssel
-    n4 | N64 = Syntax/SyntaxZerlegen(/Sql; »SELECT id FROM nutzer«; &in_block; toks).
-    PrüfeWahr(n4 >= 5 ∧ toks[0]/art == /Schlüsselwort; »SQL Schlüsselwort«).
-    n5 | N64 = Syntax/SyntaxZerlegen(/Json; »"name": "Ada"«; &in_block; toks).
-    PrüfeWahr(n5 >= 3 ∧ toks[0]/art == /Routine; »JSON Schlüssel«).
+    bekannt | [12]Text = { »SSS«; »C++«; »h«; »TypeScript«; »py«; »rs«; »go«; »bash«; »SQL«; »json«; »xml«; »plain« }.
+    für name | bekannt { PrüfeWahr(Syntax/SyntaxSuche(SYNTAX_SPRACHEN; name) != /Nichts; name). }
+    ## Nur ganze Namen, und nicht mehrere auf einmal
+    unbekannt | [5]Text = { »«; »unbekannt«; »script«; »java«; » c« }.
+    für name | unbekannt { PrüfeWahr(Syntax/SyntaxSuche(SYNTAX_SPRACHEN; name) == /Nichts; name). }
+    PrüfeWahr(Syntax/SyntaxInListe(»b«; »ab bc\n    b«) ∧ ¬Syntax/SyntaxInListe(»b«; »ab bc«); »Wort in Liste«).
 }
 
-##* Prüft die Stücke einer HTML-Zeile: Art und Text
+PrüfeSprachen || ()
+{
+    Zeile(SYNTAX_SSS; »#lade "x" wenn x1 | G32 = 3,14 ∧ ¬wahr ## hinweis«;
+          »P:#lade K:"x" S:wenn x:| Y:G32 x:= Z:3,14 x:∧ x:¬ W:wahr C:## hinweis«).
+    Zeile(SYNTAX_SSS; "#! F(»a\\« b«).größe.Bild"; "P:#! R:F x:( K:»a\\« b« x:) x:. x:. Y:Bild").
+    Zeile(SYNTAX_C; »  #define X(a) 0x1Fu // y«; »P:#define R:X x:( x:) Z:0x1Fu C:// y«).
+    Zeile(SYNTAX_C; »c = '\\''; Foo f;«; »x:= K:'\\'' x:; Y:Foo x:;«).
+    Zeile(SYNTAX_SQL; »SELECT id FROM Nutzer -- x«; »S:SELECT S:FROM C:-- x«).
+    Zeile(SYNTAX_SHELL; »echo Hallo # x«; »S:echo C:# x«).
+    Zeile(SYNTAX_GO; »func F() error«; »S:func R:F x:( x:) Y:error«).
+    Zeile(SYNTAX_RUST; »let n = 1.5e3f64;«; »S:let x:= Z:1.5e3f64 x:;«).
+    Zeile(SYNTAX_JSON; »{"name" : "A\\"da", "n": -1.5, "ok": true}«;
+          »x:{ R:"name" x:: K:"A\\"da" x:, R:"n" x:: Z:-1.5 x:, R:"ok" x:: W:true x:}«).
+    Zeile(Syntax/SYNTAX_KLARTEXT; »wenn 3 "x"«; »«).
+    Zeile(Syntax/SYNTAX_ALLGEMEIN; »f(3) Foo "x" null«; »R:f x:( Z:3 x:) Y:Foo K:"x" W:null«).
+    ## Eine Zeichenkette ohne Ende hört mit der Zeile auf
+    Zeile(SYNTAX_C; »"offen«; »K:"offen«).
+}
+
+##* Was über das Zeilenende offen bleibt
+PrüfeOffenes || ()
+{
+    stand | N64 = 0.
+    Stücke(SYNTAX_C; »int /* offen«; »Y:int C:/* offen«; &stand; 1).
+    Stücke(SYNTAX_C; »int«; »C:int«; &stand; 1).
+    Stücke(SYNTAX_C; »«; »«; &stand; 1).
+    Stücke(SYNTAX_C; »ende */ return /*/ x */ 0«; »C:ende */ S:return C:/*/ x */ Z:0«; &stand).
+    ## In Python stehen drei Anführungszeichen vor einem
+    Stücke(SYNTAX_PYTHON; »x = """a "b"«; »x:= K:"""a "b"«; &stand; 2).
+    Stücke(SYNTAX_PYTHON; »if ''' \\"""«; »K:if ''' \\"""«; &stand; 2).
+    Stücke(SYNTAX_PYTHON; »""" if ""«; »K:""" S:if K:""«; &stand).
+    Stücke(SYNTAX_JS; »`a \\`«; »K:`a \\`«; &stand; 4).
+    Stücke(SYNTAX_JS; »b` + 1«; »K:b` x:+ Z:1«; &stand).
+    ## In Go maskiert `\` dort nichts
+    Stücke(SYNTAX_GO; »`a\\` + 1«; »K:`a\\` x:+ Z:1«; &stand).
+    ## Ohne Blockkommentar und mehrzeilige Zeichenketten braucht es keinen Stand
+    PrüfeWahr(SYNTAX_C/zerleger/MerktStand() ∧ SYNTAX_PYTHON/zerleger/MerktStand() ∧ SYNTAX_HTML/zerleger/MerktStand(); »merkt sich etwas«).
+    PrüfeWahr(¬SYNTAX_SSS/zerleger/MerktStand() ∧ ¬SYNTAX_JSON/zerleger/MerktStand() ∧ ¬SYNTAX_SHELL/zerleger/MerktStand(); »merkt sich nichts«).
+}
+
 PrüfeHtml || ()
 {
-    toks | [16]Syntax/SyntaxToken = {}.
-    in_block | Bool = unwahr.
-    z | Text = »  <a href="x>y">A &amp; b</a><!-- zu«.
-    n | N64 = Syntax/SyntaxZerlegen(Syntax/SyntaxSpracheAusName(»html«); z; &in_block; toks).
-    PrüfeWahr(n == 15 ∧ in_block; »HTML-Zeile, Kommentar bleibt offen«).
-    PrüfeWahr(toks[1]/art == /Zeichen ∧ toks[2]/art == /Schlüsselwort ∧ toks[4]/art == /Typ ∧ toks[6]/art == /Zeichenkette; »Element«).
-    PrüfeWahr(toks[9]/art == /Konstante ∧ toks[10]/art == /Text ∧ toks[12]/art == /Schlüsselwort ∧ toks[14]/art == /Kommentar; »Inhalt«).
-    PrüfeWahr(Syntax/SyntaxBlockStand(/Html; z; unwahr) ∧ ¬Syntax/SyntaxBlockStand(/Html; »-->x«; wahr); »Kommentar über Zeilen«).
-    ## zu wenig Platz: das letzte Stück trägt den Rest
-    in_block = unwahr.
-    n = Syntax/SyntaxZerlegen(/Html; »<b>x</b>«; &in_block; toks[..2]).
-    PrüfeWahr(n == 2 ∧ toks[1]/anfang == 1 ∧ toks[1]/länge == 7; »Rest im letzten Stück«).
+    stand | N64 = 0.
+    Stücke(SYNTAX_HTML; »  <a href="x>y">A &amp; b & c</a><!-- zu«;
+           »x:< S:a Y:href x:= K:"x>y" x:> W:&amp; x:</ S:a x:> C:<!-- zu«; &stand; 1).
+    Stücke(SYNTAX_HTML; »--><?xml v='1'?>«; »C:--> x:<? S:xml Y:v x:= K:'1' x:? x:>«; &stand).
+    ## Zu wenig Platz: Der Rest gilt als Text, der Stand stimmt trotzdem
+    toks | [2]Syntax/SyntaxToken = {}.
+    PrüfeWahr(SYNTAX_HTML/zerleger/Zerlege(»<b>x</b><!--«; &stand; toks) == 2 ∧ stand == 1; »kein Platz mehr«).
+}
+
+## Eine eigene Sprache aus Regeln, mit allem, was die eingebauten nicht brauchen
+LUA_KETTEN | [3]Syntax/SyntaxKette = {
+    Syntax/SYNTAX_DOPPELT; Syntax/SYNTAX_EINFACH; { /anfang = »[[«; /ende = »]]«; /maske = »«; /mehrzeilig = wahr }
+}.
+LUA_REGELN | Syntax/SyntaxRegeln = {
+    /schlüsselwörter = »local function end
+        return«; /konstanten = »nil«; /zeilenkommentare = »-- //«; /block = { /anfang = »--[[«; /ende = »]]« };
+    /ketten = LUA_KETTEN; /wortzeichen = »$-«; /großes_wort = /Konstante
+}.
+EIGENE | [2]Syntax/SyntaxSprache = {
+    { /namen = »lua luau«; /zerleger = &LUA_REGELN }; { /namen = »json«; /zerleger = &LUA_REGELN; /einzug = /Doppelpunkt }
+}.
+
+PrüfeRegeln || ()
+{
+    weiche Syntax/SyntaxSuche(EIGENE; »Luau«)
+    {
+        /Etwas(lua) =>
+        {
+            stand | N64 = 0.
+            Stücke(*lua; »local a-$b = Foo -- x«; »S:local x:= W:Foo C:-- x«; &stand).
+            Stücke(*lua; »return nil // x«; »S:return W:nil C:// x«; &stand).
+            Stücke(*lua; »s = [[a\\«; »x:= K:[[a\\«; &stand; 4).
+            Stücke(*lua; »]] f() --[[ x«; »K:]] R:f x:( x:) C:--[[ x«; &stand; 1).
+            Stücke(*lua; »]] end«; »C:]] S:end«; &stand).
+        }
+        /Nichts => { PrüfeWahr(unwahr; »lua«). }
+    }
 }
 
 ##* Eigene Sprache: Eine Zeile `json` schaltet um, ab da zerlegt std/syntax; davor stechen nur Ausrufezeichen hervor
@@ -64,13 +151,12 @@ impl Syntax/SyntaxZerleger für Mischsyntax
         s | Syntax/SyntaxSammler = { /aus = aus }.
         wenn *stand > 0
         {
-            json | Syntax/SyntaxWahl = { /sprache = /Json }.
             innen | N64 = *stand - 1.
-            s/MerkeTeil(&json; zeile[1..]; 1; &innen).
+            s/MerkeTeil(SYNTAX_JSON/zerleger; zeile[1..]; 1; &innen).
             *stand = innen + 1.
             ergo s/anzahl.
         }
-        für i | 0..zeile/länge { wenn zeile/daten[i] == 33 { s/Merke(i; i + 1; /Schlüsselwort). } }
+        für i | 0..zeile/länge { wenn Syntax/SyntaxSteht(zeile; i; »!«) { s/Merke(i; i + 1; /Schlüsselwort). } }
         wenn zeile == »json« { *stand = 1. }
         ergo s/anzahl.
     }
@@ -78,35 +164,21 @@ impl Syntax/SyntaxZerleger für Mischsyntax
 
 PrüfeEigene || ()
 {
-    toks | [8]Syntax/SyntaxToken = {}.
     eine | Mischsyntax = {}.
     andere | Mischsyntax = {}.
     zerleger | *dyn Syntax/SyntaxZerleger = &eine.
     zweiter | *dyn Syntax/SyntaxZerleger = &andere.
-    wahl | Syntax/SyntaxWahl = { /eigener = /Etwas(zerleger) }.
+    misch | Syntax/SyntaxSprache = { /zerleger = zerleger }.
+    PrüfeWahr(zerleger/MerktStand(); »eigene Sprache merkt sich etwas«).
     stand | N64 = 0.
-    PrüfeWahr(wahl/MerktStand(); »eigene Sprache merkt sich etwas«).
-    PrüfeWahr(wahl/Zerlege(»a!b!«; &stand; toks) == 2 ∧ toks[1]/anfang == 3 ∧ toks[1]/art == /Schlüsselwort ∧ stand == 0; »eigene Stücke«).
-    PrüfeWahr(wahl/Zerlege(»!!!!«; &stand; toks[..2]) == 2; »kein Platz mehr«).
-    wahl/Überspringe(»json«; &stand).
-    PrüfeWahr(stand == 1; »umgeschaltet«).
-    n | N64 = wahl/Zerlege(»>"a": 1«; &stand; toks).
-    PrüfeWahr(n >= 3 ∧ toks[0]/anfang == 1 ∧ toks[0]/art == /Routine ∧ toks[n - 1]/art == /Zahl ∧ stand == 1; »an JSON weitergereicht«).
+    Stücke(misch; »a!b!«; »S:! S:!«; &stand).
+    Stücke(misch; »json«; »«; &stand; 1).
+    Stücke(misch; »>"a": 1«; »R:"a" x:: Z:1«; &stand; 1).
+    toks | [2]Syntax/SyntaxToken = {}.
+    PrüfeWahr(zerleger/Zerlege(»>"a": 1«; &stand; toks) == 2 ∧ toks[1]/anfang == 4; »kein Platz mehr«).
 
-    ## Eingebaute Sprachen führen denselben Stand
-    c | Syntax/SyntaxWahl = { /sprache = /C }.
-    stand = 0.
-    c/Zerlege(»int /* offen«; &stand; toks).
-    PrüfeWahr(stand == 1; »Kommentar offen«).
-    c/Überspringe(»zu */«; &stand).
-    PrüfeWahr(stand == 0 ∧ c/MerktStand(); »Kommentar zu«).
-    json | Syntax/SyntaxWahl = { /sprache = /Json }.
-    PrüfeWahr(¬json/MerktStand(); »JSON braucht keinen Stand«).
-
-    gleich | Syntax/SyntaxWahl = wahl.
-    anders | Syntax/SyntaxWahl = { /eigener = /Etwas(zweiter) }.
-    PrüfeWahr(wahl/Gleich(&gleich) ∧ ¬wahl/Gleich(&c) ∧ ¬c/Gleich(&json) ∧ ¬c/Gleich(&wahl); »Gleich«).
-    PrüfeWahr(¬wahl/Gleich(&anders); »anderes Objekt«).
+    PrüfeWahr(Syntax/SyntaxDerselbe(/Etwas(zerleger); zerleger) ∧ ¬Syntax/SyntaxDerselbe(/Nichts; zerleger); »derselbe«).
+    PrüfeWahr(¬Syntax/SyntaxDerselbe(/Etwas(zerleger); zweiter) ∧ ¬Syntax/SyntaxDerselbe(/Etwas(zerleger); SYNTAX_C/zerleger); »ein anderer«).
 }
 
 PrüfeDiff || ()
@@ -137,8 +209,11 @@ PrüfeDiff || ()
 
 Ausführen || () -> G32
 {
-    PrüfeSyntax().
+    PrüfeSuche().
+    PrüfeSprachen().
+    PrüfeOffenes().
     PrüfeHtml().
+    PrüfeRegeln().
     PrüfeEigene().
     PrüfeDiff().
     #ausgabe 1618

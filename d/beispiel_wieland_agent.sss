@@ -14,6 +14,7 @@
 #import "std/kern.sss".
 #import "std/mathe.sss".
 #import "std/sammlung/liste.sss".
+#import "std/syntax.sss".
 #import "std/text.sss".
 
 ## ---------------------------------------------------------------------------
@@ -669,6 +670,25 @@ Bauen || (ui | *Wieland; w | *Werkbank)
     wenn wahl >= 2 { w/rechts = wahl - 2. }
 }
 
+##* Änderungen in der Vorschau: hinzugefügte und entfernte Zeilen
+Änderungssyntax || schablone { }
+
+impl SyntaxZerleger für Änderungssyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        s | SyntaxSammler = { /aus = aus }.
+        wenn zeile/StartetMit(»+«) { s/Merke(0; zeile/länge; /Zeichenkette). }
+        sonst wenn zeile/StartetMit(»-«) { s/Merke(0; zeile/länge; /Präprozessor). }
+        ergo s/anzahl.
+    }
+
+    MerktStand || (*ego) -> Bool { ergo unwahr. }
+}
+
+ÄNDERUNGEN | Änderungssyntax = {}.
+SPRACHEN | [1]SyntaxSprache = { { /namen = »diff«; /zerleger = &ÄNDERUNGEN } }.
+
 Ausführen || () -> G32
 {
     app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Agent«; /breite = 1440; /höhe = 900 }).
@@ -680,6 +700,7 @@ Ausführen || () -> G32
     final app/Freigeben().
     ui | *Wieland = app/Ui().
     ui/palette/SetzeAkzent(/Violett).
+    ui/SetzeSyntaxsprachen(SPRACHEN).
     bank | Werkbank = Werkbank/Neu().
     final bank/Freigeben().
     solange app/NächstesEinzelbild()

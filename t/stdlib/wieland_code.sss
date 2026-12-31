@@ -1,5 +1,5 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 6 — Codeblock, JSON-Ansicht, Code-Editor (sss-nlc.13)
-## Prüft Syntax-Tokenizer, Codeblock (Kopieren), JsonAnsicht (Baum, Falten, Pfad, Wert, Fehler)
+## Prüft Codeblock (Kopieren), JsonAnsicht (Baum, Falten, Pfad, Wert, Fehler)
 ## und Codeeditor (Tippen, Auto-Einzug, Tab/Umschalt+Tab, Rückgängig/Wiederholen, Suche, GeheZu, Schreibschutz).
 
 #import "std/wieland.sss".
@@ -9,53 +9,6 @@
 #import "std/mathe/rechteck.sss".
 #import "std/syntax.sss".
 #import "std/text.sss".
-
-TokenizerPrüfen || ()
-{
-    toks | [64]SyntaxToken = {}.
-    in_b | Bool = unwahr.
-
-    ## SSS: Direktive, Schlüsselwort, Typ, Konstante, Zahl mit Komma, Guillemets, Kommentar
-    z1 | Text = »#lade "x" wenn x | G32 = 3,14 ∧ wahr ## hinweis«.
-    n1 | N64 = SyntaxZerlegen(/Sss; z1; &in_b; toks).
-    annahme(n1 >= 8).
-    annahme(toks[0]/art == /Präprozessor).
-    hat_kw | Bool = unwahr.
-    hat_typ | Bool = unwahr.
-    hat_zahl | Bool = unwahr.
-    hat_ko | Bool = unwahr.
-    hat_kom | Bool = unwahr.
-    für i | 0..n1
-    {
-        wenn toks[i]/art == /Schlüsselwort { hat_kw = wahr. }
-        wenn toks[i]/art == /Typ { hat_typ = wahr. }
-        wenn toks[i]/art == /Zahl { hat_zahl = wahr. }
-        wenn toks[i]/art == /Konstante { hat_ko = wahr. }
-        wenn toks[i]/art == /Kommentar { hat_kom = wahr. }
-    }
-    annahme(hat_kw ∧ hat_typ ∧ hat_zahl ∧ hat_ko ∧ hat_kom).
-
-    ## C: mehrzeiliger Blockkommentar über Zeilengrenze
-    in_b = unwahr.
-    n2 | N64 = SyntaxZerlegen(/C; »int /* offen«; &in_b; toks).
-    annahme(in_b).
-    annahme(n2 >= 2 ∧ toks[0]/art == /Typ).
-    n3 | N64 = SyntaxZerlegen(/C; »ende */ return 0;«; &in_b; toks).
-    annahme(¬in_b).
-    annahme(n3 >= 3 ∧ toks[0]/art == /Kommentar).
-
-    ## JSON: Schlüssel als /Routine, Wert als /Zeichenkette
-    in_b = unwahr.
-    n4 | N64 = SyntaxZerlegen(/Json; »"name": "Ada"«; &in_b; toks).
-    annahme(n4 >= 3).
-    annahme(toks[0]/art == /Routine).
-    annahme(toks[n4 - 1]/art == /Zeichenkette).
-
-    ## SQL: Groß-/Kleinschreibung egal
-    in_b = unwahr.
-    n5 | N64 = SyntaxZerlegen(/Sql; »SELECT id FROM nutzer«; &in_b; toks).
-    annahme(n5 >= 4 ∧ toks[0]/art == /Schlüsselwort).
-}
 
 CodeblockPrüfen || (ui | *Wieland)
 {
@@ -309,10 +262,10 @@ ZeilenBild || (ui | *Wieland; p | *Zeilenprobe)
     p/erste = 0.
     p/geklickt = 0.
     p/syntax = {}.
-    zerleger | *dyn SyntaxZerleger = &p/syntax.
+    sprache | SyntaxSprache = { /zerleger = &p/syntax }.
     mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
     {
-        mit editor |= ui/CodeeditorKern(»zeilen«; &p/text; { /höhe = /Punkt(180,0); /zerleger = /Etwas(zerleger); /randbreite = 34,0 }; &p/erg)
+        mit editor |= ui/CodeeditorKern(»zeilen«; &p/text; { /höhe = /Punkt(180,0); /syntax = /Etwas(&sprache); /randbreite = 34,0 }; &p/erg)
         {
             für zeile | N32(0)..102
             {
@@ -395,14 +348,14 @@ ZeilenPrüfen || (ui | *Wieland)
 AndereAnsichtenPrüfen || (ui | *Wieland)
 {
     syntax | Zählsyntax = {}.
-    zerleger | *dyn SyntaxZerleger = &syntax.
+    sprache | SyntaxSprache = { /zerleger = &syntax }.
     rufe | [3]N64 = {}.
     für n | N64(0)..3
     {
         syntax = {}.
         mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
         {
-            ui/Codeblock(»eigen«; »+a\nb«; { /zerleger = /Etwas(zerleger) }).
+            ui/Codeblock(»eigen«; »+a\nb«; { /syntax = /Etwas(&sprache) }).
         }
         rufe[n] = syntax/rufe.
     }
@@ -412,7 +365,7 @@ AndereAnsichtenPrüfen || (ui | *Wieland)
         syntax = {}.
         mit ui/Einzelbild(900,0; 220,0; 1,0; 0,016)
         {
-            ui/DiffAnsicht(»eigener_diff«; »+a\n+b\nc\nd«; »+a\n+b\nc\nD«; { /höhe = /Punkt(200,0); /modus = /Nebeneinander; /zerleger = /Etwas(zerleger) }).
+            ui/DiffAnsicht(»eigener_diff«; »+a\n+b\nc\nd«; »+a\n+b\nc\nD«; { /höhe = /Punkt(200,0); /modus = /Nebeneinander; /syntax = /Etwas(&sprache) }).
         }
         rufe[n] = syntax/rufe.
     }
@@ -420,9 +373,51 @@ AndereAnsichtenPrüfen || (ui | *Wieland)
     annahme(rufe[0] >= 8 ∧ rufe[2] == 8).
 }
 
+## Ersetzt das eingebaute JSON: Eingerückt wird nur nach einem Doppelpunkt
+EIGENES_JSON | SyntaxRegeln = {}.
+
+##* Tippt `text` und eine neue Zeile in einen leeren Editor und liefert, was dann darin steht
+NachNeuerZeile || (ui | *Wieland; beschriftung | Text; text | Text; stil | CodeeditorStil; erwartet | Text)
+{
+    inhalt | Textwirt = Textwirt/Neu().
+    final inhalt/Freigeben().
+    inhalt/AnhängenText(text).
+    ui/FordereFokus(ui/Kennung(beschriftung)).
+    ui/CodeeditorWähle(beschriftung; text/länge; text/länge).
+    für n | 0..3
+    {
+        wenn n == 2 { ui/TasteGedrückt({ /taste = /Eingabe }). }
+        mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016) { ui/Codeeditor(beschriftung; &inhalt; stil). }
+    }
+    annahme(inhalt/AlsText() == erwartet).
+}
+
+##* `SetzeSyntaxsprachen`: Der Name genügt, auch in Markdown, und eigene Sprachen gehen vor
+AngemeldetPrüfen || (ui | *Wieland)
+{
+    syntax | Zählsyntax = {}.
+    sprachen | [2]SyntaxSprache = {
+        { /namen = »plus zähl«; /zerleger = &syntax }; { /namen = »json«; /zerleger = &EIGENES_JSON; /einzug = /Doppelpunkt }
+    }.
+    annahme(ui/Syntaxsprache(»zähl«) == &SYNTAX_ALLGEMEIN).
+    NachNeuerZeile(ui; »json_alt«; »{«; { /sprache = »json« }; »{\n    «).
+
+    ui/SetzeSyntaxsprachen(sprachen).
+    annahme(ui/Syntaxsprache(»Plus«) == &sprachen[0] ∧ ui/Syntaxsprache(»zähl«) == &sprachen[0]).
+    annahme(ui/Syntaxsprache(»JSON«) == &sprachen[1] ∧ ui/Syntaxsprache(»sql«)/namen == »sql«).
+    annahme(ui/Syntaxsprache(»json«; /Etwas(&sprachen[0])) == &sprachen[0]).
+    NachNeuerZeile(ui; »json_neu«; »{«; { /sprache = »json« }; »{\n«).
+    NachNeuerZeile(ui; »json_neu2«; »a:«; { /sprache = »json« }; »a:\n    «).
+    ## Der Einzug gilt auch für eine Sprache, die nur im Stil steht
+    NachNeuerZeile(ui; »json_stil«; »a:«; { /syntax = /Etwas(&sprachen[1]) }; »a:\n    «).
+
+    für 0..2 { mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016) { ui/MarkdownAnsicht(»md_eigen«; »Text\n\n```plus\n+a\nb\n```\n«). } }
+    annahme(syntax/rufe >= 2).
+    ui/SetzeSyntaxsprachen({}).
+}
+
 Ausführen || () -> G32
 {
-    TokenizerPrüfen().
     einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
     final einheit/Freigeben().
     satz; f |= Schriftsatz/Neu(&einheit).
@@ -441,6 +436,7 @@ Ausführen || () -> G32
     CodeeditorPrüfen(&ui).
     ZeilenPrüfen(&ui).
     AndereAnsichtenPrüfen(&ui).
+    AngemeldetPrüfen(&ui).
 
     #ausgabe 1618
     ergo 0.

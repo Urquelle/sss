@@ -256,7 +256,7 @@ _Avoid_: StringBuilder, TextBauer
 Eigenständiges, GUI-freies Standardmodul (`#import`) für reguläre Ausdrücke auf UTF-8: `RegulärerAusdruck/Neu(muster; schalter)`, `Suche`, `Gruppe`, `Gruppenname`, `Danach`. Rückverfolgung mit Schrittgrenze (`Regexausgang`: `/Keiner`, `/Gefunden`, `/Abgebrochen`); keine Vorausschau, keine Rückverweise.
 
 **`std/diff.sss` & `std/syntax.sss`** (`k/stdlib.md`):
-Eigenständige, GUI-freie Standardmodule (`#import`), extrahiert aus Wieland Ausbaustufe 6: Myers-O(ND)-Zeilen- und Wort-Diff (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) sowie mehrsprachiger Syntax-Tokenizer (`SyntaxArt`, `SYNTAX_ANZAHL`, `SyntaxToken`, `SyntaxSprache`, `SyntaxSpracheAusName`, `SyntaxZerlegen`, `SyntaxBlockStand`).
+Eigenständige, GUI-freie Standardmodule (`#import`), extrahiert aus Wieland Ausbaustufe 6: Myers-O(ND)-Zeilen- und Wort-Diff (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) sowie erweiterbarer Syntax-Tokenizer (`SyntaxZerleger`, `SyntaxRegeln`, `SyntaxSprache`, `SyntaxSuche`; je Sprache eine Datei in `std/syntax/`, gesammelt in `std/syntax/sprachen.sss`).
 
 **Bild** (`d/std/grafik/bild.sss`, `k/stdlib.md` 7.2):
 RGBA8-Pixelpuffer mit Ursprung oben links (y nach unten), aus `Farbe { r, g, b, a }` ohne vormultipliziertes Alpha; liest und schreibt BMP und PPM über Bytes und `SchreiberQuelle`, ohne selbst Dateien zu kennen.

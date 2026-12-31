@@ -1,0 +1,99 @@
+## Standardmodul: Syntax — HTML und XML
+##
+## Einbinden mit:  #import "std/syntax/html.sss".
+##
+## Elemente, Attribute, Werte, Zeichenverweise und Kommentare; alles andere ist Text. Ein Element, das über das Zeilenende
+## geht, gilt in der nächsten Zeile als Text.
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+#import "std/text.sss".
+
+#lokal
+{
+    ##* Der Stand in einem Kommentar
+    IM_KOMMENTAR || 1.
+    ##* Was außer Buchstaben und Ziffern in einem Namen steht
+    NAMENSZEICHEN || »-:.«.
+}
+
+#lokal Htmlsyntax || schablone { }
+
+##* Wo in der Zeile man ist
+#lokal Htmlstelle || variante(N8)
+{
+    Inhalt.
+    ##* Hinter `<`, der Name des Elements kommt noch
+    Name.
+    Attribute.
+}
+
+impl SyntaxZerleger für Htmlsyntax
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        s | SyntaxSammler = { /aus = aus }.
+        stelle | Htmlstelle = /Inhalt.
+        i | N64 = 0.
+        solange i < zeile/länge
+        {
+            von | N64 = i.
+            wenn *stand == IM_KOMMENTAR ∨ SyntaxSteht(zeile; i; »<!--«)
+            {
+                bis; zu |= SyntaxBisEnde(zeile; i; »-->«).
+                *stand = IM_KOMMENTAR.
+                wenn zu { *stand = 0. }
+                i = bis.
+                s/Merke(von; i; /Kommentar).
+            }
+            sonst wenn stelle != /Inhalt { i = ImElement(&s; zeile; i; &stelle). }
+            sonst wenn SyntaxSteht(zeile; i; »<«)
+            {
+                i += 1.
+                i += SyntaxStehtEines(zeile; i; »/ ! ?«).
+                wenn i < zeile/länge { wenn SyntaxIstWortStart(zeile/daten[i]) { stelle = /Name. } }
+                s/Merke(von; i; /Zeichen).
+            }
+            sonst wenn SyntaxSteht(zeile; i; »&«)
+            {
+                bis | N64 = SyntaxWortende(zeile; i + 1; »#«).
+                i += 1.
+                wenn SyntaxSteht(zeile; bis; »;«)
+                {
+                    i = bis + 1.
+                    s/Merke(von; i; /Konstante).
+                }
+            }
+            sonst { i += 1. }
+        }
+        ergo s/anzahl.
+    }
+}
+
+## Ein Stück zwischen `<` und `>`; liefert die Stelle dahinter
+#lokal ImElement || (s | *SyntaxSammler; zeile | Text; i | N64; stelle | *Htmlstelle) -> N64
+{
+    wenn IstLeerraum(zeile/daten[i]) { ergo i + 1. }
+    wenn SyntaxStehtEines(zeile; i; »" '«) > 0
+    {
+        bis; * |= SyntaxBisEnde(zeile; i + 1; zeile/Teiltext(i; i + 1)).
+        s/Merke(i; bis; /Zeichenkette).
+        ergo bis.
+    }
+    ende | N64 = SyntaxWortende(zeile; i; NAMENSZEICHEN).
+    wenn ende > i
+    {
+        art | SyntaxArt = /Typ.
+        wenn *stelle == /Name { art = /Schlüsselwort. }
+        *stelle = /Attribute.
+        s/Merke(i; ende; art).
+        ergo ende.
+    }
+    wenn SyntaxSteht(zeile; i; »>«) { *stelle = /Inhalt. }
+    ende = zeile/ZeichenDanach(i).
+    s/Merke(i; ende; /Zeichen).
+    ergo ende.
+}
+
+#lokal ZERLEGER | Htmlsyntax = {}.
+SYNTAX_HTML | SyntaxSprache = { /namen = »html htm xml svg«; /zerleger = &ZERLEGER }.

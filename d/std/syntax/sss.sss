@@ -1,0 +1,26 @@
+## Standardmodul: Syntax — SSS
+##
+## Einbinden mit:  #import "std/syntax/sss.sss".
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+
+#lokal KETTEN | [3]SyntaxKette = {
+    SYNTAX_DOPPELT;
+    SYNTAX_EINFACH;
+    { /anfang = "»"; /ende = "«" }
+}.
+
+#lokal REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »wenn sonst für solange weiche ergo raus weiter mit final schablone variante vereinigung
+        vertrag impl typ fremd wobei als wert oder_ergo annahme unerreichbar umgebung ego Ego undefiniert dyn in«;
+    /typen = »G8 G16 G32 G64 G128 N8 N16 N32 N64 N128 D32 D64 Bool Text Zeichen Einheit Option Liste Tabelle Menge
+        Ring Textwirt Fehler«;
+    /konstanten = »wahr unwahr nichts«;
+    /zeilenkommentare = »##«;
+    /direktiven = »#! #«;
+    /dezimalkomma = wahr;
+    /ketten = KETTEN
+}.
+
+SYNTAX_SSS | SyntaxSprache = { /namen = »sss«; /zerleger = &REGELN; /einzug = /Klammern }.

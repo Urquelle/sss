@@ -298,9 +298,8 @@ StapelspurStil || schablone
     breite | Maß.
     ##* Sprachname für die Hervorhebung des Quelltexts (»sss«, »c«, …)
     sprache | Text.
-    ##* Eine eigene Sprache statt `sprache`. Der Zerleger muss bis zum Ende des Einzelbilds leben: ein Feld des Programms oder
-    ##* aus `Bilddaten`, keine Variable der aufrufenden Routine.
-    zerleger | Option[*dyn SyntaxZerleger].
+    ##* Eine Sprache nur für diese Ansicht statt `sprache`; für alle meldet man sie mit `SetzeSyntaxsprachen` an
+    syntax | Option[*SyntaxSprache].
     ohne_kopieren | Bool.
 }
 
@@ -333,7 +332,7 @@ Quellausschnitt || schablone
 {
     ui | *Wieland.
     text | Text.
-    syntax | SyntaxWahl.
+    syntax | *dyn SyntaxZerleger.
     ab, marke | N32.
     randspalte | D32.
     farben | [SYNTAX_ANZAHL]Farbe.
@@ -363,7 +362,7 @@ impl Maler für Quellausschnitt
                     farbe = gefahr.
                 }
                 SchreibeAn(ui; z; ZifferText(ui; nr); r/x + ego/randspalte - 12,0; y + QUELL_ZEILE * 0,5; /Ende; /Festbreite; größe; farbe).
-                ZeichneCodezeile(z; ui/Schriften(); &ego/syntax; zeile; &stand; r/x + ego/randspalte; y; QUELL_ZEILE; größe; ui/skalierung; ego/farben; r/x + r/breite).
+                ZeichneCodezeile(z; ui/Schriften(); ego/syntax; zeile; &stand; r/x + ego/randspalte; y; QUELL_ZEILE; größe; ui/skalierung; ego/farben; r/x + r/breite).
                 nr += 1.
                 y += QUELL_ZEILE.
             }
@@ -417,7 +416,7 @@ impl Wieland
             /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_feld }
         }.
         wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
-        syntax | SyntaxWahl = { /sprache = SyntaxSpracheAusName(stil/sprache); /eigener = stil/zerleger }.
+        syntax | *dyn SyntaxZerleger = ego/Syntaxsprache(stil/sprache; stil/syntax)/zerleger.
         mit ego/Kennungsbereich(beschriftung)
         {
             mit ego/Kasten(k)
@@ -440,7 +439,7 @@ impl Wieland
                 {
                     wenn ¬aufrufe[i]/fremd
                     {
-                        ego/Aufrufzeile(id; z; aufrufe; i; &syntax; { /offen = G32(i) == eigener; /eng = eng }; &erg).
+                        ego/Aufrufzeile(id; z; aufrufe; i; syntax; { /offen = G32(i) == eigener; /eng = eng }; &erg).
                         i += 1.
                         weiter.
                     }
@@ -462,9 +461,9 @@ impl Wieland
                             ego/Symbolblatt(symbol; 13,0; ego/Farbe(/TextGedämpft)).
                             ego/Textblatt(MusterText(ego; ego/Sprache()/aufrufe_bibliotheken; e - i); { /größe = t/text_sm }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
                         }
-                        wenn offen { für f | i..e { ego/Aufrufzeile(id; z; aufrufe; f; &syntax; { /eng = eng; /einzug = 14,0 }; &erg). } }
+                        wenn offen { für f | i..e { ego/Aufrufzeile(id; z; aufrufe; f; syntax; { /eng = eng; /einzug = 14,0 }; &erg). } }
                     }
-                    sonst { ego/Aufrufzeile(id; z; aufrufe; i; &syntax; { /eng = eng }; &erg). }
+                    sonst { ego/Aufrufzeile(id; z; aufrufe; i; syntax; { /eng = eng }; &erg). }
                     i = e.
                 }
             }
@@ -483,7 +482,7 @@ impl Wieland
         }).
     }
 
-    Aufrufzeile || (*ego; basis | Kennung; z | *Faltzustand; aufrufe | []Stapelaufruf; nr | N64; syntax | *SyntaxWahl; lage | AufrufLage;
+    Aufrufzeile || (*ego; basis | Kennung; z | *Faltzustand; aufrufe | []Stapelaufruf; nr | N64; syntax | *dyn SyntaxZerleger; lage | AufrufLage;
                     erg | *StapelspurErgebnis)
     {
         t | *Farbtafel = ego/Maße().
@@ -521,7 +520,7 @@ impl Wieland
         wenn ¬offen { ergo. }
         zeilen | N32 = N32(ZeilenZahl(a/quelltext)).
         m | *Quellausschnitt = Bilddaten(ego; Quellausschnitt; {
-            /ui = ego; /text = ego/KopiereText(a/quelltext); /syntax = *syntax; /ab = a/quelltext_ab; /marke = a/zeile;
+            /ui = ego; /text = ego/KopiereText(a/quelltext); /syntax = syntax; /ab = a/quelltext_ab; /marke = a/zeile;
             /randspalte = TextBreite(ego; ZifferText(ego; a/quelltext_ab + zeilen); /Festbreite; t/text_sm) + 26,0; /farben = SyntaxFarben(ego)
         }).
         maler | *dyn Maler = m.
@@ -884,9 +883,8 @@ HerkunftStil || schablone
     höhe | D32.
     ##* Sprachname für die Hervorhebung
     sprache | Text.
-    ##* Eine eigene Sprache statt `sprache`. Der Zerleger muss bis zum Ende des Einzelbilds leben: ein Feld des Programms oder
-    ##* aus `Bilddaten`, keine Variable der aufrufenden Routine.
-    zerleger | Option[*dyn SyntaxZerleger].
+    ##* Eine Sprache nur für diese Ansicht statt `sprache`; für alle meldet man sie mit `SetzeSyntaxsprachen` an
+    syntax | Option[*SyntaxSprache].
     ##* Unixsekunden, von denen aus das Alter zählt (0: der neueste Stand)
     jetzt | G64.
     ##* Nummer der ersten Zeile (0: 1)
@@ -926,7 +924,7 @@ HerkunftMaler || schablone
     schwebt | G32.
     spalte, nummern | D32.
     eng | Bool.
-    syntax | SyntaxWahl.
+    syntax | *dyn SyntaxZerleger.
     farben | [SYNTAX_ANZAHL]Farbe.
 }
 
@@ -946,7 +944,7 @@ impl Maler für HerkunftMaler
             wenn nr >= ego/letzte { raus. }
             wenn nr < ego/erste
             {
-                ego/syntax/Überspringe(zeile; &zerlegt).
+                SyntaxÜberspringe(ego/syntax; zeile; &zerlegt).
                 nr += 1.
                 weiter.
             }
@@ -979,7 +977,7 @@ impl Maler für HerkunftMaler
                 }
             }
             SchreibeAn(ui; z; ZifferText(ui; ego/erste_nummer + N32(nr)); code_x - 14,0; mitte; /Ende; /Festbreite; t/text_xs; MitAlpha(ui/Farbe(/TextGedämpft); 0,7)).
-            ZeichneCodezeile(z; ui/Schriften(); &ego/syntax; zeile; &zerlegt; code_x; y; HERKUNFT_ZEILE; fest; ui/skalierung; ego/farben; r/x + r/breite).
+            ZeichneCodezeile(z; ui/Schriften(); ego/syntax; zeile; &zerlegt; code_x; y; HERKUNFT_ZEILE; fest; ui/skalierung; ego/farben; r/x + r/breite).
             nr += 1.
         }
         HaarSenkrecht(z; r/x + ego/spalte; r/y + D32(ego/erste) * HERKUNFT_ZEILE; D32(ego/letzte - ego/erste) * HERKUNFT_ZEILE; ui/Farbe(/RahmenLeise)).
@@ -1059,7 +1057,7 @@ impl Wieland
         erste_nummer | N32 = Max(stil/erste_zeile; 1).
         m | *HerkunftMaler = Bilddaten(ego; HerkunftMaler; {
             /ui = ego; /text = ego/KopiereText(text); /je_zeile = zuordnung; /stände = kopie; /alter = alter; /wärme = wärme; /erste = erste; /letzte = letzte;
-            /erste_nummer = erste_nummer; /schwebt = erg/schwebt; /spalte = spalte; /eng = eng; /syntax = { /sprache = SyntaxSpracheAusName(stil/sprache); /eigener = stil/zerleger }; /farben = SyntaxFarben(ego);
+            /erste_nummer = erste_nummer; /schwebt = erg/schwebt; /spalte = spalte; /eng = eng; /syntax = ego/Syntaxsprache(stil/sprache; stil/syntax)/zerleger; /farben = SyntaxFarben(ego);
             /nummern = TextBreite(ego; ZifferText(ego; erste_nummer + N32(anzahl)); /Festbreite; t/text_xs) + 26,0
         }).
         maler | *dyn Maler = m.

@@ -1,0 +1,24 @@
+## Standardmodul: Syntax — Python
+##
+## Einbinden mit:  #import "std/syntax/python.sss".
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+
+#lokal KETTEN | [4]SyntaxKette = {
+    { /anfang = »"""«; /ende = »"""«; /mehrzeilig = wahr };
+    { /anfang = »'''«; /ende = »'''«; /mehrzeilig = wahr };
+    SYNTAX_DOPPELT;
+    SYNTAX_EINFACH
+}.
+
+#lokal REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »if elif else for while def class return import from as with try except finally raise lambda
+        yield pass break continue in is not and or async await«;
+    /typen = »int float str bool list dict tuple set bytes self«;
+    /konstanten = »True False None«;
+    /zeilenkommentare = »#«;
+    /ketten = KETTEN
+}.
+
+SYNTAX_PYTHON | SyntaxSprache = { /namen = »py python«; /zerleger = &REGELN; /einzug = /Doppelpunkt }.

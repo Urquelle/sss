@@ -36,9 +36,8 @@ CodeeditorStil || schablone
     höhe | Maß.
     ##* Sprachname für Syntaxhervorhebung und Einrückung (z. B. »sss«, »c«, »py«, »json«)
     sprache | Text.
-    ##* Eine eigene Sprache für die Hervorhebung; eingerückt wird weiter nach `sprache`. Der Zerleger muss bis zum Ende des
-    ##* Einzelbilds leben: ein Feld des Programms oder aus `Bilddaten`, keine Variable der aufrufenden Routine.
-    zerleger | Option[*dyn SyntaxZerleger].
+    ##* Eine Sprache nur für diese Ansicht statt `sprache`; für alle meldet man sie mit `SetzeSyntaxsprachen` an
+    syntax | Option[*SyntaxSprache].
     platzhalter | Text.
     ##* Schriftgröße in Punkten (0: 13)
     schriftgröße | D32.
@@ -89,7 +88,7 @@ CodeeditorZustand || schablone
     ##* Der Stand des Zerlegers vor den ersten Zeilen, und wofür er gilt
     stände | Liste[N64].
     stand_text | Textwirt.
-    stand_syntax | SyntaxWahl.
+    stand_syntax | Option[*dyn SyntaxZerleger].
 }
 
 ##* Bereitet einen neuen Zustand vor
@@ -398,12 +397,12 @@ EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
 }
 
 ##* Der Stand des Zerlegers vor der Zeile `erste`. Gemerkt ist er je Zeile; neu zerlegt wird erst ab der ersten geänderten.
-EdStandVor || (z | *CodeeditorZustand; syntax | *SyntaxWahl; text | Text; anfänge | []N64; zeilen | N32; erste | N32) -> N64
+EdStandVor || (z | *CodeeditorZustand; syntax | *dyn SyntaxZerleger; text | Text; anfänge | []N64; zeilen | N32; erste | N32) -> N64
 {
     wenn ¬syntax/MerktStand() { ergo 0. }
-    wenn z/stände/länge == 0 ∨ ¬syntax/Gleich(&z/stand_syntax)
+    wenn z/stände/länge == 0 ∨ ¬SyntaxDerselbe(z/stand_syntax; syntax)
     {
-        z/stand_syntax = *syntax.
+        z/stand_syntax = /Etwas(syntax).
         z/stände/Leeren().
         z/stände/Anhängen(0).
     }
@@ -422,7 +421,7 @@ EdStandVor || (z | *CodeeditorZustand; syntax | *SyntaxWahl; text | Text; anfän
     {
         k | N64 = z/stände/länge - 1.
         stand | N64 = z/stände[k].
-        syntax/Überspringe(text/Teiltext(anfänge[k]; EdZeileEnde(anfänge; N32(k))); &stand).
+        SyntaxÜberspringe(syntax; text/Teiltext(anfänge[k]; EdZeileEnde(anfänge; N32(k))); &stand).
         z/stände/Anhängen(stand).
     }
     ergo z/stände[N64(erste)].
@@ -441,7 +440,7 @@ CodeeditorInhalt || schablone
     erste, anzahl | N32.
     ##* Der Stand des Zerlegers vor der Zeile `erste`
     stand | N64.
-    syntax | SyntaxWahl.
+    syntax | *dyn SyntaxZerleger.
     tab | N32.
     cursor, anker | N64.
     cursor_zeile, cursor_spalte | N32.
@@ -577,7 +576,7 @@ impl Maler für CodeeditorInhalt
 
                     ## Syntaxhervorgehobene Zeile
                     zeile_text | Text = ego/text/Teiltext(la; le).
-                    ZeichneCodezeile(zeichner; ego/satz; &ego/syntax; zeile_text; &stand;
+                    ZeichneCodezeile(zeichner; ego/satz; ego/syntax; zeile_text; &stand;
                                      x0; zy; ego/lh; ego/größe; ego/skalierung; ego/farben;
                                      rechteck/x + rechteck/breite + ego/cw * 2,0; ego/tab).
                 }
@@ -627,14 +626,6 @@ impl Maler für CodeeditorInhalt
 ## ---------------------------------------------------------------------------
 ## Einrückungs- und Bearbeitungshelfer
 ## ---------------------------------------------------------------------------
-
-EdSprachEinzugArt || (sp | SyntaxSprache) -> N32
-{
-    ## 1 = geschweifte/eckige/runde Klammern, 2 = Doppelpunkt (Python), 0 = nur aktuelle Einrückung halten
-    wenn sp == /Sss ∨ sp == /C ∨ sp == /Js ∨ sp == /Rust ∨ sp == /Go ∨ sp == /Json { ergo 1. }
-    wenn sp == /Python { ergo 2. }
-    ergo 0.
-}
 
 impl Wieland
 {
@@ -754,7 +745,7 @@ impl Wieland
 
     ## Neue Zeile mit automatischer Einrückung
     EdNeueZeile || (*ego; z | *CodeeditorZustand; text | *Textwirt; anfänge | []N64; zeilen | N32;
-                    tab | N32; mit_tabs | Bool; einzug_art | N32; max | N64) -> Bool
+                    tab | N32; mit_tabs | Bool; einzug | SyntaxEinzug; max | N64) -> Bool
     {
         s | Text = text/AlsText().
         s0 | N64 = Min(z/ed/cursor; z/ed/anker).
@@ -768,12 +759,12 @@ impl Wieland
         solange k > la ∧ (s/daten[k - 1] == 32 ∨ s/daten[k - 1] == 9) { k -= 1. }
         davor | N8 = 0.
         wenn k > la { davor = s/daten[k - 1]. }
-        tiefer | Bool = (einzug_art == 1 ∧ (davor == 123 ∨ davor == 91 ∨ davor == 40)) ∨ (einzug_art == 2 ∧ davor == 58).
+        tiefer | Bool = (einzug == /Klammern ∧ (davor == 123 ∨ davor == 91 ∨ davor == 40)) ∨ (einzug == /Doppelpunkt ∧ davor == 58).
         j | N64 = s1.
         solange j < s/länge ∧ (s/daten[j] == 32 ∨ s/daten[j] == 9) { j += 1. }
         danach | N8 = 0.
         wenn j < s/länge { danach = s/daten[j]. }
-        spalten | Bool = einzug_art == 1 ∧ ((davor == 123 ∧ danach == 125) ∨ (davor == 91 ∧ danach == 93) ∨ (davor == 40 ∧ danach == 41)).
+        spalten | Bool = einzug == /Klammern ∧ ((davor == 123 ∧ danach == 125) ∨ (davor == 91 ∧ danach == 93) ∨ (davor == 40 ∧ danach == 41)).
 
         tw | Textwirt = Textwirt/Neu(&ego/arena).
         tw/AnhängenText(»\n«).
@@ -830,8 +821,7 @@ impl Wieland
         ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
         cw; * |= sk/Maß(»0«; &ts; ego/skalierung).
         wenn cw <= 0,0 { cw = größe * 0,6. }
-        sprache | SyntaxSprache = SyntaxSpracheAusName(stil/sprache).
-        einzug_art | N32 = EdSprachEinzugArt(sprache).
+        sprache | *SyntaxSprache = ego/Syntaxsprache(stil/sprache; stil/syntax).
 
         wenn z/ed/cursor > text/länge { z/ed/cursor = text/länge. }
         wenn z/ed/anker > text/länge { z/ed/anker = text/länge. }
@@ -1183,7 +1173,7 @@ impl Wieland
                     {
                         wenn ¬stil/schreibgeschützt
                         {
-                            wenn ego/EdNeueZeile(z; text; anfänge; zeilen; tab; stil/mit_tabs; einzug_art; stil/max_länge)
+                            wenn ego/EdNeueZeile(z; text; anfänge; zeilen; tab; stil/mit_tabs; sprache/einzug; stil/max_länge)
                             {
                                 erg/geändert = wahr.
                                 zeige_cursor = wahr.
@@ -1313,7 +1303,7 @@ impl Wieland
                     von | N64 = Min(z/ed/cursor; z/ed/anker).
                     bis | N64 = Max(z/ed/cursor; z/ed/anker).
                     erledigt | Bool = unwahr.
-                    wenn einzug_art == 1 ∧ eing/länge == 1 ∧ eing/AlsText()/daten[0] == 125 ∧ von == bis
+                    wenn sprache/einzug == /Klammern ∧ eing/länge == 1 ∧ eing/AlsText()/daten[0] == 125 ∧ von == bis
                     {
                         anfänge; zeilen; max_sp = EdZeilenIndex(ego; s).
                         ln | N32 = EdZeileVon(anfänge; zeilen; von).
@@ -1394,8 +1384,8 @@ impl Wieland
         sicht_anzahl | N32 = N32(Boden((sicht_h + lh * 2,0) : lh)) + 2.
         wenn erste + sicht_anzahl > zeilen { sicht_anzahl = zeilen - erste. }
 
-        syntax | SyntaxWahl = { /sprache = sprache; /eigener = stil/zerleger }.
-        stand | N64 = EdStandVor(z; &syntax; s_end; anfänge; zeilen; erste).
+        syntax | *dyn SyntaxZerleger = sprache/zerleger.
+        stand | N64 = EdStandVor(z; syntax; s_end; anfänge; zeilen; erste).
 
         ## Klammerpaar
         kl_a; kl_b |= EdKlammerPaar(s_end; z/ed/cursor).

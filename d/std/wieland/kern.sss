@@ -26,6 +26,8 @@
 
 #import "std/sammlung/liste.sss".
 #import "std/sammlung/tabelle.sss".
+#import "std/syntax.sss".
+#import "std/syntax/sprachen.sss".
 #import "std/text.sss".
 #import "std/fenster.sss".
 #lade "anordnung.sss"
@@ -1035,6 +1037,8 @@ Wieland || schablone
     titelleiste, titelleiste_vorher | Titelleistenteile.
     ##* Eigene Sprachtafel (`SetzeSprache`); ohne sie gilt Deutsch
     sprachtafel | Option[*Sprachtafel].
+    ##* Eigene Sprachen der Syntaxhervorhebung (`SetzeSyntaxsprachen`)
+    syntaxsprachen | []SyntaxSprache.
     ##* Größe des Ziels in physischen Pixeln
     px_breite, px_höhe | D32.
 
@@ -1301,6 +1305,22 @@ impl Wieland
             /Etwas(tafel) => { ergo tafel. }
             /Nichts => { ergo &SPRACHTAFEL_DEUTSCH. }
         }
+    }
+
+    ##* Ab jetzt finden Code-Editor, Codeblock, Markdown und alle anderen Ansichten auch diese Sprachen, und zwar vor den
+    ##* eingebauten: `ui/SetzeSyntaxsprachen(MEINE_SPRACHEN)`. Die Liste muss so lange leben wie die Oberfläche.
+    SetzeSyntaxsprachen || (*ego; sprachen | []SyntaxSprache)
+    {
+        ego/syntaxsprachen = sprachen.
+    }
+
+    ##* Die Sprache einer Ansicht: `eigene` aus ihrem Stil, sonst die mit diesem Namen, sonst `SYNTAX_ALLGEMEIN`
+    Syntaxsprache || (*ego; name | Text; eigene | Option[*SyntaxSprache] = /Nichts) -> *SyntaxSprache
+    {
+        weiche eigene { /Etwas(s) => { ergo s. } /Nichts => {} }
+        weiche SyntaxSuche(ego/syntaxsprachen; name) { /Etwas(s) => { ergo s. } /Nichts => {} }
+        weiche SyntaxSuche(SYNTAX_SPRACHEN; name) { /Etwas(s) => { ergo s. } /Nichts => {} }
+        ergo &SYNTAX_ALLGEMEIN.
     }
 
     ##* Verbindet die Schriften (Text, Symbole, Messen); sie müssen länger leben als jedes Einzelbild, das sie nutzt

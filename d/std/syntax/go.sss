@@ -1,0 +1,23 @@
+## Standardmodul: Syntax — Go
+##
+## Einbinden mit:  #import "std/syntax/go.sss".
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+
+#lokal KETTEN | [3]SyntaxKette = {
+    SYNTAX_DOPPELT;
+    SYNTAX_EINFACH;
+    { /anfang = »`«; /ende = »`«; /maske = »«; /mehrzeilig = wahr }
+}.
+
+#lokal REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »func package import var const type struct interface map chan if else for range switch case
+        default return break continue go defer select«;
+    /typen = »int int64 int32 uint uint64 float64 float32 string bool byte rune error«;
+    /konstanten = »true false nil«;
+    /zeilenkommentare = »//«; /block = { /anfang = »/*«; /ende = »*/« };
+    /ketten = KETTEN
+}.
+
+SYNTAX_GO | SyntaxSprache = { /namen = »go«; /zerleger = &REGELN; /einzug = /Klammern }.

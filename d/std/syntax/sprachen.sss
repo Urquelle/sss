@@ -1,0 +1,22 @@
+## Standardmodul: Syntax — alle eingebauten Sprachen
+##
+## Einbinden mit:  #import "std/syntax/sprachen.sss".
+##
+## Wieland sucht hier, was `ui/SetzeSyntaxsprachen` nicht kennt.
+
+#import "std/syntax.sss".
+#import "std/syntax/c.sss".
+#import "std/syntax/go.sss".
+#import "std/syntax/html.sss".
+#import "std/syntax/js.sss".
+#import "std/syntax/json.sss".
+#import "std/syntax/python.sss".
+#import "std/syntax/rust.sss".
+#import "std/syntax/shell.sss".
+#import "std/syntax/sql.sss".
+#import "std/syntax/sss.sss".
+
+SYNTAX_SPRACHEN | [11]SyntaxSprache = {
+    SYNTAX_SSS; SYNTAX_C; SYNTAX_JS; SYNTAX_PYTHON; SYNTAX_RUST; SYNTAX_GO; SYNTAX_SHELL; SYNTAX_SQL; SYNTAX_JSON; SYNTAX_HTML;
+    SYNTAX_KLARTEXT
+}.

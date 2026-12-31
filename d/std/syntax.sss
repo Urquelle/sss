@@ -1,13 +1,24 @@
-## Standardmodul: Syntax — gemeinsamer Syntax-Tokenizer (ohne GUI-Abhängigkeit)
+## Standardmodul: Syntax — zerlegt Quelltext für die Syntaxhervorhebung (ohne GUI-Abhängigkeit)
 ##
 ## Einbinden mit:  Syntax || #import "std/syntax.sss".
 ##
-## Zerlegt Quelltext zeilenweise und allokationsfrei in typisierte Byte-Spannen (`SyntaxToken`)
-## für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON, HTML/XML und Klartext.
-## Mehrzeilige Blockkommentare werden über `*in_block` zwischen Zeilen weitergereicht.
+## Zeile für Zeile und ohne Speicher zu belegen, in typisierte Byte-Spannen (`SyntaxToken`). Dieses Modul kennt keine
+## einzelne Sprache: Die eingebauten liegen in `std/syntax/*.sss`, gesammelt in `std/syntax/sprachen.sss`, und sind genauso
+## gebaut wie eine eigene.
 ##
-## Eine eigene Sprache erfüllt den Vertrag `SyntaxZerleger`. Zeilen in einer eingebauten Sprache reicht sie an eine
-## `SyntaxWahl` weiter:
+## Den meisten Sprachen genügen Regeln:
+##
+##     LUA_KETTEN | [3]SyntaxKette = {
+##         SYNTAX_DOPPELT; SYNTAX_EINFACH; { /anfang = »[[«; /ende = »]]«; /maske = »«; /mehrzeilig = wahr }
+##     }.
+##     LUA_REGELN | SyntaxRegeln = {
+##         /schlüsselwörter = »and break do else end for function if local return then while«; /konstanten = »true false nil«;
+##         /zeilenkommentare = »--«; /block = { /anfang = »--[[«; /ende = »]]« }; /ketten = LUA_KETTEN
+##     }.
+##     LUA | SyntaxSprache = { /namen = »lua«; /zerleger = &LUA_REGELN }.
+##
+## Was sich so nicht sagen lässt, erfüllt den Vertrag `SyntaxZerleger` selbst. Zeilen oder Teile davon in einer anderen Sprache
+## reicht `SyntaxSammler/MerkeTeil` weiter:
 ##
 ##     Notizsyntax || schablone { }
 ##     impl SyntaxZerleger für Notizsyntax
@@ -52,589 +63,70 @@ SyntaxToken || schablone
     art    | SyntaxArt.
 }
 
-##* Unterstützte Sprachen der eingebauten Hervorhebung
-SyntaxSprache || variante(N8)
-{
-    Keine.
-    Sss.
-    C.
-    Js.
-    Python.
-    Rust.
-    Go.
-    Shell.
-    Sql.
-    Json.
-    ##* HTML und XML
-    Html.
-    Text.
-}
-
-##* Ordnet einen Sprachnamen (z. B. »sss«, »c«, »ts«, »py«, »rs«, »sql«, »json«) der `SyntaxSprache` zu
-SyntaxSpracheAusName || (name | Text) -> SyntaxSprache
-{
-    wenn name/länge == 0 { ergo /Keine. }
-    v | Textvergleich = /GroßKleinschreibungIgnorieren.
-    wenn name/Gleich(»sss«; v) { ergo /Sss. }
-    wenn name/Gleich(»c«; v) ∨ name/Gleich(»cpp«; v) ∨ name/Gleich(»c++«; v) ∨ name/Gleich(»h«; v) { ergo /C. }
-    wenn name/Gleich(»js«; v) ∨ name/Gleich(»ts«; v) ∨ name/Gleich(»javascript«; v) ∨ name/Gleich(»typescript«; v) { ergo /Js. }
-    wenn name/Gleich(»py«; v) ∨ name/Gleich(»python«; v) { ergo /Python. }
-    wenn name/Gleich(»rs«; v) ∨ name/Gleich(»rust«; v) { ergo /Rust. }
-    wenn name/Gleich(»go«; v) { ergo /Go. }
-    wenn name/Gleich(»sh«; v) ∨ name/Gleich(»bash«; v) ∨ name/Gleich(»shell«; v) { ergo /Shell. }
-    wenn name/Gleich(»sql«; v) { ergo /Sql. }
-    wenn name/Gleich(»json«; v) { ergo /Json. }
-    wenn name/Gleich(»html«; v) ∨ name/Gleich(»htm«; v) ∨ name/Gleich(»xml«; v) ∨ name/Gleich(»svg«; v) { ergo /Html. }
-    wenn name/Gleich(»text«; v) ∨ name/Gleich(»plain«; v) { ergo /Text. }
-    ergo /Keine.
-}
-
-SyntaxIstWortStart || (b | N8) -> Bool
-{
-    ergo (b >= 97 ∧ b <= 122) ∨ (b >= 65 ∧ b <= 90) ∨ b == 95 ∨ b >= 128.
-}
-
-SyntaxIstWortZeichen || (b | N8) -> Bool
-{
-    ergo SyntaxIstWortStart(b) ∨ (b >= 48 ∧ b <= 57).
-}
-
-SyntaxInListe || (wort | Text; liste | []Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Bool
-{
-    für i | 0..liste/länge
-    {
-        wenn wort/Gleich(liste[i]; vergleich) { ergo wahr. }
-    }
-    ergo unwahr.
-}
-
-SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -> SyntaxArt
-{
-    weiche sprache
-    {
-        /Json => { ergo /Konstante. }
-        /Sss =>
-        {
-            kw | [29]Text = {
-                »wenn«; »sonst«; »für«; »solange«; »weiche«; »ergo«; »raus«; »weiter«;
-                »mit«; »final«; »schablone«; »variante«; »vereinigung«; »vertrag«; »impl«;
-                »typ«; »fremd«; »wobei«; »als«; »wert«; »oder_ergo«; »annahme«;
-                »unerreichbar«; »umgebung«; »ego«; »Ego«; »undefiniert«; »dyn«; »in«
-            }.
-            ty | [23]Text = {
-                »G8«; »G16«; »G32«; »G64«; »G128«; »N8«; »N16«; »N32«; »N64«; »N128«;
-                »D32«; »D64«; »Bool«; »Text«; »Zeichen«; »Einheit«; »Option«;
-                »Liste«; »Tabelle«; »Menge«; »Ring«; »Textwirt«; »Fehler«
-            }.
-            ko | [3]Text = { »wahr«; »unwahr«; »nichts« }.
-            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
-            wenn vor_klammer { ergo /Routine. }
-            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
-            ergo /Text.
-        }
-        /C =>
-        {
-            kw | [30]Text = {
-                »if«; »else«; »for«; »while«; »do«; »switch«; »case«; »default«; »break«; »continue«;
-                »return«; »goto«; »typedef«; »struct«; »union«; »enum«; »static«; »const«; »extern«;
-                »volatile«; »inline«; »sizeof«; »class«; »public«; »private«; »protected«; »namespace«;
-                »template«; »constexpr«; »auto«
-            }.
-            ty | [19]Text = {
-                »void«; »char«; »short«; »int«; »long«; »float«; »double«; »bool«; »unsigned«; »signed«;
-                »size_t«; »uint8_t«; »uint16_t«; »uint32_t«; »uint64_t«; »int8_t«; »int16_t«; »int32_t«; »int64_t«
-            }.
-            ko | [4]Text = { »true«; »false«; »NULL«; »nullptr« }.
-            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
-            wenn vor_klammer { ergo /Routine. }
-            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
-            ergo /Text.
-        }
-        /Js =>
-        {
-            kw | [30]Text = {
-                »if«; »else«; »for«; »while«; »do«; »switch«; »case«; »default«; »break«; »continue«;
-                »return«; »function«; »const«; »let«; »var«; »new«; »class«; »extends«; »import«; »export«;
-                »from«; »async«; »await«; »try«; »catch«; »throw«; »typeof«; »in«; »of«; »interface«
-            }.
-            ty | [10]Text = { »string«; »number«; »boolean«; »any«; »unknown«; »never«; »void«; »Promise«; »Array«; »Record« }.
-            ko | [4]Text = { »true«; »false«; »null«; »undefined« }.
-            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
-            wenn vor_klammer { ergo /Routine. }
-            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
-            ergo /Text.
-        }
-        /Python =>
-        {
-            kw | [28]Text = {
-                »if«; »elif«; »else«; »for«; »while«; »def«; »class«; »return«; »import«; »from«;
-                »as«; »with«; »try«; »except«; »finally«; »raise«; »lambda«; »yield«; »pass«; »break«;
-                »continue«; »in«; »is«; »not«; »and«; »or«; »async«; »await«
-            }.
-            ty | [10]Text = { »int«; »float«; »str«; »bool«; »list«; »dict«; »tuple«; »set«; »bytes«; »self« }.
-            ko | [3]Text = { »True«; »False«; »None« }.
-            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
-            wenn vor_klammer { ergo /Routine. }
-            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
-            ergo /Text.
-        }
-        /Rust =>
-        {
-            kw | [28]Text = {
-                »fn«; »let«; »mut«; »if«; »else«; »match«; »for«; »while«; »loop«; »return«;
-                »struct«; »enum«; »impl«; »trait«; »pub«; »use«; »mod«; »crate«; »self«; »Self«;
-                »where«; »as«; »async«; »await«; »const«; »static«; »unsafe«; »in«
-            }.
-            ty | [20]Text = {
-                »i8«; »i16«; »i32«; »i64«; »u8«; »u16«; »u32«; »u64«; »f32«; »f64«;
-                »usize«; »isize«; »bool«; »char«; »str«; »String«; »Vec«; »Option«; »Result«; »Box«
-            }.
-            ko | [2]Text = { »true«; »false« }.
-            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
-            wenn vor_klammer { ergo /Routine. }
-            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
-            ergo /Text.
-        }
-        /Go =>
-        {
-            kw | [23]Text = {
-                »func«; »package«; »import«; »var«; »const«; »type«; »struct«; »interface«; »map«; »chan«;
-                »if«; »else«; »for«; »range«; »switch«; »case«; »default«; »return«; »break«; »continue«;
-                »go«; »defer«; »select«
-            }.
-            ty | [12]Text = { »int«; »int64«; »int32«; »uint«; »uint64«; »float64«; »float32«; »string«; »bool«; »byte«; »rune«; »error« }.
-            ko | [3]Text = { »true«; »false«; »nil« }.
-            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
-            wenn vor_klammer { ergo /Routine. }
-            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
-            ergo /Text.
-        }
-        /Shell =>
-        {
-            kw | [20]Text = {
-                »if«; »then«; »else«; »elif«; »fi«; »for«; »in«; »do«; »done«; »while«;
-                »case«; »esac«; »function«; »return«; »export«; »local«; »echo«; »cd«; »git«; »make«
-            }.
-            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
-            wenn vor_klammer { ergo /Routine. }
-            ergo /Text.
-        }
-        /Sql =>
-        {
-            kw | [36]Text = {
-                »select«; »from«; »where«; »and«; »or«; »not«; »in«; »is«; »as«; »on«;
-                »join«; »inner«; »left«; »right«; »outer«; »group«; »by«; »order«; »having«; »limit«;
-                »offset«; »union«; »distinct«; »insert«; »into«; »values«; »update«; »set«; »delete«; »create«;
-                »table«; »view«; »index«; »primary«; »key«; »drop«
-            }.
-            ty | [14]Text = {
-                »integer«; »int«; »bigint«; »decimal«; »numeric«; »real«; »float«;
-                »double«; »boolean«; »bool«; »varchar«; »text«; »date«; »timestamp«
-            }.
-            ko | [3]Text = { »null«; »true«; »false« }.
-            wenn SyntaxInListe(wort; kw; /GroßKleinschreibungIgnorieren) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty; /GroßKleinschreibungIgnorieren) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko; /GroßKleinschreibungIgnorieren) { ergo /Konstante. }
-            wenn vor_klammer { ergo /Routine. }
-            ergo /Text.
-        }
-        sonst =>
-        {
-            ko | [5]Text = { »true«; »false«; »null«; »NULL«; »None« }.
-            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
-            wenn vor_klammer { ergo /Routine. }
-            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
-            ergo /Text.
-        }
-    }
-    ergo /Text.
-}
-
-SyntaxHatBlockkommentar || (sprache | SyntaxSprache) -> Bool
-{
-    ergo sprache == /C ∨ sprache == /Js ∨ sprache == /Rust ∨ sprache == /Go ∨ sprache == /Sql.
-}
-
-SyntaxHatBacktick || (sprache | SyntaxSprache) -> Bool
-{
-    ergo sprache == /Js ∨ sprache == /Go.
-}
-
-## Prüft ob an Stelle `i` ein Zeilenkommentar der Sprache beginnt
-SyntaxZeilenkommentar || (sprache | SyntaxSprache; s | Text; i | N64) -> Bool
-{
-    n | N64 = s/länge.
-    b | N8 = s/daten[i].
-    weiche sprache
-    {
-        /Sss => { ergo b == 35 ∧ i + 1 < n ∧ s/daten[i + 1] == 35. }
-        /C => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
-        /Js => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
-        /Rust => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
-        /Go => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
-        /Python => { ergo b == 35. }
-        /Shell => { ergo b == 35. }
-        /Sql => { ergo b == 45 ∧ i + 1 < n ∧ s/daten[i + 1] == 45. }
-        sonst => { ergo unwahr. }
-    }
-    ergo unwahr.
-}
-
-## Das Ende des Kommentars `<!-- … -->`, der ab `i` offen ist; `zu`, wenn er in dieser Zeile endet
-SyntaxHtmlKommentar || (s | Text; i | N64) -> (ende | N64; zu | Bool)
-{
-    k | N64 = i.
-    solange k + 2 < s/länge
-    {
-        wenn s/daten[k] == 45 ∧ s/daten[k + 1] == 45 ∧ s/daten[k + 2] == 62 { ergo k + 3; wahr. }
-        k += 1.
-    }
-    ergo s/länge; unwahr.
-}
-
-SyntaxHtmlNamenszeichen || (b | N8) -> Bool
-{
-    ergo SyntaxIstWortZeichen(b) ∨ b == 45 ∨ b == 58 ∨ b == 46.
-}
-
-## Eine Zeile HTML: Elemente, Attribute, Werte, Zeichenverweise und Kommentare; alles andere ist Text. Ein Element, das über
-## das Zeilenende geht, gilt in der nächsten Zeile als Text.
-SyntaxZerlegeHtml || (s | Text; in_block | *Bool; aus | []SyntaxToken) -> N64
-{
-    n | N64 = s/länge.
-    anzahl | N64 = 0.
-    i | N64 = 0.
-    im_element | Bool = unwahr.
-    name_kommt | Bool = unwahr.
-    solange i < n ∧ anzahl < aus/länge
-    {
-        st | N64 = i.
-        b | N8 = s/daten[i].
-        art | SyntaxArt = /Text.
-        wenn *in_block ∨ s[i..]/StartetMit(»<!--«)
-        {
-            ende; zu |= SyntaxHtmlKommentar(s; i).
-            *in_block = ¬zu.
-            i = ende.
-            art = /Kommentar.
-        }
-        sonst wenn im_element
-        {
-            wenn b == 62 { i += 1. im_element = unwahr. art = /Zeichen. }
-            sonst wenn b == 34 ∨ b == 39
-            {
-                i += 1.
-                solange i < n ∧ s/daten[i] != b { i += 1. }
-                wenn i < n { i += 1. }
-                art = /Zeichenkette.
-            }
-            sonst wenn SyntaxHtmlNamenszeichen(b)
-            {
-                solange i < n ∧ SyntaxHtmlNamenszeichen(s/daten[i]) { i += 1. }
-                art = /Typ.
-                wenn name_kommt { art = /Schlüsselwort. }
-                name_kommt = unwahr.
-            }
-            sonst wenn b == 32 ∨ b == 9 { solange i < n ∧ (s/daten[i] == 32 ∨ s/daten[i] == 9) { i += 1. } }
-            sonst { i += 1. art = /Zeichen. }
-        }
-        sonst wenn b == 60
-        {
-            i += 1.
-            wenn i < n ∧ (s/daten[i] == 47 ∨ s/daten[i] == 33 ∨ s/daten[i] == 63) { i += 1. }
-            wenn i < n { im_element = SyntaxIstWortStart(s/daten[i]). }
-            name_kommt = im_element.
-            art = /Zeichen.
-        }
-        sonst wenn b == 38
-        {
-            k | N64 = i + 1.
-            solange k < n ∧ (SyntaxIstWortZeichen(s/daten[k]) ∨ s/daten[k] == 35) { k += 1. }
-            i += 1.
-            wenn k < n { wenn s/daten[k] == 59 { i = k + 1. art = /Konstante. } }
-        }
-        sonst { solange i < n ∧ s/daten[i] != 60 ∧ s/daten[i] != 38 { i += 1. } }
-        wenn anzahl + 1 == aus/länge ∧ i < n
-        {
-            ## mehr Stücke passen nicht: der Rest der Zeile steht als Text im letzten
-            *in_block = SyntaxBlockStand(/Html; s[i..]; *in_block).
-            i = n.
-            art = /Text.
-        }
-        aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = art }.
-        anzahl += 1.
-    }
-    ergo anzahl.
-}
-
-##* Zerlegt eine Zeile `s` in hervorgehobene Spannen `aus` (höchstens `aus/länge`). `*in_block` trägt einen offenen
-##* Blockkommentar über Zeilengrenzen hinweg.
-SyntaxZerlegen || (sprache | SyntaxSprache; s | Text; in_block | *Bool; aus | []SyntaxToken) -> N64
-{
-    n | N64 = s/länge.
-    anzahl | N64 = 0.
-    cap | N64 = aus/länge.
-    wenn n == 0 { ergo 0. }
-    wenn sprache == /Text
-    {
-        wenn cap > 0
-        {
-            aus[0] = { /anfang = 0; /länge = N32(n); /art = /Text }.
-            ergo 1.
-        }
-        ergo 0.
-    }
-    wenn sprache == /Html { ergo SyntaxZerlegeHtml(s; in_block; aus). }
-    block_ok | Bool = SyntaxHatBlockkommentar(sprache).
-    backtick | Bool = SyntaxHatBacktick(sprache).
-    ist_json | Bool = sprache == /Json.
-    ist_sss | Bool = sprache == /Sss.
-    i | N64 = 0.
-    solange i < n
-    {
-        wenn *in_block
-        {
-            st | N64 = i.
-            solange i < n ∧ ¬(s/daten[i] == 42 ∧ i + 1 < n ∧ s/daten[i + 1] == 47) { i += 1. }
-            wenn i < n
-            {
-                i += 2.
-                *in_block = unwahr.
-            }
-            wenn anzahl < cap
-            {
-                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Kommentar }.
-                anzahl += 1.
-            }
-            weiter.
-        }
-        b | N8 = s/daten[i].
-        ## Leerraum
-        wenn b == 32 ∨ b == 9
-        {
-            st | N64 = i.
-            solange i < n ∧ (s/daten[i] == 32 ∨ s/daten[i] == 9) { i += 1. }
-            wenn anzahl < cap
-            {
-                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Text }.
-                anzahl += 1.
-            }
-            weiter.
-        }
-        ## Zeilenkommentar (vor Präprozessor prüfen wegen `##` in SSS)
-        wenn SyntaxZeilenkommentar(sprache; s; i)
-        {
-            wenn anzahl < cap
-            {
-                aus[anzahl] = { /anfang = N32(i); /länge = N32(n - i); /art = /Kommentar }.
-                anzahl += 1.
-            }
-            raus.
-        }
-        ## Blockkommentar `/* ... */`
-        wenn block_ok ∧ b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 42
-        {
-            *in_block = wahr.
-            weiter.
-        }
-        ## Präprozessor / SSS-Direktiven `#...`
-        wenn (sprache == /C ∨ ist_sss) ∧ b == 35
-        {
-            st | N64 = i.
-            i += 1.
-            wenn i < n ∧ s/daten[i] == 33 { i += 1. }
-            solange i < n ∧ SyntaxIstWortZeichen(s/daten[i]) { i += 1. }
-            wenn anzahl < cap
-            {
-                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Präprozessor }.
-                anzahl += 1.
-            }
-            weiter.
-        }
-        ## SSS-Guillemets `»...«` (UTF-8: 0xC2 0xBB .. 0xC2 0xAB)
-        wenn ist_sss ∧ b == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 187
-        {
-            st | N64 = i.
-            i += 2.
-            solange i < n
-            {
-                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 2. weiter. }
-                wenn s/daten[i] == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 171 { i += 2. raus. }
-                i += 1.
-            }
-            wenn anzahl < cap
-            {
-                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Zeichenkette }.
-                anzahl += 1.
-            }
-            weiter.
-        }
-        ## Zeichenketten `"..."`, `'...'`, `` `...` ``
-        wenn b == 34 ∨ b == 39 ∨ (backtick ∧ b == 96)
-        {
-            st | N64 = i.
-            i += 1.
-            solange i < n ∧ s/daten[i] != b
-            {
-                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 1. }
-                i += 1.
-            }
-            wenn i < n { i += 1. }
-            art | SyntaxArt = /Zeichenkette.
-            wenn ist_json
-            {
-                k | N64 = i.
-                solange k < n ∧ s/daten[k] == 32 { k += 1. }
-                wenn k < n ∧ s/daten[k] == 58 { art = /Routine. }
-            }
-            wenn anzahl < cap
-            {
-                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = art }.
-                anzahl += 1.
-            }
-            weiter.
-        }
-        ## Zahlen
-        wenn (b >= 48 ∧ b <= 57) ∨ (ist_json ∧ b == 45 ∧ i + 1 < n ∧ s/daten[i + 1] >= 48 ∧ s/daten[i + 1] <= 57)
-        {
-            st | N64 = i.
-            i += 1.
-            solange i < n
-            {
-                c | N8 = s/daten[i].
-                wenn SyntaxIstWortZeichen(c) ∨ c == 46 { i += 1. weiter. }
-                wenn ist_sss ∧ c == 44 ∧ i + 1 < n ∧ s/daten[i + 1] >= 48 ∧ s/daten[i + 1] <= 57 { i += 1. weiter. }
-                raus.
-            }
-            wenn anzahl < cap
-            {
-                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Zahl }.
-                anzahl += 1.
-            }
-            weiter.
-        }
-        ## Bezeichner (inkl. UTF-8-Buchstaben wie äöüß; SSS-Guillemets oben abgefangen)
-        wenn SyntaxIstWortStart(b)
-        {
-            st | N64 = i.
-            solange i < n
-            {
-                c | N8 = s/daten[i].
-                wenn ist_sss ∧ c == 194 ∧ i + 1 < n ∧ (s/daten[i + 1] == 187 ∨ s/daten[i + 1] == 171) { raus. }
-                ## logische Operatoren ∧ ∨ ¬ (0xE2 0x88 .. / 0xC2 0xAC) sind Zeichen, keine Wörter
-                wenn c == 226 ∧ i + 2 < n ∧ s/daten[i + 1] == 136 ∧ (s/daten[i + 2] == 167 ∨ s/daten[i + 2] == 168) { raus. }
-                wenn c == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 172 { raus. }
-                wenn SyntaxIstWortZeichen(c) { i += 1. weiter. }
-                raus.
-            }
-            wenn i == st
-            {
-                ## Einzelnes Unicode-Operatorzeichen
-                e | N64 = s/ZeichenDanach(i).
-                wenn anzahl < cap
-                {
-                    aus[anzahl] = { /anfang = N32(st); /länge = N32(e - st); /art = /Zeichen }.
-                    anzahl += 1.
-                }
-                i = e.
-                weiter.
-            }
-            wort | Text = s/Teiltext(st; i).
-            k | N64 = i.
-            solange k < n ∧ s/daten[k] == 32 { k += 1. }
-            vor_klammer | Bool = k < n ∧ s/daten[k] == 40.
-            art | SyntaxArt = SyntaxPrüfeWort(sprache; wort; vor_klammer).
-            wenn anzahl < cap
-            {
-                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = art }.
-                anzahl += 1.
-            }
-            weiter.
-        }
-        ## Satzzeichen / Operatoren (ganzes UTF-8-Zeichen)
-        e | N64 = s/ZeichenDanach(i).
-        wenn anzahl < cap
-        {
-            aus[anzahl] = { /anfang = N32(i); /länge = N32(e - i); /art = /Zeichen }.
-            anzahl += 1.
-        }
-        i = e.
-    }
-    ergo anzahl.
-}
-
-##* Schnellscan für den Blockkommentar-Zustand nach einer Zeile (ohne Token-Ausgabe)
-SyntaxBlockStand || (sprache | SyntaxSprache; s | Text; in_block | Bool) -> Bool
-{
-    wenn sprache == /Html
-    {
-        offen | Bool = in_block.
-        k | N64 = 0.
-        solange k < s/länge
-        {
-            wenn ¬offen ∧ ¬s[k..]/StartetMit(»<!--«) { k += 1. weiter. }
-            ende; zu |= SyntaxHtmlKommentar(s; k).
-            offen = ¬zu.
-            k = ende.
-        }
-        ergo offen.
-    }
-    wenn ¬SyntaxHatBlockkommentar(sprache) { ergo unwahr. }
-    n | N64 = s/länge.
-    in | Bool = in_block.
-    backtick | Bool = SyntaxHatBacktick(sprache).
-    i | N64 = 0.
-    solange i < n
-    {
-        wenn in
-        {
-            solange i < n ∧ ¬(s/daten[i] == 42 ∧ i + 1 < n ∧ s/daten[i + 1] == 47) { i += 1. }
-            wenn i < n { i += 2. in = unwahr. }
-            weiter.
-        }
-        wenn SyntaxZeilenkommentar(sprache; s; i) { raus. }
-        b | N8 = s/daten[i].
-        wenn b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 42 { in = wahr. i += 2. weiter. }
-        wenn b == 34 ∨ b == 39 ∨ (backtick ∧ b == 96)
-        {
-            i += 1.
-            solange i < n ∧ s/daten[i] != b
-            {
-                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 1. }
-                i += 1.
-            }
-            wenn i < n { i += 1. }
-            weiter.
-        }
-        i += 1.
-    }
-    ergo in.
-}
-
 ## ---------------------------------------------------------------------------
-## Eigene Sprachen
+## Sprachen
 ## ---------------------------------------------------------------------------
 
-##* Zerlegt eine eigene Sprache Zeile für Zeile. Das Ergebnis hängt nur von Zeile und Stand ab, denn die Ansichten merken
-##* sich den Stand und fragen nur neu, was sich geändert hat.
+##* Zerlegt eine Sprache Zeile für Zeile. Das Ergebnis hängt nur von Zeile und Stand ab, denn die Ansichten merken sich den
+##* Stand und fragen nur neu, was sich geändert hat.
 SyntaxZerleger || vertrag
 {
     ##* Schreibt die Stücke von `zeile` der Reihe nach in `aus` und liefert ihre Zahl. Was dazwischen fehlt, gilt als Text.
     ##* `stand` trägt über Zeilen hinweg, was der Zerleger wissen muss: am Anfang 0, danach bestimmt er ihn selbst. Der
-    ##* Stand muss auch dann stimmen, wenn in `aus` kein Platz mehr ist.
+    ##* Stand muss auch dann stimmen, wenn in `aus` kein Platz mehr ist; ganz ohne Platz ist nur nach ihm gefragt.
     Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64.
+
+    ##* Ob eine Zeile die folgenden beeinflussen kann. `unwahr` erspart den Ansichten, sich Stände zu merken.
+    MerktStand || (*ego) -> Bool { ergo wahr. }
+}
+
+##* Wie ein Editor eine neue Zeile einrückt
+SyntaxEinzug || variante(N8)
+{
+    ##* Wie die Zeile davor
+    Halten.
+    ##* Nach `{`, `[` und `(` eine Stufe tiefer
+    Klammern.
+    ##* Nach einem Doppelpunkt am Zeilenende eine Stufe tiefer
+    Doppelpunkt.
+}
+
+##* Was eine Ansicht über eine Sprache wissen muss
+SyntaxSprache || schablone
+{
+    ##* Durch Leerraum getrennt, Groß- und Kleinschreibung ist egal: »js ts javascript typescript«
+    namen | Text.
+    ##* Ansichten malen erst am Ende des Einzelbilds; so lange muss er leben. Am einfachsten zeigt er auf eine Konstante.
+    zerleger | *dyn SyntaxZerleger.
+    einzug | SyntaxEinzug.
+}
+
+##* Die erste Sprache mit diesem Namen
+SyntaxSuche || (sprachen | []SyntaxSprache; name | Text) -> Option[*SyntaxSprache]
+{
+    für i | 0..sprachen/länge
+    {
+        wenn SyntaxInListe(name; sprachen[i]/namen; /GroßKleinschreibungIgnorieren) { ergo /Etwas(&sprachen[i]). }
+    }
+    ergo /Nichts.
+}
+
+##* Ob `gemerkt` dieser Zerleger ist, gemerkte Stände also noch gelten. Verglichen wird, worauf beide zeigen; `*dyn` kennt
+##* kein `==`.
+SyntaxDerselbe || (gemerkt | Option[*dyn SyntaxZerleger]; zerleger | *dyn SyntaxZerleger) -> Bool
+{
+    links | *dyn SyntaxZerleger = weiche gemerkt { /Etwas(z) => z. /Nichts => { ergo unwahr. } }.
+    rechts | *dyn SyntaxZerleger = zerleger.
+    x | []N8 = SyntaxSpeicher/ObjektAlsBytes(&links).
+    y | []N8 = SyntaxSpeicher/ObjektAlsBytes(&rechts).
+    ergo SyntaxSpeicher/SpeicherVergleichen(x/daten; y/daten; x/länge) == 0.
+}
+
+##* Bringt nur den Stand hinter die Zeile
+SyntaxÜberspringe || (zerleger | *dyn SyntaxZerleger; zeile | Text; stand | *N64)
+{
+    ohne | []SyntaxToken = {}.
+    zerleger/Zerlege(zeile; stand; ohne).
 }
 
 ##* Nimmt Stücke entgegen; was nicht mehr in `aus` passt oder leer ist, fällt weg
@@ -654,78 +146,345 @@ impl SyntaxSammler
         ego/anzahl += 1.
     }
 
-    ##* Zerlegt `teil`, das in der Zeile bei `ab` beginnt, in der Sprache `wahl`
-    MerkeTeil || (*ego; wahl | *SyntaxWahl; teil | Text; ab | N64; stand | *N64)
+    ##* Zerlegt `teil`, das in der Zeile bei `ab` beginnt, in einer anderen Sprache: `s/MerkeTeil(SYNTAX_JSON/zerleger; …)`
+    MerkeTeil || (*ego; zerleger | *dyn SyntaxZerleger; teil | Text; ab | N64; stand | *N64)
     {
-        n | N64 = wahl/Zerlege(teil; stand; ego/aus[ego/anzahl..]).
-        für i | ego/anzahl..ego/anzahl + n { ego/aus[i]/anfang += N32(ab). }
+        rest | []SyntaxToken = ego/aus[ego/anzahl..].
+        n | N64 = Min(zerleger/Zerlege(teil; stand; rest); rest/länge).
+        für i | 0..n { rest[i]/anfang += N32(ab). }
         ego/anzahl += n.
     }
 }
 
-## Ob beide auf dasselbe Objekt zeigen; `*dyn` kennt kein `==`
-SyntaxDerselbe || (a | *dyn SyntaxZerleger; b | *dyn SyntaxZerleger) -> Bool
+## ---------------------------------------------------------------------------
+## Bausteine für Zerleger
+## ---------------------------------------------------------------------------
+
+#lokal SyntaxByte || schablone { }
+impl SyntaxByte
 {
-    links | *dyn SyntaxZerleger = a.
-    rechts | *dyn SyntaxZerleger = b.
-    x | []N8 = SyntaxSpeicher/ObjektAlsBytes(&links).
-    y | []N8 = SyntaxSpeicher/ObjektAlsBytes(&rechts).
-    ergo SyntaxSpeicher/SpeicherVergleichen(x/daten; y/daten; x/länge) == 0.
+    LEERZEICHEN  | N8 = 32.
+    KLAMMER_AUF  | N8 = 40.
+    KOMMA        | N8 = 44.
+    PUNKT        | N8 = 46.
+    NULL         | N8 = 48.
+    NEUN         | N8 = 57.
+    A            | N8 = 65.
+    Z            | N8 = 90.
+    UNTERSTRICH  | N8 = 95.
+    A_KLEIN      | N8 = 97.
+    Z_KLEIN      | N8 = 122.
+    ##* Ab hier gehört ein Byte zu einem Zeichen außerhalb von ASCII
+    MEHRBYTE     | N8 = 128.
 }
 
-##* Womit eine Ansicht zerlegt: mit dem eigenen Zerleger, sonst in der eingebauten Sprache
-SyntaxWahl || schablone
+## Zeichen außerhalb von ASCII, die zu keinem Wort gehören
+#lokal SYNTAX_OPERATOREN || "∧ ∨ ¬ » «".
+
+SyntaxIstZiffer || (b | N8) -> Bool
 {
-    sprache | SyntaxSprache.
-    eigener | Option[*dyn SyntaxZerleger].
+    ergo b >= SyntaxByte/NULL ∧ b <= SyntaxByte/NEUN.
 }
 
-impl SyntaxWahl
+##* Buchstabe, Unterstrich oder ein Zeichen außerhalb von ASCII
+SyntaxIstWortStart || (b | N8) -> Bool
 {
-    ##* Wie `SyntaxZerleger/Zerlege`
-    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    ergo (b >= SyntaxByte/A_KLEIN ∧ b <= SyntaxByte/Z_KLEIN) ∨ (b >= SyntaxByte/A ∧ b <= SyntaxByte/Z) ∨
+         b == SyntaxByte/UNTERSTRICH ∨ b >= SyntaxByte/MEHRBYTE.
+}
+
+SyntaxIstWortZeichen || (b | N8) -> Bool
+{
+    ergo SyntaxIstWortStart(b) ∨ SyntaxIstZiffer(b).
+}
+
+##* Ob `wort` in `liste` steht, deren Wörter Leerraum trennt
+SyntaxInListe || (wort | Text; liste | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Bool
+{
+    wenn wort/länge == 0 { ergo unwahr. }
+    ab | N64 = 0.
+    solange ab < liste/länge
     {
-        weiche ego/eigener
+        weiche liste[ab..]/Finde(wort; vergleich)
         {
-            /Etwas(z) => { ergo Min(z/Zerlege(zeile; stand; aus); aus/länge). }
-            /Nichts   => {}
+            /Etwas(n) =>
+            {
+                von | N64 = ab + n.
+                bis | N64 = von + wort/länge.
+                wenn (von == 0 ∨ IstLeerraum(liste/daten[von - 1])) ∧ (bis == liste/länge ∨ IstLeerraum(liste/daten[bis])) { ergo wahr. }
+                ab = von + 1.
+            }
+            /Nichts => { ergo unwahr. }
         }
-        in_block | Bool = *stand != 0.
-        n | N64 = SyntaxZerlegen(ego/sprache; zeile; &in_block; aus).
-        *stand = N64(in_block).
-        ergo n.
+    }
+    ergo unwahr.
+}
+
+##* Ob `teil` in der Zeile bei `ab` steht; ein leerer Teil steht nirgends
+SyntaxSteht || (zeile | Text; ab | N64; teil | Text) -> Bool
+{
+    wenn teil/länge == 0 ∨ ab + teil/länge > zeile/länge { ergo unwahr. }
+    ergo zeile/daten[ab] == teil/daten[0] ∧ zeile[ab..]/StartetMit(teil).
+}
+
+##* Die Länge des ersten Eintrags aus `liste`, der in der Zeile bei `ab` steht, oder 0. Leerraum trennt die Einträge.
+SyntaxStehtEines || (zeile | Text; ab | N64; liste | Text) -> N64
+{
+    i | N64 = 0.
+    solange i < liste/länge
+    {
+        von | N64 = i.
+        solange i < liste/länge ∧ ¬IstLeerraum(liste/daten[i]) { i += 1. }
+        wenn SyntaxSteht(zeile; ab; liste/Teiltext(von; i)) { ergo i - von. }
+        i += 1.
+    }
+    ergo 0.
+}
+
+##* Die Stelle hinter dem nächsten `ende` ab `ab`; `zu`, wenn es in dieser Zeile steht, sonst ist `bis` das Zeilenende.
+##* Das Zeichen nach `maske` zählt nicht.
+SyntaxBisEnde || (zeile | Text; ab | N64; ende | Text; maske | Text = »«) -> (bis | N64; zu | Bool)
+{
+    k | N64 = ab.
+    solange k < zeile/länge
+    {
+        wenn SyntaxSteht(zeile; k; maske) { k = zeile/ZeichenDanach(k + maske/länge). }
+        sonst wenn SyntaxSteht(zeile; k; ende) { ergo k + ende/länge; wahr. }
+        sonst { k += 1. }
+    }
+    ergo zeile/länge; unwahr.
+}
+
+##* Das Ende des Worts, das bei `ab` steht, oder `ab`. `dazu` nennt weitere Zeichen aus ASCII, die zu Wörtern gehören: »-$«
+SyntaxWortende || (zeile | Text; ab | N64; dazu | Text = »«) -> N64
+{
+    k | N64 = ab.
+    solange k < zeile/länge
+    {
+        b | N8 = zeile/daten[k].
+        wenn b >= SyntaxByte/MEHRBYTE ∧ SyntaxStehtEines(zeile; k; SYNTAX_OPERATOREN) > 0 { raus. }
+        wenn ¬SyntaxIstWortZeichen(b) ∧ ¬SyntaxHatByte(dazu; b) { raus. }
+        k += 1.
+    }
+    ergo k.
+}
+
+##* Das Ende der Zahl, die bei `ab` steht, samt Nachkommastellen, Exponent und angehängtem Typ
+SyntaxZahlende || (zeile | Text; ab | N64; dezimalkomma | Bool = unwahr) -> N64
+{
+    k | N64 = ab.
+    solange k < zeile/länge
+    {
+        b | N8 = zeile/daten[k].
+        komma | Bool = dezimalkomma ∧ b == SyntaxByte/KOMMA ∧ k + 1 < zeile/länge.
+        wenn komma { komma = SyntaxIstZiffer(zeile/daten[k + 1]). }
+        wenn ¬SyntaxIstWortZeichen(b) ∧ b != SyntaxByte/PUNKT ∧ ¬komma { raus. }
+        k += 1.
+    }
+    ergo k.
+}
+
+##* Die Stelle des nächsten Zeichens ab `ab`, das kein Leerzeichen ist, oder das Zeilenende
+SyntaxNachLeerzeichen || (zeile | Text; ab | N64) -> N64
+{
+    k | N64 = ab.
+    solange k < zeile/länge ∧ zeile/daten[k] == SyntaxByte/LEERZEICHEN { k += 1. }
+    ergo k.
+}
+
+#lokal SyntaxHatByte || (text | Text; b | N8) -> Bool
+{
+    für i | 0..text/länge { wenn text/daten[i] == b { ergo wahr. } }
+    ergo unwahr.
+}
+
+## ---------------------------------------------------------------------------
+## Eine Sprache aus Regeln
+## ---------------------------------------------------------------------------
+
+##* Wo eine Zeichenkette anfängt und aufhört
+SyntaxKette || schablone
+{
+    anfang, ende | Text.
+    ##* Das Zeichen dahinter beendet die Zeichenkette nicht (leer: es gibt keines)
+    maske | Text = »\\«.
+    ##* Ohne `ende` geht sie in der nächsten Zeile weiter, sonst hört sie mit der Zeile auf
+    mehrzeilig | Bool.
+}
+
+##* `"…"`
+SYNTAX_DOPPELT | SyntaxKette = { /anfang = »"«; /ende = »"« }.
+##* `'…'`
+SYNTAX_EINFACH | SyntaxKette = { /anfang = »'«; /ende = »'« }.
+
+#lokal SYNTAX_KETTEN | [2]SyntaxKette = { SYNTAX_DOPPELT; SYNTAX_EINFACH }.
+
+##* Ein Kommentar, der über Zeilen gehen kann
+SyntaxBlock || schablone
+{
+    anfang, ende | Text.
+}
+
+##* Beschreibt eine Sprache, ohne dass man einen Zerleger schreibt. In allen Listen trennt Leerraum die Einträge.
+SyntaxRegeln || schablone
+{
+    ##* In dieser Reihenfolge wird gesucht
+    schlüsselwörter, typen, konstanten | Text.
+    ##* Wie Wörter mit den drei Listen verglichen werden
+    vergleich | Textvergleich.
+    ##* Womit ein Kommentar bis zum Zeilenende anfängt: »//«
+    zeilenkommentare | Text.
+    ##* Geht vor `zeilenkommentare`
+    block | SyntaxBlock.
+    ##* Die erste passende gilt, darum längere Anfänge zuerst (leer: `SYNTAX_DOPPELT` und `SYNTAX_EINFACH`)
+    ketten | []SyntaxKette.
+    ##* Was zusammen mit dem Wort dahinter eine Anweisung an den Ersteller ist, längere zuerst: »#«
+    direktiven | Text.
+    ##* Zeichen aus ASCII, die neben Buchstaben, Ziffern und `_` zu Wörtern gehören: »-$«
+    wortzeichen | Text.
+    ##* Was ein Wort ist, das groß anfängt und sonst nichts Bekanntes ist
+    großes_wort | SyntaxArt = /Typ.
+    ##* `3,14` ist eine Zahl
+    dezimalkomma | Bool.
+}
+
+## Der Stand von `SyntaxRegeln`: 0, im Blockkommentar, oder in der Zeichenkette mit der Nummer `stand - STAND_KETTE`
+#lokal
+{
+    STAND_BLOCK || 1.
+    STAND_KETTE || 2.
+}
+
+impl SyntaxRegeln
+{
+    Ketten || (*ego) -> []SyntaxKette
+    {
+        wenn ego/ketten/länge > 0 { ergo ego/ketten. }
+        ergo SYNTAX_KETTEN.
     }
 
-    ##* Bringt nur den Stand hinter die Zeile
-    Überspringe || (*ego; zeile | Text; stand | *N64)
+    ##* Der Kommentar ab `von`, dessen Inhalt bei `ab` weitergeht; liefert die Stelle dahinter
+    BisBlockende || (*ego; s | *SyntaxSammler; zeile | Text; von | N64; ab | N64; stand | *N64) -> N64
     {
-        weiche ego/eigener
+        bis; zu |= SyntaxBisEnde(zeile; ab; ego/block/ende).
+        *stand = STAND_BLOCK.
+        wenn zu { *stand = 0. }
+        s/Merke(von; bis; /Kommentar).
+        ergo bis.
+    }
+
+    ##* Dasselbe für die Zeichenkette `nr`
+    BisKettenende || (*ego; s | *SyntaxSammler; zeile | Text; nr | N64; von | N64; ab | N64; stand | *N64) -> N64
+    {
+        kette | SyntaxKette = ego/Ketten()[nr].
+        bis; zu |= SyntaxBisEnde(zeile; ab; kette/ende; kette/maske).
+        *stand = 0.
+        wenn ¬zu ∧ kette/mehrzeilig { *stand = STAND_KETTE + nr. }
+        s/Merke(von; bis; /Zeichenkette).
+        ergo bis.
+    }
+
+    ##* Die Zeichenkette, die bei `ab` anfängt
+    KetteBei || (*ego; zeile | Text; ab | N64) -> Option[N64]
+    {
+        ketten | []SyntaxKette = ego/Ketten().
+        für nr | 0..ketten/länge { wenn SyntaxSteht(zeile; ab; ketten[nr]/anfang) { ergo /Etwas(nr). } }
+        ergo /Nichts.
+    }
+
+    ##* Was das Wort ist, das bei `bis` aufhört
+    Wortart || (*ego; zeile | Text; von | N64; bis | N64) -> SyntaxArt
+    {
+        wort | Text = zeile/Teiltext(von; bis).
+        wenn SyntaxInListe(wort; ego/schlüsselwörter; ego/vergleich) { ergo /Schlüsselwort. }
+        wenn SyntaxInListe(wort; ego/typen; ego/vergleich) { ergo /Typ. }
+        wenn SyntaxInListe(wort; ego/konstanten; ego/vergleich) { ergo /Konstante. }
+        k | N64 = SyntaxNachLeerzeichen(zeile; bis).
+        wenn k < zeile/länge ∧ zeile/daten[k] == SyntaxByte/KLAMMER_AUF { ergo /Routine. }
+        wenn wort/länge > 1 ∧ wort/daten[0] >= SyntaxByte/A ∧ wort/daten[0] <= SyntaxByte/Z { ergo ego/großes_wort. }
+        ergo /Text.
+    }
+
+    ##* Zerlegt, was bei `i` steht, und liefert die Stelle dahinter
+    Weiter || (*ego; s | *SyntaxSammler; zeile | Text; i | N64; stand | *N64) -> N64
+    {
+        b | N8 = zeile/daten[i].
+        wenn IstLeerraum(b) { ergo i + 1. }
+        wenn SyntaxSteht(zeile; i; ego/block/anfang) { ergo ego/BisBlockende(s; zeile; i; i + ego/block/anfang/länge; stand). }
+        wenn SyntaxStehtEines(zeile; i; ego/zeilenkommentare) > 0
         {
-            /Etwas(z) =>
-            {
-                stücke | [64]SyntaxToken = {}.
-                z/Zerlege(zeile; stand; stücke).
-                ergo.
-            }
+            s/Merke(i; zeile/länge; /Kommentar).
+            ergo zeile/länge.
+        }
+        bis | N64 = i + SyntaxStehtEines(zeile; i; ego/direktiven).
+        wenn bis > i
+        {
+            bis = SyntaxWortende(zeile; bis; ego/wortzeichen).
+            s/Merke(i; bis; /Präprozessor).
+            ergo bis.
+        }
+        weiche ego/KetteBei(zeile; i)
+        {
+            /Etwas(nr) => { ergo ego/BisKettenende(s; zeile; nr; i; i + ego/Ketten()[nr]/anfang/länge; stand). }
             /Nichts => {}
         }
-        *stand = N64(SyntaxBlockStand(ego/sprache; zeile; *stand != 0)).
-    }
-
-    ##* Ob eine Zeile die folgenden beeinflussen kann
-    MerktStand || (*ego) -> Bool
-    {
-        ergo ego/eigener != /Nichts ∨ SyntaxHatBlockkommentar(ego/sprache).
-    }
-
-    ##* Ob `andere` dasselbe meint
-    Gleich || (*ego; andere | *SyntaxWahl) -> Bool
-    {
-        wenn ego/sprache != andere/sprache { ergo unwahr. }
-        weiche ego/eigener
+        wenn SyntaxIstZiffer(b)
         {
-            /Etwas(a) => { weiche andere/eigener { /Etwas(b) => { ergo SyntaxDerselbe(a; b). } /Nichts => { ergo unwahr. } } }
-            /Nichts   => { ergo andere/eigener == /Nichts. }
+            bis = SyntaxZahlende(zeile; i; ego/dezimalkomma).
+            s/Merke(i; bis; /Zahl).
+            ergo bis.
         }
+        bis = SyntaxWortende(zeile; i; ego/wortzeichen).
+        wenn bis > i
+        {
+            art | SyntaxArt = ego/Wortart(zeile; i; bis).
+            wenn art != /Text { s/Merke(i; bis; art). }
+            ergo bis.
+        }
+        bis = zeile/ZeichenDanach(i).
+        s/Merke(i; bis; /Zeichen).
+        ergo bis.
     }
 }
+
+impl SyntaxZerleger für SyntaxRegeln
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64
+    {
+        s | SyntaxSammler = { /aus = aus }.
+        i | N64 = 0.
+        ## Was die Zeile davor offen gelassen hat
+        wenn *stand == STAND_BLOCK { i = ego/BisBlockende(&s; zeile; 0; 0; stand). }
+        sonst wenn *stand >= STAND_KETTE { i = ego/BisKettenende(&s; zeile; *stand - STAND_KETTE; 0; 0; stand). }
+        solange i < zeile/länge { i = ego/Weiter(&s; zeile; i; stand). }
+        ergo s/anzahl.
+    }
+
+    MerktStand || (*ego) -> Bool
+    {
+        wenn ego/block/anfang/länge > 0 { ergo wahr. }
+        für kette | ego/Ketten() { wenn kette/mehrzeilig { ergo wahr. } }
+        ergo unwahr.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Ohne eigene Sprache
+## ---------------------------------------------------------------------------
+
+##* Hebt nichts hervor
+SyntaxKlartext || schablone { }
+
+impl SyntaxZerleger für SyntaxKlartext
+{
+    Zerlege || (*ego; zeile | Text; stand | *N64; aus | []SyntaxToken) -> N64 { ergo 0. }
+    MerktStand || (*ego) -> Bool { ergo unwahr. }
+}
+
+#lokal KLARTEXT | SyntaxKlartext = {}.
+##* Text ohne Hervorhebung
+SYNTAX_KLARTEXT | SyntaxSprache = { /namen = »text plain«; /zerleger = &KLARTEXT }.
+
+#lokal ALLGEMEIN | SyntaxRegeln = { /konstanten = »true false null NULL None« }.
+##* Für unbekannte Sprachen: Zeichenketten, Zahlen, Aufrufe und Namen, die groß anfangen
+SYNTAX_ALLGEMEIN | SyntaxSprache = { /zerleger = &ALLGEMEIN }.

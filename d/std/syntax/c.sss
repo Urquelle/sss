@@ -1,0 +1,18 @@
+## Standardmodul: Syntax — C und C++
+##
+## Einbinden mit:  #import "std/syntax/c.sss".
+
+#import "std/kern.sss".
+#import "std/syntax.sss".
+
+#lokal REGELN | SyntaxRegeln = {
+    /schlüsselwörter = »if else for while do switch case default break continue return goto typedef struct union enum
+        static const extern volatile inline sizeof class public private protected namespace template constexpr auto«;
+    /typen = »void char short int long float double bool unsigned signed size_t uint8_t uint16_t uint32_t uint64_t
+        int8_t int16_t int32_t int64_t«;
+    /konstanten = »true false NULL nullptr«;
+    /zeilenkommentare = »//«; /block = { /anfang = »/*«; /ende = »*/« };
+    /direktiven = »#«
+}.
+
+SYNTAX_C | SyntaxSprache = { /namen = »c cpp c++ h«; /zerleger = &REGELN; /einzug = /Klammern }.

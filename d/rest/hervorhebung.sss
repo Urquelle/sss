@@ -2,40 +2,44 @@
 ##
 ## Teil von d/beispiel_wieland_rest.sss. Kopfzeilen, JSON, XML und curl-Befehle stehen in derselben Datei; der Stand zwischen
 ## zwei Zeilen hält fest, in welchem Teil einer Anfrage man ist und in welcher Sprache ihr Inhalt steht. Den Inhalt selbst
-## zerlegt std/syntax.
+## zerlegen die Sprachen aus std/syntax.
 
 #import "std/kern.sss".
 #import "std/syntax.sss".
+#import "std/syntax/html.sss".
+#import "std/syntax/json.sss".
+#import "std/syntax/shell.sss".
 #import "std/text.sss".
 #import "anfragedatei.sss".
 
-## Der Stand: unten der Teil (`Blockteil`), darüber die Sprache des Inhalts (`SyntaxSprache`), ganz oben deren eigener Stand
+## Der Stand: unten der Teil (`Blockteil`), darüber die Nummer der Sprache des Inhalts, ganz oben deren eigener Stand
 STAND_FACH || 256.
 
 Anfragesyntax || schablone { }
 
 Anfragestand || schablone
 {
-    teil    | N64.
-    sprache | SyntaxSprache.
-    innen   | N64.
+    teil  | N64.
+    ##* Die Stelle in `INHALTSSPRACHEN`
+    sprache | N64.
+    innen | N64.
 }
 
 AnfragestandLesen || (stand | N64) -> Anfragestand
 {
-    erg | Anfragestand = { /teil = stand % STAND_FACH; /innen = stand : (STAND_FACH * STAND_FACH) }.
-    sprache | N64 = stand : STAND_FACH % STAND_FACH.
-    für s | INHALTSSPRACHEN { wenn N64(s) == sprache { erg/sprache = s. } }
-    ergo erg.
+    ergo { /teil = stand % STAND_FACH; /sprache = stand : STAND_FACH % STAND_FACH; /innen = stand : (STAND_FACH * STAND_FACH) }.
 }
 
-INHALTSSPRACHEN | [2]SyntaxSprache = { SyntaxSprache/Json; SyntaxSprache/Html }.
+INHALTSSPRACHEN | [3]SyntaxSprache = { SYNTAX_KLARTEXT; SYNTAX_JSON; SYNTAX_HTML }.
+OHNE_SPRACHE || 0.
+ALS_JSON || 1.
+ALS_HTML || 2.
 
 impl Anfragestand
 {
     AlsZahl || (*ego) -> N64
     {
-        ergo ego/teil + STAND_FACH * (N64(ego/sprache) + STAND_FACH * ego/innen).
+        ergo ego/teil + STAND_FACH * (ego/sprache + STAND_FACH * ego/innen).
     }
 }
 
@@ -74,17 +78,14 @@ impl SyntaxZerleger für Anfragesyntax
 ZerlegeRumpf || (s | *SyntaxSammler; z | *Anfragestand; zeile | Text)
 {
     wenn IstKommentar(zeile) { s/Merke(0; zeile/länge; /Kommentar). ergo. }
-    wahl | SyntaxWahl = { /sprache = z/sprache }.
-    wenn z/sprache == /Keine { wahl/sprache = /Text. }
-    s/MerkeTeil(&wahl; zeile; 0; &z/innen).
+    s/MerkeTeil(INHALTSSPRACHEN[z/sprache]/zerleger; zeile; 0; &z/innen).
 }
 
 ZerlegeCurl || (s | *SyntaxSammler; zeile | Text)
 {
     wenn IstKommentar(zeile) { s/Merke(0; zeile/länge; /Kommentar). ergo. }
-    wahl | SyntaxWahl = { /sprache = /Shell }.
     ohne | N64 = 0.
-    s/MerkeTeil(&wahl; zeile; 0; &ohne).
+    s/MerkeTeil(SYNTAX_SHELL/zerleger; zeile; 0; &ohne).
 }
 
 ## `# @name anmelden`: Das Merkmal und seine Angabe stechen aus dem Kommentar heraus
@@ -129,9 +130,8 @@ ZerlegeAnfang || (s | *SyntaxSammler; zeile | Text; innen | Spanne) -> Blockteil
     wenn inhalt/StartetMit(»curl «)
     {
         s/Merke(innen/von; innen/von + »curl«/länge; /Schlüsselwort).
-        wahl | SyntaxWahl = { /sprache = /Shell }.
         ohne | N64 = 0.
-        s/MerkeTeil(&wahl; zeile[innen/von + »curl«/länge..]; innen/von + »curl«/länge; &ohne).
+        s/MerkeTeil(SYNTAX_SHELL/zerleger; zeile[innen/von + »curl«/länge..]; innen/von + »curl«/länge; &ohne).
         ergo /Curl.
     }
     ab | N64 = innen/von.
@@ -157,7 +157,10 @@ ZerlegeKopf || (s | *SyntaxSammler; z | *Anfragestand; zeile | Text; innen | Spa
     wenn n == inhalt/länge { ergo. }
     s/Merke(innen/von + n; innen/von + n + 1; /Zeichen).
     wenn ¬inhalt/Teiltext(0; n)/ZuschneidenRechts()/Gleich(»Content-Type«; v) { ergo. }
-    z/sprache = /Keine.
-    wenn inhalt/Enthält(»json«; v) { z/sprache = /Json. }
-    sonst wenn inhalt/Enthält(»xml«; v) ∨ inhalt/Enthält(»html«; v) { z/sprache = /Html. }
+    z/sprache = OHNE_SPRACHE.
+    wenn inhalt/Enthält(»json«; v) { z/sprache = ALS_JSON. }
+    sonst wenn inhalt/Enthält(»xml«; v) ∨ inhalt/Enthält(»html«; v) { z/sprache = ALS_HTML. }
 }
+
+ANFRAGESYNTAX | Anfragesyntax = {}.
+ANFRAGESPRACHE | SyntaxSprache = { /namen = »http rest«; /zerleger = &ANFRAGESYNTAX }.
