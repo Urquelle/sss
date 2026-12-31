@@ -5,10 +5,11 @@ Atomar || #import "std/atomar.sss".
 #import "std/datei.sss".
 #import "std/ea.sss".
 #import "std/kern.sss".
+#import "std/netz.sss".
 #import "std/parallel.sss".
 #import "std/prüf.sss".
+#import "std/speicher.sss".
 #import "std/text.sss".
-#import "std/zeit.sss".
 
 FÄDEN  || 4.
 ZEILEN || 20.
@@ -116,8 +117,11 @@ LiesBisZu || (l | *Lesen)
 
 DateienPrüfen || ()
 {
-    ## Eigener Name je Lauf: qs prüft das Programm in mehreren Prozessen zugleich
-    name | Textwirt = FormatiereText(»e/qs_ausgabe_faeden_{}.txt«; Zeitpunkt/Jetzt()/nanos).
+    ## Eigener Name je Lauf: qs prüft das Programm mehrfach zugleich. Die Uhrzeit genügt nicht, unter Windows geht sie nur
+    ## alle paar Millisekunden weiter.
+    zufall | N64 = 0.
+    PrüfeWahr(NetzBsZufall(ObjektAlsBytes(&zufall))/IstIo(); »Zufall«).
+    name | Textwirt = FormatiereText(»e/qs_ausgabe_faeden_{}.txt«; zufall).
     final name/Freigeben().
     pfad | Text = name/AlsText().
     für runde | 0..RUNDEN

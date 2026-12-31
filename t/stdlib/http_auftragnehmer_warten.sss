@@ -627,7 +627,9 @@ Ausführen || ()
     Voll().
     Schließen_überall().
     Beenden_wartet().
-    Viele_Fäden(FÄDEN; /POST).
+    ## Mehr Plätze als je Verbindungen: Der Auftraggeber hebt je Ziel nur wenige auf und schließt den Rest. Bis der
+    ## Auftragnehmer das merkt, zählen auch die mit, und muss dann eine weichen, darf ein POST nicht wiederholt werden.
+    Viele_Fäden(FÄDEN * RUNDEN; /POST).
     ## Weniger Plätze als Fäden: Ruhende müssen ständig weichen, auch wenn die nächste Anfrage schon unterwegs ist. Dann darf
     ## der Auftraggeber sie wiederholen, bei PUT anders als bei POST; ausgeführt wird sie trotzdem nur einmal.
     Viele_Fäden(2; /PUT).

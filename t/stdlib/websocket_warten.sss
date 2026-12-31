@@ -24,6 +24,7 @@ LANG    || 1000.   ##* und wo die Antwort rechtzeitig kommen muss, auch auf eine
 SENDER  || 4.
 JE      || 10.     ##* Nachrichten je Sender
 GROẞ    || 300000. ##* mehr, als die Puffer beider Sockel fassen
+VERSUCHE || 20.  ##* so oft darf es knapp danebengehen
 RUNDEN  || 60.
 MUSTER  || 251.   ##* Bytes, bis sich der Inhalt wiederholt; teilt keine Puffergröße
 BITTE   || »GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n«.
@@ -261,7 +262,7 @@ Beginne_lauscher || (l | *Lauscher; v | WebsocketVerbindung) -> Faden
     *l = { /v = v; /da = Semaphor/Neu(0) }.
     faden; fehler |= Starten(Lies_bis_ende; l).
     PrüfeFehler(fehler; /KeinFehler; »Starten«).
-    ## Danach liest er sicher schon
+    ## Danach liest er schon oder fängt gleich wieder an
     v/Sende(»erste«).
     l/da/Nehmen().
     ergo faden.
@@ -270,15 +271,25 @@ Beginne_lauscher || (l | *Lauscher; v | WebsocketVerbindung) -> Faden
 Aus_anderen_fäden || (d | *Dienst; e | *Echo)
 {
     ## `Schließen` überlässt den Abschied der Gegenseite dem, der gerade liest
-    v | WebsocketVerbindung = Verbinde_dich(d).
+    v | WebsocketVerbindung = {}.
     l | Lauscher = {}.
-    faden | Faden = Beginne_lauscher(&l; v).
-    PrüfeFehler(v/Schließen(3333; »«); /KeinFehler; »Schließen neben Lies«).
-    Warten(&faden).
-    PrüfeFehler(l/fehler; /KeinFehler; »Lies neben Schließen«).
+    faden | Faden = {}.
+    versuch | N64 = 0.
+    solange wahr
+    {
+        versuch += 1.
+        v = Verbinde_dich(d).
+        faden = Beginne_lauscher(&l; v).
+        PrüfeFehler(v/Schließen(3333; »«); /KeinFehler; »Schließen neben Lies«).
+        Warten(&faden).
+        v/Freigeben().
+        e/fertig/Nehmen().
+        wenn l/fehler/IstIo() { raus. }
+        ## Er war gerade zwischen zwei `Lies`: Dann nimmt `Schließen` den Abschied selbst, und das nächste meldet das Ende
+        PrüfeFehler(l/fehler; /Geschlossen; »Lies nach Schließen«).
+        PrüfeWahr(versuch < VERSUCHE; »Lies neben Schließen«).
+    }
     PrüfeGleich(l/code; G32(3333); »Lies neben Schließen, Code«).
-    v/Freigeben().
-    e/fertig/Nehmen().
 
     ## `Freigeben` weckt
     v = Verbinde_dich(d).
@@ -501,6 +512,7 @@ Hart || ()
 Ausführen || ()
 {
     ## Unter Linux ohne OpenSSL bleibt es bei der ersten Runde
+    EigeneNummern().
     tls | Bool = TlsVorhanden().
     ausweise | [1]TlsAusweis = {}.
     wenn tls { ausweise[0] = LiesAusweis(GUT). }
@@ -529,6 +541,7 @@ Ausführen || ()
     PrüfeGleich(websocket_sitzungen/freie/länge; websocket_sitzungen/plätze/länge; »Verbindungen alle zurückgegeben«).
     websocket_sitzungen/plätze/Freigeben().
     websocket_sitzungen/freie/Freigeben().
+    Keine_Ausweise_übrig().
     Nichts_übrig().
     #ausgabe 1618.
 }

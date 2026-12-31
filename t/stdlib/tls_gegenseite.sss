@@ -56,12 +56,16 @@ LiesAusweis || (pem | []N8; fassungen | TlsFassungen = /Alle) -> TlsAusweis
     }
 
     ##* `qs` führt mehrere Prüfprogramme im selben Prozess aus. Damit keins die Schlüssel eines anderen mitzählt, beginnt jedes
-    ##* mit einer eigenen Nummer.
+    ##* mit einer eigenen Nummer. Die Uhrzeit taugt dafür nicht: Sie geht nur alle paar Millisekunden weiter, und wer zugleich
+    ##* anfängt, löschte dem anderen seine Schlüssel.
     erste_nummer | N64.
 
     EigeneNummern || ()
     {
-        tls_bs_schlüsselzahl = N64(Zeitpunkt/Jetzt()/UnixNanosekunden()).
+        zufall | N64 = 0.
+        PrüfeFehler(NetzBsZufall(ObjektAlsBytes(&zufall)); /KeinFehler; »Zufall«).
+        ## Die Hälfte lässt Platz zum Weiterzählen
+        tls_bs_schlüsselzahl = zufall : 2.
         erste_nummer = tls_bs_schlüsselzahl + 1.
     }
 
@@ -86,11 +90,24 @@ LiesAusweis || (pem | []N8; fassungen | TlsFassungen = /Alle) -> TlsAusweis
     ##* SChannel bietet das nicht an
     KANN_NEUEN_SCHLÜSSEL || unwahr.
     NeuerSchlüssel || (s | *TlsBsSitzung) -> Bool { ergo unwahr. }
+    UmfelderFreigeben || () { }
 }
 sonst
 {
     EigeneNummern   || () { }
     EigeneSchlüssel || () -> N64 { ergo 0. }
+
+    ##* std/tls hebt die Umfelder für die nächste Verbindung auf, bis das Programm endet. In qs endet mit ihm aber nicht der
+    ##* Prozess, und ASan hielte sie für vergessen.
+    UmfelderFreigeben || ()
+    {
+        für u | tls_bs_umfelder
+        {
+            TlsBsF()/umfeld_frei(u/ctx).
+            u/wurzeln/Freigeben().
+        }
+        tls_bs_umfelder/Freigeben().
+    }
 
     SSL_KEY_UPDATE_REQUESTED | G32 = #! 1.
     KANN_NEUEN_SCHLÜSSEL || wahr.
@@ -161,6 +178,7 @@ Keine_Ausweise_übrig || ()
 {
     PrüfeGleich(tls_ausweis_freie/länge; tls_ausweise/länge; »Ausweise alle zurückgegeben«).
     PrüfeGleich(EigeneSchlüssel(); N64(0); »Schlüssel alle gelöscht«).
+    UmfelderFreigeben().
 }
 
 ##* Schließt, ohne sich zu verabschieden, wie ein abgestürztes Programm
