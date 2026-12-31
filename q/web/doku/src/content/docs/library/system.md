@@ -553,7 +553,8 @@ tauscht es mit `SetzeAusweise` aus, ohne dass jemand getrennt wird. Wer dort unv
 **HTTP/2.** Bei `https` spricht er es mit jedem, der es anbietet, auch mit Erkundern. Die Steuerung bleibt, wie sie ist, nur laufen
 jetzt auch Aufträge derselben Verbindung zugleich, bis zu 100. Bricht die Gegenseite einen davon ab, meldet das nächste Lesen oder
 Schreiben darin einen Fehler, die anderen merken nichts. `Beenden` sagt ihr, welche Aufträge noch fertig werden; die übrigen darf sie
-gefahrlos woanders wiederholen.
+gefahrlos woanders wiederholen. Ebenso, wenn eine ruhende Verbindung einer neuen weichen muss: Anders als bei HTTP/1.1 geht dabei auch
+kein `POST` verloren, der gerade unterwegs war. Dafür klingen bis zu 32 solche Verbindungen noch wenige Sekunden neben den anderen aus.
 
 **Grenzen.** `HttpGrenzen` hat sichere Vorgaben, `{ /verbindungen = 64 }` ändert nur dieses Feld.
 

@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **`HttpAuftragnehmer`: ruhende HTTP/2-Verbindungen machen Platz, ohne dass ein Auftrag verloren geht (`sss-myxd`):** Waren alle Plätze belegt, schloss er die am längsten ruhende einfach. Ein `POST`, der gerade unterwegs war, scheiterte dann beim Auftraggeber mit `VerbindungGetrennt`. Jetzt verabschiedet er sich, und der Auftraggeber schickt ihn über eine andere Verbindung. Die neue wartet darauf nicht; dafür klingen bis zu 32 Verbindungen über `HttpGrenzen/verbindungen` hinaus noch wenige Sekunden aus.
+
 ## [0.68.0] - 2026-12-31
 
 ### Hinzugefügt

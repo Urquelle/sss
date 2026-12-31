@@ -2831,7 +2831,9 @@ impl MitFreigabe für HttpAntwort
 HttpGrenzen || schablone
 {
     ##* Zugleich. Sind es mehr, werden ruhende geschlossen, sonst warten neue. War über eine ruhende gerade die nächste Anfrage
-    ##* unterwegs, meldet sie dem Auftraggeber `VerbindungGetrennt`, wenn er sie wie `POST` nicht wiederholen darf.
+    ##* unterwegs, meldet sie dem Auftraggeber `VerbindungGetrennt`, wenn er sie wie `POST` nicht wiederholen darf. Über HTTP/2
+    ##* verabschiedet sich der Auftragnehmer vorher, dann darf er; dafür klingen bis zu 32 geschlossene noch wenige
+    ##* Sekunden neben den anderen aus.
     verbindungen | N64 = 256.
     ##* Zugleich über HTTP/2, auf allen Verbindungen zusammen; weitere warten. Eine Verbindung darf 100 davon haben. Über
     ##* HTTP/1.1 hat jede nur einen, der hier nicht zählt.
@@ -2884,6 +2886,9 @@ HTTP_ÜBERSPRINGEN || 262144.
 ## So lange, in Sekunden, darf die Gegenseite nach der letzten Antwort noch senden. Schlösse die Verbindung sofort, würfe das
 ## Betriebssystem die Antwort weg, die noch unterwegs ist.
 HTTP_AUSKLANG || 2.
+## So viele Verbindungen über HTTP/2 dürfen neben `HttpGrenzen/verbindungen` noch ausklingen. Sonst müsste eine neue auf eine
+## Gegenseite warten, die nach unserem Abschied nicht schließt.
+HTTP_SCHEIDENDE || 32.
 ## Pausen in Millisekunden, wenn das System gerade keine Verbindung oder keinen Faden hergibt
 HTTP_PAUSE     || 5.
 HTTP_PAUSE_BIS || 1000.
@@ -2899,6 +2904,7 @@ HttpBetrieb || schablone
     bedient     | Bool.
     bedienungen | Liste[*HttpBedienung].
     vertrieben  | N64.           ##* so viele davon sind geschlossen, um Platz zu machen, und enden gleich
+    scheidende  | N64.           ##* so viele davon haben ihren Platz abgegeben und klingen aus, höchstens HTTP_SCHEIDENDE
     urkunden    | Liste[*TlsUrkunde]. ##* leer: unverschlüsselt; nur unter der Sperre
     ruhende     | N64.           ##* zählt mit, wie oft eine Verbindung zu ruhen begann
     fassungen   | HttpFassungen.
@@ -2913,10 +2919,11 @@ HttpBedienung || schablone
 {
     betrieb    | *HttpBetrieb.
     steuerung  | *dyn HttpSteuerung.
-    ## Diese vier nur unter der Sperre des Betriebs
+    ## Diese fünf nur unter der Sperre des Betriebs
     ruht_seit  | N64.  ##* 0: Sie arbeitet; sonst, je kleiner, desto länger
     zu         | Bool. ##* der Betrieb hat sie geschlossen, während sie ruhte
     vertrieben | Bool.
+    scheidet   | Bool. ##* zählt in `HttpBetrieb/scheidende`
     geteilt    | Option[*Http2Verbindung]. ##* wenn sie HTTP/2 spricht
     auftrag    | HttpAuftrag. ##* bei HTTP/2 nur, um die Verbindung zu schließen
 }
@@ -3125,14 +3132,29 @@ impl HttpBetrieb
     }
     ## }}}
 
-    ## Nur unter der Sperre: schließt die Verbindung, die am längsten ruht. Eine neue, von der noch nichts kam, ruht nicht.
+    ## Nur unter der Sperre: so viele Verbindungen haben einen Platz
+    Belegte || (*ego) -> N64 { ergo ego/bedienungen/länge - ego/scheidende. }
+
+    ## Nur unter der Sperre: `b` gibt den Platz ab und klingt aus; `unwahr`: Das tun schon zu viele
+    Scheiden || (*ego; b | *HttpBedienung) -> Bool
+    {
+        wenn b/scheidet { ergo wahr. }
+        wenn ego/scheidende >= HTTP_SCHEIDENDE { ergo unwahr. }
+        b/scheidet = wahr.
+        ego/scheidende += 1.
+        ego/geändert/AlleWecken().
+        ergo wahr.
+    }
+
+    ## Nur unter der Sperre: trennt die Verbindung, die am längsten ruht. Eine neue, von der noch nichts kam, ruht nicht. Über
+    ## HTTP/2 verabschiedet sie sich, und ihr Platz ist sofort frei; sonst erst, wenn ihr Faden endet.
     Vertreiben || (*ego)
     {
         älteste | Option[*HttpBedienung] = /Nichts.
         seit | N64 = N64/MAX.
         für b | ego/bedienungen
         {
-            wenn b/ruht_seit == 0 ∨ b/zu ∨ b/ruht_seit >= seit { weiter. }
+            wenn b/ruht_seit == 0 ∨ b/zu ∨ b/scheidet ∨ b/ruht_seit >= seit { weiter. }
             seit = b/ruht_seit.
             älteste = /Etwas(b).
         }
@@ -3141,6 +3163,19 @@ impl HttpBetrieb
             /Nichts   => {}
             /Etwas(b) =>
             {
+                ## Ein Auftrag, der gerade unterwegs ist, geht dann nicht verloren: Die Gegenseite darf ihn wiederholen
+                weiche b/geteilt
+                {
+                    /Nichts   => {}
+                    /Etwas(v) =>
+                    {
+                        wenn ego/Scheiden(b)
+                        {
+                            v/Auslaufen().
+                            ergo.
+                        }
+                    }
+                }
                 b/zu = wahr.
                 b/vertrieben = wahr.
                 ego/vertrieben += 1.
@@ -3155,9 +3190,10 @@ impl HttpBetrieb
     {
         ego/sperre/Sperren().
         final ego/sperre/Entsperren().
-        solange ego/schluss == /Offen ∧ ego/bedienungen/länge >= ego/grenzen/verbindungen
+        solange ego/schluss == /Offen ∧ ego/Belegte() >= ego/grenzen/verbindungen
         {
-            wenn ego/bedienungen/länge - ego/vertrieben >= ego/grenzen/verbindungen { ego/Vertreiben(). }
+            wenn ego/Belegte() - ego/vertrieben >= ego/grenzen/verbindungen { ego/Vertreiben(). }
+            wenn ego/Belegte() < ego/grenzen/verbindungen { raus. }
             ego/geändert/Warten(&ego/sperre).
         }
         wenn ego/schluss != /Offen { ergo /Geschlossen. }
@@ -3197,6 +3233,7 @@ impl HttpBetrieb
             raus.
         }
         wenn b/vertrieben { ego/vertrieben -= 1. }
+        wenn b/scheidet { ego/scheidende -= 1. }
         Freigeben(b; &http_wirt).
         ego/geändert/AlleWecken().
         ego/sperre/Entsperren().
@@ -3277,10 +3314,13 @@ impl HttpBedienung
         ego/betrieb/sperre/Entsperren().
     }
 
+    ## Von sich aus verabschiedet, etwa nach `HttpGrenzen/ruhe`: Auch dann braucht sie keinen Platz mehr. Sind es zu viele, behält
+    ## sie ihn, bis der Betrieb sie schließt oder ihr Faden endet.
     Abmelden || (*ego)
     {
         ego/betrieb/sperre/Sperren().
         ego/geteilt = /Nichts.
+        wenn ego/ruht_seit > 0 ∧ ¬ego/zu { ego/betrieb/Scheiden(ego). }
         ego/betrieb/sperre/Entsperren().
     }
 

@@ -561,7 +561,8 @@ and swaps it in with `SetzeAusweise`, without disconnecting anybody. Whoever con
 **HTTP/2.** With `https` it is spoken with everyone who offers it, browsers included. The handler stays as it is, but now requests of
 the same connection run at once too, up to 100. If the other side aborts one of them, the next read or write in it reports an error;
 the others do not notice. `Beenden` tells the other side which requests will still be finished; the rest can safely be repeated
-elsewhere.
+elsewhere. The same holds when an idle connection has to make room for a new one: Unlike with HTTP/1.1, not even a `POST` that was just
+on its way is lost. In return up to 32 such connections stay for a few more seconds beside the others.
 
 **Limits.** `HttpGrenzen` has safe defaults, `{ /verbindungen = 64 }` changes only this field.
 

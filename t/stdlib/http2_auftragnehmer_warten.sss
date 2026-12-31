@@ -24,6 +24,7 @@ ZÜGIG    || 5.      ##* Sekunden; dauert ein geweckter Aufruf länger, hat ihn 
 FÄDEN    || 6.
 RUNDEN   || 12.
 RUMPF    || 80000.  ##* mehr, als das Fenster der Verbindung anfangs hergibt
+VERSUCHE || 5.
 ZUGLEICH || 20.     ##* so viele Steuerungen; die VM hat nur Platz für etwa hundert Fäden
 
 Zeit || (millisekunden | G64) -> Zeitspanne { ergo Zeitspanne/AusMillisekunden(millisekunden). }
@@ -248,6 +249,80 @@ Beenden_wartet || ()
 }
 
 ## ---------------------------------------------------------------------------
+## Ruhende machen Platz
+## ---------------------------------------------------------------------------
+
+## So viele Verbindungen hat der Auftragnehmer gerade, auch ausklingende
+Offene || (amt | *Amt) -> N64
+{
+    erg | N64 = 0.
+    kennung |= amt/d/auftragnehmer/kennung.
+    weiche http_betriebe/Betreten(kennung)
+    {
+        /Nichts   => {}
+        /Etwas(b) =>
+        {
+            b/sperre/Sperren().
+            erg = b/bedienungen/länge.
+            b/sperre/Entsperren().
+            http_betriebe/Verlassen(kennung).
+        }
+    }
+    ergo erg.
+}
+
+Verdrängen || ()
+{
+    ## Die alte schließt nicht, und trotzdem kommt die neue sofort dran. Länger als HTTP_AUSKLANG darf das hier nicht dauern,
+    ## sonst ist die alte schon weg; deshalb mehrere Versuche.
+    nebeneinander | Bool = unwahr.
+    für 0..VERSUCHE
+    {
+        wenn nebeneinander { raus. }
+        amt | Amt = {}.
+        amt/Beginne({ /verbindungen = 1 }).
+        alt | Leitung = amt/RufAn().
+        alt/Frage(1; »GET«; »/«).
+        alt/Höre(1; »200«; »klein«; »alte«).
+        neu | Leitung = amt/RufAn().
+        neu/Frage(1; »GET«; »/«).
+        neu/Höre(1; »200«; »klein«; »neue«).
+        nebeneinander = Offene(&amt) == 2.
+        wenn nebeneinander
+        {
+            ## Dieser Auftrag war unterwegs. Der Abschied sagt, dass aus ihm nichts wurde
+            alt/Frage(3; »POST«; »/echo«; /Weiter).
+            alt/Schicke(Http2Art/DATEN; Http2Flagge/STROMENDE; 3; Textbytes(»verspätet«)).
+            alt/ErwarteAbschied(1; Http2Grund/KEINER; »verdrängt«).
+            PrüfeGleich(alt/Nimm(); KEIN_RAHMEN; »verdrängt«).
+            PrüfeGleich(Laden(&amt/begonnen); N64(2); »der verspätete beginnt nicht«).
+            neu/Frage(3; »GET«; »/«).
+            neu/Höre(3; »200«; »klein«; »die neue bleibt«).
+        }
+        alt/Freigeben().
+        neu/Freigeben().
+        amt/d/Ende().
+    }
+    PrüfeWahr(nebeneinander; »die neue wartet nicht auf die alte«).
+
+    ## Schließt keine von sich aus, klingen trotzdem nur begrenzt viele aus, und jede neue kommt dran
+    amt | Amt = {}.
+    amt/Beginne({ /verbindungen = 1 }).
+    alle | Liste[Leitung] = {}.
+    für 0..HTTP_SCHEIDENDE + VERSUCHE
+    {
+        l | Leitung = amt/RufAn().
+        l/Frage(1; »GET«; »/«).
+        l/Höre(1; »200«; »klein«; »viele«).
+        PrüfeWahr(Offene(&amt) <= 1 + HTTP_SCHEIDENDE; »nicht mehr als erlaubt«).
+        alle/Anhängen(l).
+    }
+    für i | 0..alle/länge { alle[i]/Freigeben(). }
+    alle/Freigeben().
+    amt/d/Ende().
+}
+
+## ---------------------------------------------------------------------------
 ## Beide Seiten von std/http miteinander
 ## ---------------------------------------------------------------------------
 
@@ -308,6 +383,33 @@ Miteinander || (hier | HttpFassungen; dort | HttpFassungen; soll | HttpFassung)
     amt/d/Ende().
 }
 
+## Mehr Auftraggeber als Plätze: Ruhende müssen ständig weichen, auch wenn der nächste Auftrag schon unterwegs ist. Anders als bei
+## HTTP/1.1 (http_auftragnehmer_warten.sss) scheitert daran auch kein POST.
+Gedränge || ()
+{
+    amt | Amt = {}.
+    amt/Beginne({ /verbindungen = 2 }).
+    adresse | Textwirt = amt/d/Adresse(»/echo«).
+    a | [FÄDEN]HttpAuftraggeber = {}.
+    läufer | [FÄDEN]Läufer = {}.
+    für i | 0..FÄDEN
+    {
+        a[i] = MitWurzel().
+        läufer[i] = { /a = /Etwas(&a[i]); /adresse = adresse/AlsText(); /nummer = N8(i) * 16; /soll = /Http2 }.
+        faden; status |= Starten(Laufe; &läufer[i]).
+        PrüfeFehler(status; /KeinFehler; »Starten«).
+        läufer[i]/faden = faden.
+    }
+    für i | 0..FÄDEN
+    {
+        Warten(&läufer[i]/faden).
+        a[i]/Freigeben().
+    }
+    PrüfeGleich(Laden(&amt/begonnen); N64(FÄDEN * RUNDEN); »im Gedränge genau einmal«).
+    adresse/Freigeben().
+    amt/d/Ende().
+}
+
 Ausführen || ()
 {
     EigeneNummern().
@@ -323,6 +425,8 @@ Ausführen || ()
     Abbrechen_merkt_er().
     Fristen().
     Beenden_wartet().
+    Verdrängen().
+    Gedränge().
     Miteinander(/AuchHttp2; /AuchHttp2; /Http2).
     Miteinander(/NurHttp11; /AuchHttp2; /Http11).
     Miteinander(/AuchHttp2; /NurHttp11; /Http11).
