@@ -27,6 +27,7 @@ erfolg |= bank/Erstellen().
 ## 2. Where
 
 - `#!` and the VM run. The REPL and native programs have no workbench yet.
+- A program that can start a thread has none either. What counts is whether `FADEN_STARTEN` is reachable from the start routine (`spf_ir_fäden_erreichbar`), not whether an imported module contains it: `std/system.sss` brings `std/parallel.sss` along (`sss-psbp`).
 - A native build of a program in which a workbench routine is reachable at run time is an error. Using workbenches only in `#!` builds natively.
 - `--check` and the language server leave a `#!` that reaches a workbench unevaluated and report a hint, as for foreign code.
 

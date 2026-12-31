@@ -402,6 +402,10 @@ vm_faden_starten(
     return NULL;
 }
 
+// Auch für Läufe ohne Fäden: Dort kann keiner gestartet sein
+#define SPF_VM_MELDUNG_WARTEN_UNGESTARTET   "VM: Warten auf einen Faden, der nie gestartet wurde"
+#define SPF_VM_MELDUNG_LOSLÖSEN_UNGESTARTET "VM: Loslösen eines Fadens, der nie gestartet wurde"
+
 // NULL oder die Meldung eines Laufzeitfehlers. Bei einem Abbruch kehrt sie ohne Warten zurück.
 static const char*
 vm_faden_warten(SPF_vm_faden_t* aufrufer, n64 kennung)
@@ -413,7 +417,7 @@ vm_faden_warten(SPF_vm_faden_t* aufrufer, n64 kennung)
     SPF_vm_faden_t* faden = (kennung > 0 && kennung <= lauf->anzahl) ? lauf->fäden[kennung - 1] : NULL;
     if (faden == NULL)
     {
-        fehler = "VM: Warten auf einen Faden, der nie gestartet wurde";
+        fehler = SPF_VM_MELDUNG_WARTEN_UNGESTARTET;
     }
     else if (kennung == aufrufer->kennung)
     {
@@ -459,7 +463,7 @@ vm_faden_loslösen(SPF_vm_lauf_t* lauf, n64 kennung)
     SPF_vm_faden_t* faden = (kennung > 0 && kennung <= lauf->anzahl) ? lauf->fäden[kennung - 1] : NULL;
     if (faden == NULL)
     {
-        fehler = "VM: Loslösen eines Fadens, der nie gestartet wurde";
+        fehler = SPF_VM_MELDUNG_LOSLÖSEN_UNGESTARTET;
     }
     else if (faden->zustand != SPF_VM_FADEN_OFFEN)
     {

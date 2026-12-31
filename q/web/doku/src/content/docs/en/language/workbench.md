@@ -208,6 +208,8 @@ explains how the time is measured and where the limits are.
 ## Limits
 
 - Workbenches exist in `#!` and in the VM run. Native programs cannot create them yet.
+- A program that starts [threads](../concurrency/) itself cannot use a workbench. Modules that merely
+  offer threads do no harm.
 - `--check` and the language server do not evaluate a `#!` that uses a workbench.
 - A workbench has its own rights: `--ohne-fremd` for the outer run does **not** apply inside. Set
   `einstellungen/ohne_fremd` if the program in the workbench must not run foreign code.

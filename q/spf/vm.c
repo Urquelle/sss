@@ -3154,7 +3154,11 @@ vm_routine_ausführen_kern(
                 const char* fehler = NULL;
                 if (faden == NULL)
                 {
-                    fehler = opt->fäden_verboten
+                    fehler = bef->op == SPF_IR_OP_FADEN_WARTEN
+                        ? SPF_VM_MELDUNG_WARTEN_UNGESTARTET
+                        : bef->op == SPF_IR_OP_FADEN_LOSLÖSEN
+                        ? SPF_VM_MELDUNG_LOSLÖSEN_UNGESTARTET
+                        : opt->fäden_verboten
                         ? "VM: Fäden sind in der Erstellungszeit-Ausführung (#!) nicht erlaubt"
                         : !bis_bs_hat_fäden()
                         ? "VM: Fäden gibt es auf dieser Plattform (WebAssembly) nicht"
@@ -3948,7 +3952,10 @@ spf_vm_ausführen(
     optionen.profil_faden = NULL;
     optionen.ohne_jit = optionen.ohne_jit || optionen.inspektion != NULL || optionen.datenrennen;
 
-    w32 mit_fäden = vm_hat_fäden(prog) && optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden();
+    // Nur wer wirklich einen Faden starten kann, bekommt einen Lauf mit Fäden: std/system.sss bringt über std/datei.sss
+    // welche mit, und eine Werkbank geht darin nicht
+    w32 mit_fäden = optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden() && vm_hat_fäden(prog) &&
+        spf_ir_fäden_erreichbar(speicher, prog->modul, start_id);
 
     // Ohne erreichbaren fremden Aufruf bleibt es beim geprüften Lauf
     if (optionen.fremd != NULL && spf_ir_fremd_erreichbar(speicher, prog->modul, start_id) == NULL)

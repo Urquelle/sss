@@ -1626,6 +1626,57 @@ werkbank_prüfer_rumpf_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Routinen, die Fäden starten könnten, stören eine Werkbank nur, wenn das Programm sie auch erreicht (sss-psbp)
+Prüfung_Ergebnis
+werkbank_prüfer_fäden_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const char ohne[] =
+        "#import \"std/kern.sss\".\n#import \"std/ea.sss\".\n#import \"std/ersteller.sss\".\n"
+        "System || #import \"std/system.sss\".\n" // bringt über std/datei.sss die Fäden mit
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  bank |= Werkbank/Neu(»w«).\n"
+        "  final bank/Zerstöre().\n"
+        "  bank/FügeDateiHinzu(»e/qs_wb_ziel.sss«).\n"
+        "  AusgabeZeile(»gebaut={} argumente={}«; bank/Erstellen(); System/Argumente()/länge > 0).\n"
+        "  ergo 0.\n"
+        "}\n";
+    static const char mit[] =
+        "#import \"std/kern.sss\".\n#import \"std/ersteller.sss\".\n"
+        "Parallel || #import \"std/parallel.sss\".\n"
+        "Nichts2 || (x | *N64) { *x = 1. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  x | N64 = 0.\n"
+        "  faden; fehler |= Parallel/Starten(Nichts2; &x).\n"
+        "  annahme(fehler == Fehler/KeinFehler).\n"
+        "  Parallel/Warten(&faden).\n"
+        "  #ausgabe x\n"
+        "  bank |= Werkbank/Neu(»w«).\n"
+        "  final bank/Zerstöre().\n"
+        "  ergo 0.\n"
+        "}\n";
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    const char* args[] = { "e/qs_wb_faeden.sss" };
+    g32 code = -1;
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_ziel.sss", qs_wb_ziel), "Ziel schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_faeden.sss", ohne), "Bauskript schreiben");
+    TEST_ANNAHME(qs_wb_lauf(bs, args, 1, &code, ausgabe), "Ersteller starten");
+    if (code != 0 || strstr(ausgabe, "gebaut=wahr argumente=wahr") == NULL)
+    {
+        printf("\n%s\n", ausgabe);
+        TEST_ANNAHME(false, "Werkbank mit std/system");
+    }
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_faeden.sss", mit), "Bauskript schreiben");
+    TEST_ANNAHME(qs_wb_lauf(bs, args, 1, &code, ausgabe), "Ersteller starten");
+    if (code == 0 || strstr(ausgabe, "Die Werkbank geht noch nicht in einem Programm, das Fäden startet") == NULL)
+    {
+        printf("\n%s\n", ausgabe);
+        TEST_ANNAHME(false, "Werkbank neben einem Faden");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 // Eigen- und Gesamtzeit einer Routine in Hundertsteln aus der Rangliste von »--profil«; unwahr, wenn sie fehlt
 static w32
 qs_wb_profil_zeile(const char* ausgabe, const char* name, d64* eigen, d64* gesamt)
@@ -1857,6 +1908,7 @@ werkbank_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Werkbank_P
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Diagnosen, Verbraucht und Abbrechen"), werkbank_prüfer_antworten_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: --check, Rechte, nativ, Sperre, Tiefe, Typen"), werkbank_prüfer_grenzen_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Statistik-Ereignisse, auch mit Fäden"), werkbank_prüfer_statistik_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: std/system und Fäden (sss-psbp)"), werkbank_prüfer_fäden_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Profil je Routine (sss-bth)"), werkbank_prüfer_profil_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Profil mit Fäden und C-Aufruf (sss-bth)"), werkbank_prüfer_profil_fäden_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Ereignisse des Profils (sss-bth)"), werkbank_prüfer_profil_ereignisse_prüfen, ausgabe);

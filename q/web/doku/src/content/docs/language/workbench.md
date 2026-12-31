@@ -203,6 +203,8 @@ Vollständiges Beispiel: `d/beispiel_ersteller_profil.sss`. Wie gemessen wird un
 ## Grenzen
 
 - Werkbänke gibt es in `#!` und im Lauf der VM. Native Programme können noch keine erzeugen.
+- Ein Programm, das selbst [Fäden](../concurrency/) startet, kann keine Werkbank benutzen. Module, die Fäden nur anbieten, stören
+  nicht.
 - `--check` und der Language-Server werten ein `#!` nicht aus, das eine Werkbank benutzt.
 - Eine Werkbank hat eigene Rechte: `--ohne-fremd` für den äußeren Lauf gilt darin **nicht**. Soll das Programm in der
   Werkbank keinen fremden Code ausführen, `einstellungen/ohne_fremd` setzen.
