@@ -433,7 +433,7 @@ Rejected: a switch to skip the check (stays in programs after testing); one erro
 
 ### 14.4 End of the connection
 
-`Schließen` and `SchreibenBeenden` say goodbye (`close_notify`). `Schließen` spends at most 100 ms on it and skips it if a writer is stuck. Before closing the socket it takes what has already arrived, without waiting and at most 64 KiB: closing with unread data makes the system reset the connection, and the other side loses what it has not read yet. With TLS 1.3 session tickets are nearly always waiting there. If the other side ends without it, `LeseRoh` reports `UnerwartetesEnde`, because an attacker may have cut the rest off. For HTTP this matters only for bodies without a length; with `Content-Length` or `chunked` the end is known.
+`Schließen` and `SchreibenBeenden` say goodbye (`close_notify`). `Schließen` spends at most 100 ms on it and skips it if a writer is stuck. Then it ends its own direction and discards what still arrives until the other side ends too, for at most another 100 ms and 64 KiB: closing while something is unread or on its way makes the system reset the connection, and the other side loses what it has not read yet. With TLS 1.3 this is the normal case, because the server sends session tickets after the handshake. Whoever must be sure that everything arrived calls `SchreibenBeenden` and reads to the end. If the other side ends without it, `LeseRoh` reports `UnerwartetesEnde`, because an attacker may have cut the rest off. For HTTP this matters only for bodies without a length; with `Content-Length` or `chunked` the end is known.
 
 ### 14.5 Inside
 

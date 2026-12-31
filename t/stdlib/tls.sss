@@ -654,6 +654,8 @@ Freigegeben || (f | TlsFassungen)
     kopie/Freigeben().
     anzahl; status |= v/SchreibeRoh(Textbytes(»noch da«)).
     PrüfeWahr(status/IstIo() ∧ anzahl == »noch da«/länge; »nach dem Freigeben«).
+    ## `Schließen` wartet nur kurz auf die Gegenseite, ein überlasteter Rechner braucht für den Handschlag vielleicht länger
+    g/verschlüsselt/Nehmen().
     v/Freigeben().
     g/Ende().
     PrüfeWahr(g/gelesen == »noch da«/länge; »nach dem Freigeben, andere Seite«).

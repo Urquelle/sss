@@ -647,20 +647,29 @@ NetzVerabschieden || (p | *NetzPlatz)
     }
 }
 
-## So viele Stücke dieser Größe nimmt `NetzWegwerfen` höchstens, damit eine Gegenseite, die immer weiter schickt, nicht aufhält
-NETZ_WEGWERFEN_STÜCKE || 16.
-NETZ_WEGWERFEN_GRÖSSE || 4096.
+## So viele Stücke dieser Größe nimmt `NetzAuslaufen` höchstens, damit eine Gegenseite, die immer weiter schickt, nicht aufhält
+NETZ_AUSLAUF_STÜCKE || 16.
+NETZ_AUSLAUF_GRÖSSE || 4096.
 
-## Holt ab, was schon angekommen ist, ohne zu warten. Schließt man, während noch etwas ungelesen ist, bricht das Betriebssystem
-## die Verbindung ab, und die Gegenseite verliert, was sie noch nicht gelesen hat. Mit TLS 1.3 liegt fast immer etwas da, denn
-## der Auftragnehmer schickt nach dem Handschlag noch Sitzungskarten.
-NetzWegwerfen || (sockel | N64; stelle | *NetzStelle)
+## Beendet die eigene Richtung und wirft weg, was noch ankommt, bis auch die Gegenseite Schluss macht, höchstens
+## `NETZ_ABSCHIED` lang. Schließt man, während noch etwas ungelesen ist oder unterwegs, bricht das Betriebssystem die Verbindung
+## ab, und die Gegenseite verliert, was sie noch nicht gelesen hat. Mit TLS 1.3 ist das fast immer so, denn der Auftragnehmer
+## schickt nach dem Handschlag noch Sitzungskarten.
+NetzAuslaufen || (sockel | N64; stelle | *NetzStelle)
 {
-    puffer | [NETZ_WEGWERFEN_GRÖSSE]N8 = {}.
-    für 0..NETZ_WEGWERFEN_STÜCKE
+    wenn NetzBsSchreibenBeenden(sockel)/IstNio() { ergo. }
+    frist | Frist = Frist/In(Zeitspanne/AusMillisekunden(NETZ_ABSCHIED)).
+    NetzBsWeckenLöschen(&stelle/bs).
+    puffer | [NETZ_AUSLAUF_GRÖSSE]N8 = {}.
+    für 0..NETZ_AUSLAUF_STÜCKE
     {
         v | NetzVorgang = { /auftrag = /Empfangen; /sockel = sockel; /puffer = puffer }.
         stand | NetzStand = NetzBsStarten(&v; &stelle/bs).
+        solange stand == /Wartet ∧ ¬frist/IstAbgelaufen()
+        {
+            NetzBsWarten(&v; &stelle/bs; frist).
+            stand = NetzBsNachsehen(&v; &stelle/bs).
+        }
         wenn stand == /Wartet { stand = NetzBsAbbrechen(&v; &stelle/bs). }
         wenn stand != /Fertig ∨ v/anzahl == 0 { ergo. }
     }
@@ -686,11 +695,17 @@ NetzSchließen || (kennung | NetzKennung)
             NetzWecken(p; /Lesen).
             NetzWecken(p; /Schreiben).
             solange p/laufend > 0 { p/leer/Warten(&p/sperre). }
-            ## Hat nie jemand gelesen oder geschrieben, gibt es keine Stelle, aber auch keinen Abschied, der verloren ginge
+            ## Ohne die Sperre: `offen` ist unwahr, also fasst den Platz niemand mehr an. Eine Stelle fehlt nur, wenn nie jemand
+            ## gelesen oder geschrieben hat, und dann gibt es auch keine Daten, die verloren gingen.
             weiche p/aufsatz
             {
                 /Nichts   => {}
-                /Etwas(*) => { weiche p/vorrat { /Etwas(s) => { NetzWegwerfen(p/sockel; s). } /Nichts => {} } }
+                /Etwas(*) =>
+                {
+                    p/sperre/Entsperren().
+                    weiche p/vorrat { /Etwas(s) => { NetzAuslaufen(p/sockel; s). } /Nichts => {} }
+                    p/sperre/Sperren().
+                }
             }
             NetzBsSchließen(p/sockel).
             p/sockel = NETZ_KEIN_SOCKEL.
