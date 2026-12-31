@@ -1,0 +1,404 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): HTTP/2 im HttpAuftragnehmer (sss-knhy.10), Rahmen für Rahmen: Aufträge und Antworten, was
+## gegen das Protokoll verstößt, Fenster. Nur Loopback, Port 0.
+
+#import "http2_amt.sss".
+#import "http2_gegenseite.sss".
+#import "std/ea.sss".
+#import "std/hpack.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+D || #import "http_dienst.sss".
+
+## ---------------------------------------------------------------------------
+## Aufträge und Antworten
+## ---------------------------------------------------------------------------
+
+Gewöhnlich || (amt | *Amt)
+{
+    l | Leitung = amt/RufAn().
+    ströme | [HTTP2_BYTES_ANGABE]N8 = { 0; 3; 0; 0; 0; 100 }.
+    PrüfeWahr(BytesAlsText(l/inhalt/Sicht()[..HTTP2_BYTES_ANGABE]) == BytesAlsText(ströme); »so viele Ströme«).
+
+    ## Er kommt an, als wäre er über HTTP/1.1 gekommen
+    mehr | [4]HpackFeld = {
+        { /name = »cookie«; /wert = »a=1« }; { /name = »x-y«; /wert = »z« }; { /name = »cookie«; /wert = »b=2« }; { /name = »te«; /wert = »trailers« }
+    }.
+    l/Frage(1; »GET«; »/kopf?a=%20«; /Ende; mehr).
+    l/Höre(1; »200«; »GET /kopf?a=%20|Host=a|cookie=a=1; b=2|x-y=z|te=trailers«; »Kopf«).
+    PrüfeGleich(l/Kopf(»x-eigene«); »Ja«; »eigene Zeile klein«).
+    PrüfeGleich(l/Kopf(»keep-alive«); »«; »gibt es hier nicht«).
+    PrüfeGleich(l/Kopf(»content-type«); »text/plain«; »Art«).
+    PrüfeGleich(l/Kopf(»content-length«); »56«; »Länge«).
+    PrüfeWahr(l/Kopf(»date«)/EndetMit(» GMT«); »Datum«).
+
+    ## Ohne `:authority` darf `host` dastehen
+    für i | 0..2
+    {
+        felder | [4]HpackFeld = {
+            { /name = »:method«; /wert = »GET« }; { /name = »:scheme«; /wert = »https« }; { /name = »:path«; /wert = »/kopf« };
+            { /name = »host«; /wert = »b« }
+        }.
+        strom | N64 = N64(i) * 2 + 3.
+        l/SchickeKopf(strom; Http2Flagge/STROMENDE; felder[..4 - i]).
+        wenn i == 0 { l/Höre(strom; »200«; »GET /kopf|host=b«; »host«). }
+        sonst { l/Höre(strom; »400«; »«; »kein Rechner«). }
+    }
+
+    l/Frage(7; »HEAD«; »/«).
+    l/Höre(7; »200«; »«; »HEAD«).
+    PrüfeGleich(l/Kopf(»content-length«); »5«; »HEAD«).
+    l/Frage(9; »GET«; »/leer«).
+    l/Höre(9; »204«; »«; »leer«).
+    PrüfeGleich(l/Kopf(»content-length«); »«; »leer«).
+    ## Auch Nummern dürfen fehlen
+    l/Frage(21; »GET«; »/strom«).
+    l/Höre(21; »200«; »einszwei«; »Strom«).
+    l/Frage(23; »HEAD«; »/strom«).
+    l/Höre(23; »200«; »«; »Strom mit HEAD«).
+
+    ## Ein Rumpf in Teilen, aufgefüllt, mit Nachspann
+    l/Frage(25; »POST«; »/echo«; /Weiter).
+    l/Schicke(Http2Art/DATEN; 0; 25; Textbytes(»hal«)).
+    gefüllt | [5]N8 = { 2; 108; 111; 0; 0 }. ## »lo« und zwei Bytes Füllung
+    l/Schicke(Http2Art/DATEN; Http2Flagge/AUFGEFÜLLT; 25; gefüllt).
+    nachspann | [1]HpackFeld = { { /name = »x-summe«; /wert = »1« } }.
+    l/SchickeKopf(25; Http2Flagge/STROMENDE; nachspann).
+    l/Höre(25; »200«; »hallo«; »Rumpf«).
+
+    ## Den Rumpf schickt sie erst, wenn ihn jemand will
+    erst_fragen | [1]HpackFeld = { { /name = »expect«; /wert = »100-continue« } }.
+    l/Frage(27; »POST«; »/echo«; /Weiter; erst_fragen).
+    PrüfeGleich(l/NimmAuftrag(»weiter«); N64(27); »weiter«).
+    PrüfeGleich(l/Kopf(»:status«); »100«; »weiter«).
+    l/SchickeEnde(27; »da«).
+    l/Höre(27; »200«; »da«; »nach 100«).
+    l/Frage(29; »POST«; »/ungelesen«; /Weiter; erst_fragen).
+    l/Höre(29; »413«; »zu viel«; »gar nicht erst«).
+    l/ErwarteZurück(29; Http2Grund/KEINER; »gar nicht erst«).
+
+    ## Ungelesen: Was wenig ist, wird übergangen, was viel wäre, abbestellt
+    l/Frage(31; »POST«; »/ungelesen«; /Weiter).
+    l/SchickeEnde(31; »da«).
+    l/Höre(31; »413«; »zu viel«; »wenig ungelesen«).
+    viel | [1]HpackFeld = { { /name = »content-length«; /wert = »1000000« } }.
+    l/Frage(33; »POST«; »/ungelesen«; /Weiter; viel).
+    l/Höre(33; »413«; »zu viel«; »viel ungelesen«).
+    l/ErwarteZurück(33; Http2Grund/KEINER; »viel ungelesen«).
+    ## Was davon schon unterwegs war, stört nicht
+    l/SchickeEnde(33; »da«).
+
+    ## Wenn die Steuerung scheitert
+    l/Frage(35; »GET«; »/nichts«).
+    l/Höre(35; »500«; »«; »keine Antwort«).
+    l/Frage(37; »GET«; »/halb«).
+    PrüfeGleich(l/NimmAuftrag(»halb«); N64(37); »halb«).
+    solange l/Nimm() == Http2Art/DATEN { }
+    PrüfeGleich(Http2ZahlLesen(l/inhalt/Sicht()); Http2Grund/INTERN; »halbe Antwort«).
+
+    ## Er kommt an, sobald der Kopf vollständig ist, auch aus vielen Teilen
+    felder | [4]N8 = { 130; 135; 132; 65 }. ## GET, https, /, und dann `:authority` mit eigenem Wert
+    l/Schicke(Http2Art/KOPF; Http2Flagge/STROMENDE; 39; felder).
+    rest | [2]N8 = { 1; 97 }.
+    l/Schicke(Http2Art/FORTSETZUNG; 0; 39; {}).
+    l/Schicke(Http2Art/FORTSETZUNG; Http2Flagge/KOPFENDE; 39; rest).
+    l/Höre(39; »200«; »klein«; »Fortsetzung«).
+
+    ## Verabschiedet sie sich, tun wir es auch
+    l/SchickeAbschied(0; Http2Grund/KEINER).
+    l/ErwarteAbschied(39; Http2Grund/KEINER; »Abschied«).
+    PrüfeGleich(l/Nimm(); KEIN_RAHMEN; »danach ist Schluss«).
+    l/Freigeben().
+}
+
+## Diese Anfragen gelten, bekommen aber keine Steuerung zu sehen
+Absagen || (amt | *Amt)
+{
+    l | Leitung = amt/RufAn().
+    vorher | N64 = amt/begonnen.
+    lang | Textwirt = {}.
+    lang/VersucheAnhängenText(»/«).
+    für 0..900 { lang/VersucheAnhängenText(»0123456789«). }
+    l/Frage(1; »GET«; lang/AlsText()).
+    l/Höre(1; »414«; »«; »Ziel zu lang«).
+    lang/Freigeben().
+
+    viele | Liste[HpackFeld] = {}.
+    für 0..HTTP_KOPF_ZEILEN { viele/Anhängen({ /name = »x«; /wert = »y« }). }
+    l/Frage(3; »GET«; »/«; /Ende; viele/Sicht()).
+    l/Höre(3; »431«; »«; »zu viele Zeilen«).
+    viele/Freigeben().
+
+    felder | [3]HpackFeld = {
+        { /name = »:method«; /wert = »CONNECT« }; { /name = »:authority«; /wert = »a:443« }; { /name = »x«; /wert = »y« }
+    }.
+    l/SchickeKopf(5; Http2Flagge/STROMENDE; felder).
+    l/Höre(5; »501«; »«; »CONNECT«).
+    l/Frage(7; »GET«; »/%zz«).
+    l/Höre(7; »400«; »«; »Prozente«).
+    keine_zahl | [1]HpackFeld = { { /name = »content-length«; /wert = »zwei« } }.
+    l/Frage(9; »GET«; »/«; /Ende; keine_zahl).
+    l/Höre(9; »400«; »«; »keine Zahl«).
+    PrüfeGleich(amt/begonnen; vorher; »ohne Steuerung«).
+    l/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Verstöße
+## ---------------------------------------------------------------------------
+
+## Ein Rahmen, der die Verbindung beendet, nachdem Strom 1 zu Ende ist
+Verstoß || schablone
+{
+    name    | Text.
+    art     | N8.
+    flaggen | N8.
+    strom   | N64.
+    länge   | N64.
+    anfang  | [HTTP2_BYTES_PING]N8.
+    grund   | N64.
+}
+
+VERSTÖSSE | [19]Verstoß = {
+    { /name = »Daten ohne Strom«; /art = Http2Art/DATEN; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Daten für niemand«; /art = Http2Art/DATEN; /strom = 5; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Daten nach dem Ende«; /art = Http2Art/DATEN; /strom = 1; /grund = Http2Grund/STROM_ZU };
+    { /name = »Kopf nach dem Ende«; /art = Http2Art/KOPF; /flaggen = 4; /strom = 1; /länge = 1; /anfang = { 130 }; /grund = Http2Grund/STROM_ZU };
+    { /name = »gerader Strom«; /art = Http2Art/KOPF; /flaggen = 4; /strom = 2; /länge = 1; /anfang = { 130 }; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Kopf mit Nummer 0«; /art = Http2Art/KOPF; /flaggen = 4; /strom = 3; /länge = 1; /anfang = { 128 }; /grund = Http2Grund/KOMPRESSION };
+    { /name = »Kopf nur Füllung«; /art = Http2Art/KOPF; /flaggen = 12; /strom = 3; /länge = 3; /anfang = { 9 }; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Fortsetzung wovon«; /art = Http2Art/FORTSETZUNG; /strom = 1; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Einstellungen im Strom«; /art = Http2Art/EINSTELLUNGEN; /strom = 1; /grund = Http2Grund/PROTOKOLL };
+    { /name = »halbe Einstellung«; /art = Http2Art/EINSTELLUNGEN; /länge = 5; /grund = Http2Grund/RAHMENGRÖSSE };
+    { /name = »versprechen oder nicht«; /art = Http2Art/EINSTELLUNGEN; /länge = 6; /anfang = { 0; 2; 0; 0; 0; 2 }; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Versprechen«; /art = Http2Art/VERSPRECHEN; /flaggen = 4; /strom = 1; /länge = 5; /grund = Http2Grund/PROTOKOLL };
+    { /name = »kurzer Ping«; /art = Http2Art/PING; /länge = 7; /grund = Http2Grund/RAHMENGRÖSSE };
+    { /name = »Fenster um nichts«; /art = Http2Art/FENSTER; /länge = 4; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Fenster für niemand«; /art = Http2Art/FENSTER; /strom = 5; /länge = 4; /anfang = { 0; 0; 0; 1 }; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Fenster läuft über«; /art = Http2Art/FENSTER; /länge = 4; /anfang = { 127; 255; 255; 255 }; /grund = Http2Grund/FENSTER };
+    { /name = »Zurücksetzen von nichts«; /art = Http2Art/ZURÜCKSETZEN; /strom = 5; /länge = 4; /grund = Http2Grund/PROTOKOLL };
+    { /name = »Vorrang ohne Strom«; /art = Http2Art/VORRANG; /länge = 5; /grund = Http2Grund/PROTOKOLL };
+    { /name = »riesiger Rahmen«; /art = 200; /länge = 16385; /grund = Http2Grund/RAHMENGRÖSSE }
+}.
+
+Verstöße || (amt | *Amt)
+{
+    für v | VERSTÖSSE
+    {
+        l | Leitung = amt/RufAn().
+        l/Frage(1; »GET«; »/«).
+        l/Höre(1; »200«; »klein«; v/name).
+        inhalt | Liste[N8] = {}.
+        inhalt/VersucheReserviere(v/länge).
+        inhalt/länge = v/länge.
+        für i | 0..inhalt/länge { inhalt[i] = 0. }
+        für i | 0..Min(v/länge; HTTP2_BYTES_PING) { inhalt[i] = v/anfang[i]. }
+        l/Schicke(v/art; v/flaggen; v/strom; inhalt/Sicht()).
+        inhalt/Freigeben().
+        wenn v/grund == Http2Grund/STROM_ZU { l/ErwarteStromZu(1; v/name). }
+        sonst
+        {
+            l/ErwarteAbschied(1; v/grund; v/name).
+            l/Zu().
+        }
+    }
+
+    ## Mit HTTP/2 beginnt es immer gleich
+    l | Leitung = RufStummAn(amt/d/adresse).
+    l/v/SchreibeRoh(Textbytes(»GET / HTTP/1.1\r\n\r\n«)).
+    PrüfeGleich(l/Nimm(); Http2Art/EINSTELLUNGEN; »falscher Vorspann«).
+    l/ErwarteAbschied(0; Http2Grund/PROTOKOLL; »falscher Vorspann«).
+    l/Zu().
+    l = RufStummAn(amt/d/adresse).
+    l/v/SchreibeRoh(Textbytes(HTTP2_VORSPANN)).
+    l/Frage(1; »GET«; »/«).
+    PrüfeGleich(l/Nimm(); Http2Art/EINSTELLUNGEN; »ohne Einstellungen«).
+    l/ErwarteAbschied(0; Http2Grund/PROTOKOLL; »ohne Einstellungen«).
+    l/Zu().
+
+    ## Einen Block darf nichts unterbrechen, und aufhören muss er auch
+    l = amt/RufAn().
+    ein_byte | [1]N8 = { 130 }.
+    l/Schicke(Http2Art/KOPF; 0; 1; ein_byte).
+    ping | [HTTP2_BYTES_PING]N8 = {}.
+    l/Schicke(Http2Art/PING; 0; 0; ping).
+    l/ErwarteAbschied(0; Http2Grund/PROTOKOLL; »unterbrochen«).
+    l/Zu().
+    l = amt/RufAn().
+    l/Schicke(Http2Art/KOPF; 0; 1; ein_byte).
+    für 0..HTTP2_FORTSETZUNGEN { l/Schicke(Http2Art/FORTSETZUNG; 0; 1; {}). }
+    l/ErwarteAbschied(0; Http2Grund/ZU_VIEL; »endlos«).
+    l/Zu().
+}
+
+FELDER || 5.
+
+## Diese Köpfe gelten nicht. Es trifft nur den Strom, die Verbindung bleibt.
+Schlecht || schablone
+{
+    name   | Text.
+    anzahl | N64.
+    felder | [FELDER]HpackFeld.
+}
+
+METHODE | HpackFeld = { /name = »:method«; /wert = »GET« }.
+SCHEMA  | HpackFeld = { /name = »:scheme«; /wert = »https« }.
+RECHNER | HpackFeld = { /name = »:authority«; /wert = »a« }.
+PFAD    | HpackFeld = { /name = »:path«; /wert = »/« }.
+
+Schlechte_Köpfe || (amt | *Amt)
+{
+    fälle | [15]Schlecht = {
+        { /name = »ohne Methode«; /anzahl = 3; /felder = { SCHEMA; RECHNER; PFAD } };
+        { /name = »ohne Schema«; /anzahl = 3; /felder = { METHODE; RECHNER; PFAD } };
+        { /name = »ohne Pfad«; /anzahl = 3; /felder = { METHODE; SCHEMA; RECHNER } };
+        { /name = »Pfad leer«; /anzahl = 4; /felder = { METHODE; SCHEMA; RECHNER; { /name = »:path«; /wert = »« } } };
+        { /name = »Pfad ohne /«; /anzahl = 4; /felder = { METHODE; SCHEMA; RECHNER; { /name = »:path«; /wert = »a« } } };
+        { /name = »zwei Methoden«; /anzahl = 5; /felder = { METHODE; METHODE; SCHEMA; RECHNER; PFAD } };
+        { /name = »unbekannt«; /anzahl = 5; /felder = { METHODE; { /name = »:x«; /wert = »y« }; SCHEMA; RECHNER; PFAD } };
+        { /name = »Status«; /anzahl = 5; /felder = { METHODE; { /name = »:status«; /wert = »200« }; SCHEMA; RECHNER; PFAD } };
+        { /name = »zu spät«; /anzahl = 5; /felder = { METHODE; SCHEMA; RECHNER; { /name = »x«; /wert = »y« }; PFAD } };
+        { /name = »groß«; /anzahl = 5; /felder = { METHODE; SCHEMA; RECHNER; PFAD; { /name = »X«; /wert = »y« } } };
+        { /name = »Verbindung«; /anzahl = 5; /felder = { METHODE; SCHEMA; RECHNER; PFAD; { /name = »connection«; /wert = »close« } } };
+        { /name = »TE«; /anzahl = 5; /felder = { METHODE; SCHEMA; RECHNER; PFAD; { /name = »te«; /wert = »gzip« } } };
+        { /name = »zwei Rechner«; /anzahl = 5; /felder = { METHODE; SCHEMA; RECHNER; PFAD; { /name = »host«; /wert = »b« } } };
+        { /name = »Leerzeichen am Rand«; /anzahl = 5; /felder = { METHODE; SCHEMA; RECHNER; PFAD; { /name = »x«; /wert = »y « } } };
+        { /name = »neue Zeile«; /anzahl = 5; /felder = { METHODE; SCHEMA; RECHNER; PFAD; { /name = »x«; /wert = »y\r\nz: 1« } } }
+    }.
+    l | Leitung = amt/RufAn().
+    vorher | N64 = amt/begonnen.
+    strom | N64 = 1.
+    für f | fälle
+    {
+        l/SchickeKopf(strom; Http2Flagge/STROMENDE; f/felder[..f/anzahl]).
+        l/ErwarteZurück(strom; Http2Grund/PROTOKOLL; f/name).
+        strom += 2.
+    }
+    PrüfeGleich(amt/begonnen; vorher; »ohne Steuerung«).
+
+    ## Daten, die nicht zu ihrer Ankündigung passen
+    drei | [1]HpackFeld = { { /name = »content-length«; /wert = »3« } }.
+    für zu_viel | 0..2
+    {
+        l/Frage(strom; »POST«; »/lies«; /Weiter; drei).
+        amt/drin/Nehmen().
+        text | Text = »da«.
+        wenn zu_viel == 1 { text = »dada«. }
+        l/SchickeEnde(strom; text).
+        l/ErwarteZurück(strom; Http2Grund/PROTOKOLL; »falsche Länge«).
+        amt/drin/Nehmen().
+        PrüfeFehler(amt/gemerkt; /UngültigesFormat; »falsche Länge«).
+        strom += 2.
+    }
+
+    ## Was im Strom danebengeht
+    l/Frage(strom; »POST«; »/lies«; /Weiter).
+    amt/drin/Nehmen().
+    l/SchickeZahl(Http2Art/FENSTER; strom; 0).
+    l/ErwarteZurück(strom; Http2Grund/PROTOKOLL; »Fenster um nichts«).
+    amt/drin/Nehmen().
+    strom += 2.
+    l/Frage(strom; »POST«; »/lies«; /Weiter).
+    amt/drin/Nehmen().
+    l/SchickeKopf(strom; 0; drei).
+    l/ErwarteZurück(strom; Http2Grund/PROTOKOLL; »Nachspann geht weiter«).
+    amt/drin/Nehmen().
+    strom += 2.
+    l/Frage(strom; »GET«; »/warte«).
+    amt/drin/Nehmen().
+    l/SchickeEnde(strom; »da«).
+    l/ErwarteZurück(strom; Http2Grund/STROM_ZU; »Daten nach dem Ende«).
+    amt/weiter/Abgeben().
+    strom += 2.
+
+    l/Frage(strom; »GET«; »/«).
+    l/Höre(strom; »200«; »klein«; »die Verbindung bleibt«).
+    l/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## Fenster
+## ---------------------------------------------------------------------------
+
+Fenster || (amt | *Amt)
+{
+    zehn | [HTTP2_BYTES_ANGABE]N8 = { 0; 4; 0; 0; 0; 10 }.
+    l | Leitung = amt/RufAn(zehn).
+    l/Frage(1; »GET«; »/viel«).
+    l/NimmAuftrag(»Fenster«).
+    l/Erwarte(Http2Art/DATEN; »zehn«).
+    PrüfeGleich(l/inhalt/länge; N64(10); »zehn«).
+    l/SchickeZahl(Http2Art/FENSTER; 1; 5).
+    l/Erwarte(Http2Art/DATEN; »fünf mehr«).
+    PrüfeGleich(l/inhalt/länge; N64(5); »fünf mehr«).
+    ## Jetzt begrenzt die Verbindung
+    weit | [HTTP2_BYTES_ANGABE]N8 = { 0; 4; 0; 15; 0; 0 }.
+    l/Schicke(Http2Art/EINSTELLUNGEN; 0; 0; weit).
+    gelesen | N64 = 15.
+    solange gelesen < HTTP2_FENSTER
+    {
+        l/Erwarte(Http2Art/DATEN; »bis das Fenster voll ist«).
+        gelesen += l/inhalt/länge.
+    }
+    PrüfeGleich(gelesen; N64(HTTP2_FENSTER); »Fenster der Verbindung«).
+    ## Ein anderer Strom ohne Rumpf kommt trotzdem durch
+    l/Frage(3; »GET«; »/leer«).
+    l/Höre(3; »204«; »«; »daneben«).
+    l/SchickeZahl(Http2Art/FENSTER; 0; GROSS).
+    solange gelesen < GROSS
+    {
+        l/Erwarte(Http2Art/DATEN; »der Rest«).
+        gelesen += l/inhalt/länge.
+    }
+    PrüfeWahr(gelesen == GROSS ∧ Http2HatFlagge(l/flaggen; Http2Flagge/STROMENDE); »alles«).
+
+    ## Liest die Steuerung nicht, ist nach dem Fenster des Stroms Schluss
+    l/Frage(5; »POST«; »/warte«; /Weiter).
+    amt/drin/Nehmen().
+    stück | [HTTP2_RAHMEN]N8 = {}.
+    für 0..HTTP2_FENSTER_ANNAHME_STROM : HTTP2_RAHMEN { l/Schicke(Http2Art/DATEN; 0; 5; stück). }
+    ping | [HTTP2_BYTES_PING]N8 = { 7 }.
+    l/Schicke(Http2Art/PING; 0; 0; ping).
+    solange wahr
+    {
+        art | N8 = l/Nimm().
+        wenn art == Http2Art/PING { raus. }
+        PrüfeWahr(art != Http2Art/FENSTER ∨ l/strom == 0; »kein neues Fenster«).
+    }
+    l/SchickeEnde(5; »x«).
+    l/ErwarteZurück(5; Http2Grund/FENSTER; »zu viel«).
+    amt/weiter/Abgeben().
+    ## Danach ist das Fenster der Verbindung wieder da, sonst käme das hier nicht an
+    l/Frage(7; »POST«; »/echo«; /Weiter).
+    l/SchickeEnde(7; »geht«).
+    l/Höre(7; »200«; »geht«; »danach«).
+    l/Freigeben().
+}
+
+Ausführen || ()
+{
+    EigeneNummern().
+    wenn ¬TlsVorhanden()
+    {
+        ## Linux ohne OpenSSL
+        #ausgabe »ohne OpenSSL, HTTP/2 nicht geprüft«.
+        #ausgabe 1618.
+        ergo.
+    }
+    amt | Amt = {}.
+    amt/Beginne().
+    Gewöhnlich(&amt).
+    Absagen(&amt).
+    Verstöße(&amt).
+    Schlechte_Köpfe(&amt).
+    Fenster(&amt).
+    amt/d/Ende().
+    Keine_Ausweise_übrig().
+    D/Nichts_übrig().
+    #ausgabe 1618.
+}

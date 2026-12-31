@@ -1,5 +1,6 @@
-## Prüfmodul für http2.sss und http2_warten.sss: ein Auftragnehmer, der einzelne HTTP/2-Rahmen liest und schickt, auch falsche. Was
-## er tut, steht je Prüfung in einem Drehbuch, einer Routine in einem eigenen Faden. Nur Loopback, Port 0.
+## Prüfmodul für http2*.sss: eine Gegenseite, die einzelne HTTP/2-Rahmen liest und schickt, auch falsche. Was ein Auftragnehmer
+## tut, steht je Prüfung in einem Drehbuch, einer Routine in einem eigenen Faden; ein Auftraggeber beginnt mit `RufAn`. Nur
+## Loopback, Port 0.
 
 #import "std/ea.sss".
 #import "std/hpack.sss".
@@ -75,10 +76,7 @@ impl Gegenseite
         PrüfeFehler(TlsUrkundenHalten(ausweise; &urkunden); /KeinFehler; »Halten«).
         PrüfeFehler(TlsAnnehmen(v/kennung; urkunden/Sicht(); Bald(); protokolle); /KeinFehler; »Handschlag«).
         v/SetzeFrist(Bald()).
-        ergo {
-            /v = v; /eingang = Liste[N8]/Neu(&gegenseite_wirt); /inhalt = Liste[N8]/Neu(&gegenseite_wirt);
-            /entschlüssler = HpackEntschlüssler/Neu(&gegenseite_wirt); /zeilen = HpackZeilen/Neu(&gegenseite_wirt)
-        }.
+        ergo LeitungNeu(v).
     }
 
     ##* Wie `NimmAn`; danach ist der Vorspann gelesen und die eigenen Einstellungen (ein fertiger Inhalt) sind geschickt
@@ -114,8 +112,96 @@ Leitung || schablone
     inhalt        | Liste[N8].
 }
 
+LeitungNeu || (v | TcpVerbindung) -> Leitung
+{
+    ergo {
+        /v = v; /eingang = Liste[N8]/Neu(&gegenseite_wirt); /inhalt = Liste[N8]/Neu(&gegenseite_wirt);
+        /entschlüssler = HpackEntschlüssler/Neu(&gegenseite_wirt); /zeilen = HpackZeilen/Neu(&gegenseite_wirt)
+    }.
+}
+
+##* Eine verschlüsselte Verbindung zu einem Auftragnehmer, über die noch nichts ging
+RufStummAn || (adresse | Netzadresse) -> Leitung
+{
+    v; fehler |= TcpVerbindung/Verbinden(adresse; Bald()).
+    PrüfeFehler(fehler; /KeinFehler; »Verbinden«).
+    einstellungen | TlsEinstellungen = { /wurzeln = Wurzel() }.
+    *; status |= TlsVerschlüsseln(v/kennung; »localhost«; Bald(); &einstellungen; BEIDE_PROTOKOLLE).
+    PrüfeFehler(status; /KeinFehler; »Handschlag«).
+    PrüfeWahr(TlsSpricht(v/kennung; »h2«); »HTTP/2 ausgehandelt«).
+    v/SetzeFrist(Bald()).
+    ergo LeitungNeu(v).
+}
+
+##* Danach haben beide ihre Einstellungen genannt; `inhalt` hat die des Auftragnehmers
+RufAn || (adresse | Netzadresse; einstellungen | []N8 = {}) -> Leitung
+{
+    l | Leitung = RufStummAn(adresse).
+    l/v/SchreibeRoh(Textbytes(HTTP2_VORSPANN)).
+    l/Schicke(Http2Art/EINSTELLUNGEN; 0; 0; einstellungen).
+    PrüfeGleich(l/Nimm(); Http2Art/EINSTELLUNGEN; »zuerst die Einstellungen«).
+    l/Schicke(Http2Art/EINSTELLUNGEN; Http2Flagge/BESTÄTIGT; 0; {}).
+    ergo l.
+}
+
 impl Leitung
 {
+    ##* Eröffnet `strom` mit einer Anfrage; mit `/Ende` hat sie keinen Rumpf
+    Frage || (*ego; strom | N64; methode | Text; pfad | Text; schluss | HttpSendeschluss = /Ende; mehr | []HpackFeld = {})
+    {
+        felder | Liste[HpackFeld] = {}.
+        final felder/Freigeben().
+        felder/Anhängen({ /name = »:method«; /wert = methode }).
+        felder/Anhängen({ /name = »:scheme«; /wert = »https« }).
+        felder/Anhängen({ /name = »:authority«; /wert = »a« }).
+        felder/Anhängen({ /name = »:path«; /wert = pfad }).
+        felder/VersucheAnhängenAlle(mehr).
+        flaggen | N8 = 0.
+        wenn schluss == /Ende { flaggen = Http2Flagge/STROMENDE. }
+        ego/SchickeKopf(strom; flaggen; felder/Sicht()).
+    }
+
+    ##* Die nächste Antwort muss zu diesem Strom gehören und so aussehen
+    Höre || (*ego; strom | N64; status | Text; soll | Text; name | Text)
+    {
+        PrüfeGleich(ego/NimmAuftrag(name); strom; name).
+        PrüfeGleich(ego/Kopf(»:status«); status; name).
+        rumpf | Liste[N8] = {}.
+        final rumpf/Freigeben().
+        wenn ¬Http2HatFlagge(ego/flaggen; Http2Flagge/STROMENDE) { ego/NimmRumpf(&rumpf; name). }
+        PrüfeGleich(BytesAlsText(rumpf/Sicht()); soll; name).
+    }
+
+    ErwarteZurück || (*ego; strom | N64; grund | N64; name | Text)
+    {
+        ego/Erwarte(Http2Art/ZURÜCKSETZEN; name).
+        PrüfeGleich(ego/strom; strom; name).
+        PrüfeGleich(Http2ZahlLesen(ego/inhalt/Sicht()); grund; name).
+    }
+
+    ##* `strom` war schon zu Ende: Räumt ihn drüben gerade noch jemand auf, trifft es nur ihn, sonst die ganze Verbindung.
+    ##* Danach ist die Leitung freigegeben.
+    ErwarteStromZu || (*ego; strom | N64; name | Text)
+    {
+        wenn ego/Nimm() == Http2Art/ZURÜCKSETZEN
+        {
+            PrüfeGleich(ego/strom; strom; name).
+            PrüfeGleich(Http2ZahlLesen(ego/inhalt/Sicht()); Http2Grund/STROM_ZU; name).
+            ego/Freigeben().
+            ergo.
+        }
+        PrüfeGleich(Http2ZahlLesen(ego/inhalt/Sicht()[HTTP2_BYTES_NUMMER..]); Http2Grund/STROM_ZU; name).
+        ego/Zu().
+    }
+
+    ##* Der nächste Rahmen ist ein Abschied; danach endet die Verbindung
+    ErwarteAbschied || (*ego; letzter | N64; grund | N64; name | Text)
+    {
+        ego/Erwarte(Http2Art/ABSCHIED; name).
+        PrüfeGleich(Http2ZahlLesen(ego/inhalt/Sicht()[..HTTP2_BYTES_NUMMER]); letzter; name).
+        PrüfeGleich(Http2ZahlLesen(ego/inhalt/Sicht()[HTTP2_BYTES_NUMMER..]); grund; name).
+    }
+
     ##* Liest, bis so viele Bytes da sind; unwahr, wenn die Verbindung vorher endet
     Fülle || (*ego; anzahl | N64) -> Bool
     {

@@ -651,7 +651,7 @@ wenn antwort/IstErfolg()                          ## 404 ist kein Fehler, sonder
 }
 ```
 
-HTTP/2 nimmt er bei `https` von selbst, wenn die Gegenseite es anbietet; dann laufen viele Anfragen zugleich über eine Verbindung. `antwort/Fassung()` nennt die Fassung, `HttpAuftraggeber/Neu({}; /NurHttp11)` schaltet HTTP/2 ab. Der `HttpAuftragnehmer` spricht bisher nur HTTP/1.1.
+HTTP/2 nimmt er bei `https` von selbst, wenn die Gegenseite es anbietet; dann laufen viele Anfragen zugleich über eine Verbindung. `antwort/Fassung()` nennt die Fassung, `HttpAuftraggeber/Neu({}; /NurHttp11)` schaltet HTTP/2 ab.
 
 Der `HttpAuftragnehmer` beantwortet Anfragen. Er ruft die Steuerung für jeden Auftrag auf, in mehreren Fäden zugleich; `umgebung/temp_speicherwirt` ist darin eine Arena, die nach dem Auftrag geleert wird. Ohne `/Überall` erreicht ihn nur dieser Rechner:
 
@@ -675,6 +675,8 @@ ausweis |= Tls/TlsAusweis/Neu(kette; schlüssel) oder_ergo.   ## zwei Texte im F
 ausweise | [1]Tls/TlsAusweis = { ausweis }.
 auftragnehmer |= Http/HttpAuftragnehmer/Lauschen(8443; /Überall; {}; ausweise) oder_ergo.
 ```
+
+Wer HTTP/2 anbietet, etwa ein Erkunder, bekommt es dabei; dann laufen auch Aufträge derselben Verbindung zugleich, jeder in einem eigenen Faden. `auftrag/Fassung()` nennt die Fassung, `/NurHttp11` als letzter Parameter schaltet HTTP/2 ab.
 
 Unter Windows liegt der Schlüssel dabei im Schlüsselspeicher des Benutzers, bis der Ausweis freigegeben ist; nach einem Absturz räumt ihn das nächste Programm weg, das einen Ausweis anlegt.
 

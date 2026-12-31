@@ -724,6 +724,22 @@ stdlib_prüfer_http2_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* 
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_http2_auftragnehmer_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/http2_auftragnehmer.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_http2_auftragnehmer_warten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/http2_auftragnehmer_warten.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_tls_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2215,6 +2231,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/hpack: Beispiele des RFC, Grenzen, hin und zurück"), stdlib_prüfer_hpack_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: HTTP/2, Rahmen für Rahmen, Verstöße, Fenster, Wiederholen"), stdlib_prüfer_http2_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: HTTP/2, Fristen, Abbrechen, mehrere Fäden"), stdlib_prüfer_http2_warten_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: HTTP/2 im Auftragnehmer, Rahmen für Rahmen, Verstöße, Fenster"), stdlib_prüfer_http2_auftragnehmer_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: HTTP/2 im Auftragnehmer, Aufträge zugleich, Fristen, Beenden"), stdlib_prüfer_http2_auftragnehmer_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/tls: Zertifikate, Daten, kaputte Gegenseiten"), stdlib_prüfer_tls_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/tls: Fristen, Schließen, mehrere Fäden"), stdlib_prüfer_tls_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, strenges Lesen, Antworten, Grenzen"), stdlib_prüfer_http_auftragnehmer_prüfen, ausgabe);

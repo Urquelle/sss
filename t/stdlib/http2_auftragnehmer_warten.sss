@@ -1,0 +1,332 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): HTTP/2 im HttpAuftragnehmer (sss-knhy.10), was Fäden und Zeiten betrifft: Aufträge zugleich,
+## Obergrenzen, Abbrechen, Fristen, Beenden, und Auftraggeber und Auftragnehmer gegeneinander. Nur Loopback, Port 0.
+
+#import "http2_amt.sss".
+#import "http2_gegenseite.sss".
+#import "std/atomar.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/tls.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+D || #import "http_dienst.sss".
+
+KURZ     || 60.     ##* Millisekunden
+KNAPP    || 400.    ##* Millisekunden; auch der Handschlag muss darin zu schaffen sein
+ZÜGIG    || 5.      ##* Sekunden; dauert ein geweckter Aufruf länger, hat ihn nichts geweckt
+FÄDEN    || 6.
+RUNDEN   || 12.
+RUMPF    || 80000.  ##* mehr, als das Fenster der Verbindung anfangs hergibt
+ZUGLEICH || 20.     ##* so viele Steuerungen; die VM hat nur Platz für etwa hundert Fäden
+
+Zeit || (millisekunden | G64) -> Zeitspanne { ergo Zeitspanne/AusMillisekunden(millisekunden). }
+
+## ---------------------------------------------------------------------------
+## Zugleich, und wie viele
+## ---------------------------------------------------------------------------
+
+Zugleich || ()
+{
+    amt | Amt = {}.
+    amt/Beginne({ /aufträge = ZUGLEICH }).
+    l | Leitung = amt/RufAn().
+    ## Der zweite überholt den ersten
+    l/Frage(1; »GET«; »/warte«).
+    amt/drin/Nehmen().
+    l/Frage(3; »GET«; »/«).
+    l/Höre(3; »200«; »klein«; »überholt«).
+    amt/weiter/Abgeben().
+    l/Höre(1; »200«; »gewartet«; »überholt«).
+
+    ## Mehr als hundert darf keine Verbindung haben, auch wenn sie welche davon abbricht: Die Steuerungen laufen ja noch oder
+    ## warten darauf
+    für i | 0..HTTP2_STRÖME { l/Frage(5 + N64(i) * 2; »GET«; »/halt«). }
+    strom | N64 = 5 + HTTP2_STRÖME * 2.
+    l/Frage(strom; »GET«; »/halt«).
+    l/ErwarteZurück(strom; Http2Grund/ABGELEHNT; »einer zu viel«).
+    l/SchickeZahl(Http2Art/ZURÜCKSETZEN; 5; Http2Grund/ABGEBROCHEN).
+    strom += 2.
+    l/Frage(strom; »GET«; »/halt«).
+    l/ErwarteZurück(strom; Http2Grund/ABGELEHNT; »der abgebrochene läuft noch«).
+    ## Schicken und gleich abbrechen, immer wieder: Dem wird es irgendwann zu viel
+    für 0..HTTP2_ABBRÜCHE
+    {
+        strom += 2.
+        l/Frage(strom; »GET«; »/halt«).
+        l/SchickeZahl(Http2Art/ZURÜCKSETZEN; strom; Http2Grund/ABGEBROCHEN).
+    }
+    solange l/Nimm() != Http2Art/ABSCHIED { }
+    PrüfeGleich(Http2ZahlLesen(l/inhalt/Sicht()[HTTP2_BYTES_NUMMER..]); Http2Grund/ZU_VIEL; »Abbrechen in Serie«).
+    PrüfeWahr(Laden(&amt/begonnen) <= ZUGLEICH + 2; »nicht mehr Steuerungen als erlaubt«).
+    Speichern(&amt/halt; 1).
+    l/Zu().
+    amt/d/Ende().
+}
+
+## Auf allen Verbindungen zusammen
+Einer_nach_dem_anderen || ()
+{
+    amt | Amt = {}.
+    amt/Beginne({ /aufträge = 1 }).
+    l | Leitung = amt/RufAn().
+    andere | Leitung = amt/RufAn().
+    l/Frage(1; »GET«; »/warte«).
+    amt/drin/Nehmen().
+    l/Frage(3; »GET«; »/warte«).
+    l/Frage(5; »GET«; »/«).
+    ping | [HTTP2_BYTES_PING]N8 = {}.
+    l/Schicke(Http2Art/PING; 0; 0; ping).
+    l/Erwarte(Http2Art/PING; »alles gelesen«).
+    andere/Frage(1; »GET«; »/«).
+    Schlafen(KURZ).
+    PrüfeGleich(Laden(&amt/begonnen); N64(1); »nur einer«).
+    amt/weiter/Abgeben().
+    amt/weiter/Abgeben().
+    l/Höre(1; »200«; »gewartet«; »erster«).
+    l/Höre(3; »200«; »gewartet«; »zweiter«).
+    l/Höre(5; »200«; »klein«; »dritter«).
+    andere/Höre(1; »200«; »klein«; »vierter«).
+    amt/drin/Nehmen().
+
+    ## Geht die Gegenseite, während ihr Auftrag noch wartet, kommt der nächste trotzdem dran
+    l/Frage(7; »GET«; »/warte«).
+    amt/drin/Nehmen().
+    l/Frage(9; »GET«; »/«).
+    l/Schicke(Http2Art/PING; 0; 0; ping).
+    l/Erwarte(Http2Art/PING; »alles gelesen«).
+    l/Freigeben().
+    andere/Frage(3; »GET«; »/«).
+    amt/weiter/Abgeben().
+    andere/Höre(3; »200«; »klein«; »danach«).
+    andere/Freigeben().
+    amt/d/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Abbrechen und Fristen
+## ---------------------------------------------------------------------------
+
+Abbrechen_merkt_er || ()
+{
+    amt | Amt = {}.
+    amt/Beginne().
+    l | Leitung = amt/RufAn().
+    ## Beim Lesen
+    l/Frage(1; »POST«; »/lies«; /Weiter).
+    amt/drin/Nehmen().
+    uhr | Uhr = Uhr/Starten().
+    l/SchickeZahl(Http2Art/ZURÜCKSETZEN; 1; Http2Grund/ABGEBROCHEN).
+    amt/drin/Nehmen().
+    PrüfeFehler(amt/gemerkt; /UnerwartetesEnde; »beim Lesen«).
+    ## Beim Schreiben, während er auf ein Fenster wartet
+    l/Frage(3; »GET«; »/endlos«).
+    l/NimmAuftrag(»endlos«).
+    gelesen | N64 = 0.
+    solange gelesen < HTTP2_FENSTER
+    {
+        l/Erwarte(Http2Art/DATEN; »endlos«).
+        gelesen += l/inhalt/länge.
+    }
+    l/SchickeZahl(Http2Art/ZURÜCKSETZEN; 3; Http2Grund/ABGEBROCHEN).
+    amt/drin/Nehmen().
+    PrüfeFehler(amt/gemerkt; /VerbindungGetrennt; »beim Schreiben«).
+    PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(ZÜGIG)/nanos; »geweckt«).
+    ## Die Verbindung bleibt, und bricht sie weg, merken es alle
+    l/SchickeZahl(Http2Art/FENSTER; 0; HTTP2_FENSTER).
+    l/Frage(5; »GET«; »/«).
+    l/Höre(5; »200«; »klein«; »danach«).
+    l/Frage(7; »POST«; »/lies«; /Weiter).
+    amt/drin/Nehmen().
+    l/Freigeben().
+    amt/drin/Nehmen().
+    PrüfeFehler(amt/gemerkt; /UnerwartetesEnde; »weggebrochen«).
+
+    ## Schließen trennt sofort
+    l = amt/RufAn().
+    l/Frage(1; »POST«; »/lies«; /Weiter).
+    amt/drin/Nehmen().
+    amt/d/auftragnehmer/Schließen().
+    amt/drin/Nehmen().
+    PrüfeFehler(amt/gemerkt; /Geschlossen; »Schließen«).
+    l/Zu().
+    amt/d/Ende().
+}
+
+Fristen || ()
+{
+    amt | Amt = {}.
+    amt/Beginne({ /kopfzeit = Zeit(KNAPP); /stillstand = Zeit(KURZ); /ruhe = Zeit(KNAPP) }).
+    stumm | Leitung = RufStummAn(amt/d/adresse).
+    halb | Leitung = amt/RufAn().
+    ruhig | Leitung = amt/RufAn().
+    ein_byte | [1]N8 = { 130 }.
+    halb/Schicke(Http2Art/KOPF; 0; 1; ein_byte).
+    ruhig/Frage(1; »GET«; »/«).
+    ruhig/Höre(1; »200«; »klein«; »danach ruht sie«).
+
+    ## Kommt vom Rumpf nichts, gibt die Steuerung auf, die Verbindung nicht
+    l | Leitung = amt/RufAn().
+    l/Frage(1; »POST«; »/lies«; /Weiter).
+    amt/drin/Nehmen().
+    amt/drin/Nehmen().
+    PrüfeFehler(amt/gemerkt; /Zeitüberschreitung; »Stillstand beim Lesen«).
+    l/Höre(1; »500«; »«; »Stillstand beim Lesen«).
+    l/ErwarteZurück(1; Http2Grund/KEINER; »Stillstand beim Lesen«).
+    l/Frage(3; »GET«; »/endlos«).
+    amt/drin/Nehmen().
+    PrüfeFehler(amt/gemerkt; /Zeitüberschreitung; »Stillstand beim Schreiben«).
+    l/Freigeben().
+
+    PrüfeGleich(stumm/Nimm(); Http2Art/EINSTELLUNGEN; »stumm«).
+    stumm/ErwarteAbschied(0; Http2Grund/ZU_VIEL; »stumm«).
+    stumm/Zu().
+    halb/ErwarteAbschied(0; Http2Grund/ZU_VIEL; »halber Kopf«).
+    halb/Zu().
+    ruhig/ErwarteAbschied(1; Http2Grund/KEINER; »geruht«).
+    PrüfeGleich(ruhig/Nimm(); KEIN_RAHMEN; »geruht«).
+    ruhig/Freigeben().
+    amt/d/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Beenden
+## ---------------------------------------------------------------------------
+
+Beender || schablone
+{
+    auftragnehmer | HttpAuftragnehmer.
+    frist         | Frist.
+    ergebnis      | Fehler.
+}
+
+BeenderLaufen || (b | *Beender) { b/ergebnis = b/auftragnehmer/Beenden(b/frist). }
+
+Beenden_wartet || ()
+{
+    amt | Amt = {}.
+    amt/Beginne().
+    ruhig | Leitung = amt/RufAn().
+    ruhig/Frage(1; »GET«; »/«).
+    ruhig/Höre(1; »200«; »klein«; »ruhig«).
+    l | Leitung = amt/RufAn().
+    l/Frage(1; »GET«; »/warte«).
+    amt/drin/Nehmen().
+    b | Beender = { /auftragnehmer = amt/d/auftragnehmer; /frist = Bald() }.
+    faden; status |= Starten(BeenderLaufen; &b).
+    PrüfeFehler(status; /KeinFehler; »Starten«).
+    ruhig/ErwarteAbschied(1; Http2Grund/KEINER; »ruhig«).
+    ruhig/Zu().
+    ## Was läuft, wird fertig; was danach kommt, bleibt ohne Antwort
+    l/ErwarteAbschied(1; Http2Grund/KEINER; »Beenden«).
+    l/Frage(3; »GET«; »/«).
+    amt/weiter/Abgeben().
+    l/Höre(1; »200«; »gewartet«; »trotz Beenden«).
+    PrüfeGleich(l/Nimm(); KEIN_RAHMEN; »danach ist Schluss«).
+    l/Freigeben().
+    Warten(&faden).
+    PrüfeFehler(b/ergebnis; /KeinFehler; »Beenden«).
+    PrüfeGleich(Laden(&amt/begonnen); N64(2); »nichts Neues mehr«).
+    amt/d/Ende().
+
+    ## Wer nicht fertig wird, wird nach der Frist getrennt
+    amt/Beginne().
+    l = amt/RufAn().
+    l/Frage(1; »POST«; »/lies«; /Weiter).
+    amt/drin/Nehmen().
+    PrüfeFehler(amt/d/auftragnehmer/Beenden(In(KURZ)); /Zeitüberschreitung; »zu langsam«).
+    amt/drin/Nehmen().
+    PrüfeFehler(amt/gemerkt; /Geschlossen; »zu langsam«).
+    l/Zu().
+    amt/d/Ende().
+}
+
+## ---------------------------------------------------------------------------
+## Beide Seiten von std/http miteinander
+## ---------------------------------------------------------------------------
+
+Läufer || schablone
+{
+    a       | Option[*HttpAuftraggeber].
+    adresse | Text.
+    nummer  | N8.
+    soll    | HttpFassung.
+    faden   | Faden.
+}
+
+Laufe || (l | *Läufer)
+{
+    a | *HttpAuftraggeber = weiche l/a { /Etwas(a) => a. /Nichts => unerreichbar. }.
+    rumpf | Liste[N8] = {}.
+    rumpf/VersucheReserviere(RUMPF).
+    rumpf/länge = RUMPF.
+    für r | 0..RUNDEN
+    {
+        ## Einmal groß, sonst klein
+        n | N64 = N64(r) + 1.
+        wenn r == 0 { n = RUMPF. }
+        SpeicherSetzen(rumpf/Sicht()/daten; l/nummer + N8(r); n).
+        anfrage | HttpAnfrage = HttpAnfrage/Neu(/POST; l/adresse).
+        anfrage/SetzeRumpf(rumpf/Sicht()[..n]).
+        antwort; fehler |= a/Sende(&anfrage; Bald()).
+        PrüfeFehler(fehler; /KeinFehler; »miteinander«).
+        PrüfeWahr(antwort/Fassung() == l/soll; »Fassung«).
+        text; status |= antwort/LeseAlles(RUMPF).
+        PrüfeFehler(status; /KeinFehler; »miteinander«).
+        PrüfeWahr(BytesAlsText(text/Sicht()) == BytesAlsText(rumpf/Sicht()[..n]); »derselbe Rumpf«).
+        text/Freigeben().
+        antwort/Freigeben().
+        anfrage/Freigeben().
+    }
+    rumpf/Freigeben().
+}
+
+Miteinander || (hier | HttpFassungen; dort | HttpFassungen; soll | HttpFassung)
+{
+    amt | Amt = {}.
+    amt/Beginne({ /aufträge = FÄDEN - 1 }; dort).
+    a | HttpAuftraggeber = MitWurzel(hier).
+    adresse | Textwirt = amt/d/Adresse(»/echo«).
+    läufer | [FÄDEN]Läufer = {}.
+    für i | 0..FÄDEN
+    {
+        läufer[i] = { /a = /Etwas(&a); /adresse = adresse/AlsText(); /nummer = N8(i) * 16; /soll = soll }.
+        faden; status |= Starten(Laufe; &läufer[i]).
+        PrüfeFehler(status; /KeinFehler; »Starten«).
+        läufer[i]/faden = faden.
+    }
+    für i | 0..FÄDEN { Warten(&läufer[i]/faden). }
+    PrüfeGleich(Laden(&amt/begonnen); N64(FÄDEN * RUNDEN); »jede genau einmal«).
+    adresse/Freigeben().
+    a/Freigeben().
+    amt/d/Ende().
+}
+
+Ausführen || ()
+{
+    EigeneNummern().
+    wenn ¬TlsVorhanden()
+    {
+        ## Linux ohne OpenSSL
+        #ausgabe »ohne OpenSSL, HTTP/2 nicht geprüft«.
+        #ausgabe 1618.
+        ergo.
+    }
+    Zugleich().
+    Einer_nach_dem_anderen().
+    Abbrechen_merkt_er().
+    Fristen().
+    Beenden_wartet().
+    Miteinander(/AuchHttp2; /AuchHttp2; /Http2).
+    Miteinander(/NurHttp11; /AuchHttp2; /Http11).
+    Miteinander(/AuchHttp2; /NurHttp11; /Http11).
+    Keine_Ausweise_übrig().
+    D/Nichts_übrig().
+    #ausgabe 1618.
+}

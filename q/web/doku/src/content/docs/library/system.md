@@ -457,8 +457,7 @@ hat, gilt das für jede Methode. Ein Rumpf aus einer Quelle geht nur einmal hina
 
 **HTTP/2.** Bei `https` nimmt er es von selbst, wenn die Gegenseite es anbietet. Dann laufen viele Anfragen zugleich über eine
 Verbindung; lässt die Gegenseite keine weitere zu, öffnet er noch eine. Am Programm ändert sich nichts, und `http` bleibt bei HTTP/1.1.
-Macht eine Gegenseite dabei Ärger, schaltet `HttpAuftraggeber/Neu({}; /NurHttp11)` es ab. Der `HttpAuftragnehmer` spricht bisher nur
-HTTP/1.1.
+Macht eine Gegenseite dabei Ärger, schaltet `HttpAuftraggeber/Neu({}; /NurHttp11)` es ab.
 
 **https.** Geht ohne weiteres Zutun; das Zertifikat wird immer geprüft, wie bei [std/tls](#verschlüsselt-tls). Eigene Wurzeln gelten für alle
 Verbindungen eines Auftraggebers: `HttpAuftraggeber/Neu({ /wurzeln = pem })`. Eine Weiterleitung von `https` nach `http` ist ein Fehler
@@ -524,14 +523,14 @@ Ausführen || () -> G32
 
 | Aufruf | Bedeutung |
 |---|---|
-| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen; ausweise)` | ohne `/Überall` erreicht ihn nur dieser Rechner; Port 0 nimmt einen freien, `Adresse()` nennt ihn; mit `ausweise` spricht er `https` |
+| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen; ausweise; fassungen)` | ohne `/Überall` erreicht ihn nur dieser Rechner; Port 0 nimmt einen freien, `Adresse()` nennt ihn; mit `ausweise` spricht er `https` und HTTP/2, mit `/NurHttp11` kein HTTP/2 |
 | `n/SetzeAusweise(ausweise)` | neue Verbindungen bekommen diese, bestehende behalten ihren |
 | `n/Bediene(steuerung)` | bedient, bis jemand `Schließen` oder `Beenden` aufruft, und wartet dann, bis keine Steuerung mehr läuft |
 | `n/Beenden(frist)` | nimmt nichts Neues an und lässt laufende Aufträge bis zur Frist fertig werden |
 | `n/Schließen()` | trennt sofort alles; geht auch aus der Steuerung |
 | `a/Methode()`, `a/Pfad()`, `a/Abfrage(name)` | Pfad und Abfrage sind schon entschlüsselt |
 | `a/Kopf(name)`, `a/Kopfzeilen()`, `a/Gegenstelle()` | gelten, bis die Steuerung zurückkehrt |
-| `a/IstVerschlüsselt()` | ob der Auftrag über `https` kam |
+| `a/IstVerschlüsselt()`, `a/Fassung()` | ob der Auftrag über `https` kam, und ob mit HTTP/1.0, 1.1 oder 2 |
 | `a/LeseAlles(grenze)`, `a/LeseRoh(puffer)` | der Rumpf; `HttpAuftrag` ist eine `LeserQuelle` |
 | `a/SetzeAntwortkopf(name; inhalt)`, `a/ErgänzeAntwortkopf` | Kopfzeilen, vor der Antwort |
 | `a/Antworte(status)`, `a/Antworte(status; inhaltstyp; daten)` | die ganze Antwort, `[]N8` oder `Text` |
@@ -539,8 +538,8 @@ Ausführen || () -> G32
 
 `n` ist ein `HttpAuftragnehmer`, `a` ein `HttpAuftrag`.
 
-**Fäden und Speicher.** Jede Verbindung hat einen eigenen Faden, die Steuerung läuft also mehrfach zugleich, und gemeinsame Daten
-brauchen eine Sperre. `umgebung/temp_speicherwirt` ist darin eine Arena, die nach jedem Auftrag geleert wird.
+**Fäden und Speicher.** Jede Verbindung hat einen eigenen Faden, bei HTTP/2 jeder laufende Auftrag. Die Steuerung läuft also mehrfach
+zugleich, und gemeinsame Daten brauchen eine Sperre. `umgebung/temp_speicherwirt` ist darin eine Arena, die nach jedem Auftrag geleert wird.
 
 **Fehler der Steuerung.** Meldet sie einen Fehler oder antwortet sie gar nicht, geht 500 ohne Grund hinaus. Scheitert sie mitten in
 einer Antwort aus `Beginne`, wird die Verbindung ohne Schlussmarke getrennt; der Auftraggeber sieht, dass etwas fehlt. Bei HTTP/1.0
@@ -551,11 +550,17 @@ gibt es dafür kein Zeichen.
 tauscht es mit `SetzeAusweise` aus, ohne dass jemand getrennt wird. Wer dort unverschlüsselt anklopft, wird getrennt. Für `http` und
 `https` zugleich braucht es zwei Auftragnehmer.
 
+**HTTP/2.** Bei `https` spricht er es mit jedem, der es anbietet, auch mit Erkundern. Die Steuerung bleibt, wie sie ist, nur laufen
+jetzt auch Aufträge derselben Verbindung zugleich, bis zu 100. Bricht die Gegenseite einen davon ab, meldet das nächste Lesen oder
+Schreiben darin einen Fehler, die anderen merken nichts. `Beenden` sagt ihr, welche Aufträge noch fertig werden; die übrigen darf sie
+gefahrlos woanders wiederholen.
+
 **Grenzen.** `HttpGrenzen` hat sichere Vorgaben, `{ /verbindungen = 64 }` ändert nur dieses Feld.
 
 | Feld | Vorgabe | Darüber |
 |---|---|---|
 | `verbindungen` | 256 | ruhende werden geschlossen, sonst warten neue |
+| `aufträge` | 256 zugleich über HTTP/2, alle Verbindungen zusammen | weitere warten, bis einer fertig ist |
 | `anfragezeile` | 8 KiB | 414 |
 | `kopfbytes`, `kopfzeilen` | 64 KiB, 100 | 431 |
 | `kopfzeit` | 10 s bis zum Ende der Kopfzeilen; bei `https` davor noch einmal so viel für den Handschlag | 408, im Handschlag nur getrennt |

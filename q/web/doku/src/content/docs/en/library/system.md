@@ -464,8 +464,7 @@ every method. A body from a source is sent only once.
 
 **HTTP/2.** With `https` it is used automatically if the other side offers it. Many requests then run over one connection at the same
 time; if the other side allows no more, another connection is opened. Nothing changes for your program, and `http` stays with HTTP/1.1.
-If some other side causes trouble with it, `HttpAuftraggeber/Neu({}; /NurHttp11)` switches it off. The `HttpAuftragnehmer` only speaks
-HTTP/1.1 so far.
+If some other side causes trouble with it, `HttpAuftraggeber/Neu({}; /NurHttp11)` switches it off.
 
 **https.** Works without further ado; the certificate is always checked, as in [std/tls](#encrypted-tls). Your own roots hold for all
 connections of one Auftraggeber: `HttpAuftraggeber/Neu({ /wurzeln = pem })`. A redirect from `https` to `http` is an error (`Nachricht`),
@@ -531,14 +530,14 @@ Ausführen || () -> G32
 
 | Call | Meaning |
 |---|---|
-| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen; ausweise)` | without `/Überall` only this computer can connect; port 0 takes a free one, `Adresse()` tells which; with `ausweise` (credentials) it speaks `https` |
+| `HttpAuftragnehmer/Lauschen(port; reichweite; grenzen; ausweise; fassungen)` | without `/Überall` only this computer can connect; port 0 takes a free one, `Adresse()` tells which; with `ausweise` (credentials) it speaks `https` and HTTP/2, with `/NurHttp11` no HTTP/2 |
 | `n/SetzeAusweise(ausweise)` | new connections get these, existing ones keep theirs |
 | `n/Bediene(steuerung)` | serves until someone calls `Schließen` or `Beenden`, then waits until no handler is running any more |
 | `n/Beenden(frist)` | accepts nothing new and lets running requests finish until the deadline |
 | `n/Schließen()` | disconnects everything at once; the handler may call it too |
 | `a/Methode()`, `a/Pfad()`, `a/Abfrage(name)` | method, path and query; path and query are already decoded |
 | `a/Kopf(name)`, `a/Kopfzeilen()`, `a/Gegenstelle()` | headers and the address of the other side, valid until the handler returns |
-| `a/IstVerschlüsselt()` | whether the request came over `https` |
+| `a/IstVerschlüsselt()`, `a/Fassung()` | whether the request came over `https`, and whether with HTTP/1.0, 1.1 or 2 |
 | `a/LeseAlles(grenze)`, `a/LeseRoh(puffer)` | the body; `HttpAuftrag` is a `LeserQuelle` |
 | `a/SetzeAntwortkopf(name; inhalt)`, `a/ErgänzeAntwortkopf` | set and add headers, before the answer |
 | `a/Antworte(status)`, `a/Antworte(status; inhaltstyp; daten)` | the whole answer, `[]N8` or `Text` |
@@ -546,7 +545,8 @@ Ausführen || () -> G32
 
 `n` is an `HttpAuftragnehmer`, `a` an `HttpAuftrag`.
 
-**Threads and memory.** Every connection has its own thread, so the handler runs several times at once, and shared data needs a lock.
+**Threads and memory.** Every connection has its own thread, with HTTP/2 every running request. So the handler runs several times at
+once, and shared data needs a lock.
 Inside it `umgebung/temp_speicherwirt` is an arena that is emptied after every request.
 
 **Errors of the handler.** If it reports an error or does not answer at all, the other side gets a 500 without a reason. If it fails in
@@ -558,11 +558,17 @@ HTTP/1.0 has no sign for that.
 and swaps it in with `SetzeAusweise`, without disconnecting anybody. Whoever connects without encryption is disconnected. To offer
 `http` and `https` at the same time, use two Auftragnehmer.
 
+**HTTP/2.** With `https` it is spoken with everyone who offers it, browsers included. The handler stays as it is, but now requests of
+the same connection run at once too, up to 100. If the other side aborts one of them, the next read or write in it reports an error;
+the others do not notice. `Beenden` tells the other side which requests will still be finished; the rest can safely be repeated
+elsewhere.
+
 **Limits.** `HttpGrenzen` has safe defaults, `{ /verbindungen = 64 }` changes only this field.
 
 | Field | Default | Beyond it |
 |---|---|---|
 | `verbindungen` | 256 connections | idle ones are closed, otherwise new ones wait |
+| `aufträge` | 256 requests at once over HTTP/2, all connections together | more wait until one is finished |
 | `anfragezeile` | 8 KiB for the request line | 414 |
 | `kopfbytes`, `kopfzeilen` | 64 KiB, 100 headers | 431 |
 | `kopfzeit` | 10 s until the end of the headers; with `https` the same again before that for the handshake | 408, during the handshake just disconnected |

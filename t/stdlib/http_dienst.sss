@@ -34,9 +34,10 @@ DienstBedienen || (d | *Dienst)
 
 impl Dienst
 {
-    Beginne || (*ego; steuerung | *dyn HttpSteuerung; grenzen | HttpGrenzen = {}; ausweise | []TlsAusweis = {})
+    Beginne || (*ego; steuerung | *dyn HttpSteuerung; grenzen | HttpGrenzen = {}; ausweise | []TlsAusweis = {};
+        fassungen | HttpFassungen = /AuchHttp2)
     {
-        auftragnehmer; fehler |= HttpAuftragnehmer/Lauschen(0; /NurHier; grenzen; ausweise).
+        auftragnehmer; fehler |= HttpAuftragnehmer/Lauschen(0; /NurHier; grenzen; ausweise; fassungen).
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
         *ego = { /auftragnehmer = auftragnehmer; /steuerung = /Etwas(steuerung); /adresse = auftragnehmer/Adresse(); /schema = »http« }.
         wenn ausweise/länge > 0 { ego/schema = »https«. }

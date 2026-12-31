@@ -77,7 +77,10 @@ Erkläre || (kette | Text; fehler | Fehler)
 Bearbeite || (auftrag | *Http/HttpAuftrag) -> Fehler
 {
     wenn auftrag/Pfad() != »/« { ergo auftrag/Antworte(404). }
-    ergo auftrag/Antworte(200; »text/plain; charset=utf-8«; FormatiereTemp(»Hallo {}, niemand liest mit.\n«; auftrag/Gegenstelle())).
+    ## Erkunder nehmen HTTP/2, dann läuft jeder Auftrag in einem eigenen Faden, auch wenn sie über dieselbe Verbindung kommen
+    fassung | Text = weiche auftrag/Fassung() { /Http10 => »HTTP/1.0«. /Http11 => »HTTP/1.1«. /Http2 => »HTTP/2«. }.
+    ergo auftrag/Antworte(200; »text/plain; charset=utf-8«; FormatiereTemp(»Hallo {} über {}, niemand liest mit.\n«; auftrag/Gegenstelle();
+        fassung)).
 }
 
 Bediene || (auftragnehmer | *Http/HttpAuftragnehmer)

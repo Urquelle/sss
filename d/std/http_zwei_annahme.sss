@@ -1,0 +1,355 @@
+## Teil von std/http.sss: HTTP/2 im Auftragnehmer (RFC 9113, k/netzwerk.md 18.9)
+##
+## Der Faden einer Verbindung liest und verteilt nur. Jeder Auftrag bekommt einen eigenen, höchstens `HttpGrenzen/aufträge`
+## zugleich; weitere warten in `HttpBetrieb/wartende`, und wer fertig ist, nimmt sich den nächsten.
+##
+## Die Sperre des Betriebs kommt vor der einer Verbindung, nie umgekehrt.
+
+## So viele zurückgesetzte Ströme merkt sich eine Verbindung: Was für sie noch ankommt, war unterwegs, für andere ist es ein Fehler
+HTTP2_VERLASSENE || 100.
+## Um so viele darf die Zahl der Ströme, aus denen nichts wurde, die der ordentlich beendeten übersteigen. Wer ständig Aufträge
+## schickt und gleich wieder abbricht, macht uns Arbeit und sich keine.
+HTTP2_ABBRÜCHE   || 200.
+
+HTTP2_ANGABENZAHL || 4.
+HTTP2_ANGABEN | [HTTP2_ANGABENZAHL]Text = { »:method«; »:scheme«; »:authority«; »:path« }.
+
+## Was hinter `name` steht, sonst leer
+Http2Wert || (zeilen | *HpackZeilen; name | Text) -> Text
+{
+    für i | 0..zeilen/Anzahl()
+    {
+        z | HpackFeld = zeilen/Zeile(N64(i)).
+        wenn z/name == name { ergo z/wert. }
+    }
+    ergo »«.
+}
+
+## Hat diese Anfrage die Form, die HTTP/2 verlangt? Wenn nicht, bekommt sie keine Antwort, sondern wird zurückgesetzt.
+Http2AnfrageGilt || (zeilen | *HpackZeilen) -> Bool
+{
+    da | [HTTP2_ANGABENZAHL]N64 = {}.
+    gewöhnliche | Bool = unwahr.
+    für i | 0..zeilen/Anzahl()
+    {
+        z | HpackFeld = zeilen/Zeile(N64(i)).
+        wenn z/name/StartetMit(»:«)
+        {
+            ## Jede höchstens einmal, und vor allen anderen
+            wenn gewöhnliche { ergo unwahr. }
+            bekannt | Bool = unwahr.
+            für j | 0..HTTP2_ANGABENZAHL
+            {
+                wenn z/name != HTTP2_ANGABEN[j] { weiter. }
+                da[j] += 1.
+                bekannt = da[j] == 1.
+            }
+            wenn ¬bekannt { ergo unwahr. }
+            für b | Textbytes(z/wert) { wenn HttpIstSteuerzeichen(b) { ergo unwahr. } }
+            weiter.
+        }
+        gewöhnliche = wahr.
+        bytes | []N8 = Textbytes(z/wert).
+        am_rand | Bool = bytes/länge > 0 ∧ (HttpIstLeerraum(bytes[0]) ∨ HttpIstLeerraum(bytes[bytes/länge - 1])).
+        wenn am_rand ∨ ¬Http2ZeileGilt(z) { ergo unwahr. }
+        wenn z/name == »te« ∧ z/wert != »trailers« { ergo unwahr. }
+        ## Nennen beide einen Rechner, muss es derselbe sein
+        wenn z/name == »host« ∧ da[2] == 1 ∧ ¬HttpGleich(z/wert; Http2Wert(zeilen; »:authority«)) { ergo unwahr. }
+    }
+    methode | Text = Http2Wert(zeilen; »:method«).
+    wenn ¬HttpIstWort(Textbytes(methode)) { ergo unwahr. }
+    wenn methode == »CONNECT« { ergo da[1] == 0 ∧ da[2] == 1 ∧ da[3] == 0. }
+    pfad | Text = Http2Wert(zeilen; »:path«).
+    ergo da[1] == 1 ∧ (pfad/StartetMit(»/«) ∨ pfad == »*«).
+}
+
+impl Http2Verbindung
+{
+    ## Alles hier außer `Bedienen`, `Auslaufen` und `Abwarten` nur unter der Sperre
+
+    VorspannDa || (*ego) -> Bool
+    {
+        wenn ego/vorspann_da { ergo wahr. }
+        da | []N8 = ego/puffer[ego/von..ego/bis].
+        soll | []N8 = Textbytes(HTTP2_VORSPANN).
+        n | N64 = Min(da/länge; soll/länge).
+        wenn BytesAlsText(da[..n]) != BytesAlsText(soll[..n])
+        {
+            ego/grund = Http2Grund/PROTOKOLL.
+            ego/Hinauswerfen(/UngültigesFormat).
+            ergo unwahr.
+        }
+        ego/vorspann_da = n == soll/länge.
+        wenn ego/vorspann_da { ego/von += n. }
+        ergo ego/vorspann_da.
+    }
+
+    ZuVieleAbbrüche || (*ego) -> Bool { ergo ego/IstAnnahme() ∧ ego/abbrüche > HTTP2_ABBRÜCHE. }
+
+    BlockFristSetzen || (*ego)
+    {
+        weiche ego/dienst { /Etwas(b) => { ego/block_bis = Frist/In(b/betrieb/grenzen/kopfzeit). } /Nichts => {} }
+    }
+
+    ## Zu einem Strom, den es nicht mehr gibt: War das vielleicht schon unterwegs, als wir ihn beendet haben?
+    DarfNochKommen || (*ego; nummer | N64) -> Bool
+    {
+        wenn ¬ego/IstAnnahme() ∨ nummer > ego/letzte { ergo wahr. }
+        weiche ego/Strom(nummer) { /Etwas(*) => { ergo wahr. } /Nichts => {} }
+        für v | ego/verlassene { wenn v == nummer { ergo wahr. } }
+        ergo unwahr.
+    }
+
+    HatStröme || (*ego) -> Bool { ergo weiche ego/ströme { /Etwas(*) => wahr. /Nichts => unwahr. }. }
+
+    ## So viele Aufträge sind noch nicht zu Ende. Auch zurückgesetzte zählen, bis ihre Steuerung zurückgekehrt ist: Sonst ließen
+    ## sich mit Abbrechen beliebig viele starten.
+    Belegte || (*ego) -> N64
+    {
+        erg | N64 = 0.
+        rest | Option[*Http2Strom] = ego/ströme.
+        solange wahr
+        {
+            weiche rest
+            {
+                /Nichts   => { ergo erg. }
+                /Etwas(s) =>
+                {
+                    zu_ende | Bool = s/ende_gesendet ∧ (s/ende_da ∨ s/zurückgesetzt).
+                    wenn ¬zu_ende { erg += 1. }
+                    rest = s/nächster.
+                }
+            }
+        }
+        unerreichbar.
+    }
+
+    ## Die Kopfzeilen eines neuen Auftrags sind vollständig
+    AuftragDa || (*ego; nummer | N64) -> Fehler
+    {
+        kopfbytes | N64 = weiche ego/dienst { /Etwas(b) => b/betrieb/grenzen/kopfbytes. /Nichts => HTTP_KOPF_BYTES. }.
+        wenn ego/geht ∨ ego/Belegte() >= HTTP2_STRÖME
+        {
+            ## Lesen müssen wir sie trotzdem, sie können die Tafel ändern
+            ego/BlockLesen(&ego/zeilen; kopfbytes; N64/MAX) oder_ergo.
+            ## Nach dem Abschied weiß die Gegenseite schon, dass daraus nichts wird
+            wenn ego/geht { ergo /KeinFehler. }
+            ego/letzte = nummer.
+            ergo ego/Abweisen(nummer; Http2Grund/ABGELEHNT).
+        }
+        neu |= Http2StromNeu(/Nie) oder_ergo.
+        weiche neu
+        {
+            /Nichts   => { ergo /KeinSpeicher. }
+            /Etwas(s) =>
+            {
+                status | Fehler = ego/BlockLesen(&s/kopf; kopfbytes; N64/MAX).
+                ## Erst jetzt: Scheitert die Verbindung vorher, darf die Gegenseite ihn anderswo wiederholen
+                wenn status/IstIo() { ego/letzte = nummer. }
+                gilt | Bool = status/IstIo() ∧ (s/kopf/abgeschnitten ∨ Http2AnfrageGilt(&s/kopf)).
+                wenn gilt { status = ego/neue/VersucheAnhängen(s). }
+                wenn ¬gilt ∨ status/IstNio()
+                {
+                    s/Freigeben().
+                    wenn status/IstNio() { ergo status. }
+                    ergo ego/Abweisen(nummer; Http2Grund/PROTOKOLL).
+                }
+                s/verbindung = ego.
+                s/nummer = nummer.
+                s/sendefenster = ego/anfangsfenster.
+                s/empfangsfenster = HTTP2_FENSTER_ANNAHME_STROM.
+                s/kopf_da = wahr.
+                s/ende_da = ego/block_ende.
+                ## Ist sie keine Zahl, antwortet später 400
+                länge; gelesen |= LeseN64(Http2Wert(&s/kopf; »content-length«)).
+                wenn gelesen/IstIo() { s/angekündigt = /Etwas(länge). }
+                weiche ego/dienst { /Etwas(b) => { s/stillstand = b/betrieb/grenzen/stillstand. } /Nichts => {} }
+                s/nächster = ego/ströme.
+                ego/ströme = /Etwas(s).
+                ego/verweise += 1.
+                ergo /KeinFehler.
+            }
+        }
+    }
+
+    ## Dieser Auftrag bekommt keinen Strom
+    Abweisen || (*ego; nummer | N64; grund | N64) -> Fehler
+    {
+        ego/abbrüche += 1.
+        ego/stau += HTTP2_RAHMENKOPF + HTTP2_BYTES_NUMMER.
+        ergo ego/Zurücksetzen(nummer; grund).
+    }
+
+    ## `s` ist gerade herausgenommen
+    Verbuchen || (*ego; s | *Http2Strom)
+    {
+        wenn s/ende_gesendet ∧ ego/abbrüche > 0 { ego/abbrüche -= 1. }
+        ## Ohne Speicher dafür mit den nächsten
+        ego/Gutschreiben(s/daten/länge - s/gelesen).
+        ## Der Letzte sagt es dem, der liest: Ab jetzt ruht sie
+        wenn ¬ego/HatStröme() { ego/LeserAnstoßen(). }
+    }
+
+    ## Soll sich verabschieden, sobald es geht. Wartet auf nichts.
+    Auslaufen || (*ego)
+    {
+        ego/sperre/Sperren().
+        ego/auslaufen = wahr.
+        ego/LeserAnstoßen().
+        ego/sperre/Entsperren().
+    }
+
+    ## Liest, bis die Verbindung zu Ende ist oder sich beide Seiten verabschiedet haben. `unwahr`: Hat die Gegenseite beendet,
+    ## hört uns niemand mehr.
+    Bedienen || (*ego; b | *HttpBedienung) -> Bool
+    {
+        grenzen | *HttpGrenzen = &b/betrieb/grenzen.
+        beginn_bis | Frist = Frist/In(grenzen/kopfzeit).
+        ruht | Bool = unwahr.
+        ego/sperre/Sperren().
+        solange ego/fehler/IstIo()
+        {
+            wenn ego/auslaufen ∧ ¬ego/geht
+            {
+                ego/Verabschieden().
+                ego/geht = wahr.
+            }
+            wenn ego/geht ∧ ¬ego/HatStröme() { raus. }
+
+            ## Eine, von der noch nichts kam, ruht nicht: Ihr erster Auftrag ist vielleicht unterwegs
+            soll_ruhen | Bool = ¬ego/HatStröme() ∧ ego/begrüßt ∧ ego/block_nummer == 0.
+            wenn soll_ruhen != ruht
+            {
+                ruht = soll_ruhen.
+                ego/ruht_bis = Frist/In(grenzen/ruhe).
+                ego/sperre/Entsperren().
+                bleibt | Bool = wahr.
+                wenn ruht { bleibt = b/RuheBeginnen(). }
+                sonst { bleibt = b/RuheEnden(). }
+                ego/sperre/Sperren().
+                wenn ¬bleibt { ego/auslaufen = wahr. }
+                weiter.
+            }
+            wenn ego/neue/länge > 0
+            {
+                s | *Http2Strom = ego/neue/Entfernen(0).
+                ego/sperre/Entsperren().
+                wenn ¬b/betrieb/Vergeben(s) { Http2Abgeben(s; Http2Grund/ABGELEHNT). }
+                ego/sperre/Sperren().
+                weiter.
+            }
+
+            bis | Frist = /Nie.
+            wenn ¬ego/begrüßt { bis = beginn_bis. }
+            sonst wenn ego/block_nummer != 0 { bis = ego/block_bis. }
+            sonst wenn ruht { bis = ego/ruht_bis. }
+            ego/Einlesen(&ego/wächter; bis).
+
+            zu_langsam | Bool = (¬ego/begrüßt ∧ beginn_bis/IstAbgelaufen()) ∨ (ego/block_nummer != 0 ∧ ego/block_bis/IstAbgelaufen()).
+            wenn zu_langsam ∧ ego/fehler/IstIo()
+            {
+                ego/grund = Http2Grund/ZU_VIEL.
+                ego/Hinauswerfen(/Zeitüberschreitung).
+            }
+            wenn ruht ∧ ¬ego/HatStröme() ∧ ego/block_nummer == 0 ∧ ego/ruht_bis/IstAbgelaufen() { ego/auslaufen = wahr. }
+        }
+        ego/SpüleAlles(Frist/In(Zeitspanne/AusSekunden(HTTP_AUSKLANG))).
+        hört_uns | Bool = ego/grund != Http2Grund/KEINER ∨ (ego/geht ∧ ego/schreibfehler/IstIo()).
+        ## Was jetzt noch läuft, erreicht niemanden mehr
+        ego/Scheitern(/VerbindungGetrennt).
+        ego/sperre/Entsperren().
+        ergo hört_uns.
+    }
+
+    ## Wartet, bis keine Steuerung mehr einen Strom hat. Danach gehört die Verbindung nur noch dem Aufrufer.
+    Abwarten || (*ego)
+    {
+        solange ego/neue/länge > 0 { Http2Abgeben(ego/neue/Entfernen(ego/neue/länge - 1); Http2Grund/ABGELEHNT). }
+        ego/sperre/Sperren().
+        solange ego/verweise > 1 { NetzWarteAuf(&ego/frei; &ego/sperre; /Nie). }
+        ego/sperre/Entsperren().
+    }
+}
+
+## Der Auftrag aus `s` ist erledigt; `grund`, falls er nicht zu Ende ist
+Http2Abgeben || (s | *Http2Strom; grund | N64)
+{
+    v | *Http2Verbindung = s/verbindung.
+    ## Die Antwort ist ganz draußen, nur den Rest der Anfrage wollte niemand
+    warum | N64 = grund.
+    wenn s/ende_gesendet { warum = Http2Grund/KEINER. }
+    v/Entlassen(s; warum).
+    s/Freigeben().
+    v/VerweisAbgeben().
+}
+
+## Der Faden einer Verbindung, die sich auf HTTP/2 geeinigt hat
+Http2Bedienen || (b | *HttpBedienung)
+{
+    a | *HttpAuftrag = &b/auftrag.
+    neu; * |= Http2VerbindungNeu(a/verbindung; »«; /Etwas(b)).
+    weiche neu
+    {
+        /Nichts   => {}
+        /Etwas(v) =>
+        {
+            b/Anmelden(v).
+            a/klingt_aus = v/Bedienen(b).
+            b/Abmelden().
+            a/Trennen().
+            b/betrieb/Streichen(v).
+            v/Abwarten().
+            v/Räumen().
+        }
+    }
+}
+
+## Ein Faden für Aufträge über HTTP/2: erst `erster`, dann, was wartet
+Http2AufträgeBearbeiten || (erster | *Http2Strom)
+{
+    betrieb | *HttpBetrieb = weiche erster/verbindung/dienst { /Etwas(b) => b/betrieb. /Nichts => unerreichbar. }.
+    ## `erster` gibt es bald nicht mehr; wessen Auftrag es ist, setzt `Bearbeiten` jedes Mal
+    tcp | TcpVerbindung = erster/verbindung/tcp.
+    nächster | Option[*Http2Strom] = /Etwas(erster).
+    solange wahr
+    {
+        arena | Flexarenawirt = Flexarenawirt/Neu(&http_wirt; HTTP_ARENA_START).
+        auftrag; * |= Anfordern(HttpAuftrag; &http_wirt).
+        weiche auftrag { /Etwas(a) => { a/Einrichten(betrieb; tcp). } /Nichts => {} }
+        solange wahr
+        {
+            weiche nächster
+            {
+                /Nichts   => { raus. }
+                /Etwas(s) =>
+                {
+                    grund | N64 = Http2Grund/ABGELEHNT.
+                    weiche auftrag
+                    {
+                        /Nichts   => {}
+                        /Etwas(a) =>
+                        {
+                            a/Bearbeiten(s; &arena).
+                            grund = Http2Grund/INTERN.
+                        }
+                    }
+                    Http2Abgeben(s; grund).
+                }
+            }
+            nächster = betrieb/Nächster().
+        }
+        weiche auftrag
+        {
+            /Nichts   => {}
+            /Etwas(a) =>
+            {
+                a/Freigeben().
+                Freigeben(a; &http_wirt).
+            }
+        }
+        arena/Freigeben().
+        ## Danach kann der Betrieb schon freigegeben sein
+        nächster = betrieb/Aufhören().
+        weiche nächster { /Nichts => { ergo. } /Etwas(*) => {} }
+    }
+}

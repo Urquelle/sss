@@ -1,0 +1,132 @@
+## Prüfmodul für http2_auftragnehmer.sss und http2_auftragnehmer_warten.sss: eine Steuerung, die tut, was der Pfad sagt
+
+#import "http2_gegenseite.sss".
+#import "std/atomar.sss".
+#import "std/ea.sss".
+#import "std/http.sss".
+#import "std/kern.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+#import "std/tls.sss".
+#import "std/zeit.sss".
+#import "tls_gegenseite.sss".
+D || #import "http_dienst.sss".
+
+GROSS || 100000. ##* Bytes hinter `/viel`
+
+Amt || schablone
+{
+    d        | D/Dienst.
+    begonnen | N64.      ##* nur atomar: so viele Aufträge kamen bei der Steuerung an
+    halt     | N64.      ##* nur atomar: 1 lässt alle in `/halt` weiterlaufen
+    drin, weiter | Semaphor.
+    gemerkt  | Fehler.   ##* bevor `drin` steigt
+}
+
+impl Amt
+{
+    Beginne || (*ego; grenzen | HttpGrenzen = {}; fassungen | HttpFassungen = /AuchHttp2)
+    {
+        *ego = { /drin = Semaphor/Neu(0); /weiter = Semaphor/Neu(0) }.
+        ausweise | [1]TlsAusweis = { LiesAusweis(GUT) }.
+        ego/d/Beginne(ego; grenzen; ausweise; fassungen).
+        ausweise[0]/Freigeben().
+    }
+
+    RufAn || (*ego; einstellungen | []N8 = {}) -> Leitung { ergo RufAn(ego/d/adresse; einstellungen). }
+
+    Merke || (*ego; fehler | Fehler)
+    {
+        ego/gemerkt = fehler.
+        ego/drin/Abgeben().
+    }
+}
+
+impl HttpSteuerung für Amt
+{
+    Bearbeite || (*ego; a | *HttpAuftrag) -> Fehler
+    {
+        Addieren(&ego/begonnen; 1).
+        pfad | Text = a/Pfad().
+        wenn pfad == »/kopf«
+        {
+            PrüfeWahr(a/Fassung() == /Http2 ∧ a/IstVerschlüsselt(); »Fassung«).
+            t | Textwirt = {}.
+            final t/Freigeben().
+            t/FormatiereIn(»{} {}«; a/Methode()/Name(); a/Ziel()).
+            für z | a/Kopfzeilen() { t/FormatiereIn(»|{}={}«; z/name; z/wert). }
+            a/SetzeAntwortkopf(»X-Eigene«; »Ja«).
+            a/SetzeAntwortkopf(»Keep-Alive«; »timeout=5«).
+            ergo a/Antworte(200; »text/plain«; t/AlsText()).
+        }
+        wenn pfad == »/echo«
+        {
+            inhalt |= a/LeseAlles(N64/MAX) oder_ergo.
+            final inhalt/Freigeben().
+            ergo a/Antworte(200; »«; inhalt/Sicht()).
+        }
+        wenn pfad == »/strom«
+        {
+            ziel | *dyn SchreiberQuelle = a/Beginne(200; »text/plain«).
+            ziel/SchreibeRoh(Textbytes(»eins«)) oder_ergo.
+            a/Spüle() oder_ergo.
+            ziel/SchreibeRoh(Textbytes(»zwei«)) oder_ergo.
+            ergo /KeinFehler.
+        }
+        wenn pfad == »/viel«
+        {
+            viel | Liste[N8] = {}.
+            final viel/Freigeben().
+            viel/VersucheReserviere(GROSS) oder_ergo.
+            viel/länge = GROSS.
+            ergo a/Antworte(200; »«; viel/Sicht()).
+        }
+        wenn pfad == »/endlos«
+        {
+            ziel | *dyn SchreiberQuelle = a/Beginne(200; »«).
+            happen | [HTTP2_RAHMEN]N8 = {}.
+            solange wahr
+            {
+                *; status |= ziel/SchreibeRoh(happen).
+                wenn status/IstIo() { weiter. }
+                ego/Merke(status).
+                ergo status.
+            }
+        }
+        wenn pfad == »/lies«
+        {
+            ego/drin/Abgeben().
+            puffer | [HTTP2_BYTES_PING]N8 = {}.
+            solange wahr
+            {
+                n; status |= a/LeseRoh(puffer).
+                wenn n > 0 { weiter. }
+                ego/Merke(status).
+                ergo status.
+            }
+        }
+        wenn pfad == »/warte«
+        {
+            ego/drin/Abgeben().
+            ego/weiter/Nehmen().
+            ergo a/Antworte(200; »«; »gewartet«).
+        }
+        wenn pfad == »/halt«
+        {
+            solange Laden(&ego/halt) == 0 { Schlafen(1). }
+            ergo a/Antworte(200; »«; »hing«).
+        }
+        wenn pfad == »/halb«
+        {
+            ziel | *dyn SchreiberQuelle = a/Beginne(200; »«).
+            ziel/SchreibeRoh(Textbytes(»halb«)) oder_ergo.
+            ergo /NichtGefunden.
+        }
+        wenn pfad == »/nichts« { ergo /NichtGefunden. }
+        wenn pfad == »/leer« { ergo a/Antworte(204). }
+        wenn pfad == »/ungelesen« { ergo a/Antworte(413; »«; »zu viel«). }
+        ergo a/Antworte(200; »«; »klein«).
+    }
+}

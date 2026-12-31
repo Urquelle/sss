@@ -1,6 +1,6 @@
 # Concept: Networking (`std/netz`, `std/http`, TLS)
 
-**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4: WebSocket implemented (section 17, `d/std/websocket.sss`, `t/stdlib/websocket*.sss`); HTTP/2 implemented in the `HttpAuftraggeber` (section 18, `d/std/http_zwei.sss`, `d/std/hpack.sss`, `t/stdlib/http2*.sss`, `t/stdlib/hpack.sss`), still open in the `HttpAuftragnehmer` (`sss-knhy.10`).  
+**Status:** Stage 1 implemented (`d/std/netz.sss`, `d/std/netz_system.sss`, `t/stdlib/netz.sss`, `t/stdlib/netz_warten.sss`). Stage 2 implemented (sections 9 to 13): `Entpackleser`, `HttpAuftraggeber` and `HttpAuftragnehmer` (`d/std/http.sss`, `t/stdlib/http*.sss`) and IDNA (section 16, `d/std/idna.sss`, `t/stdlib/idna.sss`). Stage 3 implemented (sections 14 and 15: `d/std/tls.sss`, `d/std/tls_ausweis.sss`, `d/std/tls_system.sss`, `t/stdlib/tls*.sss`, `t/stdlib/https*.sss`). Stage 4: WebSocket implemented (section 17, `d/std/websocket.sss`, `t/stdlib/websocket*.sss`); HTTP/2 implemented on both sides (section 18, `d/std/http_zwei.sss`, `d/std/http_zwei_annahme.sss`, `d/std/hpack.sss`, `t/stdlib/http2*.sss`, `t/stdlib/hpack.sss`), still open in the `HttpAuftragnehmer` (`sss-knhy.10`).  
 **Related Issues:** `sss-knhy` (epic), `sss-knhy.1` to `sss-knhy.4` (stages), `sss-knhy.5` to `sss-knhy.7` (parts of stage 2, section 13), `sss-knhy.8` (part of stage 3, section 15), `sss-knhy.9` (WebSocket, section 17), `sss-knhy.4` and `sss-knhy.10` (HTTP/2, section 18), `sss-k537` (super-contracts behind `*dyn`, blocks stage 1), `sss-sfsk` (fibers), `sss-t6k3` (stale `Datei` copies)  
 **Depends On:** [allocator-and-io.md](allocator-and-io.md), [parallel-programming.md](parallel-programming.md), [contracts-impl-generics.md](contracts-impl-generics.md), [ffi.md](ffi.md)
 
@@ -336,6 +336,7 @@ Safe defaults, each adjustable by a named field in the last parameter of `Lausch
 | Limit | Default | Beyond it |
 |---|---|---|
 | connections at once | 256 | idle ones are closed, otherwise new ones wait |
+| requests at once over HTTP/2, all connections together (`aufträge`) | 256 | further ones wait (18.9) |
 | request line | 8 KiB | 414 |
 | headers | 64 KiB and 100 lines | 431 |
 | time for request line and headers | 10 s | 408, closed |
@@ -619,7 +620,7 @@ RFC 9113 and RFC 7541. The point is many requests at once over one connection. N
 
 - **Both sides, in two issues.** `sss-knhy.4` is frames, HPACK, ALPN and the `HttpAuftraggeber`, `sss-knhy.10` the `HttpAuftragnehmer`. Rejected: the asking side only; everything in one issue.
 - **Only with `https`, chosen by ALPN.** `http://` stays HTTP/1.1. Rejected: `h2c` on request; browsers do not speak it either, and it can be added later without breaking anything.
-- **On by default.** `HttpAuftraggeber/Neu(tls; /NurHttp11)` switches it off. Rejected: no switch (some other sides have a broken HTTP/2, and nobody can fix that from here); off by default.
+- **On by default.** `/NurHttp11` as the last parameter of `HttpAuftraggeber/Neu` and `HttpAuftragnehmer/Lauschen` switches it off. Rejected: no switch (some other sides have a broken HTTP/2, and nobody can fix that from here); off by default.
 - WebSocket always takes a connection of its own with HTTP/1.1.
 
 ### 18.2 Connections and streams
@@ -628,7 +629,7 @@ RFC 9113 and RFC 7541. The point is many requests at once over one connection. N
 - **No helper thread.** Whoever waits for something reads for everybody, hands out what arrives, and passes this role on when it has what it wants. So it also works in `#!`, and nothing runs that nobody started. The price: while nobody waits, nobody answers a `PING`, and a server that insists on one closes the connection. The next request then opens a new one. Rejected: a thread per connection, as in Go.
 - Only one thread writes at a time, and it takes along everything that is pending. A writer that gets stuck looks every 100 ms for what has arrived; otherwise two sides that both only write would block each other forever.
 - **Full.** If the other side allows no further stream (`MAX_CONCURRENT_STREAMS`), a further connection is opened. Rejected: waiting (a few long downloads would stop everything else). Several first requests at once may each open a connection; the ones nobody needs any more expire.
-- Idle connections count together with those of HTTP/1.1: 2 per target, 100 in total, 90 seconds. After more than a second of rest the next request first looks whether the other side has left.
+- Idle connections count together with those of HTTP/1.1: 2 per target, 100 in total, 90 seconds. After more than a second of rest the next request first looks for 10 ms whether the other side has left. With 1 ms a busy machine did not always get around to looking.
 - **Deadline and abort** concern one stream. The others do not notice, and the connection stays. If a request reaches its deadline and nothing at all arrived on the connection in the meantime, it is probably dead and gets no new streams.
 - Freeing an answer that was not read to its end sends `RST_STREAM` instead of closing the connection.
 
@@ -645,6 +646,8 @@ RFC 9113 and RFC 7541. The point is many requests at once over one connection. N
 - The Huffman code is canonical, so the lengths are enough; `#!` computes the rest.
 
 ### 18.5 Limits
+
+These are the ones of the `HttpAuftraggeber`; 18.9 has those of the `HttpAuftragnehmer`.
 
 | What | Value |
 |---|---|
@@ -664,10 +667,24 @@ RFC 9113 and RFC 7541. The point is many requests at once over one connection. N
 
 ### 18.7 Not in it
 
-`h2c`, server push (switched off), priorities, trailers for programs, WebSocket over HTTP/2, a dynamic table for writing.
+`h2c`, server push (switched off), priorities (RFC 9113 abolished them; what arrives is checked for its form and ignored), trailers for programs, WebSocket over HTTP/2 (a browser opens a connection of its own with HTTP/1.1 for it), a dynamic table for writing.
 
 ### 18.8 Tests
 
-Loopback and port 0 only. `t/stdlib/http2_gegenseite.sss` plays the other side frame by frame, also with broken ones: `t/stdlib/http2.sss` for the protocol, `t/stdlib/http2_warten.sss` for several threads, deadlines, aborting, full and dead connections. `t/stdlib/hpack.sss` has the examples of the RFC.
+Loopback and port 0 only. `t/stdlib/http2_gegenseite.sss` plays the other side frame by frame, also with broken ones: `t/stdlib/http2.sss` for the protocol, `t/stdlib/http2_warten.sss` for several threads, deadlines, aborting, full and dead connections. The same split for the accepting side: `t/stdlib/http2_auftragnehmer.sss` and `t/stdlib/http2_auftragnehmer_warten.sss`, both with the Steuerung in `t/stdlib/http2_amt.sss`; the second also lets both sides of `std/http` talk to each other. `t/stdlib/hpack.sss` has the examples of the RFC.
 
 By hand on 2026-12-31, Windows and Linux: against the HTTP/2 server of Node 26 (Windows only) with 16 threads and 1, 5 and 100 streams per connection, bodies of several megabytes in both directions, refused streams; and six public sites, all answered over HTTP/2.
+
+The accepting side by hand on 2026-12-31: Node 26 (Windows, VM and native) and curl 8.5 (Linux) with bodies of 5 and 20 MB, up to 100 requests at once, aborted requests; and h2spec 2.6 with 144 of 146 cases. The other two want an error for a stream that depends on itself, that is, for the abolished priorities.
+
+### 18.9 The accepting side
+
+- **Threads.** The thread of a connection reads, and only it. Every running request has a thread of its own, which afterwards takes the next waiting one. Requests of one connection therefore run at once, and a slow Steuerung stops nobody. Rejected: one request after the other per connection (that would be HTTP/1.1 with extra steps); a fixed number of threads kept ready.
+- **Two limits.** A connection may have 100 streams, and `HttpGrenzen/aufträge` (256) holds for all connections together. The first is announced, and beyond it a stream gets `REFUSED_STREAM`; beyond the second, requests wait in the order in which they came. It counts only HTTP/2, because with HTTP/1.1 `verbindungen` already limits the same. If no thread can be started but another one is running, the request waits for that one. The VM has room for about a hundred threads.
+- **What counts as running** is the Steuerung, not the stream: Whoever aborts a request does not get its place back before the Steuerung has returned. In addition 200 more aborted than finished requests end the connection with `ENHANCE_YOUR_CALM`. Together this is the protection against Rapid Reset.
+- **Windows.** 256 KiB per stream, refilled as the Steuerung reads, and 1 MiB per connection, refilled when the data has been read or thrown away. So the unread bodies of a connection never take more memory than that, however many streams it has.
+- **Times.** `kopfzeit` runs until the other side has said hello and for every header block; `stillstand` holds for each stream; `ruhe` begins when the last stream is finished. An open stream keeps the connection.
+- **The same Steuerung.** `:authority` arrives as `Host`, several `cookie` lines as one, and `Connection`, `Keep-Alive` and the like are left out of the answer. `Expect: 100-continue` is answered when the Steuerung begins to read. A body nobody read is dropped if little is missing, otherwise the stream ends with `RST_STREAM(NO_ERROR)` after the answer.
+- **Failing.** If the Steuerung fails before the answer, it is a 500, in the middle of it `RST_STREAM(INTERNAL_ERROR)`, and only for this stream. A header that breaks the protocol, or a `content-length` that does not match, ends the stream; what is only a bad request (400, 414, 431, 501) gets its answer.
+- **Ending.** `Beenden` sends `GOAWAY` with the last stream that is still being worked on, finishes these and closes. The other side may repeat everything after it with any method. The same happens when `ruhe` is over. Only an idle connection closed to make room ends without `GOAWAY`, as described in 11.3, because the new one is waiting for its place.
+- **Locks.** The lock of the `HttpBetrieb` comes before the one of the connection, never the other way round.
