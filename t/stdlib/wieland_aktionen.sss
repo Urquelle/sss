@@ -246,6 +246,56 @@ RestPrüfen || (ui | *Wieland; w | *Werte)
     PrüfeWahr(w/schnell == 1; »Schnellwahl«).
 }
 
+## Der Knoten von `id` im letzten Einzelbild
+Knopfdekor || (ui | *Wieland; id | Kennung) -> Dekor
+{
+    für k | ui/anordnung/knoten { wenn k/stil/kennung == id { ergo k/stil/dekor. } }
+    PrüfeWahr(unwahr; »Knopf gebaut«).
+    ergo {}.
+}
+
+Knopfbild || (ui | *Wieland)
+{
+    mehr | [1]Text = { »Kopie« }.
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /quer = /Anfang; /abstand = 6,0 })
+        {
+            ui/Knopf(»Text«).
+            ui/Symbolknopf(»Symbol«; /Archiv).
+            ui/Symbolknopf(»Klein«; /Archiv; { /größe = /Klein }).
+            ui/Symbolknopf(»Umrandet«; /Archiv; { /art = /Sekundär }).
+            mit m |= ui/Menüknopf(»Menü«; { /symbol = /Etwas(/Punkte); /nur_symbol = wahr }) {}
+            mit g |= ui/Knopfgruppe(»gruppe«) { g/Knopf(»Darin«). }
+            ui/Teilknopf(»Geteilt«; mehr).
+        }
+    }
+}
+
+## Von einem Symbolknopf ist in Ruhe nur das Symbol zu sehen (wie in CUI); mit Beschriftung oder auf Wunsch hat er einen Rand
+RänderPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    für 0..2 { Knopfbild(ui). }
+    PrüfeWahr(Knopfdekor(ui; ui/Kennung(»Text«))/rand_breite == 1,0; »ein Knopf mit Text hat einen Rand«).
+    ohne_rand | [5]Text = { »Symbol«; »Klein«; »Menü«; »Darin«; »Geteilt« }.
+    für name | ohne_rand
+    {
+        d | Dekor = Knopfdekor(ui; ui/Kennung(name)).
+        PrüfeWahr(d/rand_breite == 0,0 ∧ d/füllung/a == 0; name).
+    }
+    PrüfeWahr(Knopfdekor(ui; ui/Kennung(»Umrandet«))/rand_breite == 1,0; »ein Symbolknopf mit /Sekundär hat einen Rand«).
+    weiche ui/Vorbild(ui/Kennung(»Symbol«))
+    {
+        /Etwas(r) => { ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5). }
+        /Nichts => {}
+    }
+    für 0..2 { Knopfbild(ui). }
+    d | Dekor = Knopfdekor(ui; ui/Kennung(»Symbol«)).
+    PrüfeWahr(d/rand_breite == 0,0 ∧ d/füllung/a > 0; »unter dem Zeiger kommt die Fläche«).
+    ui/MausWeg().
+}
+
 Ausführen || () -> G32
 {
     einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
@@ -267,6 +317,7 @@ Ausführen || () -> G32
     KnöpfePrüfen(&ui; &w).
     HaltenPrüfen(&ui; &w).
     RestPrüfen(&ui; &w).
+    RänderPrüfen(&ui).
     #ausgabe 1618.
     ergo 0.
 }

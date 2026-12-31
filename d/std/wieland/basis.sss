@@ -29,7 +29,9 @@
 ##* Wie auffällig ein Knopf ist
 Knopfart || variante(N8)
 {
-    ##* Umrandet auf ruhiger Fläche (Standard)
+    ##* Ohne Angabe: mit Beschriftung wie `/Sekundär`, nur mit einem Symbol wie `/Geist`
+    Standard.
+    ##* Umrandet auf ruhiger Fläche
     Sekundär.
     ##* Die Hauptaktion in der Akzentfarbe
     Primär.
@@ -702,6 +704,12 @@ impl Wieland
     KnopfKern || (*ego; kennung | Kennung; text | Text; stil | KnopfStil; zusatz | KnopfZusatz = {}) -> Interaktion
     {
         t | *Farbtafel = ego/Maße().
+        art | Knopfart = stil/art.
+        wenn art == /Standard
+        {
+            art = /Sekundär.
+            wenn zusatz/nur_symbol { art = /Geist. }
+        }
         i | Interaktion = {}.
         lädt | Bool = stil/lädt ∧ ¬stil/deaktiviert.
         wenn lädt
@@ -729,7 +737,7 @@ impl Wieland
         schrift | Farbe = ego/Farbe(/Vordergrund).
         rand | Farbe = {}.
         rand_breite | D32 = 0,0.
-        weiche stil/art
+        weiche art
         {
             /Primär =>
             {
@@ -765,7 +773,7 @@ impl Wieland
         {
             fläche = ego/Farbe(/AkzentLeise).
             schrift = ego/Farbe(/AkzentText).
-            wenn stil/art == /Sekundär ∨ stil/art == /Umriss { rand = schrift. }
+            wenn art == /Sekundär ∨ art == /Umriss { rand = schrift. }
         }
         wenn stil/deaktiviert
         {
@@ -840,7 +848,8 @@ impl Wieland
         ergo i/geklickt.
     }
 
-    ##* Ein quadratischer Knopf mit Symbol; `beschriftung` ist der Name für Kennung und Kurzinfo: Sie erscheint von selbst,
+    ##* Ein quadratischer Knopf, von dem in Ruhe nur das Symbol zu sehen ist; die Fläche kommt beim Darüberfahren. Einen Rand
+    ##* bekommt er mit `/art = /Sekundär`. `beschriftung` ist der Name für Kennung und Kurzinfo: Sie erscheint von selbst,
     ##* `ui/Kurzinfo` danach gibt ihr einen anderen Text
     Symbolknopf || (*ego; beschriftung | Text; symbol | SymbolArt; stil | KnopfStil = {}) -> Bool
     {

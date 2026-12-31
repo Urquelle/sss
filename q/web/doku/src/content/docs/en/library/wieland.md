@@ -549,7 +549,7 @@ These are fields of the style, so a call without them looks as before:
 |---|---|---|
 | `Knopf` | `lädt` | shows a spinner and ignores clicks and keys, but keeps the focus |
 | `Knopf` | `symbol_ende` | an icon after the label |
-| `Knopf` | `art` | besides `/Sekundär`, `/Primär`, `/Geist` and `/Gefahr`: `/Umriss` has only a border, `/Verweis` looks like a link |
+| `Knopf` | `art` | besides `/Sekundär`, `/Primär`, `/Geist` and `/Gefahr`: `/Umriss` has only a border, `/Verweis` looks like a link. By default a button with text has a border (`/Sekundär`), and a `Symbolknopf` shows only its icon (`/Geist`) |
 | `Kontrollkästchen` | `teilweise` | a dash instead of the check: neither on nor off. A click toggles the value as usual |
 | `Kontrollkästchen` | `beschreibung` | a smaller second line that wraps |
 | `Schieberegler` | `mit_wert`, `nachkomma`, `einheit` | shows the value after the track, with decimals and a unit |

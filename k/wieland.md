@@ -343,7 +343,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 
 Was CUI an den einfachen Komponenten mehr hatte, steht in Feldern der Stile; ohne sie sieht alles aus wie vorher.
 
-- **Knopf:** `KnopfStil/lädt` zeigt einen Kreisel anstelle des Symbols. Der Knopf behält den Fokus, löst aber nichts aus und ist so lange auch kein Hauptknopf. `symbol_ende` steht hinter der Beschriftung. `Knopfart/Umriss` hat nur einen Rahmen, `Knopfart/Verweis` sieht aus wie `Link` und ist so hoch wie die Knöpfe daneben.
+- **Knopf:** `KnopfStil/lädt` zeigt einen Kreisel anstelle des Symbols. Der Knopf behält den Fokus, löst aber nichts aus und ist so lange auch kein Hauptknopf. `symbol_ende` steht hinter der Beschriftung. Ohne Angabe (`Knopfart/Standard`) ist ein Knopf mit Beschriftung `/Sekundär`, einer nur mit Symbol `/Geist`, wie in CUI. `Knopfart/Umriss` hat nur einen Rahmen, `Knopfart/Verweis` sieht aus wie `Link` und ist so hoch wie die Knöpfe daneben.
 - **Kontrollkästchen:** `KästchenStil/teilweise` ändert nur das Aussehen und die Stellung im Zugangsbaum (`/Gemischt`). Ein Klick schaltet `stand` um; ob es danach noch gemischt ist, rechnet das Programm im nächsten Einzelbild aus.
 - **Schieberegler:** `SchiebereglerStil` hat dieselben Felder wie Drehregler und Fader (`mit_wert`, `nachkomma`, `einheit`). Der Platz richtet sich nach dem längsten Wert, damit die Bahn beim Ziehen gleich lang bleibt.
 - **Dialog:** `Dialoglage` merkt sich Lage und Größe, solange er offen ist. `ZieheDialog` fragt eine einzige Interaktion ab und entscheidet nach dem Druckpunkt: der Rand (`DIALOG_RAND`) ändert die Größe, alles über dem Inhalt verschiebt. Verschoben steht er mit `/platz = /Fest`, vorher auf das Fenster begrenzt.

@@ -89,7 +89,7 @@ impl KnopfgruppenRahmen
     Knopf || (*ego; beschriftung | Text; stil | KnopfStil = {}) -> Bool
     {
         s | KnopfStil = stil.
-        wenn s/art == /Sekundär { s/art = /Geist. }
+        wenn s/art == /Standard ∨ s/art == /Sekundär { s/art = /Geist. }
         ego/Fuge().
         ergo ego/ui/Knopf(beschriftung; s).
     }
@@ -98,7 +98,7 @@ impl KnopfgruppenRahmen
     Symbolknopf || (*ego; beschriftung | Text; symbol | SymbolArt; stil | KnopfStil = {}) -> Bool
     {
         s | KnopfStil = stil.
-        wenn s/art == /Sekundär { s/art = /Geist. }
+        wenn s/art == /Standard ∨ s/art == /Sekundär { s/art = /Geist. }
         ego/Fuge().
         ergo ego/ui/Symbolknopf(beschriftung; symbol; s).
     }
@@ -230,7 +230,7 @@ impl Wieland
         wenn stil/art == /Geist { füllung = {}. rand = 0,0. }
         wenn stil/deaktiviert { füllung = MitAlpha(füllung; 0,0). fuge = MitAlpha(fuge; 0,5). }
         art | Knopfart = stil/art.
-        wenn art == /Sekundär { art = /Geist. }
+        wenn art == /Standard ∨ art == /Sekundär { art = /Geist. }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte;
             /dekor = { /füllung = füllung; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = rand; /radius = t/radius_steuerung }

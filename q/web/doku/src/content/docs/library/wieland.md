@@ -537,7 +537,7 @@ Das sind Felder des Stils, ein Aufruf ohne sie sieht also aus wie zuvor:
 |---|---|---|
 | `Knopf` | `lädt` | zeigt einen Ladekreis und übergeht Klicks und Tasten, behält aber den Fokus |
 | `Knopf` | `symbol_ende` | ein Symbol hinter der Beschriftung |
-| `Knopf` | `art` | außer `/Sekundär`, `/Primär`, `/Geist` und `/Gefahr`: `/Umriss` hat nur einen Rahmen, `/Verweis` sieht aus wie ein Link |
+| `Knopf` | `art` | außer `/Sekundär`, `/Primär`, `/Geist` und `/Gefahr`: `/Umriss` hat nur einen Rahmen, `/Verweis` sieht aus wie ein Link. Ohne Angabe hat ein Knopf mit Text einen Rand (`/Sekundär`), ein `Symbolknopf` zeigt nur sein Symbol (`/Geist`) |
 | `Kontrollkästchen` | `teilweise` | ein Strich statt des Hakens: weder an noch aus. Ein Klick schaltet den Wert wie üblich um |
 | `Kontrollkästchen` | `beschreibung` | eine kleinere zweite Zeile, die umbricht |
 | `Schieberegler` | `mit_wert`, `nachkomma`, `einheit` | zeigt den Wert hinter der Bahn, mit Nachkommastellen und Einheit |
