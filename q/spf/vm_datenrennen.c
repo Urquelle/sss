@@ -650,6 +650,34 @@ struct RENNEN_namensantwort_t
     RENNEN_namensantwort_t* nächste;
 };
 
+// SecBuffer und SecBufferDesc aus sspi.h
+typedef struct RENNEN_sspi_puffer_t
+{
+    n32 länge;
+    n32 art;
+    void* daten;
+} RENNEN_sspi_puffer_t;
+
+typedef struct RENNEN_sspi_puffer_liste_t
+{
+    n32 fassung;
+    n32 anzahl;
+    RENNEN_sspi_puffer_t* puffer;
+} RENNEN_sspi_puffer_liste_t;
+
+#define RENNEN_SSPI_SELBST_ANFORDERN 0x100ULL // ISC_REQ_ALLOCATE_MEMORY und ASC_REQ_ALLOCATE_MEMORY
+#define RENNEN_SSPI_ZERTIFIKAT       0x53U    // SECPKG_ATTR_REMOTE_CERT_CONTEXT
+#define RENNEN_CERT_CONTEXT_GRÖSSE   40ULL
+
+// NCryptKeyName aus ncrypt.h; die Texte sind UTF-16
+typedef struct RENNEN_schlüsselname_t
+{
+    const n16* name;
+    const n16* verfahren;
+    n32 art;
+    n32 merkmale;
+} RENNEN_schlüsselname_t;
+
 // Die Antwort liegt in Speicher, den C selbst anfordert. Oft hat ihn kurz vorher ein anderer Faden freigegeben, und dessen
 // Zugriffe sähen sonst wie Rennen aus.
 static void
@@ -660,6 +688,32 @@ rennen_namensantwort_vergessen(SPF_vm_rennen_t* r, const RENNEN_namensantwort_t*
         vm_rennen_vergessen(r, (n64)(uintptr_t)a, sizeof(*a));
         vm_rennen_vergessen(r, (n64)(uintptr_t)a->adresse, a->adresse != NULL ? (n64)a->länge : 0);
     }
+}
+
+// Auch SChannel fordert seine Ausgabe selbst an, wenn `wunsch` das verlangt; sonst gehören die Puffer dem Programm
+static void
+rennen_sspi_ausgabe_vergessen(SPF_vm_rennen_t* r, n64 wunsch, const RENNEN_sspi_puffer_liste_t* liste)
+{
+    if ((wunsch & RENNEN_SSPI_SELBST_ANFORDERN) == 0 || liste == NULL || liste->puffer == NULL)
+    {
+        return;
+    }
+    for (n32 i = 0; i < liste->anzahl; ++i)
+    {
+        const RENNEN_sspi_puffer_t* p = &liste->puffer[i];
+        vm_rennen_vergessen(r, (n64)(uintptr_t)p->daten, p->daten != NULL ? (n64)p->länge : 0);
+    }
+}
+
+static void
+rennen_weiten_text_vergessen(SPF_vm_rennen_t* r, const n16* text)
+{
+    n64 länge = 0;
+    while (text != NULL && text[länge] != 0)
+    {
+        länge += 1;
+    }
+    vm_rennen_vergessen(r, (n64)(uintptr_t)text, text != NULL ? (länge + 1) * sizeof(*text) : 0);
 }
 
 static void
@@ -687,6 +741,38 @@ vm_rennen_nach_fremd(
         if ((n32)ergebnis == 0 && werte[3] != 0)
         {
             rennen_namensantwort_vergessen(r, *(RENNEN_namensantwort_t* const*)(uintptr_t)werte[3]);
+        }
+        return;
+    }
+    // Auch nach einem Fehler: Dann steht in der Ausgabe die Meldung an die Gegenseite
+    if (anzahl >= 12 && rennen_heißt(symbol, "InitializeSecurityContextW"))
+    {
+        rennen_sspi_ausgabe_vergessen(r, werte[3], (const RENNEN_sspi_puffer_liste_t*)(uintptr_t)werte[9]);
+        return;
+    }
+    if (anzahl >= 9 && rennen_heißt(symbol, "AcceptSecurityContext"))
+    {
+        rennen_sspi_ausgabe_vergessen(r, werte[3], (const RENNEN_sspi_puffer_liste_t*)(uintptr_t)werte[6]);
+        return;
+    }
+    if (anzahl >= 3 && rennen_heißt(symbol, "QueryContextAttributesW"))
+    {
+        if ((n32)ergebnis == 0 && (n32)werte[1] == RENNEN_SSPI_ZERTIFIKAT && werte[2] != 0)
+        {
+            n64 zertifikat = *(const n64*)(uintptr_t)werte[2];
+            vm_rennen_vergessen(r, zertifikat, zertifikat != 0 ? RENNEN_CERT_CONTEXT_GRÖSSE : 0);
+        }
+        return;
+    }
+    if (anzahl >= 3 && rennen_heißt(symbol, "NCryptEnumKeys"))
+    {
+        const RENNEN_schlüsselname_t* s = (n32)ergebnis == 0 && werte[2] != 0
+            ? *(const RENNEN_schlüsselname_t* const*)(uintptr_t)werte[2] : NULL;
+        if (s != NULL)
+        {
+            vm_rennen_vergessen(r, (n64)(uintptr_t)s, sizeof(*s));
+            rennen_weiten_text_vergessen(r, s->name);
+            rennen_weiten_text_vergessen(r, s->verfahren);
         }
         return;
     }

@@ -8,6 +8,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **Wieland: Doppelklick an zwei Stellen (`sss-2qxg`):** Zwei schnelle Klicks an verschiedenen Stellen derselben Fläche galten als Doppelklick, etwa im Codeeditor. Jetzt dürfen sie höchstens 4 Punkte auseinanderliegen, beim Finger 16.
+- **Fehlalarm bei `--datenrennen` mit TLS unter Windows (`sss-m66o`):** Was SChannel ausgibt, liegt in Speicher, den vorher ein anderer Faden benutzt und freigegeben haben kann. Das galt manchmal als Datenrennen.
 
 ## [0.67.0] - 2026-12-31
 

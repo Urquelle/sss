@@ -137,7 +137,7 @@ Addieren || (ziel | *?T; zuwachs | T) -> T #eingebaut.
 - **Method:** vector clocks per thread, and for every eight bytes the last four accesses (as in ThreadSanitizer). `q/spf/vm_datenrennen.c`.
 - **What orders threads:** `Starten`, `Warten`, atomic operations on the same address, and the lock functions of the operating system, recognised by name (`SRWLOCK`, critical sections, events, pthread mutex, condition and rwlock, POSIX semaphores). Everything in `std/parallel.sss` is built on these.
 - **Only real races of this run:** code that did not run is not judged. An access may be forgotten after four others to the same eight bytes, so a race can be missed.
-- **Not seen:** accesses made by C code.
+- **Not seen:** accesses made by C code. Memory that C allocates itself and hands out (`getaddrinfo`, SChannel output, key names) may have been freed by another thread before; its history is forgotten when the call returns (`vm_rennen_nach_fremd`).
 - The counters of the allocators in `std/speicher.sss` do not order threads, otherwise each allocation would hide races.
 - One report per pair of source positions, at most 20. The JIT is off, so the run is much slower.
 - Library interface: `SPF_backend_optionen_t.datenrennen`; the number is in `SPF_backend_ergebnis_t.datenrennen`.
