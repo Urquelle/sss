@@ -189,6 +189,8 @@ Ausführen || ()
 - `Art()`, `Name()`, `Text()`, `Spanne()`, `Eltern()` and `Kinder()` work as in a workbench; lines count from the start
   of the code, and the file is called `<code>`. `Typ()` and `Bezug()` return `/Nichts`, because the code has not been
   checked anywhere yet.
+- `Zeichen()` names the operator of an expression or assignment as text, such as `+`, `¬` or `+=`, and is empty
+  otherwise. Whether `-` has one operand or two is told by `Art()`.
 - The tree is read-only: `Ersetze` and the other changes are errors. Build new code with `#code` and gaps instead.
 - `Code()` of a statement, declaration or member is a list with that one element, including its final period and a
   `#lokal` or `#marke` in front of it. Expressions and types stay single.

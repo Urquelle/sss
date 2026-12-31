@@ -41,6 +41,8 @@ void syn_platz_liste(BIS_speicher_t* sp, BIS_Feld(SYN_platz_t)* aus, BIS_feld_t*
 
 // Name, den ein Knoten nennt oder einführt; leer, wenn er keinen hat
 BIS_text_t syn_knoten_name(const SYN_knoten_t* k);
+// Das Zeichen von BINÄR, UNÄR und ZUWEISUNG, etwa `+`, `∧` oder `+=`; sonst leer
+BIS_text_t syn_knoten_zeichen(const SYN_knoten_t* k);
 BIS_text_t syn_knoten_quelltext(const SYN_knoten_t* k);
 
 // Zeilen und Spalten ab 1, Versätze in Bytes ab 0; ohne Quelltext ist alles 0

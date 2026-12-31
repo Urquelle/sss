@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **`knoten/Zeichen()` nennt den Operator (`std/ersteller.sss`, `sss-0jkp`):** `+`, `¬`, `+=` und alle übrigen als Text, für Knoten aus `Code` und aus einer Werkbank. Bisher ließen sich `a + b` und `a * b` nur am Text zwischen den Kindern unterscheiden. `d/beispiel_code_knoten.sss` leitet damit eine Formel ab.
+
 ### Geändert
 - **Übersetzte Programme im Browser und mit `--backend clang` rechnen schneller (`sss-ae3c`):** Liefert eine Routine eine Adresse, liegen nur noch die Verbunde in der Arena der Laufzeit, die sie wirklich liefern kann, und nicht mehr alle. Eine Wieland-Oberfläche mit 504 Elementen braucht je Einzelbild rund 27 % weniger Rechenzeit, nativ mit `--backend clang` rund 25 %. Das eingebaute Backend x64 machte es schon so.
 - **`PufferLeser` kopiert am Stück (`std/ea.sss`, `sss-lunq`):** Bisher ging jedes Byte einzeln durch eine Schleife. 1 MiB zu lesen dauert in der VM jetzt rund 0,1 ms statt 4 ms, ohne JIT und Optimierung 0,15 ms statt 1,1 s.

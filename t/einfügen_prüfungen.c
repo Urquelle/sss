@@ -913,6 +913,43 @@ einfügen_prüfer_knoten_prüfen(SPF_schöpfer_t* schöpfer, Einfügen_Prüfer* 
         "}\n"
         "GUT || Prüfe().\n"
         "Ausführen || () -> G32 { annahme(GUT). ergo 0. }\n"), "Art, Name, Text, Spanne, Eltern, Kinder");
+
+    TEST_ANNAHME(qs_einfügen_läuft(
+        "#import \"std/ersteller.sss\".\n"
+        "Binär || (c | Code; zeichen | Text) -> Bool\n"
+        "{\n"
+        "  weiche c/Knoten()/Art() { /AusdruckBinär => { } sonst => { ergo unwahr. } }\n"
+        "  ergo c/Knoten()/Zeichen() == zeichen.\n"
+        "}\n"
+        "Unär || (c | Code; zeichen | Text) -> Bool\n"
+        "{\n"
+        "  weiche c/Knoten()/Art() { /AusdruckUnär => { } sonst => { ergo unwahr. } }\n"
+        "  ergo c/Knoten()/Zeichen() == zeichen.\n"
+        "}\n"
+        "RECHNEN || Binär(#code { a + b }; »+«) ∧ Binär(#code { a - b }; »-«) ∧ Binär(#code { a * b }; »*«) ∧\n"
+        "  Binär(#code { a : b }; »:«) ∧ Binär(#code { a % b }; »%«) ∧ Binär(#code { a +% b }; »+%«) ∧\n"
+        "  Binär(#code { a -% b }; »-%«) ∧ Binär(#code { a *% b }; »*%«) ∧ Binär(#code { a <| b }; »<|«) ∧\n"
+        "  Binär(#code { a |> b }; »|>«).\n"
+        "VERGLEICHEN || Binär(#code { a == b }; »==«) ∧ Binär(#code { a != b }; »!=«) ∧ Binär(#code { a < b }; »<«) ∧\n"
+        "  Binär(#code { a <= b }; »<=«) ∧ Binär(#code { a > b }; »>«) ∧ Binär(#code { a >= b }; »>=«) ∧\n"
+        "  Binär(#code { a ∧ b }; »∧«) ∧ Binär(#code { a ∨ b }; »∨«).\n"
+        "EINSTELLIG || Unär(#code { -a }; »-«) ∧ Unär(#code { ¬a }; »¬«) ∧ Unär(#code { ~a }; »~«) ∧\n"
+        "  Unär(#code { &a }; »&«) ∧ Unär(#code { *a }; »*«).\n"
+        "Zuweisungen || () -> Bool\n"
+        "{\n"
+        "  k |= (#code { a = 1. a += 1. a -= 1. a *= 1. a := 1. a %= 1. a |= 1. F(a). })/Knoten()/Kinder().\n"
+        "  soll | [8]Text = { »=«; »+=«; »-=«; »*=«; »:=«; »%=«; »«; »« }.\n"
+        "  für i | 0..8 { wenn k[i]/Zeichen() != soll[i] { ergo unwahr. } }\n"
+        "  ## Wer keines hat: die Datei, ein Name, eine Klammer\n"
+        "  ergo (#code { a. })/Knoten()/Zeichen() == »« ∧ (#code { a })/Knoten()/Zeichen() == »« ∧\n"
+        "    (#code { (a + b) })/Knoten()/Zeichen() == »«.\n"
+        "}\n"
+        "ZUWEISEN || Zuweisungen().\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  annahme(RECHNEN). annahme(VERGLEICHEN). annahme(EINSTELLIG). annahme(ZUWEISEN).\n"
+        "  ergo 0.\n"
+        "}\n"), "Zeichen");
     return prüfung_ergebnis_erfolg();
 }
 

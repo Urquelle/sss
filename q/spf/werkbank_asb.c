@@ -1524,6 +1524,10 @@ wb_asb_knoten_ruf(
         {
             text = wb_asb_knoten_ort(bank, eintrag).datei;
         }
+        else if (feld == SPF_KNOTEN_TEXT_ZEICHEN)
+        {
+            text = syn_knoten_zeichen(eintrag->knoten);
+        }
         if (!wb_asb_vm_text(bank, sicht, text, ergebnis))
         {
             *fehler = bis_text("Werkbank: Speicher für Syntaxbaum-Texte ist erschöpft");

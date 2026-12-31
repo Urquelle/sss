@@ -59,6 +59,33 @@ FORMEL || #code { 3 * x * x + (x + 5) * 2 }
 Wert || (x | G32) -> G32 { ergo #einfügen FORMEL. }
 VORKOMMEN || Zähle(FORMEL/Knoten(); "x").
 
+## Die Ableitung nach `x`. Welcher Operator dasteht, sagt `Zeichen()`; eingesetzte Teile gelten als geklammert
+Ableitung || (knoten | Knotenkennung) -> Code
+{
+    teile |= knoten/Kinder().
+    weiche knoten/Art()
+    {
+        /AusdruckBezeichner => { wenn knoten/Name() == "x" { ergo #code { 1 }. } }
+        /AusdruckKlammer => { ergo Ableitung(teile[0]). }
+        /AusdruckBinär =>
+        {
+            u |= teile[0]/Code(). du |= Ableitung(teile[0]).
+            v |= teile[1]/Code(). dv |= Ableitung(teile[1]).
+            weiche knoten/Zeichen()
+            {
+                "+" => { ergo #code { #(du) + #(dv) }. }
+                "-" => { ergo #code { #(du) - #(dv) }. }
+                "*" => { ergo #code { #(du) * #(v) + #(u) * #(dv) }. }
+                sonst => { }
+            }
+        }
+        sonst => { }
+    }
+    ergo #code { 0 }.
+}
+
+Steigung || (x | G32) -> G32 { ergo #einfügen Ableitung(FORMEL/Knoten()). }
+
 ## --- Aus Parametern werden Felder ---
 
 ## Eine Schablone mit einem Feld je Parameter der Routine in `code`. Der Code eines Parameters ist ein Feld: `name | Typ.`
@@ -131,7 +158,7 @@ Ausführen || ()
     }).
 
     AusgabeZeile("x steht {}-mal in der Formel"; VORKOMMEN).
-    AusgabeZeile("Ihr Wert für 2 ist {}"; Wert(2)).
+    AusgabeZeile("Ihr Wert für 2 ist {}, ihre Steigung {}"; Wert(2); Steigung(2)).
 
     a | Zeichenauftrag = { /breite = 640; /höhe = 480; /titel = "Fenster" }.
     Zeichne(a/breite; a/höhe; a/titel).

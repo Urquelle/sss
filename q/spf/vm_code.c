@@ -324,7 +324,7 @@ typedef struct VM_codeknoten_t
     g32* kinder;
     g32 kinder_anzahl;
     // Adressen im Textbereich, beim ersten Lesen angelegt
-    n64 texte[3];
+    n64 texte[SPF_KNOTEN_TEXT_ANZAHL];
     n64 code;
     n64 kinder_adresse;
 } VM_codeknoten_t;
@@ -663,13 +663,14 @@ vm_code_knoten_ruf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_
             return true;
         }
         case SPF_WERKBANK_KNOTEN_TEXT:
-            if (feld < 0 || feld > SPF_KNOTEN_TEXT_DATEI)
+            if (feld < 0 || feld >= SPF_KNOTEN_TEXT_ANZAHL)
             {
                 *meldung = bis_text("VM: Unbekannter Syntaxbaum-Ruf in den Ersteller");
                 return false;
             }
             fach = &k->texte[feld];
             text = feld == SPF_KNOTEN_TEXT_DATEI ? baum->datei
+                : feld == SPF_KNOTEN_TEXT_ZEICHEN ? syn_knoten_zeichen(k->knoten)
                 : k->knoten == NULL ? (feld == SPF_KNOTEN_TEXT_QUELLTEXT ? baum->text : bis_text(""))
                 : feld == SPF_KNOTEN_TEXT_QUELLTEXT ? syn_knoten_quelltext(k->knoten) : syn_knoten_name(k->knoten);
             break;

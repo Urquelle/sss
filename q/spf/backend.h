@@ -81,6 +81,8 @@ enum
     SPF_KNOTEN_TEXT_QUELLTEXT = 0,
     SPF_KNOTEN_TEXT_NAME,
     SPF_KNOTEN_TEXT_DATEI,
+    SPF_KNOTEN_TEXT_ZEICHEN,
+    SPF_KNOTEN_TEXT_ANZAHL,
 };
 
 // Was die laufende VM dem Dienst hinter einem Ruf anbietet; gilt nur während dieses Rufs

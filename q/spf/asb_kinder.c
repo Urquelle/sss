@@ -585,6 +585,63 @@ syn_knoten_name(const SYN_knoten_t* k)
 }
 
 BIS_text_t
+syn_knoten_zeichen(const SYN_knoten_t* k)
+{
+    const char* erg = "";
+    if (k != NULL && k->art == AST_KNOTEN_ANWEISUNG_ZUWEISUNG)
+    {
+        switch (k->anweisung->zuweisung.op != NULL ? k->anweisung->zuweisung.op->art : SPF_GLIED_ZUWEISUNG)
+        {
+            case SPF_GLIED_ZUWEISUNG_PLUS:        erg = "+="; break;
+            case SPF_GLIED_ZUWEISUNG_MINUS:       erg = "-="; break;
+            case SPF_GLIED_ZUWEISUNG_STERN:       erg = "*="; break;
+            case SPF_GLIED_ZUWEISUNG_DOPPELPUNKT: erg = ":="; break;
+            case SPF_GLIED_ZUWEISUNG_PROZENT:     erg = "%="; break;
+            default:                              erg = "="; break;
+        }
+    }
+    else if (k != NULL && k->art == AST_KNOTEN_AUSDRUCK_UNÄR)
+    {
+        switch (k->ausdruck->unär.op)
+        {
+            case AST_AUSDRUCK_UNÄR_MINUS:        erg = "-"; break;
+            case AST_AUSDRUCK_UNÄR_NEGIERUNG:    erg = "¬"; break;
+            case AST_AUSDRUCK_UNÄR_INVERTIERUNG: erg = "~"; break;
+            case AST_AUSDRUCK_UNÄR_ADRESSE:      erg = "&"; break;
+            case AST_AUSDRUCK_UNÄR_DEREF:        erg = "*"; break;
+            default: break;
+        }
+    }
+    else if (k != NULL && k->art == AST_KNOTEN_AUSDRUCK_BINÄR)
+    {
+        switch (k->ausdruck->binär.op)
+        {
+            case AST_AUSDRUCK_BINÄR_ADDITION:           erg = "+"; break;
+            case AST_AUSDRUCK_BINÄR_SUBTRAKTION:        erg = "-"; break;
+            case AST_AUSDRUCK_BINÄR_MULTIPLIKATION:     erg = "*"; break;
+            case AST_AUSDRUCK_BINÄR_DIVISION:           erg = ":"; break;
+            case AST_AUSDRUCK_BINÄR_MODULO:             erg = "%"; break;
+            case AST_AUSDRUCK_BINÄR_GLEICH:             erg = "=="; break;
+            case AST_AUSDRUCK_BINÄR_UNGLEICH:           erg = "!="; break;
+            case AST_AUSDRUCK_BINÄR_KLEINER:            erg = "<"; break;
+            case AST_AUSDRUCK_BINÄR_KLEINER_GLEICH:     erg = "<="; break;
+            case AST_AUSDRUCK_BINÄR_GRÖẞER:             erg = ">"; break;
+            case AST_AUSDRUCK_BINÄR_GRÖẞER_GLEICH:      erg = ">="; break;
+            case AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS:  erg = "<|"; break;
+            case AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS: erg = "|>"; break;
+            case AST_AUSDRUCK_BINÄR_LUND:               erg = "∧"; break;
+            case AST_AUSDRUCK_BINÄR_LODER:              erg = "∨"; break;
+            case AST_AUSDRUCK_BINÄR_ADD_UMBRUCH:        erg = "+%"; break;
+            case AST_AUSDRUCK_BINÄR_SUB_UMBRUCH:        erg = "-%"; break;
+            case AST_AUSDRUCK_BINÄR_MUL_UMBRUCH:        erg = "*%"; break;
+            case AST_AUSDRUCK_BINÄR_ERFÜLLT:            erg = "|"; break;
+            default: break;
+        }
+    }
+    return bis_text((char*)erg);
+}
+
+BIS_text_t
 syn_knoten_quelltext(const SYN_knoten_t* k)
 {
     if (k == NULL || k->spanne.von.text.daten == NULL || k->spanne.von.text.größe <= 0)

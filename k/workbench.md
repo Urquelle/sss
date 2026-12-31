@@ -91,6 +91,7 @@ Example: `d/beispiel_werkbank_generator.sss` (generates `impl <Typ> { AlsJson }`
   - `k/Art() -> Knotenart`: 1:1 mirror of the C node kinds (`Syn_Knoten_Art` in `q/spf/asb.h`, including `/Datei` for file roots; verified by a mirror test in `t/werkbank_prüfungen.c`).
   - `k/Text() -> Text`: source slice covered by the node's span (valid until `Zerstöre`).
   - `k/Name() -> Text`: identifier, declaration, type, or file name (empty otherwise).
+  - `k/Zeichen() -> Text`: operator of a binary or unary expression or an assignment, for example `+`, `¬` or `+=` (empty otherwise). The analysis turns `a += b` with an overloaded operator into `a = a + b`; afterwards it is `=` there.
   - `k/Spanne() -> Spanne`: `{ datei, zeile, spalte, end_zeile, end_spalte, anfang, ende }` (1-based lines/UTF-8 columns, 0-based byte offsets).
   - `k/Eltern() -> Option[Knotenkennung]` and `k/Kinder() -> []Knotenkennung`: current parent and direct children in syntactic order.
 - **Rewriting (only between `PhaseBeendet(/Parsen)` of a file and the start of its semantic analysis)**:

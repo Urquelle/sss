@@ -344,6 +344,7 @@ KNOTEN_ZAHL_HAT_BEZUG  || 9.
 KNOTEN_TEXT_QUELLTEXT  || 0.
 KNOTEN_TEXT_NAME       || 1.
 KNOTEN_TEXT_DATEI      || 2.
+KNOTEN_TEXT_ZEICHEN    || 3.
 
 KNOTEN_AKTION_ERSETZE         || 0.
 KNOTEN_AKTION_FÜGE_DAVOR_EIN  || 1.
@@ -463,6 +464,13 @@ impl Knotenkennung
     Name || (*ego) -> Text
     {
         ergo WerkbankKnotenText(ego/kennung; KNOTEN_TEXT_NAME).
+    }
+
+    ##* Das Zeichen von `/AusdruckBinär`, `/AusdruckUnär` und `/AnweisungZuweisung`, etwa `+`, `¬` oder `+=`, sonst leer.
+    ##* Die Semantik macht aus `a += b` mit überladenem Operator `a = a + b`; danach ist es dort `=`.
+    Zeichen || (*ego) -> Text
+    {
+        ergo WerkbankKnotenText(ego/kennung; KNOTEN_TEXT_ZEICHEN).
     }
 
     ##* Quellspanne dieses Knotens

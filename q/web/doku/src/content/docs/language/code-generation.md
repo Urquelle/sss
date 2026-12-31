@@ -189,6 +189,8 @@ Ausführen || ()
   Ausdruck oder Typ ist selbst die Wurzel.
 - `Art()`, `Name()`, `Text()`, `Spanne()`, `Eltern()` und `Kinder()` gehen wie in einer Werkbank; Zeilen zählen vom Anfang des
   Codes, und die Datei heißt `<code>`. `Typ()` und `Bezug()` ergeben `/Nichts`, weil der Code noch nirgends geprüft ist.
+- `Zeichen()` nennt den Operator eines Ausdrucks oder einer Zuweisung als Text, etwa `+`, `¬` oder `+=`, und ist sonst leer.
+  Ob `-` ein oder zwei Operanden hat, sagt `Art()`.
 - Der Baum ist schreibgeschützt: `Ersetze` und die übrigen Änderungen sind Fehler. Neuen Code baut man mit `#code` und
   Lücken.
 - `Code()` einer Anweisung, einer Deklaration oder eines Mitglieds ist eine Liste mit diesem einen Element, samt Punkt am
