@@ -22,13 +22,13 @@ Oklab || schablone
     l, a, b | D32.
 }
 
-SrgbZuLinear || (c | D32) -> D32
+#lokal SrgbZuLinear || (c | D32) -> D32
 {
     wenn c <= 0,04045 { ergo c : 12,92. }
     ergo Potenz((c + 0,055) : 1,055; 2,4).
 }
 
-LinearZuSrgb || (c | D32) -> D32
+#lokal LinearZuSrgb || (c | D32) -> D32
 {
     x | D32 = c.
     wenn x < 0,0 { x = 0,0. }
@@ -37,14 +37,14 @@ LinearZuSrgb || (c | D32) -> D32
     ergo 1,055 * Potenz(x; 1,0 : 2,4) - 0,055.
 }
 
-KubikWurzel || (x | D32) -> D32
+#lokal KubikWurzel || (x | D32) -> D32
 {
     wenn x <= 0,0 { ergo 0,0. }
     ergo Potenz(x; 1,0 : 3,0).
 }
 
 ##* Wandelt einen 0..1-Wert in ein Byte (gerundet)
-ZuByte || (x | D32) -> N8
+#lokal ZuByte || (x | D32) -> N8
 {
     erg | N8 = N8(Boden(Begrenze(x; 0,0; 1,0) * 255,0 + 0,5)).
     ergo erg.
@@ -274,7 +274,7 @@ FarbToken || variante(N8)
 TOKEN_ANZAHL || N64(FarbToken/Reihe6) + 1.
 
 ##* Die Werte eines Akzents im hellen und im dunklen Modus
-AkzentWerte || schablone
+#lokal AkzentWerte || schablone
 {
     akzent, stark, vorne, steuer_an, steuer_zeichen | N32.
     leise_alpha | N8.
@@ -301,7 +301,7 @@ Schatten || schablone
     anzahl | N64.
 }
 
-AW || (akzent | N32; stark | N32; vorne | N32; steuer_an | N32; steuer_zeichen | N32; leise_alpha | N8) -> AkzentWerte
+#lokal AW || (akzent | N32; stark | N32; vorne | N32; steuer_an | N32; steuer_zeichen | N32; leise_alpha | N8) -> AkzentWerte
 {
     erg | AkzentWerte = {
         /akzent = akzent; /stark = stark; /vorne = vorne; /steuer_an = steuer_an;
@@ -310,7 +310,7 @@ AW || (akzent | N32; stark | N32; vorne | N32; steuer_an | N32; steuer_zeichen |
     ergo erg.
 }
 
-AkzentHell || (a | Akzent) -> AkzentWerte
+#lokal AkzentHell || (a | Akzent) -> AkzentWerte
 {
     ergo weiche a
     {
@@ -325,7 +325,7 @@ AkzentHell || (a | Akzent) -> AkzentWerte
     }.
 }
 
-AkzentDunkel || (a | Akzent) -> AkzentWerte
+#lokal AkzentDunkel || (a | Akzent) -> AkzentWerte
 {
     ergo weiche a
     {
@@ -446,7 +446,7 @@ impl Farbtafel
     }
 }
 
-Ebene2 || (a | Schattenebene; b | Schattenebene) -> Schatten
+#lokal Ebene2 || (a | Schattenebene; b | Schattenebene) -> Schatten
 {
     erg | Schatten = {}.
     erg/ebenen[0] = a.
@@ -455,7 +455,7 @@ Ebene2 || (a | Schattenebene; b | Schattenebene) -> Schatten
     ergo erg.
 }
 
-Ebene1 || (a | Schattenebene) -> Schatten
+#lokal Ebene1 || (a | Schattenebene) -> Schatten
 {
     erg | Schatten = {}.
     erg/ebenen[0] = a.
@@ -463,7 +463,7 @@ Ebene1 || (a | Schattenebene) -> Schatten
     ergo erg.
 }
 
-SchattenEbene || (dy | D32; unschärfe | D32; ausbreitung | D32; deckkraft | D32) -> Schattenebene
+#lokal SchattenEbene || (dy | D32; unschärfe | D32; ausbreitung | D32; deckkraft | D32) -> Schattenebene
 {
     erg | Schattenebene = { /dy = dy; /unschärfe = unschärfe; /ausbreitung = ausbreitung; /deckkraft = deckkraft }.
     ergo erg.
@@ -482,10 +482,10 @@ SchriftAuf || (grund | Farbe; verhältnis | D32) -> Farbe
 }
 
 ##* Unter dieser Buntheit gilt eine Hausfarbe als Grau und hat keinen brauchbaren Farbton
-BUNT_MIN || 0,03.
+#lokal BUNT_MIN || 0,03.
 
 ##* Setzt die Token des Akzents nach der Hausfarbe `farbe`
-SetzeHausfarbe || (p | *Farbtafel; farbe | Farbe; modus | Farbmodus)
+#lokal SetzeHausfarbe || (p | *Farbtafel; farbe | Farbe; modus | Farbmodus)
 {
     haus | Farbe = farbe.
     haus/a = 255.
@@ -511,7 +511,7 @@ SetzeHausfarbe || (p | *Farbtafel; farbe | Farbe; modus | Farbmodus)
 }
 
 ##* Hebt Schrift, Ränder und Töne für hohen Kontrast an
-HebeKontrast || (p | *Farbtafel; modus | Farbmodus)
+#lokal HebeKontrast || (p | *Farbtafel; modus | Farbmodus)
 {
     p/Setze(/Vordergrund; Grau(0,0)).
     wenn modus == /Dunkel { p/Setze(/Vordergrund; Grau(1,0)). }
@@ -838,7 +838,7 @@ Feder || schablone
     dämpfung       | D32 = 29,7.
 }
 
-FEDER_RUHE || 0,001.
+#lokal FEDER_RUHE || 0,001.
 
 impl Feder
 {
@@ -917,7 +917,7 @@ impl Feder
 ## Palette: Modus, Akzent, Überblendung und reduzierte Bewegung
 ## ---------------------------------------------------------------------------
 
-GleicheVorgabe || (a | *Palettenvorgabe; b | *Palettenvorgabe) -> Bool
+#lokal GleicheVorgabe || (a | *Palettenvorgabe; b | *Palettenvorgabe) -> Bool
 {
     wenn a/dichte != b/dichte ∨ a/schriftfaktor != b/schriftfaktor { ergo unwahr. }
     farbe | Bool = weiche a/akzentfarbe

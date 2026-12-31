@@ -62,17 +62,17 @@ StatuskreisStil || schablone
     bleibt | Bool.
 }
 
-Statuszustand || schablone
+#lokal Statuszustand || schablone
 {
     stand | Vorgang.
     seit | D64.
 }
 
 ## So lange steht das Ergebnis eines Statuskreises, und so lange löst es sich auf
-STATUS_STEHT || 1,8.
-STATUS_LÖST || 0,6.
+#lokal STATUS_STEHT || 1,8.
+#lokal STATUS_LÖST || 0,6.
 
-LaderInhalt || schablone
+#lokal LaderInhalt || schablone
 {
     form | Laderform.
     zeit | D32.
@@ -224,7 +224,7 @@ impl Maler für LaderInhalt
 }
 
 ## Deckkraft, die an beiden Enden eines Laufs auf null geht
-MitteSicht || (a | D32) -> D32 { ergo Begrenze(Min(a; 1,0 - a) * 4,0; 0,0; 1,0). }
+#lokal MitteSicht || (a | D32) -> D32 { ergo Begrenze(Min(a; 1,0 - a) * 4,0; 0,0; 1,0). }
 
 impl Wieland
 {

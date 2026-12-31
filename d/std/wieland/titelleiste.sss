@@ -51,7 +51,7 @@ TitelleistenRahmen || schablone
 }
 
 ## Das Zeichen eines Fensterknopfs, zehn Punkte groß, mit Linien genau auf Pixeln: Strich, Quadrat, zwei Quadrate, Kreuz
-MaleFensterzeichen || (z | *Zeichner; fläche | Rechteck; art | Fensteraktion; farbe | Farbe)
+#lokal MaleFensterzeichen || (z | *Zeichner; fläche | Rechteck; art | Fensteraktion; farbe | Farbe)
 {
     skala | D32 = z/skalierung.
     dicke | D32 = Max(1,0; Boden(skala)) : skala.
@@ -83,7 +83,7 @@ MaleFensterzeichen || (z | *Zeichner; fläche | Rechteck; art | Fensteraktion; f
 }
 
 ## Der Umriss eines Quadrats; die Ecken werden nur einmal gemalt
-MaleQuadrat || (z | *Zeichner; x | D32; y | D32; seite | D32; dicke | D32; farbe | Farbe)
+#lokal MaleQuadrat || (z | *Zeichner; x | D32; y | D32; seite | D32; dicke | D32; farbe | Farbe)
 {
     z/Voll({ /x = x; /y = y; /breite = seite; /höhe = dicke }; farbe).
     z/Voll({ /x = x; /y = y + seite - dicke; /breite = seite; /höhe = dicke }; farbe).

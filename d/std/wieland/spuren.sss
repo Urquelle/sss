@@ -112,7 +112,7 @@ UhrzeitstrichText || (ui | *Wieland; mitternacht | D64; t | D64; schritt | D64) 
 }
 
 ##* `+` oder `-`, vom Ziffernblock oder getippt: 1, -1 oder 0
-NimmReinblendtaste || (ui | *Wieland) -> G32
+#lokal NimmReinblendtaste || (ui | *Wieland) -> G32
 {
     wenn ui/NimmTaste(/NumPlus) ∨ NimmZeichen(ui; 43) { NimmZeichen(ui; 43). ergo 1. }
     wenn ui/NimmTaste(/NumMinus) ∨ NimmZeichen(ui; 45) { NimmZeichen(ui; 45). ergo -1. }
@@ -255,7 +255,7 @@ MesszeileAb || (s | []Messspanne; spur | N32; tiefe | N32) -> N64
 }
 
 ##* Die erste Spanne in `ab` bis vor `ende` (eine Zeile), die nach `t` endet
-MesszeileNach || (s | []Messspanne; ab | N64; ende | N64; t | D64) -> N64
+#lokal MesszeileNach || (s | []Messspanne; ab | N64; ende | N64; t | D64) -> N64
 {
     lo | N64 = ab.
     hi | N64 = ende.
@@ -302,14 +302,14 @@ MessspanneKind || (s | []Messspanne; nr | N64) -> G32
 ## 4. Bild
 ## ---------------------------------------------------------------------------
 
-SPUREN_LINEAL || 24,0.
+#lokal SPUREN_LINEAL || 24,0.
 SPUREN_MARKEN || 18,0.
 SPUREN_NAMEN  || 132,0.
-SPUREN_RAND   || 8,0.
-SPUREN_OBEN   || 4,0.
+#lokal SPUREN_RAND   || 8,0.
+#lokal SPUREN_OBEN   || 4,0.
 
 ##* Wo eine Spur im Inhalt liegt
-Spurlage || schablone
+#lokal Spurlage || schablone
 {
     oben, höhe | D32.
     ##* Alle Zeilen, auch wenn sie eingeklappt ist
@@ -317,14 +317,14 @@ Spurlage || schablone
 }
 
 ##* Eine Zeile einer Spur und ihre Spannen `ab` bis vor `ende`
-Messzeile || schablone
+#lokal Messzeile || schablone
 {
     spur, tiefe | N32.
     ab, ende | N64.
 }
 
 ##* Was gezeichnet wird: eine Spanne oder ein Lauf von Spannen, die zusammen schmaler als ein Punkt sind (`stelle` -1)
-Messblock || schablone
+#lokal Messblock || schablone
 {
     von, bis | D64.
     y | D32.
@@ -333,7 +333,7 @@ Messblock || schablone
     farbe | Farbe.
 }
 
-Spurbogen || schablone
+#lokal Spurbogen || schablone
 {
     von, nach | D64.
     y0, y1 | D32.
@@ -341,7 +341,7 @@ Spurbogen || schablone
     gestrichelt, stark | Bool.
 }
 
-SpurenBild || schablone
+#lokal SpurenBild || schablone
 {
     ui | *Wieland.
     spuren | []Messspur.
@@ -426,7 +426,7 @@ impl SpurenBild
 
 ##* Zeichnet ein Lineal in `r`: Striche bei Vielfachen von `schritt` ab `ursprung`, beschriftet, dazu Linien durch `gitter`.
 ##* Mit `mitternacht` liegt bei `ursprung` diese Mitternacht, und die Striche tragen Uhrzeiten.
-MaleZeitlineal || (ui | *Wieland; z | *Zeichner; r | Rechteck; gitter | Rechteck; von | D64; bis | D64; ursprung | D64; schritt | D64;
+#lokal MaleZeitlineal || (ui | *Wieland; z | *Zeichner; r | Rechteck; gitter | Rechteck; von | D64; bis | D64; ursprung | D64; schritt | D64;
                    mitternacht | Option[D64] = /Nichts)
 {
     wenn ¬(bis > von) ∨ ¬(schritt > 0,0) { ergo. }
@@ -456,7 +456,7 @@ MaleZeitlineal || (ui | *Wieland; z | *Zeichner; r | Rechteck; gitter | Rechteck
 }
 
 ##* Eine Pfeilspitze bei (`x`; `y`), die nach (`dx`; `dy`) zeigt
-MalePfeilspitze || (z | *Zeichner; x | D32; y | D32; dx | D32; dy | D32; größe | D32; farbe | Farbe)
+#lokal MalePfeilspitze || (z | *Zeichner; x | D32; y | D32; dx | D32; dy | D32; größe | D32; farbe | Farbe)
 {
     l | D32 = Wurzel(dx * dx + dy * dy).
     wenn l < 0,001 { ergo. }
@@ -632,7 +632,7 @@ impl SpurenBild
 ## 5. Bedienung
 ## ---------------------------------------------------------------------------
 
-SpurenZustand || schablone
+#lokal SpurenZustand || schablone
 {
     ##* 0: ruhig, 1: verschiebt, 2: misst
     modus | N8.
@@ -646,7 +646,7 @@ SpurenZustand || schablone
 }
 
 ##* Was der Kern einer Spurenansicht in einem Einzelbild braucht
-SpurenLauf || schablone
+#lokal SpurenLauf || schablone
 {
     ui | *Wieland.
     z | *SpurenZustand.
@@ -743,7 +743,7 @@ impl SpurenLauf
 }
 
 ## Die Farbe einer Spanne: ihre eigene oder eine Reihenfarbe nach dem Namen
-MessspanneFarbe || (farben | []Farbe; s | *Messspanne) -> Farbe
+#lokal MessspanneFarbe || (farben | []Farbe; s | *Messspanne) -> Farbe
 {
     wenn s/farbe != /Standard { ergo farben[N64(s/farbe)]. }
     h | N64 = KENNUNG_SAAT.
@@ -1052,7 +1052,7 @@ impl Wieland
 }
 
 ##* Abstand des Punkts (`x`; `y`) von der Strecke `a` bis `b`
-AbstandZurStrecke || (x | D32; y | D32; a | Vek2; b | Vek2) -> D32
+#lokal AbstandZurStrecke || (x | D32; y | D32; a | Vek2; b | Vek2) -> D32
 {
     dx | D32 = b/x - a/x.
     dy | D32 = b/y - a/y.
@@ -1065,7 +1065,7 @@ AbstandZurStrecke || (x | D32; y | D32; a | Vek2; b | Vek2) -> D32
 }
 
 ## Welche Spanne unter dem Zeiger liegt, mit einem Punkt Nachsicht für schmale, oder -1
-SpannenTreffer || (bild | *SpurenBild; p | *Rechteck; zeilen | []Messzeile; s | []Messspanne; mx | D32; my | D32) -> G32
+#lokal SpannenTreffer || (bild | *SpurenBild; p | *Rechteck; zeilen | []Messzeile; s | []Messspanne; mx | D32; my | D32) -> G32
 {
     y | D32 = my - p/y + bild/sicht/y.
     t | D64 = bild/Zeit(p; mx).
@@ -1085,7 +1085,7 @@ SpannenTreffer || (bild | *SpurenBild; p | *Rechteck; zeilen | []Messzeile; s | 
     ergo -1.
 }
 
-SpurenBlock || (ui | *Wieland; bild | *SpurenBild; s | []Messspanne; nr | N64; farben | []Farbe; ziel | *Liste[Messblock])
+#lokal SpurenBlock || (ui | *Wieland; bild | *SpurenBild; s | []Messspanne; nr | N64; farben | []Farbe; ziel | *Liste[Messblock])
 {
     k | *Messspanne = &s[nr].
     wenn N64(k/spur) >= bild/spuren/länge ∨ (k/tiefe > 0 ∧ bild/spuren[N64(k/spur)]/eingeklappt) { ergo. }
@@ -1095,7 +1095,7 @@ SpurenBlock || (ui | *Wieland; bild | *SpurenBild; s | []Messspanne; nr | N64; f
 }
 
 ## Die sichtbaren Spannen einer Zeile; was schmaler als ein Punkt ist, wird mit seinen Nachbarn zu einem Lauf
-SpurenZeileLegen || (ui | *Wieland; bild | *SpurenBild; ze | *Messzeile; s | []Messspanne; farben | []Farbe; plot_b | D32; sicht_h | D32;
+#lokal SpurenZeileLegen || (ui | *Wieland; bild | *SpurenBild; ze | *Messzeile; s | []Messspanne; farben | []Farbe; plot_b | D32; sicht_h | D32;
                      ziel | *Liste[Messblock])
 {
     wenn ze/tiefe > 0 ∧ bild/spuren[N64(ze/spur)]/eingeklappt { ergo. }
@@ -1138,7 +1138,7 @@ impl SpurenLauf
     }
 }
 
-SpurenTasten || (ui | *Wieland; lauf | *SpurenLauf; bild | *SpurenBild; s | []Messspanne; gewählt | *G32)
+#lokal SpurenTasten || (ui | *Wieland; lauf | *SpurenLauf; bild | *SpurenBild; s | []Messspanne; gewählt | *G32)
 {
     sicht | *Spursicht = lauf/sicht.
     n | N64 = s/länge.
@@ -1283,7 +1283,7 @@ WasserfallErgebnis || schablone
     gewählt_neu | Bool.
 }
 
-NETZ_ZEILE || 26,0.
+#lokal NETZ_ZEILE || 26,0.
 
 ##* Was alle Zeilen und der Kopf teilen
 WasserfallSkala || schablone
@@ -1292,20 +1292,20 @@ WasserfallSkala || schablone
     ende, gelesen, geladen, schritt | D64.
 }
 
-WasserfallBalken || schablone
+#lokal WasserfallBalken || schablone
 {
     skala | *WasserfallSkala.
     ##* Leer: der Kopf
     anfrage | Option[Netzanfrage].
 }
 
-NetzphasenFarbe || (ui | *Wieland; phase | G32) -> Farbe
+#lokal NetzphasenFarbe || (ui | *Wieland; phase | G32) -> Farbe
 {
     töne | [6]Farbton = { Farbton/Standard; Farbton/Reihe5; Farbton/Warnung; Farbton/Reihe4; Farbton/Erfolg; Farbton/Hinweis }.
     ergo ui/Farbe(FarbtonToken(töne[phase]; /TextGedämpft)).
 }
 
-NetzphasenName || (ui | *Wieland; phase | G32) -> Text
+#lokal NetzphasenName || (ui | *Wieland; phase | G32) -> Text
 {
     namen | [6]Text = { ui/Sprache()/schlange; ui/Sprache()/namensauflösung; ui/Sprache()/verbindung; ui/Sprache()/verschlüsselung; ui/Sprache()/antwort; ui/Sprache()/empfang }.
     ergo namen[phase].
@@ -1359,7 +1359,7 @@ AdressEnde || (adresse | Text) -> Text
 
 ##* Die Tasten einer Liste, in der eine Zeile gewählt ist: Pfeile, Bild auf und ab, Pos1 und Ende. Liefert `wahr`, wenn
 ##* sich `gewählt` geändert hat; `seite` ist die Zahl der sichtbaren Zeilen.
-NimmListenwahl || (ui | *Wieland; gewählt | *G32; anzahl | N64; seite | G32 = 10) -> Bool
+#lokal NimmListenwahl || (ui | *Wieland; gewählt | *G32; anzahl | N64; seite | G32 = 10) -> Bool
 {
     wenn anzahl == 0 { ergo unwahr. }
     alt | G32 = *gewählt.
@@ -1384,7 +1384,7 @@ NimmListenwahl || (ui | *Wieland; gewählt | *G32; anzahl | N64; seite | G32 = 1
 }
 
 ##* Hintergrund einer Zeile, die gewählt sein kann
-Zeilenfüllung || (ui | *Wieland; id | Kennung; schwebt | Bool; gewählt | Bool = unwahr) -> Farbe
+#lokal Zeilenfüllung || (ui | *Wieland; id | Kennung; schwebt | Bool; gewählt | Bool = unwahr) -> Farbe
 {
     wenn gewählt { ergo ui/Farbe(/AkzentLeise). }
     ergo MitAlpha(ui/Farbe(/Schweben); ui/Schweben(id; schwebt)).

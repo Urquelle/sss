@@ -44,7 +44,7 @@ StatusStil || schablone
 }
 
 ##* Worte, Farbe und Zeichen eines Stands
-AuftragsstandZeichen || (ui | *Wieland; stand | Auftragsstand) -> (name | Text; farbe | FarbToken; symbol | SymbolArt)
+#lokal AuftragsstandZeichen || (ui | *Wieland; stand | Auftragsstand) -> (name | Text; farbe | FarbToken; symbol | SymbolArt)
 {
     weiche stand
     {
@@ -137,7 +137,7 @@ KartenStil || schablone
     stand | Option[Auftragsstand].
 }
 
-KartenMaler || schablone
+#lokal KartenMaler || schablone
 {
     bild | Option[Texturkennung].
     uv | Rechteck.
@@ -269,7 +269,7 @@ AuswahlleisteErgebnis || schablone
     aufheben | Bool.
 }
 
-AuswahlleisteZustand || schablone
+#lokal AuswahlleisteZustand || schablone
 {
     ##* Was zuletzt gewählt war: steht noch da, während die Leiste geht
     anzahl | N64.

@@ -218,7 +218,7 @@ LeinwandErgebnis || schablone
     sicht_neu | Bool.
 }
 
-LeinwandZustand || schablone
+#lokal LeinwandZustand || schablone
 {
     schiebt | Bool.
     zug_x, zug_y | D32.
@@ -227,7 +227,7 @@ LeinwandZustand || schablone
     druck_x, druck_y | D32.
 }
 
-LeinwandInhalt || schablone
+#lokal LeinwandInhalt || schablone
 {
     ui | *Wieland.
     ansicht | KnotenAnsicht.
@@ -237,7 +237,7 @@ LeinwandInhalt || schablone
 }
 
 ##* Rasterlinien in Leinwandpunkten; liegen sie enger als 10 Punkte, wird jede fünfte gezeichnet
-MaleRaster || (stift | *Leinwandstift; abstand | D32)
+#lokal MaleRaster || (stift | *Leinwandstift; abstand | D32)
 {
     schritt | D32 = abstand.
     solange schritt * stift/ansicht/reinblende < 10,0 { schritt = schritt * 5,0. }
@@ -267,7 +267,7 @@ impl Maler für LeinwandInhalt
 }
 
 ##* Rad, Ziehen und Tasten eines Ausschnitts: gemeinsam für `Leinwand` und `Abhängigkeitsgraph`. `wahr`, wenn er sich änderte.
-BedieneAnsicht || (ui | *Wieland; id | Kennung; i | Interaktion; a | *KnotenAnsicht; r | *Rechteck; stil | *LeinwandStil) -> Bool
+#lokal BedieneAnsicht || (ui | *Wieland; id | Kennung; i | Interaktion; a | *KnotenAnsicht; r | *Rechteck; stil | *LeinwandStil) -> Bool
 {
     z | *LeinwandZustand = Zustand(ui; LeinwandZustand; ui/KennungAus(id; »ausschnitt«)).
     vorher | KnotenAnsicht = *a.
@@ -559,19 +559,19 @@ DirektZeigerStil || schablone
     ohne_gleiten | Bool.
 }
 
-DirektZeigerZustand || schablone
+#lokal DirektZeigerZustand || schablone
 {
     x, y, deckung | Übergang.
 }
 
-DirektZeigerBild || schablone
+#lokal DirektZeigerBild || schablone
 {
     name, sagt | Text.
     x, y, deckung | D32.
     farbe | Farbe.
 }
 
-DirektZeigerMaler || schablone
+#lokal DirektZeigerMaler || schablone
 {
     ui | *Wieland.
     zeiger | []DirektZeigerBild.
@@ -756,14 +756,14 @@ FormatErgebnis || schablone
     löschen | Bool.
 }
 
-FormatleistenZustand || schablone
+#lokal FormatleistenZustand || schablone
 {
     farbe_offen, löschen_offen | Bool.
     lage_offen, liste_offen, stil_offen | Bool.
 }
 
 ##* Vier Striche für die Lage eines Absatzes; mit `liste` stehen Punkte, Ziffern oder Kästchen davor
-AbsatzMaler || schablone
+#lokal AbsatzMaler || schablone
 {
     ui | *Wieland.
     lage | Absatzlage.

@@ -53,7 +53,7 @@ TextbereichStil || schablone
 }
 
 ##* Der Text eines Textbereichs als Blatt: Auswahl, umbrochener Text, Cursor und Leiste im Zeichen-Durchgang
-TextbereichInhalt || schablone
+#lokal TextbereichInhalt || schablone
 {
     satz | *Schriftsatz.
     anzeige, platzhalter | Text.
@@ -72,7 +72,7 @@ TextbereichInhalt || schablone
 }
 
 ##* Ob eine hinterlegte Zeilenschaltung zu sehen ist
-Umbruchmarke || variante(N8)
+#lokal Umbruchmarke || variante(N8)
 {
     Verbergen.
     Zeigen.
@@ -265,19 +265,19 @@ ZahlenZustand || schablone
 }
 
 ##* Gibt den Speicher eines Zahlenfeld-Zustands zurück
-ZahlenFreigeben || (z | *ZahlenZustand)
+#lokal ZahlenFreigeben || (z | *ZahlenZustand)
 {
     z/text/Freigeben().
 }
 
 ##* Ein Einmalcode, Schlagwörter: Zustände
-SchlagwortZustand || schablone
+#lokal SchlagwortZustand || schablone
 {
     eingabe | Textwirt.
 }
 
 ##* Gibt den Speicher eines Schlagwortfeld-Zustands zurück
-SchlagwortFreigeben || (z | *SchlagwortZustand)
+#lokal SchlagwortFreigeben || (z | *SchlagwortZustand)
 {
     z/eingabe/Freigeben().
 }
@@ -928,14 +928,14 @@ EinmalcodeErgebnis || schablone
 }
 
 ##* Der Zustand eines Einmalcode-Felds
-EinmalcodeZustand || schablone
+#lokal EinmalcodeZustand || schablone
 {
     einfügen_erwartet | Bool.
     einfügen_seit | D64.
 }
 
 ##* Ob `c` in einen Code gehört
-CodeZeichen || (c | Zeichen; buchstaben | Bool) -> Bool
+#lokal CodeZeichen || (c | Zeichen; buchstaben | Bool) -> Bool
 {
     wenn c >= 48 ∧ c <= 57 { ergo wahr. }
     wenn buchstaben ∧ ((c >= 65 ∧ c <= 90) ∨ (c >= 97 ∧ c <= 122)) { ergo wahr. }
@@ -1292,21 +1292,21 @@ MehrfachStil || schablone
 }
 
 ##* Was im Suchfeld einer Mehrfachauswahl steht
-MehrfachSuche || schablone
+#lokal MehrfachSuche || schablone
 {
     text | Textwirt.
 }
 
-MehrfachSucheFreigeben || (s | *MehrfachSuche)
+#lokal MehrfachSucheFreigeben || (s | *MehrfachSuche)
 {
     s/text/Freigeben().
 }
 
 ##* So viel Höhe nimmt das Suchfeld über der Liste ein, samt Abstand
-MEHRFACH_SUCHE || 34,0.
+#lokal MEHRFACH_SUCHE || 34,0.
 
 ##* Die Nummern der Möglichkeiten, in deren Namen `suche` vorkommt; ohne Suche alle
-PassendeOptionen || (ui | *Wieland; optionen | []Text; suche | Text) -> Liste[N64]
+#lokal PassendeOptionen || (ui | *Wieland; optionen | []Text; suche | Text) -> Liste[N64]
 {
     erg | Liste[N64] = Liste[N64]/Neu(&ui/arena).
     für n | 0..optionen/länge

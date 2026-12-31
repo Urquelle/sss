@@ -50,14 +50,14 @@ EnthüllungsStil || schablone
     farbe | FarbToken = /Vordergrund.
 }
 
-Enthüllungszustand || schablone
+#lokal Enthüllungszustand || schablone
 {
     streuwert | N64.
     seit | D64.
 }
 
 ##* Malt umbrochenen Text bis zum Byte `bis`; der Rest bleibt frei, damit beim Schreiben keine Zeile springt
-SchreibInhalt || schablone
+#lokal SchreibInhalt || schablone
 {
     ui | *Wieland.
     text | Text.
@@ -100,7 +100,7 @@ impl Maler für SchreibInhalt
 }
 
 ## Die Zeilen von `text` in der Breite `breite` und ihre Höhe, in Punkten
-GesetzteZeilen || (ui | *Wieland; text | Text; stil | *Textstil; breite | D32) -> (zeilen | []Textzeile; höhe | D32)
+#lokal GesetzteZeilen || (ui | *Wieland; text | Text; stil | *Textstil; breite | D32) -> (zeilen | []Textzeile; höhe | D32)
 {
     satz | *Schriftsatz = ui/Schriften().
     umbruch | Textstil = *stil.
@@ -111,7 +111,7 @@ GesetzteZeilen || (ui | *Wieland; text | Text; stil | *Textstil; breite | D32) -
 }
 
 ##* Malt umbrochenen Text Wort für Wort: jedes steigt auf und wird sichtbar
-EnthüllungsInhalt || schablone
+#lokal EnthüllungsInhalt || schablone
 {
     ui | *Wieland.
     text | Text.
@@ -359,9 +359,9 @@ ZählerStil || schablone
 }
 
 ## So lange Texte rollen; längere wechseln einfach
-ROLL_LÄNGE || 48.
+#lokal ROLL_LÄNGE || 48.
 
-Rollzustand || schablone
+#lokal Rollzustand || schablone
 {
     alt, neu | [48]N8.
     alt_länge, neu_länge | N64.
@@ -370,7 +370,7 @@ Rollzustand || schablone
     hoch | Bool.
 }
 
-RollInhalt || schablone
+#lokal RollInhalt || schablone
 {
     satz | *Schriftsatz.
     alt, neu | Text.
@@ -427,7 +427,7 @@ impl Maler für RollInhalt
 }
 
 ## Ziffern sind alle gleich breit, damit beim Rollen nichts wackelt
-ZeichenBreite || (satz | *Schriftsatz; zeichen | Text; stil | *Textstil; skalierung | D32; ziffer | D32) -> D32
+#lokal ZeichenBreite || (satz | *Schriftsatz; zeichen | Text; stil | *Textstil; skalierung | D32; ziffer | D32) -> D32
 {
     wenn zeichen/länge == 1 ∧ zeichen/daten[0] >= 48 ∧ zeichen/daten[0] <= 57 { ergo ziffer. }
     b; * |= satz/Maß(zeichen; stil; skalierung).
@@ -546,7 +546,7 @@ Laufzustand || schablone
     weg | D32.
 }
 
-LaufInhalt || schablone
+#lokal LaufInhalt || schablone
 {
     ui | *Wieland.
     einträge | []Laufeintrag.
@@ -734,7 +734,7 @@ impl MitRahmen für AuswahlringRahmen
 }
 
 ## Der Punkt auf dem Umriss eines runden Rechtecks nach `s` Punkten im Uhrzeigersinn, ab der Ecke oben links
-Umrisspunkt || (r | *Rechteck; radius | D32; s | D32) -> (x | D32; y | D32)
+#lokal Umrisspunkt || (r | *Rechteck; radius | D32; s | D32) -> (x | D32; y | D32)
 {
     b | D32 = Max(r/breite - radius * 2,0; 0,0).
     h | D32 = Max(r/höhe - radius * 2,0; 0,0).

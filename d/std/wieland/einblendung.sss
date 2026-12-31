@@ -119,7 +119,7 @@ SchubladenStil || schablone
     bindend | Bool.
 }
 
-SchubladenZustand || schablone
+#lokal SchubladenZustand || schablone
 {
     war_offen | Bool.
 }
@@ -382,7 +382,7 @@ Skelettart || variante(N8)
 }
 
 ##* Ein Platzhalter mit wanderndem Glanz; die Lage des Glanzes ist absolut (Gruppe oder eigenes Rechteck)
-SkelettInhalt || schablone
+#lokal SkelettInhalt || schablone
 {
     basis, glanz | Farbe.
     radius | D32.
@@ -447,7 +447,7 @@ impl MitRahmen für SkelettRahmen
 }
 
 ## So lange braucht der Glanz über die Fläche, in Sekunden
-SKELETT_DAUER || 1,6.
+#lokal SKELETT_DAUER || 1,6.
 
 impl Wieland
 {

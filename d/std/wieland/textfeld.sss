@@ -150,16 +150,16 @@ impl TextfeldZustand
 }
 
 ##* So viele Rückgängig-Schritte bleiben erhalten
-RÜCKGÄNGIG_MAX || 100.
+#lokal RÜCKGÄNGIG_MAX || 100.
 
 ##* Nach so vielen Sekunden ohne Eingabe beginnt ein neuer Rückgängig-Schritt
-RÜCKGÄNGIG_PAUSE || 1,0.
+#lokal RÜCKGÄNGIG_PAUSE || 1,0.
 
 ##* So lange wartet ein Einfügen auf die Zwischenablage, in Sekunden
-EINFÜGEN_WARTEZEIT || 2,0.
+#lokal EINFÜGEN_WARTEZEIT || 2,0.
 
 ##* Das Textfeld als Blatt: Auswahl, Text und Cursor im Zeichen-Durchgang, mit Blättern zum Cursor
-TextfeldInhalt || schablone
+#lokal TextfeldInhalt || schablone
 {
     satz | *Schriftsatz.
     anzeige, platzhalter | Text.
@@ -232,7 +232,7 @@ Entstehung || schablone
 }
 
 ##* Wie weit rechts vom Rand des Felds der Text beginnt: Von rechts nach links steht er rechts, solange er passt
-TextfeldEinzug || (anzeige | Text; stil | *Textstil; breite | D32; gesamt | D32) -> D32
+#lokal TextfeldEinzug || (anzeige | Text; stil | *Textstil; breite | D32; gesamt | D32) -> D32
 {
     wenn gesamt + 2,0 > breite { ergo 0,0. }
     rnl | Bool = Schriftsatz/LäuftRnl(anzeige; stil).
@@ -309,12 +309,12 @@ impl Maler für TextfeldInhalt
 ## UTF-8 und Wörter
 ## ---------------------------------------------------------------------------
 
-IstFolgebyte || (b | N8) -> Bool
+#lokal IstFolgebyte || (b | N8) -> Bool
 {
     ergo IstUtf8Folgebyte(b).
 }
 
-IstTrenner || (b | N8) -> Bool
+#lokal IstTrenner || (b | N8) -> Bool
 {
     ergo IstLeerraum(b).
 }
@@ -348,7 +348,7 @@ ByteStelle || (text | Text; n | N64) -> N64
 }
 
 ##* Der Anfang des Worts vor `pos` (Strg+Links)
-WortDavor || (text | Text; pos | N64) -> N64
+#lokal WortDavor || (text | Text; pos | N64) -> N64
 {
     p | N64 = pos.
     solange p > 0 ∧ IstTrenner(text/daten[p - 1]) { p = ZeichenDavor(text; p). }
@@ -357,7 +357,7 @@ WortDavor || (text | Text; pos | N64) -> N64
 }
 
 ##* Der Anfang des nächsten Worts nach `pos` (Strg+Rechts)
-WortDanach || (text | Text; pos | N64) -> N64
+#lokal WortDanach || (text | Text; pos | N64) -> N64
 {
     p | N64 = pos.
     solange p < text/länge ∧ ¬IstTrenner(text/daten[p]) { p = ZeichenDanach(text; p). }
@@ -366,7 +366,7 @@ WortDanach || (text | Text; pos | N64) -> N64
 }
 
 ##* Anfang und Ende des Worts (oder der Leerzeichen) um `pos` für den Doppelklick
-WortGrenzen || (text | Text; pos | N64) -> (von | N64; bis | N64)
+#lokal WortGrenzen || (text | Text; pos | N64) -> (von | N64; bis | N64)
 {
     wenn text/länge == 0 { ergo 0; 0. }
     p | N64 = pos.
@@ -380,7 +380,7 @@ WortGrenzen || (text | Text; pos | N64) -> (von | N64; bis | N64)
 }
 
 ##* Gibt den Speicher eines Textfeld-Zustands zurück
-TextfeldFreigeben || (z | *TextfeldZustand)
+#lokal TextfeldFreigeben || (z | *TextfeldZustand)
 {
     für j | 0..z/rückgängig/länge
     {

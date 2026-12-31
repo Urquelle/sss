@@ -34,7 +34,7 @@
 ## ---------------------------------------------------------------------------
 
 ##* Wo der Inhalt einer Zelle entlang der Zeile steht
-LageVon || (a | Textausrichtung) -> Hauptlage
+#lokal LageVon || (a | Textausrichtung) -> Hauptlage
 {
     weiche a
     {
@@ -90,7 +90,7 @@ impl Sortierung
 }
 
 ##* Die erste Richtung einer Spalte mit `absteigend_zuerst`
-ErsteRichtung || (absteigend_zuerst | Bool) -> Sortierrichtung
+#lokal ErsteRichtung || (absteigend_zuerst | Bool) -> Sortierrichtung
 {
     wenn absteigend_zuerst { ergo /Absteigend. }
     ergo /Aufsteigend.
@@ -237,10 +237,10 @@ Tabellenspalte || schablone
 }
 
 ## Die kleinste Breite einer Tabellenspalte ohne eigene Angabe
-SPALTE_MIN || 96,0.
+#lokal SPALTE_MIN || 96,0.
 
 ##* Die Breite einer Tabellenspalte und ihre kleinste in Punkten, für Kopf und Zellen gleich
-SpaltenMaß || (sp | *Tabellenspalte) -> (breite | Maß = /Füllen; kleinste | D32 = 0,0)
+#lokal SpaltenMaß || (sp | *Tabellenspalte) -> (breite | Maß = /Füllen; kleinste | D32 = 0,0)
 {
     wenn MaßArt(sp/breite) == 3 { ergo sp/breite; 0,0. }
     breite | Maß = sp/breite.
@@ -608,9 +608,9 @@ impl Wieland
 ## ---------------------------------------------------------------------------
 
 ## So viele Spalten kennt ein Datenraster
-RASTER_SPALTEN_MAX || 32.
+#lokal RASTER_SPALTEN_MAX || 32.
 ## Breite der Spalte mit den Kästchen
-KÄSTCHEN_BREITE || 36,0.
+#lokal KÄSTCHEN_BREITE || 36,0.
 
 ##* Eine Spalte des Datenrasters
 Rasterspalte || schablone
@@ -680,7 +680,7 @@ DatenrasterZustand || schablone
     menü_zeile | N64.
 }
 
-DatenrasterFreigeben || (z | *DatenrasterZustand)
+#lokal DatenrasterFreigeben || (z | *DatenrasterZustand)
 {
     z/puffer/Freigeben().
 }
@@ -1644,7 +1644,7 @@ FilterleistenStil || schablone
     ohne_suche | Bool.
 }
 
-FilterleistenZustand || schablone
+#lokal FilterleistenZustand || schablone
 {
     ##* Welche Felder eine Marke zeigen (ein Bit je Feld), auch wenn noch kein Wert gewählt ist
     aktiv | N64.

@@ -14,11 +14,11 @@
 #import "std/speicher.sss".
 
 ##* So viele Texte merkt sich ein Vorrat ohne andere Angabe; mit allem Zubehör sind das 16 KiB
-TEXTPLÄTZE_STANDARD || 128.
+#lokal TEXTPLÄTZE_STANDARD || 128.
 ## Ein Text mit mehr Zeilen wird nicht gemerkt, damit einer allein nicht alle anderen verdrängt
-VORRAT_ZEILEN_MAX || 64.
+#lokal VORRAT_ZEILEN_MAX || 64.
 ## So viele Plätze nebeneinander kommen für einen Text infrage
-VORRAT_WEGE || 4.
+#lokal VORRAT_WEGE || 4.
 
 ZeichenEintrag || schablone
 {
@@ -90,7 +90,7 @@ Textvorrat || schablone
 }
 
 ## Alles außer dem Text, wovon das Legen abhängt, lückenlos hintereinander
-Legeschlüssel || schablone
+#lokal Legeschlüssel || schablone
 {
     pixelhöhe, grenze | D32.
     max_zeilen | N32.
@@ -99,14 +99,14 @@ Legeschlüssel || schablone
 }
 
 ##* Mischt ein Wort in einen Streuwert
-MischeWort || (h | N64; w | N64) -> N64
+#lokal MischeWort || (h | N64; w | N64) -> N64
 {
     m | N64 = (h +% w) *% 11400714819323198485.
     ergo m +% (m : 4294967296).
 }
 
 ##* Streuwert eines Texts, acht Bytes auf einmal
-TextStreuwert || (text | Text; saat | N64) -> N64
+#lokal TextStreuwert || (text | Text; saat | N64) -> N64
 {
     h | N64 = MischeWort(saat; text/länge).
     wort | N64 = 0.

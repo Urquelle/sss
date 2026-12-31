@@ -17,7 +17,7 @@
 #import "std/mathe/rechteck.sss".
 
 ##* So viele Kanäle zeigt eine `Pegelanzeige` höchstens
-PEGEL_KANÄLE || 8.
+#lokal PEGEL_KANÄLE || 8.
 
 ##* Beschreibung einer Pegelanzeige
 PegelanzeigeStil || schablone
@@ -53,7 +53,7 @@ PegelZustand || schablone
 }
 
 ## Balken und Skala
-PegelInhalt || schablone
+#lokal PegelInhalt || schablone
 {
     ui | *Wieland.
     kanäle | [PEGEL_KANÄLE]PegelKanal.
@@ -136,7 +136,7 @@ impl Maler für PegelInhalt
 }
 
 ## Das Licht für die Übersteuerung, eins je Kanal
-PegelLicht || schablone
+#lokal PegelLicht || schablone
 {
     kanäle | [PEGEL_KANÄLE]PegelKanal.
     anzahl | N64.
@@ -163,7 +163,7 @@ impl Maler für PegelLicht
 
 ##* Führt die Pegel eines Einzelbilds nach: Balken springen hoch und fallen um `abfall` dB je Sekunde, Spitzen stehen erst
 ##* `haltezeit` Sekunden. Liefert den lautesten Balken in dB.
-PegelFolge || (ui | *Wieland; z | *PegelZustand; kanäle | []D32; klein | D32; groß | D32; haltezeit | D32; abfall | D32) -> D32
+#lokal PegelFolge || (ui | *Wieland; z | *PegelZustand; kanäle | []D32; klein | D32; groß | D32; haltezeit | D32; abfall | D32) -> D32
 {
     wenn ¬z/begonnen
     {

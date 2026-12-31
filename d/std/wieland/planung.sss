@@ -18,7 +18,7 @@
 ## ---------------------------------------------------------------------------
 
 ##* Zeichnet eine Raute um (`mx`; `my`) mit halber Diagonale `r` (Meilenstein, Schlüsselpunkt)
-ZeichneRaute || (z | *Zeichner; mx | D32; my | D32; r | D32; dicke | D32; farbe | Farbe)
+#lokal ZeichneRaute || (z | *Zeichner; mx | D32; my | D32; r | D32; dicke | D32; farbe | Farbe)
 {
     z/Linie(mx; my - r; mx + r; my; dicke; farbe).
     z/Linie(mx + r; my; mx; my + r; dicke; farbe).
@@ -28,7 +28,7 @@ ZeichneRaute || (z | *Zeichner; mx | D32; my | D32; r | D32; dicke | D32; farbe 
 
 ##* Wie weit die Kante eines Kastens mit runden Ecken (`radius`) an der Stelle `pos` zwischen `von` und `bis` nach innen
 ##* rückt: so enden Linien von Rand zu Rand an der Rundung statt davor herauszuragen
-EckenEinzug || (pos | D32; von | D32; bis | D32; radius | D32) -> D32
+#lokal EckenEinzug || (pos | D32; von | D32; bis | D32; radius | D32) -> D32
 {
     ab | D32 = radius - Min(pos - von; bis - pos).
     wenn ab <= 0,0 { ergo 0,0. }
@@ -37,14 +37,14 @@ EckenEinzug || (pos | D32; von | D32; bis | D32; radius | D32) -> D32
 }
 
 ##* Zeichnet eine kleine Pfeilspitze nach rechts an (`x`; `y`)
-ZeichnePfeilRechts || (z | *Zeichner; x | D32; y | D32; größe | D32; farbe | Farbe)
+#lokal ZeichnePfeilRechts || (z | *Zeichner; x | D32; y | D32; größe | D32; farbe | Farbe)
 {
     z/Linie(x - größe; y - größe * 0,7; x; y; 1,5; farbe).
     z/Linie(x - größe; y + größe * 0,7; x; y; 1,5; farbe).
 }
 
 ##* Zeichnet eine kubische Bézierkurve in `schritte` Strecken
-ZeichneBezier || (z | *Zeichner; x0 | D32; y0 | D32; x1 | D32; y1 | D32; x2 | D32; y2 | D32; x3 | D32; y3 | D32;
+#lokal ZeichneBezier || (z | *Zeichner; x0 | D32; y0 | D32; x1 | D32; y1 | D32; x2 | D32; y2 | D32; x3 | D32; y3 | D32;
                   dicke | D32; farbe | Farbe; schritte | G32 = 16)
 {
     px | D32 = x0.
@@ -73,8 +73,8 @@ ZeichneBezier || (z | *Zeichner; x0 | D32; y0 | D32; x1 | D32; y1 | D32; x2 | D3
 ## 1. Kanban-Tafel
 ## ---------------------------------------------------------------------------
 
-KANBAN_MAX_SPALTEN || 16.
-KANBAN_MAX_KARTEN  || 128.
+#lokal KANBAN_MAX_SPALTEN || 16.
+#lokal KANBAN_MAX_KARTEN  || 128.
 
 ##* Eine abgeschlossene Kartenbewegung: `nach_stelle` zählt ohne die gezogene Karte
 KanbanZug || schablone
@@ -141,7 +141,7 @@ KanbanZustand || schablone
     versatz_x | D32.
 }
 
-KanbanÜberlagerungMaler || schablone
+#lokal KanbanÜberlagerungMaler || schablone
 {
     hat_linie | Bool.
     linie_r | Rechteck.
@@ -440,7 +440,7 @@ impl MitRahmen für KanbanRahmen
     }
 }
 
-KanbanZielBerechnen || (z | *KanbanZustand; mx | D32; my | D32)
+#lokal KanbanZielBerechnen || (z | *KanbanZustand; mx | D32; my | D32)
 {
     sp | G32 = -1.
     für i | 0..N64(z/spalten_vorher_n)
@@ -475,7 +475,7 @@ KanbanZielBerechnen || (z | *KanbanZustand; mx | D32; my | D32)
     z/ziel_linie_y = linie_y.
 }
 
-KanbanLinieFürStelle || (z | *KanbanZustand)
+#lokal KanbanLinieFürStelle || (z | *KanbanZustand)
 {
     wenn z/ziel_spalte < 0 ∨ z/ziel_spalte >= z/spalten_vorher_n { ergo. }
     sp | G32 = z/ziel_spalte.
@@ -500,7 +500,7 @@ KanbanLinieFürStelle || (z | *KanbanZustand)
 ## 2. Wochenkalender
 ## ---------------------------------------------------------------------------
 
-WOCHE_MAX_TERMINE || 256.
+#lokal WOCHE_MAX_TERMINE || 256.
 WOCHE_KOPF_H      || 44,0.
 WOCHE_RAND_L      || 54,0.
 
@@ -529,7 +529,7 @@ WochenkalenderStil || schablone
     schlicht | Bool.
 }
 
-WochenZustand || schablone
+#lokal WochenZustand || schablone
 {
     gewählt | G32 = -1.
     ## Ziehen: 0 keins, 1 verschieben, 2 unten dehnen
@@ -551,7 +551,7 @@ WochenSpur || schablone
     spalten | G32.
 }
 
-WochenMaler || schablone
+#lokal WochenMaler || schablone
 {
     worte | *Sprachtafel.
     montag | Datum.
@@ -785,7 +785,7 @@ MonatsZustand || schablone
     mehr_anker | Rechteck.
 }
 
-MonatsIstMehrtägig || (t | Monatstermin) -> Bool
+#lokal MonatsIstMehrtägig || (t | Monatstermin) -> Bool
 {
     wenn t/ganztägig { ergo wahr. }
     wenn t/bis/Gültig() ∧ t/bis > t/von { ergo wahr. }
@@ -793,7 +793,7 @@ MonatsIstMehrtägig || (t | Monatstermin) -> Bool
 }
 
 ##* Der letzte Tag eines Termins; ohne (gültiges, späteres) Ende der erste
-MonatsEndeTag || (t | Monatstermin) -> Datum
+#lokal MonatsEndeTag || (t | Monatstermin) -> Datum
 {
     wenn t/bis/Gültig() ∧ t/bis > t/von { ergo t/bis. }
     ergo t/von.
@@ -804,7 +804,7 @@ MonatsEndeTag || (t | Monatstermin) -> Datum
 ## ---------------------------------------------------------------------------
 
 GANTT_KOPF_H  || 44,0.
-GANTT_ZEILE_H || 36,0.
+#lokal GANTT_ZEILE_H || 36,0.
 
 GanttZustand || variante(N8)
 {
@@ -879,7 +879,7 @@ GanttBalkenRechteck || (a | GanttAufgabe; zeile | N64; zeit_x | D32; zeit_y | D3
     ergo { /x = x0 + 1,0; /y = y; /breite = Max(D32(dauer) * tag_b - 2,0; 10,0); /höhe = GANTT_ZEILE_H - 14,0 }.
 }
 
-GanttMaler || schablone
+#lokal GanttMaler || schablone
 {
     worte | *Sprachtafel.
     aufgaben | []GanttAufgabe.

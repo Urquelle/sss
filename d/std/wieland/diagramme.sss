@@ -42,7 +42,7 @@ Zahlform || schablone
 }
 
 ##* So wenige Nachkommastellen (höchstens `max`), dass `v` ohne sichtbaren Rest dasteht
-Nachkommastellen || (v | D64; max | N32) -> N32
+#lokal Nachkommastellen || (v | D64; max | N32) -> N32
 {
     p | D64 = 1,0.
     für n | 0..max
@@ -77,7 +77,7 @@ GruppenText || (ui | *Wieland; zahl | D64; n | N32) -> Text
 }
 
 ##* Die Zahl mit `n` Nachkommastellen, nach Tausendern gruppiert oder nicht, so wie `form` es will
-StellenText || (ui | *Wieland; zahl | D64; n | N32; form | Zahlform) -> Text
+#lokal StellenText || (ui | *Wieland; zahl | D64; n | N32; form | Zahlform) -> Text
 {
     wenn ¬form/ohne_punkte { ergo GruppenText(ui; zahl; n). }
     v | D64 = Gerundet(zahl; n).
@@ -86,7 +86,7 @@ StellenText || (ui | *Wieland; zahl | D64; n | N32; form | Zahlform) -> Text
 }
 
 ##* Wodurch eine Zahl dieser Größe geteilt wird und was dann dahinter steht
-Größeneinheit || (ui | *Wieland; betrag | D64) -> (teiler | D64; einheit | Text)
+#lokal Größeneinheit || (ui | *Wieland; betrag | D64) -> (teiler | D64; einheit | Text)
 {
     wenn betrag >= 999950000,0 { ergo 1000000000,0; ui/Sprache()/milliarde. }
     wenn betrag >= 999950,0 { ergo 1000000,0; ui/Sprache()/million. }
@@ -164,7 +164,7 @@ impl Skala
 }
 
 ## 10 hoch die Stellenzahl von `x` (> 0)
-Größenordnung || (x | D64) -> D64
+#lokal Größenordnung || (x | D64) -> D64
 {
     zehn | D64 = 10,0.
     ergo Potenz(zehn; Boden(Log10(x))).
@@ -230,7 +230,7 @@ FesteSkala || (lo | D64; hi | D64) -> Skala
 ## ---------------------------------------------------------------------------
 
 ##* Die Texte samt ihren Bytes
-KopiereTexte || (ui | *Wieland; texte | []Text) -> []Text
+#lokal KopiereTexte || (ui | *Wieland; texte | []Text) -> []Text
 {
     erg | []Text = KopiereFeld(ui; texte).
     für i | 0..erg/länge { erg[i] = ui/KopiereText(texte[i]). }
@@ -238,7 +238,7 @@ KopiereTexte || (ui | *Wieland; texte | []Text) -> []Text
 }
 
 ##* Die Zahlform samt ihren Texten
-KopiereForm || (ui | *Wieland; form | Zahlform) -> Zahlform
+#lokal KopiereForm || (ui | *Wieland; form | Zahlform) -> Zahlform
 {
     ergo {
         /vor = ui/KopiereText(form/vor); /nach = ui/KopiereText(form/nach);
@@ -259,7 +259,7 @@ DiagrammErgebnis || schablone
 }
 
 ##* Was ein Diagramm sich merkt
-DiagrammZustand || schablone
+#lokal DiagrammZustand || schablone
 {
     begonnen | Bool.
     ##* Das Hereinwachsen beim ersten Erscheinen (0 bis 1)
@@ -268,10 +268,10 @@ DiagrammZustand || schablone
     gezeigt | G32.
 }
 
-AUFTRITT_DAUER || 0,7.
+#lokal AUFTRITT_DAUER || 0,7.
 
 ##* Kennung, Eingaben und Bewegung eines Diagramms in diesem Einzelbild
-DiagrammRahmen || schablone
+#lokal DiagrammRahmen || schablone
 {
     id | Kennung.
     z | *DiagrammZustand.
@@ -285,7 +285,7 @@ DiagrammRahmen || schablone
     gezeigt | G32.
 }
 
-DiagrammBeginne || (ui | *Wieland; id | Kennung) -> DiagrammRahmen
+#lokal DiagrammBeginne || (ui | *Wieland; id | Kennung) -> DiagrammRahmen
 {
     z | *DiagrammZustand = Zustand(ui; DiagrammZustand; ui/KennungAus(id; »diagramm«)).
     wenn ¬z/begonnen
@@ -307,7 +307,7 @@ DiagrammBeginne || (ui | *Wieland; id | Kennung) -> DiagrammRahmen
 
 ##* Meldet die Stelle unter dem Zeiger (-1: keine) und führt die Hervorhebung nach. `anzahl` schützt vor einer
 ##* ausblendenden Stelle, die es in den Daten nicht mehr gibt.
-DiagrammSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | N64) -> DiagrammErgebnis
+#lokal DiagrammSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | N64) -> DiagrammErgebnis
 {
     wenn stelle >= 0 { d/z/gezeigt = stelle. }
     d/schweb = ui/Schweben(d/id; stelle >= 0).
@@ -319,7 +319,7 @@ DiagrammSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | 
 }
 
 ##* Die Stelle, die jemand mit der Tastatur gewählt hat
-DiagrammCursor || schablone
+#lokal DiagrammCursor || schablone
 {
     ##* Die Tastatur bestimmt die Stelle, bis der Zeiger sich bewegt, der Fokus geht oder Escape kommt
     aktiv | Bool.
@@ -350,7 +350,7 @@ impl DiagrammCursor
 ##* Wandert mit der Tastatur über die `anzahl` Stellen eines fokussierten Diagramms und liefert die gewählte oder -1, wenn
 ##* der Zeiger gilt. Links und Rechts gehen `quer` Stellen weit, Hoch und Runter `hoch` (0: die Tasten bleiben liegen),
 ##* Pos1 und Ende springen, Escape hebt auf. Eingabe- und Leertaste gelten als Klick (`i/geklickt`).
-DiagrammTasten || (ui | *Wieland; id | Kennung; i | *Interaktion; anzahl | N64; quer | N64 = 1; hoch | N64 = 0) -> G32
+#lokal DiagrammTasten || (ui | *Wieland; id | Kennung; i | *Interaktion; anzahl | N64; quer | N64 = 1; hoch | N64 = 0) -> G32
 {
     wenn ¬i/fokussiert ∨ anzahl == 0 { ergo -1. }
     c | *DiagrammCursor = Zustand(ui; DiagrammCursor; ui/KennungAus(id; »cursor«)).
@@ -375,20 +375,20 @@ DiagrammTasten || (ui | *Wieland; id | Kennung; i | *Interaktion; anzahl | N64; 
 }
 
 ##* Der Fokusring um ein Diagramm, sichtbar nach Tastaturnavigation
-DiagrammDekor || (ui | *Wieland; i | *Interaktion) -> Dekor
+#lokal DiagrammDekor || (ui | *Wieland; i | *Interaktion) -> Dekor
 {
     wenn ¬i/fokus_sichtbar { ergo {}. }
     ergo { /rand_farbe = ui/Farbe(/Fokusring); /rand_breite = 2,0; /radius = 6,0 }.
 }
 
 ##* Die Farbe eines Farbtons; `/Standard` nimmt die Reihenfarbe Nummer `nr`
-TonFarbe || (ui | *Wieland; ton | Farbton; nr | N64) -> Farbe
+#lokal TonFarbe || (ui | *Wieland; ton | Farbton; nr | N64) -> Farbe
 {
     ergo ui/Farbe(FarbtonToken(ton; ReihenToken(nr))).
 }
 
 ##* Schwarz oder Weiß, was auf `grund` besser zu lesen ist
-AufFarbe || (grund | Farbe) -> Farbe
+#lokal AufFarbe || (grund | Farbe) -> Farbe
 {
     weiß | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 }.
     dunkel | Farbe = { /r = 20; /g = 20; /b = 20; /a = 255 }.
@@ -397,13 +397,13 @@ AufFarbe || (grund | Farbe) -> Farbe
 }
 
 ##* Die leere Fläche einer Skala: Bahn der Messanzeige, Nullstufe der Wärmekarte
-LeerFarbe || (ui | *Wieland) -> Farbe
+#lokal LeerFarbe || (ui | *Wieland) -> Farbe
 {
     ergo FarbeMischen(ui/Farbe(/Fläche); ui/Farbe(/Vordergrund); 0,07).
 }
 
 ##* Breite von `text` in Punkten
-TextBreite || (ui | *Wieland; text | Text; rolle | Schriftrolle; größe | D32) -> D32
+#lokal TextBreite || (ui | *Wieland; text | Text; rolle | Schriftrolle; größe | D32) -> D32
 {
     wenn text/länge == 0 { ergo 0,0. }
     stil | Textstil = { /rolle = rolle; /größe = größe }.
@@ -412,7 +412,7 @@ TextBreite || (ui | *Wieland; text | Text; rolle | Schriftrolle; größe | D32) 
 }
 
 ##* Schreibt `text` senkrecht mittig auf `y`; `lage` sagt, ob er bei `x` anfängt, endet oder mittig steht
-SchreibeAn || (ui | *Wieland; z | *Zeichner; text | Text; x | D32; y | D32; lage | Textausrichtung;
+#lokal SchreibeAn || (ui | *Wieland; z | *Zeichner; text | Text; x | D32; y | D32; lage | Textausrichtung;
                rolle | Schriftrolle; größe | D32; farbe | Farbe)
 {
     weit | D32 = 4000,0.
@@ -424,7 +424,7 @@ SchreibeAn || (ui | *Wieland; z | *Zeichner; text | Text; x | D32; y | D32; lage
 }
 
 ##* Eine waagerechte Haarlinie, genau auf Pixeln
-HaarWaagerecht || (z | *Zeichner; x | D32; y | D32; breite | D32; farbe | Farbe)
+#lokal HaarWaagerecht || (z | *Zeichner; x | D32; y | D32; breite | D32; farbe | Farbe)
 {
     s | D32 = z/skalierung.
     dicke | D32 = Max(Boden(s + 0,5); 1,0).
@@ -432,7 +432,7 @@ HaarWaagerecht || (z | *Zeichner; x | D32; y | D32; breite | D32; farbe | Farbe)
 }
 
 ##* Eine senkrechte Haarlinie, genau auf Pixeln
-HaarSenkrecht || (z | *Zeichner; x | D32; y | D32; höhe | D32; farbe | Farbe)
+#lokal HaarSenkrecht || (z | *Zeichner; x | D32; y | D32; höhe | D32; farbe | Farbe)
 {
     s | D32 = z/skalierung.
     dicke | D32 = Max(Boden(s + 0,5); 1,0).
@@ -440,7 +440,7 @@ HaarSenkrecht || (z | *Zeichner; x | D32; y | D32; höhe | D32; farbe | Farbe)
 }
 
 ##* Eine gestrichelte waagerechte Haarlinie: `strich` Punkte an, `pause` Punkte aus
-Strichlinie || (z | *Zeichner; x0 | D32; x1 | D32; y | D32; strich | D32; pause | D32; farbe | Farbe)
+#lokal Strichlinie || (z | *Zeichner; x0 | D32; x1 | D32; y | D32; strich | D32; pause | D32; farbe | Farbe)
 {
     x | D32 = x0.
     solange x < x1
@@ -451,7 +451,7 @@ Strichlinie || (z | *Zeichner; x0 | D32; x1 | D32; y | D32; strich | D32; pause 
 }
 
 ##* Eine Zeile im Hinweis am Zeiger
-HinweisZeile || schablone
+#lokal HinweisZeile || schablone
 {
     name, wert | Text.
     ##* Das Farbfeld vor dem Namen; durchsichtig: keins
@@ -460,7 +460,7 @@ HinweisZeile || schablone
 
 ##* Der Hinweis am Zeiger: ein Titel und je Zeile Farbfeld, Name und Wert. Er schwebt über allem und weicht dem
 ##* Fensterrand aus.
-DiagrammHinweis || (ui | *Wieland; titel | Text; zeilen | []HinweisZeile; x | D32; y | D32)
+#lokal DiagrammHinweis || (ui | *Wieland; titel | Text; zeilen | []HinweisZeile; x | D32; y | D32)
 {
     t | *Farbtafel = ui/Maße().
     mit ui/Schwebend({
@@ -490,14 +490,14 @@ DiagrammHinweis || (ui | *Wieland; titel | Text; zeilen | []HinweisZeile; x | D3
 }
 
 ## Das kleine Quadrat in der Farbe einer Reihe
-Farbfeld || (ui | *Wieland; farbe | Farbe)
+#lokal Farbfeld || (ui | *Wieland; farbe | Farbe)
 {
     ui/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = farbe; /radius = 2,5 } }).
 }
 
 ##* Die Legende über einem Diagramm: Farbfeld und Name je Reihe, mit Umbruch; `hervor` lässt die anderen um `stärke`
 ##* zurücktreten
-DiagrammLegende || (ui | *Wieland; namen | []Text; farben | []Farbe; hervor | G32 = -1; stärke | D32 = 0,0)
+#lokal DiagrammLegende || (ui | *Wieland; namen | []Text; farben | []Farbe; hervor | G32 = -1; stärke | D32 = 0,0)
 {
     t | *Farbtafel = ui/Maße().
     mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /umbruch = wahr })
@@ -543,7 +543,7 @@ Anmerkung || schablone
     farbe | Farbton.
 }
 
-KopiereAnmerkungen || (ui | *Wieland; a | []Anmerkung) -> []Anmerkung
+#lokal KopiereAnmerkungen || (ui | *Wieland; a | []Anmerkung) -> []Anmerkung
 {
     erg | []Anmerkung = KopiereFeld(ui; a).
     für i | 0..erg/länge
@@ -555,10 +555,10 @@ KopiereAnmerkungen || (ui | *Wieland; a | []Anmerkung) -> []Anmerkung
 }
 
 ##* Der freie Streifen rechts neben Punktmatrix und Ereignisspur, in den Beschriftungen von Schwellen gehen
-RINNE || 34,0.
+#lokal RINNE || 34,0.
 
 ##* Wo die Beschriftung einer Schwelle steht
-Schwellenplatz || variante(N8)
+#lokal Schwellenplatz || variante(N8)
 {
     ##* In der Zeichenfläche über ihrer Linie
     Innen.
@@ -570,7 +570,7 @@ Schwellenplatz || variante(N8)
 ANMERKUNG_ZEILE || 14,0.
 
 ## Höhe des Beschriftungsblocks: eine Zeile je Text
-AnmerkungHöhe || (an | *Anmerkung) -> D32
+#lokal AnmerkungHöhe || (an | *Anmerkung) -> D32
 {
     h | D32 = 0,0.
     wenn an/text/länge > 0 { h += ANMERKUNG_ZEILE. }
@@ -579,7 +579,7 @@ AnmerkungHöhe || (an | *Anmerkung) -> D32
 }
 
 ##* So viel Platz brauchen die Beschriftungen der Senkrechten über der Zeichenfläche
-AnmerkungKopf || (a | []Anmerkung) -> D32
+#lokal AnmerkungKopf || (a | []Anmerkung) -> D32
 {
     h | D32 = 0,0.
     für i | 0..a/länge
@@ -591,19 +591,19 @@ AnmerkungKopf || (a | []Anmerkung) -> D32
     ergo h.
 }
 
-AnmerkungFarbe || (ui | *Wieland; ton | Farbton; schlicht | FarbToken) -> Farbe
+#lokal AnmerkungFarbe || (ui | *Wieland; ton | Farbton; schlicht | FarbToken) -> Farbe
 {
     ergo ui/Farbe(FarbtonToken(ton; schlicht)).
 }
 
-SchneidenSich || (a | *Rechteck; b | *Rechteck) -> Bool
+#lokal SchneidenSich || (a | *Rechteck; b | *Rechteck) -> Bool
 {
     ergo a/breite > 0,0 ∧ b/breite > 0,0 ∧ a/x < b/Rechts() ∧ b/x < a/Rechts() ∧ a/y < b/Unten() ∧ b/y < a/Unten().
 }
 
 ##* Zeichnet Anmerkungen über `plot`: x läuft von `x0` bis `x1`, die Werte nach `skala`. Die Beschriftungen der Senkrechten
 ##* beginnen bei `oben`.
-MaleAnmerkungen || (ui | *Wieland; z | *Zeichner; a | []Anmerkung; plot | Rechteck; x0 | D64; x1 | D64; skala | *Skala;
+#lokal MaleAnmerkungen || (ui | *Wieland; z | *Zeichner; a | []Anmerkung; plot | Rechteck; x0 | D64; x1 | D64; skala | *Skala;
                     oben | D32; platz | Schwellenplatz)
 {
     n | N64 = a/länge.
@@ -749,13 +749,13 @@ DiagrammStil || schablone
     x_von, x_bis | D64.
 }
 
-Diagrammart || variante(N8)
+#lokal Diagrammart || variante(N8)
 {
     Linien.
     Balken.
 }
 
-XyMaler || schablone
+#lokal XyMaler || schablone
 {
     ui | *Wieland.
     art | Diagrammart.
@@ -777,7 +777,7 @@ XyMaler || schablone
 }
 
 ## Die Zeichenfläche im Rechteck des Diagramms
-XyPlot || (r | Rechteck; rand_l | D32; rand_u | D32) -> Rechteck
+#lokal XyPlot || (r | Rechteck; rand_l | D32; rand_u | D32) -> Rechteck
 {
     ergo {
         /x = r/x + rand_l + 10,0; /y = r/y + 8,0;
@@ -786,7 +786,7 @@ XyPlot || (r | Rechteck; rand_l | D32; rand_u | D32) -> Rechteck
 }
 
 ## Der Wert einer Reihe an der Stelle `i`; `LÜCKE`, wo die Reihe zu Ende ist
-ReihenWert || (r | *Diagrammreihe; i | N64) -> D32
+#lokal ReihenWert || (r | *Diagrammreihe; i | N64) -> D32
 {
     wenn i >= r/werte/länge { ergo LÜCKE. }
     wenn ¬IstWert(r/werte[i]) { ergo LÜCKE. }
@@ -794,7 +794,7 @@ ReihenWert || (r | *Diagrammreihe; i | N64) -> D32
 }
 
 ## Der Wertebereich aller Reihen
-XyBereich || (reihen | []Diagrammreihe; stellen | N64; art | Diagrammart; gestapelt | Bool) -> (lo | D64; hi | D64)
+#lokal XyBereich || (reihen | []Diagrammreihe; stellen | N64; art | Diagrammart; gestapelt | Bool) -> (lo | D64; hi | D64)
 {
     lo | D64 = 0,0.
     hi | D64 = 0,0.
@@ -866,7 +866,7 @@ GlättePunkte || (ui | *Wieland; p | []Vek2) -> []Vek2
 
 ## Die Steigung an einem Punkt zwischen den Anstiegen `a` und `b`: null am Gipfel und im Tal, sonst ihr Mittel, höchstens
 ## das Dreifache des kleineren (Fritsch-Carlson)
-PunktSteigung || (a | D32; b | D32) -> D32
+#lokal PunktSteigung || (a | D32; b | D32) -> D32
 {
     wenn a * b <= 0,0 { ergo 0,0. }
     grenze | D32 = 3,0 * Min(Abs(a); Abs(b)).
@@ -874,7 +874,7 @@ PunktSteigung || (a | D32; b | D32) -> D32
 }
 
 ##* Ein Linienzug durch alle Punkte
-MaleLinienzug || (z | *Zeichner; p | []Vek2; breite | D32; farbe | Farbe)
+#lokal MaleLinienzug || (z | *Zeichner; p | []Vek2; breite | D32; farbe | Farbe)
 {
     für i | 1..p/länge { z/Linie(p[i - 1]/x; p[i - 1]/y; p[i]/x; p[i]/y; breite; farbe). }
 }
@@ -1117,7 +1117,7 @@ impl Maler für XyMaler
 }
 
 ## Linien- und Balkendiagramm in einem: Legende, Zeichenfläche, Treffer und Hinweis
-XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe; stil | *DiagrammStil; art | Diagrammart) -> DiagrammErgebnis
+#lokal XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe; stil | *DiagrammStil; art | Diagrammart) -> DiagrammErgebnis
 {
     id | Kennung = ui/Kennung(beschriftung).
     d | DiagrammRahmen = DiagrammBeginne(ui; id).
@@ -1258,7 +1258,7 @@ Diagrammposten || schablone
 }
 
 ##* Die Posten samt Namen, ohne negative Werte und Lücken
-KopierePosten || (ui | *Wieland; posten | []Diagrammposten) -> []Diagrammposten
+#lokal KopierePosten || (ui | *Wieland; posten | []Diagrammposten) -> []Diagrammposten
 {
     erg | []Diagrammposten = KopiereFeld(ui; posten).
     für i | 0..erg/länge
@@ -1280,7 +1280,7 @@ RingStil || schablone
     ohne_legende | Bool.
 }
 
-RingMaler || schablone
+#lokal RingMaler || schablone
 {
     ui | *Wieland.
     posten | []Diagrammposten.
@@ -1358,7 +1358,7 @@ FunkenStil || schablone
     farbe | Farbton.
 }
 
-FunkenMaler || schablone
+#lokal FunkenMaler || schablone
 {
     werte | []D32.
     farbe | Farbe.
@@ -1448,7 +1448,7 @@ MessStil || schablone
     farbe | Farbton.
 }
 
-MessMaler || schablone
+#lokal MessMaler || schablone
 {
     ui | *Wieland.
     art | Messart.

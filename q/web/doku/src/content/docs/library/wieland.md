@@ -332,6 +332,19 @@ impl Maler für Ring
 }
 ```
 
+Für den Rest einer eigenen Komponente gibt es dieselben Bausteine, die auch die eingebauten benutzen:
+
+| Baustein | Wofür |
+|---|---|
+| `Zustand(ui; T; id)`, `ZustandNeu`, `ZustandMitFreigabe` | Werte, die von Einzelbild zu Einzelbild bleiben; `ZustandNeu` sagt, ob der Wert gerade angelegt wurde |
+| `Annäherung(ui; id; ziel; dauer)`, `FederZu(ui; id; ziel)` | ein Wert, der weich zum Ziel läuft; die Feder behält dabei ihre Geschwindigkeit |
+| `DAUER_HOVER`, `DAUER_ZUSTAND`, `DAUER_ÖFFNEN`, `DAUER_SCHLIESSEN` | die Dauern der eingebauten Komponenten in Sekunden |
+| `Beschriftet(ui; anzeige; kennung)` | eine Beschriftung, deren Kennung beim Wechsel der Sprache gleich bleibt |
+| `NimmZeichen(ui; 43)` | ein getipptes Zeichen (hier `+`), das dann keine andere Komponente mehr bekommt |
+| `FarbtonToken(ton)`, `ReihenToken(nr)` | das `FarbToken` zu einem `Farbton` und zur `nr`-ten Reihe eines Diagramms |
+
+Helfer, die nur die eingebauten Komponenten brauchen, hält Wieland zurück. Ihre Namen sind für das eigene Programm frei.
+
 `WielandGrafikzeichner` zeichnet eine Liste in eine Textur jeder `Grafikeinheit`, mit einer Leitung und einem Zeichenaufruf je Befehl. Der Shader
 (`WielandShader`) ist reines SSS: Derselbe Code läuft auf der Software-Einheit und, nach HLSL übersetzt, auf `D3D12Grafikeinheit`; die Prüfungen
 zeichnen eine Szene auf beiden und vergleichen die Pixel.

@@ -27,7 +27,7 @@
 ## ---------------------------------------------------------------------------
 
 ##* Fehlerfunktion nach Abramowitz und Stegun 7.1.26 (Fehler höchstens 1,5e-7)
-WsErf || (x | D32) -> D32
+#lokal WsErf || (x | D32) -> D32
 {
     a | D32 = Abs(x).
     t | D32 = 1,0 : (1,0 + 0,3275911 * a).
@@ -38,14 +38,14 @@ WsErf || (x | D32) -> D32
 }
 
 ##* Wie viel eines Pixels ein Abstand `d` zur Kante deckt (d in Pixeln, innen negativ): 1 innen, 0 außen
-WsDeckung || (d | D32) -> D32
+#lokal WsDeckung || (d | D32) -> D32
 {
     ergo Begrenze(0,5 - d; 0,0; 1,0).
 }
 
 ##* Vorzeichenbehafteter Abstand zu einem Rechteck mit halben Maßen `hb`, `hh` und je Ecke eigenem Radius
 ##* (oben links, oben rechts, unten rechts, unten links), um die Mitte; y zeigt nach unten
-WsAbstandRechteck || (px | D32; py | D32; hb | D32; hh | D32; r_ol | D32; r_or | D32; r_ur | D32; r_ul | D32) -> D32
+#lokal WsAbstandRechteck || (px | D32; py | D32; hb | D32; hh | D32; r_ol | D32; r_or | D32; r_ur | D32; r_ul | D32) -> D32
 {
     r | D32 = r_ul.
     wenn px >= 0,0
@@ -66,7 +66,7 @@ WsAbstandRechteck || (px | D32; py | D32; hb | D32; hh | D32; r_ol | D32; r_or |
 }
 
 ##* Anteil der Gauß-Unschärfe eines Rechtecks in x-Richtung bei der Höhe `y`
-WsSchattenX || (x | D32; y | D32; sigma | D32; ecke | D32; hb | D32; hh | D32) -> D32
+#lokal WsSchattenX || (x | D32; y | D32; sigma | D32; ecke | D32; hb | D32; hh | D32) -> D32
 {
     delta | D32 = Min(hh - ecke - Abs(y); 0,0).
     kurve | D32 = hb - ecke + Wurzel(Max(ecke * ecke - delta * delta; 0,0)).
@@ -78,7 +78,7 @@ WsSchattenX || (x | D32; y | D32; sigma | D32; ecke | D32; hb | D32; hh | D32) -
 
 ##* Gauß-gewichteter Schatten eines abgerundeten Rechtecks bei (`px`; `py`) nach Evan Wallace: in y vier Stützstellen,
 ##* in x die Fehlerfunktion
-WsSchatten || (px | D32; py | D32; hb | D32; hh | D32; ecke | D32; sigma | D32) -> D32
+#lokal WsSchatten || (px | D32; py | D32; hb | D32; hh | D32; ecke | D32; sigma | D32) -> D32
 {
     tief | D32 = py - hh.
     hoch | D32 = py + hh.
@@ -102,14 +102,14 @@ WsSchatten || (px | D32; py | D32; hb | D32; hh | D32; ecke | D32; sigma | D32) 
 }
 
 ##* Bit (`teiler` ist 1, 2 oder 4) einer nicht negativen ganzen Zahl in Gleitkommadarstellung
-WsBit || (zahl | D32; teiler | D32) -> D32
+#lokal WsBit || (zahl | D32; teiler | D32) -> D32
 {
     q | D32 = Boden(zahl : teiler).
     ergo q - Boden(q * 0,5) * 2,0.
 }
 
 ##* Bayer-Schwelle 0..1 für die Pixelstelle (`x`; `y`) in einer 8×8-Matrix
-WsBayer || (x | D32; y | D32) -> D32
+#lokal WsBayer || (x | D32; y | D32) -> D32
 {
     x0 | D32 = WsBit(x; 1,0).
     y0 | D32 = WsBit(y; 1,0).
@@ -124,7 +124,7 @@ WsBayer || (x | D32; y | D32) -> D32
 }
 
 ##* Abstand von (`lx`; `ly`) zur Endkante eines Bogens: der Strecke von Radius `hb - hh` bis `hb + hh` in der Richtung (`ux`; `uy`)
-WsEndAbstand || (lx | D32; ly | D32; ux | D32; uy | D32; hb | D32; hh | D32) -> D32
+#lokal WsEndAbstand || (lx | D32; ly | D32; ux | D32; uy | D32; hb | D32; hh | D32) -> D32
 {
     rho | D32 = lx * ux + ly * uy.
     tau | D32 = ly * ux - lx * uy.
@@ -133,7 +133,7 @@ WsEndAbstand || (lx | D32; ly | D32; ux | D32; uy | D32; hb | D32; hh | D32) -> 
 }
 
 ##* Das Pixel als vormultipliziertes Alpha: `farbe` (rgb ohne Alpha) mal `a` und `a`
-WsVormultipliziert || (farbe | Vek4; a | D32) -> Vek4
+#lokal WsVormultipliziert || (farbe | Vek4; a | D32) -> Vek4
 {
     ergo { /x = farbe/x * a; /y = farbe/y * a; /z = farbe/z * a; /w = a }.
 }

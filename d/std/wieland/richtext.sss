@@ -139,7 +139,7 @@ Absatzangabe || schablone
 }
 
 ##* Tiefer lassen sich Listen nicht schachteln
-LISTENTIEFE_MAX || 8.
+#lokal LISTENTIEFE_MAX || 8.
 
 ##* Ein Absatz im Text: Bytes `von` bis `bis`, ohne das Trennzeichen
 Absatzstelle || schablone
@@ -190,7 +190,7 @@ impl Richtextstand
 }
 
 ## Tauscht die Elemente `von` bis `bis` der Liste gegen `neu`; `neu` darf nicht aus ihr selbst stammen
-RtTausche || (liste | *Liste[?T]; von | N64; bis | N64; neu | []T)
+#lokal RtTausche || (liste | *Liste[?T]; von | N64; bis | N64; neu | []T)
 {
     alt | N64 = liste/länge.
     länge | N64 = alt - (bis - von) + neu/länge.
@@ -667,7 +667,7 @@ impl Richtext
 ## ---------------------------------------------------------------------------
 
 ## Das Schema vor dem Doppelpunkt einer Adresse, sonst leer
-RtSchema || (adresse | Text) -> Text
+#lokal RtSchema || (adresse | Text) -> Text
 {
     für k | N64(0)..adresse/länge
     {
@@ -679,7 +679,7 @@ RtSchema || (adresse | Text) -> Text
 }
 
 ## Hängt `adresse` ohne Rand und Steuerzeichen an
-RtSäubere || (adresse | Text; ziel | *Textwirt)
+#lokal RtSäubere || (adresse | Text; ziel | *Textwirt)
 {
     a | Text = adresse/Zuschneiden().
     für k | N64(0)..a/länge { wenn a/daten[k] >= 32 ∧ a/daten[k] != 127 { ziel/AnhängenText(a[k..k + 1]). } }
@@ -716,7 +716,7 @@ VerweisAusEingabe || (adresse | Text; ziel | *Textwirt)
 ## ---------------------------------------------------------------------------
 
 ## Der Wert zu `name` in Tafeln der Form `;name=wert;name=wert;`, sonst leer
-RtTafel || (tafeln | []Text; name | Text; vergleich | Textvergleich) -> Text
+#lokal RtTafel || (tafeln | []Text; name | Text; vergleich | Textvergleich) -> Text
 {
     wenn name/länge == 0 { ergo »«. }
     für nr | N64(0)..tafeln/länge
@@ -739,7 +739,7 @@ RtTafel || (tafeln | []Text; name | Text; vergleich | Textvergleich) -> Text
 }
 
 ## Eine Zahl zur Basis 10 oder 16; `unwahr`, wenn etwas anderes darin steht
-RtZahl || (t | Text; basis | N32) -> (zahl | N32; gültig | Bool)
+#lokal RtZahl || (t | Text; basis | N32) -> (zahl | N32; gültig | Bool)
 {
     z | N32 = 0.
     für k | N64(0)..t/länge
@@ -758,7 +758,7 @@ RtZahl || (t | Text; basis | N32) -> (zahl | N32; gültig | Bool)
 }
 
 ## Das Zeichen hinter `&` an der Stelle `i` und wie viele Bytes es belegt; 0, wenn dort keins steht
-RtZeichenverweis || (html | Text; i | N64) -> (länge | N64; zeichen | N32)
+#lokal RtZeichenverweis || (html | Text; i | N64) -> (länge | N64; zeichen | N32)
 {
     e | N64 = i + 1.
     solange e < html/länge ∧ e < i + 12 ∧ html/daten[e] != 59
@@ -801,7 +801,7 @@ RtZeichenverweis || (html | Text; i | N64) -> (länge | N64; zeichen | N32)
 }
 
 ## Löst die Zeichenverweise in einem Attributwert auf
-RtEntschlüssele || (angabe | Text; ziel | *Textwirt)
+#lokal RtEntschlüssele || (angabe | Text; ziel | *Textwirt)
 {
     ziel/Leeren().
     i | N64 = 0.
@@ -817,10 +817,10 @@ RtEntschlüssele || (angabe | Text; ziel | *Textwirt)
     }
 }
 
-RtIstRaum || (b | N8) -> Bool { ergo b == 32 ∨ (b >= 9 ∧ b <= 13). }
+#lokal RtIstRaum || (b | N8) -> Bool { ergo b == 32 ∨ (b >= 9 ∧ b <= 13). }
 
 ## Der rohe Wert des Attributs `name` aus dem Inneren eines Elements; leer, wenn es fehlt
-RtAttribut || (attribute | Text; name | Text) -> Text
+#lokal RtAttribut || (attribute | Text; name | Text) -> Text
 {
     t | Text = attribute.
     i | N64 = 0.
@@ -859,7 +859,7 @@ RtAttribut || (attribute | Text; name | Text) -> Text
 }
 
 ## Der Wert einer Eigenschaft aus einem `style`; leer, wenn sie fehlt
-RtEigenschaft || (style | Text; name | Text) -> Text
+#lokal RtEigenschaft || (style | Text; name | Text) -> Text
 {
     i | N64 = 0.
     erg | Text = »«.
@@ -923,7 +923,7 @@ FarbeAusCss || (t | Text) -> Farbe
 }
 
 ## Bis zu sechs Hexadezimalziffern
-RtZahlHex || (t | Text) -> (zahl | N32; gültig | Bool)
+#lokal RtZahlHex || (t | Text) -> (zahl | N32; gültig | Bool)
 {
     z | N32 = 0.
     wenn t/länge == 0 ∨ t/länge > 6 { ergo 0; unwahr. }
@@ -939,7 +939,7 @@ RtZahlHex || (t | Text) -> (zahl | N32; gültig | Bool)
 }
 
 ## Der Name eines Farbtons in `data-tone` und die Farbe, die ein Erkunder dafür zeigt; leer bei `/Standard`
-RtTonname || (ton | Farbton) -> (name | Text; farbe | Text)
+#lokal RtTonname || (ton | Farbton) -> (name | Text; farbe | Text)
 {
     weiche ton
     {
@@ -959,7 +959,7 @@ RtTonname || (ton | Farbton) -> (name | Text; farbe | Text)
     unerreichbar.
 }
 
-RtTonAusName || (name | Text) -> Farbton
+#lokal RtTonAusName || (name | Text) -> Farbton
 {
     wenn name/länge == 0 { ergo /Standard. }
     töne | [11]Farbton = {
@@ -975,7 +975,7 @@ RtTonAusName || (name | Text) -> Farbton
 }
 
 ## Was ein Element bedeutet
-RtElement || variante(N8)
+#lokal RtElement || variante(N8)
 {
     Unbekannt.
     Absatz.
@@ -1000,7 +1000,7 @@ RtElement || variante(N8)
     Spanne.
 }
 
-RtElementAus || (name | Text) -> RtElement
+#lokal RtElementAus || (name | Text) -> RtElement
 {
     tafeln | [6]Text = {
         »;p=p;div=p;strong=b;b=b;em=i;i=i;u=u;ins=u;s=s;del=s;strike=s;code=c;kbd=c;samp=c;tt=c;a=a;«;
@@ -1037,13 +1037,13 @@ RtElementAus || (name | Text) -> RtElement
 }
 
 ## Eine offene Auszeichnung und was vor ihr galt
-RtOffen || schablone
+#lokal RtOffen || schablone
 {
     element | RtElement.
     vorher  | Auszeichnung.
 }
 
-RtLeser || schablone
+#lokal RtLeser || schablone
 {
     r | *Richtext.
     marke | Auszeichnung.
@@ -1430,7 +1430,7 @@ impl RtLeser
 ## ---------------------------------------------------------------------------
 
 ## Schreibt die Elemente um einen Absatz und verschachtelt Listen
-RtSchreiber || schablone
+#lokal RtSchreiber || schablone
 {
     r | *Richtext.
     ziel | *Textwirt.

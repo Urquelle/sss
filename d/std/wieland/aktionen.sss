@@ -276,7 +276,7 @@ BestätigungsStil || schablone
 }
 
 ##* Bis wann ein Knopf auf die zweite Betätigung wartet
-Schärfe || schablone
+#lokal Schärfe || schablone
 {
     scharf | Bool.
     seit | D64.
@@ -293,7 +293,7 @@ HalteStil || schablone
     deaktiviert | Bool.
 }
 
-HalteZustand || schablone
+#lokal HalteZustand || schablone
 {
     anteil | D32.
     ##* Hat ausgelöst und wartet, bis er losgelassen wird
@@ -506,8 +506,8 @@ impl Wieland
 ## ---------------------------------------------------------------------------
 
 ## Das Symbol oder der Haken eines Chips und der Abstand dahinter, in Punkten
-CHIP_SYMBOL || 13,0.
-CHIP_ABSTAND || 5,0.
+#lokal CHIP_SYMBOL || 13,0.
+#lokal CHIP_ABSTAND || 5,0.
 
 ChipStil || schablone
 {
@@ -926,7 +926,7 @@ Wischwahl || variante
     Ende | N32.
 }
 
-WischZustand || schablone
+#lokal WischZustand || schablone
 {
     ##* Verschiebung in Punkten: positiv zeigt die Aktionen am Anfang, negativ die am Ende
     lage | Feder.
@@ -936,7 +936,7 @@ WischZustand || schablone
 }
 
 ## Breite einer Aktion hinter der Zeile, in Punkten
-WISCH_BREITE || 72,0.
+#lokal WISCH_BREITE || 72,0.
 
 ##* Eine offene Wischzeile; `Beende` schließt ihre beiden Kästen
 WischRahmen || schablone

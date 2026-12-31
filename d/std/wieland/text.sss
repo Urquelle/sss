@@ -35,15 +35,15 @@
 ## ---------------------------------------------------------------------------
 
 SCHRIFT_INTER_NORMAL || #einbetten »std/wieland/daten/Inter-Regular.ttf«.
-SCHRIFT_INTER_MITTEL || #einbetten »std/wieland/daten/Inter-Medium.ttf«.
-SCHRIFT_GEIST_MITTEL || #einbetten »std/wieland/daten/Geist-Medium.ttf«.
+#lokal SCHRIFT_INTER_MITTEL || #einbetten »std/wieland/daten/Inter-Medium.ttf«.
+#lokal SCHRIFT_GEIST_MITTEL || #einbetten »std/wieland/daten/Geist-Medium.ttf«.
 SCHRIFT_GEIST_MONO   || #einbetten »std/wieland/daten/GeistMono-Regular.ttf«.
-SCHRIFT_LUCIDE       || #einbetten »std/wieland/daten/Lucide-CUI.ttf«.
+#lokal SCHRIFT_LUCIDE       || #einbetten »std/wieland/daten/Lucide-CUI.ttf«.
 ## Monochrome Emojis (Noto Emoji, auf die 120 Zeichen des Emojiwählers beschnitten); dient als Ersatzschrift
-SCHRIFT_EMOJI        || #einbetten »std/wieland/daten/NotoEmoji-CUI.ttf«.
+#lokal SCHRIFT_EMOJI        || #einbetten »std/wieland/daten/NotoEmoji-CUI.ttf«.
 ## Eigene Formen für ∧ und ∨, die alle Rollenschriften nicht kennen, und das Kästchen für unbekannte Zeichen
 ## (`s/zeichenschrift.py`); die zweite Ersatzschrift
-SCHRIFT_ZEICHEN      || #einbetten »std/wieland/daten/Zeichen-SSS.ttf«.
+#lokal SCHRIFT_ZEICHEN      || #einbetten »std/wieland/daten/Zeichen-SSS.ttf«.
 
 ## ---------------------------------------------------------------------------
 ## Rollen und Stil
@@ -64,9 +64,9 @@ Schriftrolle || variante(N8)
     Symbole.
 }
 
-ROLLEN_ANZAHL || 5.
+#lokal ROLLEN_ANZAHL || 5.
 
-RollenStelle || (r | Schriftrolle) -> N64
+#lokal RollenStelle || (r | Schriftrolle) -> N64
 {
     ergo weiche r
     {
@@ -118,10 +118,10 @@ Textstil || schablone
     max_zeilen | N32.
 }
 
-TEXT_GRÖSSE_STANDARD || 13,0.
+#lokal TEXT_GRÖSSE_STANDARD || 13,0.
 
 ## Noch kein Absatz in `Schriftsatz/bidi`
-OHNE_ABSATZ || N64/MAX.
+#lokal OHNE_ABSATZ || N64/MAX.
 
 ##* Zu welcher Zeile eine Stelle gehört, an der ein zu langes Wort umbricht
 Umbruchseite || variante(N8)
@@ -170,14 +170,14 @@ Zeichenplatz || schablone
 }
 
 ##* Ein Leerzeichen mit fester oder eigener Breite (Unicode Zs)
-IstLeerzeichen || (z | N32) -> Bool
+#lokal IstLeerzeichen || (z | N32) -> Bool
 {
     wenn z < 5760 { ergo z == 32 ∨ z == 160. }
     ergo z == 5760 ∨ (z >= 8192 ∧ z <= 8202) ∨ z == 8239 ∨ z == 8287 ∨ z == 12288.
 }
 
 ##* Einer der fünf Hauttöne, die einem Emoji folgen (U+1F3FB bis U+1F3FF)
-IstHautton || (z | N32) -> Bool
+#lokal IstHautton || (z | N32) -> Bool
 {
     ergo z >= 127995 ∧ z <= 127999.
 }
@@ -1540,7 +1540,7 @@ impl Zeichner
 
 ##* Ein Text, den die Anordnung misst und der Zeichen-Durchgang malt. Der Inhalt liegt in der Einzelbild-Arena
 ##* (`Bilddaten`); Komponenten legen ihn an und hängen ihn mit `stil/maler` an ein Blatt.
-TextInhalt || schablone
+#lokal TextInhalt || schablone
 {
     satz       | *Schriftsatz.
     text       | Text.
@@ -1567,7 +1567,7 @@ impl Inhaltsmesser für TextInhalt
 }
 
 ##* Der Messer für eine Textzeile, die eine Komponente selbst malt (Textfeld): Er nennt der Anordnung nur Höhe und Grundlinie
-Zeilenmesser || schablone
+#lokal Zeilenmesser || schablone
 {
     höhe, grundlinie | D32.
 }
@@ -1588,7 +1588,7 @@ impl Maler für TextInhalt
 }
 
 ##* Ein Symbol als Blatt der Größe `größe` × `größe`
-SymbolInhalt || schablone
+#lokal SymbolInhalt || schablone
 {
     satz  | *Schriftsatz.
     art   | SymbolArt.

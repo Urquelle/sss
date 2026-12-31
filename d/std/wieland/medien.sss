@@ -20,7 +20,7 @@
 #import "std/mathe/rechteck.sss".
 
 ## Der Grund unter weißer Schrift auf einem Bild: unabhängig von der Palette, weil das Bild darunter beliebig ist
-BildGrund || () -> Farbe { ergo { /a = 150 }. }
+#lokal BildGrund || () -> Farbe { ergo { /a = 150 }. }
 
 ## ---------------------------------------------------------------------------
 ## 1. Karussell und Kartenstapel
@@ -38,7 +38,7 @@ KarussellStil || schablone
     umlauf | Bool.
 }
 
-Karussellzustand || schablone
+#lokal Karussellzustand || schablone
 {
     lage | Feder.
     start | D32.
@@ -456,21 +456,21 @@ ZuschnittStil || schablone
     kleinste | D32.
 }
 
-Betrachterzustand || schablone
+#lokal Betrachterzustand || schablone
 {
     bereit, zieht | Bool.
     zoom, x, y | D32.
     start_x, start_y | D32.
 }
 
-Zuschnittzustand || schablone
+#lokal Zuschnittzustand || schablone
 {
     zieht, links, rechts, oben, unten | Bool.
     start | Rechteck.
 }
 
 ## Der Teil eines Bilds, der eine Fläche ohne Verzerrung füllt (0 bis 1)
-FüllAusschnitt || (r | Rechteck; verhältnis | D32) -> Rechteck
+#lokal FüllAusschnitt || (r | Rechteck; verhältnis | D32) -> Rechteck
 {
     erg | Rechteck = { /breite = 1,0; /höhe = 1,0 }.
     wenn verhältnis <= 0,0 ∨ r/breite <= 0,0 ∨ r/höhe <= 0,0 { ergo erg. }
@@ -489,7 +489,7 @@ Einpassung || (r | Rechteck; breite | D32; höhe | D32) -> (platz | Rechteck; zo
 }
 
 ##* Der größte Ausschnitt in der Mitte eines Bilds mit diesem Verhältnis (0: das ganze Bild)
-MittlererAusschnitt || (breite | D32; höhe | D32; verhältnis | D32) -> Rechteck
+#lokal MittlererAusschnitt || (breite | D32; höhe | D32; verhältnis | D32) -> Rechteck
 {
     erg | Rechteck = { /breite = breite; /höhe = höhe }.
     wenn verhältnis <= 0,0 ∨ höhe <= 0,0 { ergo erg. }
@@ -900,7 +900,7 @@ impl Wieland
 }
 
 ## Der Ausschnitt nach dem Ziehen um (dx, dy) Bildpunkte: ganz verschoben oder an den angefassten Kanten geändert
-VerschobenerSchnitt || (z | *Zuschnittzustand; dx | D32; dy | D32; breite | D32; höhe | D32; verhältnis | D32; kleinste | D32) -> Rechteck
+#lokal VerschobenerSchnitt || (z | *Zuschnittzustand; dx | D32; dy | D32; breite | D32; höhe | D32; verhältnis | D32; kleinste | D32) -> Rechteck
 {
     s | Rechteck = z/start.
     wenn ¬(z/links ∨ z/rechts ∨ z/oben ∨ z/unten)
@@ -1187,7 +1187,7 @@ impl MitRahmen für SymboldockRahmen
 }
 
 ## Eine Zahl als kleine Pille, deren Mitte bei (x, y) liegt
-MaleZahl || (z | *Zeichner; satz | *Schriftsatz; zahl | Text; x | D32; y | D32; größe | D32; grund | Farbe; schrift | Farbe)
+#lokal MaleZahl || (z | *Zeichner; satz | *Schriftsatz; zahl | Text; x | D32; y | D32; größe | D32; grund | Farbe; schrift | Farbe)
 {
     wenn zahl/länge == 0 { ergo. }
     h | D32 = größe + 5,0.

@@ -312,7 +312,7 @@ Tastenkappe || schablone
     zeile | N32.
 }
 
-TastenbelegungZustand || schablone
+#lokal TastenbelegungZustand || schablone
 {
     ##* Gezeigte Umschalter als Maske wie in `Tastenkappe`
     maske | N32.
@@ -409,7 +409,7 @@ KürzelMaske || (k | *Tastenkürzel) -> N32
 }
 
 ##* Wie eine Taste gezeichnet wird
-Tastenbild || schablone
+#lokal Tastenbild || schablone
 {
     r | Rechteck.
     name, aktion | Text.
@@ -417,7 +417,7 @@ Tastenbild || schablone
     dicke | D32.
 }
 
-TastaturMaler || schablone
+#lokal TastaturMaler || schablone
 {
     ui | *Wieland.
     tasten | []Tastenbild.
@@ -648,7 +648,7 @@ VerfügbarkeitText || (ui | *Wieland; anteil | D64) -> Text
     ergo MusterText(ui; ui/Sprache()/prozent; ZahlText(ui; Boden(anteil * 10000,0 + 0,0001) : 100,0; 2)).
 }
 
-VerfügbarkeitZeichen || (ui | *Wieland; anteil | D32; stil | *VerfügbarkeitStil) -> (name | Text; farbe | FarbToken)
+#lokal VerfügbarkeitZeichen || (ui | *Wieland; anteil | D32; stil | *VerfügbarkeitStil) -> (name | Text; farbe | FarbToken)
 {
     wenn anteil < 0,0 { ergo ui/Sprache()/keine_angaben; /TextGedämpft. }
     wenn anteil >= stil/gut { ergo ui/Sprache()/in_betrieb; /Erfolg. }
@@ -656,7 +656,7 @@ VerfügbarkeitZeichen || (ui | *Wieland; anteil | D32; stil | *VerfügbarkeitSti
     ergo ui/Sprache()/ausgefallen; /Gefahr.
 }
 
-VerfügbarkeitMaler || schablone
+#lokal VerfügbarkeitMaler || schablone
 {
     ##* Eine Farbe je gezeigtem Tag
     farben | []Farbe.
@@ -817,9 +817,9 @@ HistogrammErgebnis || schablone
 }
 
 HISTOGRAMM_LINKS || 40,0.
-HISTOGRAMM_UNTEN || 20,0.
+#lokal HISTOGRAMM_UNTEN || 20,0.
 
-HistogrammZustand || schablone
+#lokal HistogrammZustand || schablone
 {
     zieht, bewegt | Bool.
     ##* Der Abschnitt, in dem das Ziehen begann
@@ -846,7 +846,7 @@ ZeitmarkeText || (ui | *Wieland; ort | G64; schritt | G64) -> Text
     ergo TextFormat(ui; »{:02}:{:02}«; im_tag : 3600; im_tag % 3600 : 60).
 }
 
-HistogrammMaler || schablone
+#lokal HistogrammMaler || schablone
 {
     ui | *Wieland.
     ##* Reihen hintereinander, je Abschnitt eine Zahl

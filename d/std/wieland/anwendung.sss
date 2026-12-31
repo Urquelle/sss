@@ -40,10 +40,10 @@
 ## nicht kennt (rund 60 je Sekunde)
 ANWENDUNG_TAKT || 0,016.
 ## Der Teil eines Bildschirmbilds, den ein Einzelbild wartet: Etwas früher fertig, verpasst es kein Bild
-TAKT_ANTEIL || 0,96.
+#lokal TAKT_ANTEIL || 0,96.
 ## Bildraten außerhalb davon sind keine
-BILDRATE_MIN || 20,0.
-BILDRATE_MAX || 1000,0.
+#lokal BILDRATE_MIN || 20,0.
+#lokal BILDRATE_MAX || 1000,0.
 
 ##* Der Abstand der Einzelbilder einer Animation in Sekunden auf einem Bildschirm mit `bildrate` Bildern je Sekunde
 ##* (0: unbekannt)
@@ -157,7 +157,7 @@ AnwendungsZustand || schablone
 }
 
 ##* Der hohe Kontrast des Systems als Stufe der Palette
-KontrastVon || (system | *Systemwerte) -> Kontraststufe
+#lokal KontrastVon || (system | *Systemwerte) -> Kontraststufe
 {
     wenn system/hoher_kontrast { ergo /Hoch. }
     ergo /Normal.
@@ -171,7 +171,7 @@ ModusVon || (schema | Farbschema) -> Farbmodus
 }
 
 ## Und umgekehrt, für die Titelleiste des Systems
-SchemaVon || (modus | Farbmodus) -> Farbschema
+#lokal SchemaVon || (modus | Farbmodus) -> Farbschema
 {
     wenn modus == /Dunkel { ergo /Dunkel. }
     ergo /Hell.

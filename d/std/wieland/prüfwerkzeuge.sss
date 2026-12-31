@@ -65,7 +65,7 @@ PrüfübersichtZustand || schablone
     filter | G32.
 }
 
-PrüfübersichtFreigeben || (z | *PrüfübersichtZustand)
+#lokal PrüfübersichtFreigeben || (z | *PrüfübersichtZustand)
 {
     z/suche/Freigeben().
     z/zu/Freigeben().
@@ -92,7 +92,7 @@ Prüfzeile || schablone
     text | Text.
 }
 
-PRÜF_ZEILE || 26,0.
+#lokal PRÜF_ZEILE || 26,0.
 
 ##* Wertet die Posten von hinten nach vorn aus: Nachkommen, Stand und Dauer der Sammlungen
 PrüfknotenBauen || (ui | *Wieland; posten | []Prüfposten) -> []Prüfknoten
@@ -430,7 +430,7 @@ RegexprüferErgebnis || schablone
     geändert | Bool.
 }
 
-RegexprüferZustand || schablone
+#lokal RegexprüferZustand || schablone
 {
     ausdruck | Regex/RegulärerAusdruck.
     ##* Muster und Schalter, zu denen `ausdruck` gehört
@@ -438,7 +438,7 @@ RegexprüferZustand || schablone
     bereit | Bool.
 }
 
-RegexprüferFreigeben || (z | *RegexprüferZustand)
+#lokal RegexprüferFreigeben || (z | *RegexprüferZustand)
 {
     wenn z/bereit { z/ausdruck/Freigeben(). }
 }
@@ -450,7 +450,7 @@ Regextreffer || schablone
     gruppen_ab | N64.
 }
 
-REGEX_TREFFER_MAX || 1000.
+#lokal REGEX_TREFFER_MAX || 1000.
 
 impl Wieland
 {
@@ -781,7 +781,7 @@ AbfrageZahl || (text | Text) -> Option[D64]
 }
 
 ##* Hält ein Wert der Regel stand? Eine Regel, deren Vergleichswert noch fehlt, lässt alles durch.
-RegelPasst || (feld | *Abfragefeld; k | *Abfrageknoten; vorhanden | Text) -> Bool
+#lokal RegelPasst || (feld | *Abfragefeld; k | *Abfrageknoten; vorhanden | Text) -> Bool
 {
     soll | Text = k/vergleichswert/AlsText().
     weiche feld/art

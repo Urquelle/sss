@@ -51,7 +51,7 @@ DiffErgebnis || schablone
     identisch       | Bool.
 }
 
-DiffZeilenArt || variante(N8)
+#lokal DiffZeilenArt || variante(N8)
 {
     Gleich.
     Entfernt.
@@ -60,7 +60,7 @@ DiffZeilenArt || variante(N8)
     Falte.
 }
 
-DiffAnsichtZeile || schablone
+#lokal DiffAnsichtZeile || schablone
 {
     art | DiffZeilenArt.
     alt_idx, neu_idx | G32.
@@ -68,7 +68,7 @@ DiffAnsichtZeile || schablone
     versteckt | N32.
 }
 
-DiffZustand || schablone
+#lokal DiffZustand || schablone
 {
     gültig | Bool.
     hash_alt, hash_neu | N64.
@@ -95,7 +95,7 @@ DiffZustand || schablone
     hat_wunsch | Bool.
 }
 
-DiffFreigeben || (z | *DiffZustand)
+#lokal DiffFreigeben || (z | *DiffZustand)
 {
     z/alt_zeilen/Freigeben().
     z/neu_zeilen/Freigeben().
@@ -111,7 +111,7 @@ DiffFreigeben || (z | *DiffZustand)
 }
 
 ## Zerlegt `text` einmal ganz und merkt sich den Stand vor jeder Zeile
-DiffStände || (syntax | *dyn SyntaxZerleger; text | Text; zeilen | *Liste[DiffZeileInfo]; ziel | *Liste[N64])
+#lokal DiffStände || (syntax | *dyn SyntaxZerleger; text | Text; zeilen | *Liste[DiffZeileInfo]; ziel | *Liste[N64])
 {
     ziel/Leeren().
     wenn ¬syntax/MerktStand() { ergo. }
@@ -124,13 +124,13 @@ DiffStände || (syntax | *dyn SyntaxZerleger; text | Text; zeilen | *Liste[DiffZ
     }
 }
 
-DiffStand || (stände | *Liste[N64]; zeile | G32) -> N64
+#lokal DiffStand || (stände | *Liste[N64]; zeile | G32) -> N64
 {
     wenn zeile < 0 ∨ N64(zeile) >= stände/länge { ergo 0. }
     ergo stände[N64(zeile)].
 }
 
-DiffStreuwert || (s | Text) -> N64
+#lokal DiffStreuwert || (s | Text) -> N64
 {
     h | N64 = KENNUNG_SAAT.
     für i | 0..s/länge { h = MischeByte(h; s/daten[i]). }
@@ -138,7 +138,7 @@ DiffStreuwert || (s | Text) -> N64
 }
 
 ## Baut die Diff-Zeilenliste in der Einzelbild-Arena (0 Heap-Allokationen!)
-DiffBaueZeilen || (ui | *Wieland; z | *DiffZustand; nebeneinander | Bool; kontext | N32; ohne_falten | Bool)
+#lokal DiffBaueZeilen || (ui | *Wieland; z | *DiffZustand; nebeneinander | Bool; kontext | N32; ohne_falten | Bool)
     -> (zeilen | []DiffAnsichtZeile; anzahl | N64; block_zeile | []G32)
 {
     na | G32 = G32(z/alt_zeilen/länge).
@@ -235,7 +235,7 @@ DiffBaueZeilen || (ui | *Wieland; z | *DiffZustand; nebeneinander | Bool; kontex
     ergo feld; n; bz.
 }
 
-DiffInhalt || schablone
+#lokal DiffInhalt || schablone
 {
     worte | *Sprachtafel.
     satz | *Schriftsatz.
@@ -251,7 +251,7 @@ DiffInhalt || schablone
     entf_bg, entf_wort, hinzu_bg, hinzu_wort, falte_bg, leer_bg, num_c, entf_sym, hinzu_sym, linie, akt_rand, balken | Farbe.
 }
 
-DiffZeichneNummer || (z | *Zeichner; satz | *Schriftsatz; nr | G32; x | D32; y | D32; b | D32; h | D32;
+#lokal DiffZeichneNummer || (z | *Zeichner; satz | *Schriftsatz; nr | G32; x | D32; y | D32; b | D32; h | D32;
                       ts | *Textstil; skalierung | D32; farbe | Farbe)
 {
     wenn nr < 0 { ergo. }
@@ -270,7 +270,7 @@ DiffZeichneNummer || (z | *Zeichner; satz | *Schriftsatz; nr | G32; x | D32; y |
     z/TextMittig(satz; nt; { /x = x + b - nw - 6,0; /y = y; /breite = nw + 2,0; /höhe = h }; ts; farbe).
 }
 
-DiffZeichneWortSpannen || (z | *Zeichner; text | Text; start | G32; anzahl | N32; spannen | *Liste[DiffSpanne];
+#lokal DiffZeichneWortSpannen || (z | *Zeichner; text | Text; start | G32; anzahl | N32; spannen | *Liste[DiffSpanne];
                            x0 | D32; y | D32; h | D32; cw | D32; farbe | Farbe)
 {
     wenn start < 0 ∨ anzahl == 0 { ergo. }
@@ -801,20 +801,23 @@ impl MarkdownErgebnis
 }
 
 ## Inline-Stil-Bitflags: 1 = Fett, 2 = Kursiv, 4 = Durchgestrichen, 8 = Code, 16 = Umbruch
-MD_FETT   || 1.
-MD_KURSIV || 2.
-MD_STRICH || 4.
-MD_CODE   || 8.
-MD_BRUCH  || 16.
+#lokal
+{
+    MD_FETT   || 1.
+    MD_KURSIV || 2.
+    MD_STRICH || 4.
+    MD_CODE   || 8.
+    MD_BRUCH  || 16.
+}
 
-MdLauf || schablone
+#lokal MdLauf || schablone
 {
     text | Text.
     stil | N8.
     link | G32.   ## -1 kein Link, sonst Index in `links`
 }
 
-MdSeg || schablone
+#lokal MdSeg || schablone
 {
     text | Text.
     x, breite | D32.
@@ -828,7 +831,7 @@ MdSeg || schablone
     verborgen | Bool.
 }
 
-MdInline || schablone
+#lokal MdInline || schablone
 {
     läufe | []MdLauf.
     n_läufe | N64.
@@ -836,18 +839,18 @@ MdInline || schablone
     n_links | N64.
 }
 
-MdIstLeer || (b | N8) -> Bool
+#lokal MdIstLeer || (b | N8) -> Bool
 {
     ergo b == 32 ∨ b == 9.
 }
 
-MdIstSatzzeichen || (b | N8) -> Bool
+#lokal MdIstSatzzeichen || (b | N8) -> Bool
 {
     ergo (b >= 33 ∧ b <= 47) ∨ (b >= 58 ∧ b <= 64) ∨ (b >= 91 ∧ b <= 96) ∨ (b >= 123 ∧ b <= 126).
 }
 
 ## Zerlegt Inline-Markdown (`**fett**`, `*kursiv*`, `~~strich~~`, `` `code` ``, `[text](url)`, `https://...`)
-MdLeseInline || (ui | *Wieland; s | Text; strömend | Bool) -> MdInline
+#lokal MdLeseInline || (ui | *Wieland; s | Text; strömend | Bool) -> MdInline
 {
     max_l | N64 = s/länge + 16.
     läufe; * |= FeldAnfordern(MdLauf; max_l; &ui/arena).
@@ -988,7 +991,7 @@ MdLeseInline || (ui | *Wieland; s | Text; strömend | Bool) -> MdInline
     ergo { /läufe = läufe; /n_läufe = nl; /links = links; /n_links = nk }.
 }
 
-MdAbsatzInhalt || schablone
+#lokal MdAbsatzInhalt || schablone
 {
     satz | *Schriftsatz.
     segmente | []MdSeg.
@@ -1000,7 +1003,7 @@ MdAbsatzInhalt || schablone
 }
 
 ##* Verteilt die Segmente auf Zeilen von `breite` Punkten (setzt `x`, `zeile`, `verborgen`) und liefert die Zeilenzahl
-MdUmbrechen || (segmente | []MdSeg; breite | D32) -> N32
+#lokal MdUmbrechen || (segmente | []MdSeg; breite | D32) -> N32
 {
     ## Zwei Hundertstel Spiel: die natürliche Breite kommt gerundet aus der Anordnung zurück
     grenze | D32 = breite + 0,02.
@@ -1055,7 +1058,7 @@ impl Inhaltsmesser für MdAbsatzInhalt
 }
 
 ##* Wünscht dem Behälter eine Breite, ohne selbst Platz zu brauchen
-MdBreitenwunsch || schablone
+#lokal MdBreitenwunsch || schablone
 {
     breite | D32.
 }
@@ -1123,7 +1126,7 @@ impl Maler für MdAbsatzInhalt
     }
 }
 
-MdZeilenAnfang || (s | Text; i | N64) -> (ende | N64; nächste | N64)
+#lokal MdZeilenAnfang || (s | Text; i | N64) -> (ende | N64; nächste | N64)
 {
     e | N64 = i.
     solange e < s/länge ∧ s/daten[e] != 10 { e += 1. }
@@ -1133,14 +1136,14 @@ MdZeilenAnfang || (s | Text; i | N64) -> (ende | N64; nächste | N64)
     ergo e; nz.
 }
 
-MdÜberspringeLeer || (s | Text; a | N64; e | N64) -> N64
+#lokal MdÜberspringeLeer || (s | Text; a | N64; e | N64) -> N64
 {
     i | N64 = a.
     solange i < e ∧ MdIstLeer(s/daten[i]) { i += 1. }
     ergo i.
 }
 
-MdIstTrennlinie || (s | Text; a | N64; e | N64) -> Bool
+#lokal MdIstTrennlinie || (s | Text; a | N64; e | N64) -> Bool
 {
     i | N64 = MdÜberspringeLeer(s; a; e).
     wenn i >= e { ergo unwahr. }
@@ -1156,7 +1159,7 @@ MdIstTrennlinie || (s | Text; a | N64; e | N64) -> Bool
     ergo cnt >= 3.
 }
 
-MdIstTabellenTrenner || (s | Text; a | N64; e | N64) -> Bool
+#lokal MdIstTabellenTrenner || (s | Text; a | N64; e | N64) -> Bool
 {
     hat_strich | Bool = unwahr.
     für i | a..e

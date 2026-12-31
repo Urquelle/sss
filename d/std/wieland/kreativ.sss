@@ -186,7 +186,7 @@ TemperaturFarbe || (kelvin | D32) -> Farbe
 }
 
 ##* Bahn und Knauf eines Verlaufsreglers
-VerlaufsreglerInhalt || schablone
+#lokal VerlaufsreglerInhalt || schablone
 {
     bahn | Verlaufsbahn.
     verlauf | []Verlaufsstelle.
@@ -221,7 +221,7 @@ impl VerlaufsreglerInhalt
     }
 }
 
-REGLER_KNAUF || 9,0.
+#lokal REGLER_KNAUF || 9,0.
 
 Karofeld || variante(N8)
 {
@@ -381,7 +381,7 @@ StufenreglerStil || schablone
 }
 
 ##* Bahn mit Punkten und gleitendem Knauf
-StufenreglerInhalt || schablone
+#lokal StufenreglerInhalt || schablone
 {
     stufen | G32.
     ##* Der Knauf auf seinem Weg, in Stufen
@@ -630,7 +630,7 @@ Bildgröße || (v | Seitenverhältnis; kurz | N32) -> (breite | N32; höhe | N32
 }
 
 ##* Der Umriss eines Verhältnisses, gestrichelt für »Eigenes«
-VerhältnisMaler || schablone
+#lokal VerhältnisMaler || schablone
 {
     anteil | D32.
     farbe, füllung | Farbe.
@@ -752,7 +752,7 @@ SaatErgebnis || schablone
     gewürfelt | Bool.
 }
 
-SaatZustand || schablone
+#lokal SaatZustand || schablone
 {
     ##* Seit wann die Ziffern rollen; vorher 0
     seit | D64.
@@ -762,10 +762,10 @@ SaatZustand || schablone
     einfügen_seit | D64.
 }
 
-SAAT_ROLLT || 0,55.
+#lokal SAAT_ROLLT || 0,55.
 
 ##* Die Ziffern der Saat; solange sie rollen, kommen sie von links nach rechts zur Ruhe
-SaatMaler || schablone
+#lokal SaatMaler || schablone
 {
     ui | *Wieland.
     text | Text.
@@ -940,7 +940,7 @@ VerhältnisreglerStil || schablone
     deaktiviert | Bool.
 }
 
-VerhältnisreglerMaler || schablone
+#lokal VerhältnisreglerMaler || schablone
 {
     ui | *Wieland.
     links, rechts | Text.

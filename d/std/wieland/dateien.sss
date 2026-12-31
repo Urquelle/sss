@@ -29,7 +29,7 @@
 ## Hilfen für Namen und Pfade
 ## ---------------------------------------------------------------------------
 
-IstZiffer || (b | N8) -> Bool
+#lokal IstZiffer || (b | N8) -> Bool
 {
     ergo b >= 48 ∧ b <= 57.
 }
@@ -184,7 +184,7 @@ PfadleistenStil || schablone
     ohne_bearbeiten | Bool.
 }
 
-PfadleistenZustand || schablone
+#lokal PfadleistenZustand || schablone
 {
     bearbeiten | Bool.
     ##* Gerade zum Textfeld geworden: einmal alles wählen
@@ -193,7 +193,7 @@ PfadleistenZustand || schablone
     text | Textwirt.
 }
 
-PfadleisteFreigeben || (z | *PfadleistenZustand)
+#lokal PfadleisteFreigeben || (z | *PfadleistenZustand)
 {
     z/text/Freigeben().
 }
@@ -621,7 +621,7 @@ DateierkunderZustand || schablone
     orte_gelesen | Bool.
 }
 
-DateierkunderFreigeben || (z | *DateierkunderZustand)
+#lokal DateierkunderFreigeben || (z | *DateierkunderZustand)
 {
     z/inhalt/Freigeben().
     z/geladen/Freigeben().
@@ -641,10 +641,10 @@ DateierkunderFreigeben || (z | *DateierkunderZustand)
 }
 
 ## So viele Schritte merkt sich der Verlauf
-VERLAUF_MAX || 50.
+#lokal VERLAUF_MAX || 50.
 
 ##* Vergleicht zwei Einträge nach der Sortierung (Ordner immer zuerst); negativ heißt `a` zuerst
-EinträgeVergleichen || (z | *DateierkunderZustand; a | N64; b | N64) -> G32
+#lokal EinträgeVergleichen || (z | *DateierkunderZustand; a | N64; b | N64) -> G32
 {
     ea | *Dateieintrag = &z/inhalt/einträge[a].
     eb | *Dateieintrag = &z/inhalt/einträge[b].
@@ -1307,7 +1307,7 @@ DateidialogZustand || schablone
     war_offen | Bool.
 }
 
-DateidialogFreigeben || (z | *DateidialogZustand)
+#lokal DateidialogFreigeben || (z | *DateidialogZustand)
 {
     z/name/Freigeben().
 }

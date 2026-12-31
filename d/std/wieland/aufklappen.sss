@@ -27,7 +27,7 @@ SchwebekartenStil || schablone
     verzögerung | D32.
 }
 
-Schwebezustand || schablone
+#lokal Schwebezustand || schablone
 {
     offen | Bool.
     ##* Seit wann der Zeiger da ist oder weg ist
@@ -39,7 +39,7 @@ Schwebezustand || schablone
 }
 
 ## So lange bleibt eine Schwebekarte offen, wenn der Zeiger die Lücke zu ihr überquert
-SCHWEBE_FRIST || 0,2.
+#lokal SCHWEBE_FRIST || 0,2.
 
 RückfrageStil || schablone
 {
@@ -52,7 +52,7 @@ RückfrageStil || schablone
     platz | Platzierung.
 }
 
-Rückfragezustand || schablone
+#lokal Rückfragezustand || schablone
 {
     war_offen | Bool.
 }
@@ -308,7 +308,7 @@ Inhaltseintrag || schablone
     stufe | N32.
 }
 
-Verzeichniszustand || schablone
+#lokal Verzeichniszustand || schablone
 {
     ##* Der angeklickte Eintrag und wohin er blättert: er gilt, bis der Leser selbst weiterblättert
     geklickt | G32 = -1.

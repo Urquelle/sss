@@ -107,7 +107,7 @@ CodeeditorZustand || schablone
 }
 
 ##* Bereitet einen neuen Zustand vor
-CodeeditorAnfang || (z | *CodeeditorZustand; wirt | *dyn Speicherwirt)
+#lokal CodeeditorAnfang || (z | *CodeeditorZustand; wirt | *dyn Speicherwirt)
 {
     z/ed/rückgängig = Liste[Schnappschuss]/Neu(wirt).
     z/ed/wiederholen = Liste[Schnappschuss]/Neu(wirt).
@@ -118,7 +118,7 @@ CodeeditorAnfang || (z | *CodeeditorZustand; wirt | *dyn Speicherwirt)
     z/wunsch_spalte = -1.
 }
 
-CodeeditorFreigeben || (z | *CodeeditorZustand)
+#lokal CodeeditorFreigeben || (z | *CodeeditorZustand)
 {
     TextfeldFreigeben(&z/ed).
     z/suche/Freigeben().
@@ -139,7 +139,7 @@ Zeilenplatz || variante(N8)
 }
 
 ## So viel Luft bleibt über der ersten Zeile und unter der letzten
-EDITOR_LUFT || 6,0.
+#lokal EDITOR_LUFT || 6,0.
 
 ## Ein Raum im Aufbau: die Zeile darunter (ab 0), und wie hoch alle Räume bis hierher zusammen sind
 Raumstelle || schablone
@@ -250,7 +250,7 @@ impl MitRahmen für Zeilenrahmen
 }
 
 ## So weit dürfen Komponenten über und unter ihre Zeile ragen und stehen trotzdem in ihrer Mitte
-ZEILE_ÜBERSTAND || 40,0.
+#lokal ZEILE_ÜBERSTAND || 40,0.
 
 impl CodeeditorRahmen
 {
@@ -344,12 +344,12 @@ EdZeilenIndex || (ui | *Wieland; text | Text) -> (anfänge | []N64; zeilen | N32
     ergo feld; anzahl; max_s.
 }
 
-EdZeileEnde || (anfänge | []N64; zeile | N32) -> N64
+#lokal EdZeileEnde || (anfänge | []N64; zeile | N32) -> N64
 {
     ergo anfänge[N64(zeile) + 1] - 1.
 }
 
-EdZeileVon || (anfänge | []N64; zeilen | N32; pos | N64) -> N32
+#lokal EdZeileVon || (anfänge | []N64; zeilen | N32; pos | N64) -> N32
 {
     lo | N32 = 0.
     hi | N32 = zeilen - 1.
@@ -378,7 +378,7 @@ EdSpalte || (s | Text; a | N64; b | N64; tab | N32) -> N32
 }
 
 ## Byte-Grenze in `[a, e)` am nächsten zur Spalte `ziel`
-EdByteAnSpalte || (s | Text; a | N64; e | N64; ziel | D32; tab | N32) -> N64
+#lokal EdByteAnSpalte || (s | Text; a | N64; e | N64; ziel | D32; tab | N32) -> N64
 {
     c | N32 = 0.
     i | N64 = a.
@@ -393,7 +393,7 @@ EdByteAnSpalte || (s | Text; a | N64; e | N64; ziel | D32; tab | N32) -> N64
     ergo i.
 }
 
-EdErsterText || (s | Text; a | N64; e | N64) -> N64
+#lokal EdErsterText || (s | Text; a | N64; e | N64) -> N64
 {
     i | N64 = a.
     solange i < e ∧ (s/daten[i] == 32 ∨ s/daten[i] == 9) { i += 1. }
@@ -404,7 +404,7 @@ EdErsterText || (s | Text; a | N64; e | N64) -> N64
 ## Räume zwischen den Zeilen
 ## ---------------------------------------------------------------------------
 
-EdGitter || (ui | *Wieland; lh | D32; räume | []Zeilenraum; zeilen | N32) -> Zeilengitter
+#lokal EdGitter || (ui | *Wieland; lh | D32; räume | []Zeilenraum; zeilen | N32) -> Zeilengitter
 {
     wenn räume/länge == 0 { ergo { /lh = lh }. }
     feld; * |= FeldAnfordern(Raumstelle; räume/länge; &ui/arena).
@@ -437,7 +437,7 @@ EdGitter || (ui | *Wieland; lh | D32; räume | []Zeilenraum; zeilen | N32) -> Ze
 }
 
 ## Das Programm nennt die Räume vor den Eingaben. Ändern die den Text, wandern die Räume im selben Einzelbild mit ihrer Zeile.
-EdRäumeWandern || (ui | *Wieland; räume | []Zeilenraum; alt | Text; anf_alt | []N64; zeilen_alt | N32;
+#lokal EdRäumeWandern || (ui | *Wieland; räume | []Zeilenraum; alt | Text; anf_alt | []N64; zeilen_alt | N32;
                    neu | Text; anf_neu | []N64; zeilen_neu | N32; cursor | N64) -> []Zeilenraum
 {
     ## Getippt oder eingerückt: Jede Zeile behält ihre Nummer
@@ -468,7 +468,7 @@ EdRäumeWandern || (ui | *Wieland; räume | []Zeilenraum; alt | Text; anf_alt | 
 ## Klammerpaare & Suche
 ## ---------------------------------------------------------------------------
 
-EdKlammerPartner || (b | N8) -> (partner | N8; richtung | G32)
+#lokal EdKlammerPartner || (b | N8) -> (partner | N8; richtung | G32)
 {
     wenn b == 40 { ergo 41; 1. }
     wenn b == 91 { ergo 93; 1. }
@@ -479,7 +479,7 @@ EdKlammerPartner || (b | N8) -> (partner | N8; richtung | G32)
     ergo 0; 0.
 }
 
-EdFindeKlammer || (s | Text; stelle | N64) -> G64
+#lokal EdFindeKlammer || (s | Text; stelle | N64) -> G64
 {
     b | N8 = s/daten[stelle].
     partner; dir |= EdKlammerPartner(b).
@@ -500,7 +500,7 @@ EdFindeKlammer || (s | Text; stelle | N64) -> G64
     ergo -1.
 }
 
-EdKlammerPaar || (s | Text; cursor | N64) -> (a | G64; b | G64)
+#lokal EdKlammerPaar || (s | Text; cursor | N64) -> (a | G64; b | G64)
 {
     für versuch | 0..2
     {
@@ -515,13 +515,13 @@ EdKlammerPaar || (s | Text; cursor | N64) -> (a | G64; b | G64)
     ergo -1; -1.
 }
 
-EdTrefferAn || (s | Text; stelle | N64; q | Text) -> Bool
+#lokal EdTrefferAn || (s | Text; stelle | N64; q | Text) -> Bool
 {
     ergo q/länge > 0 ∧ stelle + q/länge <= s/länge ∧ TextPasst(s; stelle; q; /GroßKleinschreibungIgnorieren).
 }
 
 ## Sucht `q` ab `ab` in Richtung `dir` (+1 vorwärts, -1 rückwärts) mit Umlauf; -1 wenn kein Treffer
-EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
+#lokal EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
 {
     wenn q/länge == 0 ∨ q/länge > s/länge { ergo -1. }
     letzte | N64 = s/länge - q/länge.
@@ -568,7 +568,7 @@ EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
 }
 
 ##* Der Stand des Zerlegers vor der Zeile `erste`. Gemerkt ist er je Zeile; neu zerlegt wird erst ab der ersten geänderten.
-EdStandVor || (z | *CodeeditorZustand; syntax | *dyn SyntaxZerleger; text | Text; anfänge | []N64; zeilen | N32; erste | N32) -> N64
+#lokal EdStandVor || (z | *CodeeditorZustand; syntax | *dyn SyntaxZerleger; text | Text; anfänge | []N64; zeilen | N32; erste | N32) -> N64
 {
     wenn ¬syntax/MerktStand() { ergo 0. }
     wenn z/stände/länge == 0 ∨ ¬SyntaxDerselbe(z/stand_syntax; syntax)
@@ -602,7 +602,7 @@ EdStandVor || (z | *CodeeditorZustand; syntax | *dyn SyntaxZerleger; text | Text
 ## Maler des Code-Editors (nur sichtbare Zeilen)
 ## ---------------------------------------------------------------------------
 
-CodeeditorInhalt || schablone
+#lokal CodeeditorInhalt || schablone
 {
     satz | *Schriftsatz.
     text | Text.

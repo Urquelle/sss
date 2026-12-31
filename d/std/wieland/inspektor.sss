@@ -55,9 +55,9 @@ Inspektorzustand || schablone
 }
 
 ## Unter dieser Breite stehen die Namen über ihren Feldern
-INSPEKTOR_SCHMAL || 380,0.
+#lokal INSPEKTOR_SCHMAL || 380,0.
 
-Namenszug || schablone
+#lokal Namenszug || schablone
 {
     zieht | Bool.
     letztes_x | D32.
@@ -286,7 +286,7 @@ Unsichtbar || (ui | *Wieland; name | Text) -> Text
     ergo TextFormat(ui; »##{}«; b/anzeige).
 }
 
-Zahlbereich || (stil | EigenschaftszahlStil) -> (klein | D64; groß | D64; schritt | D64)
+#lokal Zahlbereich || (stil | EigenschaftszahlStil) -> (klein | D64; groß | D64; schritt | D64)
 {
     schritt | D64 = stil/schritt.
     wenn stil/groß > stil/klein
@@ -338,7 +338,7 @@ VerlaufseditorErgebnis || schablone
     geändert, hinzugefügt, entfernt | Bool.
 }
 
-Verlaufszustand || schablone
+#lokal Verlaufszustand || schablone
 {
     ##* Die gezogene Stelle, oder -1
     zieht | G32 = -1.
@@ -347,7 +347,7 @@ Verlaufszustand || schablone
     weg | Bool.
 }
 
-VerlaufInhalt || schablone
+#lokal VerlaufInhalt || schablone
 {
     verlauf | []Verlaufsstelle.
     rand | Farbe.
@@ -384,7 +384,7 @@ impl Maler für VerlaufInhalt
 }
 
 ## Bringt die Stelle `nr` an ihren Platz, damit die Stellen steigen; ergibt ihre neue Nummer
-Einsortiert || (verlauf | *Liste[Verlaufsstelle]; nr | N64) -> N64
+#lokal Einsortiert || (verlauf | *Liste[Verlaufsstelle]; nr | N64) -> N64
 {
     k | N64 = nr.
     solange k > 0
@@ -598,7 +598,7 @@ impl Wieland
     }
 }
 
-OhneStelle || (ui | *Wieland; verlauf | []Verlaufsstelle; nr | N64) -> []Verlaufsstelle
+#lokal OhneStelle || (ui | *Wieland; verlauf | []Verlaufsstelle; nr | N64) -> []Verlaufsstelle
 {
     wenn verlauf/länge == 0 { ergo verlauf. }
     erg | []Verlaufsstelle = BildFeld(ui; Verlaufsstelle; verlauf/länge - 1).

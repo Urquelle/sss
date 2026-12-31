@@ -95,7 +95,7 @@ Kastenachse || variante(N8)
 }
 
 ##* Was mit Kindern geschieht, die zusammen nicht in ihre Achse passen
-Platzmangel || variante(N8)
+#lokal Platzmangel || variante(N8)
 {
     ##* Die flexiblen geben bis zu ihrem Minimum nach
     Schrumpfen.
@@ -221,7 +221,7 @@ Laufrichtung || variante(N8)
 }
 
 ## Breite der Blätterleiste in Punkten; die waagerechte bekommt am unteren Rand einen eigenen Streifen dieser Höhe
-LEISTE_BREITE || 8,0.
+#lokal LEISTE_BREITE || 8,0.
 
 ##* Eine Kennung identifiziert einen Knoten über Einzelbilder hinweg (64-Bit-Streuwert)
 Kennung || typ = N64.
@@ -553,7 +553,7 @@ impl Anordnung
 ## Zugriffe nach Achse (`w` ist wahr für die waagerechte Achse)
 ## ---------------------------------------------------------------------------
 
-MaßArt || (m | Maß) -> N64
+#lokal MaßArt || (m | Maß) -> N64
 {
     ergo weiche m
     {
@@ -565,7 +565,7 @@ MaßArt || (m | Maß) -> N64
     }.
 }
 
-MaßWert || (m | Maß) -> D32
+#lokal MaßWert || (m | Maß) -> D32
 {
     ergo weiche m
     {
@@ -577,39 +577,39 @@ MaßWert || (m | Maß) -> D32
 }
 
 ##* Die Größenvorgabe; ein Blätterbereich mit passender Höhe füllt den Restplatz
-MaßAchse || (k | *Knoten; achse | Kastenachse) -> Maß
+#lokal MaßAchse || (k | *Knoten; achse | Kastenachse) -> Maß
 {
     wenn achse == /Waagerecht { ergo k/stil/breite. }
     wenn k/stil/blättern ∧ MaßArt(k/stil/höhe) == 0 { ergo /Füllen. }
     ergo k/stil/höhe.
 }
 
-PrefAchse || (k | *Knoten; achse | Kastenachse) -> D32
+#lokal PrefAchse || (k | *Knoten; achse | Kastenachse) -> D32
 {
     wenn achse == /Waagerecht { ergo k/pref_b. }
     ergo k/pref_h.
 }
 
-MinAchse || (k | *Knoten; achse | Kastenachse) -> D32
+#lokal MinAchse || (k | *Knoten; achse | Kastenachse) -> D32
 {
     wenn achse == /Waagerecht { ergo k/min_b. }
     ergo k/min_h.
 }
 
-StilMin || (k | *Knoten; achse | Kastenachse) -> D32
+#lokal StilMin || (k | *Knoten; achse | Kastenachse) -> D32
 {
     wenn achse == /Waagerecht { ergo k/stil/min_breite. }
     ergo k/stil/min_höhe.
 }
 
-StilMax || (k | *Knoten; achse | Kastenachse) -> D32
+#lokal StilMax || (k | *Knoten; achse | Kastenachse) -> D32
 {
     wenn achse == /Waagerecht { ergo k/stil/max_breite. }
     ergo k/stil/max_höhe.
 }
 
 ##* Die Breite, auf der die Kinder stehen: innen oder, waagerecht geblättert, die ihres Inhalts
-InnenBreite || (k | *Knoten) -> D32
+#lokal InnenBreite || (k | *Knoten) -> D32
 {
     innen | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
     wenn k/stil/blättern_quer { innen = Max(innen; k/inhalt_b). }
@@ -617,7 +617,7 @@ InnenBreite || (k | *Knoten) -> D32
 }
 
 ##* Die Fläche, auf die der Kasten seine Kinder beschneidet: ohne den Streifen der waagerechten Leiste
-Schnittfläche || (k | *Knoten) -> Rechteck
+#lokal Schnittfläche || (k | *Knoten) -> Rechteck
 {
     r | Rechteck = k/rechteck.
     wenn k/blättern_max_x > 0,0 ∧ k/stil/leiste/HatLeiste() { r/höhe = Max(r/höhe - LEISTE_BREITE; 0,0). }
@@ -625,19 +625,19 @@ Schnittfläche || (k | *Knoten) -> Rechteck
 }
 
 ##* Außenabstand der Achse (vorn plus hinten)
-RandAchse || (k | *Knoten; achse | Kastenachse) -> D32
+#lokal RandAchse || (k | *Knoten; achse | Kastenachse) -> D32
 {
     wenn achse == /Waagerecht { ergo k/rand_außen/anfang + k/rand_außen/ende. }
     ergo k/rand_außen/oben + k/rand_außen/unten.
 }
 
-MargeVorn || (k | *Knoten; achse | Kastenachse) -> D32
+#lokal MargeVorn || (k | *Knoten; achse | Kastenachse) -> D32
 {
     wenn achse == /Waagerecht { ergo k/rand_außen/anfang. }
     ergo k/rand_außen/oben.
 }
 
-GrößeAchse || (k | *Knoten; achse | Kastenachse) -> D32
+#lokal GrößeAchse || (k | *Knoten; achse | Kastenachse) -> D32
 {
     wenn achse == /Waagerecht { ergo k/rechteck/breite. }
     ergo k/rechteck/höhe.
@@ -656,7 +656,7 @@ SetzeOrt || (k | *Knoten; achse | Kastenachse; v | D32)
 }
 
 ##* Die Lage eines Kinds quer zur Hauptachse: eigene, sonst die des Eltern, sonst die der Art
-WirksameQuerlage || (eltern | *Knoten; kind | *Knoten) -> Querlage
+#lokal WirksameQuerlage || (eltern | *Knoten; kind | *Knoten) -> Querlage
 {
     wenn kind/stil/selbst_quer != /Standard { ergo kind/stil/selbst_quer. }
     wenn eltern/stil/quer != /Standard { ergo eltern/stil/quer. }
@@ -670,7 +670,7 @@ WirksameQuerlage || (eltern | *Knoten; kind | *Knoten) -> Querlage
 }
 
 ##* Größe eines Kinds in einer Achse bei verfügbarer Größe `innen`
-QuerGröße || (kind | *Knoten; achse | Kastenachse; innen | D32; lage | Querlage) -> D32
+#lokal QuerGröße || (kind | *Knoten; achse | Kastenachse; innen | D32; lage | Querlage) -> D32
 {
     frei | D32 = innen - RandAchse(kind; achse).
     wenn frei < 0,0 { frei = 0,0. }
@@ -694,13 +694,13 @@ QuerGröße || (kind | *Knoten; achse | Kastenachse; innen | D32; lage | Querlag
 ## ---------------------------------------------------------------------------
 
 ##* Welcher Anteil einer faltenden Höhe sichtbar ist (nie ganz 0, damit die offene Höhe wieder berechenbar bleibt)
-Entfaltet || (k | *Knoten) -> D32
+#lokal Entfaltet || (k | *Knoten) -> D32
 {
     ergo Max(1,0 - Begrenze(k/stil/falt_höhe; 0,0; 1,0); 0,0001).
 }
 
 ##* Zahl der Lücken zwischen den Kindern einer Spalte: eins weniger als Kinder, anteilig gekürzt für faltende Kinder
-SpaltenLücken || (a | *Anordnung; k | *Knoten) -> D32
+#lokal SpaltenLücken || (a | *Anordnung; k | *Knoten) -> D32
 {
     wenn k/kinder <= 1 { ergo 0,0. }
     summe | D32 = -1,0.
@@ -717,7 +717,7 @@ SpaltenLücken || (a | *Anordnung; k | *Knoten) -> D32
 
 ##* Verteilt `innen` auf `anzahl` Geschwister ab `erstes` entlang von `achse`: feste und passende zuerst,
 ##* der Rest nach Gewicht an die wachsenden; was bei fehlendem Platz geschieht, sagt `mangel`.
-Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | D32; achse | Kastenachse; mangel | Platzmangel; lücken_zahl | D32 = -1,0)
+#lokal Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | D32; achse | Kastenachse; mangel | Platzmangel; lücken_zahl | D32 = -1,0)
 {
     wenn anzahl == 0 { ergo. }
     lücken | D32 = 0,0.
@@ -846,7 +846,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
 ## Durchgang 1: Breiten messen (von unten nach oben)
 ## ---------------------------------------------------------------------------
 
-Spaltenzahl || (k | *Knoten; innen | D32; anzahl | N64) -> N32
+#lokal Spaltenzahl || (k | *Knoten; innen | D32; anzahl | N64) -> N32
 {
     wenn k/stil/spalten > 0 { ergo k/stil/spalten. }
     wenn k/stil/min_spaltenbreite > 0,0
@@ -860,7 +860,7 @@ Spaltenzahl || (k | *Knoten; innen | D32; anzahl | N64) -> N32
     ergo 1.
 }
 
-MissBreite || (a | *Anordnung; i | N32)
+#lokal MissBreite || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
     c | N32 = k/erstes.
@@ -969,7 +969,7 @@ MissBreite || (a | *Anordnung; i | N32)
 ## Durchgang 2: Breiten verteilen (von oben nach unten)
 ## ---------------------------------------------------------------------------
 
-LöseBreiten || (a | *Anordnung; i | N32)
+#lokal LöseBreiten || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
     wenn k/stil/blättern_quer
@@ -1080,7 +1080,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
 ## ---------------------------------------------------------------------------
 
 ##* Was die Kinder einer Zeile auf `/Grundlinie` über und unter der Linie brauchen
-Linienmaß || schablone
+#lokal Linienmaß || schablone
 {
     oben, unten | D32.
 }
@@ -1100,7 +1100,7 @@ impl Linienmaß
 }
 
 ##* Die gemessene Höhe eines Kinds, ohne Außenabstand; Anteile und Prozente zählen nicht
-GemesseneHöhe || (ch | *Knoten) -> D32
+#lokal GemesseneHöhe || (ch | *Knoten) -> D32
 {
     m | Maß = MaßAchse(ch; /Senkrecht).
     h | D32 = weiche m
@@ -1114,7 +1114,7 @@ GemesseneHöhe || (ch | *Knoten) -> D32
 
 ##* Wie weit unter der Oberkante des Knotens `i` die Grundlinie seines ersten Texts liegt, wenn er `höhe` hoch ist; ohne Text
 ##* `KEINE_GRUNDLINIE`. Seine Kinder müssen gemessen, aber noch nicht platziert sein.
-GrundlinieVon || (a | *Anordnung; i | N32; höhe | D32) -> D32
+#lokal GrundlinieVon || (a | *Anordnung; i | N32; höhe | D32) -> D32
 {
     k | *Knoten = a/Hole(i).
     oben | D32 = k/rand_innen/oben.
@@ -1208,7 +1208,7 @@ GrundlinieVon || (a | *Anordnung; i | N32; höhe | D32) -> D32
 ## Durchgang 3: Höhen messen (von unten nach oben; Text bricht hier um)
 ## ---------------------------------------------------------------------------
 
-MissHöhe || (a | *Anordnung; i | N32)
+#lokal MissHöhe || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
     c | N32 = k/erstes.
@@ -1371,7 +1371,7 @@ MissHöhe || (a | *Anordnung; i | N32)
 
 ##* Platziert `anzahl` Geschwister ab `erstes` in einer Reihe entlang von `achse` (waagerecht: eine Zeile).
 ##* Der Rest wird nach `haupt` verteilt, quer richtet die Querlage jedes Kind in `quer_innen` aus.
-PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64; achse | Kastenachse;
+#lokal PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64; achse | Kastenachse;
                    haupt_start | D32; quer_start | D32; haupt_innen | D32; quer_innen | D32)
 {
     wenn anzahl == 0 { ergo. }
@@ -1459,7 +1459,7 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
     }
 }
 
-LöseHöhen || (a | *Anordnung; i | N32)
+#lokal LöseHöhen || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
     innen_b | D32 = InnenBreite(k).
@@ -1643,7 +1643,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
 ## ---------------------------------------------------------------------------
 
 ##* Setzt die Lage einer schwebenden Wurzel am Anker, dreht bei Platzmangel zur Gegenseite und begrenzt sie im Sichtfeld
-PlatziereSchwebend || (a | *Anordnung; k | *Knoten)
+#lokal PlatziereSchwebend || (a | *Anordnung; k | *Knoten)
 {
     b | D32 = k/rechteck/breite.
     h | D32 = k/rechteck/höhe.
@@ -1714,7 +1714,7 @@ PlatziereSchwebend || (a | *Anordnung; k | *Knoten)
 ##* Spiegelt nach der Anordnung, die von links nach rechts rechnet: Ein Kasten mit `/Rnl` legt seine Kinder an der eigenen
 ##* Mitte um. `dx` ist die Verschiebung, die der Kasten selbst schon bekommt. Innenabstände werden dabei physisch
 ##* (`anfang` ist danach links).
-Spiegle || (a | *Anordnung; i | N32; dx | D32)
+#lokal Spiegle || (a | *Anordnung; i | N32; dx | D32)
 {
     k | *Knoten = a/Hole(i).
     alt_x | D32 = k/rechteck/x.

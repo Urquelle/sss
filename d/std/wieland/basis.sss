@@ -197,7 +197,7 @@ AbzeichenAn || (reihe | []Abzeichenangabe; n | N64) -> Abzeichenangabe
 }
 
 ##* Die Farbe einer Art
-AbzeichenToken || (art | Abzeichenart) -> FarbToken
+#lokal AbzeichenToken || (art | Abzeichenart) -> FarbToken
 {
     weiche art
     {
@@ -224,7 +224,7 @@ FortschrittStil || schablone
 ##* Kleinste Höhe und Breite eines Klickziels in Punkten (WCAG 2.2, 2.5.8)
 ZIEL_MIN || 24,0.
 
-SteuerHöhe || (g | Steuergröße; t | *Farbtafel) -> D32
+#lokal SteuerHöhe || (g | Steuergröße; t | *Farbtafel) -> D32
 {
     ergo weiche g
     {
@@ -245,7 +245,7 @@ SteuerSchrift || (g | Steuergröße; t | *Farbtafel) -> D32
 }
 
 ##* Die Zahl mit `n` Nachkommastellen (höchstens 6), in der Einzelbild-Arena
-ZahlText || (ui | *Wieland; zahl | D64; n | N32) -> Text
+#lokal ZahlText || (ui | *Wieland; zahl | D64; n | N32) -> Text
 {
     wenn n == 0 { ergo TextFormat(ui; »{:.0}«; zahl). }
     wenn n == 1 { ergo TextFormat(ui; »{:.1}«; zahl). }

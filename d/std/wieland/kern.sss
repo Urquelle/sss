@@ -46,10 +46,10 @@ WielandSelbst || #import "std/selbst.sss".
 ## ---------------------------------------------------------------------------
 
 KENNUNG_SAAT || 14695981039346656037.
-KENNUNG_PRIMZAHL || 1099511628211.
+#lokal KENNUNG_PRIMZAHL || 1099511628211.
 
 ##* Mischt ein Byte in einen Streuwert
-MischeByte || (h | N64; b | N8) -> N64
+#lokal MischeByte || (h | N64; b | N8) -> N64
 {
     erg | N64 = (h *% 1099511628211) +% (N64(b) + 1).
     ergo erg.
@@ -126,7 +126,7 @@ ZustandsEigner || vertrag
 }
 
 ##* Der Speicher eines Zustands samt der optionalen Freigaberoutine
-Zustandsbehälter[T] || schablone
+#lokal Zustandsbehälter[T] || schablone
 {
     inhalt | T.
     freigeben | Option[(*T)].
@@ -174,8 +174,8 @@ Doppelkennung || schablone
 }
 
 ## Einzelbilder, nach denen ungenutzter Zustand aufgeräumt wird
-GC_RECHTECKE || 30.
-GC_ZUSTAND || 300.
+#lokal GC_RECHTECKE || 30.
+#lokal GC_ZUSTAND || 300.
 
 ## ---------------------------------------------------------------------------
 ## Eingabe, Treffer und Wünsche
@@ -389,7 +389,7 @@ Auslösung || variante(N8)
 }
 
 ##* Ob `achse` zu `richtung` gehört
-LäuftEntlang || (richtung | Laufrichtung; achse | Kastenachse) -> Bool
+#lokal LäuftEntlang || (richtung | Laufrichtung; achse | Kastenachse) -> Bool
 {
     ergo weiche richtung
     {
@@ -786,45 +786,48 @@ Blätterzustand || schablone
 }
 
 ## So weit blättert eine Raste des Mausrads in Punkten, wenn das System drei Zeilen vorgibt; auch der Schritt einer Pfeiltaste
-RAD_SCHRITT || 48,0.
+#lokal RAD_SCHRITT || 48,0.
 ## So lange läuft ein Schritt des Mausrads oder der Tastatur aus, in Sekunden
-DAUER_BLÄTTERN || 0,14.
+#lokal DAUER_BLÄTTERN || 0,14.
 ## Ein Einzelbild zählt beim weichen Blättern höchstens so lange: Das erste nach einer Pause bringt die ganze Pause mit
-BLÄTTERN_SCHRITT_MAX || 0,034.
+#lokal BLÄTTERN_SCHRITT_MAX || 0,034.
 ## So viel Rand bleibt um ein Element, dem ein Blätterbereich folgt, in Punkten
-FOKUS_RAND || 8,0.
+#lokal FOKUS_RAND || 8,0.
 ## So lange verweilen Zeiger oder Fokus, bis eine Kurzinfo erscheint, in Sekunden
-KURZINFO_VERZÖGERUNG || 0,5.
+#lokal KURZINFO_VERZÖGERUNG || 0,5.
 ## So weit schiebt eine Pfeiltaste einen Griff (Teiler, Spaltenbreite, Dock) in Punkten
-GRIFF_SCHRITT || 16,0.
+#lokal GRIFF_SCHRITT || 16,0.
 ## Pixel, ab denen ein gedrückter Zeiger zieht
-ZIEH_SCHWELLE || 3,0.
+#lokal ZIEH_SCHWELLE || 3,0.
 ## So weit wandern Finger und Stift noch, ohne dass es eine Bewegung ist, in Punkten
-FINGER_SCHWELLE || 8,0.
-STIFT_SCHWELLE || 4,0.
+#lokal FINGER_SCHWELLE || 8,0.
+#lokal STIFT_SCHWELLE || 4,0.
 ## So weit dürfen die beiden Klicks eines Doppelklicks auseinanderliegen, in Punkten; ein Finger trifft ungenauer
-DOPPELKLICK_SCHWELLE || 4,0.
-DOPPELTIPP_SCHWELLE || 16,0.
+#lokal DOPPELKLICK_SCHWELLE || 4,0.
+#lokal DOPPELTIPP_SCHWELLE || 16,0.
 ## So lange liegt ein Finger still, bis er als Rechtsklick gilt, in Sekunden
-HALTEZEIT || 0,5.
+#lokal HALTEZEIT || 0,5.
 ## So lange läuft das Blättern nach dem Loslassen aus, und ab welchem Tempo überhaupt (Punkte je Sekunde)
-SCHWUNGZEIT || 0,6.
-SCHWUNG_AB || 60,0.
-SCHWUNG_MAX || 6000,0.
+#lokal
+{
+    SCHWUNGZEIT || 0,6.
+    SCHWUNG_AB || 60,0.
+    SCHWUNG_MAX || 6000,0.
+}
 ## Das Tempo fällt gleichmäßig auf 0, der Weg ist darum halb so lang wie bei gleichem Tempo
-SCHWUNG_WEGANTEIL || 0,5.
+#lokal SCHWUNG_WEGANTEIL || 0,5.
 ## So viel zählt das neueste Einzelbild beim Glätten des Tempos, der Rest ist das bisherige
-TEMPO_GEWICHT || 0,6.
+#lokal TEMPO_GEWICHT || 0,6.
 
 ## Der Abstand der Kurzinfo zu ihrem Ziel in Punkten und ihre Kennung
-KURZINFO_LÜCKE || 6,0.
+#lokal KURZINFO_LÜCKE || 6,0.
 KURZINFO_KENNUNG || 7031998244212290561.
 
 ## So weit reicht ein weich auslaufender Rand (`Leistenart/Auslaufend`)
-AUSLAUF_LÄNGE || 24,0.
+#lokal AUSLAUF_LÄNGE || 24,0.
 
 ##* Wie weit eine Seite blättert: ein Rest der alten bleibt zur Orientierung stehen
-Seitenweg || (sicht | D32) -> D32
+#lokal Seitenweg || (sicht | D32) -> D32
 {
     ergo Max(sicht - RAD_SCHRITT; sicht * 0,5).
 }
@@ -846,7 +849,7 @@ SichtWeg || (von | D32; länge | D32; sicht_von | D32; sicht | D32) -> D32
 
 ##* Die Leiste am Ende (rechts, mit `/Rnl` links) der sichtbaren Fläche und ihr Daumen beim Versatz `y`, im Verhältnis von Sicht zu Inhalt;
 ##* der Daumen ist leer, wenn es nichts zu blättern gibt
-LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
+#lokal LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
 {
     v | Rechteck = k/sichtbar/Schnitt(Schnittfläche(k)).
     wenn ¬k/stil/leiste/HatLeiste() { ergo {}; {}. }
@@ -859,7 +862,7 @@ LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | R
 }
 
 ##* Die Leiste im Streifen unter dem Inhalt und ihr Daumen beim Versatz `x`; beides leer, wenn der Inhalt passt
-LeisteWaagerecht || (k | *Knoten; x | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
+#lokal LeisteWaagerecht || (k | *Knoten; x | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
 {
     wenn k/blättern_max_x <= 0,0 ∨ k/inhalt_b <= 0,0 ∨ ¬k/stil/leiste/HatLeiste() { ergo {}; {}. }
     s | Rechteck = Schnittfläche(k).
@@ -4397,7 +4400,7 @@ RundRahmen || schablone
     oben | Option[*RundRahmen].
 }
 
-RechteckSchnitt || (a | Rechteck; b | Rechteck) -> Rechteck
+#lokal RechteckSchnitt || (a | Rechteck; b | Rechteck) -> Rechteck
 {
     x0 | D32 = Max(a/x; b/x).
     y0 | D32 = Max(a/y; b/y).
@@ -4407,7 +4410,7 @@ RechteckSchnitt || (a | Rechteck; b | Rechteck) -> Rechteck
 }
 
 ##* Behält die Halbebene `nx * x + ny * y <= d` eines konvexen Umrisses
-SchneideUmriss || (ein | *Liste[Vek2]; aus | *Liste[Vek2]; nx | D32; ny | D32; d | D32)
+#lokal SchneideUmriss || (ein | *Liste[Vek2]; aus | *Liste[Vek2]; nx | D32; ny | D32; d | D32)
 {
     aus/länge = 0.
     n | N64 = ein/länge.
@@ -5019,7 +5022,7 @@ MusterText || (ui | *Wieland; muster | Textmuster; werte | ..*dyn Formatierbar) 
     ergo SetzeTextEin(ui; muster; werte).
 }
 
-SetzeTextEin || (ui | *Wieland; muster | Text; werte | []*dyn Formatierbar) -> Text
+#lokal SetzeTextEin || (ui | *Wieland; muster | Text; werte | []*dyn Formatierbar) -> Text
 {
     tw | Textwirt = Textwirt/Neu(&ui/arena).
     f | Fehler = /KeinFehler.

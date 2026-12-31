@@ -84,14 +84,17 @@ RichtexteditorErgebnis || schablone
 }
 
 ## Ränder und Maße in Punkten
-RT_RAND_X    || 20,0.
-RT_RAND_Y    || 16,0.
-RT_EINZUG    || 24,0.
-RT_ZITAT     || 16,0.
-RT_CODE_X    || 12,0.
-RT_CODE_Y    || 10,0.
-RT_LINIE     || 20,0.
-RT_CODERAND  || 4,0.
+#lokal
+{
+    RT_RAND_X    || 20,0.
+    RT_RAND_Y    || 16,0.
+    RT_EINZUG    || 24,0.
+    RT_ZITAT     || 16,0.
+    RT_CODE_X    || 12,0.
+    RT_CODE_Y    || 10,0.
+    RT_LINIE     || 20,0.
+    RT_CODERAND  || 4,0.
+}
 
 ## Zeichen einer Zeile, die gleich aussehen
 RtStück || schablone
@@ -140,7 +143,7 @@ RichtextAblage || schablone
     inhalt | Richtext.
 }
 
-RichtextAblageFreigeben || (a | *RichtextAblage)
+#lokal RichtextAblageFreigeben || (a | *RichtextAblage)
 {
     a/klartext/Freigeben().
     a/inhalt/Freigeben().
@@ -193,7 +196,7 @@ RichtexteditorZustand || schablone
     verweis_von, verweis_bis | N64.
 }
 
-RichtexteditorFreigeben || (z | *RichtexteditorZustand)
+#lokal RichtexteditorFreigeben || (z | *RichtexteditorZustand)
 {
     für k | N64(0)..z/rückgängig/länge { z/rückgängig[k]/Freigeben(). }
     für k | N64(0)..z/wiederholen/länge { z/wiederholen[k]/Freigeben(). }
@@ -798,7 +801,7 @@ impl RichtexteditorZustand
 ## 3. Malen
 ## ---------------------------------------------------------------------------
 
-RichtextInhalt || schablone
+#lokal RichtextInhalt || schablone
 {
     ui | *Wieland.
     z | *RichtexteditorZustand.
@@ -1045,7 +1048,7 @@ RtSitzung || schablone
     zeige_cursor | Bool.
 }
 
-RtStändeLeeren || (l | *Liste[Richtextstand])
+#lokal RtStändeLeeren || (l | *Liste[Richtextstand])
 {
     für k | N64(0)..l/länge { l[k]/Freigeben(). }
     l/länge = 0.
@@ -1464,7 +1467,7 @@ impl RtSitzung
 }
 
 ## Ob zwei Texte bis auf die Art ihrer Zeilenenden gleich sind; ein leerer gleicht keinem
-RtGleicherText || (a | Text; b | Text) -> Bool
+#lokal RtGleicherText || (a | Text; b | Text) -> Bool
 {
     i | N64 = 0.
     k | N64 = 0.
@@ -1483,7 +1486,7 @@ RtGleicherText || (a | Text; b | Text) -> Bool
 ## ---------------------------------------------------------------------------
 
 ## Ein »S« mit einem Strich hindurch
-RtStrichMaler || schablone
+#lokal RtStrichMaler || schablone
 {
     ui | *Wieland.
     farbe | Farbe.

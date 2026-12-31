@@ -103,12 +103,12 @@ SchlüsselwertStil || schablone
 }
 
 ##* Die Felder der leeren letzten Zeile
-EntwurfZustand || schablone
+#lokal EntwurfZustand || schablone
 {
     schlüssel, inhalt | Textwirt.
 }
 
-EntwurfFreigeben || (z | *EntwurfZustand)
+#lokal EntwurfFreigeben || (z | *EntwurfZustand)
 {
     z/schlüssel/Freigeben().
     z/inhalt/Freigeben().
@@ -276,7 +276,7 @@ AdressDecodiere || (ziel | *Textwirt; text | Text)
 }
 
 ## Wo die Parameter einer Adresse beginnen (das `?` oder das Ende davor) und wo sie enden (das `#` oder das Ende)
-AdressTeile || (adresse | Text) -> (frage | N64; raute | N64)
+#lokal AdressTeile || (adresse | Text) -> (frage | N64; raute | N64)
 {
     raute | N64 = weiche adresse/Finde(»#«) { /Etwas(s) => s. /Nichts => adresse/länge. }.
     frage | N64 = weiche adresse[0..raute]/Finde(»?«) { /Etwas(s) => s. /Nichts => raute. }.
@@ -533,9 +533,9 @@ SchnittstellenErgebnis || schablone
     gewählt_neu | Bool.
 }
 
-ENDPUNKT_ZEILE || 34,0.
+#lokal ENDPUNKT_ZEILE || 34,0.
 
-ParameterortText || (ui | *Wieland; ort | Parameterort) -> Text
+#lokal ParameterortText || (ui | *Wieland; ort | Parameterort) -> Text
 {
     ergo weiche ort
     {
@@ -795,8 +795,8 @@ FunktionsschalterErgebnis || schablone
     umgebung | G32 = -1.
 }
 
-FUNKTION_ZEILE || 52,0.
-FUNKTION_SPALTE || 128,0.
+#lokal FUNKTION_ZEILE || 52,0.
+#lokal FUNKTION_SPALTE || 128,0.
 
 ##* Welches Fenster für den Anteil offen ist
 AnteilZustand || schablone

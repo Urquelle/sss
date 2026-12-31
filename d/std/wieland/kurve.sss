@@ -38,7 +38,7 @@ Kurvenschlüssel || schablone
 }
 
 ##* Monotone Tangentensteigung (Fritsch-Carlson) am Schlüssel `idx`; flach an Enden und lokalen Extrema
-KurveWeichSteigung || (schlüssel | []Kurvenschlüssel; idx | N64) -> D32
+#lokal KurveWeichSteigung || (schlüssel | []Kurvenschlüssel; idx | N64) -> D32
 {
     n | N64 = schlüssel/länge.
     wenn n < 2 ∨ idx == 0 ∨ idx + 1 >= n { ergo 0,0. }
@@ -129,10 +129,13 @@ KurveAuswerten || (schlüssel | []Kurvenschlüssel; x | D32) -> D32
 ## 1. Kurven-Editor
 ## ---------------------------------------------------------------------------
 
-KURVE_RAND_L || 44,0.
-KURVE_RAND_R || 14,0.
-KURVE_RAND_O || 14,0.
-KURVE_RAND_U || 26,0.
+#lokal
+{
+    KURVE_RAND_L || 44,0.
+    KURVE_RAND_R || 14,0.
+    KURVE_RAND_O || 14,0.
+    KURVE_RAND_U || 26,0.
+}
 
 KurvenStil || schablone
 {
@@ -159,7 +162,7 @@ KurvenErgebnis || schablone
     gewählt | G32 = -1.
 }
 
-KurvenZustand || schablone
+#lokal KurvenZustand || schablone
 {
     gewählt | G32 = -1.
     ## 0: keins, 1: Punkt, 2: Ein-Griff, 3: Aus-Griff
@@ -167,7 +170,7 @@ KurvenZustand || schablone
     zieh_idx | G32 = -1.
 }
 
-KurvenMaler || schablone
+#lokal KurvenMaler || schablone
 {
     schlüssel | []Kurvenschlüssel.
     x_min, x_max, y_min, y_max | D32.
@@ -200,7 +203,7 @@ KurveZuPunkt || (p | Rechteck; x_min | D32; x_max | D32; y_min | D32; y_max | D3
     ergo p/x + (kx - x_min) : rx * p/breite; p/y + p/höhe - (ky - y_min) : ry * p/höhe.
 }
 
-KurveAusPunkt || (p | Rechteck; x_min | D32; x_max | D32; y_min | D32; y_max | D32; sx | D32; sy | D32) -> (kx | D32; ky | D32)
+#lokal KurveAusPunkt || (p | Rechteck; x_min | D32; x_max | D32; y_min | D32; y_max | D32; sx | D32; sy | D32) -> (kx | D32; ky | D32)
 {
     kx | D32 = x_min + (sx - p/x) : Max(p/breite; 1,0) * (x_max - x_min).
     ky | D32 = y_min + (p/y + p/höhe - sy) : Max(p/höhe; 1,0) * (y_max - y_min).
@@ -410,7 +413,7 @@ ZeitleistenZustand || schablone
     rahmen | Rechteck.
 }
 
-ZeitleisteIstGruppe || (spuren | []ZeitleistenSpur; idx | N64) -> Bool
+#lokal ZeitleisteIstGruppe || (spuren | []ZeitleistenSpur; idx | N64) -> Bool
 {
     ergo idx + 1 < spuren/länge ∧ spuren[idx + 1]/tiefe > spuren[idx]/tiefe.
 }
@@ -440,7 +443,7 @@ ZeitleisteSichtbareSpuren || (spuren | []ZeitleistenSpur; ziel | []G32) -> N64
     ergo n.
 }
 
-ZeitleisteSortiereSpur || (sp | *ZeitleistenSpur; aktueller | *G32)
+#lokal ZeitleisteSortiereSpur || (sp | *ZeitleistenSpur; aktueller | *G32)
 {
     n | N64 = sp/schlüssel_anzahl.
     wenn n <= 1 { ergo. }
@@ -468,7 +471,7 @@ ZeitleisteSortiereSpur || (sp | *ZeitleistenSpur; aktueller | *G32)
     }
 }
 
-ZeitleistenMaler || schablone
+#lokal ZeitleistenMaler || schablone
 {
     worte | *Sprachtafel.
     spuren | []ZeitleistenSpur.
@@ -496,7 +499,7 @@ ZeitleisteZeitZuX || (zeit_x | D32; zeit_b | D32; sa | D32; se | D32; t | D32) -
     ergo zeit_x + (t - sa) : Max(se - sa; 0,001) * zeit_b.
 }
 
-ZeitleisteXZuZeit || (zeit_x | D32; zeit_b | D32; sa | D32; se | D32; x | D32) -> D32
+#lokal ZeitleisteXZuZeit || (zeit_x | D32; zeit_b | D32; sa | D32; se | D32; x | D32) -> D32
 {
     ergo sa + (x - zeit_x) : Max(zeit_b; 1,0) * (se - sa).
 }

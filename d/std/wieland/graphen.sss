@@ -26,7 +26,7 @@ Laufstand || variante(N8)
     Abgebrochen.
 }
 
-LaufstandFarbe || (stand | Laufstand) -> FarbToken
+#lokal LaufstandFarbe || (stand | Laufstand) -> FarbToken
 {
     ergo weiche stand
     {
@@ -37,7 +37,7 @@ LaufstandFarbe || (stand | Laufstand) -> FarbToken
     }.
 }
 
-LaufstandSymbol || (stand | Laufstand) -> SymbolArt
+#lokal LaufstandSymbol || (stand | Laufstand) -> SymbolArt
 {
     ergo weiche stand
     {
@@ -51,7 +51,7 @@ LaufstandSymbol || (stand | Laufstand) -> SymbolArt
 }
 
 ##* Der Stand vieler Teile zusammen: ein Fehler geht vor, dann was läuft, dann was wartet
-Gesamtstand || (zahlen | [6]N64) -> Laufstand
+#lokal Gesamtstand || (zahlen | [6]N64) -> Laufstand
 {
     wenn zahlen[3] > 0 { ergo /Fehlgeschlagen. }
     wenn zahlen[1] > 0 { ergo /Läuft. }
@@ -122,10 +122,10 @@ ListenErgebnis || schablone
     gewählt_neu | Bool.
 }
 
-COMMIT_ZEILE || 28,0.
-COMMIT_SPUR || 14,0.
+#lokal COMMIT_ZEILE || 28,0.
+#lokal COMMIT_SPUR || 14,0.
 ##* So viele Zweige nebeneinander zeigt der Graph; weitere teilen sich die letzte Spur
-COMMIT_SPUREN || 12.
+#lokal COMMIT_SPUREN || 12.
 
 ##* Eine Linie in einer Zeile: von der Spur oben zur Spur unten; -1 ist der Punkt der Zeile
 Commitlinie || schablone
@@ -207,7 +207,7 @@ impl Commitspuren
     }
 }
 
-CommitMaler || schablone
+#lokal CommitMaler || schablone
 {
     ui | *Wieland.
     zeile | Commitzeile.
@@ -450,7 +450,7 @@ Graphplan || schablone
 }
 
 GRAPH_LÜCKE_U || 56,0.
-GRAPH_LÜCKE_V || 18,0.
+#lokal GRAPH_LÜCKE_V || 18,0.
 
 ##* Wohin die Schichten eines Graphen aufeinander folgen
 Graphrichtung || variante(N8)
@@ -762,9 +762,9 @@ GraphZustand || schablone
     gelegt | Bool.
 }
 
-GraphZustandFreigeben || (z | *GraphZustand) { z/plan/Freigeben(). }
+#lokal GraphZustandFreigeben || (z | *GraphZustand) { z/plan/Freigeben(). }
 
-GraphMaler || schablone
+#lokal GraphMaler || schablone
 {
     ui | *Wieland.
     plan | *Graphplan.
@@ -1033,7 +1033,7 @@ impl Wieland
 }
 
 ##* Der nächste Knoten von `ab` nach links (0), rechts (1), oben (2) oder unten (3), oder -1; ohne Wahl der erste
-GraphNachbar || (m | *GraphMaler; ab | G32; richtung | G32) -> G32
+#lokal GraphNachbar || (m | *GraphMaler; ab | G32; richtung | G32) -> G32
 {
     wenn ab < 0 { ergo 0. }
     f | Rechteck = m/Fläche(&m/plan/plätze[N64(ab)]).

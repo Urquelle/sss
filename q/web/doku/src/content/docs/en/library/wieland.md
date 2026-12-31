@@ -337,6 +337,20 @@ impl Maler für Ring
 }
 ```
 
+The rest of a custom component uses the same building blocks as the built-in ones:
+
+| Building block | Purpose |
+|---|---|
+| `Zustand(ui; T; id)`, `ZustandNeu`, `ZustandMitFreigabe` | values that stay from frame to frame; `ZustandNeu` tells whether the value was just created |
+| `Annäherung(ui; id; ziel; dauer)`, `FederZu(ui; id; ziel)` | a value that moves smoothly to its target; the spring keeps its speed |
+| `DAUER_HOVER`, `DAUER_ZUSTAND`, `DAUER_ÖFFNEN`, `DAUER_SCHLIESSEN` | the durations of the built-in components in seconds |
+| `Beschriftet(ui; anzeige; kennung)` | a label whose id stays the same when the language changes |
+| `NimmZeichen(ui; 43)` | a typed character (here `+`), which no other component gets then |
+| `FarbtonToken(ton)`, `ReihenToken(nr)` | the `FarbToken` for a `Farbton` and for series number `nr` of a chart |
+
+Wieland holds back helpers that only the built-in components need. Their names are free for your own
+program.
+
 `WielandGrafikzeichner` draws a list into a texture of any `Grafikeinheit` with one pipeline and one draw call per
 command. The shader (`WielandShader`) is plain SSS: the same code runs on the software unit and, translated to HLSL,
 on `D3D12Grafikeinheit`; the tests render one scene on both and compare the pixels.

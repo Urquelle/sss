@@ -13,14 +13,14 @@
 #lade "eingabe.sss"
 
 ##* Früheste und späteste Jahreszahl, zu der die Kalender-Menüs blättern
-KALENDER_JAHR_ERSTES || 1.
-KALENDER_JAHR_LETZTES || 9999.
+#lokal KALENDER_JAHR_ERSTES || 1.
+#lokal KALENDER_JAHR_LETZTES || 9999.
 ##* Höhe einer Zelle für Monat oder Jahr und Abstand der Reihen in Punkten: Die vier Reihen sind so hoch wie die Wochentage
 ##* und sechs Wochen, so behält das Menü auf jeder Ebene seine Größe
-KALENDER_ZELLHÖHE || 58,0.
-KALENDER_ZELLABSTAND || 7,0.
+#lokal KALENDER_ZELLHÖHE || 58,0.
+#lokal KALENDER_ZELLABSTAND || 7,0.
 ##* Höhe der Zeile mit den Wochentagen, fest und damit unabhängig von Schrift und Skalierung
-KALENDER_WOCHENTAGE || 13,0.
+#lokal KALENDER_WOCHENTAGE || 13,0.
 
 ##* Die Kennung der Zelle von `tag` in einem Kalender-Menü; `basis` ist die Kennung des Wählers
 KalenderTagKennung || (basis | Kennung; tag | Datum) -> Kennung
@@ -151,7 +151,7 @@ FarbStil || schablone
 }
 
 ## So viele Bytes nimmt das Feld für den Hexwert an: genug, um eine Farbe samt Leerzeichen einzufügen
-HEXFELD_MAX || 16.
+#lokal HEXFELD_MAX || 16.
 
 ##* Der Zustand eines Farbwählers
 FarbZustand || schablone
@@ -168,7 +168,7 @@ FarbZustand || schablone
     feld_fokus | Bool.
 }
 
-FarbFreigeben || (z | *FarbZustand)
+#lokal FarbFreigeben || (z | *FarbZustand)
 {
     z/eingabe/Freigeben().
 }
@@ -246,13 +246,13 @@ FarbeZuHsv || (f | Farbe) -> (h | D32; s | D32; v | D32)
 }
 
 ##* `#RRGGBB`, in der Einzelbild-Arena
-FarbeText || (ui | *Wieland; f | Farbe) -> Text
+#lokal FarbeText || (ui | *Wieland; f | Farbe) -> Text
 {
     ergo TextFormat(ui; »#{:02X}{:02X}{:02X}«; f/r; f/g; f/b).
 }
 
 ## Übernimmt, was im Feld für den Hexwert steht; `wahr`, wenn die Farbe danach eine andere ist
-FarbeÜbernehmen || (z | *FarbZustand; farbe | *Farbe) -> Bool
+#lokal FarbeÜbernehmen || (z | *FarbZustand; farbe | *Farbe) -> Bool
 {
     neu; ziffern |= FarbeAusText(z/eingabe/AlsText()).
     wenn ziffern == 0 ∨ (neu/r == farbe/r ∧ neu/g == farbe/g ∧ neu/b == farbe/b) { ergo unwahr. }
@@ -300,7 +300,7 @@ FarbeAusText || (text | Text) -> (farbe | Farbe = {}; ziffern | N64 = 0)
 ## ---------------------------------------------------------------------------
 
 ##* Das Feld aus Sättigung (nach rechts) und Helligkeit (nach oben) bei einem Farbton, mit der Marke der Wahl
-FarbfeldInhalt || schablone
+#lokal FarbfeldInhalt || schablone
 {
     h, s, v | D32.
     ring, rand | Farbe.
@@ -336,7 +336,7 @@ impl Maler für FarbfeldInhalt
 }
 
 ##* Das Band der Farbtöne mit der Marke der Wahl
-FarbbandInhalt || schablone
+#lokal FarbbandInhalt || schablone
 {
     h | D32.
     ring, rand | Farbe.
@@ -807,15 +807,15 @@ EmojiKategorie || (kategorie | G32) -> Text
 }
 
 ##* So viele zuletzt benutzte Emojis merkt sich ein `Emojiwähler`: so viele wie eine Kategorie hat
-EMOJI_ZULETZT || 48.
+#lokal EMOJI_ZULETZT || 48.
 
 ## Höhe des Rasters: vier Zeilen zu 36 Punkten und die Lücken
-EMOJI_HÖHE || 168,0.
+#lokal EMOJI_HÖHE || 168,0.
 ## Die Kategorie der zuletzt benutzten; die übrigen zählen ab 0
-EMOJI_KATEGORIE_ZULETZT || 5.
+#lokal EMOJI_KATEGORIE_ZULETZT || 5.
 
 ##* Ob es zu diesem Emoji Hauttöne gibt (Emoji_Modifier_Base in Unicode, ohne die alten Zeichen unter U+1F000)
-HatHautton || (z | N32) -> Bool
+#lokal HatHautton || (z | N32) -> Bool
 {
     bereiche | [37][2]N32 = {
         { 127877; 127877 }; { 127938; 127940 }; { 127943; 127943 }; { 127946; 127948 }; { 128066; 128067 }; { 128070; 128080 };
@@ -831,7 +831,7 @@ HatHautton || (z | N32) -> Bool
 }
 
 ##* Die Länge des Emojis ab Byte `i` samt Hautton dahinter; höchstens bis zum Ende des Texts
-EmojiLänge || (text | Text; i | N64) -> N64
+#lokal EmojiLänge || (text | Text; i | N64) -> N64
 {
     *; l |= Dekodiere(text; i).
     wenn i + l < text/länge
@@ -843,7 +843,7 @@ EmojiLänge || (text | Text; i | N64) -> N64
 }
 
 ##* `emoji` mit dem Hautton `ton` (1 hell bis 5 dunkel, 0: ohne), wenn es einen annimmt; der Text lebt ein Einzelbild
-MitHautton || (ui | *Wieland; emoji | Text; ton | N32) -> Text
+#lokal MitHautton || (ui | *Wieland; emoji | Text; ton | N32) -> Text
 {
     wenn emoji/länge == 0 ∨ ton < 1 ∨ ton > 5 { ergo emoji. }
     z; * |= Dekodiere(emoji; 0).
@@ -851,7 +851,7 @@ MitHautton || (ui | *Wieland; emoji | Text; ton | N32) -> Text
     ergo TextFormat(ui; »{}{}«; emoji; HAUTTÖNE/Teiltext(N64(ton - 1) * 4; N64(ton) * 4)).
 }
 
-HAUTTÖNE || »🏻🏼🏽🏾🏿«.
+#lokal HAUTTÖNE || »🏻🏼🏽🏾🏿«.
 
 ##* `15:05` oder, mit zwölf Stunden, `3:05 PM`
 UhrzeitText || (ui | *Wieland; zeit | Uhrzeit; zwölf_stunden | Bool) -> Text
@@ -865,7 +865,7 @@ UhrzeitText || (ui | *Wieland; zeit | Uhrzeit; zwölf_stunden | Bool) -> Text
 }
 
 ## Der Teil eines Zeitraums innerhalb der Grenzen (`jahr` 0: ohne)
-Eingegrenzt || (von | Datum; bis | Datum; klein | Datum; groß | Datum) -> (von | Datum; bis | Datum)
+#lokal Eingegrenzt || (von | Datum; bis | Datum; klein | Datum; groß | Datum) -> (von | Datum; bis | Datum)
 {
     a | Datum = von.
     b | Datum = bis.
@@ -874,7 +874,7 @@ Eingegrenzt || (von | Datum; bis | Datum; klein | Datum; groß | Datum) -> (von 
     ergo a; b.
 }
 
-KategorieSymbol || (kategorie | G32) -> SymbolArt
+#lokal KategorieSymbol || (kategorie | G32) -> SymbolArt
 {
     wenn kategorie == 1 { ergo /DaumenHoch. }
     wenn kategorie == 2 { ergo /Sonne. }
@@ -884,7 +884,7 @@ KategorieSymbol || (kategorie | G32) -> SymbolArt
     ergo /Lächeln.
 }
 
-KategorieName || (ui | *Wieland; kategorie | G32) -> Text
+#lokal KategorieName || (ui | *Wieland; kategorie | G32) -> Text
 {
     wenn kategorie == 1 { ergo ui/Sprache()/gesten. }
     wenn kategorie == 2 { ergo ui/Sprache()/natur. }

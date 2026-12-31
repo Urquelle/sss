@@ -36,9 +36,9 @@ WärmeStil || schablone
 }
 
 ## Stufen einer Wärmekarte: leer und vier Mischungen zur vollen Farbe. Stufen lassen sich schneller ablesen als ein Verlauf.
-WÄRME_STUFEN || 5.
+#lokal WÄRME_STUFEN || 5.
 
-WärmeFarbe || (ui | *Wieland; voll | Farbe; stufe | N64) -> Farbe
+#lokal WärmeFarbe || (ui | *Wieland; voll | Farbe; stufe | N64) -> Farbe
 {
     anteil | D32 = weiche stufe
     {
@@ -58,7 +58,7 @@ WärmeStufe || (t | D32) -> N64
     ergo N64(Begrenze(1,0 + Boden(t * 4,0 - 0,0001); 1,0; 4,0)).
 }
 
-WärmeMaler || schablone
+#lokal WärmeMaler || schablone
 {
     ui | *Wieland.
     werte | []D32.
@@ -246,7 +246,7 @@ BaumkarteStil || schablone
 }
 
 ## Das schlechteste Seitenverhältnis einer Reihe von Flächen (`größte` und `kleinste` daraus, `summe` aller) an der Kante `kante`
-KachelVerhältnis || (größte | D32; kleinste | D32; summe | D32; kante | D32) -> D32
+#lokal KachelVerhältnis || (größte | D32; kleinste | D32; summe | D32; kante | D32) -> D32
 {
     k2 | D32 = kante * kante.
     s2 | D32 = summe * summe.
@@ -304,7 +304,7 @@ KachelnLegen || (werte | []D32; r | Rechteck; ziel | []Rechteck)
     }
 }
 
-BaumkarteMaler || schablone
+#lokal BaumkarteMaler || schablone
 {
     ui | *Wieland.
     posten | []Diagrammposten.
@@ -411,7 +411,7 @@ NetzStil || schablone
     ohne_legende | Bool.
 }
 
-NetzMaler || schablone
+#lokal NetzMaler || schablone
 {
     ui | *Wieland.
     reihen | []Diagrammreihe.
@@ -429,7 +429,7 @@ NetzMaler || schablone
 NETZ_OBEN || 26,0.
 
 ##* Der Winkel der Achse `i` von `n`, die erste nach oben
-NetzWinkel || (i | N64; n | N64) -> D32
+#lokal NetzWinkel || (i | N64; n | N64) -> D32
 {
     ergo D32(TAU) * (D32(i) : D32(n) - 0,25).
 }
@@ -536,12 +536,12 @@ TrichterStil || schablone
     farbe | Farbton.
 }
 
-TRICHTER_STUFE || 40,0.
-TRICHTER_LÜCKE || 14,0.
+#lokal TRICHTER_STUFE || 40,0.
+#lokal TRICHTER_LÜCKE || 14,0.
 ## Platz rechts für die Quoten
-TRICHTER_QUOTE || 72,0.
+#lokal TRICHTER_QUOTE || 72,0.
 
-TrichterMaler || schablone
+#lokal TrichterMaler || schablone
 {
     ui | *Wieland.
     stufen | []Diagrammposten.
@@ -657,8 +657,8 @@ SankeyErgebnis || schablone
     geklickter_fluss | G32 = -1.
 }
 
-SANKEY_KNOTEN || 6,0.
-SANKEY_ABSTAND || 14,0.
+#lokal SANKEY_KNOTEN || 6,0.
+#lokal SANKEY_ABSTAND || 14,0.
 
 ## Wer mit wem verbunden ist, ohne Lage
 SankeyPlan || schablone
@@ -797,12 +797,12 @@ impl SankeyPlan
 }
 
 ## Weicher Übergang zwischen zwei Höhen mit waagerechten Enden
-SankeyHöhe || (a | D32; b | D32; t | D32) -> D32
+#lokal SankeyHöhe || (a | D32; b | D32; t | D32) -> D32
 {
     ergo a + (b - a) * t * t * (3,0 - 2,0 * t).
 }
 
-SankeyMaler || schablone
+#lokal SankeyMaler || schablone
 {
     ui | *Wieland.
     plan | SankeyPlan.
@@ -1038,7 +1038,7 @@ StreuErgebnis || schablone
     geklickte_reihe, geklickter_punkt | G32 = -1.
 }
 
-StreuMaler || schablone
+#lokal StreuMaler || schablone
 {
     ui | *Wieland.
     reihen | []Streureihe.
@@ -1191,7 +1191,7 @@ KerzenStil || schablone
     steigend, fallend | Farbton.
 }
 
-KERZEN_ACHSE || 22,0.
+#lokal KERZEN_ACHSE || 22,0.
 
 ##* Was ein Kerzendiagramm sich merkt: den Ausschnitt (in Kerzen) und den Kursbereich
 KerzenZustand || schablone
@@ -1212,14 +1212,14 @@ KerzenZustand || schablone
 }
 
 ## Die Bereiche für Kurse und Mengen
-KerzenFläche || schablone
+#lokal KerzenFläche || schablone
 {
     plot, kurs, mengen | Rechteck.
     ##* Breite einer Kerze samt Lücke
     schritt | D32.
 }
 
-KerzenLege || (r | Rechteck; achse_b | D32; spanne | D64; mit_menge | Bool) -> KerzenFläche
+#lokal KerzenLege || (r | Rechteck; achse_b | D32; spanne | D64; mit_menge | Bool) -> KerzenFläche
 {
     erg | KerzenFläche = {}.
     erg/plot = { /x = r/x; /y = r/y + 6,0; /breite = Max(r/breite - achse_b; 10,0); /höhe = Max(r/höhe - 6,0 - KERZEN_ACHSE; 10,0) }.
@@ -1233,7 +1233,7 @@ KerzenLege || (r | Rechteck; achse_b | D32; spanne | D64; mit_menge | Bool) -> K
 }
 
 ##* Eine gezeichnete Säule: eine Kerze oder, weit herausgeblendet, alle Kerzen eines Punkts Breite
-KerzenSäule || schablone
+#lokal KerzenSäule || schablone
 {
     ##* Mitte, vom linken Rand der Zeichenfläche
     x | D32.
@@ -1241,13 +1241,13 @@ KerzenSäule || schablone
     k | Kerze.
 }
 
-KerzenMarke || schablone
+#lokal KerzenMarke || schablone
 {
     x | D32.
     text | Text.
 }
 
-KerzenMaler || schablone
+#lokal KerzenMaler || schablone
 {
     ui | *Wieland.
     säulen | []KerzenSäule.
@@ -1405,7 +1405,7 @@ impl Maler für KerzenMaler
 }
 
 ## Blendet den Ausschnitt um den Anteil `an` (0 links, 1 rechts) rein: `faktor` unter 1 geht näher heran
-KerzenReinblende || (z | *KerzenZustand; faktor | D64; an | D64; kleinste | D64; größte | D64)
+#lokal KerzenReinblende || (z | *KerzenZustand; faktor | D64; an | D64; kleinste | D64; größte | D64)
 {
     fest | D64 = z/erste + an * z/spanne.
     z/spanne = Begrenze(z/spanne * faktor; kleinste; größte).
@@ -1427,7 +1427,7 @@ KerzenMarkenSchritt || (mindest | D32) -> N64
 }
 
 ## Ein Übergang zu `ziel`; `sofort` springt (beim Ziehen folgt die Achse der Hand)
-KerzenFolge || (ui | *Wieland; ü | *Übergang; ziel | D32; sofort | Bool) -> D32
+#lokal KerzenFolge || (ui | *Wieland; ü | *Übergang; ziel | D32; sofort | Bool) -> D32
 {
     wenn sofort ∨ ¬ü/gestartet { *ü = Übergang/Neu(ziel). }
     ü/Ziel(ziel; DAUER_ZUSTAND; ui/palette/Bewegung()).
@@ -1436,7 +1436,7 @@ KerzenFolge || (ui | *Wieland; ü | *Übergang; ziel | D32; sofort | Bool) -> D3
 }
 
 ##* Ein Punkt des Streudiagramms in der Reihenfolge der Tastatur
-StreuOrt || schablone
+#lokal StreuOrt || schablone
 {
     x, y | D32.
     ##* Reihe, Punkt darin und die laufende Nummer über alle Reihen
@@ -1444,7 +1444,7 @@ StreuOrt || schablone
     stelle | N64.
 }
 
-StreuVergleich || (a | *StreuOrt; b | *StreuOrt) -> G32
+#lokal StreuVergleich || (a | *StreuOrt; b | *StreuOrt) -> G32
 {
     wenn a/x < b/x { ergo -1. }
     wenn a/x > b/x { ergo 1. }
@@ -1455,7 +1455,7 @@ StreuVergleich || (a | *StreuOrt; b | *StreuOrt) -> G32
 }
 
 ##* Alle Punkte mit Werten, von links nach rechts
-StreuOrdnen || (ui | *Wieland; reihen | []Streureihe; anzahl | N64) -> []StreuOrt
+#lokal StreuOrdnen || (ui | *Wieland; reihen | []Streureihe; anzahl | N64) -> []StreuOrt
 {
     erg | []StreuOrt = BildFeld(ui; StreuOrt; anzahl).
     n | N64 = 0.

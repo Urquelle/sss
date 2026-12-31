@@ -53,12 +53,12 @@ MenüeintragStil || schablone
 }
 
 ## So viele Einträge eines Menüs kennt die Tastatur (weitere bleiben mit der Maus wählbar)
-MENÜ_EINTRÄGE_MAX || 32.
+#lokal MENÜ_EINTRÄGE_MAX || 32.
 
 ## Sekunden, die der Zeiger auf einem Eintrag verweilt, bis sein Untermenü aufgeht
-UNTERMENÜ_AUF || 0,12.
+#lokal UNTERMENÜ_AUF || 0,12.
 ## Sekunden, die ein Untermenü noch offen bleibt, wenn der Zeiger auf dem Weg dorthin einen anderen Eintrag streift
-UNTERMENÜ_ZU || 0,30.
+#lokal UNTERMENÜ_ZU || 0,30.
 
 ##* Der Zustand eines Menüs über die Einzelbilder
 MenüZustand || schablone
@@ -280,13 +280,13 @@ BefehlspalettenZustand || schablone
     maus_x, maus_y | D32.
 }
 
-BefehlspaletteFreigeben || (z | *BefehlspalettenZustand)
+#lokal BefehlspaletteFreigeben || (z | *BefehlspalettenZustand)
 {
     z/suche/Freigeben().
 }
 
 ## Höhe einer Gruppenüberschrift in der Befehlspalette, in Punkten
-GRUPPE_HÖHE || 26,0.
+#lokal GRUPPE_HÖHE || 26,0.
 
 ## ---------------------------------------------------------------------------
 ## Menüs: der gemeinsame Kern
@@ -849,7 +849,7 @@ impl Wieland
 ## ---------------------------------------------------------------------------
 
 ##* Der Buchstabe eines Titels, der mit Alt sein Menü öffnet
-Kurzbuchstabe || schablone
+#lokal Kurzbuchstabe || schablone
 {
     da | Bool.
     ##* 0 für A bis 25 für Z
@@ -908,7 +908,7 @@ impl Wieland
 }
 
 ##* Der ganze Kasten zur Innenfläche, die ein `Maler` bekommt (`Kastenstil/innenabstand` und `innen` zusammen)
-Außenrechteck || (r | Rechteck; innen | Ränder) -> Rechteck
+#lokal Außenrechteck || (r | Rechteck; innen | Ränder) -> Rechteck
 {
     ergo {
         /x = r/x - innen/anfang; /y = r/y - innen/oben;

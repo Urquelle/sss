@@ -60,7 +60,7 @@ SpielzeitText || (ui | *Wieland; sekunden | D32) -> Text
     ergo TextFormat(ui; »{}:{:02}«; s : 60; s % 60).
 }
 
-SprachwelleInhalt || schablone
+#lokal SprachwelleInhalt || schablone
 {
     pegel | []D32.
     sprecher_je_pegel | []Sprecher.
@@ -352,7 +352,7 @@ SprachsitzungStil || schablone
 }
 
 ##* Ein Beitrag, dessen Anfang schon gesprochen ist
-MitschriftInhalt || schablone
+#lokal MitschriftInhalt || schablone
 {
     satz | *Schriftsatz.
     text | Text.

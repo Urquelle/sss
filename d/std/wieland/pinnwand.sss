@@ -177,7 +177,7 @@ Pinnwandzustand || schablone
     beschriftet | G32 = -1.
 }
 
-PinnwandFreigabe || (z | *Pinnwandzustand)
+#lokal PinnwandFreigabe || (z | *Pinnwandzustand)
 {
     z/karten/Freigeben().
     z/karten_vorher/Freigeben().
@@ -245,7 +245,7 @@ impl Pinnwandzustand
 ## ---------------------------------------------------------------------------
 
 ## Wo die Griffe zum Verbinden sitzen: links, rechts, oben, unten, `abstand` Punkte der Fläche außerhalb
-Griffstelle || (r | Rechteck; seite | G32; abstand | D32) -> Vek2
+#lokal Griffstelle || (r | Rechteck; seite | G32; abstand | D32) -> Vek2
 {
     mx | D32 = r/x + r/breite * 0,5.
     my | D32 = r/y + r/höhe * 0,5.
@@ -260,7 +260,7 @@ Griffstelle || (r | Rechteck; seite | G32; abstand | D32) -> Vek2
 }
 
 ## Von der Mitte eines Rechtecks Richtung (x, y): die Stelle auf seinem Rand
-RandStelle || (r | Rechteck; x | D32; y | D32) -> Vek2
+#lokal RandStelle || (r | Rechteck; x | D32; y | D32) -> Vek2
 {
     mx | D32 = r/x + r/breite * 0,5.
     my | D32 = r/y + r/höhe * 0,5.
@@ -273,7 +273,7 @@ RandStelle || (r | Rechteck; x | D32; y | D32) -> Vek2
 }
 
 ## Der Weg von `a` nach `b` in Punkten der Fläche; ergibt, wie viele der Punkte gelten
-Linienweg || (a | Rechteck; b | Rechteck; weg | Verbindungsweg; punkte | *[17]Vek2) -> N64
+#lokal Linienweg || (a | Rechteck; b | Rechteck; weg | Verbindungsweg; punkte | *[17]Vek2) -> N64
 {
     ax | D32 = a/x + a/breite * 0,5.
     ay | D32 = a/y + a/höhe * 0,5.
@@ -324,7 +324,7 @@ Linienweg || (a | Rechteck; b | Rechteck; weg | Verbindungsweg; punkte | *[17]Ve
 }
 
 ## Abstand der Stelle p von der Strecke a bis b
-StreckenAbstand || (a | Vek2; b | Vek2; px | D32; py | D32) -> D32
+#lokal StreckenAbstand || (a | Vek2; b | Vek2; px | D32; py | D32) -> D32
 {
     dx | D32 = b/x - a/x.
     dy | D32 = b/y - a/y.
@@ -336,7 +336,7 @@ StreckenAbstand || (a | Vek2; b | Vek2; px | D32; py | D32) -> D32
     ergo Wurzel(ex * ex + ey * ey).
 }
 
-LinienMaler || schablone
+#lokal LinienMaler || schablone
 {
     ui | *Wieland.
     zustand | *Pinnwandzustand.
@@ -381,7 +381,7 @@ impl Leinwandmaler für LinienMaler
 
 ## Zeichnet das Ende bei `e` (davor liegt `davor`) und liefert, bis wohin die Linie noch laufen darf: hinter der Spitze stünde
 ## sie sonst neben ihr vor
-MaleVerbindungsende || (stift | *Leinwandstift; art | Verbindungsende; e | Vek2; davor | Vek2; größe | D32; farbe | Farbe) -> Vek2
+#lokal MaleVerbindungsende || (stift | *Leinwandstift; art | Verbindungsende; e | Vek2; davor | Vek2; größe | D32; farbe | Farbe) -> Vek2
 {
     wenn art == /Ohne { ergo e. }
     wenn art == /Punkt { stift/Kreis(e/x; e/y; größe * 0,4; farbe). ergo e. }
@@ -395,14 +395,14 @@ MaleVerbindungsende || (stift | *Leinwandstift; art | Verbindungsende; e | Vek2;
 }
 
 ## Der sichtbare Teil und die Karten in der Minikarte: Fläche im Fenster der Pinnwand, Maßstab und die Ecke der Fläche oben links
-Minikartenlage || schablone
+#lokal Minikartenlage || schablone
 {
     da | Bool.
     fläche | Rechteck.
     maß, x, y | D32.
 }
 
-MinikarteLegen || (breite | D32; höhe | D32; inhalt | *Rechteck) -> Minikartenlage
+#lokal MinikarteLegen || (breite | D32; höhe | D32; inhalt | *Rechteck) -> Minikartenlage
 {
     wenn breite < 320,0 ∨ höhe < 220,0 ∨ inhalt/breite <= 0,0 { ergo {}. }
     f | Rechteck = { /x = breite - 172,0; /y = höhe - 122,0; /breite = 160,0; /höhe = 110,0 }.
@@ -414,7 +414,7 @@ MinikarteLegen || (breite | D32; höhe | D32; inhalt | *Rechteck) -> Minikartenl
 }
 
 ## Das Rechteck um alle Karten
-KartenGrenzen || (karten | *Liste[PinnMerk]) -> Rechteck
+#lokal KartenGrenzen || (karten | *Liste[PinnMerk]) -> Rechteck
 {
     inhalt | Rechteck = {}.
     für k | 0..karten/länge
@@ -432,7 +432,7 @@ KartenGrenzen || (karten | *Liste[PinnMerk]) -> Rechteck
 }
 
 ## Über den Karten: Griffe, die laufende Verbindung und der Auswahlrahmen
-PinnVordergrund || schablone
+#lokal PinnVordergrund || schablone
 {
     ui | *Wieland.
     zustand | *Pinnwandzustand.
@@ -513,9 +513,9 @@ impl PinnVordergrund
 }
 
 ## So weit neben der Karte sitzen die Griffe, in Punkten des Fensters
-PINN_GRIFF || 12,0.
+#lokal PINN_GRIFF || 12,0.
 
-Zugrahmen || (z | *Pinnwandzustand) -> Rechteck
+#lokal Zugrahmen || (z | *Pinnwandzustand) -> Rechteck
 {
     ergo {
         /x = Min(z/start_x; z/maus_x); /y = Min(z/start_y; z/maus_y); /breite = Abs(z/maus_x - z/start_x); /höhe = Abs(z/maus_y - z/start_y)

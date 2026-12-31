@@ -23,7 +23,7 @@ LegendeKennung || (ui | *Wieland; id | Kennung; k | N64) -> Kennung
 }
 
 ##* Wie `DiagrammSchweben`, aber auch ein Eintrag der Legende zählt: `stelle` ist der Treffer in der Zeichnung
-PostenSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | N64) -> DiagrammErgebnis
+#lokal PostenSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | N64) -> DiagrammErgebnis
 {
     wahl | G32 = stelle.
     klick | G32 = -1.
@@ -40,14 +40,14 @@ PostenSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | N6
 }
 
 ## Wie deutlich der Eintrag `k` ist, während ein anderer hervorgehoben wird
-PostenDeckkraft || (d | *DiagrammRahmen; k | N64) -> D32
+#lokal PostenDeckkraft || (d | *DiagrammRahmen; k | N64) -> D32
 {
     wenn d/gezeigt >= 0 ∧ N64(d/gezeigt) != k { ergo 1,0 - 0,5 * d/schweb. }
     ergo 1,0.
 }
 
 ##* Ein Eintrag der Legende: Farbfeld, Name und Wert. `breit` schiebt den Wert ans Ende der Zeile.
-LegendenPosten || (ui | *Wieland; d | *DiagrammRahmen; k | N64; name | Text; zahl | Text; farbe | Farbe; breite | Maß)
+#lokal LegendenPosten || (ui | *Wieland; d | *DiagrammRahmen; k | N64; name | Text; zahl | Text; farbe | Farbe; breite | Maß)
 {
     t | *Farbtafel = ui/Maße().
     a | D32 = PostenDeckkraft(d; k).
@@ -63,7 +63,7 @@ LegendenPosten || (ui | *Wieland; d | *DiagrammRahmen; k | N64; name | Text; zah
 }
 
 ## Der Hinweis zu einem Posten: Wert und Anteil
-PostenHinweis || (ui | *Wieland; p | *Diagrammposten; farbe | Farbe; summe | D64; form | Zahlform; x | D32; y | D32)
+#lokal PostenHinweis || (ui | *Wieland; p | *Diagrammposten; farbe | Farbe; summe | D64; form | Zahlform; x | D32; y | D32)
 {
     zeilen | [2]HinweisZeile = {
         { /name = ui/Sprache()/wert; /wert = WertText(ui; D64(p/wert); form); /farbe = farbe }; { /name = ui/Sprache()/anteil; /wert = AnteilText(ui; D64(p/wert); summe) }
@@ -72,7 +72,7 @@ PostenHinweis || (ui | *Wieland; p | *Diagrammposten; farbe | Farbe; summe | D64
 }
 
 ## Summe und Farben der Posten
-PostenFarben || (ui | *Wieland; posten | []Diagrammposten) -> (summe | D64; farben | []Farbe)
+#lokal PostenFarben || (ui | *Wieland; posten | []Diagrammposten) -> (summe | D64; farben | []Farbe)
 {
     summe | D64 = 0,0.
     farben | []Farbe = BildFeld(ui; Farbe; posten/länge).
@@ -130,7 +130,7 @@ WaffelVerteilen || (posten | []Diagrammposten; ziel | []G32)
     }
 }
 
-WaffelMaler || schablone
+#lokal WaffelMaler || schablone
 {
     besitzer | []G32.
     farben | []Farbe.
@@ -180,7 +180,7 @@ TeilungsStil || schablone
     ohne_legende | Bool.
 }
 
-TeilungsMaler || schablone
+#lokal TeilungsMaler || schablone
 {
     posten | []Diagrammposten.
     farben | []Farbe.
@@ -258,8 +258,8 @@ ListenbalkenStil || schablone
     farbe | Farbton.
 }
 
-BALKENLISTE_ZEILE || 34,0.
-BALKENLISTE_LÜCKE || 6,0.
+#lokal BALKENLISTE_ZEILE || 34,0.
+#lokal BALKENLISTE_LÜCKE || 6,0.
 
 ##* Wo eine Zeile gerade steht und wie lang ihr Balken ist; beides gleitet zum neuen Wert
 BalkenlisteZustand || schablone
@@ -267,14 +267,14 @@ BalkenlisteZustand || schablone
     y, anteil, schweb | Übergang.
 }
 
-BalkenlisteZeile || schablone
+#lokal BalkenlisteZeile || schablone
 {
     name, zahl | Text.
     y, anteil, schweb | D32.
     farbe | Farbe.
 }
 
-BalkenlisteMaler || schablone
+#lokal BalkenlisteMaler || schablone
 {
     ui | *Wieland.
     zeilen | []BalkenlisteZeile.
@@ -307,7 +307,7 @@ impl Maler für BalkenlisteMaler
 }
 
 ## Führt einen Übergang zum Ziel und liefert seinen Wert
-GleiteZu || (ui | *Wieland; ü | *Übergang; ziel | D32; dauer | D32) -> D32
+#lokal GleiteZu || (ui | *Wieland; ü | *Übergang; ziel | D32; dauer | D32) -> D32
 {
     ü/Ziel(ziel; dauer; ui/palette/Bewegung()).
     wenn ü/Schritt(ui/delta) { ui/Animiert(). }
@@ -332,10 +332,10 @@ RingeStil || schablone
 }
 
 ##* So viele Ringe höchstens; weitere Posten fallen weg
-RINGE_MAX || 8.
-RINGE_LÜCKE || 3,0.
+#lokal RINGE_MAX || 8.
+#lokal RINGE_LÜCKE || 3,0.
 
-RingeMaler || schablone
+#lokal RingeMaler || schablone
 {
     ui | *Wieland.
     ##* Fortschritt je Ring, 1 ist einmal herum
@@ -441,10 +441,10 @@ KalenderwärmeStil || schablone
     einheit | Text.
 }
 
-KALENDER_LINKS || 32,0.
-KALENDER_OBEN || 20,0.
+#lokal KALENDER_LINKS || 32,0.
+#lokal KALENDER_OBEN || 20,0.
 
-KalenderwärmeMaler || schablone
+#lokal KalenderwärmeMaler || schablone
 {
     ui | *Wieland.
     werte | []D32.
@@ -631,7 +631,7 @@ BelegungsStil || schablone
 }
 
 ##* So groß ist ein Punkt des Musters, in Punkten; ebenso breit ist die Lücke zwischen zwei Teilen
-BELEGUNG_PUNKT || 2,0.
+#lokal BELEGUNG_PUNKT || 2,0.
 
 ##* Die Dichte eines Teils: seine eigene oder die nächste der festen Stufen
 BelegungDichte || (t | *Belegungsteil; k | N64) -> D32
@@ -648,14 +648,14 @@ BelegungDichte || (t | *Belegungsteil; k | N64) -> D32
     }.
 }
 
-BelegungZustand || schablone
+#lokal BelegungZustand || schablone
 {
     begonnen | Bool.
     ##* Der mit den Pfeiltasten gewählte Teil oder -1
     gewählt | G32.
 }
 
-BelegungsMaler || schablone
+#lokal BelegungsMaler || schablone
 {
     teile | []Belegungsteil.
     farben | []Farbe.
@@ -714,7 +714,7 @@ impl Maler für BelegungsMaler
 }
 
 ##* Das Farbfeld eines Teils in der Legende mit demselben Muster wie im Balken
-MusterfeldMaler || schablone
+#lokal MusterfeldMaler || schablone
 {
     farbe, grund | Farbe.
     dichte | D32.
@@ -730,7 +730,7 @@ impl Maler für MusterfeldMaler
 }
 
 ## Ein Eintrag der Legende: Muster, Name und Wert
-BelegungLegende || (ui | *Wieland; id | Kennung; name | Text; zahl | Text; m | MusterfeldMaler)
+#lokal BelegungLegende || (ui | *Wieland; id | Kennung; name | Text; zahl | Text; m | MusterfeldMaler)
 {
     t | *Farbtafel = ui/Maße().
     feld | *MusterfeldMaler = Bilddaten(ui; MusterfeldMaler; m).

@@ -20,11 +20,14 @@
 ## Konstanten und Grundtypen
 ## ---------------------------------------------------------------------------
 
-DOCK_MAX_FELDER || 48.
-DOCK_MAX_KNOTEN || 128.
-DOCK_MAX_TIEFE  || 40.
-DOCK_TAB_HÖHE   || 30,0.
-DOCK_GRIFF      || 5,0.
+#lokal
+{
+    DOCK_MAX_FELDER || 48.
+    DOCK_MAX_KNOTEN || 128.
+    DOCK_MAX_TIEFE  || 40.
+    DOCK_TAB_HÖHE   || 30,0.
+    DOCK_GRIFF      || 5,0.
+}
 
 ##* Ob ein Knoten im Dockbaum ein Blatt oder eine Teilung ist
 DockTeilungsart || variante(N8)
@@ -151,7 +154,7 @@ DockKennung || (name | Text) -> Kennung
 ## Baum- und Feldverwaltung
 ## ---------------------------------------------------------------------------
 
-DockNeuerKnoten || (z | *DockZustand) -> G32
+#lokal DockNeuerKnoten || (z | *DockZustand) -> G32
 {
     für i | 0..DOCK_MAX_KNOTEN
     {
@@ -176,7 +179,7 @@ DockFindeFeld || (z | *DockZustand; schlüssel | Text) -> G32
     ergo -1.
 }
 
-DockLegeFeldAn || (z | *DockZustand; schlüssel | Text; anzeige | Text; wirt | *dyn Speicherwirt) -> G32
+#lokal DockLegeFeldAn || (z | *DockZustand; schlüssel | Text; anzeige | Text; wirt | *dyn Speicherwirt) -> G32
 {
     vorhanden | G32 = DockFindeFeld(z; schlüssel).
     wenn vorhanden >= 0 { ergo vorhanden. }
@@ -194,7 +197,7 @@ DockLegeFeldAn || (z | *DockZustand; schlüssel | Text; anzeige | Text; wirt | *
     ergo idx.
 }
 
-DockBlattHängeAn || (z | *DockZustand; blatt | G32; feld | G32; stelle | G32 = -1)
+#lokal DockBlattHängeAn || (z | *DockZustand; blatt | G32; feld | G32; stelle | G32 = -1)
 {
     wenn blatt < 0 ∨ feld < 0 { ergo. }
     k | *DockKnoten = &z/knoten[N64(blatt)].
@@ -213,7 +216,7 @@ DockBlattHängeAn || (z | *DockZustand; blatt | G32; feld | G32; stelle | G32 = 
     wenn k/gewählt < 0 ∧ z/felder[N64(feld)]/offen { k/gewählt = feld. }
 }
 
-DockBlattSichtbare || (z | *DockZustand; blatt | G32) -> N32
+#lokal DockBlattSichtbare || (z | *DockZustand; blatt | G32) -> N32
 {
     wenn blatt < 0 { ergo 0. }
     k | *DockKnoten = &z/knoten[N64(blatt)].
@@ -226,7 +229,7 @@ DockBlattSichtbare || (z | *DockZustand; blatt | G32) -> N32
     ergo n.
 }
 
-DockSichereWahl || (z | *DockZustand; blatt | G32)
+#lokal DockSichereWahl || (z | *DockZustand; blatt | G32)
 {
     wenn blatt < 0 { ergo. }
     k | *DockKnoten = &z/knoten[N64(blatt)].
@@ -246,7 +249,7 @@ DockSichereWahl || (z | *DockZustand; blatt | G32)
     }
 }
 
-DockHatSichtbare || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> Bool
+#lokal DockHatSichtbare || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> Bool
 {
     wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo unwahr. }
     k | *DockKnoten = &z/knoten[N64(kn)].
@@ -255,7 +258,7 @@ DockHatSichtbare || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> Bool
     ergo DockHatSichtbare(z; k/links; tiefe + 1) ∨ DockHatSichtbare(z; k/rechts; tiefe + 1).
 }
 
-DockGrößtesBlatt || (z | *DockZustand; kn | G32; best | *G32; best_fläche | *D32; tiefe | G32 = 0)
+#lokal DockGrößtesBlatt || (z | *DockZustand; kn | G32; best | *G32; best_fläche | *D32; tiefe | G32 = 0)
 {
     wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo. }
     k | *DockKnoten = &z/knoten[N64(kn)].
@@ -275,7 +278,7 @@ DockGrößtesBlatt || (z | *DockZustand; kn | G32; best | *G32; best_fläche | *
 }
 
 ##* Entfernt ein Feld aus seinem Blatt und klappt das Blatt ein, wenn es kein einziges Feld mehr hält
-DockEntferneFeldAusBlatt || (z | *DockZustand; feld | G32)
+#lokal DockEntferneFeldAusBlatt || (z | *DockZustand; feld | G32)
 {
     wenn feld < 0 { ergo. }
     blatt | G32 = z/felder[N64(feld)]/blatt.
@@ -327,7 +330,7 @@ DockEntferneFeldAusBlatt || (z | *DockZustand; feld | G32)
 }
 
 ##* Führt das Ablegen von `feld` am `ziel` in `ziel_blatt` (oder am Außenrand) aus
-DockAblegen || (z | *DockZustand; feld | G32; ziel_blatt | G32; ziel | DockZiel; stelle | G32)
+#lokal DockAblegen || (z | *DockZustand; feld | G32; ziel_blatt | G32; ziel | DockZiel; stelle | G32)
 {
     wenn feld < 0 ∨ ziel == /Keines { ergo. }
     alt_blatt | G32 = z/felder[N64(feld)]/blatt.
@@ -469,7 +472,7 @@ DockAblegen || (z | *DockZustand; feld | G32; ziel_blatt | G32; ziel | DockZiel;
 ## Layout-Berechnung des Dockbaums
 ## ---------------------------------------------------------------------------
 
-DockMinGröße || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> (b | D32 = 0,0; h | D32 = 0,0)
+#lokal DockMinGröße || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> (b | D32 = 0,0; h | D32 = 0,0)
 {
     wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo 0,0; 0,0. }
     k | *DockKnoten = &z/knoten[N64(kn)].
@@ -490,7 +493,7 @@ DockMinGröße || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> (b | D32 = 0,
     ergo Max(lb; rb); lh + rh + DOCK_GRIFF.
 }
 
-DockBerechneLayout || (z | *DockZustand; kn | G32; r | Rechteck; tiefe | G32 = 0)
+#lokal DockBerechneLayout || (z | *DockZustand; kn | G32; r | Rechteck; tiefe | G32 = 0)
 {
     wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo. }
     k | *DockKnoten = &z/knoten[N64(kn)].
@@ -562,13 +565,13 @@ DockBerechneLayout || (z | *DockZustand; kn | G32; r | Rechteck; tiefe | G32 = 0
 ## Layout-Serialisierung (`dock1`-Format)
 ## ---------------------------------------------------------------------------
 
-DockByte || (ziel | *Textwirt; b | N8)
+#lokal DockByte || (ziel | *Textwirt; b | N8)
 {
     p | [1]N8 = { b }.
     ziel/AnhängenText(BytesAlsText(p)).
 }
 
-DockSchreibeAnteil || (ziel | *Textwirt; anteil | D32)
+#lokal DockSchreibeAnteil || (ziel | *Textwirt; anteil | D32)
 {
     a | D32 = Begrenze(anteil; 0,000001; 0,999999).
     mikro | G64 = G64(Boden(D64(a) * 1000000,0 + 0,5)).
@@ -589,7 +592,7 @@ DockSchreibeAnteil || (ziel | *Textwirt; anteil | D32)
     für k | 0..N64(ende) { DockByte(ziel; ziffern[k]). }
 }
 
-DockSchreibeName || (ziel | *Textwirt; name | Text)
+#lokal DockSchreibeName || (ziel | *Textwirt; name | Text)
 {
     für i | 0..name/länge
     {
@@ -601,7 +604,7 @@ DockSchreibeName || (ziel | *Textwirt; name | Text)
     }
 }
 
-DockSchreibeKnoten || (z | *DockZustand; kn | G32; ziel | *Textwirt; tiefe | G32 = 0)
+#lokal DockSchreibeKnoten || (z | *DockZustand; kn | G32; ziel | *Textwirt; tiefe | G32 = 0)
 {
     wenn kn < 0 ∨ tiefe > DOCK_MAX_TIEFE { ergo. }
     k | *DockKnoten = &z/knoten[N64(kn)].
@@ -631,7 +634,7 @@ DockSchreibeKnoten || (z | *DockZustand; kn | G32; ziel | *Textwirt; tiefe | G32
     DockByte(ziel; 41). ## ')'
 }
 
-DockLeser || schablone
+#lokal DockLeser || schablone
 {
     text | Text.
     pos | N64.
@@ -769,7 +772,7 @@ impl DockLeser
     }
 }
 
-DockLadeIn || (z | *DockZustand; text | Text; wirt | *dyn Speicherwirt) -> Bool
+#lokal DockLadeIn || (z | *DockZustand; text | Text; wirt | *dyn Speicherwirt) -> Bool
 {
     wenn text/länge < 7 { ergo unwahr. }
     wenn ¬text/StartetMit(»dock1 «) { ergo unwahr. }
@@ -810,7 +813,7 @@ DockLadeIn || (z | *DockZustand; text | Text; wirt | *dyn Speicherwirt) -> Bool
 ## Zielerkennung beim Ziehen eines Registers
 ## ---------------------------------------------------------------------------
 
-DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32; richtung | Richtung = /Lnr) -> (blatt | G32 = -1; ziel | DockZiel = /Keines; stelle | G32 = 0; vorschau | Rechteck = {})
+#lokal DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32; richtung | Richtung = /Lnr) -> (blatt | G32 = -1; ziel | DockZiel = /Keines; stelle | G32 = 0; vorschau | Rechteck = {})
 {
     b | Rechteck = z/bereich.
     wenn ¬b/Enthält(mx; my) { ergo -1; /Keines; 0; {}. }
@@ -901,7 +904,7 @@ DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32; richtung | Richtung 
 ## Maler für Trenner und Zieh-Überlagerung
 ## ---------------------------------------------------------------------------
 
-DockÜberlagerungMaler || schablone
+#lokal DockÜberlagerungMaler || schablone
 {
     vorschau | Rechteck.
     ziel | DockZiel.
@@ -1117,7 +1120,7 @@ impl DockRahmen
     }
 }
 
-DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
+#lokal DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
 {
     ## Trenner zwischen Teilungen
     für i | 0..DOCK_MAX_KNOTEN
@@ -1282,7 +1285,7 @@ impl MitRahmen für DockRahmen
 ## Eingabeverarbeitung und öffentliche Methoden an `Wieland`
 ## ---------------------------------------------------------------------------
 
-DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
+#lokal DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
 {
     ## Tab-Rechtecke des vorigen Einzelbilds sichern
     für i | 0..N64(z/feld_anzahl)

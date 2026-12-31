@@ -25,14 +25,17 @@
 ## Konstanten und öffentliche Typen
 ## ---------------------------------------------------------------------------
 
-KNOTEN_MAX          || 64.
-KNOTEN_PIN_MAX      || 256.
-KNOTEN_VERB_MAX     || 256.
-KNOTEN_EREIGNIS_MAX || 64.
+#lokal
+{
+    KNOTEN_MAX          || 64.
+    KNOTEN_PIN_MAX      || 256.
+    KNOTEN_VERB_MAX     || 256.
+    KNOTEN_EREIGNIS_MAX || 64.
+}
 KNOTEN_RADIUS || 10,0.
 ## Abstand von Beschriftungen und Inhalt zur Kante des Knotens; die Pins (Durchmesser `KNOTEN_PIN_D`) sitzen auf ihr
-KNOTEN_EINZUG || 14,0.
-KNOTEN_PIN_D  || 10,0.
+#lokal KNOTEN_EINZUG || 14,0.
+#lokal KNOTEN_PIN_D  || 10,0.
 
 ##* Kamera eines Knoten-Editors (vom Programm gehalten); `reinblende <= 0` bedeutet 1,0
 KnotenAnsicht || schablone
@@ -150,7 +153,7 @@ KnotenZustand || schablone
 ## Hilfen für Auswahl, Treffer und Geometrie
 ## ---------------------------------------------------------------------------
 
-KnotenIstGewählt || (z | *KnotenZustand; id | G32) -> Bool
+#lokal KnotenIstGewählt || (z | *KnotenZustand; id | G32) -> Bool
 {
     für i | 0..N64(z/gewählt_n)
     {
@@ -160,13 +163,13 @@ KnotenIstGewählt || (z | *KnotenZustand; id | G32) -> Bool
 }
 
 ##* Was mit der bisherigen Auswahl geschieht, wenn ein Knoten dazukommt
-KnotenWahlart || variante(N8)
+#lokal KnotenWahlart || variante(N8)
 {
     Ersetzen.
     Erweitern.
 }
 
-KnotenWähle || (z | *KnotenZustand; id | G32; art | KnotenWahlart)
+#lokal KnotenWähle || (z | *KnotenZustand; id | G32; art | KnotenWahlart)
 {
     wenn art == /Ersetzen { z/gewählt_n = 0. }
     wenn KnotenIstGewählt(z; id) { ergo. }
@@ -177,7 +180,7 @@ KnotenWähle || (z | *KnotenZustand; id | G32; art | KnotenWahlart)
     }
 }
 
-KnotenEntwähle || (z | *KnotenZustand; id | G32)
+#lokal KnotenEntwähle || (z | *KnotenZustand; id | G32)
 {
     für i | 0..N64(z/gewählt_n)
     {
@@ -190,7 +193,7 @@ KnotenEntwähle || (z | *KnotenZustand; id | G32)
     }
 }
 
-KnotenFindePinVorher || (z | *KnotenZustand; pin_id | G32) -> G32
+#lokal KnotenFindePinVorher || (z | *KnotenZustand; pin_id | G32) -> G32
 {
     für i | 0..N64(z/pins_vorher_n)
     {
@@ -199,7 +202,7 @@ KnotenFindePinVorher || (z | *KnotenZustand; pin_id | G32) -> G32
     ergo -1.
 }
 
-KnotenFindePinJetzt || (z | *KnotenZustand; pin_id | G32) -> G32
+#lokal KnotenFindePinJetzt || (z | *KnotenZustand; pin_id | G32) -> G32
 {
     für i | 0..N64(z/pins_jetzt_n)
     {
@@ -210,13 +213,13 @@ KnotenFindePinJetzt || (z | *KnotenZustand; pin_id | G32) -> G32
 
 ## Mitte eines Pins aus `pins_jetzt` in der fertigen Anordnung, also erst beim Malen. `Vorbild` läge beim
 ## Schwenken, Reinblenden und Blättern ein Einzelbild zurück.
-KnotenPinMitte || (a | *Anordnung; z | *KnotenZustand; pin | G32) -> (x | D32; y | D32)
+#lokal KnotenPinMitte || (a | *Anordnung; z | *KnotenZustand; pin | G32) -> (x | D32; y | D32)
 {
     r | Rechteck = a/Hole(z/pins_jetzt[N64(pin)]/stelle)/rechteck.
     ergo r/x + r/breite * 0,5; r/y + r/höhe * 0,5.
 }
 
-KnotenPinsPassen || (a_ausgang | Bool; a_typ | G32; a_knoten | G32; b | *PinMerk) -> Bool
+#lokal KnotenPinsPassen || (a_ausgang | Bool; a_typ | G32; a_knoten | G32; b | *PinMerk) -> Bool
 {
     wenn a_ausgang == b/ist_ausgang { ergo unwahr. }
     wenn a_knoten == b/knoten_id { ergo unwahr. }
@@ -224,7 +227,7 @@ KnotenPinsPassen || (a_ausgang | Bool; a_typ | G32; a_knoten | G32; b | *PinMerk
     ergo wahr.
 }
 
-KnotenPinFarbe || (ui | *Wieland; stil | PinStil) -> Farbe
+#lokal KnotenPinFarbe || (ui | *Wieland; stil | PinStil) -> Farbe
 {
     wenn stil/farbe != /Standard { ergo ui/palette/Farbe(FarbtonToken(stil/farbe)). }
     wenn stil/typ > 0 { ergo ui/palette/Farbe(ReihenToken(N64(stil/typ - 1))). }
@@ -232,7 +235,7 @@ KnotenPinFarbe || (ui | *Wieland; stil | PinStil) -> Farbe
 }
 
 ##* Kürzester Abstand eines Punkts zu einer kubischen Bézier-Leitung (abgetastet)
-KnotenLeitungAbstand || (x0 | D32; y0 | D32; x3 | D32; y3 | D32; px | D32; py | D32) -> D32
+#lokal KnotenLeitungAbstand || (x0 | D32; y0 | D32; x3 | D32; y3 | D32; px | D32; py | D32) -> D32
 {
     span | D32 = Max(Abs(x3 - x0) * 0,5; 45,0).
     x1 | D32 = x0 + span.
@@ -256,7 +259,7 @@ KnotenLeitungAbstand || (x0 | D32; y0 | D32; x3 | D32; y3 | D32; px | D32; py | 
 ## Maler für Hintergrund (Raster + Verbindungen) und Vordergrund (Leitung, Rahmen, Minikarte)
 ## ---------------------------------------------------------------------------
 
-KnotenHintergrundMaler || schablone
+#lokal KnotenHintergrundMaler || schablone
 {
     ansicht | KnotenAnsicht.
     ohne_raster | Bool.
@@ -339,7 +342,7 @@ impl Maler für KnotenHintergrundMaler
     }
 }
 
-KnotenVordergrundMaler || schablone
+#lokal KnotenVordergrundMaler || schablone
 {
     ansicht | KnotenAnsicht.
     minikarte | Bool.

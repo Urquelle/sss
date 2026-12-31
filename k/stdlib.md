@@ -48,7 +48,14 @@ Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`
 
 **Teile statt Module** sind `*_system.sss`, `tls_ausweis.sss`, `http_zwei.sss`, `http_zwei_annahme.sss`, `c_win64.sss`, `c_sysv.sss`, `c_text.sss`, `c_fehler.sss` und alle Dateien unter `wieland/`. Ein Programm bindet sie nicht einzeln ein: Wieland ist ein Modul, seine Typen gibt es nur über `std/wieland.sss`.
 
-**Interne Namen** hält `#lokal` zurück, in `kern.sss` etwa `PanikMelden`. Sichtbar bleibt ein Helfer nur, wenn ein anderes Modul oder ein Prüfprogramm in `t/` ihn benutzt oder wenn er in einer sichtbaren Signatur oder einem sichtbaren Feld steht (`k/module-parameters.md`, 4.1). Ausgenommen sind `wieland/` (`sss-by8.13`), `erweiterung.sss` und `c*.sss`.
+**Interne Namen** hält `#lokal` zurück, in `kern.sss` etwa `PanikMelden`. Sichtbar bleibt ein Helfer nur, wenn ein anderes Modul oder ein Prüfprogramm in `t/` ihn benutzt oder wenn er in einer sichtbaren Signatur oder einem sichtbaren Feld steht (`k/module-parameters.md`, 4.1). Ausgenommen sind `erweiterung.sss` und `c*.sss`.
+
+In `wieland/` (`sss-by8.13`) gehört außerdem zur Schnittstelle, was eigene Komponenten brauchen, auch wenn es sonst niemand benutzt:
+
+- was die Dokumentation nennt, und Konstanten, die als Wert eines sichtbaren Felds oder Parameters gedacht sind (`SCHNITT_…`, `MODUS_…`, `OHNE_GRENZE`, `KEINE_GRUNDLINIE`);
+- Bausteine für Zustand (`ZustandNeu`), Bewegung (`FederZu`, `DAUER_…`, `Auslaufen`), Eingaben (`NimmZeichen`), Beschriftung (`Beschriftet`) und Farben (`FarbtonToken`, `ReihenToken`).
+
+`BausteinePrüfen` in `t/stdlib/wieland.sss` hält sie fest. Lokal sind die Maler und Zustände der eingebauten Komponenten, ihre Maße und Grenzen und alle Rechenhelfer.
 
 `t/stdlib_prüfungen.c` prüft die Regeln 1 und 4 für jedes Modul.
 

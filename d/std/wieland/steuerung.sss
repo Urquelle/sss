@@ -20,7 +20,7 @@
 ## ---------------------------------------------------------------------------
 
 ##* Die Bahn eines Schiebereglers mit Füllung, Knopf und Fokusring
-SchiebereglerInhalt || schablone
+#lokal SchiebereglerInhalt || schablone
 {
     anteil | D32.
     spur, füllung, knopf, knopf_rand, ring | Farbe.
@@ -51,7 +51,7 @@ impl Maler für SchiebereglerInhalt
 
 ##* Eine gleitende Fläche hinter oder unter einer Auswahl (Segmentauswahl, Register); die Lage ist relativ zum Kasten,
 ##* der sie malt
-GleiterInhalt || schablone
+#lokal GleiterInhalt || schablone
 {
     x, y, breite, höhe | D32.
     füllung, rand | Farbe.

@@ -45,12 +45,12 @@
     }
 
     ## Alle Brücken; eine Facette findet ihre darüber
-    uia_erste | Option[*Zugangsbrücke] = /Nichts.
-    uia_nummer | N64 = 0.
+    #lokal uia_erste | Option[*Zugangsbrücke] = /Nichts.
+    #lokal uia_nummer | N64 = 0.
     ## Antwortet für eine Brücke, die es nicht mehr gibt: Ihr Baum ist leer
-    uia_leer | Zugangsbrücke = {}.
+    #lokal uia_leer | Zugangsbrücke = {}.
 
-    UiaBrücke || (f | *UiaFacette) -> *Zugangsbrücke
+    #lokal UiaBrücke || (f | *UiaFacette) -> *Zugangsbrücke
     {
         lauf | Option[*Zugangsbrücke] = uia_erste.
         solange wahr
@@ -70,17 +70,17 @@
 
     ## Die Schnittstellen eines Elements; ihre Stelle in `UiaElement/facetten` und in `Zugangsbrücke/tabellen`
     UIA_EINFACH    || 0.
-    UIA_FRAGMENT   || 1.
+    #lokal UIA_FRAGMENT   || 1.
     UIA_WURZEL     || 2.
     UIA_AUSLÖSEN   || 3.
     UIA_UMSCHALTEN || 4.
-    UIA_WERT       || 5.
+    #lokal UIA_WERT       || 5.
     UIA_ZAHL       || 6.
     UIA_KLAPPE     || 7.
-    UIA_WAHL       || 8.
-    UIA_FACETTEN   || 9.
+    #lokal UIA_WAHL       || 8.
+    #lokal UIA_FACETTEN   || 9.
     ## Plätze je Tabelle; die längste (IRangeValueProvider) braucht zehn
-    UIA_PLÄTZE     || 12.
+    #lokal UIA_PLÄTZE     || 12.
 
     UiaElement || schablone
     {
@@ -88,11 +88,11 @@
     }
 
     UiaGuid || schablone { teile | [4]N32. }
-    UiaRahmen || schablone { x, y, breite, höhe | D64. }
-    UiaPunkt || schablone { x, y | G32. }
+    #lokal UiaRahmen || schablone { x, y, breite, höhe | D64. }
+    #lokal UiaPunkt || schablone { x, y | G32. }
     ## VARIANT: die Art, sechs Bytes Lücke und der Wert
     UiaVariante || schablone { art | N16. lücke | [3]N16. zahl, rest | N64. }
-    UiaVarianteZahl || schablone { art | N16. lücke | [3]N16. zahl | D64. rest | N64. }
+    #lokal UiaVarianteZahl || schablone { art | N16. lücke | [3]N16. zahl | D64. rest | N64. }
 
     UIA_OK              || 0.
     ## E_NOINTERFACE, UIA_E_ELEMENTNOTAVAILABLE, UIA_E_ELEMENTNOTENABLED
@@ -104,7 +104,7 @@
     ## Windows
     ## -----------------------------------------------------------------------
 
-    UiaKern || fremd »uiautomationcore«
+    #lokal UiaKern || fremd »uiautomationcore«
     {
         UiaReturnRawElementProvider   || (hwnd | [*]N8; wparam | N64; lparam | G64; element | Option[*UiaFacette]) -> G64.
         UiaHostProviderFromHwnd       || (hwnd | [*]N8; ziel | *N64) -> G32.
@@ -117,19 +117,19 @@
         UiaDisconnectProvider         || (element | *UiaFacette) -> G32.
     }
 
-    UiaKernZahl || fremd »uiautomationcore«
+    #lokal UiaKernZahl || fremd »uiautomationcore«
     {
         UiaRaiseAutomationPropertyChangedEvent || (element | *UiaFacette; eigenschaft | G32; alt | *UiaVariante; neu | *UiaVarianteZahl) -> G32.
     }
 
-    UiaOle || fremd »ole32«
+    #lokal UiaOle || fremd »ole32«
     {
         CoInitializeEx || (leer | Option[[*]N8]; art | N32) -> G32.
         CoUninitialize || ().
         CoDisconnectObject || (element | *UiaFacette; leer | N32) -> G32.
     }
 
-    UiaAuto || fremd »oleaut32«
+    #lokal UiaAuto || fremd »oleaut32«
     {
         SysAllocString        || (text | [*]N16) -> N64.
         SysFreeString         || (text | N64).
@@ -137,13 +137,13 @@
         SafeArrayPutElement   || (feld | N64; stelle | *G32; daten | *G32) -> G32.
     }
 
-    UiaFenster || fremd »user32«
+    #lokal UiaFenster || fremd »user32«
     {
         ClientToScreen || (hwnd | [*]N8; punkt | *UiaPunkt) -> G32.
         ScreenToClient || (hwnd | [*]N8; punkt | *UiaPunkt) -> G32.
     }
 
-    UiaModul || fremd »kernel32«
+    #lokal UiaModul || fremd »kernel32«
     {
         GetModuleHandleA || (name | [*]N8) -> N64.
         GetProcAddress   || (modul | N64; name | [*]N8) -> N64.
@@ -152,21 +152,21 @@
         DecodePointer    || (zeiger | N64) -> N64.
     }
 
-    UiaRufFrage  || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *UiaGuid; *Option[*UiaFacette]) -> G32) -> N64. }
-    UiaRufTat    || fremd »kernel32« { EncodePointer || (r | (*UiaFacette) -> G32) -> N64. }
-    UiaRufGanz   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *G32) -> G32) -> N64. }
-    UiaRufAdresse || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *N64) -> G32) -> N64. }
-    UiaRufDezimal || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *D64) -> G32) -> N64. }
-    UiaRufElement || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *Option[*UiaFacette]) -> G32) -> N64. }
-    UiaRufWeg    || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; G32; *Option[*UiaFacette]) -> G32) -> N64. }
-    UiaRufWert   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; G32; *UiaVariante) -> G32) -> N64. }
-    UiaRufRahmen || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *UiaRahmen) -> G32) -> N64. }
-    UiaRufPunkt  || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; D64; D64; *Option[*UiaFacette]) -> G32) -> N64. }
-    UiaRufStelle || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; D64) -> G32) -> N64. }
-    UiaRufText   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; [*]N16) -> G32) -> N64. }
+    #lokal UiaRufFrage  || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *UiaGuid; *Option[*UiaFacette]) -> G32) -> N64. }
+    #lokal UiaRufTat    || fremd »kernel32« { EncodePointer || (r | (*UiaFacette) -> G32) -> N64. }
+    #lokal UiaRufGanz   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *G32) -> G32) -> N64. }
+    #lokal UiaRufAdresse || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *N64) -> G32) -> N64. }
+    #lokal UiaRufDezimal || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *D64) -> G32) -> N64. }
+    #lokal UiaRufElement || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *Option[*UiaFacette]) -> G32) -> N64. }
+    #lokal UiaRufWeg    || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; G32; *Option[*UiaFacette]) -> G32) -> N64. }
+    #lokal UiaRufWert   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; G32; *UiaVariante) -> G32) -> N64. }
+    #lokal UiaRufRahmen || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *UiaRahmen) -> G32) -> N64. }
+    #lokal UiaRufPunkt  || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; D64; D64; *Option[*UiaFacette]) -> G32) -> N64. }
+    #lokal UiaRufStelle || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; D64) -> G32) -> N64. }
+    #lokal UiaRufText   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; [*]N16) -> G32) -> N64. }
 
     ## Ein BSTR, den der Empfänger freigibt; 0, wenn der Text kein gültiges UTF-8 ist
-    UiaText || (text | Text) -> N64
+    #lokal UiaText || (text | Text) -> N64
     {
         weit | Liste[N16] = {}.
         final weit/Freigeben().
@@ -180,7 +180,7 @@
     ## -----------------------------------------------------------------------
 
     ## UIA_…ControlTypeId
-    UiaRolle || (k | *Zugangsknoten) -> N64
+    #lokal UiaRolle || (k | *Zugangsknoten) -> N64
     {
         weiche k/rolle
         {
@@ -211,7 +211,7 @@
     }
 
     ## Ob das Element die Schnittstelle `art` hat
-    UiaKann || (k | *Zugangsknoten; art | N64) -> Bool
+    #lokal UiaKann || (k | *Zugangsknoten; art | N64) -> Bool
     {
         wenn art == UIA_EINFACH ∨ art == UIA_FRAGMENT { ergo wahr. }
         wenn art == UIA_WURZEL { ergo k/rolle == /Fenster. }
@@ -229,7 +229,7 @@
     }
 
     ## Was die Stellung bedeutet: umgeschaltet oder eine Wahl unter mehreren
-    UiaStellung || (k | *Zugangsknoten) -> (umschalten | Bool; wählen | Bool)
+    #lokal UiaStellung || (k | *Zugangsknoten) -> (umschalten | Bool; wählen | Bool)
     {
         wenn k/stellung == /Ohne { ergo unwahr; k/rolle == /Listeneintrag. }
         weiche k/rolle
@@ -601,14 +601,14 @@
     }
 
     ## VT_BOOL kennt -1 und 0
-    UiaWahrheit || (gilt | Bool) -> UiaVariante
+    #lokal UiaWahrheit || (gilt | Bool) -> UiaVariante
     {
         wenn gilt { ergo { /art = 11; /zahl = 65535 }. }
         ergo { /art = 11 }.
     }
 
     ## ToggleState und ExpandCollapseState: 0 aus, 1 an, 2 teils
-    UiaStand || (s | Zugangsstellung) -> N64
+    #lokal UiaStand || (s | Zugangsstellung) -> N64
     {
         weiche s
         {
@@ -623,7 +623,7 @@
     ## -----------------------------------------------------------------------
 
     ## Baum und Stelle des Elements; die Länge des Baums, wenn es nicht mehr zu sehen ist
-    UiaFinde || (f | *UiaFacette) -> (baum | []Zugangsknoten; stelle | N64)
+    #lokal UiaFinde || (f | *UiaFacette) -> (baum | []Zugangsknoten; stelle | N64)
     {
         baum | []Zugangsknoten = UiaBrücke(f)/Baum().
         für i | 0..baum/länge
@@ -634,7 +634,7 @@
     }
 
     ## Streuwert über die Elemente und ihre Ordnung
-    UiaBau || (baum | []Zugangsknoten) -> N64
+    #lokal UiaBau || (baum | []Zugangsknoten) -> N64
     {
         bau | N64 = 0.
         für i | 0..baum/länge { bau = KennungNr(bau; baum[N64(i)]/kennung +% baum[N64(i)]/eltern). }
@@ -642,7 +642,7 @@
     }
 
     ## Ein Nachbar als Fragment
-    UiaGib || (f | *UiaFacette; kennung | Kennung; ziel | *Option[*UiaFacette])
+    #lokal UiaGib || (f | *UiaFacette; kennung | Kennung; ziel | *Option[*UiaFacette])
     {
         *ziel = /Etwas(UiaBrücke(f)/Facette(kennung; UIA_FRAGMENT)).
     }
@@ -670,7 +670,7 @@
     }
 
     ## ServerSideProvider und UseComThreading
-    UiaOptionen || (f | *UiaFacette; ziel | *G32) -> G32
+    #lokal UiaOptionen || (f | *UiaFacette; ziel | *G32) -> G32
     {
         *ziel = 34.
         ergo UIA_OK.
@@ -737,7 +737,7 @@
     }
 
     ## Nur das Fenster hat einen Wirt: das, was Windows selbst darüber weiß
-    UiaWirt || (f | *UiaFacette; ziel | *N64) -> G32
+    #lokal UiaWirt || (f | *UiaFacette; ziel | *N64) -> G32
     {
         *ziel = 0.
         wenn f/kennung != 0 { ergo UIA_OK. }
@@ -783,7 +783,7 @@
     }
 
     ## UiaAppendRuntimeId und die beiden Hälften der Kennung; das Fenster bekommt seine von Windows
-    UiaLaufkennung || (f | *UiaFacette; ziel | *N64) -> G32
+    #lokal UiaLaufkennung || (f | *UiaFacette; ziel | *N64) -> G32
     {
         *ziel = 0.
         kennung | N64 = f/kennung.
@@ -804,7 +804,7 @@
     }
 
     ## Der Rahmen in Pixeln des Bildschirms
-    UiaLage || (f | *UiaFacette; ziel | *UiaRahmen) -> G32
+    #lokal UiaLage || (f | *UiaFacette; ziel | *UiaRahmen) -> G32
     {
         *ziel = {}.
         baum; i |= UiaFinde(f).
@@ -827,7 +827,7 @@
         ergo UIA_OK.
     }
 
-    UiaKeine || (f | *UiaFacette; ziel | *N64) -> G32
+    #lokal UiaKeine || (f | *UiaFacette; ziel | *N64) -> G32
     {
         *ziel = 0.
         ergo UIA_OK.
@@ -847,14 +847,14 @@
         ergo UIA_OK.
     }
 
-    UiaZurWurzel || (f | *UiaFacette; ziel | *Option[*UiaFacette]) -> G32
+    #lokal UiaZurWurzel || (f | *UiaFacette; ziel | *Option[*UiaFacette]) -> G32
     {
         *ziel = /Etwas(UiaBrücke(f)/Facette(0; UIA_WURZEL)).
         ergo UIA_OK.
     }
 
     ## Das oberste Element unter einem Punkt des Bildschirms: Später Gebautes liegt oben oder innen
-    UiaAmPunkt || (f | *UiaFacette; x | D64; y | D64; ziel | *Option[*UiaFacette]) -> G32
+    #lokal UiaAmPunkt || (f | *UiaFacette; x | D64; y | D64; ziel | *Option[*UiaFacette]) -> G32
     {
         *ziel = /Nichts.
         b | *Zugangsbrücke = UiaBrücke(f).
@@ -937,7 +937,7 @@
         ergo UIA_OK.
     }
 
-    UiaLies || (f | *UiaFacette; ziel | *N64) -> G32
+    #lokal UiaLies || (f | *UiaFacette; ziel | *N64) -> G32
     {
         *ziel = 0.
         baum; i |= UiaFinde(f).
@@ -972,7 +972,7 @@
         ergo UIA_OK.
     }
 
-    UiaZahl || (f | *UiaFacette) -> Zugangszahl
+    #lokal UiaZahl || (f | *UiaFacette) -> Zugangszahl
     {
         baum; i |= UiaFinde(f).
         wenn i >= baum/länge { ergo {}. }
@@ -985,14 +985,14 @@
 
     UiaZahlIst || (f | *UiaFacette; ziel | *D64) -> G32 { *ziel = UiaZahl(f)/ist. ergo UIA_OK. }
     UiaZahlGroß || (f | *UiaFacette; ziel | *D64) -> G32 { *ziel = UiaZahl(f)/groß. ergo UIA_OK. }
-    UiaZahlKlein || (f | *UiaFacette; ziel | *D64) -> G32 { *ziel = UiaZahl(f)/klein. ergo UIA_OK. }
-    UiaZahlSprung || (f | *UiaFacette; ziel | *D64) -> G32
+    #lokal UiaZahlKlein || (f | *UiaFacette; ziel | *D64) -> G32 { *ziel = UiaZahl(f)/klein. ergo UIA_OK. }
+    #lokal UiaZahlSprung || (f | *UiaFacette; ziel | *D64) -> G32
     {
         z | Zugangszahl = UiaZahl(f).
         *ziel = Max((z/groß - z/klein) : 10,0; z/schritt).
         ergo UIA_OK.
     }
-    UiaZahlSchritt || (f | *UiaFacette; ziel | *D64) -> G32
+    #lokal UiaZahlSchritt || (f | *UiaFacette; ziel | *D64) -> G32
     {
         z | Zugangszahl = UiaZahl(f).
         *ziel = z/schritt.
@@ -1002,7 +1002,7 @@
     }
 
     ## IExpandCollapseProvider
-    UiaKlappeZuStand || (f | *UiaFacette; soll | Zugangsstellung) -> G32
+    #lokal UiaKlappeZuStand || (f | *UiaFacette; soll | Zugangsstellung) -> G32
     {
         baum; i |= UiaFinde(f).
         wenn i >= baum/länge { ergo UIA_WEG. }
@@ -1029,7 +1029,7 @@
     }
 
     ## ISelectionItemProvider
-    UiaWähle || (f | *UiaFacette) -> G32
+    #lokal UiaWähle || (f | *UiaFacette) -> G32
     {
         baum; i |= UiaFinde(f).
         wenn i >= baum/länge { ergo UIA_WEG. }
@@ -1037,7 +1037,7 @@
         ergo UiaLöseAus(f).
     }
 
-    UiaWähleAb || (f | *UiaFacette) -> G32
+    #lokal UiaWähleAb || (f | *UiaFacette) -> G32
     {
         baum; i |= UiaFinde(f).
         wenn i >= baum/länge { ergo UIA_WEG. }
@@ -1045,7 +1045,7 @@
         ergo UiaLöseAus(f).
     }
 
-    UiaGewählt || (f | *UiaFacette; ziel | *G32) -> G32
+    #lokal UiaGewählt || (f | *UiaFacette; ziel | *G32) -> G32
     {
         *ziel = 0.
         baum; i |= UiaFinde(f).
@@ -1055,7 +1055,7 @@
     }
 
     ## Einen Behälter mit eigener Auswahlschnittstelle gibt es nicht
-    UiaAuswahlbehälter || (f | *UiaFacette; ziel | *Option[*UiaFacette]) -> G32
+    #lokal UiaAuswahlbehälter || (f | *UiaFacette; ziel | *Option[*UiaFacette]) -> G32
     {
         *ziel = /Nichts.
         ergo UIA_OK.
@@ -1078,12 +1078,12 @@
 sonst #wenn BETRIEBSSYSTEM == /Web
 {
     ## Tabulator und Wagenrücklauf trennen Felder und Sätze; in Texten werden sie zu Leerzeichen
-    WEB_FELD || 9.
-    WEB_SATZ || 13.
+    #lokal WEB_FELD || 9.
+    #lokal WEB_SATZ || 13.
 
     ## Die Rolle in HTML (ARIA). Die Seite verfeinert, was erst die Nachbarn verraten: Aus einer Gruppe mit Baumeinträgen
     ## wird ein Baum.
-    WebRolle || (k | *Zugangsknoten) -> Text
+    #lokal WebRolle || (k | *Zugangsknoten) -> Text
     {
         weiche k/rolle
         {
@@ -1127,7 +1127,7 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     }
 
     ## Alles Ja oder Nein eines Elements, wie `Beschreibe` es nennt
-    WebSchalter || (k | *Zugangsknoten) -> N64
+    #lokal WebSchalter || (k | *Zugangsknoten) -> N64
     {
         erg | N64 = N64(WebStellung(k/stellung)) + N64(WebStellung(k/klappe)) * 4.
         wenn k/fokussierbar { erg += 16. }
@@ -1140,7 +1140,7 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     }
 
     ## Nimmt alles auf, was `Beschreibe` ausschreibt; das Ausschreiben dauert ein Vielfaches davon
-    WebStreuwert || (ui | *Wieland) -> N64
+    #lokal WebStreuwert || (ui | *Wieland) -> N64
     {
         baum | []Zugangsknoten = ui/Zugangsbaum().
         h | N64 = MischeWort(ui/fokus; ui/Zugangsfokus()).

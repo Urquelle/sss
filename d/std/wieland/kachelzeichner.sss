@@ -29,22 +29,25 @@
 KachelAtomar || #import "std/atomar.sss".
 
 ##* Kantenlänge einer Kachel in Pixeln
-KACHEL_SEITE || 64.
+#lokal KACHEL_SEITE || 64.
 
 ## Mehr Fäden malen nie zugleich, und unter so vielen Kacheln lohnt es nicht, sie zu wecken
-KACHEL_FÄDEN || 8.
-KACHEL_FÄDEN_AB || 8.
+#lokal KACHEL_FÄDEN || 8.
+#lokal KACHEL_FÄDEN_AB || 8.
 
 ## Die Tabelle der Fehlerfunktion reicht von -KACHEL_ERF_ENDE bis KACHEL_ERF_ENDE; dahinter ist sie -1 oder 1. Der nächste
 ## Eintrag genügt: er liegt höchstens 0,0011 daneben, ein Viertel einer Farbstufe.
-KACHEL_ERF_STELLEN || 4096.
-KACHEL_ERF_ENDE || 4,0.
-KACHEL_ERF_DICHTE || 512,0.
+#lokal
+{
+    KACHEL_ERF_STELLEN || 4096.
+    KACHEL_ERF_ENDE || 4,0.
+    KACHEL_ERF_DICHTE || 512,0.
+}
 ## Null liegt in der Mitte; das halbe Pixel Zuschlag rundet zum nächsten Eintrag
-KACHEL_ERF_MITTE || 2048,5.
+#lokal KACHEL_ERF_MITTE || 2048,5.
 
 ## Weiter vom Ursprung liegt keine Ecke, sonst liefen die Kantenfunktionen über
-KACHEL_ORT_MAX || 4000000,0.
+#lokal KACHEL_ORT_MAX || 4000000,0.
 
 ## ---------------------------------------------------------------------------
 ## Zustand
@@ -85,19 +88,22 @@ KachelZustand || schablone
 }
 
 ## Was über eine Form linear verläuft
-KACHEL_U || 0.
-KACHEL_V || 1.
-KACHEL_LX || 2.
-KACHEL_LY || 3.
-KACHEL_RAND || 4.
-KACHEL_ROT || 5.
-KACHEL_GRÜN || 6.
-KACHEL_BLAU || 7.
-KACHEL_ALPHA || 8.
-KACHEL_WERTE || 9.
+#lokal
+{
+    KACHEL_U || 0.
+    KACHEL_V || 1.
+    KACHEL_LX || 2.
+    KACHEL_LY || 3.
+    KACHEL_RAND || 4.
+    KACHEL_ROT || 5.
+    KACHEL_GRÜN || 6.
+    KACHEL_BLAU || 7.
+    KACHEL_ALPHA || 8.
+    KACHEL_WERTE || 9.
+}
 
 ## Eine Form beim Malen: die Verläufe als `wert + (x - ab_x) * je_x + (y - ab_y) * je_y`, der Rest steht fest
-KachelForm || schablone
+#lokal KachelForm || schablone
 {
     ab_x, ab_y | D32.
     wert, je_x, je_y | [9]D32.
@@ -122,7 +128,7 @@ KachelForm || schablone
 }
 
 ## Womit ein Faden malt; alles Übrige am Zeichner ist beim Malen nur zu lesen
-KachelPinsel || schablone
+#lokal KachelPinsel || schablone
 {
     zeichner  | *WielandKachelzeichner.
     ##* Eine Zeile in `muster_farbe`: deckende Läufe werden daraus kopiert
@@ -178,38 +184,38 @@ WielandKachelzeichner || schablone
 ## ---------------------------------------------------------------------------
 
 ## Nimmt `v` in den Streuwert auf; die Reihenfolge zählt
-KachelStreue || (h | N64; v | N64) -> N64
+#lokal KachelStreue || (h | N64; v | N64) -> N64
 {
     m | N64 = (h +% v +% 11400714819323198485) *% 13787848793156543929.
     ergo m +% (m |> 32).
 }
 
 ## Gerundet durch 255 geteilt, für 0..65025
-KachelTeile255 || (zahl | N32) -> N32
+#lokal KachelTeile255 || (zahl | N32) -> N32
 {
     t | N32 = zahl + 127.
     ergo (t + 1 + (t |> 8)) |> 8.
 }
 
-KachelGleich || (a | Farbe; b | Farbe) -> Bool
+#lokal KachelGleich || (a | Farbe; b | Farbe) -> Bool
 {
     ergo a/r == b/r ∧ a/g == b/g ∧ a/b == b/b ∧ a/a == b/a.
 }
 
-KachelKlein || (a | G64; b | G64) -> G64
+#lokal KachelKlein || (a | G64; b | G64) -> G64
 {
     wenn a < b { ergo a. }
     ergo b.
 }
 
-KachelGroß || (a | G64; b | G64) -> G64
+#lokal KachelGroß || (a | G64; b | G64) -> G64
 {
     wenn a > b { ergo a. }
     ergo b.
 }
 
 ## Erstes Pixel, dessen Mitte nicht vor `kante` liegt, begrenzt auf `von..=bis`
-KachelAbPixel || (kante | D32; von | G64; bis | G64) -> G64
+#lokal KachelAbPixel || (kante | D32; von | G64; bis | G64) -> G64
 {
     k | D32 = Decke(kante - 0,5).
     wenn ¬(k > D32(von)) { ergo von. }
@@ -218,13 +224,13 @@ KachelAbPixel || (kante | D32; von | G64; bis | G64) -> G64
 }
 
 ## Auf 1/256 Pixel gerundet wie in der `Softwaregrafikeinheit`
-KachelOrt || (x | D32) -> D32
+#lokal KachelOrt || (x | D32) -> D32
 {
     ergo Runde(Begrenze(x; -KACHEL_ORT_MAX; KACHEL_ORT_MAX) * 256,0) : 256,0.
 }
 
 ## Abgerundeter Quotient mit `b` > 0
-KachelTeile || (a | G64; b | G64) -> G64
+#lokal KachelTeile || (a | G64; b | G64) -> G64
 {
     q | G64 = a : b.
     wenn a < 0 ∧ q * b != a { ergo q - 1. }
@@ -232,14 +238,14 @@ KachelTeile || (a | G64; b | G64) -> G64
 }
 
 ## Mischt eine vormultiplizierte Farbe (0..1) über das Pixel, wie `RasterMische` mit `Mischart/Vormultipliziert`
-KachelMische || (p | *Farbe; r | D32; g | D32; b | D32; a | D32)
+#lokal KachelMische || (p | *Farbe; r | D32; g | D32; b | D32; a | D32)
 {
     wenn ¬(a > 0,0) { ergo. }
     KachelMischeBytes(p; N32(RasterByte(r)); N32(RasterByte(g)); N32(RasterByte(b)); N32(RasterByte(a))).
 }
 
 ## Mischt `farbe` mit der Deckkraft `a` (0..255) über das Pixel; ihr eigenes Alpha steckt schon in `a`
-KachelDecke || (p | *Farbe; farbe | Farbe; a | N32)
+#lokal KachelDecke || (p | *Farbe; farbe | Farbe; a | N32)
 {
     wenn a == 0 { ergo. }
     wenn a == 255
@@ -255,7 +261,7 @@ KachelDecke || (p | *Farbe; farbe | Farbe; a | N32)
 
 ## Vormultipliziert ist kein Anteil größer als `a`, darum bleibt jede Summe unter 256. Die Kanäle stehen einzeln da: über
 ## einen Zeiger ist das nativ dreimal so schnell wie eine ganze `Farbe` zu lesen und zu schreiben.
-KachelMischeBytes || (p | *Farbe; r | N32; g | N32; b | N32; a | N32)
+#lokal KachelMischeBytes || (p | *Farbe; r | N32; g | N32; b | N32; a | N32)
 {
     rest | N32 = 255 - a.
     p/r = N8(r + KachelTeile255(N32(p/r) * rest)).
@@ -265,7 +271,7 @@ KachelMischeBytes || (p | *Farbe; r | N32; g | N32; b | N32; a | N32)
 }
 
 ## Der linear gefilterte Texel bei (`u`; `v`), Ränder geklemmt, wie `Fragmenteingabe/Abtaste`; Anteile 0..1
-KachelAbtaste || (b | *KachelBefehl; u | D32; v | D32) -> Vek4
+#lokal KachelAbtaste || (b | *KachelBefehl; u | D32; v | D32) -> Vek4
 {
     wenn b/breite == 0 { ergo { /x = 1,0; /y = 1,0; /z = 1,0; /w = 1,0 }. }
     x | D32 = Begrenze(u; -1,0; 2,0) * D32(b/breite) - 0,5.
@@ -297,13 +303,13 @@ KachelAbtaste || (b | *KachelBefehl; u | D32; v | D32) -> Vek4
 }
 
 ## Fehlerfunktion aus der Tabelle
-KachelErf || (tafel | []D32; x | D32) -> D32
+#lokal KachelErf || (tafel | []D32; x | D32) -> D32
 {
     ergo KachelErfStelle(tafel; x * KACHEL_ERF_DICHTE + KACHEL_ERF_MITTE).
 }
 
 ## Fehlerfunktion an der Stelle `s` der Tabelle: `x * KACHEL_ERF_DICHTE + KACHEL_ERF_MITTE`
-KachelErfStelle || (tafel | []D32; s | D32) -> D32
+#lokal KachelErfStelle || (tafel | []D32; s | D32) -> D32
 {
     wenn s <= 0,0 { ergo -1,0. }
     wenn s >= D32(KACHEL_ERF_STELLEN) { ergo 1,0. }
@@ -311,7 +317,7 @@ KachelErfStelle || (tafel | []D32; s | D32) -> D32
 }
 
 ## Wie stark die vier Stützstellen eines Schattens zählen (halbe Gewichte, siehe `WsSchatten`)
-KachelGewichte || (sigma | D32; anfang | D32; schritt | D32) -> [4]D32
+#lokal KachelGewichte || (sigma | D32; anfang | D32; schritt | D32) -> [4]D32
 {
     erg | [4]D32 = {}.
     für k | 0..4
@@ -327,13 +333,13 @@ KachelGewichte || (sigma | D32; anfang | D32; schritt | D32) -> [4]D32
 ## ---------------------------------------------------------------------------
 
 ## Die linear verlaufenden Werte einer Ecke
-KachelEckwerte || (e | *ZeichenEcke) -> [9]D32
+#lokal KachelEckwerte || (e | *ZeichenEcke) -> [9]D32
 {
     ergo { e/u; e/v; e/lx; e/ly; e/rand; D32(e/farbe/r); D32(e/farbe/g); D32(e/farbe/b); D32(e/farbe/a) }.
 }
 
 ## Was für alle Pixel der Form gleich ist
-KachelFest || (e | *ZeichenEcke; befehl | *KachelBefehl) -> KachelForm
+#lokal KachelFest || (e | *ZeichenEcke; befehl | *KachelBefehl) -> KachelForm
 {
     f | KachelForm = {
         /hb = e/hb; /hh = e/hh; /r_ol = e/r_ol; /r_or = e/r_or; /r_ur = e/r_ur; /r_ul = e/r_ul;
@@ -354,13 +360,13 @@ KachelFest || (e | *ZeichenEcke; befehl | *KachelBefehl) -> KachelForm
 }
 
 ## Liegen die vier Ecken wie bei `Zeichner/Fläche`: oben links, oben rechts, unten rechts, unten links?
-KachelIstGerade || (a | *ZeichenEcke; b | *ZeichenEcke; c | *ZeichenEcke; d | *ZeichenEcke) -> Bool
+#lokal KachelIstGerade || (a | *ZeichenEcke; b | *ZeichenEcke; c | *ZeichenEcke; d | *ZeichenEcke) -> Bool
 {
     ergo a/y == b/y ∧ b/x == c/x ∧ c/y == d/y ∧ d/x == a/x ∧ a/x < b/x ∧ a/y < d/y.
 }
 
 ## Hat das achsenparallele Viereck nur Werte, die mit x oder y allein laufen? Freie Vierecke mit Farben je Ecke nicht.
-KachelIstEben || (a | *ZeichenEcke; b | *ZeichenEcke; c | *ZeichenEcke; d | *ZeichenEcke) -> Bool
+#lokal KachelIstEben || (a | *ZeichenEcke; b | *ZeichenEcke; c | *ZeichenEcke; d | *ZeichenEcke) -> Bool
 {
     ergo a/u == d/u ∧ b/u == c/u ∧ a/v == b/v ∧ c/v == d/v
         ∧ a/lx == d/lx ∧ b/lx == c/lx ∧ a/ly == b/ly ∧ c/ly == d/ly
@@ -989,7 +995,7 @@ impl KachelPinsel
 ## ---------------------------------------------------------------------------
 
 ## Malt Kacheln, bis keine mehr übrig ist; jede nimmt genau ein Faden
-KachelnMalen || (auftrag | *KachelAuftrag)
+#lokal KachelnMalen || (auftrag | *KachelAuftrag)
 {
     kacheln | []KachelZustand = auftrag/zeichner/kacheln/Sicht().
     pinsel | KachelPinsel = { /zeichner = auftrag/zeichner }.
@@ -1006,9 +1012,9 @@ KachelnMalen || (auftrag | *KachelAuftrag)
     KachelMannschaft || schablone { }
 
     ## Im Erkunder gibt es nur einen Faden
-    KachelnGemeinsamMalen || (auftrag | *KachelAuftrag) -> Bool { ergo unwahr. }
+    #lokal KachelnGemeinsamMalen || (auftrag | *KachelAuftrag) -> Bool { ergo unwahr. }
 
-    KachelMannschaftBeenden || (z | *WielandKachelzeichner) { }
+    #lokal KachelMannschaftBeenden || (z | *WielandKachelzeichner) { }
 }
 sonst
 {
@@ -1042,7 +1048,7 @@ sonst
     }
 
     ## Startet die Arbeiter beim ersten Mal; ohne Speicher oder Fäden malt der Aufrufer allein
-    KachelMannschaftHolen || (z | *WielandKachelzeichner) -> Option[*KachelMannschaft]
+    #lokal KachelMannschaftHolen || (z | *WielandKachelzeichner) -> Option[*KachelMannschaft]
     {
         weiche z/mannschaft
         {
@@ -1078,7 +1084,7 @@ sonst
     }
 
     ## Malt alle Kacheln mit den Arbeitern; `unwahr`, wenn es keine gibt (dann ist nichts gemalt)
-    KachelnGemeinsamMalen || (auftrag | *KachelAuftrag) -> Bool
+    #lokal KachelnGemeinsamMalen || (auftrag | *KachelAuftrag) -> Bool
     {
         z | *WielandKachelzeichner = auftrag/zeichner.
         weiche KachelMannschaftHolen(z)
@@ -1097,7 +1103,7 @@ sonst
         ergo wahr.
     }
 
-    KachelMannschaftBeenden || (z | *WielandKachelzeichner)
+    #lokal KachelMannschaftBeenden || (z | *WielandKachelzeichner)
     {
         weiche z/mannschaft
         {
@@ -1117,7 +1123,7 @@ sonst
 ## ---------------------------------------------------------------------------
 
 ## Nimmt alles auf, was eine Ecke zum Aussehen einer Form beiträgt
-KachelStreueEcke || (saat | N64; e | *ZeichenEcke) -> N64
+#lokal KachelStreueEcke || (saat | N64; e | *ZeichenEcke) -> N64
 {
     worte | [8]N64 = {}.
     SpeicherKopieren(ObjektAlsBytes(&worte)/daten; ObjektAlsBytes(e)/daten; TypGröße(ZeichenEcke)).
@@ -1459,7 +1465,7 @@ impl WielandKachelzeichner
 }
 
 ## Setzt die Grenzen der Kachel `nr` in `z`
-KachelFläche || (z | *KachelZiel; nr | N64; spalten | N64; breite | G64; höhe | G64)
+#lokal KachelFläche || (z | *KachelZiel; nr | N64; spalten | N64; breite | G64; höhe | G64)
 {
     z/x0 = G64(nr % spalten * KACHEL_SEITE).
     z/y0 = G64(nr : spalten * KACHEL_SEITE).

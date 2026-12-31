@@ -57,7 +57,7 @@ BaumMeldung || schablone
 }
 
 ## Einrückung je Stufe in Punkten
-BAUM_EINZUG || 18,0.
+#lokal BAUM_EINZUG || 18,0.
 
 impl Wieland
 {
@@ -213,10 +213,10 @@ BaumtabellenStil || schablone
 }
 
 ## Beim Ziehen: Band am oberen und unteren Rand, in dem der Körper blättert, und Punkte je Sekunde ganz am Rand
-ZUG_RAND || 28,0.
-ZUG_TEMPO || 900,0.
+#lokal ZUG_RAND || 28,0.
+#lokal ZUG_TEMPO || 900,0.
 ## So lange ruht ein Zug auf einem geschlossenen Ordner, bis er aufgeht, in Sekunden
-ZUG_ÖFFNET || 0,6.
+#lokal ZUG_ÖFFNET || 0,6.
 
 ##* Eine sichtbare Zeile der Baumtabelle
 BaumZeilenEintrag || schablone
@@ -267,7 +267,7 @@ Baumzug || schablone
 
 ##* Zeigt in der Zeile unter dem Zug, wo die Knoten landen: eine Linie oben oder unten ab der Einrückung, ein Rahmen um
 ##* den Ordner
-AblagemarkeInhalt || schablone
+#lokal AblagemarkeInhalt || schablone
 {
     seite | Ablagelage.
     einzug | D32.
@@ -293,7 +293,7 @@ impl Maler für AblagemarkeInhalt
 }
 
 ##* Die Namen der Zeilen aus den Namen der Knoten (für die Tippsuche des Datenrasters)
-Zeilennamen || schablone
+#lokal Zeilennamen || schablone
 {
     quelle | *dyn Namensquelle.
     zeilen | []BaumZeilenEintrag.
@@ -361,13 +361,13 @@ IstOrdner || (k | *Baumeintrag) -> Bool
 }
 
 ##* Ob die Kinder von `k` noch kommen: bis dahin lässt sich nichts in ihm ablegen, sonst gäbe es sie nie
-KinderFehlen || (k | *Baumeintrag) -> Bool
+#lokal KinderFehlen || (k | *Baumeintrag) -> Bool
 {
     ergo k/lädt ∨ (k/hat_kinder ∧ k/erstes_kind < 0).
 }
 
 ##* Ob `k` unter `vorfahr` liegt (oder er selbst ist); bricht bei Schleifen ab
-LiegtUnter || (knoten | []Baumeintrag; k | G32; vorfahr | G32) -> Bool
+#lokal LiegtUnter || (knoten | []Baumeintrag; k | G32; vorfahr | G32) -> Bool
 {
     p | G32 = k.
     schritte | N64 = 0.
@@ -978,7 +978,7 @@ impl BaumtabellenRahmen
 ## ---------------------------------------------------------------------------
 
 ##* Ob `k` oder einer seiner Eltern in `marken` steht; bricht bei Schleifen ab
-BaumMarkiert || (knoten | []Baumeintrag; marken | []Bool; k | G32) -> Bool
+#lokal BaumMarkiert || (knoten | []Baumeintrag; marken | []Bool; k | G32) -> Bool
 {
     p | G32 = k.
     schritte | N64 = 0.
@@ -992,7 +992,7 @@ BaumMarkiert || (knoten | []Baumeintrag; marken | []Bool; k | G32) -> Bool
 }
 
 ##* Löst den Knoten `k` aus seinen Geschwistern und liefert die neue Wurzel. Ein Ordner, der so leer wird, bleibt ein Ordner.
-BaumLösen || (knoten | []Baumeintrag; wurzel | G32; k | G32) -> G32
+#lokal BaumLösen || (knoten | []Baumeintrag; wurzel | G32; k | G32) -> G32
 {
     n | N64 = knoten/länge.
     e | *Baumeintrag = &knoten[N64(k)].
@@ -1034,7 +1034,7 @@ BaumLösen || (knoten | []Baumeintrag; wurzel | G32; k | G32) -> G32
 }
 
 ##* Hängt den gelösten Knoten `k` in dieser Lage an `ziel` und liefert die neue Wurzel
-BaumEinhängen || (knoten | []Baumeintrag; wurzel | G32; k | G32; ziel | G32; lage | Ablagelage) -> G32
+#lokal BaumEinhängen || (knoten | []Baumeintrag; wurzel | G32; k | G32; ziel | G32; lage | Ablagelage) -> G32
 {
     n | N64 = knoten/länge.
     e | *Baumeintrag = &knoten[N64(k)].

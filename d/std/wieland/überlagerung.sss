@@ -47,8 +47,8 @@ RegisterStil || schablone
 }
 
 ## Länge des getippten Worts in Bytes und die Pause, nach der ein neues beginnt, in Sekunden
-TIPP_MAX || 64.
-TIPP_ZEIT || 1,0.
+#lokal TIPP_MAX || 64.
+#lokal TIPP_ZEIT || 1,0.
 
 ##* Was zuletzt getippt wurde, um in einer Liste zum nächsten Namen mit diesem Anfang zu springen
 Tippwort || schablone
@@ -143,7 +143,7 @@ AuswahlZustand || schablone
 }
 
 ##* Was sich ein Register merkt, damit der gewählte Reiter zu sehen ist
-RegisterZustand || schablone
+#lokal RegisterZustand || schablone
 {
     ##* Die Wahl plus 1 und die Breite des Streifens, für die er zuletzt geblättert hat
     gezeigt | G32.
@@ -153,12 +153,12 @@ RegisterZustand || schablone
 }
 
 ## So viel Platz nehmen die beiden Winkel eines Registers samt Abstand, in Punkten
-REGISTER_WINKEL || 56,0.
+#lokal REGISTER_WINKEL || 56,0.
 
 ## So hoch wird eine Liste unter einem Feld höchstens, in Punkten; längere blättern
-LISTE_HÖHE_MAX || 300,0.
+#lokal LISTE_HÖHE_MAX || 300,0.
 ##* So viele Zeilen gehen Bild auf und Bild ab in einer Liste
-LISTE_SEITE || 8.
+#lokal LISTE_SEITE || 8.
 
 ##* Beschreibung eines Dialogs
 DialogStil || schablone
@@ -179,11 +179,11 @@ DialogStil || schablone
 }
 
 ## So breit ist der Rand eines Dialogs, an dem sich die Größe ziehen lässt, und so weit reicht eine Ecke
-DIALOG_RAND || 6,0.
-DIALOG_ECKE || 16,0.
+#lokal DIALOG_RAND || 6,0.
+#lokal DIALOG_ECKE || 16,0.
 ## Kleiner lässt sich ein Dialog nicht ziehen; die Höhe gilt für den Teil unter dem Kopf
 DIALOG_BREITE_MIN || 240,0.
-DIALOG_INHALT_MIN || 100,0.
+#lokal DIALOG_INHALT_MIN || 100,0.
 
 ##* Wo der Zeiger einen Dialog anfasst
 Dialogzone || schablone
@@ -254,7 +254,7 @@ impl DialogRahmen
 }
 
 ## So viel vom Innenabstand rechts gehört der Blätterleiste des Dialogs
-DIALOG_LEISTE || 12,0.
+#lokal DIALOG_LEISTE || 12,0.
 
 impl MitRahmen für DialogRahmen
 {
@@ -346,14 +346,14 @@ MeldungsZustand || schablone
 MELDUNGEN_MAX || 5.
 
 ##* Gibt die Meldungen eines Zustands zurück
-MeldungenFreigeben || (z | *MeldungsZustand)
+#lokal MeldungenFreigeben || (z | *MeldungsZustand)
 {
     für j | 0..z/einträge/länge { z/einträge[N64(j)]/Freigeben(). }
     z/einträge/Freigeben().
 }
 
 ##* Die Kennung des Meldungszustands, unabhängig vom Kennungsstapel
-MeldungsKennung || () -> Kennung
+#lokal MeldungsKennung || () -> Kennung
 {
     ergo KennungVonText(»wieland##meldungen«; KENNUNG_SAAT).
 }
@@ -1103,20 +1103,20 @@ MeldungsTeil || (nummer | N64; teil | Text) -> Kennung
 }
 
 ##* Sekunden, bis die Meldung geht; `GROSS`, wenn sie bleibt
-RestDauer || (ui | *Wieland; e | *MeldungsEintrag) -> D32
+#lokal RestDauer || (ui | *Wieland; e | *MeldungsEintrag) -> D32
 {
     wenn e/dauer < 0,0 { ergo GROSS. }
     ergo e/dauer - D32(ui/zeit - e/start).
 }
 
 ##* Einer der Knöpfe der Meldung hat den Fokus
-MeldungFokussiert || (ui | *Wieland; nummer | N64) -> Bool
+#lokal MeldungFokussiert || (ui | *Wieland; nummer | N64) -> Bool
 {
     ergo ui/HatFokus(MeldungsTeil(nummer; »aktion«)) ∨ ui/HatFokus(MeldungsTeil(nummer; »schließen«)).
 }
 
 ##* Der Zeiger liegt auf der Meldung, oder einer ihrer Knöpfe hat den Fokus
-MeldungHält || (ui | *Wieland; nummer | N64) -> Bool
+#lokal MeldungHält || (ui | *Wieland; nummer | N64) -> Bool
 {
     wenn MeldungFokussiert(ui; nummer) { ergo wahr. }
     weiche ui/Vorbild(MeldungsTeil(nummer; »meldung«))
@@ -1128,7 +1128,7 @@ MeldungHält || (ui | *Wieland; nummer | N64) -> Bool
 }
 
 ##* Baut den Meldungsstapel; läuft vor der Anordnung jedes Einzelbilds, sobald es eine Meldung gab
-BaueMeldungen || (ui | *Wieland)
+#lokal BaueMeldungen || (ui | *Wieland)
 {
     z | *MeldungsZustand = ui/MeldungsStapel().
     z/gewählt = 0.

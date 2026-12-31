@@ -38,12 +38,12 @@ DrehreglerStil || schablone
 }
 
 ##* So weit geht ein Regler je Raste des Mausrads, als Anteil seiner Bahn
-RAD_WEG || 0,02.
+#lokal RAD_WEG || 0,02.
 ##* Ab so viel fehlt an einem ganzen Schritt nichts mehr: Drei Drittel sind einer
-RAD_RUNDUNG || 0,001.
+#lokal RAD_RUNDUNG || 0,001.
 
 ##* Sammelt das Mausrad, bis ein ganzer Schritt daraus wird: Ein Touchpad meldet Bruchteile einer Raste
-Radrest || schablone
+#lokal Radrest || schablone
 {
     ##* Der angefangene Schritt, mit Vorzeichen
     rest | D32.
@@ -81,7 +81,7 @@ impl Radrest
 }
 
 ##* Der Zustand eines Drehreglers beim Ziehen
-DrehZustand || schablone
+#lokal DrehZustand || schablone
 {
     ##* Die Stellung (0 bis 1) beim Druck: das Ziehen misst von hier aus
     start | D32.
@@ -90,7 +90,7 @@ DrehZustand || schablone
 }
 
 ##* Der Regler mit Bahn, Wertbogen, Knopf und Zeiger
-DrehreglerInhalt || schablone
+#lokal DrehreglerInhalt || schablone
 {
     ##* Der Bogen reicht von `basis` bis `anteil`
     anteil, basis | D32.
@@ -143,7 +143,7 @@ FaderStil || schablone
 }
 
 ##* Bahn, Füllung und Griff eines Faders
-FaderInhalt || schablone
+#lokal FaderInhalt || schablone
 {
     ui | *Wieland.
     anteil | D32.
@@ -159,8 +159,8 @@ FaderInhalt || schablone
 }
 
 ## Vom Rand der Bahn bis zu ihrem Anfang und Ende, die halbe Länge des Griffs samt Luft
-FADER_RAND || 10,0.
-FADER_DICKE || 36,0.
+#lokal FADER_RAND || 10,0.
+#lokal FADER_DICKE || 36,0.
 
 impl FaderInhalt
 {
@@ -223,21 +223,21 @@ impl Maler für FaderInhalt
 }
 
 ## Die Zahl an einer Marke: Nachkommastellen nur, wo es welche gibt
-FaderZahl || (ui | *Wieland; w | D32; nachkomma | N32) -> Text
+#lokal FaderZahl || (ui | *Wieland; w | D32; nachkomma | N32) -> Text
 {
     wenn w == Runde(w) { ergo ZahlText(ui; D64(w); 0). }
     ergo ZahlText(ui; D64(w); Max(nachkomma; 1)).
 }
 
 ## Die Stellung eines Reglers (0 bis 1) zu einem Wert und zurück; `log`: gleiche Wege vervielfachen den Wert
-ReglerStellung || (w | D32; klein | D32; groß | D32; log | Bool) -> D32
+#lokal ReglerStellung || (w | D32; klein | D32; groß | D32; log | Bool) -> D32
 {
     wenn groß <= klein { ergo 0,0. }
     wenn log { ergo Begrenze(Log(Max(w; klein) : klein) : Log(groß : klein); 0,0; 1,0). }
     ergo Begrenze((w - klein) : (groß - klein); 0,0; 1,0).
 }
 
-ReglerWert || (stellung | D32; klein | D32; groß | D32; log | Bool) -> D32
+#lokal ReglerWert || (stellung | D32; klein | D32; groß | D32; log | Bool) -> D32
 {
     p | D32 = Begrenze(stellung; 0,0; 1,0).
     wenn p <= 0,0 { ergo klein. }
@@ -247,14 +247,14 @@ ReglerWert || (stellung | D32; klein | D32; groß | D32; log | Bool) -> D32
 }
 
 ## Der nächste Wert, der ein Vielfaches von `schritt` über `klein` liegt
-ReglerRaste || (w | D32; klein | D32; schritt | D32) -> D32
+#lokal ReglerRaste || (w | D32; klein | D32; schritt | D32) -> D32
 {
     ergo klein + Runde((w - klein) : schritt) * schritt.
 }
 
 ##* Ein voller Stern: der Umriss des Symbols und darin fünf Vierecke, deren ungeglättete Kanten unter dem Strich liegen.
 ##* So unterscheiden sich volle und leere Sterne in der Form, nicht nur in der Farbe.
-SternInhalt || schablone
+#lokal SternInhalt || schablone
 {
     satz | *Schriftsatz.
     ##* Kantenlänge des Symbols; es beginnt links oben in der Fläche, auch wenn sie nur die halbe Breite zeigt

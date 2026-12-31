@@ -37,7 +37,7 @@ KontextStil || schablone
 }
 
 ##* Ein waagerechter Balken aus Teilen
-TeileBalken || schablone
+#lokal TeileBalken || schablone
 {
     anteile | []D32.
     farben | []Farbe.
@@ -65,7 +65,7 @@ impl Maler für TeileBalken
     }
 }
 
-KartenZustand || schablone
+#lokal KartenZustand || schablone
 {
     seit | D64.
     schwebte | Bool.
@@ -211,7 +211,7 @@ ModellwählerStil || schablone
     deaktiviert | Bool.
 }
 
-ModellZustand || schablone
+#lokal ModellZustand || schablone
 {
     offen | Bool.
     ##* Die Zeile, auf der die Tastatur steht

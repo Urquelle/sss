@@ -39,14 +39,14 @@ Achse || schablone
     beschriften | Option[(D64; *Textwirt)].
 }
 
-KopiereAchse || (ui | *Wieland; a | Achse) -> Achse
+#lokal KopiereAchse || (ui | *Wieland; a | Achse) -> Achse
 {
     erg | Achse = a.
     erg/form = KopiereForm(ui; a/form).
     ergo erg.
 }
 
-Zweistellig || (tw | *Textwirt; n | N32)
+#lokal Zweistellig || (tw | *Textwirt; n | N32)
 {
     wenn n < 10 { tw/AnhängenText(»0«). }
     f |= tw/FormatiereIn(»{}«; n).
@@ -178,16 +178,16 @@ PunktmatrixErgebnis || schablone
     geklickt | Bool.
 }
 
-PunktmatrixZustand || schablone
+#lokal PunktmatrixZustand || schablone
 {
     ##* Der Cursor der Pfeiltasten gilt, bis der Zeiger ins Diagramm kommt
     tasten | Bool.
     cursor | N64.
 }
 
-MATRIX_ACHSE || 18,0.
+#lokal MATRIX_ACHSE || 18,0.
 
-PunktmatrixMaler || schablone
+#lokal PunktmatrixMaler || schablone
 {
     ui | *Wieland.
     reihen | []Diagrammreihe.
@@ -204,7 +204,7 @@ PunktmatrixMaler || schablone
 }
 
 ## Die Zeichenfläche: oben Platz für Anmerkungen, rechts die Rinne, unten die Achse
-MatrixPlot || (r | Rechteck; kopf | D32; mit_achse | Bool) -> Rechteck
+#lokal MatrixPlot || (r | Rechteck; kopf | D32; mit_achse | Bool) -> Rechteck
 {
     unten | D32 = 0,0.
     wenn mit_achse { unten = MATRIX_ACHSE. }
@@ -212,7 +212,7 @@ MatrixPlot || (r | Rechteck; kopf | D32; mit_achse | Bool) -> Rechteck
 }
 
 ## Der Wert einer Reihe zwischen zwei Stellen; Lücken und negative Werte zählen als 0
-MatrixWert || (r | *Diagrammreihe; f | D64) -> D64
+#lokal MatrixWert || (r | *Diagrammreihe; f | D64) -> D64
 {
     i | N64 = N64(Max(Boden(f); 0,0)).
     a | D32 = ReihenWert(r; i).
@@ -224,7 +224,7 @@ MatrixWert || (r | *Diagrammreihe; f | D64) -> D64
     ergo D64(a) + (D64(b) - D64(a)) * t.
 }
 
-MatrixSumme || (reihen | []Diagrammreihe; f | D64) -> D64
+#lokal MatrixSumme || (reihen | []Diagrammreihe; f | D64) -> D64
 {
     s | D64 = 0,0.
     für k | 0..reihen/länge { s += MatrixWert(&reihen[k]; f). }
@@ -370,7 +370,7 @@ EreignisErgebnis || schablone
     zieht | Bool.
 }
 
-EreignisZustand || schablone
+#lokal EreignisZustand || schablone
 {
     begonnen | Bool.
     gewählt | G32.
@@ -381,11 +381,11 @@ EreignisZustand || schablone
     hat_gesetzt | Bool.
 }
 
-EREIGNIS_Y || 12,0.
+#lokal EREIGNIS_Y || 12,0.
 ##* So weit neben einem Punkt trifft ein Druck ihn noch
-EREIGNIS_REICHWEITE || 11,0.
+#lokal EREIGNIS_REICHWEITE || 11,0.
 
-EreignisMaler || schablone
+#lokal EreignisMaler || schablone
 {
     ui | *Wieland.
     zeiten | []D64.
@@ -440,7 +440,7 @@ impl Maler für EreignisMaler
 }
 
 ##* Schiebt den geänderten Zeitpunkt `i` an seinen Platz in der aufsteigenden Folge und liefert ihn
-EreignisEinordnen || (zeiten | []D64; i_ein | N64) -> N64
+#lokal EreignisEinordnen || (zeiten | []D64; i_ein | N64) -> N64
 {
     i | N64 = i_ein.
     t | D64 = zeiten[i].
@@ -451,7 +451,7 @@ EreignisEinordnen || (zeiten | []D64; i_ein | N64) -> N64
 }
 
 ## Setzt ein neues Ereignis in die Folge und liefert seine Stelle; -1, wenn das Feld voll ist
-EreignisSetzen || (zeiten | []D64; anzahl | *N64; t | D64) -> G32
+#lokal EreignisSetzen || (zeiten | []D64; anzahl | *N64; t | D64) -> G32
 {
     wenn *anzahl >= zeiten/länge { ergo -1. }
     zeiten[*anzahl] = t.
@@ -459,14 +459,14 @@ EreignisSetzen || (zeiten | []D64; anzahl | *N64; t | D64) -> G32
     ergo G32(EreignisEinordnen(zeiten[0..*anzahl]; *anzahl - 1)).
 }
 
-EreignisLöschen || (zeiten | []D64; anzahl | *N64; stelle | N64)
+#lokal EreignisLöschen || (zeiten | []D64; anzahl | *N64; stelle | N64)
 {
     für i | stelle + 1..*anzahl { zeiten[i - 1] = zeiten[i]. }
     *anzahl = *anzahl - 1.
 }
 
 ## Auf das Raster ab `von` gerundet und in den Grenzen
-EreignisZeit || (t | D64; von | D64; bis | D64; raster | D64) -> D64
+#lokal EreignisZeit || (t | D64; von | D64; bis | D64; raster | D64) -> D64
 {
     erg | D64 = t.
     wenn raster > 0,0 { erg = von + Runde((t - von) : raster) * raster. }
@@ -515,7 +515,7 @@ MatrixtextStil || schablone
 
 ## Die 5×7-Schrift: je Zeichen sieben Ziffern zur Basis 32, eine je Zeile von oben, das höchste Bit links. Erst ASCII 32
 ## bis 126, dann ° · und der Kasten für alles andere (aus CUI), danach ÄÖÜäöüß und €.
-PunktschriftBlock || (block | N64) -> Text
+#lokal PunktschriftBlock || (block | N64) -> Text
 {
     ergo weiche block
     {
@@ -562,7 +562,7 @@ PunktschriftZeile || (stelle | N64; zeile | N64) -> N32
     ergo b - 48.
 }
 
-MatrixtextMaler || schablone
+#lokal MatrixtextMaler || schablone
 {
     zeichen | []N8.
     abstand | D32.

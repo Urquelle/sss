@@ -66,7 +66,7 @@ NachrichtStil || schablone
     strömend | Bool.
 }
 
-KOPFBILD_GRÖSSE || 30,0.
+#lokal KOPFBILD_GRÖSSE || 30,0.
 
 KommentarStil || schablone
 {
@@ -309,7 +309,7 @@ impl Wieland
 ## ---------------------------------------------------------------------------
 
 ##* Ein Text, über den ein heller Streifen wandert
-SchimmerInhalt || schablone
+#lokal SchimmerInhalt || schablone
 {
     satz | *Schriftsatz.
     text | Text.
@@ -364,7 +364,7 @@ impl MitRahmen für FaltRahmen
     titel | Text.
 }
 
-ÜberlegungZustand || schablone
+#lokal ÜberlegungZustand || schablone
 {
     offen | Bool.
     dachte | Bool.
@@ -381,7 +381,7 @@ WerkzeugaufrufStil || schablone
     sekunden | D32.
 }
 
-WerkzeugZustand || schablone
+#lokal WerkzeugZustand || schablone
 {
     offen | Bool.
 }
@@ -690,7 +690,7 @@ AdressRechner || (adresse | Text) -> Text
     ergo rest.
 }
 
-QuellenZustand || schablone
+#lokal QuellenZustand || schablone
 {
     ##* Seit wann der Zeiger auf dem Verweis steht
     seit | D64.

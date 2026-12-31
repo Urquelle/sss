@@ -819,6 +819,39 @@ MalerAusPrüfen || ()
     ui/Freigeben().
 }
 
+## Diese Namen hält Wieland mit `#lokal` zurück (sss-by8.13), ein Programm darf sie also selbst vergeben
+RAD_SCHRITT || »eigen«.
+KachelForm || schablone { eigen | G32. }
+TextBreite || (text | Text) -> N64 { ergo text/länge. }
+
+##* Bausteine für eigene Komponenten bleiben sichtbar, auch wenn sonst kein Programm sie benutzt (k/stdlib.md 1.1)
+BausteinePrüfen || ()
+{
+    form | KachelForm = { /eigen = 7 }.
+    annahme(RAD_SCHRITT == »eigen« ∧ form/eigen == 7 ∧ TextBreite(»abc«) == 3).
+
+    ui; fehler |= Wieland/Neu().
+    annahme(fehler == /KeinFehler).
+    ui/BeginneEinzelbild(100,0; 100,0; 1,0; 0,016).
+    z; neu |= ZustandNeu(&ui; G32; ui/Kennung(»z«)).
+    annahme(neu ∧ *z == 0).
+    _; wieder |= ZustandNeu(&ui; G32; ui/Kennung(»z«)).
+    annahme(¬wieder).
+    annahme(Beschriftet(&ui; »Heute«; »kopf«) == »Heute##kopf«).
+    annahme(FederZu(&ui; ui/Kennung(»f«); 5,0) == 5,0 ∧ Annäherung(&ui; ui/Kennung(»a«); 5,0; DAUER_ÖFFNEN) == 5,0).
+    annahme(¬NimmZeichen(&ui; 43)).
+    a, b | G32 = 0.
+    annahme(KennungVonZeiger(&a) != KennungVonZeiger(&b)).
+    ui/BeendeEinzelbild().
+    ui/Freigeben().
+
+    annahme(DAUER_ZEILE < DAUER_HOVER ∧ DAUER_HOVER < DAUER_ZUSTAND ∧ DAUER_SCHLIESSEN < DAUER_PALETTE).
+    annahme(Auslaufen(0,0) == 0,0 ∧ Auslaufen(1,0) == 1,0).
+    annahme(FarbtonToken(/Standard) == /Akzent ∧ ReihenToken(0) == ReihenToken(6)).
+    annahme(RASTER_PUNKT == 4,0 ∧ KEINE_GRUNDLINIE < 0,0 ∧ OHNE_GRENZE > GROSS ∧ MODUS_BILD != MODUS_TEXT).
+    annahme(SCHNITT_FETT + SCHNITT_KURSIV + SCHNITT_UNTERSTRICHEN + SCHNITT_DURCHGESTRICHEN + SCHNITT_CODE == 31).
+}
+
 SpeicherPrüfen || ()
 {
     prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
@@ -1018,6 +1051,7 @@ Ausführen || () -> G32
     TeilerPrüfen().
     ZustandPrüfen().
     MalerAusPrüfen().
+    BausteinePrüfen().
     SpeicherPrüfen().
     WünschePrüfen().
     EreignisPrüfen().

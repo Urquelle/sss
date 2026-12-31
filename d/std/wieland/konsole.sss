@@ -301,19 +301,19 @@ TerminalErgebnis || schablone
     unterbrochen | Bool.
 }
 
-TmStil || schablone
+#lokal TmStil || schablone
 {
     fg, bg | Farbe.
     hat_fg, hat_bg, fett, gedämpft, unterstrichen, invertiert | Bool.
 }
 
-TmPos || schablone
+#lokal TmPos || schablone
 {
     zeile | N64.
     spalte | N32.
 }
 
-TmPalette || (dunkel | Bool; k | N32) -> Farbe
+#lokal TmPalette || (dunkel | Bool; k | N32) -> Farbe
 {
     hell_p | [16]N32 = {
         2565930; 12857387; 3046706; 10118912; 2056127; 9322416; 1014916; 7434618;
@@ -328,7 +328,7 @@ TmPalette || (dunkel | Bool; k | N32) -> Farbe
     ergo Hex(hell_p[idx]).
 }
 
-TmFarbe256 || (dunkel | Bool; n | N32) -> Farbe
+#lokal TmFarbe256 || (dunkel | Bool; n | N32) -> Farbe
 {
     wenn n < 16 { ergo TmPalette(dunkel; n). }
     wenn n < 232
@@ -341,7 +341,7 @@ TmFarbe256 || (dunkel | Bool; n | N32) -> Farbe
     ergo Farbe/Rgb(g; g; g).
 }
 
-TmSgrAnwenden || (dunkel | Bool; st | *TmStil; s | Text)
+#lokal TmSgrAnwenden || (dunkel | Bool; st | *TmStil; s | Text)
 {
     p | [16]G32 = {}.
     np | N32 = 0.
@@ -413,13 +413,13 @@ TmSgrAnwenden || (dunkel | Bool; st | *TmStil; s | Text)
     }
 }
 
-TmReihen || (spalten | N32; breite_spalten | N32) -> N32
+#lokal TmReihen || (spalten | N32; breite_spalten | N32) -> N32
 {
     wenn spalten == 0 { ergo 1. }
     ergo (spalten + breite_spalten - 1) : breite_spalten.
 }
 
-TerminalZustand || schablone
+#lokal TerminalZustand || schablone
 {
     init, folgen, zieht, hat_wahl | Bool.
     oben | D32.
@@ -431,14 +431,14 @@ TerminalZustand || schablone
     im_verlauf | Bool.
 }
 
-TerminalFreigeben || (z | *TerminalZustand)
+#lokal TerminalFreigeben || (z | *TerminalZustand)
 {
     z/eingabe/Freigeben().
     für i | 0..z/verlauf/länge { z/verlauf[i]/Freigeben(). }
     z/verlauf/Freigeben().
 }
 
-TerminalInhalt || schablone
+#lokal TerminalInhalt || schablone
 {
     satz | *Schriftsatz.
     puffer | *TerminalPuffer.
@@ -452,7 +452,7 @@ TerminalInhalt || schablone
 }
 
 ## Zeichnet Blockzeichen U+2580..U+2593 (k = 0..19) fugenlos als Rechteck
-TmBlockZeichen || (z | *Zeichner; k | N32; r | Rechteck; farbe | Farbe)
+#lokal TmBlockZeichen || (z | *Zeichner; k | N32; r | Rechteck; farbe | Farbe)
 {
     b | Rechteck = r.
     c | Farbe = farbe.
@@ -630,7 +630,7 @@ impl Maler für TerminalInhalt
     }
 }
 
-TmKopiereZeile || (p | *TerminalPuffer; li | N32; c0 | N32; c1 | N32; ziel | *Textwirt)
+#lokal TmKopiereZeile || (p | *TerminalPuffer; li | N32; c0 | N32; c1 | N32; ziel | *Textwirt)
 {
     l | TerminalZeile = p/ZeileBei(li).
     zt | Text = BytesAlsText(p/text[N64(l/versatz)..N64(l/versatz) + N64(l/länge)]).
@@ -918,11 +918,14 @@ ProtokollStufe || variante(N8)
 }
 
 ## So nah am Ende (in Zeilen beim Terminal, in Punkten beim Protokoll) folgt die Sicht wieder der Ausgabe
-TERMINAL_ENDE_NAH || 0,5.
-PROTOKOLL_ENDE_NAH || 1,0.
-PROTOKOLL_STUFEN || N64(ProtokollStufe/Fehler) + 1.
+#lokal
+{
+    TERMINAL_ENDE_NAH || 0,5.
+    PROTOKOLL_ENDE_NAH || 1,0.
+    PROTOKOLL_STUFEN || N64(ProtokollStufe/Fehler) + 1.
+}
 
-ProtokollStufeTag || (tafel | *Sprachtafel; s | ProtokollStufe) -> Text
+#lokal ProtokollStufeTag || (tafel | *Sprachtafel; s | ProtokollStufe) -> Text
 {
     ergo weiche s
     {
@@ -1065,7 +1068,7 @@ ProtokollKonsoleErgebnis || schablone
     geleert, kopiert | Bool.
 }
 
-ProtokollZustand || schablone
+#lokal ProtokollZustand || schablone
 {
     init, folgen, zieht | Bool.
     stufen | [PROTOKOLL_STUFEN]Bool.
@@ -1080,14 +1083,14 @@ ProtokollZustand || schablone
     kopiert_zeit | D64.
 }
 
-ProtokollFreigeben || (z | *ProtokollZustand)
+#lokal ProtokollFreigeben || (z | *ProtokollZustand)
 {
     z/suche/Freigeben().
     z/angewandt/Freigeben().
     z/zeilen/Freigeben().
 }
 
-ProtokollZeitText || (buf | []N8; t | D64) -> Text
+#lokal ProtokollZeitText || (buf | []N8; t | D64) -> Text
 {
     v | D64 = t.
     wenn v < 0,0 ∨ v > 1000000000000,0 { v = 0,0. }
@@ -1104,7 +1107,7 @@ ProtokollZeitText || (buf | []N8; t | D64) -> Text
     ergo BytesAlsText(buf[..12]).
 }
 
-ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
+#lokal ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
 {
     maske | N32 = 0.
     für k | 0..PROTOKOLL_STUFEN { wenn z/stufen[k] { maske += N32(1 <| k). } }
@@ -1147,7 +1150,7 @@ ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
     }
 }
 
-ProtokollInhalt || schablone
+#lokal ProtokollInhalt || schablone
 {
     worte | *Sprachtafel.
     satz | *Schriftsatz.
@@ -1565,7 +1568,7 @@ HexErgebnis || schablone
     kopiert | Bool.
 }
 
-HexZustand || schablone
+#lokal HexZustand || schablone
 {
     pos | D64.
     eigen | HexAuswahl.
@@ -1575,31 +1578,31 @@ HexZustand || schablone
     nibble_stelle | N64.
 }
 
-HexGeom || schablone
+#lokal HexGeom || schablone
 {
     bpr, ziffern | N32.
     ascii | Bool.
     cw, innen, x_off, x_hex, lücke, x_ascii, bedarf | D32.
 }
 
-HexZelleX || (g | *HexGeom; col | N32) -> D32
+#lokal HexZelleX || (g | *HexGeom; col | N32) -> D32
 {
     ergo g/x_hex + D32(col) * 3,0 * g/cw + D32(col : 8) * g/lücke.
 }
 
-HexEndeX || (g | *HexGeom) -> D32
+#lokal HexEndeX || (g | *HexGeom) -> D32
 {
     ergo HexZelleX(g; g/bpr - 1) + 2,0 * g/cw.
 }
 
 ##* Was neben den Bytes Platz braucht
-HexAufbau || schablone
+#lokal HexAufbau || schablone
 {
     ascii | Bool.
     eng   | Bool.
 }
 
-HexBaueGeom || (cw | D32; ziffern | N32; bpr | N32; aufbau | HexAufbau = {}) -> HexGeom
+#lokal HexBaueGeom || (cw | D32; ziffern | N32; bpr | N32; aufbau | HexAufbau = {}) -> HexGeom
 {
     g | HexGeom = { /bpr = bpr; /ziffern = ziffern; /ascii = aufbau/ascii; /cw = cw; /lücke = cw }.
     wenn aufbau/eng { g/innen = 8,0. } sonst { g/innen = 12,0. }
@@ -1613,7 +1616,7 @@ HexBaueGeom || (cw | D32; ziffern | N32; bpr | N32; aufbau | HexAufbau = {}) -> 
     ergo g.
 }
 
-HexPasseGeom || (cw | D32; ziffern | N32; wunsch_bpr | N32; ascii | Bool; breite | D32) -> HexGeom
+#lokal HexPasseGeom || (cw | D32; ziffern | N32; wunsch_bpr | N32; ascii | Bool; breite | D32) -> HexGeom
 {
     bpr | N32 = wunsch_bpr.
     g | HexGeom = HexBaueGeom(cw; ziffern; bpr; { /ascii = ascii }).
@@ -1630,7 +1633,7 @@ HexPasseGeom || (cw | D32; ziffern | N32; wunsch_bpr | N32; ascii | Bool; breite
     ergo HexBaueGeom(cw; ziffern; 4; { /eng = wahr }).
 }
 
-HexAnker || (s | *HexAuswahl) -> N64
+#lokal HexAnker || (s | *HexAuswahl) -> N64
 {
     wenn s/länge == 0 { ergo s/cursor. }
     letztes | N64 = s/start + s/länge - 1.
@@ -1638,7 +1641,7 @@ HexAnker || (s | *HexAuswahl) -> N64
     ergo s/start.
 }
 
-HexWähle || (s | *HexAuswahl; anker | N64; cursor | N64)
+#lokal HexWähle || (s | *HexAuswahl; anker | N64; cursor | N64)
 {
     s/start = Min(anker; cursor).
     s/länge = Max(anker; cursor) - s/start + 1.
@@ -1646,14 +1649,14 @@ HexWähle || (s | *HexAuswahl; anker | N64; cursor | N64)
 }
 
 ##* Was eine Stelle neben den Bytes trifft
-HexRand || variante(N8)
+#lokal HexRand || variante(N8)
 {
     Nichts.
     ##* Das nächste Byte, etwa beim Ziehen einer Auswahl
     Nächstes.
 }
 
-HexTreffer || (g | *HexGeom; x | D32; zeile | N64; größe | N64; rand | HexRand) -> G64
+#lokal HexTreffer || (g | *HexGeom; x | D32; zeile | N64; größe | N64; rand | HexRand) -> G64
 {
     klemmen | Bool = rand == /Nächstes.
     col | G32 = -1.
@@ -1691,13 +1694,13 @@ HexTreffer || (g | *HexGeom; x | D32; zeile | N64; größe | N64; rand | HexRand
     ergo G64(b).
 }
 
-HexMarke || schablone
+#lokal HexMarke || schablone
 {
     a, b | N64.
     tönung, text_c | Farbe.
 }
 
-HexInhalt || schablone
+#lokal HexInhalt || schablone
 {
     worte | *Sprachtafel.
     satz | *Schriftsatz.
@@ -1713,7 +1716,7 @@ HexInhalt || schablone
     fg, gedämpft, sekundär, auswahl, schweb_c, balken, linie | Farbe.
 }
 
-HexZeichneLauf || (z | *Zeichner; p | *HexInhalt; r | Rechteck; y | D32; a | N32; b | N32; farbe | Farbe)
+#lokal HexZeichneLauf || (z | *Zeichner; p | *HexInhalt; r | Rechteck; y | D32; a | N32; b | N32; farbe | Farbe)
 {
     h | D32 = p/lh - 2,0.
     x0 | D32 = HexZelleX(&p/g; a) - p/g/cw * 0,4.

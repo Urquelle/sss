@@ -18,7 +18,7 @@
 #wenn BETRIEBSSYSTEM == /Web
 {
     ## Nummer der Grafik des Fensters, 0 ohne WebGL2. Sie ändert sich, wenn die Seite alle Texturen neu braucht
-    WebGrafik || (fenster | *Fenster) -> N64
+    #lokal WebGrafik || (fenster | *Fenster) -> N64
     {
         weiche fenster/zustand
         {
@@ -175,7 +175,7 @@
 }
 sonst
 {
-    WebGrafik || (fenster | *Fenster) -> N64 { ergo 0. }
+    #lokal WebGrafik || (fenster | *Fenster) -> N64 { ergo 0. }
 
     ##* Nur im Erkunder
     WielandWebzeichner || schablone { leer | N8. }

@@ -28,14 +28,14 @@ Faltzustand || schablone
     daten | N64.
 }
 
-FaltzustandFreigeben || (z | *Faltzustand)
+#lokal FaltzustandFreigeben || (z | *Faltzustand)
 {
     z/suche/Freigeben().
     z/umgeklappt/Freigeben().
 }
 
 ##* Der Zustand der Faltliste `id`, beim ersten Mal angelegt
-FaltzustandVon || (ui | *Wieland; id | Kennung) -> *Faltzustand
+#lokal FaltzustandVon || (ui | *Wieland; id | Kennung) -> *Faltzustand
 {
     z; neu |= ZustandNeu(ui; Faltzustand; ui/KennungAus(id; »faltliste«); /Etwas(FaltzustandFreigeben)).
     wenn neu
@@ -92,7 +92,7 @@ impl Faltzustand
 
 ##* Die Tasten einer Faltliste mit Fokus: Pfeile, Bild auf und ab, Pos1 und Ende wandern; Links klappt zu oder geht zum
 ##* Kopf, Rechts klappt auf oder geht hinein. `liste` ist der Blätterbereich, `höhe` die einer Zeile.
-FaltTasten || (ui | *Wieland; z | *Faltzustand; zeilen | []Faltzeile; liste | Kennung; höhe | D32; seite | G32; gewählt | *G32)
+#lokal FaltTasten || (ui | *Wieland; z | *Faltzustand; zeilen | []Faltzeile; liste | Kennung; höhe | D32; seite | G32; gewählt | *G32)
 {
     alt | G32 = -1.
     für k | 0..zeilen/länge { wenn z/IstGewählt(&zeilen[k]; *gewählt) { alt = G32(k). raus. } }

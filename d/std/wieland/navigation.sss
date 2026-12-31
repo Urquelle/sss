@@ -340,19 +340,19 @@ WerkzeugleistenZustand || schablone
     menü | MenüZustand.
 }
 
-WerkzeugleisteFreigeben || (z | *WerkzeugleistenZustand)
+#lokal WerkzeugleisteFreigeben || (z | *WerkzeugleistenZustand)
 {
     z/überlauf/Freigeben().
 }
 
 ##* Die zuletzt gemessene Breite eines Teils der Werkzeugleiste
-WerkzeugBreite || schablone
+#lokal WerkzeugBreite || schablone
 {
     breite | D32.
 }
 
 ## Platz des Knopfs »Mehr« samt Abstand
-MEHR_BREITE || 34,0.
+#lokal MEHR_BREITE || 34,0.
 
 ##* Eine offene Werkzeugleiste; ihre Teile sind Methoden (`w/Knopf`, `w/Umschalter`, `w/Trenner`, `w/Dehner`)
 WerkzeugleistenRahmen || schablone
@@ -829,7 +829,7 @@ DokumentErgebnis || schablone
     gewechselt | Bool.
 }
 
-DokumentregisterZustand || schablone
+#lokal DokumentregisterZustand || schablone
 {
     ##* Der gezogene Tab plus 1 (0: keiner) und die Stelle, an die er fiele
     zieht | G32.
@@ -837,7 +837,7 @@ DokumentregisterZustand || schablone
 }
 
 ##* Die Fläche des Dokumentregisters: Linie unten und beim Ziehen die Einfügemarke
-DokumentleistenInhalt || schablone
+#lokal DokumentleistenInhalt || schablone
 {
     linie, marke | Farbe.
     ##* Der Innenabstand der Leiste (die Marke liegt relativ zum ganzen Kasten)
@@ -861,7 +861,7 @@ impl Maler für DokumentleistenInhalt
 }
 
 ##* Wohin `aktiv` wandert, wenn ein Tab von `von` nach `nach` verschoben wird
-AktivNachVerschieben || (aktiv | G32; von | G32; nach | G32) -> G32
+#lokal AktivNachVerschieben || (aktiv | G32; von | G32; nach | G32) -> G32
 {
     wenn aktiv == von { ergo nach. }
     wenn von < aktiv ∧ aktiv <= nach { ergo aktiv - 1. }

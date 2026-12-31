@@ -20,7 +20,7 @@
 ## ---------------------------------------------------------------------------
 
 ##* Die gedämpfte Code-Fläche nach CUI (Codeblock, Code-Editor, JSON, Log, Hex)
-CodeFläche || (ui | *Wieland) -> Farbe
+#lokal CodeFläche || (ui | *Wieland) -> Farbe
 {
     wenn ui/palette/modus == /Dunkel
     {
@@ -155,12 +155,12 @@ CodeblockStil || schablone
     ohne_kopf | Bool.
 }
 
-CodeblockZustand || schablone
+#lokal CodeblockZustand || schablone
 {
     kopiert_zeit | D64.
 }
 
-CodeblockInhalt || schablone
+#lokal CodeblockInhalt || schablone
 {
     satz | *Schriftsatz.
     code | Text.
@@ -435,7 +435,7 @@ JsonAnsichtZustand || schablone
     falten | Liste[N8].
 }
 
-JsonAnsichtFreigeben || (z | *JsonAnsichtZustand)
+#lokal JsonAnsichtFreigeben || (z | *JsonAnsichtZustand)
 {
     z/falten/Freigeben().
 }
@@ -674,7 +674,7 @@ impl JsonBaumLeser
     }
 }
 
-JsonHex4 || (s | Text; pos | N64) -> N32
+#lokal JsonHex4 || (s | Text; pos | N64) -> N32
 {
     v | N32 = 0.
     für k | 0..4
@@ -690,7 +690,7 @@ JsonHex4 || (s | Text; pos | N64) -> N32
 }
 
 ## Dekodiert den Inhalt einer gültigen JSON-Zeichenkette in die Einzelbild-Arena
-JsonDekodiere || (ui | *Wieland; s | Text) -> Text
+#lokal JsonDekodiere || (ui | *Wieland; s | Text) -> Text
 {
     tw | Textwirt = Textwirt/Neu(&ui/arena).
     i | N64 = 0.
@@ -731,7 +731,7 @@ JsonDekodiere || (ui | *Wieland; s | Text) -> Text
     ergo tw/AlsText().
 }
 
-JsonSchlüsselEinfach || (s | Text) -> Bool
+#lokal JsonSchlüsselEinfach || (s | Text) -> Bool
 {
     wenn s/länge == 0 { ergo unwahr. }
     für k | 0..s/länge
@@ -744,7 +744,7 @@ JsonSchlüsselEinfach || (s | Text) -> Bool
 }
 
 ## Baut den Pfad wie `items[2].name` in der Einzelbild-Arena
-JsonPfad || (ui | *Wieland; leser | *JsonBaumLeser; knoten_idx | G32) -> Text
+#lokal JsonPfad || (ui | *Wieland; leser | *JsonBaumLeser; knoten_idx | G32) -> Text
 {
     kette | [66]G32 = {}.
     tiefe | N64 = 0.
@@ -793,7 +793,7 @@ JsonPfad || (ui | *Wieland; leser | *JsonBaumLeser; knoten_idx | G32) -> Text
     ergo tw/AlsText().
 }
 
-JsonIstGefaltet || (z | *JsonAnsichtZustand; idx | N32) -> Bool
+#lokal JsonIstGefaltet || (z | *JsonAnsichtZustand; idx | N32) -> Bool
 {
     byte_nr | N64 = N64(idx : 8).
     wenn byte_nr >= z/falten/länge { ergo unwahr. }
@@ -807,7 +807,7 @@ JsonStelle || variante(N8)
     Letzte.
 }
 
-JsonSetzeGefaltet || (z | *JsonAnsichtZustand; idx | N32; gefaltet | Bool)
+#lokal JsonSetzeGefaltet || (z | *JsonAnsichtZustand; idx | N32; gefaltet | Bool)
 {
     byte_nr | N64 = N64(idx : 8).
     solange z/falten/länge <= byte_nr { z/falten/Anhängen(0). }

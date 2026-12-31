@@ -60,7 +60,7 @@ ProblemlistenErgebnis || schablone
 PROBLEM_ZEILE || 28,0.
 
 ##* Zeichen und Farbe einer Problemart
-ProblemZeichen || (art | Problemart) -> (symbol | SymbolArt; farbe | FarbToken)
+#lokal ProblemZeichen || (art | Problemart) -> (symbol | SymbolArt; farbe | FarbToken)
 {
     weiche art
     {
@@ -82,7 +82,7 @@ PfadZerlegen || (pfad | Text) -> (ordner | Text; name | Text)
 }
 
 ##* Die Stelle eines Problems: »datei.sss:12:5«
-ProblemStelle || (ui | *Wieland; p | *Problem) -> Text
+#lokal ProblemStelle || (ui | *Wieland; p | *Problem) -> Text
 {
     wenn p/zeile == 0 { ergo p/datei. }
     wenn p/spalte == 0 { ergo TextFormat(ui; »{}:{}«; p/datei; p/zeile). }
@@ -90,7 +90,7 @@ ProblemStelle || (ui | *Wieland; p | *Problem) -> Text
 }
 
 ##* Die Probleme einer Datei als Kette in der Reihenfolge der Daten
-Problemgruppe || schablone
+#lokal Problemgruppe || schablone
 {
     datei | Text.
     schlüssel | N64.
@@ -272,7 +272,7 @@ impl Wieland
 }
 
 ## In dieser Maske steht, was ausgeblendet ist
-FilterPasstNicht || (maske | N64; stelle | N64) -> Bool { ergo (maske |> stelle) % 2 == 1. }
+#lokal FilterPasstNicht || (maske | N64; stelle | N64) -> Bool { ergo (maske |> stelle) % 2 == 1. }
 
 ## ---------------------------------------------------------------------------
 ## 2. Stapelspur
@@ -328,7 +328,7 @@ StapelspurText || (ui | *Wieland; titel | Text; meldung | Text; aufrufe | []Stap
 }
 
 ##* Malt Quelltextzeilen mit Nummern und hebt eine hervor
-Quellausschnitt || schablone
+#lokal Quellausschnitt || schablone
 {
     ui | *Wieland.
     text | Text.
@@ -338,7 +338,7 @@ Quellausschnitt || schablone
     farben | [SYNTAX_ANZAHL]Farbe.
 }
 
-QUELL_ZEILE || 19,0.
+#lokal QUELL_ZEILE || 19,0.
 
 impl Maler für Quellausschnitt
 {
@@ -379,7 +379,7 @@ ZeilenZahl || (text | Text) -> N64
 }
 
 ## Die Zahl als Text in der Einzelbild-Arena
-ZifferText || (ui | *Wieland; n | N32) -> Text { ergo TextFormat(ui; »{}«; n). }
+#lokal ZifferText || (ui | *Wieland; n | N32) -> Text { ergo TextFormat(ui; »{}«; n). }
 
 ## Wie eine Zeile einer Aufrufspur dasteht
 AufrufLage || schablone
@@ -568,7 +568,7 @@ AbdeckungErgebnis || schablone
     zeilen | Zählung.
 }
 
-ABDECKUNG_ZEILE || 30,0.
+#lokal ABDECKUNG_ZEILE || 30,0.
 
 ##* Ein Ordner oder eine Datei im Baum
 AbdeckungKnoten || schablone
@@ -599,7 +599,7 @@ impl Zählung
 }
 
 ##* Ordner und Dateien eines Ordners in der gewählten Reihenfolge
-AbdeckungReihung || schablone
+#lokal AbdeckungReihung || schablone
 {
     knoten | []AbdeckungKnoten.
     ##* 0: Name, 1 bis 3: Zeilen, Zweige, Routinen
@@ -628,7 +628,7 @@ impl Algorithmen/Reihung[G32] für AbdeckungReihung
 }
 
 ##* Baut den Baum aus den Pfaden; Knoten 0 ist die Wurzel, Eltern stehen vor ihren Kindern
-AbdeckungBauen || (ui | *Wieland; dateien | []Dateiabdeckung; suche | Text) -> Liste[AbdeckungKnoten]
+#lokal AbdeckungBauen || (ui | *Wieland; dateien | []Dateiabdeckung; suche | Text) -> Liste[AbdeckungKnoten]
 {
     erg | Liste[AbdeckungKnoten] = Liste[AbdeckungKnoten]/Neu(&ui/arena).
     stellen | Tabelle[N64; N64] = Tabelle[N64; N64]/Neu(&ui/arena).
@@ -678,7 +678,7 @@ AbdeckungBauen || (ui | *Wieland; dateien | []Dateiabdeckung; suche | Text) -> L
 }
 
 ## Hängt einen Knoten und, wenn er offen ist, seine Kinder in ihrer Reihenfolge an
-AbdeckungZeilen || (ui | *Wieland; r | *AbdeckungReihung; z | *Faltzustand; nr | G32; tiefe | N32; alles | Bool; zeilen | *Liste[Faltzeile])
+#lokal AbdeckungZeilen || (ui | *Wieland; r | *AbdeckungReihung; z | *Faltzustand; nr | G32; tiefe | N32; alles | Bool; zeilen | *Liste[Faltzeile])
 {
     k | *AbdeckungKnoten = &r/knoten[N64(nr)].
     wenn ¬k/sichtbar { ergo. }
@@ -908,7 +908,7 @@ AlterText || (ui | *Wieland; sekunden | G64) -> Text
     ergo MusterText(ui; ui/Sprache()/vor_jahren; tage : 365).
 }
 
-HerkunftMaler || schablone
+#lokal HerkunftMaler || schablone
 {
     ui | *Wieland.
     text | Text.
