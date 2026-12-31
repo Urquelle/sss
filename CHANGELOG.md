@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.68.0] - 2026-12-31
+
 ### Hinzugefügt
 - **HTTP/2 im `HttpAuftragnehmer` (`std/http.sss`, `sss-knhy.10`):** Mit Ausweisen spricht er HTTP/2 mit jedem, der es anbietet. Steuerungen bleiben, wie sie sind, laufen aber jetzt auch für Aufträge derselben Verbindung zugleich, jeder in einem eigenen Faden: höchstens 100 je Verbindung und `HttpGrenzen/aufträge` (256) insgesamt, weitere warten. `auftrag/Fassung()` nennt die Fassung, `/NurHttp11` als letzter Parameter von `Lauschen` schaltet HTTP/2 ab. `Beenden` verabschiedet sich so, dass die Gegenseite alles Übrige gefahrlos wiederholen kann. Wer Aufträge in Serie abbricht (Rapid Reset) oder endlose Kopfzeilen schickt, wird getrennt.
 - **HTTP/2 im `HttpAuftraggeber` (`std/http.sss`, `sss-knhy.4`):** Bei `https` spricht er HTTP/2, wenn die Gegenseite es anbietet; viele Anfragen laufen dann zugleich über eine Verbindung. Programme bleiben, wie sie sind. `antwort/Fassung()` nennt die Fassung, `HttpAuftraggeber/Neu({}; /NurHttp11)` schaltet HTTP/2 ab. Frist und `Abbrechen` treffen nur die eine Anfrage. Hat die Gegenseite eine Anfrage ausdrücklich nicht bearbeitet, wird sie einmal wiederholt, auch bei `POST`. `http` und WebSocket bleiben bei HTTP/1.1.
