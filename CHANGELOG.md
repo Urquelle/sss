@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.67.0] - 2026-12-31
+
 ### Hinzugefügt
 - **Eigene Sprachen für die Syntaxhervorhebung (`std/syntax.sss`, `sss-izf6`, `sss-2bue`):** Den meisten Sprachen genügt eine Beschreibung als Konstante (`SyntaxRegeln`: Schlüsselwörter, Typen, Konstanten, Kommentare, Zeichenketten). Was sich so nicht sagen lässt, erfüllt den Vertrag `SyntaxZerleger` und zerlegt Zeile für Zeile; eine Zahl als Stand trägt über Zeilen hinweg, was er wissen muss. `SyntaxSammler` hilft beim Schreiben der Stücke und reicht mit `MerkeTeil` Teile an eine andere Sprache weiter.
   - `ui/SetzeSyntaxsprachen(MEINE_SPRACHEN)` meldet Sprachen an. Danach kennt sie jede Ansicht am Namen, auch ein Codeblock in Markdown, und zwar vor den eingebauten. Nur für eine Ansicht geht es mit `/syntax = /Etwas(&LUA)` im Stil von `Codeeditor`, `Codeblock`, `DiffAnsicht`, `Stapelspur` und Herkunftsansicht.
