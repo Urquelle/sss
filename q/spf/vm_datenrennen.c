@@ -626,6 +626,42 @@ vm_rennen_vor_fremd(SPF_vm_rennen_t* r, n64 kennung, BIS_text_t symbol, const n6
     }
 }
 
+// struct addrinfo und ADDRINFOW; ohne deren Kopfdateien, die sich unter Windows mit windows.h nicht vertragen
+typedef struct RENNEN_namensantwort_t RENNEN_namensantwort_t;
+struct RENNEN_namensantwort_t
+{
+    g32 merkmale;
+    g32 familie;
+    g32 art;
+    g32 protokoll;
+#if defined(_WIN32)
+    n64 länge;
+    void* name;
+    void* adresse;
+#elif defined(__APPLE__)
+    n32 länge;
+    void* name;
+    void* adresse;
+#else
+    n32 länge;
+    void* adresse;
+    void* name;
+#endif
+    RENNEN_namensantwort_t* nächste;
+};
+
+// Die Antwort liegt in Speicher, den C selbst anfordert. Oft hat ihn kurz vorher ein anderer Faden freigegeben, und dessen
+// Zugriffe sähen sonst wie Rennen aus.
+static void
+rennen_namensantwort_vergessen(SPF_vm_rennen_t* r, const RENNEN_namensantwort_t* a)
+{
+    for (; a != NULL; a = a->nächste)
+    {
+        vm_rennen_vergessen(r, (n64)(uintptr_t)a, sizeof(*a));
+        vm_rennen_vergessen(r, (n64)(uintptr_t)a->adresse, a->adresse != NULL ? (n64)a->länge : 0);
+    }
+}
+
 static void
 vm_rennen_nach_fremd(
     SPF_vm_rennen_t* r, n64 kennung, BIS_text_t symbol, const n64* werte, g32 anzahl, n64 ergebnis)
@@ -643,6 +679,14 @@ vm_rennen_nach_fremd(
         if (f->nachher >= 0 && f->stelle < anzahl && gelungen)
         {
             vm_rennen_treffen(r, kennung, werte[f->stelle], (RENNEN_ereignis_e)f->nachher);
+        }
+        return;
+    }
+    if (anzahl >= 4 && (rennen_heißt(symbol, "getaddrinfo") || rennen_heißt(symbol, "GetAddrInfoW")))
+    {
+        if ((n32)ergebnis == 0 && werte[3] != 0)
+        {
+            rennen_namensantwort_vergessen(r, *(RENNEN_namensantwort_t* const*)(uintptr_t)werte[3]);
         }
         return;
     }
