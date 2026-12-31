@@ -441,12 +441,13 @@ Rejected: a switch to skip the check (stays in programs after testing); one erro
 - The system libraries work in memory only; `std/netz` sends and receives. One lock guards the library's session, never while waiting.
 - What is encrypted counts as written. If the deadline expires while it is being sent, the rest stays and the next call sends it first; otherwise the other side could not decrypt anything any more.
 - Reading can produce something to send (new keys in TLS 1.3). The reader sends it if nobody is writing, otherwise the writer takes it along.
+- SChannel resumes the last session with the same name and then offers only its version. A host that has moved from only 1.2 to only 1.3 rejects that or hangs up; the attempt after it offers everything again. So whoever connects itself (`TlsVerbindung/Verbinden`, `HttpAuftraggeber`) tries a second time on a new TCP connection, within the same deadline, but only if our ClientHello did not offer 1.3 although an earlier one did (`TlsAuftraggeber/Merke`). Any other failure is reported at once. `Über` gets a finished connection and cannot repeat it.
 
 ### 14.6 Tests
 
 Loopback and port 0 only, against the accepting side of section 15, with both versions. `t/stdlib/tls_gegenseite.sss` adds what a program cannot do: break off without a goodbye, send garbage, demand new keys. `s/tls_zertifikate.sh` creates the certificates and keys in `t/stdlib/tls`, valid until 2099. Without OpenSSL the tests say so and skip that part.
 
-The tests take TLS 1.3 first: SChannel resumes a session with the same name and then offers only the version of last time, so a side that suddenly speaks nothing but 1.3 rejects it.
+The tests take TLS 1.3 first, because most of them use `Über`, which cannot repeat a rejected resumption (14.5). `Umstellung` in `t/stdlib/https_auftragnehmer.sss` tests the change from 1.2 to 1.3.
 
 ### 14.7 Issues
 

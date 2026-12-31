@@ -141,7 +141,8 @@ sonst
 }
 
 ##* Die neuere zuerst: War eine Verbindung zu demselben Namen mit TLS 1.2 verschlüsselt, will SChannel sie fortsetzen und bietet
-##* beim nächsten Mal nur noch TLS 1.2 an. Eine Gegenseite, die ausschließlich TLS 1.3 spricht, lehnt das ab.
+##* beim nächsten Mal nur noch TLS 1.2 an. Eine Gegenseite, die ausschließlich TLS 1.3 spricht, lehnt das ab. `Verbinden`
+##* versucht es dann noch einmal, `Über` kann das nicht.
 FASSUNGEN | [2]TlsFassungen = { /Nur13; /Nur12 }.
 
 ## Merkt sich die Sitzung, an die ein Programm nicht herankommt

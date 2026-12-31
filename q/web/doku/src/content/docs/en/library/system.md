@@ -331,6 +331,10 @@ from OpenSSL (1.1.1 or later), which is loaded only when the first connection is
 `UngültigesFormat` means that the other side does not speak TLS 1.2 or later, or that `wurzeln` is not PEM. Certificates for
 the connecting side do not exist yet.
 
+**Hosts that changed.** If a host used to speak only TLS 1.2 and now speaks only TLS 1.3, the first handshake fails on Windows, because the
+system tries to resume the old session. `Verbinden` and `HttpAuftraggeber` then connect a second time by themselves. `Über` cannot do that; there
+the next connection succeeds.
+
 Example: `d/beispiel_tls.sss`.
 
 #### Accepting TLS

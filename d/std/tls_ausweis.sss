@@ -300,6 +300,8 @@ impl TlsGruß
     CLIENT_HELLO  | N64 = 1.
     SERVER_NAME   | N64 = 0.  ##* Art einer Erweiterung (RFC 6066)
     HOST_NAME     | N64 = 0.
+    SUPPORTED_VERSIONS | N64 = 43. ##* RFC 8446 4.2.1
+    TLS_1_3       | N64 = 772.
     SATZKOPF      | N64 = 5.
     NACHRICHTKOPF | N64 = 4.
     FASSUNG_UND_ZUFALL | N64 = 34.
@@ -310,6 +312,13 @@ impl TlsGruß
 ##* ganz da ist. Leer ist der Name, wenn sie keinen nennt, und auch, wenn sie Unsinn schickt: Den lehnt der Handschlag ab.
 ##* `speicher` hält, worauf `name` zeigt.
 TlsGrußLesen || (bytes | []N8; speicher | *Liste[N8]) -> (fertig | Bool = wahr; name | Text = »«; fehler | Fehler = /KeinFehler)
+{
+    fertig; inhalt |= TlsGrußInhalt(bytes; speicher) oder_ergo.
+    ergo fertig; TlsGrußName(inhalt).
+}
+
+##* Der Inhalt von ClientHello (RFC 8446 4.1.2), leer bei allem anderen; sonst wie `TlsGrußLesen`
+TlsGrußInhalt || (bytes | []N8; speicher | *Liste[N8]) -> (fertig | Bool = wahr; inhalt | []N8 = {}; fehler | Fehler = /KeinFehler)
 {
     speicher/Leeren().
     sätze | TlsLeser = { /bytes = bytes }.
@@ -329,13 +338,13 @@ TlsGrußLesen || (bytes | []N8; speicher | *Liste[N8]) -> (fertig | Bool = wahr;
         nötig | N64 = nachricht/Zahl(3).
         wenn nötig > TlsGruß/HÖCHSTENS { ergo wahr. }
         wenn speicher/länge < TlsGruß/NACHRICHTKOPF + nötig { weiter. }
-        ergo wahr; TlsGrußName(nachricht/Block(nötig)).
+        ergo wahr; nachricht/Block(nötig).
     }
     unerreichbar.
 }
 
-## Aus dem Inhalt von ClientHello (RFC 8446 4.1.2)
-TlsGrußName || (inhalt | []N8) -> Text
+## Die Erweiterung `gesucht` aus dem Inhalt von ClientHello; leer, wenn sie fehlt
+TlsGrußErweiterung || (inhalt | []N8; gesucht | N64) -> []N8
 {
     l | TlsLeser = { /bytes = inhalt }.
     l/Block(TlsGruß/FASSUNG_UND_ZUFALL).
@@ -346,17 +355,38 @@ TlsGrußName || (inhalt | []N8) -> Text
     solange ¬erweiterungen/ZuEnde()
     {
         art | N64 = erweiterungen/Zahl(2).
-        eine | TlsLeser = { /bytes = erweiterungen/Gemessen(2) }.
-        wenn art != TlsGruß/SERVER_NAME { weiter. }
-        namen | TlsLeser = { /bytes = eine/Gemessen(2) }.
-        solange ¬namen/ZuEnde()
-        {
-            sorte | N64 = namen/Zahl(1).
-            name | []N8 = namen/Gemessen(2).
-            wenn sorte == TlsGruß/HOST_NAME ∧ ¬namen/kaputt { ergo BytesAlsText(name). }
-        }
+        eine | []N8 = erweiterungen/Gemessen(2).
+        wenn art == gesucht { ergo eine. }
+    }
+    ergo {}.
+}
+
+TlsGrußName || (inhalt | []N8) -> Text
+{
+    eine | TlsLeser = { /bytes = TlsGrußErweiterung(inhalt; TlsGruß/SERVER_NAME) }.
+    namen | TlsLeser = { /bytes = eine/Gemessen(2) }.
+    solange ¬namen/ZuEnde()
+    {
+        sorte | N64 = namen/Zahl(1).
+        name | []N8 = namen/Gemessen(2).
+        wenn sorte == TlsGruß/HOST_NAME ∧ ¬namen/kaputt { ergo BytesAlsText(name). }
     }
     ergo »«.
+}
+
+##* Bietet die Begrüßung in `bytes` TLS 1.3 an?
+TlsGrußBietet13 || (bytes | []N8) -> (erg | Bool = unwahr; fehler | Fehler = /KeinFehler)
+{
+    speicher | Liste[N8] = Liste[N8]/Neu(&netz_wirt).
+    final speicher/Freigeben().
+    *; inhalt |= TlsGrußInhalt(bytes; &speicher) oder_ergo.
+    eine | TlsLeser = { /bytes = TlsGrußErweiterung(inhalt; TlsGruß/SUPPORTED_VERSIONS) }.
+    fassungen | TlsLeser = { /bytes = eine/Gemessen(1) }.
+    solange ¬fassungen/ZuEnde()
+    {
+        wenn fassungen/Zahl(2) == TlsGruß/TLS_1_3 { ergo wahr. }
+    }
+    ergo unwahr.
 }
 
 ## ---------------------------------------------------------------------------

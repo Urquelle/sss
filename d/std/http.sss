@@ -1624,12 +1624,13 @@ impl HttpAustausch
     }
 
     ## Der Handschlag für `https`. Ein Abbruch schließt die Verbindung und beendet ihn damit.
-    Verschlüsseln || (*ego; v | TcpVerbindung; rechner | Text) -> Fehler
+    ## `nochmal` wie bei `TlsVerschlüsseln`
+    Verschlüsseln || (*ego; v | TcpVerbindung; rechner | Text) -> (nochmal | Bool = unwahr; fehler | Fehler = /KeinFehler)
     {
         ego/VerbindungSetzen(v) oder_ergo.
         weiche http_vorräte/Betreten(ego/auftraggeber)
         {
-            /Nichts        => { ergo /Geschlossen. }
+            /Nichts        => { ergo fehler = /Geschlossen. }
             /Etwas(vorrat) =>
             {
                 ## Kopiert, damit `Freigeben` nicht auf den Handschlag warten muss
@@ -1637,9 +1638,10 @@ impl HttpAustausch
                 final wurzeln/Freigeben().
                 kopiert | Fehler = wurzeln/VersucheAnhängenText(vorrat/wurzeln/AlsText()).
                 http_vorräte/Verlassen(ego/auftraggeber).
-                wenn kopiert/IstNio() { ergo kopiert. }
+                wenn kopiert/IstNio() { ergo fehler = kopiert. }
                 einstellungen | TlsEinstellungen = { /wurzeln = wurzeln/AlsText() }.
-                ergo TlsVerschlüsseln(v/kennung; rechner; ego/frist; &einstellungen).
+                nochmal; status |= TlsVerschlüsseln(v/kennung; rechner; ego/frist; &einstellungen).
+                ergo nochmal; status.
             }
         }
     }
@@ -1664,17 +1666,20 @@ impl HttpAustausch
         {
             a |= Webadresse/Lese(ego/adresse/AlsText()) oder_ergo.
             zeichen | Option[*NetzAbbruch] = weiche ego/abbruch { /Etwas(b) => /Etwas(&b/zeichen). /Nichts => /Nichts. }.
-            kennung |= NetzVerbinde(a/rechner; a/port; ego/frist; zeichen) oder_ergo.
-            v/kennung = kennung.
-            wenn a/schema == /Https
+            grund | Fehler = /KeinFehler.
+            für 0..TLS_VERSUCHE
             {
-                status | Fehler = ego/Verschlüsseln(v; a/rechner).
-                wenn status/IstNio()
-                {
-                    v/Schließen().
-                    ergo fehler = status.
-                }
+                kennung |= NetzVerbinde(a/rechner; a/port; ego/frist; zeichen) oder_ergo.
+                v/kennung = kennung.
+                grund = /KeinFehler.
+                wenn a/schema != /Https { raus. }
+                nochmal; status |= ego/Verschlüsseln(v; a/rechner).
+                grund = status.
+                wenn grund/IstIo() { raus. }
+                v/Schließen().
+                wenn ¬nochmal { raus. }
             }
+            wenn grund/IstNio() { ergo fehler = grund. }
         }
         v/SetzeFrist(ego/frist).
         ego/VerbindungSetzen(v) oder_ergo.

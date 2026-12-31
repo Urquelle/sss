@@ -546,6 +546,23 @@ Gruß || ()
         }
         sätze/Freigeben().
     }
+    ## Welche Fassungen bietet sie an? Ohne die Erweiterung höchstens TLS 1.2
+    ganz | Liste[N8] = {}.
+    final ganz/Freigeben().
+    Grußsätze(GRUSS/länge; &ganz).
+    ohne; * |= TlsGrußBietet13(ganz/Sicht()).
+    PrüfeWahr(¬ohne; »kein TLS 1.3«).
+    für letzte | 3..5
+    {
+        ganz/Leeren().
+        kopf | [15]N8 = { 22; 3; 1; 0; 56; 1; 0; 0; 52; 3; 3; 0; 0; 0; 0 }.
+        ganz/VersucheAnhängenAlle(kopf).
+        für 0..28 { ganz/Anhängen(0). }
+        ende | [18]N8 = { 0; 0; 2; 19; 1; 1; 0; 0; 9; 0; 43; 0; 5; 4; 3; 3; 3; N8(letzte) }.
+        ganz/VersucheAnhängenAlle(ende).
+        bietet; status |= TlsGrußBietet13(ganz/Sicht()).
+        PrüfeWahr(status/IstIo() ∧ bietet == (letzte == 4); »angebotene Fassungen«).
+    }
     ## Was keine Begrüßung ist, überlässt es dem Handschlag
     fertig; name; * |= TlsGrußLesen(Textbytes(»GET / HTTP/1.1\r\n\r\n«); &speicher).
     PrüfeWahr(fertig ∧ name == »«; »Klartext«).

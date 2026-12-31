@@ -324,6 +324,10 @@ abgeschnitten sein. Manche Rechner im Internet tun das trotzdem immer.
 OpenSSL (ab 1.1.1), das erst beim ersten Verbinden geladen wird; fehlt es, ist das `NichtUnterstützt`. `UngültigesFormat` heißt: Die Gegenseite
 spricht kein TLS ab 1.2, oder `wurzeln` ist kein PEM. Zertifikate für den Auftraggeber gibt es noch nicht.
 
+**Umgestellte Rechner.** Sprach ein Rechner bisher nur TLS 1.2 und jetzt nur noch TLS 1.3, scheitert unter Windows der erste Handschlag, weil
+das System die alte Sitzung fortsetzen will. `Verbinden` und `HttpAuftraggeber` verbinden sich dann von selbst noch einmal. `Über` kann das nicht;
+dort gelingt es mit der nächsten Verbindung.
+
 Beispiel: `d/beispiel_tls.sss`.
 
 #### TLS annehmen

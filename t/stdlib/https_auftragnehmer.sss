@@ -208,6 +208,43 @@ Ohne_ausweis || ()
     d/Ende().
 }
 
+## Stellt ein Rechner die Fassung um, merkt der Auftraggeber davon nichts (sss-8x9e): SChannel will zuerst die alte Sitzung
+## fortsetzen und braucht dann eine zweite Verbindung
+Umstellung || ()
+{
+    fassungen | [5]TlsFassungen = { /Nur12; /Nur13; /Nur12; /Nur13; /Nur13 }.
+    auskunft | Auskunft = {}.
+    d | Dienst = {}.
+    einer | [1]TlsAusweis = { LiesAusweis(GUT; /Nur13) }.
+    d/Beginne(&auskunft; {}; einer).
+    einer[0]/Freigeben().
+    adresse | Textwirt = d/Adresse(»/x«).
+    wege | [2]Bool = { unwahr; wahr }.
+    für mit_http | wege
+    {
+        für f | fassungen
+        {
+            einer[0] = LiesAusweis(GUT; f).
+            PrüfeFehler(d/auftragnehmer/SetzeAusweise(einer); /KeinFehler; »Umstellung«).
+            einer[0]/Freigeben().
+            wenn mit_http
+            {
+                a; * |= HttpAuftraggeber/Neu({ /wurzeln = Wurzel() }).
+                HoleText(&a; adresse/AlsText(); »ja«).
+                a/Freigeben().
+            }
+            sonst
+            {
+                v; fehler |= TlsVerbindung/Verbinden(»localhost«; d/auftragnehmer/Adresse()/port; Bald(); { /wurzeln = Wurzel() }).
+                PrüfeFehler(fehler; /KeinFehler; »nach der Umstellung«).
+                v/Freigeben().
+            }
+        }
+    }
+    adresse/Freigeben().
+    d/Ende().
+}
+
 ## Viele auf einmal, während die Ausweise wechseln
 VIELE || 8.
 RUNDEN || 6.
@@ -276,6 +313,7 @@ Ausführen || ()
     Mehrere().
     Austausch().
     Unverschlüsselt().
+    Umstellung().
     Gedränge().
     Nichts_übrig().
     Keine_Ausweise_übrig().

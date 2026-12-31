@@ -331,6 +331,8 @@ impl NetzAufsatz für TlsSitzung
 
 ## Für das, was alle Verbindungen gemeinsam haben
 tls_sperre | NetzSperre.
+##* Eine eigene Begrüßung bot TLS 1.3 schon einmal an; nur unter `tls_sperre`
+tls_kann_13 | Bool.
 
 ## Der Name, wie er im Zertifikat steht: IP-Adressen in üblicher Schreibweise, sonst in ASCII und ohne den Punkt der Wurzel
 ## am Ende
@@ -376,6 +378,7 @@ TlsAuftraggeber || schablone
     name          | Text.
     einstellungen | *TlsEinstellungen.
     frist         | Frist.
+    nochmal       | Bool. ##* gescheitert, aber eine neue Verbindung kann gelingen
 }
 
 impl TlsRolle für TlsAuftraggeber
@@ -386,8 +389,29 @@ impl TlsRolle für TlsAuftraggeber
         final wurzeln/Freigeben().
         TlsPemLesen(ego/einstellungen/wurzeln; &wurzeln) oder_ergo.
         TlsBeginne(s; ego/name; &wurzeln) oder_ergo.
-        s/Handschlag(p) oder_ergo.
+        ## Der erste Schritt schreibt nur die Begrüßung
+        *; begonnen |= TlsBsHandschlag(&s/bs).
+        wenn begonnen/IstNio() { ergo begonnen. }
+        bietet_13 |= TlsGrußBietet13(s/bs/ausgang/Sicht()) oder_ergo.
+        status | Fehler = s/Handschlag(p).
+        ego/Merke(bietet_13; status).
+        wenn status/IstNio() { ergo status. }
         ergo TlsBsPrüfe(&s/bs; &wurzeln; ego/frist).
+    }
+}
+
+impl TlsAuftraggeber
+{
+    ##* SChannel will die letzte Sitzung mit einem Rechner fortsetzen und bietet dann nur deren Fassung an. Spricht der inzwischen
+    ##* nur noch TLS 1.3, sagt er ab oder legt auf. Danach ist die alte Sitzung vergessen, und der nächste Versuch bietet
+    ##* wieder alles an.
+    Merke || (*ego; bietet_13 | Bool; status | Fehler)
+    {
+        tls_sperre/Sperren().
+        final tls_sperre/Entsperren().
+        wenn bietet_13 { tls_kann_13 = wahr. }
+        abgesagt | Bool = status == /UngültigesFormat ∨ status == /VerbindungGetrennt.
+        ego/nochmal = abgesagt ∧ ¬bietet_13 ∧ tls_kann_13.
     }
 }
 
@@ -453,10 +477,16 @@ TlsVerschlüsselnAls || (kennung | NetzKennung; rolle | *dyn TlsRolle; frist | F
     ergo status.
 }
 
-TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstellungen | *TlsEinstellungen) -> Fehler
+##* So oft versucht es, wer selbst verbindet, wenn `TlsVerschlüsseln` mit `nochmal` scheitert
+TLS_VERSUCHE || 2.
+
+##* `nochmal`: Es ist gescheitert, kann mit einer neuen Verbindung aber gelingen (`TlsAuftraggeber/Merke`)
+TlsVerschlüsseln || (kennung | NetzKennung; name | Text; frist | Frist; einstellungen | *TlsEinstellungen)
+    -> (nochmal | Bool; fehler | Fehler)
 {
     rolle | TlsAuftraggeber = { /name = name; /einstellungen = einstellungen; /frist = frist }.
-    ergo TlsVerschlüsselnAls(kennung; &rolle; frist).
+    status | Fehler = TlsVerschlüsselnAls(kennung; &rolle; frist).
+    ergo rolle/nochmal; status.
 }
 
 ## `urkunden` muss der Aufrufer so lange halten
@@ -484,18 +514,29 @@ impl TlsVerbindung
     Verbinden || (name | Text; port | N16; frist | Frist = /Nie; einstellungen | TlsEinstellungen = {})
         -> (verbindung | TlsVerbindung = {}; fehler | Fehler = /KeinFehler)
     {
-        kennung |= NetzVerbinde(name; port; frist; /Nichts) oder_ergo.
-        TlsVerschlüsseln(kennung; name; frist; &einstellungen) oder_ergo.
-        ergo { /kennung = kennung }.
+        grund | Fehler = /KeinFehler.
+        für 0..TLS_VERSUCHE
+        {
+            kennung |= NetzVerbinde(name; port; frist; /Nichts) oder_ergo.
+            nochmal; status |= TlsVerschlüsseln(kennung; name; frist; &einstellungen).
+            wenn status/IstIo() { ergo { /kennung = kennung }. }
+            grund = status.
+            wenn ¬nochmal { raus. }
+        }
+        ergo fehler = grund.
     }
 
     ##* Verschlüsselt eine Verbindung, die schon steht, etwa nach `STARTTLS`; `name` muss im Zertifikat stehen. Danach gilt
     ##* sie ohne Frist, und auch Kopien von `tcp` lesen und schreiben verschlüsselt. Gelesen worden sein darf nur, was vor
     ##* dem Handschlag kommt. Scheitert es, ist `tcp` geschlossen.
+    ##*
+    ##* Unter Windows scheitert einmal der Handschlag mit einem Rechner, der bisher nur TLS 1.2 sprach und jetzt nur noch TLS 1.3;
+    ##* mit einer neuen Verbindung gelingt er. `Verbinden` macht das selbst.
     Über || (tcp | TcpVerbindung; name | Text; frist | Frist = /Nie; einstellungen | TlsEinstellungen = {})
         -> (verbindung | TlsVerbindung = {}; fehler | Fehler = /KeinFehler)
     {
-        TlsVerschlüsseln(tcp/kennung; name; frist; &einstellungen) oder_ergo.
+        *; status |= TlsVerschlüsseln(tcp/kennung; name; frist; &einstellungen).
+        wenn status/IstNio() { ergo fehler = status. }
         ergo { /kennung = tcp/kennung }.
     }
 
