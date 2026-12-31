@@ -1,0 +1,81 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/ea — PufferLeser liest am Stück, auch an den Rändern (sss-lunq).
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+
+UNBERÜHRT || 255.
+GROẞ      || 262144.
+
+## 200-mal gelesen: Byteweise käme die VM damit über die Schrittgrenze von qs (200 Mio.)
+große_quelle | [GROẞ]N8.
+großes_ziel  | [GROẞ]N8.
+
+Ränder || ()
+{
+    bytes | [10]N8 = { 10; 11; 12; 13; 14; 15; 16; 17; 18; 19 }.
+    ziel | [8]N8.
+    für i | 0..ziel/länge { ziel[i] = UNBERÜHRT. }
+    p | PufferLeser = PufferLeser/Neu(bytes).
+
+    n; f |= p/LeseRoh(ziel[0..0]).
+    PrüfeWahr(f/IstIo(); »kein Platz: kein Fehler«).
+    PrüfeGleich(n; N64(0); »kein Platz«).
+    PrüfeGleich(p/Position(); N64(0); »kein Platz: Stelle bleibt«).
+
+    ## Ziel kleiner als der Rest: nur das Ziel wird beschrieben
+    n1; f1 |= p/LeseRoh(ziel[2..5]).
+    PrüfeWahr(f1/IstIo(); »Teil: kein Fehler«).
+    PrüfeGleich(n1; N64(3); »Teil«).
+    soll | [8]N8 = { UNBERÜHRT; UNBERÜHRT; 10; 11; 12; UNBERÜHRT; UNBERÜHRT; UNBERÜHRT }.
+    für i | 0..ziel/länge { PrüfeGleich(ziel[i]; soll[i]; »Teil: Bytes«). }
+
+    ## Ziel größer als der Rest
+    n2; f2 |= p/LeseRoh(ziel).
+    PrüfeWahr(f2/IstIo(); »Rest: kein Fehler«).
+    PrüfeGleich(n2; N64(7); »Rest«).
+    für i | 0..7 { PrüfeGleich(ziel[i]; bytes[i + 3]; »Rest: Bytes«). }
+    PrüfeGleich(ziel[7]; N8(UNBERÜHRT); »Rest: dahinter unberührt«).
+
+    ## Am Ende
+    n3; f3 |= p/LeseRoh(ziel).
+    PrüfeWahr(f3/IstIo(); »Ende: kein Fehler«).
+    PrüfeGleich(n3; N64(0); »Ende«).
+    PrüfeGleich(p/Position(); N64(10); »Ende: Stelle«).
+    PrüfeGleich(p/nachladungen; N64(4); »jeder Aufruf zählt«).
+
+    ## Zurück und weiterlesen
+    stelle; f4 |= p/Springe(-2; /Ende).
+    PrüfeWahr(f4/IstIo(); »Springe«).
+    n5; f5 |= p/LeseRoh(ziel).
+    PrüfeWahr(f5/IstIo(); »nach Springe: kein Fehler«).
+    PrüfeGleich(n5; N64(2); »nach Springe«).
+    PrüfeGleich(ziel[0]; N8(18); »nach Springe: erstes«).
+    PrüfeGleich(ziel[1]; N8(19); »nach Springe: zweites«).
+
+    leer | PufferLeser = PufferLeser/Neu({}).
+    n6; f6 |= leer/LeseRoh(ziel).
+    PrüfeWahr(f6/IstIo(); »leere Quelle: kein Fehler«).
+    PrüfeGleich(n6; N64(0); »leere Quelle«).
+}
+
+Großes || ()
+{
+    für i | 0..64 { große_quelle[i * 4096 + i] = N8(i + 1). }
+    p | PufferLeser = PufferLeser/Neu(große_quelle).
+    für 0..200
+    {
+        stelle; f |= p/Springe(0; /Anfang).
+        n; f1 |= p/LeseRoh(großes_ziel).
+        PrüfeGleich(n; N64(GROẞ); »großes Stück«).
+    }
+    für i | 0..64 { PrüfeGleich(großes_ziel[i * 4096 + i]; N8(i + 1); »großes Stück: Bytes«). }
+}
+
+Ausführen || () -> G32
+{
+    Ränder().
+    Großes().
+    #ausgabe 1618.
+    ergo 0.
+}

@@ -8,6 +8,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Geändert
 - **Übersetzte Programme im Browser und mit `--backend clang` rechnen schneller (`sss-ae3c`):** Liefert eine Routine eine Adresse, liegen nur noch die Verbunde in der Arena der Laufzeit, die sie wirklich liefern kann, und nicht mehr alle. Eine Wieland-Oberfläche mit 504 Elementen braucht je Einzelbild rund 27 % weniger Rechenzeit, nativ mit `--backend clang` rund 25 %. Das eingebaute Backend x64 machte es schon so.
+- **`PufferLeser` kopiert am Stück (`std/ea.sss`, `sss-lunq`):** Bisher ging jedes Byte einzeln durch eine Schleife. 1 MiB zu lesen dauert in der VM jetzt rund 0,1 ms statt 4 ms, ohne JIT und Optimierung 0,15 ms statt 1,1 s.
 
 ## [0.68.2] - 2026-12-31
 

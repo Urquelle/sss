@@ -293,14 +293,12 @@ impl LeserQuelle für PufferLeser
     LeseRoh || (*ego; ziel | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         ego/nachladungen += 1.
-        i | N64 = 0.
-        solange i < ziel/länge ∧ ego/pos < ego/quelle/länge
-        {
-            ziel[i] = ego/quelle[ego/pos].
-            ego/pos += 1.
-            i += 1.
-        }
-        ergo i; /KeinFehler.
+        wenn ego/pos >= ego/quelle/länge { ergo 0; /KeinFehler. }
+        rest | []N8 = ego/quelle[ego/pos..].
+        anzahl | N64 = Min(ziel/länge; rest/länge).
+        SpeicherKopieren(ziel/daten; rest/daten; anzahl).
+        ego/pos += anzahl.
+        ergo anzahl; /KeinFehler.
     }
 }
 
