@@ -1,0 +1,127 @@
+## Beispielprogramm: std/wieland — Mausrad, Zeilenende und ein verlassenes Menü, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_zeiger.sss
+##
+## Jede Raste des Mausrads bewegt einen Regler um mindestens einen `schritt`; ein Touchpad sammelt Bruchteile, bis einer daraus
+## wird. `Ende` bleibt im `Textbereich` in seiner Zeile, auch wenn ein langes Wort umbricht. Verlässt der Zeiger ein Menü, ist
+## kein Eintrag mehr hervorgehoben, und die Eingabetaste löst nichts aus.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+#import "std/mathe/rechteck.sss".
+
+## Der Arbeitsspeicher des Programms in Bytes
+SPEICHER || 917504.
+## Eine Stelle neben allem, was zu sehen ist
+ABSEITS || 290,0.
+
+Werkbank || schablone
+{
+    lautstärke | D32.
+    notiz | Textwirt.
+    gewählt | Text.
+}
+
+Bauen || (ui | *Wieland; w | *Werkbank)
+{
+    für 0..2
+    {
+        mit ui/Einzelbild(300,0; 300,0; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /breite = /Punkt(200,0); /abstand = 8,0 })
+            {
+                ui/Drehregler(»Lautstärke«; &w/lautstärke; 0,0; 100,0; { /schritt = 10,0 }).
+                ui/Textbereich(»Notiz«; &w/notiz; { /breite = /Punkt(150,0); /zeilen = 2 }).
+                mit m |= ui/Menüknopf(»Datei«)
+                {
+                    wenn m/Eintrag(»Öffnen«) { w/gewählt = »Öffnen«. }
+                    wenn m/Eintrag(»Löschen«) { w/gewählt = »Löschen«. }
+                }
+            }
+        }
+    }
+}
+
+Zeige || (ui | *Wieland; w | *Werkbank; ziel | Kennung)
+{
+    weiche ui/Vorbild(ziel)
+    {
+        /Etwas(r) => { ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5). }
+        /Nichts => {}
+    }
+    Bauen(ui; w).
+}
+
+Drücke || (ui | *Wieland; w | *Werkbank; taste | Taste; strg | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = taste; /strg = strg }).
+    Bauen(ui; w).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [SPEICHER]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        w | Werkbank = { /lautstärke = 50,0; /notiz = Textwirt/Neu(); /gewählt = »nichts« }.
+        final w/notiz/Freigeben().
+        w/notiz/AnhängenText(»Donaudampfschifffahrtsgesellschaftskapitän«).
+        Bauen(&ui; &w).
+
+        ## eine Raste, dann vier kleine Bewegungen eines Touchpads
+        Zeige(&ui; &w; ui/Kennung(»Lautstärke«)).
+        ui/MausRad(0,0; 1,0).
+        Bauen(&ui; &w).
+        AusgabeZeile(»Eine Raste: Lautstärke {}«; w/lautstärke).
+        für i | 1..=4
+        {
+            ui/MausRad(0,0; 0,25).
+            Bauen(&ui; &w).
+            AusgabeZeile(»{} Viertel: Lautstärke {}«; i; w/lautstärke).
+        }
+
+        ## `Ende` zweimal
+        notiz | Kennung = ui/Kennung(»Notiz«).
+        ui/FordereFokus(notiz).
+        Bauen(&ui; &w).
+        Drücke(&ui; &w; /Pos1; wahr).
+        für 0..2
+        {
+            Drücke(&ui; &w; /Ende).
+            AusgabeZeile(»Ende: hinter ›{}‹«; w/notiz/AlsText()/Teiltext(0; Zustand(&ui; TextfeldZustand; notiz)/cursor)).
+        }
+
+        ## auf »Löschen« zeigen, das Menü verlassen und die Eingabetaste drücken
+        datei | Kennung = ui/Kennung(»Datei«).
+        ui/FordereFokus(datei).
+        Bauen(&ui; &w).
+        Drücke(&ui; &w; /Runter).
+        Zeige(&ui; &w; ui/KennungAus(ui/KennungAus(datei; »menü«); »Löschen«)).
+        ui/MausBewegt(ABSEITS; ABSEITS).
+        Bauen(&ui; &w).
+        Drücke(&ui; &w; /Eingabe).
+        AusgabeZeile(»Neben dem Menü: {} gewählt«; w/gewählt).
+        ## die Pfeile gehen dort weiter, wo der Zeiger war
+        Drücke(&ui; &w; /Hoch).
+        Drücke(&ui; &w; /Eingabe).
+        AusgabeZeile(»Mit dem Pfeil: {} gewählt«; w/gewählt).
+    }
+    ergo 0.
+}

@@ -1,0 +1,374 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Mausrad an Reglern, Zeilenende in langen Wörtern, Hervorhebung in Menüs
+## Fehler, die Wieland mit CUI gemeinsam hatte, ohne Fenster nachgestellt: CUI #372 (sss-fxst.1), #378 (sss-fxst.2), #382 (sss-fxst.3).
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+
+BREITE || 400,0.
+HÖHE || 400,0.
+TAKT || 0,016.
+## Ein Druck so kurz nach dem vorigen Klick wäre ein Doppelklick
+PAUSE || 0,6.
+## Weit weg von allem, was die Prüfungen bauen
+ABSEITS || 390,0.
+
+Prüfseite || variante(N8)
+{
+    Regler.
+    Text.
+    Menü.
+    Auswahl.
+    Kombi.
+    Mehrfach.
+}
+
+Prüfstand || schablone
+{
+    seite | Prüfseite.
+    grob, fein, frei, log, fader, lineal | D32.
+    walze | G32.
+    text, stadt | Textwirt.
+    gewählt, farbe | G32.
+    farben | [3]Bool.
+}
+
+Bau || (ui | *Wieland; s | *Prüfstand; takt | D32 = TAKT)
+{
+    namen | [3]Text = { »Rot«; »Grün«; »Blau« }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; takt)
+    {
+        mit ui/Spalte({ /breite = /Punkt(300,0); /abstand = 4,0 })
+        {
+            weiche s/seite
+            {
+                /Regler =>
+                {
+                    mit ui/Zeile({ /abstand = 4,0 })
+                    {
+                        ui/Drehregler(»grob«; &s/grob; 0,0; 100,0; { /schritt = 10,0 }).
+                        ui/Drehregler(»fein«; &s/fein; 0,0; 100,0; { /schritt = 1,0 }).
+                        ui/Drehregler(»frei«; &s/frei; 0,0; 100,0).
+                        ui/Drehregler(»log«; &s/log; 10,0; 10000,0; { /schritt = 10,0; /logarithmisch = wahr }).
+                    }
+                    ui/Fader(»fader«; &s/fader; 0,0; 100,0; { /schritt = 25,0; /waagerecht = wahr }).
+                    ui/Linealregler(»lineal«; &s/lineal; 0,0; 100,0).
+                    ui/Walzenwähler(»walze«; namen; &s/walze).
+                }
+                /Text => { ui/Textbereich(»text«; &s/text; { /breite = /Punkt(150,0) }). }
+                /Menü =>
+                {
+                    mit m |= ui/Menüknopf(»Menü«)
+                    {
+                        wenn m/Eintrag(»Eins«) { s/gewählt = 1. }
+                        wenn m/Eintrag(»Zwei«) { s/gewählt = 2. }
+                        wenn m/Eintrag(»Drei«) { s/gewählt = 3. }
+                        mit u |= m/Untermenü(»Mehr«) { wenn u/Eintrag(»Vier«) { s/gewählt = 4. } }
+                    }
+                }
+                /Auswahl => { ui/Auswahlfeld(»farbe«; namen; &s/farbe). }
+                /Kombi => { ui/Kombifeld(»stadt«; namen; &s/stadt). }
+                /Mehrfach => { ui/Mehrfachauswahl(»farben«; namen; s/farben). }
+            }
+        }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+## Stellt den Zeiger mitten auf `id`
+Zeige || (ui | *Wieland; s | *Prüfstand; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »Ziel ist zu sehen«).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Bau(ui; s).
+}
+
+Klicke || (ui | *Wieland; s | *Prüfstand; id | Kennung)
+{
+    Bau(ui; s; PAUSE).
+    Zeige(ui; s; id).
+    ui/MausTaste(/Links; /Gedrückt; ui/MausX(); ui/MausY()).
+    Bau(ui; s).
+    ui/MausTaste(/Links; /Losgelassen; ui/MausX(); ui/MausY()).
+    für 0..3 { Bau(ui; s). }
+}
+
+GeheWeg || (ui | *Wieland; s | *Prüfstand)
+{
+    ui/MausBewegt(ABSEITS; ABSEITS).
+    für 0..2 { Bau(ui; s). }
+}
+
+Drücke || (ui | *Wieland; s | *Prüfstand; e | Tastenereignis)
+{
+    ui/TasteGedrückt(e).
+    Bau(ui; s).
+    ui/TasteLosgelassen(e).
+    Bau(ui; s).
+}
+
+## Dreht das Rad über `id`; davor eine Pause, damit eine neue Folge beginnt
+Drehe || (ui | *Wieland; s | *Prüfstand; id | Kennung; rad | D32; mal | G32 = 1)
+{
+    Zeige(ui; s; id).
+    Bau(ui; s; PAUSE).
+    für 0..mal
+    {
+        ui/MausRad(0,0; rad).
+        Bau(ui; s).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 1. #372 Mausrad an Reglern mit Schritt
+## ---------------------------------------------------------------------------
+PrüfeRad || (ui | *Wieland; s | *Prüfstand)
+{
+    s/seite = /Regler.
+    s/grob = 50,0. s/fein = 50,0. s/frei = 50,0. s/log = 10,0. s/fader = 50,0. s/lineal = 50,0. s/walze = 1.
+    für 0..3 { Bau(ui; s). }
+
+    grob | Kennung = ui/Kennung(»grob«).
+    Drehe(ui; s; grob; 1,0).
+    PrüfeWahr(s/grob == 60,0; »#372 eine Raste ist mindestens ein Schritt«).
+    ## ein Touchpad: Bruchteile sammeln sich
+    Drehe(ui; s; grob; 0,4; 2).
+    PrüfeWahr(s/grob == 60,0; »#372 0,8 Rasten sind noch kein Schritt«).
+    ui/MausRad(0,0; 0,4).
+    Bau(ui; s).
+    PrüfeWahr(s/grob == 70,0; »#372 1,2 Rasten sind ein Schritt«).
+    ## Gegenrichtung beginnt neu
+    Drehe(ui; s; grob; 0,5).
+    Drehe(ui; s; grob; -0,7).
+    PrüfeWahr(s/grob == 70,0; »#372 die Gegenrichtung beginnt bei null«).
+    ui/MausRad(0,0; -0,3).
+    Bau(ui; s).
+    PrüfeWahr(s/grob == 60,0; »#372 und zählt von dort«).
+    ## ändert das Programm den Wert, gilt der angefangene Schritt nicht mehr
+    Drehe(ui; s; grob; 0,6).
+    s/grob = 20,0.
+    Drehe(ui; s; grob; 0,6).
+    PrüfeWahr(s/grob == 20,0; »#372 ein fremder Wert beginnt neu«).
+    ## am Ende sammelt sich nichts an, zurück geht es auch in Bruchteilen
+    s/grob = 100,0.
+    Drehe(ui; s; grob; 0,9; 3).
+    Drehe(ui; s; grob; -0,5; 2).
+    PrüfeWahr(s/grob == 90,0; »#372 vom Ende zurück«).
+
+    Drehe(ui; s; ui/Kennung(»fein«); 1,0).
+    PrüfeWahr(s/fein == 52,0; »#372 feine Schritte: eine Raste bleibt 2 % der Bahn«).
+    Drehe(ui; s; ui/Kennung(»frei«); 1,0).
+    PrüfeWahr(Abs(s/frei - 52,0) < 0,01; »#372 ohne Schritt wie bisher«).
+    Drehe(ui; s; ui/Kennung(»log«); 1,0).
+    PrüfeWahr(s/log == 20,0; »#372 logarithmisch am unteren Ende«).
+    Drehe(ui; s; ui/Kennung(»fader«); -1,0).
+    PrüfeWahr(s/fader == 25,0; »#372 Fader«).
+    Drehe(ui; s; ui/Kennung(»lineal«); 0,25; 3).
+    PrüfeWahr(s/lineal == 50,0; »#372 Linealregler wartet auf eine ganze Raste«).
+    ui/MausRad(0,0; 0,25).
+    Bau(ui; s).
+    PrüfeWahr(s/lineal == 49,0; »#372 Linealregler: vier Viertel sind ein Schritt«).
+    Drehe(ui; s; ui/Kennung(»walze«); 0,25; 3).
+    PrüfeWahr(s/walze == 1; »#372 Walzenwähler wartet auf eine ganze Raste«).
+    ui/MausRad(0,0; 0,25).
+    Bau(ui; s).
+    PrüfeWahr(s/walze == 0; »#372 Walzenwähler: vier Viertel sind ein Eintrag«).
+}
+
+## ---------------------------------------------------------------------------
+## 2. #378 Ende der Zeile, wenn ein langes Wort umbricht
+## ---------------------------------------------------------------------------
+PrüfeZeilenende || (ui | *Wieland; s | *Prüfstand)
+{
+    s/seite = /Text.
+    s/text/AnhängenText(»abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz«).
+    für 0..3 { Bau(ui; s). }
+    id | Kennung = ui/Kennung(»text«).
+    z | *TextfeldZustand = Zustand(ui; TextfeldZustand; id).
+    ui/FordereFokus(id).
+    Bau(ui; s).
+    Drücke(ui; s; { /taste = /Pos1; /strg = wahr }).
+    Drücke(ui; s; { /taste = /Ende }).
+    ende | N64 = z/cursor.
+    PrüfeWahr(ende > 0 ∧ ende < s/text/länge ∧ z/Seite() == /Davor; »#378 Ende der ersten Zeile«).
+    ## Der Cursor steht dort rechts und nicht am Anfang der nächsten Zeile
+    ts | Textstil = ui/MitRichtung({ /größe = SteuerSchrift(/Mittel; ui/Maße()); /umbruch = wahr }).
+    fläche | Rechteck = Platz(ui; ui/KennungAus(id; »text«)).
+    x; y; h |= ui/Schriften()/StelleVonZeichen(s/text/AlsText(); &ts; 1,0; fläche/breite; ende; /Davor).
+    PrüfeWahr(x > fläche/breite * 0,5 ∧ y == 0,0; »#378 vor dem Umbruch: oben rechts«).
+    x2; y2; * |= ui/Schriften()/StelleVonZeichen(s/text/AlsText(); &ts; 1,0; fläche/breite; ende).
+    PrüfeWahr(x2 == 0,0 ∧ y2 == h; »#378 danach: am Anfang der zweiten Zeile«).
+    Drücke(ui; s; { /taste = /Ende }).
+    PrüfeWahr(z/cursor == ende; »#378 Ende bleibt in der Zeile«).
+    Drücke(ui; s; { /taste = /Pos1 }).
+    PrüfeWahr(z/cursor == 0; »#378 Pos1 geht an den Anfang derselben Zeile«).
+
+    ## Hoch und Runter bleiben am rechten Rand
+    Drücke(ui; s; { /taste = /Ende }).
+    Drücke(ui; s; { /taste = /Runter }).
+    zweite | N64 = z/cursor.
+    PrüfeWahr(zweite > ende ∧ zweite < s/text/länge; »#378 Runter geht genau eine Zeile weiter«).
+    Drücke(ui; s; { /taste = /Hoch }).
+    PrüfeWahr(z/cursor > 0 ∧ z/cursor <= ende; »#378 Hoch kommt in die erste Zeile zurück«).
+
+    ## Wer über die Stelle hinweggeht, steht am Anfang der nächsten Zeile
+    Drücke(ui; s; { /taste = /Ende }).
+    Drücke(ui; s; { /taste = /Links }).
+    Drücke(ui; s; { /taste = /Rechts }).
+    PrüfeWahr(z/cursor == ende ∧ z/Seite() == /Danach; »#378 mit den Pfeilen: Anfang der zweiten Zeile«).
+    Drücke(ui; s; { /taste = /Ende }).
+    PrüfeWahr(z/cursor > ende; »#378 von dort geht Ende ans Ende der zweiten Zeile«).
+
+    ## Ein Klick rechts neben die Zeile gehört zu ihr
+    ui/MausBewegt(fläche/x + fläche/breite - 0,5; fläche/y + h * 0,5).
+    Bau(ui; s; PAUSE).
+    ui/MausTaste(/Links; /Gedrückt; ui/MausX(); ui/MausY()).
+    Bau(ui; s).
+    ui/MausTaste(/Links; /Losgelassen; ui/MausX(); ui/MausY()).
+    Bau(ui; s).
+    PrüfeWahr(z/cursor == ende ∧ z/Seite() == /Davor; »#378 Klick ans Ende der ersten Zeile«).
+
+    ## Auswahl bis dorthin, dann ersetzt Getipptes die ganze Zeile
+    Drücke(ui; s; { /taste = /Pos1 }).
+    Drücke(ui; s; { /taste = /Ende; /umschalt = wahr }).
+    PrüfeWahr(z/anker == 0 ∧ z/cursor == ende; »#378 Umschalt+Ende wählt die Zeile«).
+    länge | N64 = s/text/länge.
+    ui/TextEingabe(Zeichen(»!«/daten[0])).
+    für 0..2 { Bau(ui; s). }
+    PrüfeWahr(s/text/länge == länge - ende + 1 ∧ z/cursor == 1; »#378 Getipptes ersetzt genau die Zeile«).
+}
+
+## ---------------------------------------------------------------------------
+## 3. #382 Der Zeiger verlässt ein Menü oder eine Liste
+## ---------------------------------------------------------------------------
+PrüfeMenü || (ui | *Wieland; s | *Prüfstand)
+{
+    s/seite = /Menü.
+    für 0..2 { Bau(ui; s). }
+    id | Kennung = ui/Kennung(»Menü«).
+    menü | Kennung = ui/KennungAus(id; »menü«).
+    z | *MenüZustand = Zustand(ui; MenüZustand; ui/KennungAus(id; »menü-zustand«)).
+    Klicke(ui; s; id).
+    Zeige(ui; s; ui/KennungAus(menü; »Zwei«)).
+    PrüfeWahr(z/offen ∧ z/markiert == 1; »#382 der Zeiger hebt hervor«).
+    GeheWeg(ui; s).
+    PrüfeWahr(z/offen ∧ z/markiert == -1; »#382 nach dem Verlassen ist nichts hervorgehoben«).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(z/offen ∧ s/gewählt == 0; »#382 die Eingabetaste löst nichts aus«).
+    Drücke(ui; s; { /taste = /Runter }).
+    PrüfeWahr(z/markiert == 2; »#382 die Pfeile gehen dort weiter, wo der Zeiger war«).
+    ui/MausBewegt(ABSEITS - 5,0; ABSEITS).
+    Bau(ui; s).
+    PrüfeWahr(z/markiert == 2; »#382 was die Tastatur hervorhebt, bleibt«).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(¬z/offen ∧ s/gewählt == 3; »#382 und lässt sich wählen«).
+
+    ## Der Eintrag eines offenen Untermenüs bleibt hervorgehoben, das Untermenü offen
+    Klicke(ui; s; id).
+    Klicke(ui; s; ui/KennungAus(menü; »Mehr«)).
+    PrüfeWahr(z/unter != 0 ∧ z/markiert == 3; »#382 Untermenü offen«).
+    kind | *MenüZustand = ui/Untermenüzustand(z/unter).
+    Zeige(ui; s; ui/KennungAus(ui/KennungAus(z/unter; »menü«); »Vier«)).
+    PrüfeWahr(kind/markiert == 0; »#382 Eintrag im Untermenü«).
+    GeheWeg(ui; s).
+    Bau(ui; s; PAUSE).
+    PrüfeWahr(z/unter != 0 ∧ z/markiert == 3 ∧ kind/markiert == -1; »#382 nur das innerste Menü vergisst«).
+    ## Auch wenn der Zeiger das Fenster verlässt
+    Zeige(ui; s; ui/KennungAus(ui/KennungAus(z/unter; »menü«); »Vier«)).
+    ui/MausWeg().
+    Bau(ui; s).
+    PrüfeWahr(kind/markiert == -1; »#382 Zeiger aus dem Fenster«).
+    Drücke(ui; s; { /taste = /Escape }).
+    Drücke(ui; s; { /taste = /Escape }).
+    PrüfeWahr(¬z/offen; »#382 Menü wieder zu«).
+}
+
+PrüfeListen || (ui | *Wieland; s | *Prüfstand)
+{
+    ## Auswahlfeld
+    s/seite = /Auswahl.
+    für 0..2 { Bau(ui; s). }
+    feld | Kennung = ui/Kennung(»farbe«).
+    a | *AuswahlZustand = Zustand(ui; AuswahlZustand; feld).
+    Klicke(ui; s; feld).
+    GeheWeg(ui; s).
+    PrüfeWahr(a/offen ∧ a/markiert == 0; »#382 die Wahl bleibt hervorgehoben, bis der Zeiger in der Liste war«).
+    Zeige(ui; s; ZeileVon(ui; »farbe«; »Grün«)).
+    PrüfeWahr(a/markiert == 1; »#382 Auswahlfeld: der Zeiger hebt hervor«).
+    GeheWeg(ui; s).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(¬a/offen ∧ s/farbe == 0; »#382 Auswahlfeld: die Wahl bleibt«).
+    Klicke(ui; s; feld).
+    Zeige(ui; s; ZeileVon(ui; »farbe«; »Grün«)).
+    GeheWeg(ui; s).
+    Drücke(ui; s; { /taste = /Runter }).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(s/farbe == 2; »#382 Auswahlfeld: die Pfeile gehen dort weiter«).
+
+    ## Kombifeld
+    s/seite = /Kombi.
+    für 0..2 { Bau(ui; s). }
+    ui/FordereFokus(ui/Kennung(»stadt«)).
+    Bau(ui; s).
+    Drücke(ui; s; { /taste = /Runter }).
+    Zeige(ui; s; ZeileVon(ui; »stadt«; »Blau«)).
+    GeheWeg(ui; s).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(s/stadt/länge == 0; »#382 Kombifeld: die Eingabetaste übernimmt nichts«).
+
+    ## Mehrfachauswahl
+    s/seite = /Mehrfach.
+    für 0..2 { Bau(ui; s). }
+    Klicke(ui; s; ui/Kennung(»farben«)).
+    Zeige(ui; s; ZeileVon(ui; »farben«; »Grün«)).
+    GeheWeg(ui; s).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(¬s/farben[0] ∧ ¬s/farben[1] ∧ ¬s/farben[2]; »#382 Mehrfachauswahl: die Eingabetaste schaltet nichts«).
+    Drücke(ui; s; { /taste = /Hoch }).
+    Drücke(ui; s; { /taste = /Eingabe }).
+    PrüfeWahr(s/farben[0] ∧ ¬s/farben[1]; »#382 Mehrfachauswahl: die Pfeile gehen dort weiter«).
+}
+
+## Die Kennung der Zeile `zeile` in der Liste des Felds `feld`
+ZeileVon || (ui | *Wieland; feld | Text; zeile | Text) -> Kennung
+{
+    ergo ui/KennungAus(ui/Kennung(feld); zeile).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriftsatz«).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Wieland«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    s | Prüfstand = {}.
+    s/text = Textwirt/Neu().
+    s/stadt = Textwirt/Neu().
+    final s/text/Freigeben().
+    final s/stadt/Freigeben().
+
+    PrüfeRad(&ui; &s).
+    PrüfeZeilenende(&ui; &s).
+    PrüfeMenü(&ui; &s).
+    PrüfeListen(&ui; &s).
+
+    #ausgabe 1618.
+    ergo 0.
+}

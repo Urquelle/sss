@@ -14,6 +14,7 @@
 #lade "textfeld.sss"
 #lade "eingabe.sss"
 #lade "steuerung.sss"
+#lade "regler.sss"
 #import "std/kern.sss".
 #import "std/mathe.sss".
 #import "std/mathe/rechteck.sss".
@@ -77,6 +78,7 @@ Linealzustand || schablone
     start, vorher | D32.
     zieht | Bool.
     bereit | Bool.
+    rad | Radrest.
 }
 
 ##* Malt das Lineal unter der festen Marke
@@ -327,8 +329,10 @@ impl Wieland
                 dx; dy |= ego/NimmRad(id).
                 rad | D32 = dy.
                 wenn Abs(dx) > Abs(dy) { rad = dx * richtung. }
-                wenn rad > 0,0 { neu -= 1,0. } sonst wenn rad < 0,0 { neu += 1,0. }
+                ## ein Schritt je Raste, so schnell das Rad auch dreht; ein Touchpad sammelt Bruchteile
+                wenn rad != 0,0 { neu -= z/rad/Ganze(Begrenze(rad; -1,0; 1,0)). }
             }
+            sonst { z/rad/rest = 0,0. }
             wenn i/fokussiert
             {
                 weit | D32 = 1,0.
@@ -404,6 +408,7 @@ Walzenzustand || schablone
     start, vorher | D32.
     zieht | Bool.
     bereit | Bool.
+    rad | Radrest.
 }
 
 ZifferblattStil || schablone
@@ -565,8 +570,9 @@ impl Wieland
             wenn i/schwebt
             {
                 *; dy |= ego/NimmRad(id).
-                wenn dy > 0,0 { weg = -1. } sonst wenn dy < 0,0 { weg = 1. }
+                wenn dy != 0,0 { weg = 0 - G32(z/rad/Ganze(Begrenze(dy; -1,0; 1,0))). }
             }
+            sonst { z/rad/rest = 0,0. }
             wenn i/fokussiert
             {
                 wenn ego/NimmTaste(/Hoch) { weg = -1. }

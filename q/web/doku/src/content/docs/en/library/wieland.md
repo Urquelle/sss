@@ -577,7 +577,7 @@ changed it in this frame, the label is the id, and everything works with the key
 
 | Component | Your value | Notes |
 |---|---|---|
-| `Textbereich` | `*Textwirt` | Multi-line text with word wrap. `Hoch` and `Runter` keep the column, `BildAuf` and `BildAb` page, `Pos1` and `Ende` go to the line ends, the wheel scrolls. Cursor, selection, clipboard and undo work as in `Textfeld` |
+| `Textbereich` | `*Textwirt` | Multi-line text with word wrap. `Hoch` and `Runter` keep the column, `BildAuf` and `BildAb` page, `Pos1` and `Ende` go to the line ends, also where a long word breaks, the wheel scrolls. Cursor, selection, clipboard and undo work as in `Textfeld` |
 | `Zahlenfeld` | `*D64` | A text field that only takes numbers, with `klein`, `groß`, `nachkomma`, arrow keys and minus/plus buttons on the right inside the field (`Umschalt`: ten times as much; the button at a limit is disabled), an optional `einheit` inside the field after the value and an optional `symbol` |
 | `Währungsfeld` | `*G64` | The amount in the smallest unit (cents), shown and typed in the main currency: no floating-point error in a price. The currency sign stands inside the field; `mit_stufen` adds the buttons |
 | `Schlagwortfeld` | `*Liste[Textwirt]` | Tags with a cross. A comma or `Eingabe` closes a word, `Rücktaste` in the empty field takes the last tag back. You own the words (`SchlagwörterFreigeben`) |
@@ -589,7 +589,7 @@ changed it in this frame, the label is the id, and everything works with the key
 | `Zeitwähler` | `*Uhrzeit` | A grid of hours and minutes (`minuten_schritt`); closed, `Hoch` and `Runter` change the minutes. `zwölf_stunden` shows a 12-hour clock with AM and PM |
 | `Farbwähler` | `*Farbe` | A field of saturation and brightness, a hue band, eight swatches and `#RRGGBB`; it keeps the hue of a gray and the alpha |
 | `Emojiwähler` | `*Textwirt` | A scrolling grid of 240 emojis in five categories, plus the recently used ones, with a choice of skin tones. Pass `zuletzt` (a `*Textwirt`) and `hautton` (a `*N32`) to keep both in your program. The tone is stored in the text, but the embedded font cannot show it. Shown in the embedded monochrome emoji font; others need your own font via `FügeErsatzschriftHinzu` |
-| `Drehregler` | `*D32` | A knob: drag (with `Umschalt` finer), wheel, arrows, double click for the default. `ab_mitte` fills from the centre (balance), `logarithmisch` suits frequencies |
+| `Drehregler` | `*D32` | A knob: drag (with `Umschalt` finer), wheel, arrows, double click for the default. `ab_mitte` fills from the centre (balance), `logarithmisch` suits frequencies. One notch of the wheel moves 2 % of the track, but at least one `schritt`; a touchpad adds up fractions. The wheel on a `Fader` works the same |
 | `Fader` | `*D32` | A slider with a handle, vertical or `waagerecht`. `marken` labels the track, `pegel` draws a live level per channel beside it |
 | `Bewertung` | `*D32` | Stars with a preview on hover, `halbe`, `schreibgeschützt`; the same star again clears it |
 | `Kürzelrekorder` | `*Tastenkürzel` | Records the next key combination; `Escape` cancels, `Rücktaste` clears |
@@ -651,7 +651,7 @@ wahl | G32 = ui/Befehlspalette(»commands«; &palette; befehle).
 
 | Component | What it is | Notes |
 |---|---|---|
-| `Menüknopf` | A button with a menu below | Modal: a press beside it closes the menu and hits nothing else. `Runter`, `Eingabe` or `Leertaste` on the focused button open it with the first entry marked |
+| `Menüknopf` | A button with a menu below | Modal: a press beside it closes the menu and hits nothing else. `Runter`, `Eingabe` or `Leertaste` on the focused button open it with the first entry marked. When the pointer leaves the menu, no entry is marked any more; the arrows go on from where it was. The lists of `Auswahlfeld`, `Kombifeld` and `Mehrfachauswahl` do the same (`d/beispiel_wieland_zeiger.sss`) |
 | `Kontextmenü(ziel)` | A menu at a right click on `ziel` | Also `Umschalt+F10` while `ziel` has the focus. The target must take input (a button, or a box with `kennung` and `interaktiv`) |
 | `Menüleiste` / `l/Menü(titel)` | File, Edit, View | A press opens a menu; while one is open, hovering another title switches. `F10` puts the keyboard on the bar; `Links` and `Rechts` move, also inside an open menu. `Alt` and a letter open a menu: the first letter A to Z of its title that no title before it has. It is underlined while `Alt` is held. Not modal |
 | Menu entries | `m/Eintrag`, `m/Untermenü`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (see below), `angehakt`, `gefahr`, `deaktiviert`. `Hoch`, `Runter`, `Pos1` and `Ende` skip disabled entries; `Eingabe` or `Leertaste` choose; typing jumps to the next entry that starts that way; the menu takes the focus and gives it back when it closes |

@@ -66,6 +66,8 @@ MenüZustand || schablone
     offen | Bool.
     ##* Der hervorgehobene Eintrag (-1: keiner)
     markiert | G32.
+    ##* Der Eintrag, den der Zeiger beim Verlassen des Menüs hervorgehoben hatte (-1: keiner): Von dort gehen die Pfeile weiter
+    verlassen | G32.
     ##* Die Einträge des vorigen Einzelbilds und welche davon gesperrt waren
     anzahl | G32.
     gesperrt | [32]Bool.
@@ -325,6 +327,7 @@ impl Wieland
         z/offen = wahr.
         z/wahl = -1.
         z/markiert = -1.
+        z/verlassen = -1.
         z/zum_ersten = art == /Tastatur.
         z/mit_maus = unwahr.
         z/unter = 0.
@@ -367,6 +370,16 @@ impl Wieland
         ergo ego/ÜberMenü(ego/Untermenüzustand(z/unter); ego/KennungAus(z/unter; »menü«)).
     }
 
+    ##* Hat der Zeiger das Menü verlassen, ist nicht mehr hervorgehoben, was er hervorgehoben hat. Sonst löste die
+    ##* Eingabetaste etwas aus, worauf er längst nicht mehr zeigt.
+    MenüVerlassen || (*ego; z | *MenüZustand; menü | Kennung)
+    {
+        wenn ¬z/mit_maus ∨ z/markiert < 0 ∨ (ego/eingabe/zeiger_da ∧ ego/ÜberMenü(z; menü)) { ergo. }
+        z/verlassen = z/markiert.
+        z/markiert = -1.
+        z/mit_maus = unwahr.
+    }
+
     ##* Das innerste offene Untermenü oder das Menü selbst: Es bekommt die Tasten
     InnerstesMenü || (*ego; z | *MenüZustand) -> *MenüZustand
     {
@@ -390,10 +403,16 @@ impl Wieland
     MenüTasten || (*ego; z | *MenüZustand)
     {
         vorher | G32 = z/markiert.
-        wenn ego/NimmTaste(/Runter) { z/markiert = ego/MenüNächster(z; z/markiert; 1). }
+        ab | G32 = z/markiert.
+        wenn ab < 0 { ab = z/verlassen. }
+        wenn ego/NimmTaste(/Runter)
+        {
+            z/markiert = ego/MenüNächster(z; ab; 1).
+            ab = z/markiert.
+        }
         wenn ego/NimmTaste(/Hoch)
         {
-            von | G32 = z/markiert.
+            von | G32 = ab.
             wenn von < 0 { von = z/anzahl. }
             z/markiert = ego/MenüNächster(z; von; -1).
         }
@@ -447,8 +466,12 @@ impl Wieland
         z/gewählt = unwahr.
         z/sucht = unwahr.
         z/wahl = -1.
-        ## die Tasten gehören dem innersten Menü
-        wenn z/unter == 0 { ego/MenüTasten(z). }
+        ## die Tasten gehören dem innersten Menü; das darüber behält den Eintrag, zu dem es gehört
+        wenn z/unter == 0
+        {
+            ego/MenüVerlassen(z; menü).
+            ego/MenüTasten(z).
+        }
         z/auf_untermenü = unwahr.
         wenn ort/eltern == /Nichts ∧ ¬ort/neu ∧ (ego/eingabe/drücke_links > 0 ∨ ego/eingabe/drücke_rechts > 0)
         {

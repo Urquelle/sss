@@ -18,6 +18,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`PufferSchreiber`, `Schreiber` und `Leser` kopieren am Stück (`std/ea.sss`, `sss-zhh2`):** Auch `SchreibeRoh`, `SchreibeAlle` und `LeseGenau` gingen Byte für Byte vor. 1 MiB dauert in der VM ohne JIT und Optimierung jetzt 0,1 bis 1,6 ms statt 1,4 bis 2,8 s, mit JIT unter 0,1 ms statt 7 bis 19 ms. Ein `Schreiber` mit leerem Puffer meldet bei `SchreibeAlle` jetzt `/PufferVoll`, statt mit einem Indexfehler abzubrechen.
 
 ### Behoben
+- **Wieland: Mausrad an Reglern mit grobem Schritt (`sss-fxst.1`):** `Drehregler` und `Fader` blieben stehen, wenn `schritt` über 4 % der Spanne lag. Jetzt geht jede Raste mindestens einen Schritt. Beispiel für diesen und die beiden nächsten Punkte: `d/beispiel_wieland_zeiger.sss`.
+  - **Touchpads:** Kleine Bewegungen sammeln sich, bis ein Schritt daraus wird. `Linealregler` und `Walzenwähler` machten aus jeder einen ganzen Schritt und liefen davon.
+- **Wieland: `Ende` im `Textbereich` (`sss-fxst.2`):** Brach ein langes Wort um, ging jeder Druck auf `Ende` eine Zeile weiter. Jetzt bleibt der Cursor am Ende der Zeile, auch nach einem Klick rechts daneben. Eine Auswahl über so einen Umbruch ist jetzt bis zum Zeilenende hinterlegt.
+- **Wieland: Menü ohne Zeiger (`sss-fxst.3`):** Verließ der Zeiger ein Menü, blieb der letzte Eintrag hervorgehoben, und die Eingabetaste löste ihn aus. Jetzt ist dann nichts mehr hervorgehoben; die Pfeile gehen dort weiter, wo der Zeiger war. Ebenso in `Auswahlfeld`, `Kombifeld` und `Mehrfachauswahl`.
 - **`weiche` mit Feldmustern auf Sichten (`sss-l40a`):** `weiche sicht { [a; b] => … }` verglich die Länge nicht und las falschen Speicher statt der Elemente. Jetzt passt `[a; b]` nur auf genau zwei Elemente und `[a; b; ..]` auf mindestens zwei. Eine `weiche` ohne `sonst` muss jede Länge abdecken, etwa mit `[]` und `[erster; ..]`; sonst meldet der Ersteller E0037. Beispiel: `d/beispiel_muster_sicht.sss`.
 
 ## [0.68.2] - 2026-12-31

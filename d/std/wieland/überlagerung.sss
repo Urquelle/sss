@@ -76,13 +76,69 @@ impl Tippwort
     }
 }
 
+##* Die hervorgehobene Zeile einer offenen Liste. Sie folgt dem Zeiger und der Tastatur.
+Listenmarke || schablone
+{
+    ##* Die Zeile (-1: keine)
+    markiert | G32.
+    ##* Die Zeile, die der Zeiger beim Verlassen der Liste hervorgehoben hatte (-1: keine): Von dort gehen die Pfeile weiter
+    verlassen | G32.
+    ##* Der Zeiger hat `markiert` gesetzt, nicht die Tastatur
+    mit_maus | Bool.
+    ##* Wo der Zeiger im vorigen Einzelbild war: nur Bewegung hebt hervor, sonst gewinnt die Tastatur
+    maus_x, maus_y | D32.
+}
+
+impl Listenmarke
+{
+    ##* Die Liste geht auf, hervorgehoben ist `nr`
+    Beginne || (*ego; ui | *Wieland; nr | G32)
+    {
+        ego/Setze(nr).
+        ego/verlassen = -1.
+        ego/maus_x = ui/MausX().
+        ego/maus_y = ui/MausY().
+    }
+
+    ##* Hebt `nr` hervor, wo auch immer der Zeiger steht
+    Setze || (*ego; nr | G32)
+    {
+        ego/markiert = nr.
+        ego/mit_maus = unwahr.
+    }
+
+    ##* Der Zeiger steht auf der Zeile `nr`; ruht er dort, bleibt es bei der Tastatur
+    Folge || (*ego; ui | *Wieland; nr | G32)
+    {
+        wenn ui/MausX() == ego/maus_x ∧ ui/MausY() == ego/maus_y { ergo. }
+        ego/markiert = nr.
+        ego/mit_maus = wahr.
+    }
+
+    ##* Hat der Zeiger die Liste `liste` verlassen, ist nicht mehr hervorgehoben, was er hervorgehoben hat. Sonst löste die
+    ##* Eingabetaste etwas aus, worauf er längst nicht mehr zeigt.
+    Verlasse || (*ego; ui | *Wieland; liste | Kennung)
+    {
+        wenn ¬ego/mit_maus ∨ ego/markiert < 0 ∨ ui/ZeigerIn(liste) { ergo. }
+        ego/verlassen = ego/markiert.
+        ego/markiert = -1.
+    }
+
+    ##* `schritt` Zeilen weiter (negativ: zurück), höchstens bis zum Ende der `anzahl` Zeilen
+    Gehe || (*ego; schritt | G32; anzahl | G32)
+    {
+        ab | G32 = ego/markiert.
+        wenn ab < 0 { ab = ego/verlassen. }
+        wenn anzahl <= 0 ∨ (ab < 0 ∧ schritt < 0) { ergo. }
+        ego/Setze(Begrenze(ab + schritt; 0; anzahl - 1)).
+    }
+}
+
 AuswahlZustand || schablone
 {
     offen | Bool.
     ##* Die Möglichkeit, die in der Liste hervorgehoben ist
-    markiert | G32.
-    ##* Wo der Zeiger im vorigen Einzelbild war: nur Bewegung hebt hervor, sonst gewinnt die Tastatur
-    maus_x, maus_y | D32.
+    mit marke | Listenmarke.
     tippwort | Tippwort.
 }
 
@@ -101,6 +157,8 @@ REGISTER_WINKEL || 56,0.
 
 ## So hoch wird eine Liste unter einem Feld höchstens, in Punkten; längere blättern
 LISTE_HÖHE_MAX || 300,0.
+##* So viele Zeilen gehen Bild auf und Bild ab in einer Liste
+LISTE_SEITE || 8.
 
 ##* Beschreibung eines Dialogs
 DialogStil || schablone
@@ -357,6 +415,7 @@ impl Wieland
         geöffnet | Bool = ¬z/offen.
         wenn aktiv ∧ z/offen
         {
+            z/Verlasse(ego; menü).
             wenn i/geklickt
             {
                 ## Eingabe- oder Leertaste wählen die hervorgehobene Möglichkeit
@@ -374,12 +433,12 @@ impl Wieland
                     z/offen = unwahr.
                     ego/FordereFokus(id).
                 }
-                wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
-                wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
-                wenn ego/NimmTaste(/BildAb) { z/markiert = Min(z/markiert + 8; anzahl - 1). }
-                wenn ego/NimmTaste(/BildAuf) { z/markiert = Max(z/markiert - 8; Min(0; anzahl - 1)). }
-                wenn ego/NimmTaste(/Pos1) ∧ anzahl > 0 { z/markiert = 0. }
-                wenn ego/NimmTaste(/Ende) { z/markiert = anzahl - 1. }
+                wenn ego/NimmTaste(/Runter) { z/Gehe(1; anzahl). }
+                wenn ego/NimmTaste(/Hoch) { z/Gehe(-1; anzahl). }
+                wenn ego/NimmTaste(/BildAb) { z/Gehe(LISTE_SEITE; anzahl). }
+                wenn ego/NimmTaste(/BildAuf) { z/Gehe(-LISTE_SEITE; anzahl). }
+                wenn ego/NimmTaste(/Pos1) ∧ anzahl > 0 { z/Setze(0). }
+                wenn ego/NimmTaste(/Ende) { z/Setze(anzahl - 1). }
                 ego/AuswahlTippen(z; optionen).
                 wenn ego/eingabe/drücke_links > 0
                 {
@@ -398,25 +457,19 @@ impl Wieland
             wenn i/geklickt
             {
                 z/offen = wahr.
-                z/markiert = *stand.
-                z/maus_x = ego/MausX().
-                z/maus_y = ego/MausY().
+                z/Beginne(ego; *stand).
             }
             sonst wenn i/fokussiert ∧ ego/NimmTaste(/Runter)
             {
                 z/offen = wahr.
-                z/markiert = *stand.
-                z/maus_x = ego/MausX().
-                z/maus_y = ego/MausY().
+                z/Beginne(ego; *stand).
             }
             sonst wenn i/fokussiert
             {
-                z/markiert = *stand.
+                z/Beginne(ego; *stand).
                 wenn ego/AuswahlTippen(z; optionen)
                 {
                     z/offen = wahr.
-                    z/maus_x = ego/MausX().
-                    z/maus_y = ego/MausY().
                 }
             }
         }
@@ -497,7 +550,7 @@ impl Wieland
                                 b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
                                 rid | Kennung = ego/Kennung(optionen[N64(n)]).
                                 ri | Interaktion = ego/Interagiere(rid).
-                                wenn ri/schwebt ∧ (ego/MausX() != z/maus_x ∨ ego/MausY() != z/maus_y) { z/markiert = nr. }
+                                wenn ri/schwebt { z/Folge(ego; nr). }
                                 füllung | Farbe = {}.
                                 wenn z/markiert == nr { füllung = ego/Farbe(/Schweben). }
                                 wenn ri/gedrückt { füllung = ego/Farbe(/Aktiv). }
@@ -550,7 +603,7 @@ impl Wieland
             b | Beschriftung = Beschriftung/Von(optionen[n]).
             wenn z/tippwort/Passt(b/anzeige)
             {
-                z/markiert = G32(n).
+                z/Setze(G32(n)).
                 ergo wahr.
             }
         }

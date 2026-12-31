@@ -565,7 +565,7 @@ Einzelbild geändert hat, die Beschriftung ist die Kennung, und alles geht mit d
 
 | Komponente | Eigener Wert | Hinweise |
 |---|---|---|
-| `Textbereich` | `*Textwirt` | mehrzeiliger Text mit Umbruch an Wörtern. `Hoch` und `Runter` halten die Spalte, `BildAuf` und `BildAb` blättern seitenweise, `Pos1` und `Ende` gehen an die Zeilenenden, das Rad blättert. Schreibmarke, Auswahl, Zwischenablage und Rückgängig wie im `Textfeld` |
+| `Textbereich` | `*Textwirt` | mehrzeiliger Text mit Umbruch an Wörtern. `Hoch` und `Runter` halten die Spalte, `BildAuf` und `BildAb` blättern seitenweise, `Pos1` und `Ende` gehen an die Zeilenenden, auch wo ein langes Wort umbricht, das Rad blättert. Schreibmarke, Auswahl, Zwischenablage und Rückgängig wie im `Textfeld` |
 | `Zahlenfeld` | `*D64` | ein Textfeld nur für Zahlen, mit `klein`, `groß`, `nachkomma`, Pfeiltasten und Knöpfen für minus und plus rechts im Feld (`Umschalt`: zehnmal so viel; an einer Grenze ist der Knopf gesperrt), auf Wunsch einer `einheit` im Feld hinter dem Wert und einem `symbol` |
 | `Währungsfeld` | `*G64` | der Betrag in der kleinsten Einheit (Cent), gezeigt und getippt in der Hauptwährung: kein Gleitkommafehler in einem Preis. Das Währungszeichen steht im Feld; `mit_stufen` ergänzt die Knöpfe |
 | `Schlagwortfeld` | `*Liste[Textwirt]` | Schlagwörter mit Kreuz. Ein Komma oder `Eingabe` schließt ein Wort ab, `Rücktaste` im leeren Feld holt das letzte zurück. Die Wörter gehören dem Programm (`SchlagwörterFreigeben`) |
@@ -577,7 +577,7 @@ Einzelbild geändert hat, die Beschriftung ist die Kennung, und alles geht mit d
 | `Zeitwähler` | `*Uhrzeit` | ein Gitter aus Stunden und Minuten (`minuten_schritt`); zugeklappt ändern `Hoch` und `Runter` die Minuten. `zwölf_stunden` zeigt eine Uhr mit zwölf Stunden, AM und PM |
 | `Farbwähler` | `*Farbe` | ein Feld aus Sättigung und Helligkeit, ein Farbtonband, acht Farbfelder und `#RRGGBB`; er behält den Farbton eines Graus und das Alpha |
 | `Emojiwähler` | `*Textwirt` | ein blätterndes Gitter aus 240 Emojis in fünf Gruppen, dazu die zuletzt benutzten, mit Wahl des Hauttons. Mit `zuletzt` (ein `*Textwirt`) und `hautton` (ein `*N32`) behält man beides im Programm. Der Ton steht im Text, die eingebettete Schrift kann ihn aber nicht zeigen. Gezeigt wird die eingebettete einfarbige Emojischrift; andere brauchen eine eigene Schrift über `FügeErsatzschriftHinzu` |
-| `Drehregler` | `*D32` | ein Drehknopf: Ziehen (mit `Umschalt` feiner), Rad, Pfeile, Doppelklick für die Vorgabe. `ab_mitte` füllt von der Mitte aus (Balance), `logarithmisch` passt zu Frequenzen |
+| `Drehregler` | `*D32` | ein Drehknopf: Ziehen (mit `Umschalt` feiner), Rad, Pfeile, Doppelklick für die Vorgabe. `ab_mitte` füllt von der Mitte aus (Balance), `logarithmisch` passt zu Frequenzen. Eine Raste des Rads geht 2 % der Bahn, mindestens aber einen `schritt`; ein Touchpad sammelt Bruchteile. Das Rad am `Fader` ebenso |
 | `Fader` | `*D32` | ein Schieber mit Griff, senkrecht oder `waagerecht`. `marken` beschriftet die Bahn, `pegel` zeichnet daneben einen laufenden Pegel je Kanal |
 | `Bewertung` | `*D32` | Sterne mit Vorschau unter dem Zeiger, `halbe`, `schreibgeschützt`; derselbe Stern noch einmal löscht sie |
 | `Kürzelrekorder` | `*Tastenkürzel` | nimmt die nächste Tastenkombination auf; `Escape` bricht ab, `Rücktaste` löscht |
@@ -639,7 +639,7 @@ wahl | G32 = ui/Befehlspalette(»befehle«; &palette; befehle).
 
 | Komponente | Was sie ist | Hinweise |
 |---|---|---|
-| `Menüknopf` | ein Knopf mit einem Menü darunter | modal: Ein Druck daneben schließt das Menü und trifft sonst nichts. `Runter`, `Eingabe` oder `Leertaste` auf dem Knopf mit Fokus öffnen es, der erste Eintrag ist hervorgehoben |
+| `Menüknopf` | ein Knopf mit einem Menü darunter | modal: Ein Druck daneben schließt das Menü und trifft sonst nichts. `Runter`, `Eingabe` oder `Leertaste` auf dem Knopf mit Fokus öffnen es, der erste Eintrag ist hervorgehoben. Verlässt der Zeiger das Menü, ist kein Eintrag mehr hervorgehoben; die Pfeile gehen dort weiter, wo er war. So auch in den Listen von `Auswahlfeld`, `Kombifeld` und `Mehrfachauswahl` (`d/beispiel_wieland_zeiger.sss`) |
 | `Kontextmenü(ziel)` | ein Menü bei Rechtsklick auf `ziel` | auch mit `Umschalt+F10`, solange `ziel` den Fokus hat. Das Ziel muss Eingaben nehmen (ein Knopf oder ein Kasten mit `kennung` und `interaktiv`) |
 | `Menüleiste` / `l/Menü(titel)` | Datei, Bearbeiten, Ansicht | ein Druck öffnet ein Menü; ist eines offen, wechselt der Zeiger über einem anderen Titel dorthin. `F10` setzt die Tastatur auf die Leiste; `Links` und `Rechts` wechseln, auch in einem offenen Menü. `Alt` und ein Buchstabe öffnen ein Menü: der erste Buchstabe A bis Z seines Titels, den kein Titel davor hat. Er ist unterstrichen, solange `Alt` gehalten wird. Nicht modal |
 | Menüeinträge | `m/Eintrag`, `m/Untermenü`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (siehe unten), `angehakt`, `gefahr`, `deaktiviert`. `Hoch`, `Runter`, `Pos1` und `Ende` überspringen gesperrte Einträge; `Eingabe` oder `Leertaste` wählen; Tippen springt zum nächsten Eintrag, der so beginnt; das Menü nimmt den Fokus und gibt ihn beim Schließen zurück |

@@ -117,6 +117,10 @@ TextfeldZustand || schablone
     ##* `wunsch_cursor` steht. `letzter` ist der Cursor beim letzten Zeichnen (der Bereich blättert, wenn er sich bewegt).
     wunsch_x | D32.
     wunsch_cursor, letzter | N64.
+    ##* Textbereich: Der Cursor steht am Ende der Zeile, nicht am Anfang der nächsten, solange er bei `ende_cursor` steht.
+    ##* Nur wo ein langes Wort umbricht, ist das dasselbe Byte.
+    umbruch | Umbruchseite.
+    ende_cursor | N64.
     ##* Zeit der letzten Eingabe; von hier aus blinkt der Cursor
     änderung | D64.
     ##* Art der letzten Änderung: 0 keine, 1 Tippen, 2 Löschen, 3 anderes; gleiche Arten bilden einen Rückgängig-Schritt
@@ -126,6 +130,23 @@ TextfeldZustand || schablone
     ##* Ein Einfügen wartet auf die Zwischenablage (seit `einfügen_seit`)
     einfügen_erwartet | Bool.
     einfügen_seit | D64.
+}
+
+impl TextfeldZustand
+{
+    ##* Auf welcher Seite eines Umbruchs mitten im Wort der Cursor steht
+    Seite || (*ego) -> Umbruchseite
+    {
+        wenn ego/ende_cursor != ego/cursor { ergo /Danach. }
+        ergo ego/umbruch.
+    }
+
+    ##* Der Cursor kommt nach `stelle` und gehört dort ans Ende der Zeile
+    StelleAnsEnde || (*ego; stelle | N64)
+    {
+        ego/umbruch = /Davor.
+        ego/ende_cursor = stelle.
+    }
 }
 
 ##* So viele Rückgängig-Schritte bleiben erhalten

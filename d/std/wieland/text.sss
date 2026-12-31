@@ -123,6 +123,15 @@ TEXT_GRÖSSE_STANDARD || 13,0.
 ## Noch kein Absatz in `Schriftsatz/bidi`
 OHNE_ABSATZ || N64/MAX.
 
+##* Zu welcher Zeile eine Stelle gehört, an der ein zu langes Wort umbricht
+Umbruchseite || variante(N8)
+{
+    ##* An den Anfang der Zeile danach
+    Danach.
+    ##* Ans Ende der Zeile davor
+    Davor.
+}
+
 ##* Eine Zeile des gesetzten Texts: Bytes `von` bis `bis` des Texts, ohne den Zeilenumbruch
 Textzeile || schablone
 {
@@ -879,9 +888,15 @@ impl Schriftsatz
         ergo l/bis.
     }
 
+    ##* Ob die gelegte Zeile `k` die vorige mitten im Wort fortsetzt: Das Ende der einen ist der Anfang der anderen
+    BrichtImWort || (*ego; k | N64) -> Bool
+    {
+        ergo k > 0 ∧ k < ego/zeilen/länge ∧ ego/zeilen[k - 1]/bis == ego/zeilen[k]/von.
+    }
+
     ##* Die Stelle (logisch, relativ zur oberen linken Ecke) und Höhe der Zeile vor dem Byte `index` von `text`;
-    ##* für Cursor und Auswahl
-    StelleVonZeichen || (*ego; text | Text; stil | *Textstil; skalierung | D32; breite | D32; index | N64)
+    ##* für Cursor und Auswahl. Bricht die Zeile genau dort mitten im Wort um, sagt `seite`, welche der beiden gemeint ist.
+    StelleVonZeichen || (*ego; text | Text; stil | *Textstil; skalierung | D32; breite | D32; index | N64; seite | Umbruchseite = /Danach)
         -> (x | D32; y | D32; höhe | D32)
     {
         ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; skalierung).
@@ -895,6 +910,7 @@ impl Schriftsatz
         {
             wenn ego/zeilen[j]/von <= index { k = j. }
         }
+        wenn seite == /Davor ∧ ego/BrichtImWort(k) ∧ ego/zeilen[k]/von == index { k -= 1. }
         l | Textzeile = ego/zeilen[k].
         bis | N64 = index.
         wenn bis > l/bis { bis = l/bis. }

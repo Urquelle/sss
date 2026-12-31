@@ -3977,6 +3977,18 @@ impl Wieland
         }
     }
 
+    ##* Ob der Zeiger im Fenster ist und im Rechteck der Kennung aus dem vorigen Einzelbild steht, gleich was darüber liegt
+    ZeigerIn || (*ego; kennung | Kennung) -> Bool
+    {
+        wenn ¬ego/eingabe/zeiger_da { ergo unwahr. }
+        weiche ego/Vorbild(kennung)
+        {
+            /Etwas(r) => { ergo r/Enthält(ego/MausX(); ego/MausY()). }
+            /Nichts => { ergo unwahr. }
+        }
+        unerreichbar.
+    }
+
     ##* Nimmt den ersten Tastendruck dieser Taste in diesem Einzelbild, damit ihn nur eine Komponente bekommt
     NimmTaste || (*ego; taste | Taste) -> Bool
     {

@@ -60,6 +60,7 @@ TextbereichInhalt || schablone
     stil | Textstil.
     skalierung | D32.
     cursor, anker | N64.
+    seite | Umbruchseite.
     z | *TextfeldZustand.
     fokus, blinkt_an | Bool.
     farbe, platz_farbe, auswahl, strich, leiste | Farbe.
@@ -119,14 +120,14 @@ impl TextbereichInhalt
                 }
                 wenn umbruch_zeigen ∧ bis > l/bis ∧ von <= l/bis
                 {
-                    xe; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; b).
+                    xe; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; b; /Davor).
                     wenn Schriftsatz/LäuftRnl(ego/anzeige; &ego/stil) { xe -= 4,0. }
                     z/RundRechteck({ /x = r/x + xe; /y = r/y + oben + ab; /breite = 4,0; /höhe = hoch }; rund; farbe).
                 }
                 weiter.
             }
             x0; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; a).
-            x1; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; b).
+            x1; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; b; /Davor).
             ## eine mitgewählte Zeilenschaltung zeigt ein kleines Stück Auswahl über das Ende hinaus
             wenn umbruch_zeigen ∧ bis > l/bis ∧ von <= l/bis { x1 += 4,0. }
             z/RundRechteck({ /x = r/x + x0; /y = r/y + oben + ab; /breite = x1 - x0; /höhe = hoch }; rund; farbe).
@@ -141,7 +142,7 @@ impl Maler für TextbereichInhalt
         breite | D32 = rechteck/breite.
         *; gesamt |= ego/satz/Maß(ego/anzeige; &ego/stil; ego/skalierung; breite).
         *; lh |= ego/satz/Maß(»Ag«; &ego/stil; ego/skalierung).
-        cx; cy; ch |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; ego/cursor).
+        cx; cy; ch |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; ego/cursor; ego/seite).
         ## blättert nur, wenn der Cursor sich bewegt hat, damit das Mausrad ungestört bleibt
         sc | D32 = ego/z/blätter_stelle.
         wenn gesamt <= rechteck/höhe { sc = 0,0. }
@@ -421,11 +422,22 @@ impl Wieland
 
 impl Wieland
 {
+    ##* Das Byte an der Stelle `x`, `y` des Textes. Merkt sich, ob sie am Ende einer Zeile liegt, deren Wort weitergeht.
+    TextbereichTreffer || (*ego; z | *TextfeldZustand; anzeige | Text; ts | *Textstil; breite | D32; x | D32; y | D32) -> N64
+    {
+        sk | *Schriftsatz = ego/Schriften().
+        idx | N64 = sk/ZeichenAnStelle(anzeige; ts; ego/skalierung; breite; x; y).
+        *; oben; * |= sk/StelleVonZeichen(anzeige; ts; ego/skalierung; breite; idx).
+        z/umbruch = /Danach.
+        wenn y >= 0,0 ∧ y < oben { z/StelleAnsEnde(idx). }
+        ergo idx.
+    }
+
     ##* Der Cursor `schritt` Zeilen weiter (negativ: zurück), in der Spalte, in der er stehen will
     TextbereichZeilen || (*ego; z | *TextfeldZustand; anzeige | Text; ts | *Textstil; breite | D32; schritt | G32) -> N64
     {
         sk | *Schriftsatz = ego/Schriften().
-        cx; cy; ch |= sk/StelleVonZeichen(anzeige; ts; ego/skalierung; breite; z/cursor).
+        cx; cy; ch |= sk/StelleVonZeichen(anzeige; ts; ego/skalierung; breite; z/cursor; z/Seite()).
         wenn z/wunsch_cursor != z/cursor { z/wunsch_x = cx. }
         y | D32 = cy + ch * 0,5 + D32(schritt) * ch.
         *; gesamt |= sk/Maß(anzeige; ts; ego/skalierung; breite).
@@ -439,7 +451,7 @@ impl Wieland
             z/wunsch_cursor = anzeige/länge.
             ergo anzeige/länge.
         }
-        idx | N64 = sk/ZeichenAnStelle(anzeige; ts; ego/skalierung; breite; z/wunsch_x; y).
+        idx | N64 = ego/TextbereichTreffer(z; anzeige; ts; breite; z/wunsch_x; y).
         z/wunsch_cursor = idx.
         ergo idx.
     }
@@ -448,6 +460,8 @@ impl Wieland
     TextbereichRand || (*ego; z | *TextfeldZustand; anzeige | Text; ts | *Textstil; breite | D32; rand | Zeilenrand) -> N64
     {
         sk | *Schriftsatz = ego/Schriften().
+        seite | Umbruchseite = z/Seite().
+        z/umbruch = /Danach.
         *; *; * |= sk/StelleVonZeichen(anzeige; ts; ego/skalierung; breite; z/cursor).
         wenn sk/zeilen/länge == 0 { ergo 0. }
         k | N64 = 0.
@@ -455,8 +469,13 @@ impl Wieland
         {
             wenn sk/zeilen[N64(j)]/von <= z/cursor { k = N64(j). }
         }
+        wenn seite == /Davor ∧ sk/BrichtImWort(k) ∧ sk/zeilen[k]/von == z/cursor { k -= 1. }
         l | Textzeile = sk/zeilen[k].
-        wenn rand == /Ende { ergo l/bis. }
+        wenn rand == /Ende
+        {
+            wenn sk/BrichtImWort(k + 1) { z/StelleAnsEnde(l/bis). }
+            ergo l/bis.
+        }
         ergo l/von.
     }
 
@@ -467,8 +486,7 @@ impl Wieland
         {
             /Etwas(r) =>
             {
-                ergo ego/Schriften()/ZeichenAnStelle(anzeige; ts; ego/skalierung; r/breite; ego/MausX() - r/x;
-                                                     ego/MausY() - r/y + z/blätter_stelle).
+                ergo ego/TextbereichTreffer(z; anzeige; ts; r/breite; ego/MausX() - r/x; ego/MausY() - r/y + z/blätter_stelle).
             }
             /Nichts => {}
         }
@@ -613,6 +631,9 @@ impl Wieland
         inhalt = text/AlsText().
         wenn z/cursor > inhalt/länge { z/cursor = inhalt/länge. }
         wenn z/anker > inhalt/länge { z/anker = inhalt/länge. }
+        ## vergessen, sobald der Cursor woanders steht: Kommt er zurück, dann an den Anfang der nächsten Zeile
+        z/umbruch = z/Seite().
+        seite | Umbruchseite = z/umbruch.
         anzeige | Text = ego/KopiereText(inhalt).
         marken | []Texthervorhebung = KopiereFeld(ego; stil/hervorhebungen).
         e | Entstehung = { /cursor = z/cursor }.
@@ -627,6 +648,7 @@ impl Wieland
                 {
                     e = neu_e.
                     entsteht = wahr.
+                    seite = /Danach.
                     anzeige = e/anzeige.
                     ## was hinter der Stelle liegt, rückt mit
                     ende | N64 = Max(z/cursor; z/anker).
@@ -674,7 +696,7 @@ impl Wieland
         sonst wenn stil/schreibgeschützt { fläche = ego/Farbe(/FlächeGedämpft). }
         daten | *TextbereichInhalt = Bilddaten(ego; TextbereichInhalt; {
             /satz = ego/Schriften(); /anzeige = anzeige; /platzhalter = ego/KopiereText(stil/platzhalter);
-            /stil = ts; /skalierung = ego/skalierung; /cursor = e/cursor; /anker = anker; /z = z; /fokus = fokus;
+            /stil = ts; /skalierung = ego/skalierung; /cursor = e/cursor; /anker = anker; /seite = seite; /z = z; /fokus = fokus;
             /blinkt_an = an ∨ entsteht; /entsteht_von = e/von; /entsteht_bis = e/bis; /lage = &ego/wünsche/eingabelage; /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3);
             /strich = ego/Farbe(/AkzentText); /leiste = MitAlpha(ego/Farbe(/TextGedämpft); 0,5);
             /hervorhebungen = marken
@@ -1092,9 +1114,8 @@ KombiStil || schablone
 KombiZustand || schablone
 {
     offen | Bool.
-    ##* Der hervorgehobene Vorschlag (-1: keiner)
-    markiert | G32.
-    maus_x, maus_y | D32.
+    ##* Der hervorgehobene Vorschlag
+    mit marke | Listenmarke.
 }
 
 impl Wieland
@@ -1130,22 +1151,21 @@ impl Wieland
         wenn r/geändert
         {
             z/offen = wahr.
-            z/markiert = -1.
+            z/Beginne(ego; -1).
         }
         wenn fokus ∧ ¬z/offen ∧ ego/NimmTaste(/Runter)
         {
             z/offen = wahr.
-            z/markiert = 0.
-            z/maus_x = ego/MausX().
-            z/maus_y = ego/MausY().
+            z/Beginne(ego; 0).
         }
         gewählt | G32 = -1.
         vorher | G32 = z/markiert.
         wenn z/offen
         {
             wenn ego/NimmEscape(menü) { z/offen = unwahr. }
-            wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
-            wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
+            z/Verlasse(ego; menü).
+            wenn ego/NimmTaste(/Runter) { z/Gehe(1; anzahl). }
+            wenn ego/NimmTaste(/Hoch) { z/Gehe(-1; anzahl). }
             wenn r/bestätigt ∧ z/markiert >= 0 ∧ z/markiert < anzahl
             {
                 gewählt = z/markiert.
@@ -1199,7 +1219,7 @@ impl Wieland
                                 b | Beschriftung = Beschriftung/Von(optionen[opt]).
                                 rid | Kennung = ego/Kennung(optionen[opt]).
                                 ri | Interaktion = ego/Interagiere(rid).
-                                wenn ri/schwebt ∧ (ego/MausX() != z/maus_x ∨ ego/MausY() != z/maus_y) { z/markiert = nr. }
+                                wenn ri/schwebt { z/Folge(ego; nr). }
                                 füllung | Farbe = {}.
                                 wenn z/markiert == nr { füllung = ego/Farbe(/Schweben). }
                                 wenn ri/gedrückt { füllung = ego/Farbe(/Aktiv). }
@@ -1346,8 +1366,9 @@ impl Wieland
                     z/offen = unwahr.
                     ego/FordereFokus(id).
                 }
-                wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
-                wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
+                z/Verlasse(ego; menü).
+                wenn ego/NimmTaste(/Runter) { z/Gehe(1; anzahl). }
+                wenn ego/NimmTaste(/Hoch) { z/Gehe(-1; anzahl). }
                 wenn ego/NimmTaste(/Eingabe) ∨ (¬stil/durchsuchbar ∧ ego/NimmTaste(/Leertaste))
                 {
                     wenn z/markiert >= 0 ∧ z/markiert < anzahl
@@ -1382,9 +1403,7 @@ impl Wieland
             wenn öffnen
             {
                 z/offen = wahr.
-                z/markiert = 0.
-                z/maus_x = ego/MausX().
-                z/maus_y = ego/MausY().
+                z/Beginne(ego; 0).
                 weiche suche
                 {
                     /Etwas(s) => { s/text/Leeren(). }
@@ -1495,7 +1514,7 @@ impl Wieland
                                     ego/MeldeZugang(sid; /Textfeld; ego/Sprache()/suchen).
                                     wenn geöffnet { ego/FordereFokus(sid). }
                                     treffer = PassendeOptionen(ego; optionen; s/text/AlsText()).
-                                    wenn r/geändert { z/markiert = 0. }
+                                    wenn r/geändert { z/Setze(0). }
                                     ego/anordnung/Öffne({
                                         /art = /Spalte; /breite = /Füllen; /kennung = liste; /blättern = wahr; /interaktiv = wahr;
                                         /max_höhe = Max(Min(LISTE_HÖHE_MAX; ego/höhe - 16,0) - 8,0 - MEHRFACH_SUCHE; zeile);
@@ -1517,7 +1536,7 @@ impl Wieland
                                 b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
                                 rid | Kennung = ego/Kennung(optionen[N64(n)]).
                                 ri | Interaktion = ego/Interagiere(rid).
-                                wenn ri/schwebt ∧ (ego/MausX() != z/maus_x ∨ ego/MausY() != z/maus_y) { z/markiert = nr. }
+                                wenn ri/schwebt { z/Folge(ego; nr). }
                                 an | Bool = unwahr.
                                 wenn N64(n) < gewählt/länge { an = gewählt[N64(n)]. }
                                 füllung | Farbe = {}.

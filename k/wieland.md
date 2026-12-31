@@ -411,7 +411,7 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 
 | Komponente | Datei | Wert des Programms | Kern |
 |---|---|---|---|
-| `Textbereich` | `eingabe.sss` | `*Textwirt` | Mehrzeilig, Umbruch an Wortgrenzen, Hoch/Runter behalten die Spalte, Bild auf/ab, Pos1/Ende je Zeile, Mausrad und Leiste; Cursor, Auswahl, Zwischenablage und Rückgängig wie das Textfeld |
+| `Textbereich` | `eingabe.sss` | `*Textwirt` | Mehrzeilig, Umbruch an Wortgrenzen, Hoch/Runter behalten die Spalte, Bild auf/ab, Pos1/Ende je Zeile (bricht ein langes Wort um, sagt `Umbruchseite`, ob der Cursor am Ende der einen oder am Anfang der nächsten Zeile steht), Mausrad und Leiste; Cursor, Auswahl, Zwischenablage und Rückgängig wie das Textfeld |
 | `Zahlenfeld` | `eingabe.sss` | `*D64` | Textfeld mit Zahlenfilter (`Texteingabe`), `klein`/`groß`, `nachkomma`, Pfeiltasten und Minus/Plus rechts im Feld (Umschalt: Zehnfaches; an der Grenze gesperrt), `einheit` im Feld hinter dem Wert, `symbol` vorn |
 | `Währungsfeld` | `eingabe.sss` | `*G64` (Cent) | Wie das Zahlenfeld, aber ganzzahlig in der kleinsten Einheit; kein Gleitkommafehler im Betrag |
 | `Schlagwortfeld` | `eingabe.sss` | `*Liste[Textwirt]` | Marken mit Kreuz, Komma und Eingabetaste schließen ein Wort ab, Rücktaste im leeren Feld nimmt die letzte Marke zurück, `max_anzahl`, keine Doppelten |
@@ -423,7 +423,7 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 | `Zeitwähler` | `wähler.sss` | `*Uhrzeit` | Raster aus Stunden und Minuten (`minuten_schritt`); geschlossen ändern Hoch/Runter die Minuten, Bild auf/ab die Stunde; `zwölf_stunden` zeigt zwölf Stunden und zwei Hälften, `Uhrzeit` bleibt in 24 |
 | `Farbwähler` | `wähler.sss` | `*Farbe` | Farbfeld (Sättigung/Helligkeit) und Farbtonband zum Ziehen, acht Vorschläge, `#RRGGBB`; rechnet in HSV und behält den Farbton beim Grau; das Alpha bleibt |
 | `Emojiwähler` | `wähler.sss` | `*Textwirt` | Raster zum Blättern in fünf Kategorien zu je 48 Emojis, eine sechste für die zuletzt benutzten (`EMOJI_ZULETZT`) und sechs Hauttöne für Hände und Menschen. Beides merkt sich der Wähler, oder das Programm mit `EmojiStil/zuletzt` (`*Textwirt`) und `hautton` (`*N32`) |
-| `Drehregler` | `regler.sss` | `*D32` | Knob mit 270-Grad-Bogen; Ziehen (Umschalt feiner), Mausrad, Pfeile, Doppelklick auf den Standardwert; `ab_mitte` füllt den Bogen von oben, `logarithmisch` teilt den Weg nach Verhältnissen (beide Grenzen über 0) |
+| `Drehregler` | `regler.sss` | `*D32` | Knob mit 270-Grad-Bogen; Ziehen (Umschalt feiner), Mausrad, Pfeile, Doppelklick auf den Standardwert; `ab_mitte` füllt den Bogen von oben, `logarithmisch` teilt den Weg nach Verhältnissen (beide Grenzen über 0). Eine Raste geht 2 % der Bahn, mindestens aber einen `schritt`; Bruchteile sammelt `Radrest`, auch für Fader, Linealregler und Walzenwähler |
 | `Fader` | `regler.sss` | `*D32` | Schieber mit Griff, senkrecht oder `waagerecht`; Ziehen, Pfeile, Bild auf/ab, Pos1/Ende, Mausrad, Doppelklick auf `standard`; `marken` beschriftet die Bahn, `pegel` zeigt je Kanal einen Balken, der wie die Pegelanzeige abfällt (`PegelFolge`). Waagerecht läuft er auch bei Schrift von rechts nach links nach rechts |
 | `Bewertung` | `regler.sss` | `*D32` | Sterne mit Vorschau beim Darüberfahren, `halbe`, `schreibgeschützt`; derselbe Stern noch einmal nimmt zurück |
 | `Kürzelrekorder` | `regler.sss` | `*Tastenkürzel` | Nimmt die nächste Kombination auf; Escape bricht ab, Rücktaste löscht; ohne Strg/Umschalt/Alt nur F-Tasten |
@@ -454,7 +454,7 @@ Dreizehn Komponentenfamilien in drei Dateien, nach dem Vorbild von CUI (Menüs, 
 
 | Komponente | Datei | Form | Kern |
 |---|---|---|---|
-| `Menüknopf` | `menü.sss` | `mit m \|= ui/Menüknopf(…) { … }` | Knopf mit modalem Menü darunter; Klick, Eingabe-, Leer- oder Runter-Taste öffnen |
+| `Menüknopf` | `menü.sss` | `mit m \|= ui/Menüknopf(…) { … }` | Knopf mit modalem Menü darunter; Klick, Eingabe-, Leer- oder Runter-Taste öffnen. Was der Zeiger hervorhebt, ist nach dem Verlassen nicht mehr hervorgehoben (`MenüVerlassen`, in den Listen der Felder `Listenmarke`); was die Tastatur hervorhebt, bleibt |
 | `Kontextmenü` | `menü.sss` | `mit m \|= ui/Kontextmenü(ziel) { … }` | Modales Menü am Rechtsklick auf `ziel` (Platzierung `/Punkt`) oder bei Umschalt+F10 unter dem fokussierten Ziel |
 | `Menüleiste` | `menü.sss` | `mit l \|= ui/Menüleiste(…) { mit m \|= l/Menü(»Datei«) { … } }` | Nicht modal: ein Druck öffnet, Darüberfahren wechselt, solange ein Menü offen ist. F10 setzt die Tastatur auf die Leiste (Links/Rechts, Eingabe/Runter öffnen); im offenen Menü wechseln Links und Rechts zum Nachbarn |
 | Menüeinträge | `menü.sss` | `m/Eintrag`, `m/Untermenü`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (ein `Tastenkürzel`, löst auch bei geschlossenem Menü aus), `angehakt`, `gefahr`, `deaktiviert`; Hoch/Runter/Pos1/Ende überspringen gesperrte Einträge, Eingabe- oder Leertaste wählen |

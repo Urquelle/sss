@@ -37,12 +37,56 @@ DrehreglerStil || schablone
     deaktiviert | Bool.
 }
 
+##* So weit geht ein Regler je Raste des Mausrads, als Anteil seiner Bahn
+RAD_WEG || 0,02.
+##* Ab so viel fehlt an einem ganzen Schritt nichts mehr: Drei Drittel sind einer
+RAD_RUNDUNG || 0,001.
+
+##* Sammelt das Mausrad, bis ein ganzer Schritt daraus wird: Ein Touchpad meldet Bruchteile einer Raste
+Radrest || schablone
+{
+    ##* Der angefangene Schritt, mit Vorzeichen
+    rest | D32.
+    ##* Der Wert, zu dem er gehört; ändert ihn etwas anderes, beginnt das Sammeln neu
+    stand | D32.
+}
+
+impl Radrest
+{
+    ##* Nimmt `weg` (in Schritten) dazu und liefert die ganzen Schritte darin. In die Gegenrichtung beginnt es neu.
+    Ganze || (*ego; weg | D32) -> D32
+    {
+        wenn ego/rest * weg < 0,0 { ego/rest = 0,0. }
+        ego/rest += weg.
+        ganze | D32 = Boden(Abs(ego/rest) + RAD_RUNDUNG).
+        wenn ego/rest < 0,0 { ganze = 0,0 - ganze. }
+        ego/rest -= ganze.
+        ergo ganze.
+    }
+
+    ##* Der Wert eines Reglers, der bei `alt` steht, nach `rad` Rasten. Mit `schritt` ist jede Raste mindestens einer.
+    Wert || (*ego; alt | D32; rad | D32; klein | D32; groß | D32; schritt | D32; log | Bool) -> D32
+    {
+        weit | D32 = ReglerWert(ReglerStellung(alt; klein; groß; log) + RAD_WEG * rad; klein; groß; log).
+        wenn schritt <= 0,0 ∨ rad == 0,0 { ergo weit. }
+        wenn ego/stand != alt { ego/rest = 0,0. }
+        weg | D32 = (weit - alt) : schritt.
+        wenn Abs(weg) < Abs(rad) { weg = rad. }
+        neu | D32 = Begrenze(ReglerRaste(alt + ego/Ganze(weg) * schritt; klein; schritt); klein; groß).
+        ## über das Ende hinaus sammelt sich nichts an
+        wenn (weg > 0,0 ∧ neu >= groß) ∨ (weg < 0,0 ∧ neu <= klein) { ego/rest = 0,0. }
+        ego/stand = neu.
+        ergo neu.
+    }
+}
+
 ##* Der Zustand eines Drehreglers beim Ziehen
 DrehZustand || schablone
 {
     ##* Die Stellung (0 bis 1) beim Druck: das Ziehen misst von hier aus
     start | D32.
     aktiv | Bool.
+    rad | Radrest.
 }
 
 ##* Der Regler mit Bahn, Wertbogen, Knopf und Zeiger
@@ -202,6 +246,12 @@ ReglerWert || (stellung | D32; klein | D32; groß | D32; log | Bool) -> D32
     ergo klein + (groß - klein) * p.
 }
 
+## Der nächste Wert, der ein Vielfaches von `schritt` über `klein` liegt
+ReglerRaste || (w | D32; klein | D32; schritt | D32) -> D32
+{
+    ergo klein + Runde((w - klein) : schritt) * schritt.
+}
+
 ##* Ein voller Stern: der Umriss des Symbols und darin fünf Vierecke, deren ungeglättete Kanten unter dem Strich liegen.
 ##* So unterscheiden sich volle und leere Sterne in der Form, nicht nur in der Farbe.
 SternInhalt || schablone
@@ -338,8 +388,9 @@ impl Wieland
                 dx; dy |= ego/NimmRad(id).
                 rad | D32 = dy.
                 wenn Abs(dx) > Abs(dy) { rad = dx. }
-                wenn rad != 0,0 { neu = ReglerWert(ReglerStellung(neu; klein; groß; log) + 0,02 * rad; klein; groß; log). }
+                wenn rad != 0,0 { neu = z/rad/Wert(neu; rad; klein; groß; stil/schritt; log). }
             }
+            sonst { z/rad/rest = 0,0. }
             wenn i/doppelt ∧ stil/hat_standard { neu = stil/standard. }
             wenn i/fokussiert
             {
@@ -365,7 +416,7 @@ impl Wieland
                 /Etwas(w) => { neu = D32(w). }
                 /Nichts => {}
             }
-            wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
+            wenn stil/schritt > 0,0 { neu = ReglerRaste(neu; klein; stil/schritt). }
             neu = Begrenze(neu; klein; groß).
         }
         anteil | D32 = ReglerStellung(neu; klein; groß; log).
@@ -435,6 +486,7 @@ impl Wieland
         alt | D32 = Begrenze(*stand; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
+        rest | *Radrest = Zustand(ego; Radrest; ego/KennungAus(id; »rad«)).
         wenn spanne > 0,0 ∧ aktiv
         {
             wenn i/gedrückt
@@ -460,8 +512,9 @@ impl Wieland
                 dx; dy |= ego/NimmRad(id).
                 rad | D32 = dy.
                 wenn Abs(dx) > Abs(dy) { rad = dx. }
-                neu = neu + spanne * 0,02 * rad.
+                wenn rad != 0,0 { neu = rest/Wert(neu; rad; klein; groß; stil/schritt; unwahr). }
             }
+            sonst { rest/rest = 0,0. }
             wenn i/doppelt ∧ stil/hat_standard { neu = stil/standard. }
             wenn i/fokussiert
             {
@@ -481,7 +534,7 @@ impl Wieland
                 /Etwas(w) => { neu = D32(w). }
                 /Nichts => {}
             }
-            wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
+            wenn stil/schritt > 0,0 { neu = ReglerRaste(neu; klein; stil/schritt). }
             neu = Begrenze(neu; klein; groß).
         }
         anteil | D32 = 0,0.
