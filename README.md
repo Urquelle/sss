@@ -7,7 +7,7 @@
 [![Release](https://github.com/Urquelle/sss/actions/workflows/release.yml/badge.svg)](https://github.com/Urquelle/sss/actions/workflows/release.yml)
 [![Tangled Spindle CI](https://img.shields.io/badge/Tangled%20Spindle-CI%20Pipeline-5b6cf9)](https://tangled.org/urquelle.pds.sera-tek.com/sss/pipelines)
 [![C17 / Clang](https://img.shields.io/badge/C17-Clang-00599C)](#erstellen--pr%C3%BCfen-c17-mit-clang)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Urquelle/sss)
+[![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-0a7d5a)](https://deepwiki.com/Urquelle/sss)
 
 **SSS** ist eine kompilierte System-Programmiersprache mit deutscher Syntax, konsistenter Satzzeichen-Logik und klarem Fokus auf Eindeutigkeit, Speichersicherheit und KI-Freundlichkeit.
 
