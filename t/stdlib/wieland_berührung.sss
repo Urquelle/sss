@@ -11,7 +11,7 @@
 
 Stand || schablone
 {
-    klicks, rechts, gewählt | G32.
+    klicks, doppelt, rechts, gewählt | G32.
     regler | D32.
     ##* Der Griff wurde gezogen, so weit
     gezogen | D32.
@@ -34,6 +34,7 @@ Bild || (ui | *Wieland; s | *Stand; delta | D32 = 0,016)
                     id | Kennung = KennungNr(ui/Kennung(»zeile«); N64(n)).
                     i | Interaktion = ui/Interagiere(id).
                     wenn i/geklickt { s/klicks += 1. s/gewählt = G32(n). }
+                    wenn i/doppelt { s/doppelt += 1. }
                     wenn i/rechts_geklickt { s/rechts += 1. s/gewählt = G32(n). }
                     ui/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Punkt(100,0); /höhe = /Punkt(30,0) }).
                 }
@@ -97,6 +98,21 @@ Tippen || (ui | *Wieland; s | *Stand)
     PrüfeWahr(s/klicks == 1 ∧ s/rechts == 0; »Tippen klickt einmal«).
     PrüfeWahr(Bereich(ui)/y == 0,0; »Zittern blättert nicht«).
     Ruhe(ui; s).
+    ## Zweimal tippen trifft nie genau dieselbe Stelle; weit auseinander sind es zwei Klicks
+    stellen | [2]G32 = { 32; 60 }.
+    für x | stellen
+    {
+        Lege(ui; /Beginnt; 20; 40).
+        Lege(ui; /Endet; 20; 40).
+        für 0..3 { Bild(ui; s). }
+        Lege(ui; /Beginnt; x; 45).
+        Lege(ui; /Endet; x; 45).
+        für 0..3 { Bild(ui; s). }
+        soll | G32 = 0.
+        wenn x == 32 { soll = 1. }
+        PrüfeWahr(s/klicks == 2 ∧ s/doppelt == soll; »Doppeltippen«).
+        Ruhe(ui; s).
+    }
     ## vom System abgebrochen
     Lege(ui; /Beginnt; 20; 40).
     Bild(ui; s).

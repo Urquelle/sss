@@ -75,7 +75,8 @@ Daten für ein Einzelbild in dessen Arena, die nach Bedarf wächst und im gleich
 ## Eingabe, Fokus und Blättern
 
 `MausBewegt`, `MausTaste`, `MausRad`, `TasteGedrückt`, `TextEingabe`, `FensterFokus` und `Ereignis` (nimmt ein `Ereignis` des Fensters) geben
-zwischen den Einzelbildern Eingaben hinein. `Interagiere(id)` antwortet mit Zeiger darüber, gedrückt, Klick, Doppelklick, Fokus und Ziehen. `Tab`
+zwischen den Einzelbildern Eingaben hinein. `Interagiere(id)` antwortet mit Zeiger darüber, gedrückt, Klick, Doppelklick, Fokus und Ziehen.
+Ein Doppelklick sind zwei schnelle Klicks auf dieselbe Stelle, mit höchstens 4 Punkten Abstand, beim Finger 16. `Tab`
 und `Umschalt+Tab` gehen durch die fokussierbaren Kästen des vorigen Einzelbilds; eine modale schwebende Schicht hält den Fokus fest und sperrt
 alles dahinter. `Blätterbereich` blättert mit dem Rad (der innerste Bereich zuerst) und einer ziehbaren Leiste; `BlätterZu` und `MacheSichtbar`
 bewegen ihn aus dem Code. Mit `blättern_quer` im Stil blättert er auch seitwärts, und `BlätternQuer(id; stil)` ist ein Kasten, der nur seitwärts

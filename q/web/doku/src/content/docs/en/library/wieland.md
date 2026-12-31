@@ -77,7 +77,8 @@ steady frame.
 
 `MausBewegt`, `MausTaste`, `MausRad`, `TasteGedrückt`, `TextEingabe`, `FensterFokus` and `Ereignis` (which takes
 a window `Ereignis`) feed input between frames. `Interagiere(id)` answers hover, press, click, double click,
-focus and dragging. `Tab` and `Umschalt+Tab` walk the focusable boxes of the previous frame; a modal floating
+focus and dragging. A double click is two quick clicks on the same spot, at most 4 points apart, 16 for a finger.
+`Tab` and `Umschalt+Tab` walk the focusable boxes of the previous frame; a modal floating
 layer traps the focus and blocks everything behind it. `Blätterbereich` scrolls with the wheel (innermost area
 first) and a draggable bar; `BlätterZu` and `MacheSichtbar` move it from code. With `blättern_quer` in its style it
 also scrolls sideways, and `BlätternQuer(id; stil)` is a box that scrolls sideways only: a sideways wheel, Shift+wheel,

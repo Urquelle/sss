@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **Wieland: Doppelklick an zwei Stellen (`sss-2qxg`):** Zwei schnelle Klicks an verschiedenen Stellen derselben Fläche galten als Doppelklick, etwa im Codeeditor. Jetzt dürfen sie höchstens 4 Punkte auseinanderliegen, beim Finger 16.
+
 ## [0.67.0] - 2026-12-31
 
 ### Hinzugefügt

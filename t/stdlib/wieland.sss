@@ -462,6 +462,27 @@ EingabePrüfen || ()
     annahme(ui/Interagiere(k)/geklickt ∧ ¬ui/Interagiere(k)/doppelt).
     ui/BeendeEinzelbild().
 
+    ## Ein schneller Klick an anderer Stelle derselben Fläche ist ein einzelner, der nächste dort ein Doppelklick
+    für n | 0..2
+    {
+        ui/MausTaste(/Links; /Gedrückt; 60,0; 20,0).
+        ui/MausTaste(/Links; /Losgelassen; 60,0; 20,0).
+        KnopfBeginn(&ui; k).
+        annahme(ui/Interagiere(k)/geklickt ∧ ui/Interagiere(k)/doppelt == (n == 1)).
+        ui/BeendeEinzelbild().
+    }
+    ## Dasselbe, wenn das Loslassen erst im nächsten Einzelbild kommt; ein wenig darf die Hand zittern
+    für n | 0..3
+    {
+        y | D32 = weiche n { 0 => 15,0. 1 => 30,0. sonst => 32,0. }.
+        ui/MausTaste(/Links; /Gedrückt; 20,0; y).
+        KnopfBild(&ui; k).
+        ui/MausTaste(/Links; /Losgelassen; 20,0; y).
+        KnopfBeginn(&ui; k).
+        annahme(ui/Interagiere(k)/geklickt ∧ ui/Interagiere(k)/doppelt == (n == 2)).
+        ui/BeendeEinzelbild().
+    }
+
     ## Druck auf dem Knopf, Loslassen daneben: kein Klick
     ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
     KnopfBeginn(&ui; k).
