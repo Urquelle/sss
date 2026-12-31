@@ -102,11 +102,18 @@ impl Schreiber
 
     SchreibeAlle || (*ego; daten | []N8) -> Fehler
     {
+        ## Ohne Puffer käme die Schleife nie voran
+        wenn daten/länge > 0 ∧ ego/puffer/länge == 0 { ergo /PufferVoll. }
         i | N64 = 0.
         solange i < daten/länge
         {
-            ego/SchreibeByte(daten[i]) oder_ergo.
-            i += 1.
+            wenn ego/ende >= ego/puffer/länge { ego/Spüle() oder_ergo. }
+            platz | []N8 = ego/puffer[ego/ende..].
+            rest | []N8 = daten[i..].
+            anzahl | N64 = Min(platz/länge; rest/länge).
+            SpeicherKopieren(platz/daten; rest/daten; anzahl).
+            ego/ende += anzahl.
+            i += anzahl.
         }
         ergo /KeinFehler.
     }
@@ -170,14 +177,22 @@ impl Leser
         i | N64 = 0.
         solange i < ziel/länge
         {
-            b; err |= ego/LeseByte().
-            weiche err
+            wenn ego/such >= ego/ende
             {
-                /KeinFehler => { ziel[i] = b. }
-                /EndeDerDatei => { ergo /UnerwartetesEnde. }
-                sonst => { ergo err. }
+                geladen; err |= ego/Nachfüllen().
+                weiche err
+                {
+                    /KeinFehler => { wenn geladen == 0 { ergo /UnerwartetesEnde. } }
+                    /EndeDerDatei => { ergo /UnerwartetesEnde. }
+                    sonst => { ergo err. }
+                }
             }
-            i += 1.
+            da | []N8 = ego/puffer[ego/such..ego/ende].
+            platz | []N8 = ziel[i..].
+            anzahl | N64 = Min(platz/länge; da/länge).
+            SpeicherKopieren(platz/daten; da/daten; anzahl).
+            ego/such += anzahl.
+            i += anzahl.
         }
         ergo /KeinFehler.
     }
@@ -223,22 +238,16 @@ impl SchreiberQuelle für PufferSchreiber
     SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
         ego/spülungen += 1.
-        i | N64 = 0.
-        solange i < daten/länge
-        {
-            wenn ego/pos >= ego/ziel/länge
-            {
-                ergo i; /PufferVoll.
-            }
-            ego/ziel[ego/pos] = daten[i].
-            ego/pos += 1.
-            wenn ego/pos > ego/länge
-            {
-                ego/länge = ego/pos.
-            }
-            i += 1.
-        }
-        ergo i; /KeinFehler.
+        ## Nach Springe kann pos hinter länge liegen; nichts zu schreiben ändert daran nichts
+        wenn daten/länge == 0 { ergo 0; /KeinFehler. }
+        wenn ego/pos >= ego/ziel/länge { ergo 0; /PufferVoll. }
+        platz | []N8 = ego/ziel[ego/pos..].
+        anzahl | N64 = Min(platz/länge; daten/länge).
+        SpeicherKopieren(platz/daten; daten/daten; anzahl).
+        ego/pos += anzahl.
+        ego/länge = Max(ego/länge; ego/pos).
+        wenn anzahl < daten/länge { ergo anzahl; /PufferVoll. }
+        ergo anzahl; /KeinFehler.
     }
 }
 

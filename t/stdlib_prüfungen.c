@@ -891,6 +891,14 @@ stdlib_prüfer_pufferleser_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
     return qs_stdlib_programm_prüfen("t/stdlib/pufferleser.sss");
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_ea_am_stück_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/ea_am_stück.sss");
+}
+
 // Baut die Dialoge des Systems, ohne sie zu zeigen
 Prüfung_Ergebnis
 stdlib_prüfer_schreibtisch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
@@ -2283,6 +2291,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bild: Pixel, BMP, PPM"), stdlib_prüfer_bild_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/idna: Rechnernamen mit Umlauten (UTS #46) und Punycode"), stdlib_prüfer_idna_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/ea: PufferLeser liest am Stück (sss-lunq)"), stdlib_prüfer_pufferleser_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/ea: PufferSchreiber, Schreiber und Leser kopieren am Stück (sss-zhh2)"), stdlib_prüfer_ea_am_stück_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zlib: Packen, Entpacken, Prüfsummen, kaputte Daten"), stdlib_prüfer_zlib_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zlib: Entpackleser, gzip, stockende und kaputte Quellen"), stdlib_prüfer_entpackleser_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bilddatei: PNG und JPEG, auch abgeschnitten und verfälscht"), stdlib_prüfer_bilddateien_prüfen, ausgabe);
