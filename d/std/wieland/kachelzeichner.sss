@@ -27,6 +27,7 @@
 #import "std/kern.sss".
 #import "std/speicher.sss".
 KachelAtomar || #import "std/atomar.sss".
+Bit || #import "std/bit.sss".
 
 ##* Kantenlänge einer Kachel in Pixeln
 #lokal KACHEL_SEITE || 64.
@@ -187,14 +188,14 @@ WielandKachelzeichner || schablone
 #lokal KachelStreue || (h | N64; v | N64) -> N64
 {
     m | N64 = (h +% v +% 11400714819323198485) *% 13787848793156543929.
-    ergo m +% (m |> 32).
+    ergo m +% Bit/SchiebeRechts(m; 32).
 }
 
 ## Gerundet durch 255 geteilt, für 0..65025
 #lokal KachelTeile255 || (zahl | N32) -> N32
 {
     t | N32 = zahl + 127.
-    ergo (t + 1 + (t |> 8)) |> 8.
+    ergo Bit/SchiebeRechts(t + 1 + Bit/SchiebeRechts(t; 8); 8).
 }
 
 #lokal KachelGleich || (a | Farbe; b | Farbe) -> Bool
@@ -908,7 +909,8 @@ impl KachelPinsel
             ## Die Stelle im Muster; der Zuschlag hält sie auch links und oberhalb des Ursprungs positiv
             i | N64 = N64(Boden(u + n * f/je_x[KACHEL_U]) + 1048576,0).
             j | N64 = N64(Boden(v + n * f/je_x[KACHEL_V]) + 1048576,0).
-            schwelle | D32 = ego/zeichner/bayer[(j - ((j |> 3) <| 3)) * 8 + (i - ((i |> 3) <| 3))].
+            schwelle | D32 = ego/zeichner/bayer[(j - Bit/SchiebeLinks(Bit/SchiebeRechts(j; 3); 3)) * 8
+                + (i - Bit/SchiebeLinks(Bit/SchiebeRechts(i; 3); 3))].
             wenn ¬(dichte + n * f/je_x[KACHEL_RAND] > schwelle) { weiter. }
             a | D32 = f/fa.
             wenn x < ab ∨ x >= ende

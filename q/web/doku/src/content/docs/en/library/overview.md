@@ -35,6 +35,7 @@ for every one of them.
 | `std/regex.sss` | `Regex \|\| #import` | GUI-free regular expressions on UTF-8 (`RegulärerAusdruck`, `Suche`, `Gruppe`): classes, named groups, greedy and lazy repeats, a step limit instead of runaway backtracking; no lookahead, no backreferences | |
 | `std/mathe.sss` | `Mathe \|\| #import` | scalar functions, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Math and random numbers](../math/) |
 | `std/mathe/rechteck.sss` | `#import` | `Rechteck` | [Math and random numbers](../math/#rectangles) |
+| `std/bit.sss` | `Bit \|\| #import` | `SchiebeLinks`, `SchiebeRechts` for integers and bundles | [Math and random numbers](../math/#shifting-bits) |
 | `std/zufall.sss` | `Z \|\| #import` | `Zufall` (xoshiro256++), ranges, `Mischen` | [Math and random numbers](../math/) |
 | `std/json.sss` | `Json \|\| #import` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
 | `std/zlib.sss` | `#import` | `ZlibPacken`, `ZlibEntpacken`, `DeflateEntpacken`, `Entpackleser`, `Crc32`, `Adler32` | [Images](../graphics/#zlib) |

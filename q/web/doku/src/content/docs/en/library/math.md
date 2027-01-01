@@ -97,6 +97,35 @@ Ausführen || () -> G32
 | `Mat4` | `Identität`, `Skaliere` (every element), `Verschiebung`, `Skalierung`, `DrehungX/Y/Z`, `Perspektive`, `PerspektiveLinks`, `Orthogonal`, `BlickAuf`; `MalVek4`, `MalPunkt`, `MalRichtung`, `Projiziere`, `Transponiert`, `Invertiert` (`Option[Mat4]`) |
 | `Quat` | `Identität`, `AusAchse(achse; winkel)`, `Drehe(v)`, `AlsMat4`, `Konjugiert`, `Normalisiert`, `Punkt`, `Kugelmische(ziel; anteil)` |
 
+## Shifting bits
+
+`Bit || #import "std/bit.sss".` shifts integers. There is no operator for it.
+
+```sss
+Bit || #import "std/bit.sss".
+
+Ausführen || () -> G32
+{
+    farbe | N32 = 16747540.
+    #ausgabe Bit/SchiebeRechts(farbe; 8) % 256     ## the green part: 140
+    bit | G64 = Bit/SchiebeLinks(1; 40).           ## computed in the expected type G64
+    #ausgabe bit
+    ergo 0.
+}
+```
+
+| Call | Result |
+|---|---|
+| `Bit/SchiebeLinks(zahl; weite)` | left by `weite` bits. Bits that leave on the left are dropped without a message in every mode |
+| `Bit/SchiebeRechts(zahl; weite)` | right by `weite` bits. Signed types (`G8` to `G128`) fill up with the sign from the left, others with zeros |
+
+- If `zahl` and `weite` have types of different width, both compute in the wider one, and the result has it too.
+- A literal without a type takes the expected one. In a constant, write the type at the number if `G32` is not enough:
+  `MASKE || Bit/SchiebeLinks(G64(1); 40).`.
+- A [bundle](../bundles/) shifts all lanes by the same width.
+- Both calls become a single machine instruction and also work in constants, in `#wenn` and in shaders.
+- The compiler reports the former operators `<|` and `|>` with E0069. In the editor a quick fix replaces them.
+
 ## Random numbers
 
 `Z || #import "std/zufall.sss".`. `Zufall` is xoshiro256++: the same seed gives the same sequence in the VM,

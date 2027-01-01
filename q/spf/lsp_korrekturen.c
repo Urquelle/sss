@@ -2,11 +2,14 @@
 // lsp_hervorhebung.c eingebunden.
 //
 // Die Semantik heftet an die betroffenen Meldungen eine Korrektur (`SPF_korrektur_t`). Daraus entstehen:
-// fehlende Zweige einer `weiche`, `..` in einem Muster, ein ähnlicher Name und das passende `#lade`.
+// fehlende Zweige einer `weiche`, `..` in einem Muster, ein ähnlicher Name, das passende `#lade` und
+// `Bit/SchiebeLinks(a; b)` statt `a <| b`.
 
 #define LSP_ABSTAND_MAX_ZEICHEN 64
 #define LSP_VORSCHLÄGE_NAMEN    3
 #define LSP_VORSCHLÄGE_LADE     5
+
+#define LSP_BIT_NAME  "Bit"
 
 typedef struct LSP_vorschlag_t
 {
@@ -477,15 +480,21 @@ lsp_relativer_pfad(BIS_speicher_t* speicher, const LSP_datei_t* von, const LSP_d
     return n < (int)sizeof(erg) ? lsp_text_ablegen(speicher, erg, n) : bis_text("");
 }
 
-// Wo die Zeile `#lade` hingehört: hinter die letzte vorhandene, sonst hinter den Kopfkommentar
+// Setzt die Zeile mit `#lade` oder `#import` hinter die letzte vorhandene, sonst hinter den Kopfkommentar
 static LSP_einfügung_t
-lsp_lade_stelle(LSP_korrekturen_t* k, BIS_text_t pfad, w32 import)
+lsp_lade_stelle(LSP_korrekturen_t* k, const char* einbindung)
 {
     BIS_text_t inhalt = k->dok->quelle->inhalt;
     g32 hinter = -1;
+    g32 tiefe = 0; // in einem `#wenn { … }` gälte die Zeile nur dort
     for (g32 i = 0; i + 2 < bis_feld_anzahl(k->dok->glieder); ++i)
     {
         SPF_glied_t* raute = bis_feld_zgr_element(k->dok->glieder, i);
+        tiefe += (raute->art == SPF_GLIED_GKLAMMER_AUF) - (raute->art == SPF_GLIED_GKLAMMER_ZU);
+        if (tiefe > 0)
+        {
+            continue;
+        }
         SPF_glied_t* wort = bis_feld_zgr_element(k->dok->glieder, i + 1);
         SPF_glied_t* ziel = bis_feld_zgr_element(k->dok->glieder, i + 2);
         if (raute->art == SPF_GLIED_RAUTE && wort->art == SPF_GLIED_BEZEICHNER && ziel->art == SPF_GLIED_TEXT &&
@@ -515,6 +524,17 @@ lsp_lade_stelle(LSP_korrekturen_t* k, BIS_text_t pfad, w32 import)
                (inhalt.daten[stelle] == '\n' || inhalt.daten[stelle] == '\r' ||
                 (inhalt.daten[stelle] == '#' && stelle + 1 < (g32)inhalt.größe && inhalt.daten[stelle + 1] == '#')))
         {
+            // `##( … ##)`: hinter dessen Ende weiter
+            if (stelle + 2 < (g32)inhalt.größe && inhalt.daten[stelle] == '#' && inhalt.daten[stelle + 2] == '(')
+            {
+                g32 tief = 0;
+                do
+                {
+                    w32 rauten = stelle + 2 < (g32)inhalt.größe && inhalt.daten[stelle] == '#' && inhalt.daten[stelle + 1] == '#';
+                    tief += rauten ? (inhalt.daten[stelle + 2] == '(') - (inhalt.daten[stelle + 2] == ')') : 0;
+                    stelle += rauten ? 3 : 1;
+                } while (tief > 0 && stelle < (g32)inhalt.größe);
+            }
             while (stelle < (g32)inhalt.größe && inhalt.daten[stelle] != '\n')
             {
                 stelle += 1;
@@ -525,8 +545,7 @@ lsp_lade_stelle(LSP_korrekturen_t* k, BIS_text_t pfad, w32 import)
     }
 
     char zeile[4200];
-    int n = snprintf(zeile, sizeof(zeile), import ? "#import \"%.*s\".%s" : "#lade \"%.*s\"%s",
-        (int)pfad.größe, pfad.daten, abstand);
+    int n = snprintf(zeile, sizeof(zeile), "%s%s", einbindung, abstand);
     return (LSP_einfügung_t){
         .von = stelle,
         .bis = stelle,
@@ -649,13 +668,91 @@ lsp_lade_vorschlagen(LSP_korrekturen_t* k, const SPF_meldung_t* meldung)
             }
 
             char titel[1200];
-            snprintf(titel, sizeof(titel), "%s \"%.*s\"%s ergänzen", bibliothek ? "#import" : "#lade",
-                (int)pfad.größe, pfad.daten, bibliothek ? "." : "");
-            LSP_einfügung_t ä = lsp_lade_stelle(k, pfad, bibliothek);
+            char zeile[1100];
+            snprintf(zeile, sizeof(zeile), bibliothek ? "#import \"%.*s\"." : "#lade \"%.*s\"",
+                (int)pfad.größe, pfad.daten);
+            snprintf(titel, sizeof(titel), "%s ergänzen", zeile);
+            LSP_einfügung_t ä = lsp_lade_stelle(k, zeile);
             lsp_korrektur_schreiben(k, meldung, titel, false, &ä, 1);
             vorgeschlagen += 1;
         }
     }
+}
+
+// Unter welchem Namen die Datei std/bit einbindet; leer ohne Namen, `daten == NULL`, wenn gar nicht
+static BIS_text_t
+lsp_bit_modulname(const SPF_lsp_dokument_t* dok)
+{
+    for (g32 i = 0; i + 2 < bis_feld_anzahl(dok->glieder); ++i)
+    {
+        const SPF_glied_t* raute = bis_feld_zgr_element(dok->glieder, i);
+        const SPF_glied_t* wort = bis_feld_zgr_element(dok->glieder, i + 1);
+        const SPF_glied_t* ziel = bis_feld_zgr_element(dok->glieder, i + 2);
+        if (raute->art != SPF_GLIED_RAUTE || ziel->art != SPF_GLIED_TEXT ||
+            !bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_IMPORT)) ||
+            !bis_text_ist_gleich(ziel->text, bis_text(SPF_MODUL_BIT)))
+        {
+            continue;
+        }
+        // `Name || #import …`
+        const SPF_glied_t* name = i >= 3 ? bis_feld_zgr_element(dok->glieder, i - 3) : NULL;
+        const SPF_glied_t* balken = i >= 3 ? bis_feld_zgr_element(dok->glieder, i - 1) : NULL;
+        return balken != NULL && balken->art == SPF_GLIED_BALKEN && name->art == SPF_GLIED_BEZEICHNER
+            ? name->text : bis_text("");
+    }
+    return (BIS_text_t){0};
+}
+
+// `a <| b` wird `Bit/SchiebeLinks(a; b)`; Klammern genau um eine Seite oder um alles fallen dabei weg
+static void
+lsp_schieben_ersetzen(LSP_korrekturen_t* k, const SPF_meldung_t* meldung)
+{
+    const SPF_korrektur_t* korrektur = meldung->korrektur;
+    BIS_text_t inhalt = k->dok->quelle->inhalt;
+    struct { g32 von, bis, innen_von, innen_bis; } seiten[2] =
+    {
+        { korrektur->links.von.versatz, korrektur->links.bis.versatz, 0, 0 },
+        { korrektur->rechts.von.versatz, korrektur->rechts.bis.versatz, 0, 0 },
+    };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        g32 von = seiten[i].von;
+        g32 bis = seiten[i].bis;
+        if (von < 0 || bis > (g32)inhalt.größe || von >= bis)
+        {
+            return;
+        }
+        w32 geklammert = i == 0 ? korrektur->links_geklammert : korrektur->rechts_geklammert;
+        seiten[i].innen_von = von + geklammert;
+        seiten[i].innen_bis = bis - geklammert;
+    }
+
+    BIS_text_t modul = lsp_bit_modulname(k->dok);
+    w32 fehlt = modul.daten == NULL;
+    if (fehlt)
+    {
+        modul = bis_text(LSP_BIT_NAME);
+    }
+    char anfang[512];
+    snprintf(anfang, sizeof(anfang), "%.*s%s%.*s(", (int)modul.größe, modul.daten, modul.größe > 0 ? "/" : "",
+        (int)korrektur->name.größe, korrektur->name.daten);
+    LSP_einfügung_t änderungen[4];
+    g32 anzahl = 0;
+    if (korrektur->außen.bis.versatz > korrektur->außen.von.versatz)
+    {
+        seiten[0].von = korrektur->außen.von.versatz;
+        seiten[1].bis = korrektur->außen.bis.versatz;
+    }
+    änderungen[anzahl++] = (LSP_einfügung_t){ seiten[0].von, seiten[0].innen_von, bis_text(anfang) };
+    änderungen[anzahl++] = (LSP_einfügung_t){ seiten[0].innen_bis, seiten[1].innen_von, bis_text("; ") };
+    änderungen[anzahl++] = (LSP_einfügung_t){ seiten[1].innen_bis, seiten[1].bis, bis_text(")") };
+    if (fehlt)
+    {
+        änderungen[anzahl++] = lsp_lade_stelle(k, LSP_BIT_NAME " || #import \"" SPF_MODUL_BIT "\".");
+    }
+    char titel[600];
+    snprintf(titel, sizeof(titel), "Durch »%s…)« ersetzen", anfang);
+    lsp_korrektur_schreiben(k, meldung, titel, true, änderungen, anzahl);
 }
 
 static void lsp_umbauten_anbieten(
@@ -717,6 +814,7 @@ lsp_code_action_behandeln(
             {
                 case SPF_KORREKTUR_FÄLLE: lsp_fälle_ergänzen(&k, m); break;
                 case SPF_KORREKTUR_REST:  lsp_rest_ergänzen(&k, m); break;
+                case SPF_KORREKTUR_SCHIEBEN: lsp_schieben_ersetzen(&k, m); break;
                 case SPF_KORREKTUR_NAME:
                     lsp_namen_vorschlagen(&k, m);
                     if (!m->korrektur->nur_zone)

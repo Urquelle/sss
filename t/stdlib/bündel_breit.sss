@@ -8,6 +8,7 @@
 #import "std/zufall.sss".
 #import "std/prüf.sss".
 #import "std/mathe.sss".
+Bit || #import "std/bit.sss".
 
 RUNDEN | N64 = 40.
 
@@ -66,7 +67,7 @@ MaskeGleich || (ist | Maske[?T; ?N]; soll | [N]Bool; name | Text) #prozessor /Av
         wenn soll[i]
         {
             anzahl += 1.
-            bits += N64(1) <| i.
+            bits += Bit/SchiebeLinks(N64(1); i).
         }
     }
     PrüfeWahr(N64(ist/Bits()) == bits; name).
@@ -267,11 +268,11 @@ GanzePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N]) #prozessor /Avx2
         weiten | [7]N64 = { 0; 1; 7; 15; 16; 31; 63 }.
         für w | weiten
         {
-            Gleich(a <| w; Bündel[T; N]/Zusammen(au <| w; ao <| w); »<|«).
-            Gleich(a |> w; Bündel[T; N]/Zusammen(au |> w; ao |> w); »|>«).
+            Gleich(Bit/SchiebeLinks(a; w); Bündel[T; N]/Zusammen(Bit/SchiebeLinks(au; w); Bit/SchiebeLinks(ao; w)); »SchiebeLinks«).
+            Gleich(Bit/SchiebeRechts(a; w); Bündel[T; N]/Zusammen(Bit/SchiebeRechts(au; w); Bit/SchiebeRechts(ao; w)); »SchiebeRechts«).
         }
-        Gleich(a <| 5; Bündel[T; N]/Zusammen(au <| 5; ao <| 5); »<| 5«).
-        Gleich(a |> 3; Bündel[T; N]/Zusammen(au |> 3; ao |> 3); »|> 3«).
+        Gleich(Bit/SchiebeLinks(a; 5); Bündel[T; N]/Zusammen(Bit/SchiebeLinks(au; 5); Bit/SchiebeLinks(ao; 5)); »SchiebeLinks 5«).
+        Gleich(Bit/SchiebeRechts(a; 3); Bündel[T; N]/Zusammen(Bit/SchiebeRechts(au; 3); Bit/SchiebeRechts(ao; 3)); »SchiebeRechts 3«).
     }
     #wenn T == G8 ∨ T == G16 ∨ T == G32 ∨ T == G64
     {

@@ -1455,7 +1455,9 @@ hlsl_ausdruck(HLSL_t* h, SYN_knoten_t* k, SEM_datentyp_t* erwartet)
         case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
             return hlsl_kompositum(h, k, dt);
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
-            return hlsl_aufruf(h, k);
+            return k->ausdruck->aufruf.rechenschritt != NULL
+                ? hlsl_binär(h, k->ausdruck->aufruf.rechenschritt)
+                : hlsl_aufruf(h, k);
         case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ:
             return hlsl_variante_wert(h, k, dt, k->ausdruck->variante_kurz.name, NULL);
         case AST_KNOTEN_AUSDRUCK_TEXT:

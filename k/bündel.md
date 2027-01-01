@@ -87,7 +87,7 @@ A mask is **not** a `Bool`. `wenn a < b` with bundles is an error whose text off
 | `+ - *`, unary `-` | as for numbers: integers are checked for overflow in `Debug` and `Sicher`. Unary `-` wraps for the smallest integer |
 | `+% -% *%` | wrapping, integers only |
 | `:` | `D32`, `D64` only; a lane divided by zero stops the program, as for numbers |
-| `<\| \|>` | integers of 16, 32 and 64 bits, all lanes by the same number of bits |
+| `Bit/SchiebeLinks(v; n)`, `Bit/SchiebeRechts(v; n)` (`std/bit.sss`) | integers of 16, 32 and 64 bits, all lanes by the same number of bits |
 | `== != < <= > >=` | give a mask |
 | `∧ ∨ ¬` | on masks. **Both** sides are always evaluated |
 | `+=` and the like | as usual |
@@ -123,7 +123,7 @@ Names are given for the module; `B` stands for the bundle type.
 Durch255 || (x | N16x8) -> N16x8
 {
     y | N16x8 = x +% 128.
-    ergo (y +% (y |> 8)) |> 8.
+    ergo Bit/SchiebeRechts(y +% Bit/SchiebeRechts(y; 8); 8).
 }
 
 ## Four premultiplied RGBA pixels over four others

@@ -357,6 +357,7 @@ sem_bedingt_vertrag(
 static w32
 sem_bedingt_hat_aufruf(const SYN_knoten_t* knoten)
 {
+    knoten = syn_rechenschritt((SYN_knoten_t*)knoten);
     if (knoten == NULL || knoten->ausdruck == NULL)
     {
         return false;

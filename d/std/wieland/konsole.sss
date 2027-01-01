@@ -15,6 +15,7 @@
 
 #lade "diff.sss"
 #import "std/kern.sss".
+Bit || #import "std/bit.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Terminal-Puffer & Terminal-Ansicht
@@ -1110,7 +1111,7 @@ ProtokollKonsoleErgebnis || schablone
 #lokal ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
 {
     maske | N32 = 0.
-    für k | 0..PROTOKOLL_STUFEN { wenn z/stufen[k] { maske += N32(1 <| k). } }
+    für k | 0..PROTOKOLL_STUFEN { wenn z/stufen[k] { maske += N32(Bit/SchiebeLinks(1; k)). } }
     älteste | N64 = p/gesamt - N64(p/anzahl).
     wenn z/maske != maske ∨ z/angewandt/AlsText() != z/suche/AlsText() ∨ z/gescannt > p/gesamt
     {
@@ -1138,7 +1139,7 @@ ProtokollKonsoleErgebnis || schablone
         wenn ok
         {
             sn | N64 = N64(zl/stufe).
-            wenn (maske |> N32(sn)) % 2 == 1
+            wenn Bit/SchiebeRechts(maske; N32(sn)) % 2 == 1
             {
                 wenn q/länge == 0 ∨ txt/Enthält(q; /GroßKleinschreibungIgnorieren)
                 {
@@ -1941,8 +1942,8 @@ impl Wieland
         letzte_adr | N64 = stil/basis_adresse.
         wenn größe_b > 0 { letzte_adr = stil/basis_adresse +% (größe_b - 1). }
         ziff | N32 = 1.
-        tmp_v | N64 = letzte_adr |> 4.
-        solange tmp_v > 0 { ziff += 1. tmp_v = tmp_v |> 4. }
+        tmp_v | N64 = Bit/SchiebeRechts(letzte_adr; 4).
+        solange tmp_v > 0 { ziff += 1. tmp_v = Bit/SchiebeRechts(tmp_v; 4). }
         wenn ziff < 4 { ziff = 4. }
         wenn ziff % 2 == 1 { ziff += 1. }
 

@@ -6,6 +6,7 @@
 ## Nicht für Schlüssel oder andere Geheimnisse geeignet.
 
 #import "std/kern.sss".
+Bit || #import "std/bit.sss".
 
 BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
 
@@ -20,14 +21,14 @@ Zufall || schablone
 {
     *stand = *stand +% 11400714819323198485.
     z | N64 = *stand.
-    z = BitXoder(z; z |> 30) *% 13787848793156543929.
-    z = BitXoder(z; z |> 27) *% 10723151780598845931.
-    ergo BitXoder(z; z |> 31).
+    z = BitXoder(z; Bit/SchiebeRechts(z; 30)) *% 13787848793156543929.
+    z = BitXoder(z; Bit/SchiebeRechts(z; 27)) *% 10723151780598845931.
+    ergo BitXoder(z; Bit/SchiebeRechts(z; 31)).
 }
 
 #lokal ZufallDrehe || (x | N64; um | N64) -> N64
 {
-    ergo (x <| um) +% (x |> (N64/BITS - um)).
+    ergo Bit/SchiebeLinks(x; um) +% Bit/SchiebeRechts(x; N64/BITS - um).
 }
 
 impl Zufall
@@ -44,7 +45,7 @@ impl Zufall
     NächsteN64 || (*ego) -> N64
     {
         ergebnis | N64 = ZufallDrehe(ego/zustand[0] +% ego/zustand[3]; 23) +% ego/zustand[0].
-        t | N64 = ego/zustand[1] <| 17.
+        t | N64 = Bit/SchiebeLinks(ego/zustand[1]; 17).
         ego/zustand[2] = BitXoder(ego/zustand[2]; ego/zustand[0]).
         ego/zustand[3] = BitXoder(ego/zustand[3]; ego/zustand[1]).
         ego/zustand[1] = BitXoder(ego/zustand[1]; ego/zustand[2]).
@@ -79,7 +80,7 @@ impl Zufall
     ##* Gleichverteilt in `0..1` (ohne 1), mit 53 Bit
     NächsteD64 || (*ego) -> D64
     {
-        oben | N64 = ego/NächsteN64() |> (N64/BITS - D64/MANTISSE_BITS).
+        oben | N64 = Bit/SchiebeRechts(ego/NächsteN64(); N64/BITS - D64/MANTISSE_BITS).
         ergo D64(oben) : 9007199254740992,0.
     }
 

@@ -13,6 +13,7 @@
 #import "std/ea.sss".
 #import "std/speicher.sss".
 #import "std/kern.sss".
+Bit || #import "std/bit.sss".
 
 #lokal PNG_KENNUNG | [8]N8 = { 137; 80; 78; 71; 13; 10; 26; 10 }.
 
@@ -130,7 +131,7 @@ impl PngKopf
         wenn ego/art > 3 { ergo /KeinFehler. }
         kanäle | N64 = ego/Kanäle().
         wenn d/länge != kanäle * 2 { ergo /UngültigesFormat. }
-        für k | 0..kanäle { ego/schlüssel[k] = (N64(d[k * 2]) * 256 + N64(d[k * 2 + 1])) % (N64(1) <| ego/tiefe). }
+        für k | 0..kanäle { ego/schlüssel[k] = (N64(d[k * 2]) * 256 + N64(d[k * 2 + 1])) % Bit/SchiebeLinks(N64(1); ego/tiefe). }
         ego/mit_schlüssel = wahr.
         ergo /KeinFehler.
     }
@@ -141,14 +142,14 @@ impl PngKopf
         wenn ego/tiefe == 8 { ergo N64(zeile[nr]). }
         wenn ego/tiefe == 16 { ergo N64(zeile[nr * 2]) * 256 + N64(zeile[nr * 2 + 1]). }
         bit | N64 = nr * ego/tiefe.
-        ergo (N64(zeile[bit : 8]) |> (8 - ego/tiefe - bit % 8)) % (N64(1) <| ego/tiefe).
+        ergo Bit/SchiebeRechts(N64(zeile[bit : 8]); 8 - ego/tiefe - bit % 8) % Bit/SchiebeLinks(N64(1); ego/tiefe).
     }
 
     ## Auf 8 Bit gebracht, gerundet
     Acht || (*ego; zahl | N64) -> N8
     {
         wenn ego/tiefe == 8 { ergo N8(zahl). }
-        höchst | N64 = (N64(1) <| ego/tiefe) - 1.
+        höchst | N64 = Bit/SchiebeLinks(N64(1); ego/tiefe) - 1.
         ergo N8((zahl * 255 + höchst : 2) : höchst).
     }
 
@@ -325,15 +326,15 @@ PngAddiere || (zeile | []N8; oben | []N8)
     kopf | [8]N8 = {}.
     für i | 0..4
     {
-        kopf[i] = N8((inhalt/länge |> N64(24 - i * 8)) % 256).
-        kopf[i + 4] = N8((name |> N64(24 - i * 8)) % 256).
+        kopf[i] = N8(Bit/SchiebeRechts(inhalt/länge; N64(24 - i * 8)) % 256).
+        kopf[i + 4] = N8(Bit/SchiebeRechts(name; N64(24 - i * 8)) % 256).
     }
     bytes | []N8 = kopf.
     PngSchreibe(ziel; bytes) oder_ergo.
     PngSchreibe(ziel; inhalt) oder_ergo.
     summe | N64 = N64(Crc32(inhalt; Crc32(bytes[4..8]))).
     ende | [4]N8 = {}.
-    für i | 0..4 { ende[i] = N8((summe |> N64(24 - i * 8)) % 256). }
+    für i | 0..4 { ende[i] = N8(Bit/SchiebeRechts(summe; N64(24 - i * 8)) % 256). }
     ergo PngSchreibe(ziel; ende).
 }
 
@@ -443,7 +444,7 @@ impl Bild
             }
             sonst wenn name == PNG_IEND { fertig = wahr. }
             ## ein unbekannter Abschnitt mit großem Anfangsbuchstaben ist unentbehrlich
-            sonst wenn (name |> 29) % 2 == 0 { ergo leer; /UngültigesFormat. }
+            sonst wenn Bit/SchiebeRechts(name; 29) % 2 == 0 { ergo leer; /UngültigesFormat. }
             wenn status/IstNio() { ergo leer; status. }
             davor = name.
             stelle += 12 + länge.
@@ -544,8 +545,8 @@ impl Bild
         kopf | [13]N8 = {}.
         für i | 0..4
         {
-            kopf[i] = N8((ego/breite |> N64(24 - i * 8)) % 256).
-            kopf[i + 4] = N8((ego/höhe |> N64(24 - i * 8)) % 256).
+            kopf[i] = N8(Bit/SchiebeRechts(ego/breite; N64(24 - i * 8)) % 256).
+            kopf[i + 4] = N8(Bit/SchiebeRechts(ego/höhe; N64(24 - i * 8)) % 256).
         }
         kopf[8] = 8.
         kopf[9] = 2.

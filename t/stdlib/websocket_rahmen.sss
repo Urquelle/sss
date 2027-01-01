@@ -6,6 +6,7 @@
 #import "std/prüf.sss".
 #import "std/sammlung/liste.sss".
 #import "std/text.sss".
+Bit || #import "std/bit.sss".
 
 LETZTER   || 128. ##* dieses Bit im ersten Byte: Die Nachricht ist damit vollständig
 MASKIERT  || 128. ##* und dieses im zweiten
@@ -28,7 +29,7 @@ impl Rohes
     ##* Die Zahl in genau `breite` Bytes, das höchste zuerst
     Zahl || (*ego; zahl | N64; breite | N64)
     {
-        für i | N64(0)..breite { ego/Byte((zahl |> ((breite - 1 - i) * 8)) % 256). }
+        für i | N64(0)..breite { ego/Byte(Bit/SchiebeRechts(zahl; (breite - 1 - i) * 8) % 256). }
     }
 
     ##* Inhalt mit dem Schlüssel verknüpft, wie ihn ein Auftraggeber schickt
@@ -40,7 +41,7 @@ impl Rohes
             b | N64 = N64(SCHLÜSSEL[i % 4]).
             ## Ohne Xoder nachgerechnet, damit die Prüfung nicht dieselbe Routine benutzt
             c | N64 = 0.
-            für k | N64(0)..8 { wenn (a |> k) % 2 != (b |> k) % 2 { c += 1 <| k. } }
+            für k | N64(0)..8 { wenn Bit/SchiebeRechts(a; k) % 2 != Bit/SchiebeRechts(b; k) % 2 { c += Bit/SchiebeLinks(1; k). } }
             ego/Byte(c).
         }
     }
@@ -149,7 +150,7 @@ LiesRahmen || (v | *TcpVerbindung) -> Gelesen
             a | N64 = N64(erg/inhalt[i]).
             b | N64 = N64(schlüssel[i % 4]).
             c | N64 = 0.
-            für k | N64(0)..8 { wenn (a |> k) % 2 != (b |> k) % 2 { c += 1 <| k. } }
+            für k | N64(0)..8 { wenn Bit/SchiebeRechts(a; k) % 2 != Bit/SchiebeRechts(b; k) % 2 { c += Bit/SchiebeLinks(1; k). } }
             erg/inhalt[i] = N8(c).
         }
     }

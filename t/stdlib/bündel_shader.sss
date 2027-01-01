@@ -12,6 +12,7 @@
 #import "std/mathe.sss".
 #import "std/prüf.sss".
 #import "std/speicher.sss".
+Bit || #import "std/bit.sss".
 
 BREITE || 32.
 HÖHE   || 8.
@@ -64,11 +65,12 @@ impl Rechner
             12 => { ergo a/VerzahneUnten(b). }
             13 => { ergo a/VerzahneOben(b). }
             14 => { ergo D32x4/Von((g + ego/ganz)/Max(-ego/ganz)). }
-            15 => { ergo D32x4/Von((g * 3 - 7) |> 2) + D32x4/Von(((ego/ganz |> 1)/Abs() <| 2)/Und(G32x4/Alle(63))). }
+            15 => { ergo D32x4/Von(Bit/SchiebeRechts(g * 3 - 7; 2))
+                + D32x4/Von(Bit/SchiebeLinks(Bit/SchiebeRechts(ego/ganz; 1)/Abs(); 2)/Und(G32x4/Alle(63))). }
             16 => { ergo D32x4/Von(u/Und(ego/natur)/Oder(N32x4/Alle(1))/Xoder({ 2; 4; 8; 16 })). }
             17 => { ergo D32x4/Von(u/Nicht()/Und(N32x4/Alle(255))). }
-            18 => { ergo D32x4/Von((u +% 4000000000 *% ego/natur) |> 24). }
-            19 => { ergo D32x4/Von((N32x4/Umgedeutet(a) |> 19)/Und(N32x4/Alle(255))). }
+            18 => { ergo D32x4/Von(Bit/SchiebeRechts(u +% 4000000000 *% ego/natur; 24)). }
+            19 => { ergo D32x4/Von(Bit/SchiebeRechts(N32x4/Umgedeutet(a); 19)/Und(N32x4/Alle(255))). }
             20 => { ergo D32x4/Umgedeutet(N32x4/Umgedeutet(a < b)/Und(N32x4/Umgedeutet(b))) + D32x4/Umgedeutet(G32x4/Umgedeutet(a)). }
             21 => { ergo D32x4/Lade(feld; 5) + D32x4/Lade(ego/zahlen; N64(y) % 4). }
             22 =>

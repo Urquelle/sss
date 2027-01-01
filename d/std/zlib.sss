@@ -10,6 +10,7 @@
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 #import "std/kern.sss".
+Bit || #import "std/bit.sss".
 
 BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
 
@@ -44,7 +45,7 @@ ZLIB_VERHÄLTNIS_MAX || 1032.
         c | N64 = N64(n).
         für 0..8
         {
-            wenn c % 2 == 1 { c = BitXoder(c |> 1; 3988292384). } sonst { c = c |> 1. }
+            wenn c % 2 == 1 { c = BitXoder(Bit/SchiebeRechts(c; 1); 3988292384). } sonst { c = Bit/SchiebeRechts(c; 1). }
         }
         erg[n] = N32(c).
     }
@@ -59,7 +60,7 @@ Crc32 || (daten | []N8; bisher | N32 = 0) -> N32
     c | N64 = BitXoder(N64(bisher); 4294967295).
     für i | 0..daten/länge
     {
-        c = BitXoder(N64(CRC32_TAFEL[BitXoder(c; N64(daten[i])) % 256]); c |> 8).
+        c = BitXoder(N64(CRC32_TAFEL[BitXoder(c; N64(daten[i])) % 256]); Bit/SchiebeRechts(c; 8)).
     }
     ergo N32(BitXoder(c; 4294967295)).
 }
@@ -111,7 +112,7 @@ impl ZlibLeser
     {
         solange ego/bits <= 48 ∧ ego/stelle < ego/daten/länge
         {
-            ego/vorrat += N64(ego/daten[ego/stelle]) <| ego/bits.
+            ego/vorrat += Bit/SchiebeLinks(N64(ego/daten[ego/stelle]); ego/bits).
             ego/stelle += 1.
             ego/bits += 8.
         }
@@ -125,8 +126,8 @@ impl ZlibLeser
             ego/fehlt = wahr.
             ergo 0.
         }
-        erg | N64 = ego/vorrat % (N64(1) <| anzahl).
-        ego/vorrat = ego/vorrat |> anzahl.
+        erg | N64 = ego/vorrat % Bit/SchiebeLinks(N64(1); anzahl).
+        ego/vorrat = Bit/SchiebeRechts(ego/vorrat; anzahl).
         ego/bits -= anzahl.
         ergo erg.
     }
@@ -136,7 +137,7 @@ impl ZlibLeser
     {
         ego/stelle -= ego/bits : 8.
         ego/bits = ego/bits % 8.
-        ego/vorrat = ego/vorrat % (N64(1) <| ego/bits).
+        ego/vorrat = ego/vorrat % Bit/SchiebeLinks(N64(1); ego/bits).
     }
 
     ## Der Kopf eines ungepackten Blocks: bis zur Bytegrenze überspringen, dann Länge und deren Komplement. Danach steht
@@ -203,7 +204,7 @@ impl ZlibBaum
                 ## Der Code steht im Strom mit dem höchsten Bit zuerst, der Vorrat beginnt unten
                 eintrag | N16 = N16(i * 16 + b).
                 stelle | N64 = ZlibSpiegle(erster[b] + platz[b] - anfang[b]; b).
-                schritt | N64 = N64(1) <| b.
+                schritt | N64 = Bit/SchiebeLinks(N64(1); b).
                 solange stelle < ZLIB_TAFEL
                 {
                     ego/tafel[stelle] = eintrag.
@@ -228,7 +229,7 @@ impl ZlibBaum
                 q/fehlt = wahr.
                 ergo 65535.
             }
-            q/vorrat = q/vorrat |> b.
+            q/vorrat = Bit/SchiebeRechts(q/vorrat; b).
             q/bits -= b.
             ergo eintrag : 16.
         }
@@ -240,11 +241,11 @@ impl ZlibBaum
                 q/fehlt = wahr.
                 ergo 65535.
             }
-            code += G64((q/vorrat |> N64(b - 1)) % 2).
+            code += G64(Bit/SchiebeRechts(q/vorrat; N64(b - 1)) % 2).
             anzahl | G64 = G64(ego/anzahl[b]).
             wenn code - erster < anzahl
             {
-                q/vorrat = q/vorrat |> N64(b).
+                q/vorrat = Bit/SchiebeRechts(q/vorrat; N64(b)).
                 q/bits -= N64(b).
                 ergo N64(ego/zeichen[N64(stelle + code - erster)]).
             }
@@ -264,7 +265,7 @@ impl ZlibBaum
     für 0..bits
     {
         erg = erg * 2 + rest % 2.
-        rest = rest |> 1.
+        rest = Bit/SchiebeRechts(rest; 1).
     }
     ergo erg.
 }
@@ -348,7 +349,7 @@ impl ZlibBaum
 ## Gelten die ersten zwei Bytes eines zlib-Stroms? Verfahren 8, Fenster bis 32 KiB, kein vorgegebenes Wörterbuch
 #lokal ZlibKopfGilt || (erstes | N64; zweites | N64) -> Bool
 {
-    ergo erstes % 16 == 8 ∧ erstes : 16 <= 7 ∧ (erstes * 256 + zweites) % 31 == 0 ∧ (zweites |> 5) % 2 == 0.
+    ergo erstes % 16 == 8 ∧ erstes : 16 <= 7 ∧ (erstes * 256 + zweites) % 31 == 0 ∧ Bit/SchiebeRechts(zweites; 5) % 2 == 0.
 }
 
 ##* Entpackt einen Deflate-Strom ohne Kopf (RFC 1951, so steht er in ZIP und gzip) nach `ziel`. `gelesen` sagt, wo er in
@@ -762,7 +763,7 @@ impl EntpackStand
                 summe | N64 = q/Nimm(32).
                 länge | N64 = q/Nimm(32).
                 wenn q/fehlt { ergo /KeinFehler. }
-                wenn summe != N64(ego/summe) ∨ länge != ego/länge % (N64(1) <| 32) { ergo /UngültigesFormat. }
+                wenn summe != N64(ego/summe) ∨ länge != ego/länge % Bit/SchiebeLinks(N64(1); 32) { ergo /UngültigesFormat. }
                 ego/abschnitt = /Danach.
             }
         }
@@ -824,7 +825,7 @@ impl EntpackStand
                 {
                     summe | N64 = ego/q/Nimm(16).
                     wenn ego/q/fehlt { ergo /KeinFehler. }
-                    wenn summe != N64(ego/kopf_summe) % (N64(1) <| 16) { ergo /UngültigesFormat. }
+                    wenn summe != N64(ego/kopf_summe) % Bit/SchiebeLinks(N64(1); 16) { ergo /UngültigesFormat. }
                 }
                 ego/abschnitt = /Block.
             }
@@ -987,12 +988,12 @@ impl ZlibSchreiber
 {
     Gib || (*ego; zahl | N64; anzahl | N64)
     {
-        ego/vorrat += zahl <| ego/bits.
+        ego/vorrat += Bit/SchiebeLinks(zahl; ego/bits).
         ego/bits += anzahl.
         solange ego/bits >= 8
         {
             ego/GibByte(N8(ego/vorrat % 256)).
-            ego/vorrat = ego/vorrat |> 8.
+            ego/vorrat = Bit/SchiebeRechts(ego/vorrat; 8).
             ego/bits -= 8.
         }
     }
@@ -1066,9 +1067,9 @@ impl ZlibSchreiber
         anzahl[t] += 1.
     }
     ## An der Grenze ist jetzt vielleicht zu wenig Platz: kürzere Codes verlängern, bis es wieder aufgeht
-    voll | N64 = N64(1) <| grenze.
+    voll | N64 = Bit/SchiebeLinks(N64(1); grenze).
     belegt | N64 = 0.
-    für t | 1..grenze + 1 { belegt += anzahl[t] <| (grenze - N64(t)). }
+    für t | 1..grenze + 1 { belegt += Bit/SchiebeLinks(anzahl[t]; grenze - N64(t)). }
     solange belegt > voll
     {
         anzahl[grenze] -= 1.
@@ -1130,7 +1131,7 @@ impl ZlibSchreiber
     {
         e | N64 = N64(einträge[i]).
         wenn e < 256 { oft[e] += 1. weiter. }
-        oft[257 + ZlibStufe(längen_tafel; e |> 16)] += 1.
+        oft[257 + ZlibStufe(längen_tafel; Bit/SchiebeRechts(e; 16))] += 1.
         oft_ab[ZlibStufe(abstand_tafel; e % 65536 + 1)] += 1.
     }
     oft[256] = 1.
@@ -1215,7 +1216,7 @@ impl ZlibSchreiber
             s/Gib(N64(codes[e]); N64(zeichen_längen[e])).
             weiter.
         }
-        länge | N64 = e |> 16.
+        länge | N64 = Bit/SchiebeRechts(e; 16).
         abstand | N64 = e % 65536 + 1.
         l | N64 = ZlibStufe(längen_tafel; länge).
         s/Gib(N64(codes[257 + l]); N64(zeichen_längen[257 + l])).
@@ -1229,7 +1230,7 @@ impl ZlibSchreiber
 
 #lokal ZlibStreu || (d | []N8; i | N64) -> N64
 {
-    ergo ((N64(d[i]) * 65536 + N64(d[i + 1]) * 256 + N64(d[i + 2])) * 40503 |> 8) % ZLIB_STREU.
+    ergo Bit/SchiebeRechts((N64(d[i]) * 65536 + N64(d[i + 1]) * 256 + N64(d[i + 2])) * 40503; 8) % ZLIB_STREU.
 }
 
 ##* Packt `daten` als zlib-Strom und hängt ihn an `ziel` an. Fehler: `KeinSpeicher`, `UngültigeGröße` (ab 4 GiB)
@@ -1310,6 +1311,6 @@ ZlibPacken || (daten | []N8; ziel | *Liste[N8]; wirt | *dyn Speicherwirt = umgeb
     ZlibBlock(&s; einträge/Sicht(); 1).
     wenn s/bits > 0 { s/Gib(0; 8 - s/bits). }
     summe | N64 = N64(Adler32(daten)).
-    für k | 0..4 { s/Gib((summe |> N64(24 - k * 8)) % 256; 8). }
+    für k | 0..4 { s/Gib(Bit/SchiebeRechts(summe; N64(24 - k * 8)) % 256; 8). }
     ergo s/fehler.
 }

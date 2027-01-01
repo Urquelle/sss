@@ -7,6 +7,7 @@
 #import "std/speicher.sss".
 #import "std/text.sss".
 #import "std/sammlung/liste.sss".
+Bit || #import "std/bit.sss".
 
 EIGENE | [178]N8 = {
     120; 218; 85; 210; 185; 13; 195; 48; 16; 0; 193; 92; 85; 168; 132; 251; 73; 182; 162; 92; 129; 1; 193; 206;
@@ -98,7 +99,7 @@ Ausführen || () -> G32
     für i | 0..3000
     {
         x = x *% 1103515245 +% 12345.
-        zufall[i] = N8((x |> 16) % 256).
+        zufall[i] = N8(Bit/SchiebeRechts(x; 16) % 256).
     }
     PrüfeWahr(HinUndZurück(zufall; »Zufall«) < 3100; »Zufall wächst kaum«).
     #ausgabe 1618.

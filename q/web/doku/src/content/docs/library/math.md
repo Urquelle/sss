@@ -94,6 +94,35 @@ Ausführen || () -> G32
 | `Mat4` | `Identität`, `Skaliere` (jedes Element), `Verschiebung`, `Skalierung`, `DrehungX/Y/Z`, `Perspektive`, `PerspektiveLinks`, `Orthogonal`, `BlickAuf`; `MalVek4`, `MalPunkt`, `MalRichtung`, `Projiziere`, `Transponiert`, `Invertiert` (`Option[Mat4]`) |
 | `Quat` | `Identität`, `AusAchse(achse; winkel)`, `Drehe(v)`, `AlsMat4`, `Konjugiert`, `Normalisiert`, `Punkt`, `Kugelmische(ziel; anteil)` |
 
+## Bits verschieben
+
+`Bit || #import "std/bit.sss".` verschiebt ganze Zahlen. Einen Operator gibt es dafür nicht.
+
+```sss
+Bit || #import "std/bit.sss".
+
+Ausführen || () -> G32
+{
+    farbe | N32 = 16747540.
+    #ausgabe Bit/SchiebeRechts(farbe; 8) % 256     ## der Grünanteil: 140
+    bit | G64 = Bit/SchiebeLinks(1; 40).           ## gerechnet im erwarteten Typ G64
+    #ausgabe bit
+    ergo 0.
+}
+```
+
+| Aufruf | Ergebnis |
+|---|---|
+| `Bit/SchiebeLinks(zahl; weite)` | um `weite` Bits nach links. Was links hinausgeht, entfällt in jedem Modus ohne Meldung |
+| `Bit/SchiebeRechts(zahl; weite)` | um `weite` Bits nach rechts. Bei Typen mit Vorzeichen (`G8` bis `G128`) kommt von links das Vorzeichen nach, sonst Nullen |
+
+- Haben `zahl` und `weite` verschieden breite Typen, rechnen beide im breiteren, und das Ergebnis hat ihn auch.
+- Ein Literal ohne Typ nimmt den erwarteten an. In einer Konstante steht er an der Zahl, wenn `G32` nicht reicht:
+  `MASKE || Bit/SchiebeLinks(G64(1); 40).`.
+- Ein [Bündel](../bundles/) verschiebt alle Bahnen um dieselbe Weite.
+- Beide Aufrufe werden zu einem einzelnen Maschinenbefehl und gehen auch in Konstanten, in `#wenn` und im Shader.
+- Die früheren Operatoren `<|` und `|>` meldet der Ersteller mit E0069. Im Editor ersetzt eine Schnellkorrektur sie.
+
 ## Zufallszahlen
 
 `Z || #import "std/zufall.sss".`. `Zufall` ist xoshiro256++: Dieselbe Saat ergibt dieselbe Folge, in der VM, in nativen Programmen und

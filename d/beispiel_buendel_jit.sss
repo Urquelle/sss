@@ -7,12 +7,13 @@
 ## Am Programm ändert sich nichts: Die Ergebnisse sind mit und ohne JIT dieselben, Bit für Bit.
 
 #import "std/bündel.sss".
+Bit || #import "std/bit.sss".
 
 ## x : 255, gerundet
 Durch255 || (x | N16x8) -> N16x8
 {
     y | N16x8 = x +% 128.
-    ergo (y +% (y |> 8)) |> 8.
+    ergo Bit/SchiebeRechts(y +% Bit/SchiebeRechts(y; 8); 8).
 }
 
 ## Vier Pixel (RGBA, mit Alpha vormultipliziert) über vier andere
@@ -41,7 +42,7 @@ MischeEinzeln || (ziel | []N8; quelle | []N8)
     {
         rest | N32 = 255 - N32(quelle[i : 4 * 4 + 3]).
         produkt | N32 = N32(ziel[i]) * rest + 128.
-        summe | N32 = N32(quelle[i]) + ((produkt + (produkt |> 8)) |> 8).
+        summe | N32 = N32(quelle[i]) + Bit/SchiebeRechts(produkt + Bit/SchiebeRechts(produkt; 8); 8).
         wenn summe > 255 { summe = 255. }
         ziel[i] = N8(summe).
     }

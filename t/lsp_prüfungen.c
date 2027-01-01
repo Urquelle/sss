@@ -1547,6 +1547,29 @@ lsp_prüfer_korrekturen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer
     // Generische Deklaration der Bibliothek
     BEHEBT("#import \"std/kern.sss\".", "A || (o | Option[G32]) { }\n");
 
+    // Statt der Operatoren zum Schieben: Klammern genau um den Ausdruck oder eine Seite fallen weg
+    static const struct { char* quelle; char* danach; } schieben[] =
+    {
+        { "A || (x | N32) -> N32 { ergo (x |> 8) % 256. }\n",
+          "Bit || #import \"std/bit.sss\".\n\nA || (x | N32) -> N32 { ergo Bit/SchiebeRechts(x; 8) % 256. }\n" },
+        { "B || #import \"std/bit.sss\".\nA || (x | N32) -> N32 { ergo N32(x <| (3 + 1)). }\n",
+          "B || #import \"std/bit.sss\".\nA || (x | N32) -> N32 { ergo N32(B/SchiebeLinks(x; 3 + 1)). }\n" },
+        { "#import \"std/bit.sss\".\nA || (x | N32) -> N32 { ergo (x + 1) <| 2. }\n",
+          "#import \"std/bit.sss\".\nA || (x | N32) -> N32 { ergo SchiebeLinks(x + 1; 2). }\n" },
+        // nicht in den Blockkommentar am Anfang und nicht in ein `#wenn`
+        { "##(\n  Kopf\n##)\n\n#wenn wahr { C || #import \"std/c.sss\". }\nA || (x | N32) -> N32 { ergo x <| 1. }\n",
+          "##(\n  Kopf\n##)\n\nBit || #import \"std/bit.sss\".\n\n#wenn wahr { C || #import \"std/c.sss\". }\n"
+          "A || (x | N32) -> N32 { ergo Bit/SchiebeLinks(x; 1). }\n" },
+    };
+    char angebote[4096];
+    for (g32 i = 0; i < (g32)(sizeof(schieben) / sizeof(schieben[0])); ++i)
+    {
+        TEST_ANNAHME(qs_lsp_behebt(&sp, &server, uri, schieben[i].quelle, "Schiebe"), schieben[i].quelle);
+        qs_lsp_dokument_öffnen(&sp, &server, uri, bis_text(schieben[i].quelle));
+        QS_korrektur_t s = qs_lsp_korrektur(&sp, &server, uri, "Schiebe", angebote, sizeof(angebote));
+        TEST_ANNAHME(bis_text_ist_gleich(s.text, bis_text(schieben[i].danach)), s.text.daten);
+    }
+
     // Die Zeile landet hinter vorhandenen Einbindungen
     qs_lsp_dokument_öffnen(&sp, &server, uri, bis_text(
         "## Kopf\n#import \"std/c.sss\".\n\nA || () { puffer | [64]N8. w | Arenawirt = Arenawirt/Neu(puffer). }\n"));

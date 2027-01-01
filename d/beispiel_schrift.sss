@@ -19,6 +19,7 @@
 #import "std/grafik/zeichner2d.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
+Bit || #import "std/bit.sss".
 
 BREITE || 64.
 HÖHE   || 26.
@@ -42,9 +43,9 @@ SchreibeG16 || (ziel | *Liste[N8]; v | G32)
 
 SchreibeN32 || (ziel | *Liste[N8]; v | N32)
 {
-    ziel/Anhängen(N8((v |> 24) % 256)).
-    ziel/Anhängen(N8((v |> 16) % 256)).
-    ziel/Anhängen(N8((v |> 8) % 256)).
+    ziel/Anhängen(N8(Bit/SchiebeRechts(v; 24) % 256)).
+    ziel/Anhängen(N8(Bit/SchiebeRechts(v; 16) % 256)).
+    ziel/Anhängen(N8(Bit/SchiebeRechts(v; 8) % 256)).
     ziel/Anhängen(N8(v % 256)).
 }
 

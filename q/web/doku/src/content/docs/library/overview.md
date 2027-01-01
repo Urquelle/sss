@@ -34,6 +34,7 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/regex.sss` | `Regex \|\| #import` | reguläre Ausdrücke auf UTF-8, ohne Oberfläche (`RegulärerAusdruck`, `Suche`, `Gruppe`): Klassen, benannte Gruppen, gierige und genügsame Wiederholungen, eine Schrittgrenze statt endloser Rückverfolgung; keine Vorausschau, keine Rückverweise | |
 | `std/mathe.sss` | `Mathe \|\| #import` | Funktionen für Zahlen, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Mathematik und Zufallszahlen](../math/) |
 | `std/mathe/rechteck.sss` | `#import` | `Rechteck` | [Mathematik und Zufallszahlen](../math/#rechtecke) |
+| `std/bit.sss` | `Bit \|\| #import` | `SchiebeLinks`, `SchiebeRechts` für ganze Zahlen und Bündel | [Mathematik und Zufallszahlen](../math/#bits-verschieben) |
 | `std/zufall.sss` | `Z \|\| #import` | `Zufall` (xoshiro256++), Bereiche, `Mischen` | [Mathematik und Zufallszahlen](../math/) |
 | `std/json.sss` | `Json \|\| #import` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
 | `std/zlib.sss` | `#import` | `ZlibPacken`, `ZlibEntpacken`, `DeflateEntpacken`, `Entpackleser`, `Crc32`, `Adler32` | [Bilder](../graphics/#zlib) |

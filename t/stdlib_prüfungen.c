@@ -587,6 +587,14 @@ stdlib_prüfer_mathe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_bit_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/bit.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_zufall_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -634,7 +642,7 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     (void)schöpfer;
     (void)prüfer;
     static const char* const module[] = {
-        "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "faser", "fenster", "hpack", "http", "idna", "json", "kern",
+        "atomar", "bit", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "faser", "fenster", "hpack", "http", "idna", "json", "kern",
         "mathe", "mathe/rechteck", "netz", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
         "selbst", "speicher", "syntax", "syntax/c", "syntax/go", "syntax/html", "syntax/js", "syntax/json", "syntax/python",
@@ -2063,6 +2071,7 @@ stdlib_prüfer_bündel_jit_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
     // Mehr Bündel als Register, im Kreis getauscht, über Aufrufe und einen Ausstieg (#ausgabe) hinweg
     static const char* const enge =
         "#import \"std/bündel.sss\".\n"
+        "Bit || #import \"std/bit.sss\".\n"
         "Dreh || (a | D32x4; b | N8x16; k | N64) -> (D32x4; N8x16)\n"
         "{\n"
         "    wenn k == 0 { ergo a; b. }\n"
@@ -2080,7 +2089,8 @@ stdlib_prüfer_bündel_jit_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
         "    für i | N64(0)..60\n"
         "    {\n"
         "        z |= a. a = b. b = c. c = z * 0,5 + p + D32(i % 5).\n"
-        "        y |= k. k = l -% y. l = y +% (l |> G32(i % 40)). g = g |> G64(i % 3). m = m <| N64(i % 7).\n"
+        "        y |= k. k = l -% y. l = y +% Bit/SchiebeRechts(l; G32(i % 40)). g = Bit/SchiebeRechts(g; G64(i % 3)).\n"
+        "        m = Bit/SchiebeLinks(m; N64(i % 7)).\n"
         "        d = d/AddiereGesättigt(e)/Ordne({ 15; 14; 13; 12; 11; 10; 9; 8; 7; 6; 5; 4; 3; 2; 1; 0 }) -% N8(i). f = f +% d/ErweitereOben().\n"
         "        h = h * 1,5 - g[1] % 7. n = n *% 5. o = o/Max(-o). q = r +% q. r = (q > r)/Wähle(q; r).\n"
         "        d[3] = N8(i). s += a[2] - p[i % 4]. t += (d < e)/Anzahl() + (n == n/Abs())/Erste().\n"
@@ -2469,6 +2479,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Lange Operatorketten (sss-da9)"), stdlib_prüfer_lange_ausdrücke_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/fenster"), stdlib_prüfer_fenster_prüfen, ausgabe, QS_ANSPRUCH_BILDSCHIRM);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/mathe: Skalare, Vektoren, Matrizen, Quaternionen"), stdlib_prüfer_mathe_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bit: Schieben von Zahlen, Konstanten und Bündeln"), stdlib_prüfer_bit_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zufall: xoshiro256++, Bereiche, Mischen"), stdlib_prüfer_zufall_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/datum: Vergleichen, Rechnen, Vergangen, Unixzeit, Ausgabe"), stdlib_prüfer_datum_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/datei, std/zeit: Laufwerke und Ortszeit"), stdlib_prüfer_datei_laufwerke_prüfen, ausgabe);

@@ -3382,6 +3382,7 @@ ir_vm_prüfer_literaltyp_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
     (void)prüfer;
     // Literale und Konstanten ohne Typ rechnen im Typ des Gegenübers, sonst im erwarteten (sss-o6g)
     QS_e2e_ergebnis_t e = qs_e2e_isoliert(schöpfer, "literaltyp.sss",
+        "Bit || #import \"std/bit.sss\".\n"
         "K || 100000.\n"
         "ZEHN || 10.\n"
         "EINS || 1.\n"
@@ -3403,11 +3404,13 @@ ir_vm_prüfer_literaltyp_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prü
         "    annahme(z == 10000000000 ∧ Durch(K * K + 1) == 10000000001).\n"
         "    d | D64 = 1 : 4. f | D64 = EINS : VIER.\n"
         "    annahme(d == 0,25 ∧ f == 0,25).\n"
-        "    s | G64 = 1 <| 40. n | N8 = 40. t | G64 = 1 <| n.\n"
-        "    annahme(s == 1099511627776 ∧ t == s ∧ (1 <| n) == s).\n"
-        "    annahme(Durch(1 <| n) == s ∧ (1 <| n) - 1 == s - 1 ∧ s + (EINS <| n) == 2 * s ∧ ((1 <| n) |> 3) * 8 == s).\n"
-        "    tz | G64 = (1 <| n) - 1. tz += 1 <| n. klein | N8 = 3. acht | N8 = 8.\n"
-        "    annahme(tz == 2 * s - 1 ∧ (1 <| klein) == acht).\n"
+        "    s | G64 = Bit/SchiebeLinks(1; 40). n | N8 = 40. t | G64 = Bit/SchiebeLinks(1; n).\n"
+        "    annahme(s == 1099511627776 ∧ t == s ∧ Bit/SchiebeLinks(1; n) == s).\n"
+        "    annahme(Durch(Bit/SchiebeLinks(1; n)) == s ∧ Bit/SchiebeLinks(1; n) - 1 == s - 1).\n"
+        "    annahme(Durch((Bit/SchiebeLinks(1; n) + 1) * 2) == 2 * s + 2).\n"
+        "    annahme(s + Bit/SchiebeLinks(EINS; n) == 2 * s ∧ Bit/SchiebeRechts(Bit/SchiebeLinks(1; n); 3) * 8 == s).\n"
+        "    tz | G64 = Bit/SchiebeLinks(1; n) - 1. tz += Bit/SchiebeLinks(1; n). klein | N8 = 3. acht | N8 = 8.\n"
+        "    annahme(tz == 2 * s - 1 ∧ Bit/SchiebeLinks(1; klein) == acht).\n"
         "    u | N32 = MINUS.\n"
         "    annahme(u == 4294967295).\n"
         "    g | G32 = 2.\n"
@@ -5059,11 +5062,12 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
         const char* quelle;
     } programme[] = {
         { "jit_ganz.sss", true,
+            "Bit || #import \"std/bit.sss\".\n"
             "Mische || (a | G8; b | N8; c | G16; d | N16; e | G32; f | N32; g | G64; h | N64) -> G64\n"
             "{\n"
             "    s | G64 = G64(a +% 100) + G64(b +% 200) + G64(c *% 300) + G64(d -% 7).\n"
             "    s += G64(e *% e) + G64(f *% f) + (g : 3) % 11 + G64(h : 7 % 13).\n"
-            "    s += G64(e : -3) + G64(e % 5) + (g |> 3) - G64((h <| 5) % 256) + G64(f : 16).\n"
+            "    s += G64(e : -3) + G64(e % 5) + Bit/SchiebeRechts(g; 3) - G64(Bit/SchiebeLinks(h; 5) % 256) + G64(f : 16).\n"
             "    wenn a < 0 ∧ b > 100 { s += 1. }\n"
             "    wenn c <= -5 ∨ d >= 60000 { s -= 2. }\n"
             "    wenn h > 9000000000000000000 { s -= 77. }\n"
@@ -5081,14 +5085,15 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
             "    #ausgabe s.\n"
             "    ergo G32(s % 65536).\n"
             "}\n" },
-        // Schmale Ganzzahlen: nach `<|`, `~` und `-` bleibt jedes Zwischenergebnis in seinem Typ (sss-mymj)
+        // Schmale Ganzzahlen: nach dem Schieben, `~` und `-` bleibt jedes Zwischenergebnis in seinem Typ (sss-mymj)
         { "jit_schmal.sss", true,
-            "Links || (a | N16; w | N16) -> N16 { ergo (a <| w) : 3. }\n"
-            "Gleich_ || (a | N16; w | N16) -> Bool { ergo (a <| w) == N16(65280). }\n"
-            "Links_G || (a | G8; w | G8) -> G32 { ergo G32(a <| w). }\n"
-            "Links_32 || (a | N32; w | N32) -> N64 { ergo N64(a <| w). }\n"
+            "Bit || #import \"std/bit.sss\".\n"
+            "Links || (a | N16; w | N16) -> N16 { ergo Bit/SchiebeLinks(a; w) : 3. }\n"
+            "Gleich_ || (a | N16; w | N16) -> Bool { ergo Bit/SchiebeLinks(a; w) == N16(65280). }\n"
+            "Links_G || (a | G8; w | G8) -> G32 { ergo G32(Bit/SchiebeLinks(a; w)). }\n"
+            "Links_32 || (a | N32; w | N32) -> N64 { ergo N64(Bit/SchiebeLinks(a; w)). }\n"
             "Um || (a | N8) -> N64 { ergo N64(~a). }\n"
-            "Um_32 || (a | N32) -> N32 { ergo ~a |> 16. }\n"
+            "Um_32 || (a | N32) -> N32 { ergo Bit/SchiebeRechts(~a; 16). }\n"
             "Neg || (a | G8) -> G32 { ergo G32(-a). }\n"
             "Durch || (a | G32; b | G32) -> G64 { ergo G64(a : b). }\n"
             "Ausführen || () -> G32\n"
@@ -5220,6 +5225,7 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
             "    ergo G32(s % 100000).\n"
             "}\n" },
         { "jit_breit.sss", true,
+            "Bit || #import \"std/bit.sss\".\n"
             "Ausführen || () -> G32\n"
             "{\n"
             "    a | N128 = 1.\n"
@@ -5229,7 +5235,7 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
             "    {\n"
             "        a = a * 7 + N128(i).\n"
             "        b = b * -3 - G128(i).\n"
-            "        wenn a > N128(i) <| 70 { a = a |> 9. }\n"
+            "        wenn a > Bit/SchiebeLinks(N128(i); 70) { a = Bit/SchiebeRechts(a; 9). }\n"
             "        i += 1.\n"
             "    }\n"
             "    #ausgabe a.\n"

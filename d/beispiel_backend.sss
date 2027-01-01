@@ -12,6 +12,7 @@
 ##   e/sss --erweiterungen e --backend aufrufe --opt 0 -o e/beispiel_backend.dot d/beispiel_backend.sss
 
 #import "std/ea.sss".
+Bit || #import "std/bit.sss".
 
 Punkt || schablone { x | G64. y | G64. }
 
@@ -40,7 +41,7 @@ Ausführen || () -> G32
     rechnungen | [2](G64) -> G64 = { Doppelt; Quadrat }.
     für r | rechnungen { AusgabeZeile(»aus 12 wird {}«; r(12)). }
 
-    groß | N128 = N128(1) <| 100.
+    groß | N128 = Bit/SchiebeLinks(N128(1); 100).
     AusgabeZeile(»2 hoch 100 = {}«; groß).
     AusgabeZeile(»halb = {}«; 0,5 * 1,0).
     ergo 0.

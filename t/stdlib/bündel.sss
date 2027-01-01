@@ -8,16 +8,17 @@
 #import "std/prüf.sss".
 #import "std/kern.sss".
 #import "std/mathe.sss".
+Bit || #import "std/bit.sss".
 
 ## Aus `a + b == BitXoder(a; b) + 2 * BitUnd(a; b)`, je Hälfte, damit nichts überläuft
 BitUnd || (a | N64; b | N64) -> N64
 {
-    a_oben | N64 = a |> 32.
-    b_oben | N64 = b |> 32.
-    a_unten | N64 = a -% (a_oben <| 32).
-    b_unten | N64 = b -% (b_oben <| 32).
-    oben | N64 = (a_oben + b_oben - BitXoder(a_oben; b_oben)) |> 1.
-    ergo (oben <| 32) +% ((a_unten + b_unten - BitXoder(a_unten; b_unten)) |> 1).
+    a_oben | N64 = Bit/SchiebeRechts(a; 32).
+    b_oben | N64 = Bit/SchiebeRechts(b; 32).
+    a_unten | N64 = a -% Bit/SchiebeLinks(a_oben; 32).
+    b_unten | N64 = b -% Bit/SchiebeLinks(b_oben; 32).
+    oben | N64 = Bit/SchiebeRechts(a_oben + b_oben - BitXoder(a_oben; b_oben); 1).
+    ergo Bit/SchiebeLinks(oben; 32) +% Bit/SchiebeRechts(a_unten + b_unten - BitXoder(a_unten; b_unten); 1).
 }
 
 BitOder || (a | N64; b | N64) -> N64 { ergo BitXoder(a; b) +% BitUnd(a; b). }
@@ -95,7 +96,7 @@ VergleicheMaske || (ist | Maske[?T; ?N]; soll | [N]Bool; name | Text)
         {
             wenn erste == N { erste = i. }
             anzahl += 1.
-            bits += N32(1) <| N32(i).
+            bits += Bit/SchiebeLinks(N32(1); N32(i)).
         }
     }
     PrüfeWahr(ist/Bits() == bits; name).
@@ -254,14 +255,14 @@ GanzePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
         für w | weiten
         {
             für i | 0..N { c[i] = Links(a[i]; w). }
-            Vergleiche(a <| w; c; »<|«).
+            Vergleiche(Bit/SchiebeLinks(a; w); c; »SchiebeLinks«).
             für i | 0..N { c[i] = Rechts(a[i]; w). }
-            Vergleiche(a |> w; c; »|>«).
+            Vergleiche(Bit/SchiebeRechts(a; w); c; »SchiebeRechts«).
         }
         für i | 0..N { c[i] = Rechts(a[i]; 3). }
-        Vergleiche(a |> 3; c; »|> 3«).
+        Vergleiche(Bit/SchiebeRechts(a; 3); c; »SchiebeRechts 3«).
         für i | 0..N { c[i] = Links(a[i]; 5). }
-        Vergleiche(a <| 5; c; »<| 5«).
+        Vergleiche(Bit/SchiebeLinks(a; 5); c; »SchiebeLinks 5«).
     }
 
     kleinste_bahn | T = a[0].
@@ -306,18 +307,18 @@ Begrenzt || (?T | typ; zahl | G128) -> T
     }
 }
 
-## Eine Weite kürzt `<|` und `|>` nicht auf den Typ der Zahl
+## Eine Weite kürzen `SchiebeLinks` und `SchiebeRechts` nicht auf den Typ der Zahl
 Links || (zahl | ?T; weite | N64) -> T
 {
     #wenn T == D32 ∨ T == D64 { ergo zahl. }
-    sonst { ergo T(N64(zahl) <| weite). }
+    sonst { ergo T(Bit/SchiebeLinks(N64(zahl); weite)). }
 }
 
 Rechts || (zahl | ?T; weite | N64) -> T
 {
     #wenn T == D32 ∨ T == D64 { ergo zahl. }
-    sonst #wenn T == G8 ∨ T == G16 ∨ T == G32 ∨ T == G64 { ergo T(G64(zahl) |> G64(weite)). }
-    sonst { ergo T(N64(zahl) |> weite). }
+    sonst #wenn T == G8 ∨ T == G16 ∨ T == G32 ∨ T == G64 { ergo T(Bit/SchiebeRechts(G64(zahl); G64(weite))). }
+    sonst { ergo T(Bit/SchiebeRechts(N64(zahl); weite)). }
 }
 
 SchmalePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
@@ -327,11 +328,11 @@ SchmalePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
     Vergleiche(a/AddiereGesättigt(b); c; »AddiereGesättigt«).
     für i | 0..N { c[i] = Begrenzt(T; G128(a[i]) - G128(b[i])). }
     Vergleiche(a/SubtrahiereGesättigt(b); c; »SubtrahiereGesättigt«).
-    für i | 0..N { c[i] = T((G64(a[i]) + G64(b[i]) + 1) |> 1). }
+    für i | 0..N { c[i] = T(Bit/SchiebeRechts(G64(a[i]) + G64(b[i]) + 1; 1)). }
     Vergleiche(a/Mittel(b); c; »Mittel«).
     #wenn N == 8
     {
-        für i | 0..N { c[i] = T((G64(a[i]) * G64(b[i])) |> 16). }
+        für i | 0..N { c[i] = T(Bit/SchiebeRechts(G64(a[i]) * G64(b[i]); 16)). }
         Vergleiche(a/MalHoch(b); c; »MalHoch«).
     }
 }

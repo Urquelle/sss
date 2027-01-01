@@ -1534,7 +1534,7 @@ spf_syn_eingebaut_einlesen(
                                            "Log", "Log2", "Log10", "Boden", "Decke", "Runde", "Abs", "Atan2", "Potenz",
                                            "Info", "Dahinter", "Umdeuten",
                                            "EigenesModul", "BytesAlsZeiger", "BytesAlsMehrfach", "ZeigerAlsBytes",
-                                           "TypGröße", "TypAusrichtung", "IstDahinter", "DahinterAls", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
+                                           "TypGröße", "TypAusrichtung", "SchiebeLinks", "SchiebeRechts", "IstDahinter", "DahinterAls", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
                                            "WerkbankQuelltext", "WerkbankSpeiseEin",
                                            "WerkbankText", "WerkbankZahl", "WerkbankBauen",
                                            "WerkbankEreignisZahl", "WerkbankEreignisText", "WerkbankEreignisSymbol",
@@ -4547,6 +4547,50 @@ spf_syn_index_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     return erg;
 }
 
+// `a <| b` und `a |> b` gab es einmal: sagen, was an ihre Stelle getreten ist
+static void
+spf_syn_schiebeoperator_melden(
+    BIS_speicher_t* speicher,
+    SPF_syntax_t* syntax,
+    const SPF_glied_t* op,
+    const SYN_knoten_t* links,
+    const SYN_knoten_t* rechts)
+{
+    w32 nach_links = op->art == SPF_GLIED_DREIECK_LINKS;
+    spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, op->spanne,
+        spf_fehler(speicher,
+            bis_text(nach_links
+                ? "Den Operator »<|« gibt es nicht; »Bit/SchiebeLinks(zahl; weite)« aus std/bit schiebt nach links."
+                : "Den Operator »|>« gibt es nicht; »Bit/SchiebeRechts(zahl; weite)« aus std/bit schiebt nach rechts."),
+            SPF_FEHLER_KENNUNG_SCHIEBEOPERATOR));
+    SPF_korrektur_t* k = spf_diagnostik_korrektur(speicher, &syntax->diagnostik, SPF_KORREKTUR_SCHIEBEN);
+    if (k != NULL)
+    {
+        k->name = bis_text(nach_links ? "SchiebeLinks" : "SchiebeRechts");
+        k->links = links->spanne;
+        k->rechts = rechts->spanne;
+        k->links_geklammert = links->art == AST_KNOTEN_AUSDRUCK_KLAMMER && links->ausdruck->klammer.einfügung == NULL;
+        k->rechts_geklammert = rechts->art == AST_KNOTEN_AUSDRUCK_KLAMMER && rechts->ausdruck->klammer.einfügung == NULL;
+    }
+}
+
+// `(a <| b)`: Um den Aufruf braucht es die Klammer nicht mehr. Gemeldet hat ihn die letzte Meldung
+static void
+spf_syn_schieben_klammer_merken(SPF_syntax_t* syntax, const SYN_knoten_t* ausdruck, SPF_spanne_t klammer)
+{
+    g32 anzahl = bis_feld_anzahl(syntax->diagnostik.meldungen);
+    if (anzahl < 1 || ausdruck == NULL || ausdruck->art != AST_KNOTEN_AUSDRUCK_BINÄR)
+    {
+        return;
+    }
+    SPF_korrektur_t* k = ((SPF_meldung_t*)bis_feld_zgr_element(syntax->diagnostik.meldungen, anzahl - 1))->korrektur;
+    if (k != NULL && k->art == SPF_KORREKTUR_SCHIEBEN &&
+        k->links.von.versatz == ausdruck->spanne.von.versatz && k->rechts.bis.versatz == ausdruck->spanne.bis.versatz)
+    {
+        k->außen = klammer;
+    }
+}
+
 static void
 spf_syn_operatoren_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne)
 {
@@ -4658,6 +4702,11 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
             }
             tiefe = neue_tiefe;
             SPF_spanne_t spanne = spf_spanne_bereich(links->spanne, rechts->spanne);
+            if (op->art == SPF_GLIED_DREIECK_LINKS || op->art == SPF_GLIED_DREIECK_RECHTS)
+            {
+                // Der Knoten entsteht trotzdem, damit keine Folgefehler dazukommen
+                spf_syn_schiebeoperator_melden(speicher, syntax, op, links, rechts);
+            }
             links = syn_ausdruck_binär(
                 speicher,
                 spanne,
@@ -5849,6 +5898,7 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 spanne,
                 ausdruck
             );
+            spf_syn_schieben_klammer_merken(syntax, ausdruck, spanne);
 
             return erg;
         } break;

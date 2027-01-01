@@ -28,6 +28,7 @@
 #import "std/mathe/rechteck.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
+Bit || #import "std/bit.sss".
 
 ## ---------------------------------------------------------------------------
 ## Konstanten & Hilfen für Big-Endian-Bytes
@@ -60,7 +61,7 @@ SfTag || (a | N8; b | N8; c | N8; d | N8) -> N32
 
 #lokal SfHatBit || (zahl | N32; bit | N32) -> Bool
 {
-    ergo (zahl |> bit) % 2 != 0.
+    ergo Bit/SchiebeRechts(zahl; bit) % 2 != 0.
 }
 
 #lokal SfLiesG8 || (d | []N8; p | N64) -> G32
@@ -1079,7 +1080,7 @@ impl Schrift
     anzahl | N64 = N64(SfLiesN16(d; kern/ab + 2)).
     pos | N64 = kern/ab + 4.
     ende | N64 = kern/ab + kern/länge.
-    schlüssel | N32 = (links <| 16) + rechts.
+    schlüssel | N32 = Bit/SchiebeLinks(links; 16) + rechts.
 
     für i | N64(0)..anzahl
     {
@@ -1088,7 +1089,7 @@ impl Schrift
         deckung | N32 = SfLiesN16(d; pos + 4).
         wenn u_länge < 6 ∨ u_länge > ende - pos { raus. }
         ## Format 0 (oberes Byte == 0), waagrecht (Bit 0), kein Minimum (Bit 1 == 0), kein Cross-Stream (Bit 2 == 0)
-        wenn (deckung |> 8) == 0 ∧ SfHatBit(deckung; 0) ∧ ¬SfHatBit(deckung; 1) ∧ ¬SfHatBit(deckung; 2)
+        wenn Bit/SchiebeRechts(deckung; 8) == 0 ∧ SfHatBit(deckung; 0) ∧ ¬SfHatBit(deckung; 1) ∧ ¬SfHatBit(deckung; 2)
         {
             wenn u_länge >= 14
             {

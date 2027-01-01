@@ -65,7 +65,8 @@
     X(SPF_FEHLER_KENNUNG_ERWEITERUNG,                            65, "Erweiterung fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG,                    66, "Meldung einer Erweiterung") \
     X(SPF_FEHLER_KENNUNG_KONSTANTE_VERDECKT,                     67, "Muster verdeckt eine Konstante") \
-    X(SPF_FEHLER_KENNUNG_ZWEIG_UNERREICHBAR,                     68, "Unerreichbarer Zweig")
+    X(SPF_FEHLER_KENNUNG_ZWEIG_UNERREICHBAR,                     68, "Unerreichbarer Zweig") \
+    X(SPF_FEHLER_KENNUNG_SCHIEBEOPERATOR,                        69, "Operator zum Schieben gibt es nicht")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -86,16 +87,21 @@ typedef enum SPF_korrektur_art_e
     SPF_KORREKTUR_NAME,  // unbekannter Name: ähnlichen vorschlagen oder `#lade` ergänzen
     SPF_KORREKTUR_FÄLLE, // `weiche`: fehlende Zweige
     SPF_KORREKTUR_REST,  // Muster ohne `..`
+    SPF_KORREKTUR_SCHIEBEN, // `a <| b`: durch `Bit/SchiebeLinks(a; b)` ersetzen
 } SPF_korrektur_art_e;
 
 typedef struct SPF_korrektur_t
 {
     g32 art;
-    BIS_text_t name;                 // NAME: der unbekannte Name
+    BIS_text_t name;                 // NAME: der unbekannte Name; SCHIEBEN: die Routine in std/bit
     struct SEM_zone_t* zone;         // NAME: wo gesucht wurde (samt umgebenden Zonen)
     struct SEM_datentyp_t* datentyp; // NAME: gesucht war ein Mitglied dieses Typs
     w32 nur_typen;                   // NAME: gesucht war ein Datentyp
     w32 nur_zone;                    // NAME: Mitglied eines Moduls oder Typs, nicht die umgebenden Zonen
+    SPF_spanne_t links, rechts;      // SCHIEBEN: die beiden Seiten des Operators
+    w32 links_geklammert;            // SCHIEBEN: die Seite steht ganz in runden Klammern
+    w32 rechts_geklammert;
+    SPF_spanne_t außen;              // SCHIEBEN: die Klammer genau um den ganzen Ausdruck (`länge == 0`: keine)
     BIS_feld_t fälle;                // FÄLLE: die fehlenden Muster (BIS_text_t)
 } SPF_korrektur_t;
 

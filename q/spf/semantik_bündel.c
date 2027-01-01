@@ -90,7 +90,7 @@ sem_bündel_operator_grund(g32 op, SEM_datentyp_t* bahn)
             return bahn->größe == 8
                 ? "64-Bit-Bahnen kann der Prozessor nicht malnehmen: die Bahnen einzeln rechnen, etwa 'v[0] * w[0]'." : NULL;
         case AST_AUSDRUCK_BINÄR_DIVISION:
-            return ganz ? "Ganzzahlige Bahnen kann der Prozessor nicht teilen: durch Zweierpotenzen teilt »|>«, sonst in D32 "
+            return ganz ? "Ganzzahlige Bahnen kann der Prozessor nicht teilen: durch Zweierpotenzen teilt »Bit/SchiebeRechts«, sonst in D32 "
                           "oder D64 umwandeln." : NULL;
         case AST_AUSDRUCK_BINÄR_MODULO:
             return "»%« gibt es für Bündel nicht: Bei Zweierpotenzen liefert »Und« den Rest, etwa 'v/Und(N32x4/Alle(7))'.";
@@ -168,7 +168,7 @@ sem_bündel_ergebnis_typ(
         if (!links_ist_bündel || !sem_datentyp_ist_ganzzahl(rechts_dt))
         {
             sem_bündel_melden(speicher, semantik, rechts->spanne,
-                "Die Weite ist eine ganze Zahl und gilt für alle Bahnen, etwa 'v |> 8'.");
+                "Die Weite ist eine ganze Zahl und gilt für alle Bahnen, etwa 'Bit/SchiebeRechts(v; 8)'.");
             return semantik->typen.ungültig;
         }
         sem_untypisiert_umtypen(speicher, semantik, rechts, semantik->typen.g32, true);

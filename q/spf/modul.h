@@ -9,6 +9,8 @@
 #include "spf/diagnostik.h"
 #include "spf/spanne.h"
 
+#define SPF_MODUL_BIT "std/bit.sss" // ersetzt die Operatoren zum Schieben
+
 struct SPF_schöpfer_t;
 struct SYN_asb_t;
 struct SEM_zone_t;

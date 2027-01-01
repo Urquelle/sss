@@ -299,6 +299,15 @@ syn_ausdruck_aufruf(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t*
 }
 
 SYN_knoten_t*
+syn_rechenschritt(SYN_knoten_t* knoten)
+{
+    return knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_AUFRUF && knoten->ausdruck != NULL &&
+            knoten->ausdruck->aufruf.rechenschritt != NULL
+        ? knoten->ausdruck->aufruf.rechenschritt
+        : knoten;
+}
+
+SYN_knoten_t*
 syn_ausdruck_variadisch(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_knoten_t*) elemente, w32 ist_spreizung)
 {
     SYN_knoten_t* erg  = syn_ausdruck(speicher, AST_KNOTEN_AUSDRUCK_VARIADISCH, spanne);

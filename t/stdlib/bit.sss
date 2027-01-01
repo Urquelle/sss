@@ -1,0 +1,86 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/bit (sss-2dj3)
+
+Bit || #import "std/bit.sss".
+#import "std/bündel.sss".
+#import "std/prüf.sss".
+
+EINS || 1.
+MASKE || Bit/SchiebeLinks(G64(1); 40).
+TYPISIERT || Bit/SchiebeLinks(N64(1); 63).
+VERSCHACHTELT || (Bit/SchiebeLinks(EINS; 4) + Bit/SchiebeRechts(256; 7)) * 2.
+
+Felder || schablone
+{
+    plätze | [Bit/SchiebeLinks(1; 3)]N8.
+    oben   | N32 = Bit/SchiebeLinks(1; 31).
+}
+
+#wenn Bit/SchiebeLinks(1; 2) == 4 ∧ Bit/SchiebeRechts(MASKE; 38) == 4 { GEWÄHLT || 1. } sonst { GEWÄHLT || 0. }
+
+SchiebeJede || (v | ?T; weite | G32) -> T
+{
+    #wenn T == G8 ∨ T == N16 ∨ T == N64 { ergo T(Bit/SchiebeRechts(Bit/SchiebeLinks(v; weite); weite)). }
+    sonst { ergo v. }
+}
+
+Durch || (x | G64) -> G64 { ergo x. }
+
+#annahme Bit/SchiebeRechts(1024; 10) == 1.
+
+Ausführen || () -> G32
+{
+    PrüfeGleich(MASKE; G64(1099511627776); »Konstante G64«).
+    PrüfeGleich(TYPISIERT; 9223372036854775808; »Konstante N64«).
+    PrüfeGleich(VERSCHACHTELT; 36; »Konstante aus zwei Aufrufen«).
+    PrüfeGleich(GEWÄHLT; 1; »#wenn«).
+    PrüfeGleich(#! Bit/SchiebeLinks(5; 4); 80; »#!«).
+    f | Felder = {}.
+    PrüfeGleich(N64(f/plätze/länge); N64(8); »Feldlänge«).
+    PrüfeGleich(f/oben; 2147483648; »Feldstandard«).
+
+    ## Eine Zahl ohne Typ nimmt den erwarteten, sonst den der Weite
+    n | N8 = 40.
+    drei | N8 = 3.
+    lang | G64 = Bit/SchiebeLinks(1; n).
+    PrüfeGleich(lang; 1099511627776; »erwarteter Typ«).
+    PrüfeGleich(Durch(Bit/SchiebeLinks(1; n) - 1); 1099511627775; »Argument«).
+    PrüfeGleich(Durch((Bit/SchiebeLinks(EINS; n) + 1) * 2); 2199023255554; »Rechnung darum«).
+    PrüfeWahr(Bit/SchiebeLinks(1; drei) == N8(8); »Vergleich«).
+
+    ## Was links hinausgeht, entfällt; von links kommt bei Vorzeichen das Vorzeichen nach
+    b | N8 = 255.
+    PrüfeGleich(Bit/SchiebeLinks(b; 4); N8(240); »N8 links«).
+    PrüfeGleich(Bit/SchiebeRechts(b; 4); N8(15); »N8 rechts«).
+    g | G8 = -128.
+    PrüfeGleich(Bit/SchiebeRechts(g; 3); G8(-16); »G8 rechts«).
+    PrüfeGleich(Bit/SchiebeLinks(g; 1); G8(0); »G8 links«).
+    negativ | G64 = -1024.
+    PrüfeGleich(Bit/SchiebeRechts(negativ; 10); G64(-1); »G64 rechts«).
+    groß | N128 = Bit/SchiebeLinks(N128(3); 100).
+    PrüfeWahr(Bit/SchiebeRechts(groß; 100) == N128(3) ∧ groß > N128(N64/MAX); »N128«).
+
+    ## Zwei Breiten: gerechnet wird im breiteren Typ
+    weit | N32 = 9.
+    PrüfeGleich(Bit/SchiebeLinks(b; weit); N32(130560); »breitere Weite«).
+
+    ## Verschachtelt, in Zuweisungen und mit Nebenwirkung genau einmal
+    zähler | G32 = 0.
+    Zähle |= (z | *G32) -> G32 { *z += 1. ergo *z. }.
+    PrüfeGleich(Bit/SchiebeLinks(Zähle(&zähler); Zähle(&zähler)); 4; »erst die Zahl, dann die Weite«).
+    PrüfeGleich(zähler; 2; »jedes Argument einmal«).
+    summe | N64 = 1.
+    summe += Bit/SchiebeLinks(Bit/SchiebeRechts(summe + 1023; 10); 5).
+    PrüfeGleich(summe; N64(33); »+=«).
+    annahme(Bit/SchiebeRechts(summe; 5) == 1).
+
+    PrüfeGleich(SchiebeJede(G8(-5); 2); G8(-5); »generisch G8«).
+    PrüfeGleich(SchiebeJede(N16(511); 7); N16(511); »generisch N16«).
+
+    v | G32x4 = { 1; 2; 3; -4 }.
+    links | G32x4 = { 8; 16; 24; -32 }.
+    rechts | G32x4 = { 0; 1; 1; -2 }.
+    PrüfeWahr((Bit/SchiebeLinks(v; 3) == links)/JedeWahr(); »Bündel links«).
+    PrüfeWahr((Bit/SchiebeRechts(v; drei - 2) == rechts)/JedeWahr(); »Bündel rechts«).
+    #ausgabe 1618
+    ergo 0.
+}

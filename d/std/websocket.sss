@@ -39,6 +39,7 @@
 #import "std/text.sss".
 #import "std/tls.sss".
 #import "std/zeit.sss".
+Bit || #import "std/bit.sss".
 
 BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
 
@@ -142,14 +143,14 @@ SHA1_BYTES   || 20.
 #lokal SHA1_ANFANG      | [5]N32 = { 1732584193; 4023233417; 2562383102; 271733878; 3285377520 }.
 #lokal SHA1_KONSTANTEN  | [4]N32 = { 1518500249; 1859775393; 2400959708; 3395469782 }.
 
-#lokal Sha1Drehe || (x | N32; um | N32) -> N32 { ergo (x <| um) +% (x |> (SHA1_BITS - um)). }
+#lokal Sha1Drehe || (x | N32; um | N32) -> N32 { ergo Bit/SchiebeLinks(x; um) +% Bit/SchiebeRechts(x; SHA1_BITS - um). }
 
 #lokal Sha1Block || (stand | []N32; block | []N8)
 {
     w | [SHA1_RUNDEN]N32 = {}.
     für i | 0..SHA1_WORTE
     {
-        für k | 0..4 { w[i] = (w[i] <| 8) +% N32(block[i * 4 + k]). }
+        für k | 0..4 { w[i] = Bit/SchiebeLinks(w[i]; 8) +% N32(block[i * 4 + k]). }
     }
     für i | SHA1_WORTE..SHA1_RUNDEN
     {
@@ -202,7 +203,7 @@ Sha1 || (daten | []N8) -> [SHA1_BYTES]N8
     }
     für i | 0..ende : SHA1_BLOCK { Sha1Block(stand; letzte[N64(i) * SHA1_BLOCK..(N64(i) + 1) * SHA1_BLOCK]). }
     erg | [SHA1_BYTES]N8 = {}.
-    für i | 0..SHA1_BYTES { erg[i] = N8((stand[i : 4] |> N32(24 - i % 4 * 8)) % WEBSOCKET_BYTE). }
+    für i | 0..SHA1_BYTES { erg[i] = N8(Bit/SchiebeRechts(stand[i : 4]; N32(24 - i % 4 * 8)) % WEBSOCKET_BYTE). }
     ergo erg.
 }
 
@@ -708,7 +709,7 @@ impl WebsocketSitzung
             ## Das oberste Bit muss frei sein, und die kürzeste Schreibweise ist Pflicht
             zu_groß | Bool = bytes == 8 ∧ acht[0] >= WEBSOCKET_OBERSTES_BIT.
             länge = 0.
-            für b | acht[..bytes] { länge = (länge <| 8) + N64(b). }
+            für b | acht[..bytes] { länge = Bit/SchiebeLinks(länge; 8) + N64(b). }
             wenn zu_groß ∨ länge < mindestens { ergo fehler = ego/Verstoß(WebsocketCode/PROTOKOLLFEHLER; /UngültigesFormat). }
         }
         schlüssel | [WEBSOCKET_SCHLÜSSEL]N8 = {}.

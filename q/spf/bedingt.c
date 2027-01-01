@@ -1061,7 +1061,9 @@ bed_namen_sammeln_ab(
                 bed_name_merken(b, namen, name, direkt, false);
             }
         }
-        if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA)
+        // Das Wort einer Direktive (`#import`) ist kein Name; sonst gälte es als einer aus einem Modul
+        if (g->art == SPF_GLIED_BEZEICHNER
+            && (i == 0 || (bed_glied(datei, i - 1)->art != SPF_GLIED_PISA && bed_glied(datei, i - 1)->art != SPF_GLIED_RAUTE))
             && !bed_ist_lokal(datei, i, grenze))
         {
             // Eingebaute Typkonstanten (`N32/MAX`, `D64/EPSILON`, ...) brauchen keine Deklarationen oder `impl`s
@@ -1803,16 +1805,47 @@ bed_nennt_laufenden_import(BED_t* b, const SYN_knoten_t* knoten)
     return false;
 }
 
+// Steht bei `i` das Modul in `Bit/SchiebeLinks(…)`? Dessen Routinen rechnen nur mit eingebauten Zahlen, ein `impl` aus
+// einem anderen Modul brauchen sie nie. Gälten sie als Methoden, übersetzte jede Maske alle Importe ohne Namen noch einmal
+static w32
+bed_ist_bit_modul(BED_t* b, const SPF_syntax_t* datei, g32 i, g32 grenze)
+{
+    if (i < grenze || bed_glied(datei, i)->art != SPF_GLIED_BEZEICHNER
+        || (i > 0 && bed_glied(datei, i - 1)->art == SPF_GLIED_PISA) || bed_ist_lokal(datei, i, grenze))
+    {
+        return false;
+    }
+    w32 erg = false;
+    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
+    for (g32 k = 0; k < bis_feld_anzahl(anweisungen); ++k)
+    {
+        SYN_knoten_t* knoten = bis_feld_zgr_element(anweisungen, k);
+        if (!bed_deklariert(knoten, bed_glied(datei, i)->text))
+        {
+            continue;
+        }
+        const SYN_knoten_t* dekl = bed_deklaration(knoten);
+        if (dekl->art != AST_KNOTEN_DEKLARATION_IMPORT || !bis_text_ist_gleich(
+                dekl->deklaration->import.ausdruck->ausdruck->import.dateiname, bis_text(SPF_MODUL_BIT)))
+        {
+            return false;
+        }
+        erg = true;
+    }
+    return erg;
+}
+
 // `name`: ein bestimmtes Mitglied, leer für irgendeins
 static w32
-bed_glieder_rufen_mitglied(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
+bed_glieder_rufen_mitglied(BED_t* b, const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
 {
     for (g32 i = anfang; i + 2 < ende; ++i)
     {
         if (bed_glied(datei, i)->art == SPF_GLIED_PISA
             && bed_glied(datei, i + 1)->art == SPF_GLIED_BEZEICHNER
             && (name.größe == 0 || bis_text_ist_gleich(bed_glied(datei, i + 1)->text, name))
-            && bed_glied(datei, i + 2)->art == SPF_GLIED_RKLAMMER_AUF)
+            && bed_glied(datei, i + 2)->art == SPF_GLIED_RKLAMMER_AUF
+            && !bed_ist_bit_modul(b, datei, i - 1, anfang))
         {
             return true;
         }
@@ -1829,12 +1862,12 @@ bed_ruft_mitglied(BED_t* b, const SYN_knoten_t* knoten, BIS_text_t name)
     {
         return true;
     }
-    w32 erg = bed_glieder_rufen_mitglied(knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, name);
+    w32 erg = bed_glieder_rufen_mitglied(b, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, name);
     for (n64 i = 0; !erg && i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
     {
         const SPF_syntax_t* text =
             bed_eingefügter_text(b, i, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende);
-        erg = text != NULL && bed_glieder_rufen_mitglied(text, 0, bis_feld_anzahl(text->glieder), name);
+        erg = text != NULL && bed_glieder_rufen_mitglied(b, text, 0, bis_feld_anzahl(text->glieder), name);
     }
     return erg;
 }

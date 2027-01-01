@@ -2874,6 +2874,10 @@ sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg)
 
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
         {
+            if (knoten->ausdruck->aufruf.rechenschritt != NULL)
+            {
+                return sem_konstante_ganzzahl_auswerten(knoten->ausdruck->aufruf.rechenschritt, erg);
+            }
             SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
             if (basis == NULL || basis->symbol == NULL || basis->symbol->art != SYM_DATENTYP ||
                 !Datentyp_Gültig(basis->datentyp) ||
@@ -6335,6 +6339,17 @@ sem_untypisiert_umtypen(
             sem_untypisiert_umtypen(speicher, semantik, knoten->ausdruck->klammer.ausdruck, ziel, streng);
         } break;
 
+        case AST_KNOTEN_AUSDRUCK_AUFRUF:
+        {
+            SYN_knoten_t* schritt = knoten->ausdruck->aufruf.rechenschritt;
+            if (schritt == NULL)
+            {
+                return;
+            }
+            sem_untypisiert_umtypen(speicher, semantik, schritt, ziel, streng);
+            knoten->datentyp = schritt->datentyp;
+        } return;
+
         case AST_KNOTEN_AUSDRUCK_UNÄR:
         {
             SYN_knoten_t* operand = knoten->ausdruck->unär.ausdruck;
@@ -6370,10 +6385,11 @@ sem_untypisiert_umtypen(
 }
 
 // Ganzzahl, die von sich aus keinen Typ hat, auch wenn sie inzwischen den eines Gegenübers trägt. Mit `aus_weite` nur
-// Ausdrücke, die ihn ersatzweise von der Weite in `1 <| n` haben
+// Ausdrücke, die ihn ersatzweise von der Weite in `Bit/SchiebeLinks(1; n)` haben
 static w32
 sem_ist_zahl_ohne_eigenen_typ(const SYN_knoten_t* knoten, w32 aus_weite)
 {
+    knoten = syn_rechenschritt((SYN_knoten_t*)knoten);
     if (knoten == NULL || knoten->ausdruck == NULL || !Datentyp_Gültig(knoten->datentyp) ||
         knoten->datentyp->art != SPF_DATENTYP_ART_GANZE_ZAHL)
     {
@@ -6412,6 +6428,8 @@ sem_ist_zahl_ohne_eigenen_typ(const SYN_knoten_t* knoten, w32 aus_weite)
 static void
 sem_zahl_wieder_öffnen(SEM_t* semantik, SYN_knoten_t* knoten)
 {
+    knoten->datentyp = semantik->typen.literal_ganzzahl;
+    knoten = syn_rechenschritt(knoten);
     SYN_ausdruck_t* a = knoten->ausdruck;
     switch (knoten->art)
     {
@@ -6489,7 +6507,7 @@ sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
         return;
     }
 
-    // `(1 <| n) == g64`: Die Weite gibt der 1 nur dann einen Typ, wenn es sonst keiner tut
+    // `Bit/SchiebeLinks(1; n) == g64`: Die Weite gibt der 1 nur dann einen Typ, wenn es sonst keiner tut
     if (ziel != NULL && sem_ist_zahl_ohne_eigenen_typ(links, false) && sem_ist_zahl_ohne_eigenen_typ(rechts, false))
     {
         sem_weite_verbreitern(speicher, semantik, links, ziel);
@@ -8108,6 +8126,44 @@ sem_binär_analysieren(
     }
 }
 
+// Aufruf von `Bit/SchiebeLinks` oder `Bit/SchiebeRechts`; `unwahr`, wenn es keiner ist. Die Argumente prüft er wie
+// bei jedem Aufruf, gerechnet wird mit dem angehängten Knoten.
+static w32
+sem_schieben_analysieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet)
+{
+    SYN_ausdruck_t* a = knoten->ausdruck;
+    SYN_eingebaut_e art = sem_selbst_eingebaut(a->aufruf.basis->symbol);
+    if (art != SYN_EINGEBAUT_SCHIEBE_LINKS && art != SYN_EINGEBAUT_SCHIEBE_RECHTS)
+    {
+        return false;
+    }
+    enum { ZAHL, WEITE, ARGUMENTE };
+    a->aufruf.rechenschritt = NULL;
+    if (!sem_argumentzahl_prüfen(speicher, semantik, knoten, a->aufruf.basis->symbol->knoten, ARGUMENTE, 0))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return true;
+    }
+    for (g32 i = 0; i < ARGUMENTE; ++i)
+    {
+        sem_ausdruck_analysieren(speicher, semantik, bis_feld_zgr_element(a->aufruf.argumente, i), NULL);
+    }
+    semantik->fehlt = 0;
+    // Erst jetzt: eine Erweiterung kann beim Prüfen ein Argument ausgetauscht haben
+    SYN_knoten_t* schritt = syn_ausdruck_binär(
+        speicher,
+        knoten->spanne,
+        art == SYN_EINGEBAUT_SCHIEBE_LINKS ? AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS : AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS,
+        bis_feld_zgr_element(a->aufruf.argumente, ZAHL),
+        bis_feld_zgr_element(a->aufruf.argumente, WEITE));
+    sem_binär_typ_bestimmen(speicher, semantik, schritt, erwartet);
+    a->aufruf.rechenschritt = schritt;
+    knoten->datentyp = schritt->datentyp;
+    knoten->merkmale |= schritt->merkmale;
+    return true;
+}
+
 static void
 sem_aufruf_analysieren(
     BIS_speicher_t* speicher,
@@ -8671,6 +8727,12 @@ sem_aufruf_analysieren(
                 speicher, semantik->diagnostik, arg->spanne, basis->datentyp, arg->datentyp);
         }
         knoten->datentyp = basis->datentyp;
+        return;
+    }
+
+    // `Bit/SchiebeLinks` und `SchiebeRechts`: der eine Rechenschritt, den es als Operator nicht gibt
+    if (basis != NULL && sem_schieben_analysieren(speicher, semantik, knoten, erwarteter_datentyp))
+    {
         return;
     }
 

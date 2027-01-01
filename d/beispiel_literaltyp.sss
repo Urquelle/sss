@@ -5,6 +5,7 @@
 ## Eine Zahl ohne eigenen Typ nimmt den des anderen Operanden an, sonst den erwarteten.
 
 #import "std/ea.sss".
+Bit || #import "std/bit.sss".
 
 KANTE || 100000.
 
@@ -26,8 +27,8 @@ Ausführen || ()
     groß | N32 = 3000000000.
     AusgabeZeile(»0 < {}: {}«; groß; 0 < groß).           ## verglichen wird vorzeichenlos
 
-    bit | G64 = 1 <| 40.
-    AusgabeZeile(»1 <| 40: {}«; bit).
+    bit | G64 = Bit/SchiebeLinks(1; 40).
+    AusgabeZeile(»1 um 40 nach links: {}«; bit).
 
     ganz | G32 = 2.
     summe |= ganz + 1,5.                 ## Ganzzahl + Kommaliteral ergibt eine Kommazahl

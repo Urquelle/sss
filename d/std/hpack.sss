@@ -12,6 +12,7 @@
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 #import "std/text.sss".
+Bit || #import "std/bit.sss".
 
 ## ---------------------------------------------------------------------------
 ## Feste Tafeln (RFC 7541, Anhang A und B)
@@ -193,7 +194,7 @@ impl HpackLeser
     Zahl || (*ego; bits | N64) -> (zahl | N64 = 0; fehler | Fehler = /KeinFehler)
     {
         wenn ego/IstZuEnde() { ergo fehler = /UngültigesFormat. }
-        voll | N64 = N64(1) <| bits.
+        voll | N64 = Bit/SchiebeLinks(N64(1); bits).
         zahl | N64 = N64(ego/bytes[ego/stelle]) % voll.
         ego/stelle += 1.
         wenn zahl < voll - 1 { ergo zahl. }
@@ -235,7 +236,7 @@ HpackHuffmanLesen || (gepackt | []N8; ziel | *Liste[N8]) -> Fehler
         solange bit > 0
         {
             bit -= 1.
-            code = code * 2 + N32((N64(b) |> bit) % 2).
+            code = code * 2 + N32(Bit/SchiebeRechts(N64(b); bit) % 2).
             länge += 1.
             wenn länge > HPACK_BITS_MAX { ergo /UngültigesFormat. }
             ## Kleiner als der erste kann ein Code nicht sein, der nicht schon mit weniger Bits fertig war
@@ -249,7 +250,7 @@ HpackHuffmanLesen || (gepackt | []N8; ziel | *Liste[N8]) -> Fehler
         }
     }
     ## Aufgefüllt wird mit dem Anfang des Zeichens für das Ende, lauter Einsen, und nie mit einem ganzen Byte
-    wenn länge >= HPACK_BYTE_BITS ∨ N64(code) != (N64(1) <| länge) - 1 { ergo /UngültigesFormat. }
+    wenn länge >= HPACK_BYTE_BITS ∨ N64(code) != Bit/SchiebeLinks(N64(1); länge) - 1 { ergo /UngültigesFormat. }
     ergo /KeinFehler.
 }
 
@@ -267,24 +268,24 @@ HpackHuffmanSchreiben || (bytes | []N8; ziel | *Liste[N8]) -> Fehler
     für b | bytes
     {
         länge | N64 = N64(HPACK_LÄNGEN[N64(b)]).
-        vorrat = (vorrat <| länge) + N64(HPACK_HUFFMAN/codes[N64(b)]).
+        vorrat = Bit/SchiebeLinks(vorrat; länge) + N64(HPACK_HUFFMAN/codes[N64(b)]).
         bits += länge.
         solange bits >= HPACK_BYTE_BITS
         {
             bits -= HPACK_BYTE_BITS.
-            ziel/VersucheAnhängen(N8(vorrat |> bits)) oder_ergo.
-            vorrat = vorrat % (N64(1) <| bits).
+            ziel/VersucheAnhängen(N8(Bit/SchiebeRechts(vorrat; bits))) oder_ergo.
+            vorrat = vorrat % Bit/SchiebeLinks(N64(1); bits).
         }
     }
     wenn bits == 0 { ergo /KeinFehler. }
     fehlt | N64 = HPACK_BYTE_BITS - bits.
-    ergo ziel/VersucheAnhängen(N8((vorrat <| fehlt) + (N64(1) <| fehlt) - 1)).
+    ergo ziel/VersucheAnhängen(N8(Bit/SchiebeLinks(vorrat; fehlt) + Bit/SchiebeLinks(N64(1); fehlt) - 1)).
 }
 
 ##* Schreibt eine Zahl, deren erste `bits` Bits sich ein Byte mit `art` teilen
 HpackZahlSchreiben || (ziel | *Liste[N8]; art | N8; bits | N64; zahl | N64) -> Fehler
 {
-    voll | N64 = (N64(1) <| bits) - 1.
+    voll | N64 = Bit/SchiebeLinks(N64(1); bits) - 1.
     wenn zahl < voll { ergo ziel/VersucheAnhängen(art + N8(zahl)). }
     ziel/VersucheAnhängen(art + N8(voll)) oder_ergo.
     rest | N64 = zahl - voll.

@@ -738,7 +738,9 @@ wk_wert_roh(SEM_wk_t* wk, SYN_knoten_t* k)
                 ? wk_operator(wk, k, a->binär.operator_methode, a->binär.links, a->binär.rechts, false)
                 : wk_vereint(wk_wert(wk, a->binär.links), wk_wert(wk, a->binär.rechts));
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
-            return wk_aufruf(wk, k, false);
+            return a->aufruf.rechenschritt != NULL
+                ? wk_wert(wk, a->aufruf.rechenschritt)
+                : wk_aufruf(wk, k, false);
         case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
             return wk_kompositum_wert(wk, k);
         case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT:
@@ -921,6 +923,11 @@ wk_ausdruck(SEM_wk_t* wk, SYN_knoten_t* k)
             wk_ausdruck(wk, a->reihe.max);
             break;
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
+            if (a->aufruf.rechenschritt != NULL)
+            {
+                wk_ausdruck(wk, a->aufruf.rechenschritt);
+                break;
+            }
             if (a->aufruf.ist_methoden_aufruf || a->aufruf.ist_dyn_aufruf)
             {
                 wk_ausdruck(wk, a->aufruf.empfänger);

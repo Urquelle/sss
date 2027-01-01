@@ -62,6 +62,10 @@ sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
         {
+            if (a->aufruf.rechenschritt != NULL)
+            {
+                return sem_ist_erstellungszeit_wert(semantik, a->aufruf.rechenschritt);
+            }
             // Variante mit Nutzdaten: `/Grün(5)`, `Farbe/Grün(5)`
             if (a->aufruf.basis != NULL && Datentyp_Gültig(knoten->datentyp) &&
                 knoten->datentyp->art == SPF_DATENTYP_ART_VARIANTE &&

@@ -50,7 +50,7 @@ static const SPF_syntax_kategorie_t spf_syntax_kategorien[] =
 // INFO: Mehrzeichen-Operatoren stehen vor Einzelzeichen (nützlich für längste Übereinstimmung).
 static const char* const spf_syntax_operatoren[] =
 {
-    "||", "|=", "->", "=>", "|>", "<|", "..=", "..", ":=", "==", "!=", "<=", ">=",
+    "||", "|=", "->", "=>", "..=", "..", ":=", "==", "!=", "<=", ">=",
     "+%", "-%", "*%", "+=", "-=", "*=", "%=",
     "+", "-", "*", "%", "/", ":", "=", "<", ">", "!", "&", "~", "|", "?",
     "∧", "∨", "¬",
@@ -142,7 +142,7 @@ spf_syntaxdatei_vim(BIS_json_schreiber_t* ziel)
         "\n"
         "\" Operatoren\n"
         "syn match sssOperator \"[-+*%/=<>!&~|?]\"\n"
-        "syn match sssOperator \"||\\|->\\|=>\\||>\\|<|\\|\\.\\.=\\|\\.\\.\\|:=\\|==\\|!=\\|<=\\|>=\"\n"
+        "syn match sssOperator \"||\\|->\\|=>\\|\\.\\.=\\|\\.\\.\\|:=\\|==\\|!=\\|<=\\|>=\"\n"
         "syn match sssOperator \"[-+*]%\\|[-+*%]=\"\n"
         "syn match sssOperator \"[∧∨¬]\"\n"
         "\n"

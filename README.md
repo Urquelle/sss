@@ -434,6 +434,7 @@ impl MultiplizierbarMit[Vek] für D64    ## 2,0 * vek
 - **Unveränderlich ohne `konst`** — Wertparameter, das Element einer `für`-Schleife und `Name || …`-Konstanten lassen sich nicht ändern, auch nicht ihre Felder oder die Elemente eines `[N]T` darin. Hinter Zeigern und Sichten darf immer geschrieben werden. Die Bytes eines Textliterals (`text/daten`) zu ändern ist undefiniert (die VM ändert das Literal überall, nativ stürzt das Programm ab). Beispiel [`d/beispiel_unveraenderlich.sss`](d/beispiel_unveraenderlich.sss).
 - **Einzelzeiger `*T` vs. Mehrfachzeiger `[*]T`** — `*T` ist strikt nicht-null und erlaubt keine Zeigerarithmetik oder Indizierung; nur `[*]T` unterstützt Zeigerarithmetik.
 - **Geprüfte Arithmetik & Umbruch-Operatoren** — `+`, `-`, `*` prüfen in `Debug`/`ReleaseSicher` auf Überlauf; expliziter Umbruch nutzt `+%`, `-%`, `*%`.
+- **Bits verschieben** — `Bit/SchiebeLinks(zahl; weite)` und `Bit/SchiebeRechts(zahl; weite)` aus `std/bit.sss`, auch für Bündel und in Konstanten; einen Operator gibt es dafür nicht.
 - **Laufzeit-Zusicherungen** — `annahme(bed).` und `unerreichbar.` prüfen in `Debug`/`ReleaseSicher` und entfallen in `ReleaseSchnell`/`ReleaseKlein`.
 - **Teilsichten `b[a..c]`** — ein Bereich im Index schneidet ohne Kopie eine Sicht heraus: `b[a..=c]` mit Ende, `b[a..]` bis zum Schluss, `b[..c]` vom Anfang. Aus `[N]T`, `[]T` und `[*]T` (nur mit Ende) wird `[]T`, aus `Text` wieder `Text` (nach Bytes). In `debug` und `sicher` werden die Grenzen geprüft. Beispiel: [`d/beispiel_teilsicht.sss`](d/beispiel_teilsicht.sss).
 - **Werte im Schleifenrumpf** — jeder Durchlauf benutzt denselben Stapelplatz und beginnt neu initialisiert. Ein Zeiger oder eine Sicht darauf gilt nur bis zum Ende des Durchlaufs; wer Werte je Durchlauf behalten will (auch als Daten für Fäden), legt sie außerhalb der Schleife an.
@@ -1279,6 +1280,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
 | [`d/beispiel_bilddateien.sss`](d/beispiel_bilddateien.sss) | `std/grafik/bilddatei.sss`: PNG und JPEG lesen, eine Vorschau als PNG schreiben, kaputte Dateien erkennen | `e/sss d/beispiel_bilddateien.sss [bild.jpg]` |
 | [`d/beispiel_bilddrehung.sss`](d/beispiel_bilddrehung.sss) | `std/grafik/bilddatei.sss`: Fotos richtig herum laden (Exif), Bilder drehen und spiegeln | `e/sss d/beispiel_bilddrehung.sss` |
+| [`d/beispiel_bit.sss`](d/beispiel_bit.sss) | `std/bit.sss`: Bits verschieben, Farbanteile, erwarteter Typ, Bündel | `e/sss d/beispiel_bit.sss` |
 | [`d/beispiel_buendel.sss`](d/beispiel_buendel.sss) | `std/bündel.sss`: mehrere Zahlen mit einem Befehl rechnen, vergleichen und auswählen (SIMD) | `e/sss d/beispiel_buendel.sss` |
 | [`d/beispiel_annahme_metadaten.sss`](d/beispiel_annahme_metadaten.sss) | `#annahme`: Verträge und Prüfungen auf Felder, Parameterzahl und Variablentypen beim Erstellen | `e/sss d/beispiel_annahme_metadaten.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |

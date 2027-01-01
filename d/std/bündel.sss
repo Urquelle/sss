@@ -3,7 +3,8 @@
 ## Einbinden mit:  #import "std/bündel.sss".
 ##
 ## Ein `Bündel[T; N]` füllt 16 oder 32 Byte. Eine seiner Zahlen heißt Bahn. Operatoren gelten für jede Bahn:
-## `+ - *` und `-v` wie bei einzelnen Zahlen, `+% -% *%` umbrechend, `:` für D32 und D64, `<| |>` um dieselbe Weite.
+## `+ - *` und `-v` wie bei einzelnen Zahlen, `+% -% *%` umbrechend, `:` für D32 und D64;
+## `Bit/SchiebeLinks` und `Bit/SchiebeRechts` (std/bit) schieben alle Bahnen um dieselbe Weite.
 ## Ein Vergleich liefert eine `Maske`, verknüpft mit `∧ ∨ ¬`. Eine Zahl neben einem Bündel gilt für alle Bahnen: `v * 2,0`.
 ##
 ## Dieselben Ergebnisse, Bit für Bit, in der VM, bei `#!`, im Erkunder und nativ. Native Programme mit Bündeln brauchen
@@ -157,7 +158,7 @@ impl[T; N | N64] Bündel[T; N]
         AddiereGesättigt || (ego; andere | Ego) -> Ego #eingebaut.
         SubtrahiereGesättigt || (ego; andere | Ego) -> Ego #eingebaut.
 
-        ##* `(a + b + 1) |> 1`, ohne dass die Summe überläuft
+        ##* `Bit/SchiebeRechts(a + b + 1; 1)`, ohne dass die Summe überläuft
         Mittel || (ego; andere | Ego) -> Ego #eingebaut.
     }
 

@@ -12,6 +12,7 @@
 #import "std/zeitplan.sss".
 #import "std/regex.sss".
 Selbst || #import "std/selbst.sss".
+Bit || #import "std/bit.sss".
 
 Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
 {
@@ -40,8 +41,8 @@ Platzhalter || (text | Text) -> N32
         wenn text/daten[i] != 123 { i += 1. weiter. }
         b | N8 = text/daten[i + 1].
         wenn b == 123 { i += 2. weiter. }
-        wenn b == 125 ∨ b == 58 { maske += 1 <| fort. fort += 1. }
-        wenn b >= 48 ∧ b <= 57 { maske += 1 <| N32(b - 48). }
+        wenn b == 125 ∨ b == 58 { maske += Bit/SchiebeLinks(1; fort). fort += 1. }
+        wenn b >= 48 ∧ b <= 57 { maske += Bit/SchiebeLinks(1; N32(b - 48)). }
         i += 1.
     }
     ergo maske.

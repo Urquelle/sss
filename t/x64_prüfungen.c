@@ -2036,7 +2036,8 @@ x64_prüfer_feste_register_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prü
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     const char* quelle =
         "Verbund || schablone { a | G64. b | N32. c | N16. d | N8. }\n"
-        "Schiebe || (a | G64; w | G64; c | G64) -> G64 { x |= a <| w. y |= c |> w. ergo x +% y +% a *% c +% w. }\n"
+        "Bit || #import \"std/bit.sss\".\n"
+        "Schiebe || (a | G64; w | G64; c | G64) -> G64 { x |= Bit/SchiebeLinks(a; w). y |= Bit/SchiebeRechts(c; w). ergo x +% y +% a *% c +% w. }\n"
         "Teile || (a | G64; b | G64; c | G64) -> G64 { q |= a : b. r |= c % b. ergo q *% 1000 +% r +% a -% b -% c. }\n"
         "Schmal || (a | N8; b | N8; c | N64; d | N64) -> G64 { x |= a * b. y |= c * d. ergo G64(x) +% G64(y) +% G64(a) +% G64(d). }\n"
         "Breit || (a | G64; b | G64; c | G64) -> G64 { x |= G128(a) * G128(b) + G128(c). ergo G64(x % 1000003) +% a -% b +% c. }\n"

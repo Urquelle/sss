@@ -8,6 +8,8 @@ Numerisch || anforderung {
 
 ##)
 
+Bit || #import "std/bit.sss".
+
 Art || option {
     Eins.
     Zwei | Text.
@@ -77,8 +79,8 @@ zyx || (b| [10] Vektor2; c| *G32; yy| (z1| G32) -> G32) -> Vektor2
         /a = 256;
     }.
 
-    schieb_links  |= 1 <| 5.
-    schieb_rechts |= 1 |> 5.
+    schieb_links  |= Bit/SchiebeLinks(1; 5).
+    schieb_rechts |= Bit/SchiebeRechts(1; 5).
 
     ##(
         folgende rückgabe geht nicht, da kein datentyp angegeben ist. ich will aber, dass es funktioniert und der

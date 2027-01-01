@@ -518,7 +518,7 @@ struct SYN_ausdruck_t
             w32 marke_vergleichen;
             w32 marke_links_fest; // der Eintrag ohne Nutzdaten steht links
             g64 marke_wert;
-            w32 weite_gibt_typ; // `1 <| n`: nur mangels eines anderen Typs rechnet die `1` in dem von n
+            w32 weite_gibt_typ; // `Bit/SchiebeLinks(1; n)`: nur mangels eines anderen Typs rechnet die `1` in dem von n
         } binär;
 
         struct
@@ -571,6 +571,9 @@ struct SYN_ausdruck_t
             // `argumente` nur noch `d`; verglichen wird allein die Methodentabelle, ohne Metadaten
             g32 dahinter_als;
             w32 ist_umdeuten; // `Umdeuten(T; adresse)` / `BytesAlsZeiger` / `BytesAlsMehrfach` / `ZeigerAlsBytes`
+            // `Bit/SchiebeLinks(a; b)`: derselbe Rechenschritt als Knoten über den Argumenten; ihn lesen alle Stufen
+            // statt des Aufrufs (`syn_rechenschritt`)
+            SYN_knoten_t* rechenschritt;
             g32 typ_abfrage;  // 1 = `TypGröße(T)`, 2 = `TypAusrichtung(T)` (Konstante in `info_datentyp`)
             w32 ist_abonniere; // `bank/Abonniere(…)` (spf/semantik_werkbank.c)
             n8* bündel_muster; // `v/Ordne({ … })`: je Bahn die Nummer ihrer Quelle, 16 Byte (spf/semantik_bündel.c)
@@ -960,6 +963,8 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_ZEIGER_ALS_BYTES,   // nur in std/speicher: `*T` / `[*]T` -> `[*]N8`
     SYN_EINGEBAUT_TYP_GRÖSSE,         // `TypGröße(T)` -> N64-Konstante
     SYN_EINGEBAUT_TYP_AUSRICHTUNG,    // `TypAusrichtung(T)` -> N64-Konstante
+    SYN_EINGEBAUT_SCHIEBE_LINKS,      // `Bit/SchiebeLinks(zahl; weite)`
+    SYN_EINGEBAUT_SCHIEBE_RECHTS,     // `Bit/SchiebeRechts(zahl; weite)`
     SYN_EINGEBAUT_IST_DAHINTER,       // `Selbst/IstDahinter(T; d)`: steht `T` hinter dem `*dyn`?
     SYN_EINGEBAUT_DAHINTER_ALS,       // `Selbst/DahinterAls(T; d)`: das Objekt hinter dem `*dyn` als `*T`
     // Nur in std/ersteller; Reihenfolge wie SPF_werkbank_ruf_e
@@ -1298,6 +1303,8 @@ SYN_knoten_t* syn_ausdruck_klammer(BIS_speicher_t* speicher, SPF_spanne_t spanne
 SYN_knoten_t* syn_ausdruck_index(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, SYN_knoten_t* index);
 SYN_knoten_t* syn_ausdruck_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, SYN_knoten_t* eigenschaft);
 SYN_knoten_t* syn_ausdruck_aufruf(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, BIS_Feld(SYN_knoten_t*) argumente);
+// Der Knoten, mit dem `Bit/SchiebeLinks(a; b)` rechnet; jeder andere Ausdruck ist sein eigener
+SYN_knoten_t* syn_rechenschritt(SYN_knoten_t* knoten);
 SYN_knoten_t* syn_ausdruck_ausführen(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_ausdruck_reihe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* min, SYN_knoten_t* max);
 // `b[a..c]`: ein Index-Knoten, dessen Index ein Bereich ist

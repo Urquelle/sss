@@ -1,0 +1,43 @@
+## Beispielprogramm: Bits verschieben mit std/bit
+## Aufruf: e/sss d/beispiel_bit.sss
+## Nativ:  e/sss --backend x64 -o e/bit.exe d/beispiel_bit.sss
+
+#import "std/ea.sss".
+#import "std/bündel.sss".
+Bit || #import "std/bit.sss".
+
+ROT_AB  || 16.
+GRÜN_AB || 8.
+STUFEN  || Bit/SchiebeLinks(1; 8).       ## 256 Werte je Farbanteil, schon beim Erstellen berechnet
+
+Farbanteil || (farbe | N32; ab | N32) -> N32
+{
+    ergo Bit/SchiebeRechts(farbe; ab) % STUFEN.
+}
+
+Mische || (rot | N32; grün | N32; blau | N32) -> N32
+{
+    ergo Bit/SchiebeLinks(rot; ROT_AB) + Bit/SchiebeLinks(grün; GRÜN_AB) + blau.
+}
+
+Ausführen || () -> G32
+{
+    farbe |= Mische(255; 140; 20).
+    AusgabeZeile(»Farbe {}: Rot {}, Grün {}, Blau {}«;
+        farbe; Farbanteil(farbe; ROT_AB); Farbanteil(farbe; GRÜN_AB); Farbanteil(farbe; 0)).
+
+    ## Eine Zahl ohne eigenen Typ rechnet im erwarteten, hier G64
+    bit | G64 = Bit/SchiebeLinks(1; 40).
+    AusgabeZeile(»Bit 40: {}«; bit).
+
+    ## Nach rechts bleibt das Vorzeichen; was links hinausgeht, entfällt
+    minus | G32 = -20.
+    klein | N8 = 200.
+    AusgabeZeile(»-20 um 2 nach rechts: {}, 200 als N8 um 1 nach links: {}«;
+        Bit/SchiebeRechts(minus; 2); Bit/SchiebeLinks(klein; 1)).
+
+    ## Ein Bündel verschiebt alle Bahnen um dieselbe Weite
+    werte | G32x4 = { 1; 2; 3; 4 }.
+    #ausgabe Bit/SchiebeLinks(werte; 4)
+    ergo 0.
+}

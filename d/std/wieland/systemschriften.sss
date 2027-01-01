@@ -15,14 +15,15 @@
 #import "std/text.sss".
 #import "std/grafik/schrift.sss".
 #lade "text.sss"
+Bit || #import "std/bit.sss".
 
 ## Die Gebiete einer Schrift als Bits: sie kann mehrere abdecken
-#lokal FÜR_JAPANISCH   || N64(1) <| GEBIET_JAPANISCH.
-#lokal FÜR_KOREANISCH  || N64(1) <| GEBIET_KOREANISCH.
-#lokal FÜR_CHINESISCH  || N64(1) <| GEBIET_CHINESISCH.
-#lokal FÜR_SÜDOSTASIEN || N64(1) <| GEBIET_SÜDOSTASIEN.
-#lokal FÜR_SYMBOLE     || N64(1) <| GEBIET_SYMBOLE.
-#lokal FÜR_BUCHSTABEN  || N64(1) <| GEBIET_BUCHSTABEN.
+#lokal FÜR_JAPANISCH   || Bit/SchiebeLinks(N64(1); GEBIET_JAPANISCH).
+#lokal FÜR_KOREANISCH  || Bit/SchiebeLinks(N64(1); GEBIET_KOREANISCH).
+#lokal FÜR_CHINESISCH  || Bit/SchiebeLinks(N64(1); GEBIET_CHINESISCH).
+#lokal FÜR_SÜDOSTASIEN || Bit/SchiebeLinks(N64(1); GEBIET_SÜDOSTASIEN).
+#lokal FÜR_SYMBOLE     || Bit/SchiebeLinks(N64(1); GEBIET_SYMBOLE).
+#lokal FÜR_BUCHSTABEN  || Bit/SchiebeLinks(N64(1); GEBIET_BUCHSTABEN).
 #lokal FÜR_OSTASIEN    || FÜR_JAPANISCH + FÜR_KOREANISCH + FÜR_CHINESISCH.
 
 ## Eine Schriftdatei, die es auf diesem Betriebssystem geben kann
@@ -90,9 +91,9 @@
         {
             ## Was ein früheres Gebiet geladen hat, kann auch dieses Zeichen haben
             wenn satz/Kennt(zeichen) { raus. }
-            wenn (liste[i]/gebiete |> g) % 2 != 0 ∧ (satz/versucht |> i) % 2 == 0
+            wenn Bit/SchiebeRechts(liste[i]/gebiete; g) % 2 != 0 ∧ Bit/SchiebeRechts(satz/versucht; i) % 2 == 0
             {
-                satz/versucht += N64(1) <| i.
+                satz/versucht += Bit/SchiebeLinks(N64(1); i).
                 pfad | Textwirt = Textwirt/Neu(satz/wirt).
                 pfad/AnhängenText(ordner).
                 pfad/AnhängenText(liste[i]/pfad).

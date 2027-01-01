@@ -28,6 +28,7 @@
 
 #lade "menü.sss"
 #import "std/kern.sss".
+Bit || #import "std/bit.sss".
 
 ## ---------------------------------------------------------------------------
 ## Gemeinsame Hilfen
@@ -101,15 +102,15 @@ FilterPasst || (maske | N64; stelle | N64) -> Bool
 {
     wenn maske == 0 { ergo wahr. }
     wenn stelle >= 64 { ergo unwahr. }
-    ergo (maske |> stelle) % 2 == 1.
+    ergo Bit/SchiebeRechts(maske; stelle) % 2 == 1.
 }
 
 ##* Schaltet das Bit `stelle` (0 bis 63) einer Maske um
 BitUmschalten || (maske | N64; stelle | N64) -> N64
 {
     wenn stelle >= 64 { ergo maske. }
-    wenn (maske |> stelle) % 2 == 1 { ergo maske - (1 <| stelle). }
-    ergo maske + (1 <| stelle).
+    wenn Bit/SchiebeRechts(maske; stelle) % 2 == 1 { ergo maske - Bit/SchiebeLinks(1; stelle). }
+    ergo maske + Bit/SchiebeLinks(1; stelle).
 }
 
 ## ---------------------------------------------------------------------------
@@ -1683,7 +1684,7 @@ impl Wieland
                 für f | 0..n_felder
                 {
                     feld | *Filterfeld = &felder[N64(f)].
-                    an | Bool = masken[N64(f)] != 0 ∨ (z/aktiv |> N64(f)) % 2 == 1.
+                    an | Bool = masken[N64(f)] != 0 ∨ Bit/SchiebeRechts(z/aktiv; N64(f)) % 2 == 1.
                     wenn ¬an { weiter. }
                     ## die Beschriftung: »Team: Design, Technik« (ab drei Werten die Anzahl)
                     gewählt | N64 = 0.
@@ -1732,20 +1733,20 @@ impl Wieland
                         {
                             wenn masken[N64(f)] != 0 { erg = wahr. }
                             masken[N64(f)] = 0.
-                            wenn (z/aktiv |> N64(f)) % 2 == 1 { z/aktiv = z/aktiv - (1 <| N64(f)). }
+                            wenn Bit/SchiebeRechts(z/aktiv; N64(f)) % 2 == 1 { z/aktiv = z/aktiv - Bit/SchiebeLinks(1; N64(f)). }
                         }
                     }
                     ## eine Marke ohne Wert verschwindet, wenn ihr Menü zu ist
-                    wenn masken[N64(f)] == 0 ∧ ¬mz/offen ∧ (z/aktiv |> N64(f)) % 2 == 1 ∧ z/öffnen == 0
+                    wenn masken[N64(f)] == 0 ∧ ¬mz/offen ∧ Bit/SchiebeRechts(z/aktiv; N64(f)) % 2 == 1 ∧ z/öffnen == 0
                     {
-                        z/aktiv = z/aktiv - (1 <| N64(f)).
+                        z/aktiv = z/aktiv - Bit/SchiebeLinks(1; N64(f)).
                     }
                 }
                 ## »Filter«: ein weiteres Feld
                 frei | Bool = unwahr.
                 für f | 0..n_felder
                 {
-                    wenn masken[N64(f)] == 0 ∧ (z/aktiv |> N64(f)) % 2 == 0 { frei = wahr. }
+                    wenn masken[N64(f)] == 0 ∧ Bit/SchiebeRechts(z/aktiv; N64(f)) % 2 == 0 { frei = wahr. }
                 }
                 wenn frei
                 {
@@ -1753,11 +1754,11 @@ impl Wieland
                     {
                         für f | 0..n_felder
                         {
-                            wenn masken[N64(f)] != 0 ∨ (z/aktiv |> N64(f)) % 2 == 1 { weiter. }
+                            wenn masken[N64(f)] != 0 ∨ Bit/SchiebeRechts(z/aktiv; N64(f)) % 2 == 1 { weiter. }
                             feld | *Filterfeld = &felder[N64(f)].
                             wenn m/Eintrag(TextFormat(ego; »{}##feld{}«; feld/name; f); { /symbol = feld/symbol })
                             {
-                                z/aktiv = z/aktiv + (1 <| N64(f)).
+                                z/aktiv = z/aktiv + Bit/SchiebeLinks(1; N64(f)).
                                 z/öffnen = G32(f) + 1.
                                 ego/Animiert().
                             }

@@ -16,6 +16,7 @@
 #import "std/ea.sss".
 #import "std/text.sss".
 #import "std/kern.sss".
+Bit || #import "std/bit.sss".
 
 ##* Die Worte, mit denen `BeschreibeIn` einen Zeitplan beschreibt; die Vorgabe ist deutsch. Texte mit `{}` nehmen eine Zahl
 ##* oder Uhrzeit auf, `/monatlich` erst den Tag und dann die Uhrzeit.
@@ -82,7 +83,7 @@ Zeitplanart || variante(N8)
 ## Steht das Bit `n` in der Maske?
 MaskeHat || (maske | N64; n | G32) -> Bool
 {
-    ergo n >= 0 ∧ n < 64 ∧ (maske |> N64(n)) % 2 == 1.
+    ergo n >= 0 ∧ n < 64 ∧ Bit/SchiebeRechts(maske; N64(n)) % 2 == 1.
 }
 
 ## Das einzige Bit einer Maske, oder -1, wenn es keines oder mehrere sind
@@ -156,7 +157,7 @@ MaskeEinziges || (maske | N64) -> G32
         n | G32 = von.
         solange n <= bis
         {
-            wenn ¬MaskeHat(erg; n) { erg += 1 <| N64(n). }
+            wenn ¬MaskeHat(erg; n) { erg += Bit/SchiebeLinks(1; N64(n)). }
             n += schritt.
         }
     }
@@ -173,7 +174,7 @@ MaskeEinziges || (maske | N64) -> G32
         wenn ¬MaskeHat(maske; n) { n += 1. weiter. }
         e | G32 = n.
         solange MaskeHat(maske; e + 1) { e += 1. }
-        wenn maske % (1 <| N64(n)) != 0 { ziel/AnhängenText(», «). }
+        wenn maske % Bit/SchiebeLinks(1; N64(n)) != 0 { ziel/AnhängenText(», «). }
         wenn e < n + 2 { e = n. }
         für k | 0..2
         {
@@ -286,7 +287,7 @@ impl Zeitplan
             wenn 60 % s != 0 { weiter. }
             soll | N64 = 0.
             m | G32 = 0.
-            solange m < 60 { soll += 1 <| N64(m). m += G32(s). }
+            solange m < 60 { soll += Bit/SchiebeLinks(1; N64(m)). m += G32(s). }
             wenn soll == ego/minuten { ergo G32(s). }
         }
         ergo 0.

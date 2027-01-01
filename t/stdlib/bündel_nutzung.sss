@@ -13,6 +13,7 @@
 #import "std/prüf.sss".
 #import "std/speicher.sss".
 #import "std/text.sss".
+Bit || #import "std/bit.sss".
 
 ## --- Mischen ---
 
@@ -64,8 +65,8 @@ MischenPrüfen || ()
             für i | 0..bytes_alt/länge
             {
                 zustand = zustand *% 1664525 +% 1013904223.
-                bytes_alt[i] = N8(zustand |> 24).
-                bytes_neu[i] = N8((zustand |> 16) % 256).
+                bytes_alt[i] = N8(Bit/SchiebeRechts(zustand; 24)).
+                bytes_neu[i] = N8(Bit/SchiebeRechts(zustand; 16) % 256).
             }
             ## Die Ränder: nichts, alles, und mehr Farbe als Alpha (vormultipliziert läuft das über)
             neu[0] = {}.
@@ -121,9 +122,9 @@ JpegPrüfen || ()
                 hell | G64 = G64(c0[i]).
                 b | G64 = G64(c1[i]) - 128.
                 r | G64 = G64(c2[i]) - 128.
-                PrüfeWahr(reihe[i]/r == JpegBegrenze(hell + ((91881 * r + 32768) |> 16)); »JPEG rot«).
-                PrüfeWahr(reihe[i]/g == JpegBegrenze(hell + ((32768 - 22554 * b - 46802 * r) |> 16)); »JPEG grün«).
-                PrüfeWahr(reihe[i]/b == JpegBegrenze(hell + ((116130 * b + 32768) |> 16)); »JPEG blau«).
+                PrüfeWahr(reihe[i]/r == JpegBegrenze(hell + Bit/SchiebeRechts(91881 * r + 32768; 16)); »JPEG rot«).
+                PrüfeWahr(reihe[i]/g == JpegBegrenze(hell + Bit/SchiebeRechts(32768 - 22554 * b - 46802 * r; 16)); »JPEG grün«).
+                PrüfeWahr(reihe[i]/b == JpegBegrenze(hell + Bit/SchiebeRechts(116130 * b + 32768; 16)); »JPEG blau«).
                 PrüfeWahr(reihe[i]/a == 255; »JPEG Alpha«).
             }
         }
@@ -209,7 +210,7 @@ TextPrüfen || ()
         für i | 0..60
         {
             zustand = zustand *% 1664525 +% 1013904223.
-            puffer[i] = weiche (zustand |> 24) % 5 { 0 => 98. 1 => 66. sonst => 97. }.
+            puffer[i] = weiche Bit/SchiebeRechts(zustand; 24) % 5 { 0 => 98. 1 => 66. sonst => 97. }.
         }
         t | Text = BytesAlsText(puffer[..länge]).
         teile | [8]Text = { »a«; »b«; »ab«; »aBa«; »bab«; »abaaaabaaabaaaaaaaba«; »x«; »« }.

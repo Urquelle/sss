@@ -1054,7 +1054,7 @@ erweiterung_prüfer_eingriffe_prüfen(BIS_betriebssystem_t* bs)
         { "{ i | G32 = 2. solange i { #ausgabe i. i -= 1. } }", "2\n1\n" },
         { "annahme(5).", "" },
         { "{ um | G32 = 1. #ausgabe um. #ausgabe um * 2. }", "2\n4\n" },
-        { "#ausgabe 7 |> 2 |> 1.", "4\n" },
+        { "#ausgabe 7 -% 2 -% 1.", "4\n" },
         { "#ausgabe »neu«.", "»alt«\n" },
         { "#ausgabe 100.", "101\n102\n" },
         { "#ausgabe 200.", "201\n" },
@@ -2038,9 +2038,10 @@ erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs)
     // Fallen, mehrere Rückgaben, Fäden, Atomares und `#!`, das nie das Backend sieht
     TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_fall.sss",
         "Atomar || #import \"std/atomar.sss\".\n"
+        "Bit || #import \"std/bit.sss\".\n"
         "Parallel || #import \"std/parallel.sss\".\n"
         "Arbeite || (z | *N64) { für i | 0..1000 { alt |= Atomar/Addieren(z; 1). } }\n"
-        "Drei || (x | G32) -> (G32; D64; N128) { ergo x; 1,5; N128(1) <| 90. }\n"
+        "Drei || (x | G32) -> (G32; D64; N128) { ergo x; 1,5; Bit/SchiebeLinks(N128(1); 90). }\n"
         "FEST || #! Drei(4).\n"
         "Klein || (x | G8) -> G8 { ergo x + 100. }\n"
         "Ausführen || () -> G32\n"

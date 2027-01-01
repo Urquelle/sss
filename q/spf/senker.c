@@ -4788,6 +4788,10 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
         {
+            if (knoten->ausdruck->aufruf.rechenschritt != NULL)
+            {
+                return senker_binär_senken(s, knoten->ausdruck->aufruf.rechenschritt);
+            }
             if (knoten->ausdruck->aufruf.ist_info)
             {
                 return senker_selbst_info(s, knoten);

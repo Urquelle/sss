@@ -42,7 +42,7 @@
 | Form | Module |
 |---|---|
 | `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `syntax/*`, `text`, `idna`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `netz`, `tls`, `hpack`, `prüf`, `zlib`, `bündel`, `c`, `fenster`, `schreibtisch`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
-| `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Faser` (`faser`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Http` (`http`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`), `Ws` (`websocket`) |
+| `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Bit` (`bit`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Faser` (`faser`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Http` (`http`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`), `Ws` (`websocket`) |
 
 Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`, `Ereignis`) oder ein abgegrenztes Fachgebiet ist. Grundbausteine und Oberflächen bleiben kurz.
 
@@ -187,6 +187,7 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 - **`std/mathe.sss`:** Skalarfunktionen (`Wurzel`, `Sin`, `Kos`, `Tan`, `Asin`, `Akos`, `Atan`, `Atan2`, `Potenz`, `Exp`, `Log`, `Log2`, `Log10`, `Abs`, `Boden`, `Decke`, `Runde`, `Mische`/`Lerp`), Konstanten (`PI`, `TAU`, `E`), Grafik-Mathematik auf `D32`: `Vek2`, `Vek3`, `Vek4`, `Mat4` (Spaltenmatrix `[16]D32`), `Quat` — erfüllen `Addierbar`/`Subtrahierbar`/`Multiplizierbar`/`Gleich`, dazu `D32` links und rechts von `*` und rechts von `:` (`2,0 * v`, `v : 2`); **rechtshändiges Koordinatensystem mit Tiefe `0..1`** (plus optionale linkshändige Perspektiv-Hilfe).
 - **Zahlenhelfer (`sss-yp08`):** `GanzePotenz(exponent; basis = 10)` und `Gerundet(wert; stellen)` in `D64`; `Min`, `Max` und `Begrenze` stehen im Kern (`std/kern.sss`).
 - **`std/mathe/rechteck.sss`:** `Rechteck` (`D32`, Ort oben links, `y` nach unten) mit `Rechts`, `Unten`, `Enthält`, `IstLeer`, `Schnitt`; gemeinsam für `Zeichner2D` und Wieland. Es ist ein eigenes Modul, `std/mathe.sss` reicht es nicht weiter.
+- **`std/bit.sss` (`sss-2dj3`):** `SchiebeLinks(zahl; weite)` und `SchiebeRechts(zahl; weite)` für ganze Zahlen und Bündel, `#eingebaut`. Die Semantik hängt an den Aufruf den Rechenschritt (`aufruf.rechenschritt`), den Konstanten, Senker, HLSL und Annahmen statt des Aufrufs lesen. Die Operatoren `<|` und `|>` gibt es nicht mehr (E0069).
 - **`std/zufall.sss`:** Deterministischer PRNG `Zufall` (PCG64 / Xoshiro256++), `AusSaat(saat | N64)`, `NächsteN64`, `BereichG64`, `BereichD64`, `Mischen([]T)`.
 - **`std/json.sss`:** UTF-8 JSON-Parser & -Schreiber (`JsonWert`-Variante auf `Liste`/`Tabelle`/`Textwirt`, plus Streaming-Schreiber über `SchreiberQuelle`).
 - **`std/diff.sss`:** Eigenständiger, GUI-freier Zeilen- und Wort-Diff nach Myers O(ND) mit Schrittbudget und Leerzeilen-Verschiebung (`DiffBlock`, `DiffSpanne`, `DiffStatistik`, `DiffBerechnen`, `DiffWörter`).

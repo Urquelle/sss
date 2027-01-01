@@ -14,6 +14,7 @@
 
 #import "std/syntax.sss".
 #lade "daten.sss"
+Bit || #import "std/bit.sss".
 
 ## ---------------------------------------------------------------------------
 ## Gemeinsame Syntaxhervorhebung (Farben & Zeichnen)
@@ -797,7 +798,7 @@ impl JsonBaumLeser
 {
     byte_nr | N64 = N64(idx : 8).
     wenn byte_nr >= z/falten/länge { ergo unwahr. }
-    ergo (z/falten[byte_nr] |> N8(idx % 8)) % 2 == 1.
+    ergo Bit/SchiebeRechts(z/falten[byte_nr]; N8(idx % 8)) % 2 == 1.
 }
 
 ##* Ob nach einem Wert noch einer kommt (dann folgt ein Komma)
@@ -811,8 +812,8 @@ JsonStelle || variante(N8)
 {
     byte_nr | N64 = N64(idx : 8).
     solange z/falten/länge <= byte_nr { z/falten/Anhängen(0). }
-    bit | N8 = N8(1 <| (idx % 8)).
-    ist | Bool = (z/falten[byte_nr] |> N8(idx % 8)) % 2 == 1.
+    bit | N8 = N8(Bit/SchiebeLinks(1; idx % 8)).
+    ist | Bool = Bit/SchiebeRechts(z/falten[byte_nr]; N8(idx % 8)) % 2 == 1.
     wenn gefaltet ∧ ¬ist { z/falten[byte_nr] += bit. }
     sonst wenn ¬gefaltet ∧ ist { z/falten[byte_nr] -= bit. }
 }

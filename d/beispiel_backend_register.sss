@@ -5,6 +5,7 @@
 ##   e\sss.exe --backend x64 --modus schnell -o e/register.exe d/beispiel_backend_register.sss
 
 #import "std/ea.sss".
+Bit || #import "std/bit.sss".
 
 Punkt || schablone
 {
@@ -68,7 +69,7 @@ Druck || (n | G64; p | G64) -> G64
 ## Schieben braucht RCX, Teilen RDX: Was daneben lebt, muss dort weg sein
 Gemischt || (a | G64; weite | G64; teiler | G64) -> G64
 {
-    links |= a <| weite.
+    links |= Bit/SchiebeLinks(a; weite).
     rest |= links % teiler.
     ergo links : teiler + rest * weite - a.
 }

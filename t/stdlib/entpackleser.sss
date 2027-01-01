@@ -8,6 +8,7 @@
 #import "std/speicher.sss".
 #import "std/text.sss".
 #import "std/sammlung/liste.sss".
+Bit || #import "std/bit.sss".
 
 ## Zusatzfeld, Dateiname, Kommentar und Kopfprüfsumme, eigene Bäume
 MIT_KOPF | [216]N8 = {
@@ -138,7 +139,7 @@ PrüfeFehlschlag || (gepackt | []N8; rahmen | Entpackrahmen; je | N64; soll | Fe
 ## Vier Bytes, das niederwertigste zuerst
 Hänge_an || (ziel | *Liste[N8]; zahl | N64)
 {
-    für i | 0..4 { ziel/Anhängen(N8((zahl |> N64(i * 8)) % 256)). }
+    für i | 0..4 { ziel/Anhängen(N8(Bit/SchiebeRechts(zahl; N64(i * 8)) % 256)). }
 }
 
 ## Alle drei Rahmen um denselben Inhalt, der mehr als doppelt so lang ist wie das Fenster
@@ -153,10 +154,10 @@ Langes || ()
         x = x *% 1103515245 +% 12345.
         weiche (i : 5000) % 4
         {
-            0     => { d/Anhängen(N8((x |> 16) % 256)). }
+            0     => { d/Anhängen(N8(Bit/SchiebeRechts(x; 16) % 256)). }
             1     => { d/Anhängen(7). }
             2     => { d/Anhängen(d[N64(i) - 9999]). }
-            sonst => { d/Anhängen(N8(65 + (x |> 16) % 4)). }
+            sonst => { d/Anhängen(N8(65 + Bit/SchiebeRechts(x; 16) % 4)). }
         }
     }
     p | Liste[N8] = {}.

@@ -18,6 +18,7 @@
 #import "std/sammlung/liste.sss".
 System || #import "std/system.sss".
 #import "std/text.sss".
+Bit || #import "std/bit.sss".
 
 PERSONEN || 10000.
 KNOTEN || 2000.
@@ -69,13 +70,13 @@ impl Daten
             x | N64 = N64(i) *% 2654435761 + 12345.
             für s | 0..3
             {
-                n/AnhängenText(silben[(x |> N64(s * 3)) % 8]).
+                n/AnhängenText(silben[Bit/SchiebeRechts(x; N64(s * 3)) % 8]).
             }
             n/FormatiereIn(» {}«; i).
             d/namen/Anhängen(n).
-            d/team/Anhängen((x |> 11) % TEAMS).
-            d/ort/Anhängen((x |> 17) % ORTE).
-            d/beiträge/Anhängen((x |> 5) % 2000).
+            d/team/Anhängen(Bit/SchiebeRechts(x; 11) % TEAMS).
+            d/ort/Anhängen(Bit/SchiebeRechts(x; 17) % ORTE).
+            d/beiträge/Anhängen(Bit/SchiebeRechts(x; 5) % 2000).
         }
         ## ein Projekt: 20 Ordner mit je bis zu 99 Dateien, dazu der Ordner »netz«, dessen Kinder später kommen
         d/wurzel = -1.

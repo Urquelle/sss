@@ -96,7 +96,7 @@ SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_eingreifen(
     if (z == SSS_STATT_FEHLER) { return fehler_(e, l, f, k); }
     if (art == SSS_KNOTEN_AUSDRUCK_AUFRUF) { return aufruf(e, l, k, e->Name(l, e->Kind(l, k, 0)), z == SSS_VOR_PRÜFUNG); }
     if (art == SSS_KNOTEN_AUSDRUCK_BEZEICHNER) { return ist(e->Name(l, k), "um") ? V(A, "$1 + 1", selbst(e, l, k)) : NULL; }
-    if (art == SSS_KNOTEN_AUSDRUCK_BINÄR) { return ist(e->Zeichen(l, k), "|>") ? V(A, "$1 - $2", k) : NULL; }
+    if (art == SSS_KNOTEN_AUSDRUCK_BINÄR) { return ist(e->Zeichen(l, k), "-%") ? V(A, "$1 - $2", k) : NULL; }
     if (art == SSS_KNOTEN_AUSDRUCK_TEXT)
     {
         return ist(e->Quelltext(l, k), "»neu«") ? V(A, "»alt«", k) : NULL;

@@ -13,6 +13,7 @@
 #lade "code.sss"
 #lade "baum.sss"
 #lade "gespräch.sss"
+Bit || #import "std/bit.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Problemliste
@@ -272,7 +273,7 @@ impl Wieland
 }
 
 ## In dieser Maske steht, was ausgeblendet ist
-#lokal FilterPasstNicht || (maske | N64; stelle | N64) -> Bool { ergo (maske |> stelle) % 2 == 1. }
+#lokal FilterPasstNicht || (maske | N64; stelle | N64) -> Bool { ergo Bit/SchiebeRechts(maske; stelle) % 2 == 1. }
 
 ## ---------------------------------------------------------------------------
 ## 2. Stapelspur

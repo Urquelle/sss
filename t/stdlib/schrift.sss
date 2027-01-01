@@ -11,6 +11,7 @@
 #import "std/grafik/zeichner2d.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
+Bit || #import "std/bit.sss".
 
 ## ---------------------------------------------------------------------------
 ## Helfer zum Zusammenbauen gültiger SFNT-, TTF-, TTC- und OTF-Testdateien
@@ -36,9 +37,9 @@ SchreibeG16 || (ziel | *Liste[N8]; v | G32)
 
 SchreibeN32 || (ziel | *Liste[N8]; v | N32)
 {
-    ziel/Anhängen(N8((v |> 24) % 256)).
-    ziel/Anhängen(N8((v |> 16) % 256)).
-    ziel/Anhängen(N8((v |> 8) % 256)).
+    ziel/Anhängen(N8(Bit/SchiebeRechts(v; 24) % 256)).
+    ziel/Anhängen(N8(Bit/SchiebeRechts(v; 16) % 256)).
+    ziel/Anhängen(N8(Bit/SchiebeRechts(v; 8) % 256)).
     ziel/Anhängen(N8(v % 256)).
 }
 
@@ -788,9 +789,9 @@ TtcPrüfen || ()
             p | N64 = anfang + 12 + i * 16 + 8.
             alt | N32 = SfLiesN32(alle; p).
             neu | N32 = alt + basis.
-            alle[p]     = N8((neu |> 24) % 256).
-            alle[p + 1] = N8((neu |> 16) % 256).
-            alle[p + 2] = N8((neu |> 8) % 256).
+            alle[p]     = N8(Bit/SchiebeRechts(neu; 24) % 256).
+            alle[p + 1] = N8(Bit/SchiebeRechts(neu; 16) % 256).
+            alle[p + 2] = N8(Bit/SchiebeRechts(neu; 8) % 256).
             alle[p + 3] = N8(neu % 256).
         }
     }

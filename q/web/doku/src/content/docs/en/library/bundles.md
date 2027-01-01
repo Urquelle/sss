@@ -73,9 +73,10 @@ v[2] = 7.                         ## write one lane
 | `+% -% *%` | wrapping, integers only |
 | unary `-` | signed lanes. The smallest integer has no counterpart and stays as it is |
 | `:` | `D32` and `D64`. Division by zero stops the program, as for single numbers |
-| `<\| \|>` | shift all lanes by the same number of bits; 16, 32 and 64 bits |
 | `== != < <= > >=` | give a mask |
 
+- `Bit/SchiebeLinks(v; 4)` and `Bit/SchiebeRechts(v; 4)` from [`std/bit.sss`](../math/#shifting-bits) shift all lanes by the
+  same number of bits. This works for lanes of 16, 32 and 64 bits.
 - Next to a bundle, a single number counts for all lanes: `v * 2,0`, `255 - v`, `v < 0`. Elsewhere, for
   example in an assignment, write `Alle`.
 - `*` does not exist for lanes of 8 and 64 bits, and integers have no `:` and `%`: the processor has no instruction
@@ -111,7 +112,7 @@ Ausführen || () -> G32
 |---|---|
 | Memory | `B/Lade(view; from = 0)`, `v/Speichere(view; from = 0)`: all lanes must lie inside the view. `B/LadeTeil(view; from)` fills missing lanes with 0, `v/SpeichereTeil(view; from; count)` writes only the first lanes |
 | Per lane | `Min`, `Max`, `Abs` (signed and decimal); integers also `Und`, `Oder`, `Xoder`, `Nicht` |
-| 8 and 16 bits | `AddiereGesättigt`, `SubtrahiereGesättigt` stop at the largest or smallest number; `Mittel` is `(a + b + 1) \|> 1` |
+| 8 and 16 bits | `AddiereGesättigt`, `SubtrahiereGesättigt` stop at the largest or smallest number; `Mittel` is `Bit/SchiebeRechts(a + b + 1; 1)` |
 | 16 bits | `MalHoch` (upper half of the product); `G16x8` also `MalPaare` (multiply and add neighbours, gives `G32x4`) |
 | Whole bundle | `Summe`, `Kleinste`, `Größte` |
 | Order | `Ordne({ 3; 2; 1; 0 })` with a literal, `VerzahneUnten`, `VerzahneOben`; `N8x16` also `Tafel(positions)` |
@@ -127,12 +128,13 @@ differ from a loop from left to right. In `Min` and `Max` the second operand win
 
 ```sss
 #import "std/bündel.sss".
+Bit || #import "std/bit.sss".
 
 ## x : 255, rounded
 Durch255 || (x | N16x8) -> N16x8
 {
     y | N16x8 = x +% 128.
-    ergo (y +% (y |> 8)) |> 8.
+    ergo Bit/SchiebeRechts(y +% Bit/SchiebeRechts(y; 8); 8).
 }
 
 ## Four premultiplied RGBA pixels over four others
@@ -194,7 +196,7 @@ Ausführen || ()
   the rest, so the end of the data is handled in one place. For short data the call costs more than it saves.
 - `ErweitereUnten`, `ErweitereOben`, `Verenge`, `VerzahneUnten` and `VerzahneOben` move lanes across the middle of the bundle, which costs extra
   instructions with 32 bytes. To compute with bytes in 16 bits, keep the even and the odd bytes in two bundles instead:
-  `v/Und(N16x16/Alle(255))` and `v |> 8`. `d/beispiel_buendel_mischen.sss` blends pixels this way.
+  `v/Und(N16x16/Alle(255))` and `Bit/SchiebeRechts(v; 8)`. `d/beispiel_buendel_mischen.sss` blends pixels this way.
 - With `debug` and `sicher` a marked routine checks the processor itself and stops with a message if AVX2 is missing.
   With `schnell` it does not check, and the program ends with an illegal instruction.
 - In `#!` the answer of `Prozessor/Kann` is always `unwahr`, because nobody knows there on which processor the program will run.

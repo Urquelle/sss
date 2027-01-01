@@ -42,6 +42,13 @@ qs_vfs_datei_einlesen(BIS_text_t dateiname, BIS_datei_t* erg)
     return false;
 }
 
+// Dazu die Dateien auf der Platte: `#eingebaut` gibt es nur in der echten Standardbibliothek
+static w32
+qs_vfs_oder_datei_einlesen(BIS_text_t dateiname, BIS_datei_t* erg)
+{
+    return qs_vfs_datei_einlesen(dateiname, erg) || bis_bs().DateiEinlesen(dateiname, erg);
+}
+
 static SPF_schöpfer_t
 qs_modul_schöpfer_neu(BIS_speicher_t* speicher, QS_virtuelle_datei_t* dateien, g32 anzahl)
 {
@@ -1491,6 +1498,9 @@ modul_prüfer_lokaler_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* 
                                         "impl Wiegbar für N8 { Gewicht || (*ego) -> N64 { ergo 5. } }\n"
                                         "Punkt || schablone { x | N64. }\n"
                                         "impl Punkt { Neu || (x | N64) -> Punkt { ergo { /x = x }. } }\n" },
+        { .pfad = "lk/kaputt.sss", .inhalt = "Kaputt || schablone { x | FehltHier. }\n"
+                                             "impl N8 { Gewicht || (*ego) -> N64 { ergo 5. } }\n" },
+        { .pfad = "lk/n.sss", .inhalt = "VIER || 4.\n" },
     };
     static const struct
     {
@@ -1539,12 +1549,41 @@ modul_prüfer_lokaler_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* 
     };
     for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
     {
-        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 6);
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(
+            schöpfer->pspeicher, dateien, (g32)(sizeof(dateien) / sizeof(dateien[0])));
         g32 lokale = 0;
         g32 fehler = 0;
         qs_lokal_analysieren(&lokal, fälle[i].kopf, fälle[i].rumpf, &lokale, &fehler);
         TEST_ANNAHME_GL_G32(fälle[i].lokale, lokale, (char*)fälle[i].kopf);
         TEST_ANNAHME(fälle[i].lokale > 0 || fehler == 0, (char*)fälle[i].kopf);
+    }
+
+    // Ein kaputtes Modul ohne Namen zeigt, ob eine Konstante es mitübersetzt: dann lässt auch sie sich nicht auswerten
+    static const struct
+    {
+        const char* konstanten;
+        w32 übersetzt_mit;
+    } mitgenommen[] = {
+        { "M || #import »n.sss«.\nN || M/VIER + 1.", false },
+        { "Bit || #import »std/bit.sss«.\nN || Bit/SchiebeLinks(N64(1); 3).", false },
+        { "Bit || #import »std/bit.sss«.\nA || 2.\nN || Bit/SchiebeRechts(Bit/SchiebeLinks(A; 3); 1) + 1.", false },
+        { "A || N8(3).\nN || #! A/Gewicht().", true },
+        { "Bit || #import »std/bit.sss«.\nA || N8(3).\nN || Bit/SchiebeLinks(A/Gewicht(); 3).", true },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(mitgenommen) / sizeof(mitgenommen[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(
+            schöpfer->pspeicher, dateien, (g32)(sizeof(dateien) / sizeof(dateien[0])));
+        lokal.bs.DateiEinlesen = qs_vfs_oder_datei_einlesen;
+        char kopf[512];
+        snprintf(kopf, sizeof(kopf), "#import »kaputt.sss«.\n%s", mitgenommen[i].konstanten);
+        g32 lokale = 0;
+        g32 fehler = 0;
+        SEM_t* sem = qs_lokal_analysieren(&lokal, kopf, "#ausgabe N.", &lokale, &fehler);
+        // Sonst nur der unbekannte Datentyp im kaputten Modul selbst
+        TEST_ANNAHME_GL_G32(mitgenommen[i].übersetzt_mit ? 2 : 1, fehler, (char*)mitgenommen[i].konstanten);
+        TEST_ANNAHME(spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_BEDINGT_FEHLER)
+            == mitgenommen[i].übersetzt_mit, (char*)mitgenommen[i].konstanten);
     }
 
     // Ein Programm importiert die Bibliothek; `#lade` ist nur eine Warnung

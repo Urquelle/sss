@@ -72,9 +72,10 @@ v[2] = 7.                         ## eine Bahn schreiben
 | `+% -% *%` | umbrechend, nur Ganzzahlen |
 | einstelliges `-` | Bahnen mit Vorzeichen. Die kleinste Ganzzahl hat kein Gegenstück und bleibt, wie sie ist |
 | `:` | `D32` und `D64`. Teilen durch null hält das Programm an, wie bei einzelnen Zahlen |
-| `<\| \|>` | alle Bahnen um dieselbe Zahl von Bits schieben; 16, 32 und 64 Bit |
 | `== != < <= > >=` | ergeben eine Maske |
 
+- `Bit/SchiebeLinks(v; 4)` und `Bit/SchiebeRechts(v; 4)` aus [`std/bit.sss`](../math/#bits-verschieben) verschieben alle Bahnen um
+  dieselbe Zahl von Bits. Das geht mit Bahnen aus 16, 32 und 64 Bit.
 - Neben einem Bündel gilt eine einzelne Zahl für alle Bahnen: `v * 2,0`, `255 - v`, `v < 0`. Anderswo, etwa in einer Zuweisung, schreibt man
   `Alle`.
 - `*` gibt es nicht für Bahnen mit 8 und 64 Bit, und Ganzzahlen haben weder `:` noch `%`: Dafür hat der Prozessor keinen Befehl. Die
@@ -110,7 +111,7 @@ Ausführen || () -> G32
 |---|---|
 | Speicher | `B/Lade(sicht; ab = 0)`, `v/Speichere(sicht; ab = 0)`: Alle Bahnen müssen in der Sicht liegen. `B/LadeTeil(sicht; ab)` füllt fehlende Bahnen mit 0, `v/SpeichereTeil(sicht; ab; anzahl)` schreibt nur die ersten Bahnen |
 | Je Bahn | `Min`, `Max`, `Abs` (mit Vorzeichen und dezimal); Ganzzahlen auch `Und`, `Oder`, `Xoder`, `Nicht` |
-| 8 und 16 Bit | `AddiereGesättigt`, `SubtrahiereGesättigt` bleiben bei der größten oder kleinsten Zahl stehen; `Mittel` ist `(a + b + 1) \|> 1` |
+| 8 und 16 Bit | `AddiereGesättigt`, `SubtrahiereGesättigt` bleiben bei der größten oder kleinsten Zahl stehen; `Mittel` ist `Bit/SchiebeRechts(a + b + 1; 1)` |
 | 16 Bit | `MalHoch` (obere Hälfte des Produkts); `G16x8` auch `MalPaare` (Nachbarn malnehmen und addieren, ergibt `G32x4`) |
 | Ganzes Bündel | `Summe`, `Kleinste`, `Größte` |
 | Reihenfolge | `Ordne({ 3; 2; 1; 0 })` mit einem Literal, `VerzahneUnten`, `VerzahneOben`; `N8x16` auch `Tafel(stellen)` |
@@ -126,12 +127,13 @@ Schleife von links nach rechts abweichen. In `Min` und `Max` gewinnt der zweite 
 
 ```sss
 #import "std/bündel.sss".
+Bit || #import "std/bit.sss".
 
 ## x : 255, gerundet
 Durch255 || (x | N16x8) -> N16x8
 {
     y | N16x8 = x +% 128.
-    ergo (y +% (y |> 8)) |> 8.
+    ergo Bit/SchiebeRechts(y +% Bit/SchiebeRechts(y; 8); 8).
 }
 
 ## Vier vormultiplizierte RGBA-Pixel über vier andere
@@ -193,7 +195,7 @@ Ausführen || ()
   Prozessoren ohne AVX2, das Ende der Daten wird also an einer Stelle behandelt. Bei kurzen Daten kostet der Aufruf mehr, als er spart.
 - `ErweitereUnten`, `ErweitereOben`, `Verenge`, `VerzahneUnten` und `VerzahneOben` bewegen Bahnen über die Mitte des Bündels, was mit 32 Bytes
   zusätzliche Befehle kostet. Um mit Bytes in 16 Bit zu rechnen, legt man die geraden und die ungeraden Bytes besser in zwei Bündel:
-  `v/Und(N16x16/Alle(255))` und `v |> 8`. So mischt `d/beispiel_buendel_mischen.sss` Pixel.
+  `v/Und(N16x16/Alle(255))` und `Bit/SchiebeRechts(v; 8)`. So mischt `d/beispiel_buendel_mischen.sss` Pixel.
 - Mit `debug` und `sicher` prüft eine gekennzeichnete Routine den Prozessor selbst und hält mit einer Meldung an, wenn AVX2 fehlt. Mit
   `schnell` prüft sie nicht, und das Programm endet mit einem unbekannten Befehl.
 - In `#!` ist die Antwort von `Prozessor/Kann` immer `unwahr`, weil dort niemand weiß, auf welchem Prozessor das Programm laufen wird.

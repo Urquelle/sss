@@ -131,6 +131,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Varianten und Eigenschaft"), semantik_prüfer_option_varianten_und_eigenschaft_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Variante Layout, Tag-Typ & Fehler"), semantik_prüfer_variante_layout_und_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Operatoren zum Schieben: entfallen, Meldung nennt std/bit"), semantik_prüfer_schiebeoperatoren_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche: verdeckte Konstanten und unerreichbare Zweige"), semantik_prüfer_weiche_warnungen_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Rückgabe, benamtes ergo & oder_ergo"), semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Werte ohne Anfangswert: nullbare Typen, Zuweisung vor dem Lesen"), semantik_prüfer_wert_vor_lesen_prüfen, ausgabe);
@@ -1549,6 +1550,39 @@ semantik_prüfer_weiche_warnungen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_P
         TEST_ANNAHME_GL_G32(fälle[i].unerreichbar, unerreichbar, fälle[i].quelle);
     }
 
+    return prüfung_ergebnis_erfolg();
+}
+
+// `<|` und `|>` gibt es nicht mehr: genau eine Meldung (E0069), die den Ersatz nennt
+Prüfung_Ergebnis
+semantik_prüfer_schiebeoperatoren_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const struct { char* quelle; char* ersatz; } fälle[] =
+    {
+        { "R || (a | N32) -> N32 { ergo a <| 3. }", "Bit/SchiebeLinks(zahl; weite)" },
+        { "R || (a | N32) -> N32 { ergo (a + 1 |> 3) % 2. }", "Bit/SchiebeRechts(zahl; weite)" },
+        { "R || (a | N8) -> G64 { x | G64 = 1 <| a. ergo x. }", "Bit/SchiebeLinks(zahl; weite)" },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        BIS_Feld(SPF_glied_t) glieder = semantik_prüfer_lex(schöpfer, bis_text(fälle[i].quelle));
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.sss"), glieder);
+        SYN_asb_t* asb = spf_syn_starten(syntax, 0);
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+        g32 andere = bis_feld_anzahl(sem->diagnostik->meldungen);
+        g32 treffer = 0;
+        for (g32 k = 0; k < bis_feld_anzahl(syntax->diagnostik.meldungen); ++k)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(syntax->diagnostik.meldungen, k);
+            w32 passt = m->fehler->kennung == SPF_FEHLER_KENNUNG_SCHIEBEOPERATOR &&
+                strstr(m->fehler->text.daten, fälle[i].ersatz) != NULL;
+            treffer += passt;
+            andere += !passt;
+        }
+        TEST_ANNAHME_GL_G32(1, treffer, fälle[i].quelle);
+        TEST_ANNAHME_GL_G32(0, andere, fälle[i].quelle);
+    }
     return prüfung_ergebnis_erfolg();
 }
 

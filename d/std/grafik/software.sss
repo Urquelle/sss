@@ -20,6 +20,7 @@
 #import "std/sammlung/gemeinsam.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
+Bit || #import "std/bit.sss".
 
 ## ---------------------------------------------------------------------------
 ## Zustand
@@ -274,16 +275,16 @@ RasterÜber || (alt | Bündel[N8; ?N]; rest | Bündel[N16; ?M]; gerade | Bündel
 {
     a | Bündel[N16; M] = Bündel[N16; M]/Umgedeutet(alt).
     g | Bündel[N16; M] = a/Und(Bündel[N16; M]/Alle(255)) *% rest +% gerade.
-    u | Bündel[N16; M] = (a |> 8) *% rest +% ungerade.
-    g = (g +% (g |> 8)) |> 8.
-    u = (u +% (u |> 8))/Und(Bündel[N16; M]/Alle(65280)).
+    u | Bündel[N16; M] = Bit/SchiebeRechts(a; 8) *% rest +% ungerade.
+    g = Bit/SchiebeRechts(g +% Bit/SchiebeRechts(g; 8); 8).
+    u = (u +% Bit/SchiebeRechts(u; 8))/Und(Bündel[N16; M]/Alle(65280)).
     ergo Bündel[N8; N]/Umgedeutet(g/Oder(u)).
 }
 
 ## Alpha von vier Pixeln, je Pixel in zwei Bahnen
 #lokal RasterVierAlpha || (farben | N16x8) -> N16x8
 {
-    ergo farben/Ordne({ 1; 1; 3; 3; 5; 5; 7; 7 }) |> 8.
+    ergo Bit/SchiebeRechts(farben/Ordne({ 1; 1; 3; 3; 5; 5; 7; 7 }); 8).
 }
 
 ## Mischt jede Farbe über den Pixel an derselben Stelle der Zeile, wie `RasterGemischt`
@@ -308,7 +309,7 @@ RasterMischeZeile || (mischung | Mischart; zeile | []Farbe; farben | []Farbe)
                 a | N16x8 = RasterVierAlpha(farbe).
                 ## Alpha selbst wird nicht mit Alpha malgenommen, also mit 255 statt mit sich
                 gerade | N16x8 = farbe/Und(N16x8/Alle(255)) *% a +% halb.
-                ungerade | N16x8 = (farbe |> 8)/Oder({ 0; 255; 0; 255; 0; 255; 0; 255 }) *% a +% halb.
+                ungerade | N16x8 = Bit/SchiebeRechts(farbe; 8)/Oder({ 0; 255; 0; 255; 0; 255; 0; 255 }) *% a +% halb.
                 RasterÜber(N8x16/Lade(ziel; i * 4); N16x8/Alle(255) -% a; gerade; ungerade)/Speichere(ziel; i * 4).
                 i += 4.
             }
