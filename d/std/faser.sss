@@ -1,0 +1,40 @@
+## Standardmodul: Fasern, leichte Fäden (k/fibers.md)
+##
+## Einbinden mit:  Faser || #import "std/faser.sss".
+##
+## Viele Fasern laufen auf wenigen Arbeiterfäden, so vielen, wie der Prozessor Kerne hat. Wartet eine, nimmt ihr
+## Arbeiterfaden die nächste. Sperre, Bedingung, Semaphor, Kanal, `Wähle` und `Schlafen` aus std/parallel.sss gelten für
+## Fäden und Fasern gemeinsam.
+##
+## Datenrennen verhindert der Ersteller nicht: Fasern laufen gleichzeitig, und eine kann nach jedem Warten auf einem anderen
+## Faden weiterlaufen. C-Bibliotheken, die an einem Faden hängen (Fenster, COM, OpenGL), gehören in einen echten Faden.
+##
+## Bisher nur in nativen Programmen (`--backend x64`). Eine Faser, die lange rechnet oder in C wartet, etwa auf eine Datei,
+## hält ihren Arbeiterfaden so lange auf.
+
+#import "std/kern.sss".
+
+FaserAnlegen   || (routine | (*T); daten | *?T; stapel | N64) -> N64 #eingebaut.
+FaserNachgeben || () #eingebaut.
+
+##* Startet `routine(daten)` in einer neuen Faser. Auf sie lässt sich nicht warten: Wer ihr Ergebnis oder ihr Ende braucht,
+##* nimmt einen `Semaphor` oder `Kanal`. Was am Ende von `Ausführen` noch läuft, wird mittendrin abgebrochen, auch ohne sein
+##* `final`. Der Aufrufer sorgt dafür, dass `daten` so lange leben wie die Faser.
+##*
+##* `stapel`: Platz für die lokalen Variablen in Bytes. Belegt wird nur, was die Faser benutzt. `FadenFehler` heißt, dass das
+##* Betriebssystem nichts mehr hergibt; unter Linux liegt das meist an `vm.max_map_count`, bei 65530 reicht es für rund
+##* 32000 Fasern.
+Starten || (routine | (*T); daten | *?T; stapel | N64 = 1048576) -> Fehler
+{
+    wenn FaserAnlegen(routine; daten; stapel) == 0
+    {
+        ergo /FadenFehler.
+    }
+    ergo /KeinFehler.
+}
+
+##* Lässt andere Fasern an die Reihe; in einem Faden ohne Wirkung
+Nachgeben || ()
+{
+    FaserNachgeben().
+}

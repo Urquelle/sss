@@ -200,7 +200,7 @@ _Avoid_: Reflexion, Introspektion, RTTI
 `#eingebaut` markiert in mitgelieferten Modulen eine Routine ohne Rumpf, die der Ersteller selbst umsetzt. `std/atomar.sss` stellt so die atomaren Operationen bereit (`k/parallel-programming.md`).
 _Avoid_: intrinsic, extern
 
-**Faser** (`std/faser.sss`, geplant, `k/fibers.md`):
+**Faser** (`std/faser.sss`, bisher nur nativ, `k/fibers.md`):
 Leichter Faden: viele Fasern laufen auf wenigen **Arbeiterfäden**. Wartet eine, **parkt** sie, und ihr Arbeiterfaden nimmt die nächste.
 _Avoid_: Goroutine, Fiber, Koroutine, grüner Faden
 

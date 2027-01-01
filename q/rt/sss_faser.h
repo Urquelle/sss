@@ -1,0 +1,1162 @@
+// Fasern (k/fibers.md): leichte Fäden auf wenigen Arbeiterfäden, dazu Warten und Wecken an einer Adresse für Fäden und
+// Fasern. Eingebunden von sss_rt.c hinter dem Abschnitt »Fäden«.
+//
+// Wer eine Faser anhält, legt sie nirgends ab, solange sie noch auf ihrem Stapel läuft: Sie wechselt erst zu ihrem
+// Arbeiterfaden, und der führt auf seinem eigenen Stapel aus, was in `grund` steht. Vorher könnte ein anderer
+// Arbeiterfaden sie schon weiterlaufen lassen.
+//
+// Reihenfolge der Sperren: Eimer -> Fristen. Alle übrigen werden einzeln gehalten.
+#ifndef SSS_FASER_H
+#define SSS_FASER_H
+
+#if defined(__wasm__)
+
+// Dort gibt es nur einen Faden, und niemand könnte ihn wecken
+int64_t
+sss_rt_faser_starten(void* routine, void* daten, uint64_t stapel_größe, const void* umgebung)
+{
+    (void)routine; (void)daten; (void)stapel_größe; (void)umgebung;
+    return 0;
+}
+
+void sss_rt_faser_nachgeben(void) { }
+
+int64_t
+sss_rt_adresse_warten(const int64_t* adresse, int64_t erwartet, int64_t nanos)
+{
+    if (*adresse == erwartet && nanos < 0) sss_faden_panik("Warten ohne einen anderen Faden, der wecken könnte");
+    return *adresse != erwartet;
+}
+
+void sss_rt_adresse_wecken(const int64_t* adresse, int64_t anzahl) { (void)adresse; (void)anzahl; }
+#if !defined(SSS_RT_BIBLIOTHEK)
+static int64_t sss_faser_lebende(void) { return 0; }
+#endif
+
+#else
+
+#include <errno.h>
+#if defined(_WIN32) || defined(WIN32)
+typedef SRWLOCK sss_faser_sperre_t;
+typedef CONDITION_VARIABLE sss_faser_bedingung_t;
+#define SSS_FASER_SPERREN(s)    AcquireSRWLockExclusive(s)
+#define SSS_FASER_ENTSPERREN(s) ReleaseSRWLockExclusive(s)
+#else
+#include <signal.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+typedef pthread_mutex_t sss_faser_sperre_t;
+typedef pthread_cond_t sss_faser_bedingung_t;
+#define SSS_FASER_SPERREN(s)    pthread_mutex_lock(s)
+#define SSS_FASER_ENTSPERREN(s) pthread_mutex_unlock(s)
+#endif
+
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) && !defined(_WIN32)
+#define SSS_FASER_ASAN 1
+void __sanitizer_start_switch_fiber(void** ablage, const void* unten, size_t größe);
+void __sanitizer_finish_switch_fiber(void* ablage, const void** unten, size_t* größe);
+#endif
+#endif
+
+#define SSS_FASER_EIMER        4096 // Zweierpotenz
+#define SSS_FASER_EIMER_BITS   12
+#define SSS_FASER_STEHLEN      64   // so viele Fasern nimmt ein Arbeiterfaden einem anderen höchstens auf einmal
+#define SSS_FASER_GEMEINSAM    61   // nach so vielen Fasern sieht ein Arbeiterfaden zuerst in die gemeinsame Schlange
+#define SSS_FASER_VORRAT       1024 // so viele beendete Fasern behalten ihren Stapel für die nächsten
+#define SSS_FASER_SYSTEM_MIN   (256ULL * 1024ULL)
+#define SSS_FASER_ARBEITER_MIN (256ULL * 1024ULL) // Stapel eines Arbeiterfadens: Dort läuft nur der Zeitplaner
+#define SSS_FASER_SCHUTZ       (64ULL * 1024ULL)  // größer als jeder Rahmen, der unter Linux ohne Abtasten entsteht
+#define SSS_FASER_ZUSAGE       (64ULL * 1024ULL)  // Schritt, in dem die Arena unter Windows wächst
+#define SSS_FASER_ÜBERLAUF     (16UL * 1024UL)    // Rest des Stapels, auf dem Windows einen Überlauf meldet
+#define SSS_FASER_NIE          INT64_MAX
+
+typedef enum { SSS_FASER_PARKT = 1, SSS_FASER_GIBT_NACH, SSS_FASER_FERTIG } sss_faser_grund_e;
+
+typedef struct sss_faser_t
+{
+    struct sss_faser_t* danach; // in genau einer Liste: bereit, geweckt oder Vorrat
+    struct sss_arbeiter_t* arbeiter; // der sie gerade ausführt
+    sss_faser_grund_e grund;
+    sss_faser_sperre_t* sperre; // PARKT: gibt der Arbeiterfaden nach dem Wechsel frei
+    void* routine;
+    void* daten;
+    uint8_t* umgebung;
+    sss_rt_zustand_t zustand; // was sss_rt.c je Faden führt, solange die Faser nicht läuft
+#if defined(_WIN32) || defined(WIN32)
+    void* kontext; // Faser des Betriebssystems
+#else
+    void* kontext; // RSP
+    uint8_t* bereich; // Schutzseiten, Stapel, Arena
+    uint64_t bereich_größe;
+#endif
+#if defined(SSS_FASER_ASAN)
+    void* asan_ablage;
+    const void* arbeiter_unten;
+    size_t arbeiter_größe;
+#endif
+    uint8_t* arena;
+    uint64_t arena_größe;
+    uint64_t system_größe;
+} sss_faser_t;
+
+typedef struct
+{
+    sss_faser_t* erste;
+    sss_faser_t* letzte;
+    int64_t anzahl; // atomar lesbar, geändert nur unter der Sperre
+} sss_faser_liste_t;
+
+typedef struct sss_arbeiter_t
+{
+    _Alignas(64) sss_faser_sperre_t sperre;
+    sss_faser_liste_t bereit;
+    _Alignas(64) void* kontext;
+    sss_faser_t* läuft;
+    uint32_t runde;
+    uint32_t zufall;
+    int sucht; // zählt in sss_suchende
+    // Nur unter sss_schlaf_sperre
+    sss_faser_bedingung_t weckruf;
+    int geweckt;
+    struct sss_arbeiter_t* nächster_schläfer;
+#if defined(SSS_FASER_ASAN)
+    void* asan_ablage;
+#endif
+} sss_arbeiter_t;
+
+// Ein Aufruf, der an einer Adresse wartet; liegt auf seinem Stapel
+typedef struct sss_wartender_t
+{
+    const int64_t* adresse;
+    struct sss_eimer_t* eimer;
+    struct sss_wartender_t* davor;
+    struct sss_wartender_t* danach;
+    sss_faser_t* faser; // NULL: ein Faden, er schläft auf `weckruf`
+    sss_faser_bedingung_t* weckruf;
+    int fertig; // geweckt oder abgelaufen, nicht mehr in der Liste
+    int abgelaufen;
+    int64_t frist;
+    int64_t frist_platz; // in sss_fristen, -1: keine
+} sss_wartender_t;
+
+typedef struct sss_eimer_t
+{
+    _Alignas(64) sss_faser_sperre_t sperre;
+    sss_wartender_t* erster;
+    sss_wartender_t* letzter;
+    int64_t wartende; // atomar: Wer weckt, sieht hier ohne Sperre, dass niemand da ist
+} sss_eimer_t;
+
+static sss_eimer_t sss_eimer[SSS_FASER_EIMER]; // genullt sind die Sperren unter Windows und Linux frei
+
+static sss_arbeiter_t* sss_arbeiter_alle = NULL; // atomar; gesetzt, wenn alle angelegt sind
+static int sss_arbeiter_anzahl = 0;
+static _Thread_local sss_arbeiter_t* sss_arbeiter_eigener = NULL;
+
+static sss_faser_sperre_t sss_gemeinsam_sperre;
+static sss_faser_liste_t sss_gemeinsam;
+
+static sss_faser_sperre_t sss_schlaf_sperre;
+static sss_arbeiter_t* sss_schläfer = NULL;
+static sss_arbeiter_t* sss_uhr_wächter = NULL; // schläft nur bis zur nächsten Frist
+static int64_t sss_schläfer_anzahl = 0; // atomar lesbar
+static int64_t sss_suchende = 0;        // atomar: Arbeiterfäden, die geweckt wurden und noch nichts gefunden haben
+
+static sss_faser_sperre_t sss_fristen_sperre;
+static sss_wartender_t** sss_fristen = NULL; // Halde, die nächste Frist oben
+static int64_t sss_fristen_anzahl = 0;
+static int64_t sss_fristen_platz = 0;
+static int64_t sss_nächste_frist = SSS_FASER_NIE; // atomar lesbar
+
+static sss_faser_sperre_t sss_vorrat_sperre;
+static sss_faser_t* sss_vorrat = NULL;
+static int64_t sss_vorrat_anzahl = 0;
+static int64_t sss_fasern_lebend = 0; // atomar
+
+#if !defined(SSS_RT_BIBLIOTHEK) // sonst beendet nicht die Laufzeit das Programm
+static int64_t
+sss_faser_lebende(void)
+{
+    return __atomic_load_n(&sss_fasern_lebend, __ATOMIC_ACQUIRE);
+}
+#endif
+
+// Uhr und Schlafen {{{
+
+static int64_t
+sss_faser_jetzt(void)
+{
+#if defined(_WIN32) || defined(WIN32)
+    static int64_t takt = 0;
+    int64_t t = __atomic_load_n(&takt, __ATOMIC_RELAXED);
+    LARGE_INTEGER wert;
+    if (t == 0)
+    {
+        QueryPerformanceFrequency(&wert);
+        t = wert.QuadPart;
+        __atomic_store_n(&takt, t, __ATOMIC_RELAXED);
+    }
+    QueryPerformanceCounter(&wert);
+    return wert.QuadPart / t * 1000000000LL + wert.QuadPart % t * 1000000000LL / t;
+#else
+    struct timespec wert;
+    clock_gettime(CLOCK_MONOTONIC, &wert);
+    return (int64_t)wert.tv_sec * 1000000000LL + wert.tv_nsec;
+#endif
+}
+
+static int64_t
+sss_faser_frist(int64_t nanos)
+{
+    int64_t jetzt = sss_faser_jetzt();
+    return nanos > SSS_FASER_NIE - 1 - jetzt ? SSS_FASER_NIE - 1 : jetzt + nanos;
+}
+
+static void
+sss_bedingung_init(sss_faser_bedingung_t* b)
+{
+#if defined(_WIN32) || defined(WIN32)
+    InitializeConditionVariable(b);
+#else
+    pthread_condattr_t merkmale;
+    pthread_condattr_init(&merkmale);
+    pthread_condattr_setclock(&merkmale, CLOCK_MONOTONIC);
+    pthread_cond_init(b, &merkmale);
+    pthread_condattr_destroy(&merkmale);
+#endif
+}
+
+static void
+sss_bedingung_wecken(sss_faser_bedingung_t* b)
+{
+#if defined(_WIN32) || defined(WIN32)
+    WakeConditionVariable(b);
+#else
+    pthread_cond_signal(b);
+#endif
+}
+
+// Höchstens bis `frist`; kann auch ohne Grund zurückkehren
+static void
+sss_bedingung_warten(sss_faser_bedingung_t* b, sss_faser_sperre_t* sperre, int64_t frist)
+{
+#if defined(_WIN32) || defined(WIN32)
+    DWORD ms = INFINITE;
+    if (frist != SSS_FASER_NIE)
+    {
+        // Aufrunden, sonst dreht sich die Schleife im letzten Bruchteil einer Millisekunde
+        int64_t rest = frist - sss_faser_jetzt();
+        rest = rest <= 0 ? 0 : (rest - 1) / 1000000 + 1;
+        ms = rest >= (int64_t)INFINITE ? INFINITE - 1 : (DWORD)rest;
+    }
+    SleepConditionVariableSRW(b, sperre, ms, 0);
+#else
+    if (frist == SSS_FASER_NIE)
+    {
+        pthread_cond_wait(b, sperre);
+        return;
+    }
+    struct timespec ende = { .tv_sec = (time_t)(frist / 1000000000LL), .tv_nsec = (long)(frist % 1000000000LL) };
+    pthread_cond_timedwait(b, sperre, &ende);
+#endif
+}
+// }}}
+
+// Wechsel zwischen Stapeln {{{
+
+// Die Adresse einer fadenlokalen Variable darf kein Aufruf über einen Wechsel hinweg behalten, denn danach läuft die Faser
+// vielleicht auf einem anderen Faden. Deshalb nie einbetten.
+__attribute__((noinline)) static sss_arbeiter_t*
+sss_arbeiter_dieser(void)
+{
+    sss_arbeiter_t* a = sss_arbeiter_eigener;
+    __asm__ volatile("" : "+r"(a) : : "memory");
+    return a;
+}
+
+static sss_faser_t*
+sss_faser_diese(void)
+{
+    sss_arbeiter_t* a = sss_arbeiter_dieser();
+    return a != NULL ? a->läuft : NULL;
+}
+
+#if !defined(_WIN32) && !defined(WIN32)
+// Sichert, was die Aufrufkonvention verlangt, legt RSP in `*alt` ab und macht auf dem Stapel `neu` weiter
+void sss_faser_stapel_wechseln(void** alt, void* neu);
+// Hier beginnt eine neue Faser: RBX trägt sie, R12 ihre Hauptroutine
+void sss_faser_stapel_anfang(void);
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".hidden sss_faser_stapel_wechseln\n"
+    ".globl sss_faser_stapel_wechseln\n"
+    ".type sss_faser_stapel_wechseln, @function\n"
+    "sss_faser_stapel_wechseln:\n"
+    "    pushq %rbp\n"
+    "    pushq %rbx\n"
+    "    pushq %r12\n"
+    "    pushq %r13\n"
+    "    pushq %r14\n"
+    "    pushq %r15\n"
+    "    subq $8, %rsp\n"
+    "    stmxcsr (%rsp)\n"
+    "    fnstcw 4(%rsp)\n"
+    "    movq %rsp, (%rdi)\n"
+    "    movq %rsi, %rsp\n"
+    "    ldmxcsr (%rsp)\n"
+    "    fldcw 4(%rsp)\n"
+    "    addq $8, %rsp\n"
+    "    popq %r15\n"
+    "    popq %r14\n"
+    "    popq %r13\n"
+    "    popq %r12\n"
+    "    popq %rbx\n"
+    "    popq %rbp\n"
+    "    ret\n"
+    ".size sss_faser_stapel_wechseln, .-sss_faser_stapel_wechseln\n"
+    ".p2align 4\n"
+    ".hidden sss_faser_stapel_anfang\n"
+    ".globl sss_faser_stapel_anfang\n"
+    ".type sss_faser_stapel_anfang, @function\n"
+    "sss_faser_stapel_anfang:\n"
+    "    movq %rbx, %rdi\n"
+    "    xorl %ebp, %ebp\n"
+    "    callq *%r12\n"
+    "    ud2\n"
+    ".size sss_faser_stapel_anfang, .-sss_faser_stapel_anfang\n");
+#endif
+
+// Der letzte Fehler gehört der Faser, das Betriebssystem führt ihn aber je Faden. Nie einbetten, aus demselben Grund wie oben
+__attribute__((noinline)) static void
+sss_fehlerstand_lesen(int stand[2])
+{
+    stand[0] = errno;
+#if defined(_WIN32) || defined(WIN32)
+    stand[1] = (int)GetLastError();
+#endif
+}
+
+__attribute__((noinline)) static void
+sss_fehlerstand_setzen(const int stand[2])
+{
+    errno = stand[0];
+#if defined(_WIN32) || defined(WIN32)
+    SetLastError((DWORD)stand[1]);
+#endif
+}
+
+// Hält die laufende Faser an; ihr Arbeiterfaden erledigt, was in `grund` steht
+static void
+sss_faser_anhalten(sss_faser_t* f, sss_faser_grund_e grund)
+{
+    int fehlerstand[2] = {0};
+    sss_fehlerstand_lesen(fehlerstand);
+    f->grund = grund;
+#if defined(_WIN32) || defined(WIN32)
+    SwitchToFiber(f->arbeiter->kontext);
+#else
+#if defined(SSS_FASER_ASAN)
+    __sanitizer_start_switch_fiber(&f->asan_ablage, f->arbeiter_unten, f->arbeiter_größe);
+#endif
+    sss_faser_stapel_wechseln(&f->kontext, f->arbeiter->kontext);
+#if defined(SSS_FASER_ASAN)
+    __sanitizer_finish_switch_fiber(f->asan_ablage, &f->arbeiter_unten, &f->arbeiter_größe);
+#endif
+#endif
+    sss_fehlerstand_setzen(fehlerstand);
+}
+
+// Nach dem Ende ihrer Routine wartet die Faser mit ihrem Stapel im Vorrat auf die nächste
+static void
+sss_faser_hauptteil(sss_faser_t* f)
+{
+#if defined(SSS_FASER_ASAN)
+    __sanitizer_finish_switch_fiber(NULL, &f->arbeiter_unten, &f->arbeiter_größe);
+#endif
+#if defined(_WIN32) || defined(WIN32)
+    ULONG rest = SSS_FASER_ÜBERLAUF;
+    SetThreadStackGuarantee(&rest); // gehört zum Stapel, wandert also mit der Faser
+#endif
+    for (;;)
+    {
+        sss_faden_schale(f->routine, f->daten, f->umgebung);
+        sss_faser_anhalten(f, SSS_FASER_FERTIG);
+    }
+}
+
+#if defined(_WIN32) || defined(WIN32)
+static void WINAPI
+sss_faser_einstieg(void* faser)
+{
+    sss_faser_hauptteil((sss_faser_t*)faser);
+}
+#endif
+// }}}
+
+// Anlegen und Freigeben {{{
+
+static void
+sss_faser_freigeben(sss_faser_t* f)
+{
+    if (f == NULL) return;
+#if defined(_WIN32) || defined(WIN32)
+    if (f->kontext != NULL) DeleteFiber(f->kontext);
+    if (f->arena != NULL) VirtualFree(f->arena, 0, MEM_RELEASE);
+#else
+    if (f->bereich != NULL) munmap(f->bereich, (size_t)f->bereich_größe);
+#endif
+    free(f->umgebung);
+    free(f);
+}
+
+// Mit Stapel und Arena, beides nur reserviert; NULL, wenn das Betriebssystem nichts mehr hergibt
+static sss_faser_t*
+sss_faser_anlegen(uint64_t arena_größe, uint64_t system_größe)
+{
+    sss_faser_t* f = (sss_faser_t*)calloc(1, sizeof(sss_faser_t));
+    if (f == NULL) return NULL;
+    f->arena_größe = arena_größe;
+    f->system_größe = system_größe;
+    f->umgebung = (uint8_t*)calloc(1, (size_t)sss_umgebung_größe);
+    int gut = f->umgebung != NULL;
+#if defined(_WIN32) || defined(WIN32)
+    if (gut)
+    {
+        f->arena = (uint8_t*)VirtualAlloc(NULL, (SIZE_T)arena_größe, MEM_RESERVE, PAGE_READWRITE);
+        f->kontext = CreateFiberEx(4096, (SIZE_T)system_größe, FIBER_FLAG_FLOAT_SWITCH, sss_faser_einstieg, f);
+        gut = f->arena != NULL && f->kontext != NULL;
+    }
+#else
+    if (gut)
+    {
+        // Der Stapel wächst nach unten, die Arena ab derselben Stelle nach oben. So liegen die benutzten Seiten beisammen und
+        // brauchen zusammen nur eine Seitentafel.
+        f->bereich_größe = SSS_FASER_SCHUTZ + system_größe + arena_größe;
+        void* b = mmap(NULL, (size_t)f->bereich_größe, PROT_READ | PROT_WRITE,
+            MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
+        f->bereich = b != MAP_FAILED ? (uint8_t*)b : NULL;
+        gut = f->bereich != NULL && mprotect(f->bereich, SSS_FASER_SCHUTZ, PROT_NONE) == 0;
+    }
+    if (gut)
+    {
+#if defined(MADV_NOHUGEPAGE)
+        // Eine große Seite belegte sofort 2 MiB je Faser; kennt der Kern keine, scheitert das ohne Schaden
+        (void)madvise(f->bereich + SSS_FASER_SCHUTZ, (size_t)(system_größe + arena_größe), MADV_NOHUGEPAGE);
+#endif
+        f->arena = f->bereich + SSS_FASER_SCHUTZ + system_größe;
+        uint64_t* oben = (uint64_t*)(void*)f->arena;
+        // Am Eintritt in sss_faser_stapel_anfang muss RSP durch 16 teilbar sein
+        *--oben = 0;
+        *--oben = 0;
+        *--oben = (uint64_t)(uintptr_t)sss_faser_stapel_anfang;
+        *--oben = 0; // RBP
+        *--oben = (uint64_t)(uintptr_t)f; // RBX
+        *--oben = (uint64_t)(uintptr_t)sss_faser_hauptteil; // R12
+        *--oben = 0;
+        *--oben = 0;
+        *--oben = 0;
+        *--oben = 0x0000037F00001F80ULL; // x87-Steuerwort und MXCSR wie beim Start eines Fadens
+        f->kontext = oben;
+    }
+#endif
+    if (!gut)
+    {
+        sss_faser_freigeben(f);
+        return NULL;
+    }
+    return f;
+}
+
+static sss_faser_t*
+sss_faser_holen(uint64_t arena_größe, uint64_t system_größe)
+{
+    SSS_FASER_SPERREN(&sss_vorrat_sperre);
+    sss_faser_t* f = sss_vorrat;
+    if (f != NULL && f->arena_größe == arena_größe)
+    {
+        sss_vorrat = f->danach;
+        sss_vorrat_anzahl -= 1;
+    }
+    else
+    {
+        f = NULL;
+    }
+    SSS_FASER_ENTSPERREN(&sss_vorrat_sperre);
+    return f != NULL ? f : sss_faser_anlegen(arena_größe, system_größe);
+}
+
+static void
+sss_faser_zurücklegen(sss_faser_t* f)
+{
+    SSS_FASER_SPERREN(&sss_vorrat_sperre);
+    int behalten = sss_vorrat_anzahl < SSS_FASER_VORRAT;
+    if (behalten)
+    {
+        f->danach = sss_vorrat;
+        sss_vorrat = f;
+        sss_vorrat_anzahl += 1;
+    }
+    SSS_FASER_ENTSPERREN(&sss_vorrat_sperre);
+    if (!behalten) sss_faser_freigeben(f);
+}
+// }}}
+
+// Bereite Fasern {{{
+
+static int64_t
+sss_liste_anzahl(const sss_faser_liste_t* l)
+{
+    return __atomic_load_n(&l->anzahl, __ATOMIC_SEQ_CST);
+}
+
+// Nur unter der Sperre der Liste
+static void
+sss_liste_anhängen(sss_faser_liste_t* l, sss_faser_t* erste, sss_faser_t* letzte, int64_t anzahl)
+{
+    letzte->danach = NULL;
+    if (l->letzte != NULL) l->letzte->danach = erste; else l->erste = erste;
+    l->letzte = letzte;
+    __atomic_store_n(&l->anzahl, l->anzahl + anzahl, __ATOMIC_SEQ_CST);
+}
+
+// Nur unter der Sperre der Liste: nimmt vorn höchstens `höchstens` ab
+static sss_faser_t*
+sss_liste_abnehmen(sss_faser_liste_t* l, int64_t höchstens, sss_faser_t** letzte, int64_t* anzahl)
+{
+    sss_faser_t* erste = l->erste;
+    if (erste == NULL || höchstens <= 0) return NULL;
+    sss_faser_t* ende = erste;
+    int64_t n = 1;
+    while (n < höchstens && ende->danach != NULL)
+    {
+        ende = ende->danach;
+        n += 1;
+    }
+    l->erste = ende->danach;
+    if (l->erste == NULL) l->letzte = NULL;
+    __atomic_store_n(&l->anzahl, l->anzahl - n, __ATOMIC_SEQ_CST);
+    ende->danach = NULL;
+    *letzte = ende;
+    *anzahl = n;
+    return erste;
+}
+
+// Weckt einen Arbeiterfaden, wenn einer schläft und keiner mehr sucht. Ein Suchender genügt: Findet er etwas, weckt er den
+// nächsten; findet er nichts, sieht er vor dem Einschlafen noch einmal überall nach.
+static void
+sss_arbeiter_wecken(void)
+{
+    int64_t keiner = 0;
+    if (__atomic_load_n(&sss_schläfer_anzahl, __ATOMIC_SEQ_CST) == 0 ||
+        __atomic_load_n(&sss_suchende, __ATOMIC_SEQ_CST) != 0 ||
+        !__atomic_compare_exchange_n(&sss_suchende, &keiner, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+    {
+        return;
+    }
+    SSS_FASER_SPERREN(&sss_schlaf_sperre);
+    sss_arbeiter_t* a = sss_schläfer;
+    if (a != NULL)
+    {
+        sss_schläfer = a->nächster_schläfer;
+        __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl - 1, __ATOMIC_SEQ_CST);
+        a->geweckt = 1;
+        a->sucht = 1;
+        sss_bedingung_wecken(&a->weckruf);
+    }
+    SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
+    if (a == NULL) __atomic_fetch_sub(&sss_suchende, 1, __ATOMIC_SEQ_CST);
+}
+
+// Ab jetzt darf jeder Arbeiterfaden die Fasern der Kette ausführen
+static void
+sss_fasern_bereit(sss_faser_t* erste, sss_faser_t* letzte, int64_t anzahl, int gemeinsam)
+{
+    sss_arbeiter_t* a = gemeinsam ? NULL : sss_arbeiter_dieser();
+    sss_faser_sperre_t* sperre = a != NULL ? &a->sperre : &sss_gemeinsam_sperre;
+    SSS_FASER_SPERREN(sperre);
+    sss_liste_anhängen(a != NULL ? &a->bereit : &sss_gemeinsam, erste, letzte, anzahl);
+    SSS_FASER_ENTSPERREN(sperre);
+    sss_arbeiter_wecken();
+}
+// }}}
+
+// Fristen {{{
+// Nur unter sss_fristen_sperre
+
+static void
+sss_frist_setzen(int64_t platz, sss_wartender_t* w)
+{
+    sss_fristen[platz] = w;
+    w->frist_platz = platz;
+}
+
+static void
+sss_frist_einordnen(int64_t platz, sss_wartender_t* w)
+{
+    while (platz > 0 && sss_fristen[(platz - 1) / 2]->frist > w->frist)
+    {
+        sss_frist_setzen(platz, sss_fristen[(platz - 1) / 2]);
+        platz = (platz - 1) / 2;
+    }
+    for (;;)
+    {
+        int64_t kind = platz * 2 + 1;
+        if (kind >= sss_fristen_anzahl) break;
+        if (kind + 1 < sss_fristen_anzahl && sss_fristen[kind + 1]->frist < sss_fristen[kind]->frist) kind += 1;
+        if (sss_fristen[kind]->frist >= w->frist) break;
+        sss_frist_setzen(platz, sss_fristen[kind]);
+        platz = kind;
+    }
+    sss_frist_setzen(platz, w);
+}
+
+static void
+sss_nächste_frist_melden(void)
+{
+    __atomic_store_n(&sss_nächste_frist, sss_fristen_anzahl > 0 ? sss_fristen[0]->frist : SSS_FASER_NIE, __ATOMIC_SEQ_CST);
+}
+
+static void
+sss_frist_entfernen(sss_wartender_t* w)
+{
+    int64_t platz = w->frist_platz;
+    w->frist_platz = -1;
+    sss_fristen_anzahl -= 1;
+    sss_wartender_t* letzter = sss_fristen[sss_fristen_anzahl];
+    if (letzter != w) sss_frist_einordnen(platz, letzter);
+    sss_nächste_frist_melden();
+}
+
+// Sperrt selbst. Schläft schon jemand bis zu einer späteren Frist, muss er neu nachsehen
+static void
+sss_frist_eintragen(sss_wartender_t* w)
+{
+    SSS_FASER_SPERREN(&sss_fristen_sperre);
+    if (sss_fristen_anzahl == sss_fristen_platz)
+    {
+        int64_t platz = sss_fristen_platz > 0 ? sss_fristen_platz * 2 : 64;
+        sss_wartender_t** mehr = (sss_wartender_t**)realloc(sss_fristen, (size_t)platz * sizeof(sss_wartender_t*));
+        if (mehr == NULL) sss_faden_panik("Kein Speicher für die Fristen der Fasern");
+        sss_fristen = mehr;
+        sss_fristen_platz = platz;
+    }
+    sss_fristen_anzahl += 1;
+    sss_frist_einordnen(sss_fristen_anzahl - 1, w);
+    sss_nächste_frist_melden();
+    int vorn = w->frist_platz == 0;
+    SSS_FASER_ENTSPERREN(&sss_fristen_sperre);
+    if (vorn)
+    {
+        SSS_FASER_SPERREN(&sss_schlaf_sperre);
+        int wacht = sss_uhr_wächter != NULL;
+        if (wacht) sss_bedingung_wecken(&sss_uhr_wächter->weckruf);
+        SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
+        // Rechnen alle, die wach sind, noch lange, sähe sonst niemand auf die Uhr
+        if (!wacht) sss_arbeiter_wecken();
+    }
+}
+// }}}
+
+// Warten und Wecken an einer Adresse {{{
+
+static sss_eimer_t*
+sss_eimer_von(const int64_t* adresse)
+{
+    uint64_t wert = (uint64_t)(uintptr_t)adresse >> 3;
+    return &sss_eimer[wert * 0x9E3779B97F4A7C15ULL >> (64 - SSS_FASER_EIMER_BITS)];
+}
+
+// Nur unter der Sperre des Eimers: Danach gehört `w` wieder seinem Aufruf, sobald der weiterläuft
+static void
+sss_wartenden_entnehmen(sss_wartender_t* w)
+{
+    sss_eimer_t* e = w->eimer;
+    if (w->davor != NULL) w->davor->danach = w->danach; else e->erster = w->danach;
+    if (w->danach != NULL) w->danach->davor = w->davor; else e->letzter = w->davor;
+    __atomic_fetch_sub(&e->wartende, 1, __ATOMIC_SEQ_CST);
+    w->fertig = 1;
+}
+
+// Wartet, solange an `adresse` der Wert `erwartet` steht, bis jemand dort weckt: `nanos` < 0 ohne Ende. Liefert 0, wenn die
+// Zeit um ist, sonst 1. Kann auch ohne Wecken zurückkehren.
+int64_t
+sss_rt_adresse_warten(const int64_t* adresse, int64_t erwartet, int64_t nanos)
+{
+    if (nanos == 0) return __atomic_load_n(adresse, __ATOMIC_SEQ_CST) != erwartet;
+
+    sss_eimer_t* e = sss_eimer_von(adresse);
+    int64_t frist = nanos < 0 ? SSS_FASER_NIE : sss_faser_frist(nanos);
+    // Erst zählen, dann nachsehen; wer weckt, ändert erst den Wert und sieht dann auf die Zahl. So geht kein Wecken verloren
+    __atomic_fetch_add(&e->wartende, 1, __ATOMIC_SEQ_CST);
+    SSS_FASER_SPERREN(&e->sperre);
+    if (__atomic_load_n(adresse, __ATOMIC_SEQ_CST) != erwartet)
+    {
+        SSS_FASER_ENTSPERREN(&e->sperre);
+        __atomic_fetch_sub(&e->wartende, 1, __ATOMIC_SEQ_CST);
+        return 1;
+    }
+    sss_wartender_t w = { .adresse = adresse, .eimer = e, .davor = e->letzter, .frist = frist, .frist_platz = -1 };
+    if (e->letzter != NULL) e->letzter->danach = &w; else e->erster = &w;
+    e->letzter = &w;
+
+    sss_faser_t* f = sss_faser_diese();
+    if (f != NULL)
+    {
+        w.faser = f;
+        if (frist != SSS_FASER_NIE) sss_frist_eintragen(&w);
+        f->sperre = &e->sperre;
+        sss_faser_anhalten(f, SSS_FASER_PARKT);
+        return !w.abgelaufen;
+    }
+
+    sss_faser_bedingung_t weckruf;
+    sss_bedingung_init(&weckruf);
+    w.weckruf = &weckruf;
+    while (!w.fertig)
+    {
+        if (frist != SSS_FASER_NIE && sss_faser_jetzt() >= frist)
+        {
+            sss_wartenden_entnehmen(&w);
+            w.abgelaufen = 1;
+            break;
+        }
+        sss_bedingung_warten(&weckruf, &e->sperre, frist);
+    }
+    SSS_FASER_ENTSPERREN(&e->sperre);
+#if !defined(_WIN32) && !defined(WIN32)
+    pthread_cond_destroy(&weckruf);
+#endif
+    return !w.abgelaufen;
+}
+
+// Weckt höchstens `anzahl` von denen, die an `adresse` warten, den ältesten zuerst. Den Wert dort hat der Aufrufer vorher
+// geändert. Die Adresse selbst wird nicht gelesen, ihr Speicher darf schon frei sein.
+void
+sss_rt_adresse_wecken(const int64_t* adresse, int64_t anzahl)
+{
+    sss_eimer_t* e = sss_eimer_von(adresse);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&e->wartende, __ATOMIC_SEQ_CST) == 0) return;
+
+    sss_faser_t* erste = NULL;
+    sss_faser_t* letzte = NULL;
+    int64_t fasern = 0;
+    SSS_FASER_SPERREN(&e->sperre);
+    sss_wartender_t* w = e->erster;
+    while (w != NULL && anzahl > 0)
+    {
+        sss_wartender_t* danach = w->danach;
+        if (w->adresse == adresse)
+        {
+            anzahl -= 1;
+            sss_wartenden_entnehmen(w);
+            if (w->faser != NULL)
+            {
+                if (w->frist != SSS_FASER_NIE)
+                {
+                    SSS_FASER_SPERREN(&sss_fristen_sperre);
+                    sss_frist_entfernen(w);
+                    SSS_FASER_ENTSPERREN(&sss_fristen_sperre);
+                }
+                w->faser->danach = NULL;
+                if (letzte != NULL) letzte->danach = w->faser; else erste = w->faser;
+                letzte = w->faser;
+                fasern += 1;
+            }
+            else
+            {
+                sss_bedingung_wecken(w->weckruf);
+            }
+        }
+        w = danach;
+    }
+    SSS_FASER_ENTSPERREN(&e->sperre);
+    if (erste != NULL) sss_fasern_bereit(erste, letzte, fasern, 0);
+}
+
+// Macht die Fasern bereit, deren Frist um ist
+static void
+sss_fristen_prüfen(void)
+{
+    for (;;)
+    {
+        int64_t jetzt = sss_faser_jetzt();
+        sss_eimer_t* e = NULL;
+        SSS_FASER_SPERREN(&sss_fristen_sperre);
+        if (sss_fristen_anzahl > 0 && sss_fristen[0]->frist <= jetzt) e = sss_fristen[0]->eimer;
+        SSS_FASER_ENTSPERREN(&sss_fristen_sperre);
+        if (e == NULL) return;
+
+        // In der anderen Reihenfolge noch einmal: Wer inzwischen geweckt wurde, steht nicht mehr in der Halde, und sein
+        // Eintrag ist fort. Was oben steht, lebt, solange die Fristen gesperrt sind.
+        sss_faser_t* f = NULL;
+        SSS_FASER_SPERREN(&e->sperre);
+        SSS_FASER_SPERREN(&sss_fristen_sperre);
+        sss_wartender_t* w = sss_fristen_anzahl > 0 ? sss_fristen[0] : NULL;
+        if (w != NULL && w->eimer == e && w->frist <= jetzt)
+        {
+            sss_frist_entfernen(w);
+            sss_wartenden_entnehmen(w);
+            w->abgelaufen = 1;
+            f = w->faser;
+        }
+        SSS_FASER_ENTSPERREN(&sss_fristen_sperre);
+        SSS_FASER_ENTSPERREN(&e->sperre);
+        if (f != NULL) sss_fasern_bereit(f, f, 1, 0);
+    }
+}
+// }}}
+
+// Arbeiterfäden {{{
+
+static int
+sss_irgendwo_bereit(void)
+{
+    if (sss_liste_anzahl(&sss_gemeinsam) > 0) return 1;
+    for (int i = 0; i < sss_arbeiter_anzahl; ++i)
+    {
+        if (sss_liste_anzahl(&sss_arbeiter_alle[i].bereit) > 0) return 1;
+    }
+    return 0;
+}
+
+static sss_faser_t*
+sss_aus_liste(sss_faser_sperre_t* sperre, sss_faser_liste_t* liste)
+{
+    if (sss_liste_anzahl(liste) == 0) return NULL;
+    sss_faser_t* letzte = NULL;
+    int64_t anzahl = 0;
+    SSS_FASER_SPERREN(sperre);
+    sss_faser_t* f = sss_liste_abnehmen(liste, 1, &letzte, &anzahl);
+    SSS_FASER_ENTSPERREN(sperre);
+    return f;
+}
+
+// Nimmt einem anderen Arbeiterfaden die halbe Liste ab; die erste Faser daraus läuft gleich
+static sss_faser_t*
+sss_stehlen(sss_arbeiter_t* a)
+{
+    a->zufall = a->zufall * 1664525u + 1013904223u;
+    uint32_t ab = (a->zufall >> 8) % (uint32_t)sss_arbeiter_anzahl;
+    for (int i = 0; i < sss_arbeiter_anzahl; ++i)
+    {
+        sss_arbeiter_t* b = &sss_arbeiter_alle[(ab + (uint32_t)i) % (uint32_t)sss_arbeiter_anzahl];
+        if (b == a || sss_liste_anzahl(&b->bereit) == 0) continue;
+        sss_faser_t* letzte = NULL;
+        int64_t anzahl = 0;
+        SSS_FASER_SPERREN(&b->sperre);
+        int64_t hälfte = (b->bereit.anzahl + 1) / 2;
+        sss_faser_t* f = sss_liste_abnehmen(&b->bereit, hälfte < SSS_FASER_STEHLEN ? hälfte : SSS_FASER_STEHLEN, &letzte, &anzahl);
+        SSS_FASER_ENTSPERREN(&b->sperre);
+        if (f == NULL) continue;
+        if (anzahl > 1)
+        {
+            sss_faser_t* rest = f->danach;
+            SSS_FASER_SPERREN(&a->sperre);
+            sss_liste_anhängen(&a->bereit, rest, letzte, anzahl - 1);
+            SSS_FASER_ENTSPERREN(&a->sperre);
+        }
+        return f;
+    }
+    return NULL;
+}
+
+static void
+sss_arbeiter_schlafen(sss_arbeiter_t* a)
+{
+    SSS_FASER_SPERREN(&sss_schlaf_sperre);
+    a->geweckt = 0;
+    a->nächster_schläfer = sss_schläfer;
+    sss_schläfer = a;
+    __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl + 1, __ATOMIC_SEQ_CST);
+    if (a->sucht)
+    {
+        a->sucht = 0;
+        __atomic_fetch_sub(&sss_suchende, 1, __ATOMIC_SEQ_CST);
+    }
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+
+    // Ab hier sieht ihn jeder, der etwas bereit macht. Was vorher kam, findet er selbst
+    while (!a->geweckt && !sss_irgendwo_bereit())
+    {
+        int64_t frist = __atomic_load_n(&sss_nächste_frist, __ATOMIC_SEQ_CST);
+        int wacht = frist != SSS_FASER_NIE && (sss_uhr_wächter == NULL || sss_uhr_wächter == a);
+        if (wacht && sss_faser_jetzt() >= frist) break;
+        sss_uhr_wächter = wacht ? a : (sss_uhr_wächter == a ? NULL : sss_uhr_wächter);
+        sss_bedingung_warten(&a->weckruf, &sss_schlaf_sperre, wacht ? frist : SSS_FASER_NIE);
+    }
+    if (sss_uhr_wächter == a) sss_uhr_wächter = NULL;
+    if (!a->geweckt)
+    {
+        sss_arbeiter_t** stelle = &sss_schläfer;
+        while (*stelle != a) stelle = &(*stelle)->nächster_schläfer;
+        *stelle = a->nächster_schläfer;
+        __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl - 1, __ATOMIC_SEQ_CST);
+    }
+    SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
+}
+
+static sss_faser_t*
+sss_nächste_faser(sss_arbeiter_t* a)
+{
+    for (;;)
+    {
+        int64_t frist = __atomic_load_n(&sss_nächste_frist, __ATOMIC_RELAXED);
+        if (frist != SSS_FASER_NIE && sss_faser_jetzt() >= frist) sss_fristen_prüfen();
+
+        a->runde += 1;
+        sss_faser_t* f = NULL;
+        if (a->runde % SSS_FASER_GEMEINSAM == 0) f = sss_aus_liste(&sss_gemeinsam_sperre, &sss_gemeinsam);
+        if (f == NULL) f = sss_aus_liste(&a->sperre, &a->bereit);
+        if (f == NULL) f = sss_aus_liste(&sss_gemeinsam_sperre, &sss_gemeinsam);
+        if (f == NULL) f = sss_stehlen(a);
+        if (f != NULL)
+        {
+            if (a->sucht)
+            {
+                a->sucht = 0;
+                __atomic_fetch_sub(&sss_suchende, 1, __ATOMIC_SEQ_CST);
+                // Jemand muss weitersuchen, und jemand muss auf die nächste Frist achten
+                if (sss_irgendwo_bereit() || __atomic_load_n(&sss_nächste_frist, __ATOMIC_SEQ_CST) != SSS_FASER_NIE)
+                {
+                    sss_arbeiter_wecken();
+                }
+            }
+            return f;
+        }
+        sss_arbeiter_schlafen(a);
+    }
+}
+
+static void
+sss_faser_ausführen(sss_arbeiter_t* a, sss_faser_t* f)
+{
+    sss_rt_zustand_setzen(&f->zustand);
+    f->arbeiter = a;
+    a->läuft = f;
+#if defined(_WIN32) || defined(WIN32)
+    SwitchToFiber(f->kontext);
+#else
+#if defined(SSS_FASER_ASAN)
+    __sanitizer_start_switch_fiber(&a->asan_ablage, f->bereich + SSS_FASER_SCHUTZ, (size_t)f->system_größe);
+#endif
+    sss_faser_stapel_wechseln(&a->kontext, f->kontext);
+#if defined(SSS_FASER_ASAN)
+    __sanitizer_finish_switch_fiber(a->asan_ablage, NULL, NULL);
+#endif
+#endif
+    a->läuft = NULL;
+    sss_rt_zustand_lesen(&f->zustand);
+
+    // Nach dem letzten Schritt jedes Zweigs kann `f` schon auf einem anderen Arbeiterfaden laufen
+    switch (f->grund)
+    {
+        case SSS_FASER_PARKT:
+            SSS_FASER_ENTSPERREN(f->sperre);
+            break;
+        case SSS_FASER_GIBT_NACH:
+            sss_fasern_bereit(f, f, 1, 1);
+            break;
+        case SSS_FASER_FERTIG:
+            sss_faser_zurücklegen(f);
+            __atomic_fetch_sub(&sss_fasern_lebend, 1, __ATOMIC_ACQ_REL);
+            break;
+    }
+}
+
+#if defined(_WIN32) || defined(WIN32)
+// Ohne das endete das Programm wortlos. Es bleiben SSS_FASER_ÜBERLAUF Bytes, zu wenig für fprintf
+static LONG CALLBACK
+sss_faser_ausnahme(EXCEPTION_POINTERS* ausnahme)
+{
+    if (ausnahme->ExceptionRecord->ExceptionCode != STATUS_STACK_OVERFLOW || sss_faser_diese() == NULL)
+    {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    static const char meldung[] = "Laufzeitfehler: Stapelüberlauf in einer Faser\n";
+    DWORD geschrieben = 0;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), meldung, (DWORD)sizeof(meldung) - 1, &geschrieben, NULL);
+    TerminateProcess(GetCurrentProcess(), 1);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#else
+static struct sigaction sss_signal_vorher;
+
+static void
+sss_faser_signal(int signal, siginfo_t* angaben, void* kontext)
+{
+    (void)kontext;
+    sss_faser_t* f = sss_faser_diese();
+    uint8_t* stelle = (uint8_t*)angaben->si_addr;
+    if (f != NULL && stelle >= f->bereich && stelle < f->bereich + SSS_FASER_SCHUTZ)
+    {
+        static const char meldung[] = "Laufzeitfehler: Stapelüberlauf in einer Faser\n";
+        ssize_t egal = write(2, meldung, sizeof(meldung) - 1);
+        (void)egal;
+        _exit(1);
+    }
+    // Alles andere wie ohne uns: Derselbe Befehl löst das Signal gleich noch einmal aus
+    sigaction(signal, &sss_signal_vorher, NULL);
+}
+#endif
+
+static void
+sss_arbeiter_laufen(sss_arbeiter_t* a)
+{
+    sss_arbeiter_eigener = a;
+    sss_eigene_kennung = SSS_FADEN_KENNUNG_FASER;
+#if defined(_WIN32) || defined(WIN32)
+    a->kontext = ConvertThreadToFiberEx(NULL, FIBER_FLAG_FLOAT_SWITCH);
+    if (a->kontext == NULL) sss_faden_panik("Ein Arbeiterfaden für Fasern ließ sich nicht einrichten");
+#else
+    // Auf dem vollen Stapel der Faser könnte ein Signal nichts mehr melden
+    size_t größe = (size_t)SIGSTKSZ < 65536 ? 65536 : (size_t)SIGSTKSZ;
+    stack_t eigener = { .ss_sp = malloc(größe), .ss_size = größe };
+    if (eigener.ss_sp != NULL) sigaltstack(&eigener, NULL);
+#endif
+    for (;;)
+    {
+        sss_faser_ausführen(a, sss_nächste_faser(a));
+    }
+}
+
+#if defined(_WIN32) || defined(WIN32)
+static unsigned __stdcall
+sss_arbeiter_einstieg(void* arbeiter)
+{
+    sss_arbeiter_laufen((sss_arbeiter_t*)arbeiter);
+    return 0;
+}
+#else
+static void*
+sss_arbeiter_einstieg(void* arbeiter)
+{
+    sss_arbeiter_laufen((sss_arbeiter_t*)arbeiter);
+    return NULL;
+}
+#endif
+
+static int
+sss_arbeiterfaden_starten(sss_arbeiter_t* a)
+{
+#if defined(_WIN32) || defined(WIN32)
+    uintptr_t faden = _beginthreadex(NULL, (unsigned)SSS_FASER_ARBEITER_MIN, sss_arbeiter_einstieg, a,
+        STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+    if (faden == 0) return 0;
+    CloseHandle((HANDLE)faden);
+    return 1;
+#else
+    pthread_attr_t merkmale;
+    if (pthread_attr_init(&merkmale) != 0) return 0;
+    pthread_t faden;
+    int gut = pthread_attr_setstacksize(&merkmale, (size_t)SSS_FASER_ARBEITER_MIN) == 0 &&
+        pthread_attr_setdetachstate(&merkmale, PTHREAD_CREATE_DETACHED) == 0 &&
+        pthread_create(&faden, &merkmale, sss_arbeiter_einstieg, a) == 0;
+    pthread_attr_destroy(&merkmale);
+    return gut;
+#endif
+}
+
+// Startet beim ersten Mal die Arbeiterfäden; 0, wenn nicht einer davon läuft
+static int
+sss_arbeiter_bereitstellen(void)
+{
+    if (__atomic_load_n(&sss_arbeiter_alle, __ATOMIC_ACQUIRE) != NULL) return 1;
+
+    SSS_FADEN_SPERREN();
+    if (sss_arbeiter_alle == NULL)
+    {
+#if defined(_WIN32) || defined(WIN32)
+        int64_t kerne = (int64_t)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+#else
+        int64_t kerne = (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+        if (kerne < 1) kerne = 1;
+        size_t größe = (size_t)kerne * sizeof(sss_arbeiter_t);
+#if defined(_WIN32) || defined(WIN32)
+        sss_arbeiter_t* alle = (sss_arbeiter_t*)_aligned_malloc(größe, _Alignof(sss_arbeiter_t));
+#else
+        sss_arbeiter_t* alle = (sss_arbeiter_t*)aligned_alloc(_Alignof(sss_arbeiter_t), größe);
+#endif
+        if (alle != NULL)
+        {
+            memset(alle, 0, größe);
+#if defined(_WIN32) || defined(WIN32)
+            AddVectoredExceptionHandler(1, sss_faser_ausnahme);
+#else
+            struct sigaction behandlung = { .sa_sigaction = sss_faser_signal, .sa_flags = SA_SIGINFO | SA_ONSTACK };
+            sigemptyset(&behandlung.sa_mask);
+            sigaction(SIGSEGV, &behandlung, &sss_signal_vorher);
+#endif
+            for (int64_t i = 0; i < kerne; ++i)
+            {
+                alle[i].zufall = (uint32_t)i * 2654435761u + 1u;
+                sss_bedingung_init(&alle[i].weckruf);
+#if !defined(_WIN32) && !defined(WIN32)
+                pthread_mutex_init(&alle[i].sperre, NULL);
+#endif
+            }
+            // Die Zahl steht fest, bevor der erste läuft: Er geht beim Suchen alle durch. Ein Platz ohne Faden schadet nicht
+            sss_arbeiter_anzahl = (int)kerne;
+            __atomic_store_n(&sss_arbeiter_alle, alle, __ATOMIC_RELEASE);
+            int laufend = 0;
+            for (int64_t i = 0; i < kerne; ++i)
+            {
+                laufend += sss_arbeiterfaden_starten(&alle[i]);
+            }
+            if (laufend == 0) sss_faden_panik("Für Fasern ließ sich kein Arbeiterfaden starten");
+        }
+    }
+    SSS_FADEN_ENTSPERREN();
+    return sss_arbeiter_alle != NULL;
+}
+// }}}
+
+// Startet `routine(daten)` in einer neuen Faser mit einer Kopie der umgebung; 0, wenn das nicht geht
+int64_t
+sss_rt_faser_starten(void* routine, void* daten, uint64_t stapel_größe, const void* umgebung)
+{
+    if (routine == NULL) sss_faden_panik("Faser mit leerem Routinenwert gestartet");
+    if (stapel_größe > (uint64_t)INT32_MAX) return 0;
+    uint64_t arena = sss_rt_ausrichten(stapel_größe < 4096 ? 4096 : stapel_größe, 4096);
+    uint64_t system = arena + (arena < SSS_FASER_SYSTEM_MIN ? SSS_FASER_SYSTEM_MIN : arena);
+    if (!sss_arbeiter_bereitstellen()) return 0;
+
+    sss_faser_t* f = sss_faser_holen(arena, system);
+    if (f == NULL) return 0;
+    f->routine = routine;
+    f->daten = daten;
+    memcpy(f->umgebung, umgebung, (size_t)sss_umgebung_größe);
+    uint32_t index = sss_faden_index_neu();
+    memcpy(f->umgebung, &index, sizeof(index));
+    uint64_t zugesagt = f->zustand.arena_zugesagt; // bleibt beim Wiederverwenden
+    memset(&f->zustand, 0, sizeof(f->zustand));
+    f->zustand.arena = f->arena;
+    f->zustand.arena_kap = arena;
+#if defined(_WIN32) || defined(WIN32)
+    f->zustand.arena_zugesagt = zugesagt;
+#else
+    (void)zugesagt;
+    f->zustand.arena_zugesagt = arena;
+#endif
+    f->zustand.sp = 16;
+    f->zustand.umgebung = f->umgebung;
+
+    __atomic_fetch_add(&sss_fasern_lebend, 1, __ATOMIC_ACQ_REL);
+    sss_fasern_bereit(f, f, 1, 0);
+    return 1;
+}
+
+// Lässt andere Fasern an die Reihe; in einem Faden ohne Wirkung
+void
+sss_rt_faser_nachgeben(void)
+{
+    sss_faser_t* f = sss_faser_diese();
+    if (f != NULL) sss_faser_anhalten(f, SSS_FASER_GIBT_NACH);
+}
+
+#endif
+#endif

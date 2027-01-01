@@ -356,6 +356,8 @@ jit_ziel(const SPF_vm_befehl_t* b)
         case SPF_IR_OP_LECK_MELDEN:
         case SPF_IR_OP_FADEN_WARTEN:
         case SPF_IR_OP_FADEN_LOSLÖSEN:
+        case SPF_IR_OP_FASER_NACHGEBEN:
+        case SPF_IR_OP_ADRESSE_WECKEN:
         case SPF_IR_OP_PANIK:
         case SPF_IR_OP_SPRUNG:
         case SPF_IR_OP_VERZWEIGUNG:
@@ -393,6 +395,7 @@ jit_gelesene(JIT_t* j, g32 p, jit_besuch_fn besuchen)
         case SPF_IR_OP_ERGEBNIS:
         case SPF_IR_OP_UMGEBUNG_LADEN:
         case SPF_IR_OP_UMGEBUNG_MERKEN:
+        case SPF_IR_OP_FASER_NACHGEBEN:
         case SPF_IR_OP_SPRUNG:
             a = false;
             zwei = false;
@@ -434,6 +437,8 @@ jit_gelesene(JIT_t* j, g32 p, jit_besuch_fn besuchen)
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
         case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN:
         case SPF_IR_OP_FADEN_STARTEN:
+        case SPF_IR_OP_FASER_STARTEN:
+        case SPF_IR_OP_ADRESSE_WARTEN:
         case SPF_IR_OP_WERKBANK:
         case SPF_IR_OP_BÜNDEL_WÄHLEN:
             argumente = true;

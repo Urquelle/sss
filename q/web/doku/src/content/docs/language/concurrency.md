@@ -1,6 +1,6 @@
 ---
 title: Fäden und Atomares
-description: Atomar und Parallel.
+description: Atomar, Parallel und Faser.
 sidebar:
   order: 12
 ---
@@ -175,6 +175,56 @@ nummer |= Parallel/Wähle(&fall_links; rechts/Empfangsfall(&von_rechts)).
 `Ausführen` zurück, wird ein losgelöster Faden mitten in der Arbeit angehalten, und sein `final` läuft nicht. Muss seine
 Arbeit fertig werden, meldet er das mit einem `Semaphor`. Seine Daten müssen so lange leben wie er, also globale Variablen
 oder Speicher von einem Speicherwirt nehmen.
+
+## Fasern
+
+Eine Faser ist ein leichter Faden. Viele Fasern laufen auf wenigen Arbeiterfäden, so vielen, wie der Prozessor Kerne hat;
+wartet eine, kommt die nächste dran. So darf ein Programm für jede Verbindung oder Anfrage gewöhnlichen Code schreiben, der
+wartet, auch hunderttausendmal zugleich.
+
+```sss
+Parallel || #import "std/parallel.sss".
+Faser    || #import "std/faser.sss".
+#import "std/kern.sss".
+
+fertig | Parallel/Semaphor.
+
+Arbeite || (ergebnis | *N64)
+{
+    Parallel/Schlafen(10).    ## hält nur diese Faser an
+    *ergebnis = 42.
+    fertig/Abgeben().
+}
+
+Ausführen || () -> G32
+{
+    ergebnisse | [1000]N64.
+    für i | 0..1000
+    {
+        fehler |= Faser/Starten(Arbeite; &ergebnisse[i]).
+        annahme(fehler == Fehler/KeinFehler).
+    }
+    für i | 0..1000 { fertig/Nehmen(). }
+    annahme(ergebnisse[999] == 42).
+    ergo 0.
+}
+```
+
+- **Starten und vergessen:** Auf eine Faser lässt sich nicht warten. Ihr Ergebnis oder ihr Ende meldet sie mit einem
+  `Semaphor` oder `Kanal`. Kehrt `Ausführen` zurück, werden laufende Fasern mitten in der Arbeit angehalten, und ihr `final`
+  läuft nicht.
+- **Gemeinsam mit Fäden:** Alle Sperren, `Kanal`, `Wähle` und `Parallel/Schlafen` halten in einer Faser nur die Faser an.
+  Fäden und Fasern dürfen sich dieselbe Sperre und denselben Kanal teilen.
+- `Faser/Nachgeben()` lässt andere Fasern an die Reihe. Das braucht eine Faser, die lange rechnet.
+- **Sie wechseln den Faden:** Nach jedem Warten kann eine Faser auf einem anderen Faden weiterlaufen. C-Bibliotheken, die an
+  einem Faden hängen, etwa Fenster, COM oder OpenGL, gehören in einen echten Faden.
+- **Speicher:** Eine wartende Faser belegt rund 10 KB. `Starten(routine; daten; stapel)` ändert den Platz für lokale
+  Variablen, ohne Angabe 1 MiB; belegt wird nur, was sie benutzt.
+- **Viele Fasern unter Linux:** Bei `vm.max_map_count = 65530`, der Vorgabe vieler Systeme, reicht es für rund 32.000. Danach
+  liefert `Starten` `/FadenFehler`. Mehr erlaubt `sysctl vm.max_map_count=1000000`.
+
+Bisher gibt es Fasern nur in nativen Programmen (`--backend x64`), die VM meldet sie als Fehler. Was in C wartet, hält seinen
+Arbeiterfaden auf: Dateien, `std/netz`, `std/http` und auch `Parallel/Warten`.
 
 ## Einen Speicherwirt teilen
 

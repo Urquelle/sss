@@ -69,6 +69,7 @@ atomar_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Atomar_Pr�
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Typen und Methoden aus importierten Modulen"), atomar_prüfer_modul_typen_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden nativ in allen Sicherheitsmodi"), atomar_prüfer_fäden_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden: Laufzeitfehler nativ & VM ohne Erlaubnis"), atomar_prüfer_faden_fehler_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fasern: Überlauf, Panik, Ende des Programms & VM"), atomar_prüfer_fasern_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden in der VM"), atomar_prüfer_vm_fäden_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden loslösen in VM und nativ"), atomar_prüfer_loslösen_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Datenrennen in der VM finden"), atomar_prüfer_datenrennen_prüfen, ausgabe);
@@ -390,7 +391,7 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     static const char* const beispiele[] = {
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
         "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "d/beispiel_http.sss",
-        "d/beispiel_http_auftragnehmer.sss", "t/stdlib/auswahl.sss",
+        "d/beispiel_http_auftragnehmer.sss", "t/stdlib/auswahl.sss", "d/beispiel_faser.sss", "t/stdlib/faser.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -574,6 +575,52 @@ atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* 
 #undef QS_P
 
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_P \
+    "P || #import \"std/parallel.sss\". F || #import \"std/faser.sss\". #import \"std/kern.sss\".\n" \
+    "x | N64.\n" \
+    "Tief || (n | N64) -> N64 { ergo Tief(n + 1) + 1. }\n" \
+    "Überlauf || (x | *N64) { *x = Tief(*x). }\n" \
+    "Schläft || (x | *N64) { solange wahr { P/Schlafen(1). } }\n" \
+    "Dreht || (x | *N64) { solange wahr { F/Nachgeben(). } }\n" \
+    "Panisch || (x | *N64) { annahme(*x == 1). }\n" \
+    "Startet || (x | *N64) { f; e |= P/Starten(Schläft; x). }\n"
+    static const struct { const char* quelle; g32 code; } fälle[] = {
+        // Die Schutzseiten beenden das Programm, statt dass der Nachbar Schaden nimmt
+        { QS_P "Ausführen || () -> G32 { e |= F/Starten(Überlauf; &x). P/Schlafen(20000). ergo 0. }\n", 1 },
+        { QS_P "Ausführen || () -> G32 { e |= F/Starten(Panisch; &x). P/Schlafen(20000). ergo 0. }\n", 1 },
+        // Das Ende des Programms wartet auf keine Faser und auf keinen Faden, den eine gestartet hat
+        { QS_P "Ausführen || () -> G32 { e |= F/Starten(Schläft; &x). für i | 0..40 { g |= F/Starten(Dreht; &x). } "
+               "P/Schlafen(20). ergo 0. }\n", 0 },
+        { QS_P "Ausführen || () -> G32 { e |= F/Starten(Startet; &x). P/Schlafen(50). ergo 0. }\n", 0 },
+        // Ein zu großer Stapel ist ein Fehlerwert
+        { QS_P "Ausführen || () -> G32 { e |= F/Starten(Dreht; &x; 1152921504606846976). "
+               "wenn e == Fehler/FadenFehler { ergo 7. } ergo 0. }\n", 7 },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        g32 code = -1;
+        TEST_ANNAHME(qs_faden_nativ("faser", fälle[i].quelle, SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
+        TEST_ANNAHME_GL_G32(fälle[i].code, code, (char*)fälle[i].quelle);
+    }
+
+    // Beide Plattformzweige der eigenen Sperren
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false, QS_P "R || () { P/Schlafen(1). }\n", NULL), "Windows-Zweig");
+    TEST_ANNAHME(qs_bedingt_meldet(bs, true, QS_P "R || () { P/Schlafen(1). }\n", NULL), "Linux-Zweig");
+
+    // Die VM sagt, wie es geht
+    SPF_backend_ergebnis_t vm = qs_faden_vm(bs, fälle[3].quelle, true);
+    TEST_ANNAHME(!vm.erfolgreich && qs_fremd_text_enthält(vm.fehler_text, "--backend x64"), "Fasern in der VM");
+#undef QS_P
     return prüfung_ergebnis_erfolg();
 }
 

@@ -1,0 +1,344 @@
+## Prüfprogramm für std/faser.sss. Bisher nur nativ (sss-sfsk.2), deshalb in t/atomar_prüfungen.c und nicht bei den übrigen
+## Prüfprogrammen der Standardbibliothek. Zählt Verstöße, statt `annahme` zu nehmen, und prüft so auch im Modus »schnell«.
+
+#import "std/zeit.sss".
+#import "std/kern.sss".
+#import "std/parallel.sss".
+Atomar || #import "std/atomar.sss".
+Faser  || #import "std/faser.sss".
+
+#umgebung stufe | G32 = 1.
+
+verstöße | N64.
+fertig   | Semaphor.
+
+Soll || (bedingung | Bool) { wenn ¬bedingung { Atomar/Addieren(&verstöße; 1). } }
+
+Starte || (routine | (*T); daten | *?T)
+{
+    fehler |= Faser/Starten(routine; daten).
+    Soll(fehler/IstIo()).
+}
+
+WarteAuf || (anzahl | N64) { für i | 0..anzahl { fertig/Nehmen(). } }
+
+NeuerKanal || (plätze | N64) -> Kanal[N64]
+{
+    kanal; fehler |= Kanal[N64]/Neu(plätze).
+    Soll(fehler/IstIo()).
+    ergo kanal.
+}
+
+## Sperre und Semaphor, Fäden und Fasern gemeinsam {{{
+ZÄHLER_FASERN || 300.
+ZÄHLER_FÄDEN  || 4.
+ZÄHLER_RUNDEN || 200.
+
+Zähler || schablone
+{
+    sperre | Sperre.
+    wert   | N64.
+}
+
+Zähle || (z | *Zähler)
+{
+    für i | 0..ZÄHLER_RUNDEN
+    {
+        z/sperre/Sperren().
+        vorher |= z/wert.
+        ## Wer die Sperre hält, darf den Arbeiterfaden wechseln
+        wenn i % 50 == 0 { Faser/Nachgeben(). }
+        z/wert = vorher + 1.
+        z/sperre/Entsperren().
+    }
+    fertig/Abgeben().
+}
+
+PrüfeSperre || ()
+{
+    z | Zähler = {}.
+    fäden | [ZÄHLER_FÄDEN]Faden.
+    für i | 0..ZÄHLER_FASERN { Starte(Zähle; &z). }
+    für i | 0..ZÄHLER_FÄDEN
+    {
+        faden; fehler |= Starten(Zähle; &z).
+        Soll(fehler/IstIo()).
+        fäden[i] = faden.
+    }
+    WarteAuf(ZÄHLER_FASERN + ZÄHLER_FÄDEN).
+    für i | 0..ZÄHLER_FÄDEN { Warten(&fäden[i]). }
+    Soll(z/wert == (ZÄHLER_FASERN + ZÄHLER_FÄDEN) * ZÄHLER_RUNDEN).
+}
+## }}}
+
+## Kanal und `Wähle` {{{
+SENDER         || 50.
+EMPFÄNGER      || 20.
+SENDER_WERTE   || 100.
+
+Leitung || schablone
+{
+    hin   | Kanal[N64].
+    halt  | Kanal[N64].
+    summe | N64.
+    zahl  | N64.
+}
+
+Sende || (l | *Leitung)
+{
+    für i | 0..SENDER_WERTE { Soll(l/hin/Senden(N64(i) + 1)). }
+    fertig/Abgeben().
+}
+
+Empfange || (l | *Leitung)
+{
+    solange wahr
+    {
+        zahl, halt | Option[N64].
+        wenn Wähle(l/hin/Empfangsfall(&zahl); l/halt/Empfangsfall(&halt)) == 1 { raus. }
+        weiche zahl
+        {
+            /Etwas(w) => { Atomar/Addieren(&l/summe; w). Atomar/Addieren(&l/zahl; 1). }
+            /Nichts => { Soll(unwahr). }
+        }
+    }
+    fertig/Abgeben().
+}
+
+PrüfeKanal || ()
+{
+    l | Leitung = { /hin = NeuerKanal(3); /halt = NeuerKanal(1) }.
+    für i | 0..EMPFÄNGER { Starte(Empfange; &l). }
+    für i | 0..SENDER { Starte(Sende; &l). }
+    faden; fehler |= Starten(Sende; &l).
+    Soll(fehler/IstIo()).
+    WarteAuf(SENDER + 1).
+    Warten(&faden).
+    solange Atomar/Laden(&l/zahl) < (SENDER + 1) * SENDER_WERTE { Schlafen(1). }
+    l/halt/Schließen().
+    WarteAuf(EMPFÄNGER).
+    Soll(l/summe == (SENDER + 1) * (SENDER_WERTE * (SENDER_WERTE + 1) : 2)).
+    l/hin/Freigeben().
+    l/halt/Freigeben().
+}
+## }}}
+
+## Lese-Schreib-Sperre {{{
+LESER          || 40.
+SCHREIBER      || 10.
+LESER_RUNDEN   || 200.
+
+Paar || schablone
+{
+    sperre | LeseSchreibSperre.
+    a, b   | N64.
+}
+
+Lese || (p | *Paar)
+{
+    für i | 0..LESER_RUNDEN
+    {
+        p/sperre/LesenSperren().
+        a |= p/a.
+        wenn i % 20 == 0 { Faser/Nachgeben(). }
+        Soll(a == p/b).
+        p/sperre/LesenEntsperren().
+    }
+    fertig/Abgeben().
+}
+
+Schreibe || (p | *Paar)
+{
+    für i | 0..LESER_RUNDEN
+    {
+        p/sperre/SchreibenSperren().
+        p/a += 1.
+        wenn i % 20 == 0 { Faser/Nachgeben(). }
+        p/b += 1.
+        p/sperre/SchreibenEntsperren().
+    }
+    fertig/Abgeben().
+}
+
+PrüfeLeseSchreibSperre || ()
+{
+    p | Paar = {}.
+    für i | 0..LESER { Starte(Lese; &p). }
+    für i | 0..SCHREIBER { Starte(Schreibe; &p). }
+    WarteAuf(LESER + SCHREIBER).
+    Soll(p/a == SCHREIBER * LESER_RUNDEN ∧ p/b == p/a).
+}
+## }}}
+
+## Fristen {{{
+SCHLÄFER || 1000.
+
+Schlafe || (nummer | *N64)
+{
+    dauer |= N32(*nummer % 30 + 1).
+    uhr |= Uhr/Starten().
+    Schlafen(dauer).
+    Soll(uhr/Vergangen()/nanos >= G64(dauer) * 1000000).
+    fertig/Abgeben().
+}
+
+Zeichen || schablone
+{
+    sperre    | Sperre.
+    bedingung | Bedingung.
+    gesetzt   | Bool.
+}
+
+WarteAufZeichen || (z | *Zeichen)
+{
+    z/sperre/Sperren().
+    uhr |= Uhr/Starten().
+    solange z/bedingung/WartenBis(&z/sperre; Zeitspanne/AusMillisekunden(5)) { }
+    Soll(uhr/Vergangen()/nanos >= 5000000).
+    Soll(¬z/bedingung/WartenBis(&z/sperre; { /nanos = -5 })).
+    fertig/Abgeben().
+    solange ¬z/gesetzt { Soll(z/bedingung/WartenBis(&z/sperre; Zeitspanne/MAX)). }
+    z/sperre/Entsperren().
+    fertig/Abgeben().
+}
+
+PrüfeFristen || ()
+{
+    nummern | [SCHLÄFER]N64.
+    für i | 0..SCHLÄFER { nummern[i] = N64(i). Starte(Schlafe; &nummern[i]). }
+    WarteAuf(SCHLÄFER).
+
+    z | Zeichen = {}.
+    für i | 0..10 { Starte(WarteAufZeichen; &z). }
+    WarteAuf(10).
+    z/sperre/Sperren().
+    z/gesetzt = wahr.
+    z/bedingung/AlleWecken().
+    z/sperre/Entsperren().
+    WarteAuf(10).
+}
+## }}}
+
+## Nachgeben: mehr Fasern, als es Arbeiterfäden gibt, drehen sich, bis die letzte das Zeichen gibt {{{
+Drehe || (da | *N64)
+{
+    solange Atomar/Laden(da) == 0 { Faser/Nachgeben(). }
+    fertig/Abgeben().
+}
+
+Melde || (da | *N64)
+{
+    Atomar/Speichern(da; 1).
+    fertig/Abgeben().
+}
+
+PrüfeNachgeben || ()
+{
+    Faser/Nachgeben(). ## in einem Faden ohne Wirkung
+    da | N64 = 0.
+    drehende |= N64(ProzessorAnzahl()) * 2.
+    für i | 0..drehende { Starte(Drehe; &da). }
+    Starte(Melde; &da).
+    WarteAuf(drehende + 1).
+}
+## }}}
+
+## Eigener Zustand: umgebung, Stapel, Arena {{{
+ZUSTÄNDE || 200.
+
+Zustand || schablone
+{
+    nummer | N64.
+    index  | N32.
+}
+
+## Füllt viel Platz und wechselt auf jeder Stufe
+Tief || (stufe, basis | N64) -> N64
+{
+    platz | [1000]N64.
+    für i | 0..1000 { platz[i] = basis + N64(i). }
+    wenn stufe % 8 == 0 { Faser/Nachgeben(). }
+    erg | N64 = 0.
+    wenn stufe > 0 { erg = Tief(stufe - 1; basis + 1). }
+    für i | 0..1000 { Soll(platz[i] == basis + N64(i)). }
+    ergo erg + platz[999].
+}
+
+Merke || (z | *Zustand)
+{
+    index |= umgebung/thread_index.
+    Soll(umgebung/stufe == 7).
+    komma | D64 = D64(z/nummer) * 0,5.
+    mit umgebung/stufe = G32(z/nummer)
+    {
+        Faser/Nachgeben().
+        Soll(umgebung/thread_index == index ∧ umgebung/stufe == G32(z/nummer)).
+    }
+    Soll(umgebung/stufe == 7).
+    Soll(Tief(40; z/nummer) == 41 * (z/nummer + 999) + 820).
+    Soll(komma * 2,0 == D64(z/nummer)).
+    z/index = index.
+    fertig/Abgeben().
+}
+
+PrüfeZustand || ()
+{
+    zustände | [ZUSTÄNDE]Zustand.
+    mit umgebung/stufe = 7
+    {
+        für i | 0..ZUSTÄNDE
+        {
+            zustände[i]/nummer = N64(i).
+            Starte(Merke; &zustände[i]).
+        }
+    }
+    WarteAuf(ZUSTÄNDE).
+    für i | 0..ZUSTÄNDE
+    {
+        Soll(zustände[i]/index != 0).
+        für k | 0..i { Soll(zustände[i]/index != zustände[k]/index). }
+    }
+}
+## }}}
+
+## Fasern starten Fasern und Fäden {{{
+Enkel || (zahl | *N64)
+{
+    Atomar/Addieren(zahl; 1).
+    fertig/Abgeben().
+}
+
+Kind || (zahl | *N64)
+{
+    für i | 0..30 { Starte(Enkel; zahl). }
+    faden; fehler |= Starten(Enkel; zahl).
+    Soll(fehler/IstIo()).
+    Warten(&faden).
+    fertig/Abgeben().
+}
+
+PrüfeVerschachtelt || ()
+{
+    zahl | N64 = 0.
+    für i | 0..30 { Starte(Kind; &zahl). }
+    WarteAuf(30 * 32).
+    Soll(Atomar/Laden(&zahl) == 30 * 31).
+}
+## }}}
+
+Ausführen || () -> G32
+{
+    für runde | 0..3
+    {
+        PrüfeSperre().
+        PrüfeKanal().
+        PrüfeLeseSchreibSperre().
+        PrüfeFristen().
+        PrüfeNachgeben().
+        PrüfeZustand().
+        PrüfeVerschachtelt().
+    }
+    wenn verstöße != 0 { ergo 1. }
+    #ausgabe 1618
+    ergo 0.
+}

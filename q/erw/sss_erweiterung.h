@@ -446,6 +446,11 @@ typedef enum SSS_befehl_art_e
     SSS_BEFEHL_FADEN_STARTEN = 90,
     SSS_BEFEHL_FADEN_WARTEN = 91, // auf Kennung links
     SSS_BEFEHL_FADEN_LOSLÖSEN = 92,
+    // Fasern (std/faser) und die Sperren, die mit ihnen gelten: je ein Ruf von sss_rt_faser_… und sss_rt_adresse_…
+    SSS_BEFEHL_FASER_STARTEN = 93, // wie FADEN_STARTEN; ziel = 0, wenn es nicht geht
+    SSS_BEFEHL_FASER_NACHGEBEN = 94,
+    SSS_BEFEHL_ADRESSE_WARTEN = 95, // links Adresse, rechts erwarteter Wert, Argument 0 Nanosekunden; ziel = 0: Zeit um
+    SSS_BEFEHL_ADRESSE_WECKEN = 96, // links Adresse, rechts höchstens so viele
     // Aufrufe. Die umgebung der Routine geht an jede gerufene mit. Kennt eine Routine `rückgabe_bytes` oder liefert
     // Adressen eigener ALLOKA, müssen diese Bytes nur bis zur nächsten ALLOKA oder dem nächsten Aufruf des Rufers
     // halten

@@ -1,6 +1,6 @@
 # Concept: Fibers (`std/faser`)
 
-**Status:** Designed (grilled on 2027-01-01), not implemented  
+**Status:** Designed (grilled on 2027-01-01); stage 1 (native) implemented, stages 2 to 6 open  
 **Related Issues:** `sss-sfsk` (epic), `sss-sfsk.1` to `sss-sfsk.6` (stages, section 10), `sss-o31t` (arena of threads committed on demand)  
 **Depends On:** [parallel-programming.md](parallel-programming.md), [netzwerk.md](netzwerk.md), [memory-safety-and-context.md](memory-safety-and-context.md), [ffi.md](ffi.md)
 
@@ -128,9 +128,33 @@ Rejected: always fibers (existing handlers would suddenly run on changing thread
 - On Windows the fibers of the operating system carry the switch (`CreateFiberEx`, `SwitchToFiber`). They maintain the stack limits in the TEB and grow the stack at its guard page. On Linux the switch is a few lines of assembly.
 - The arena does not grow by itself on Windows; `sss_rt_alloka` commits it in steps.
 
+As built in stage 1 (`q/rt/sss_faser.h`):
+
+- A fiber never makes itself available to others while it still runs on its stack. It switches to its worker first, and the worker then releases the lock of the waiting list, queues the fiber or keeps it for reuse.
+- Each worker has its own queue, and there is one shared queue for what threads start and for `Nachgeben`. A worker without work steals half the queue of another one. At most one woken worker searches at a time; when it finds something, it wakes the next.
+- Deadlines are a heap with one lock. One sleeping worker keeps the time.
+- Finished fibers keep their stack for the next ones, up to 1024 of them.
+- A stack overflow in a fiber prints an error and ends the program with 1.
+- `GetLastError` and `errno` are saved by every switch.
+- C that a backend generates has the same duty as the runtime: Clang keeps the address of a thread-local variable across calls. In programs that start fibers, `d/erweiterungen/clang.c` therefore fetches these addresses anew through functions that are never inlined. Without that, values got lost in most runs of `t/stdlib/faser.sss`.
+
+Measured with 100,000 waiting fibers in `--modus schnell`, each waiting at a `Semaphor`:
+
+| | Windows | Linux (WSL) |
+|---|---|---|
+| occupied per fiber | 9.6 KB (30 KB committed) | 4.5 KB and 4 KB of page tables |
+| starting all | 0.6 s | 1.0 s |
+| ending all | 1.1 s | 0.8 s |
+| two fibers, there and back through two semaphores | 0.4 µs | 1.8 µs |
+| a thread and a fiber, the same | 1.0 µs | 43 µs |
+
 ### 9.2 Locks
 
 `SRWLOCK` and `pthread_mutex_t` belong to the thread that took them, so a fiber that moves cannot hold one. Programs that use `std/faser` get locks of our own: a word in the lock and a waiting list in the runtime that holds threads as well as fibers. All other programs keep the functions of the operating system and their speed. `std/parallel.sss` reaches both through `#eingebaut` routines, because a module does not know whether the program uses fibers; the Ersteller does.
+
+- `FasernImProgramm()` is a constant. As the condition of a `wenn` it produces only the branch that applies, in every mode, so the machine code of programs without fibers is the same as before.
+- The locks are written in SSS on top of two routines: `AdresseWarten` sleeps while a word still has the expected value, `AdresseWecken` wakes those who sleep at its address. The runtime finds them by address (4096 buckets), so a lock needs no space for a list and may be freed as soon as it is released.
+- An uncontended lock and unlock take 3.4 ns with them on Windows, 4.6 ns with `SRWLOCK`.
 
 ### 9.3 Network
 

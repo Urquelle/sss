@@ -44,6 +44,7 @@ typedef struct bau_t
     size_t länge;
     size_t platz;
     int voll;
+    int fasern; // das Programm startet Fasern (std/faser)
 } bau_t;
 
 // Eine Routine, während sie entsteht
@@ -121,6 +122,8 @@ static const char vorspann[] =
     "void sss_rt_leck_melden(G64, G64); G64 sss_rt_prozessor_kann(G64);\n"
     "void sss_rt_faden_vorbereiten(G64); G64 sss_rt_faden_starten(void*, void*, N64, const void*);\n"
     "void sss_rt_faden_warten(G64); void sss_rt_faden_loslösen(G64);\n"
+    "G64 sss_rt_faser_starten(void*, void*, N64, const void*); void sss_rt_faser_nachgeben(void);\n"
+    "G64 sss_rt_adresse_warten(const void*, G64, G64); void sss_rt_adresse_wecken(const void*, G64);\n"
     "void sss_rt_ausgabe_anfang(void); void sss_rt_ausgabe_ende(void);\n"
     "void sss_rt_ausgabe_ganz(G64); void sss_rt_ausgabe_teil_ganz(G64);\n"
     "void sss_rt_ausgabe_nat(N64); void sss_rt_ausgabe_teil_nat(N64);\n"
@@ -596,7 +599,8 @@ rückgabe(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_
     if (platz)
     {
         nicht_null(b, a, erster);
-        schreib(b, "__builtin_memmove(platz, P(v%lld), sizeof(platz)); ", (long long)erster);
+        if (b->fasern) schreib(b, "platz = platz%lld(); ", (long long)f->nummer);
+        schreib(b, "__builtin_memmove(platz, P(v%lld), %lld); ", (long long)erster, (long long)f->r.rückgabe_bytes);
     }
     if (f->arena)
     {
@@ -1045,6 +1049,12 @@ befehl(bau_t* b, const routine_t* f, int64_t block, int64_t index)
             break;
         case SSS_BEFEHL_FADEN_WARTEN: schreib(b, "sss_rt_faden_warten(v%lld);", l); break;
         case SSS_BEFEHL_FADEN_LOSLÖSEN: schreib(b, "sss_rt_faden_loslösen(v%lld);", l); break;
+        case SSS_BEFEHL_FASER_STARTEN:
+            schreib(b, "v%lld = sss_rt_faser_starten(P(v%lld), P(v%lld), v%lld, P(u));", z, l, r, arg);
+            break;
+        case SSS_BEFEHL_FASER_NACHGEBEN: schreib(b, "sss_rt_faser_nachgeben();"); break;
+        case SSS_BEFEHL_ADRESSE_WARTEN: schreib(b, "v%lld = sss_rt_adresse_warten(P(v%lld), v%lld, v%lld);", z, l, r, arg); break;
+        case SSS_BEFEHL_ADRESSE_WECKEN: schreib(b, "sss_rt_adresse_wecken(P(v%lld), v%lld);", l, r); break;
 
         case SSS_BEFEHL_AUFRUF:
         case SSS_BEFEHL_AUFRUF_INDIREKT: aufruf(b, f, block, index, &a); break;
@@ -1103,6 +1113,12 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
     f.platz = r->rückgabe_bytes > 0 && r->rückgabe_bytes <= ARENA_AB && r->rückgaben <= 1;
     if (liefert_adresse && !f.platz) gelieferte_suchen(b, &f);
 
+    if (f.platz && b->fasern)
+    {
+        schreib(b, "FRISCH char* platz%lld(void)\n{\n    static _Thread_local _Alignas(16) char platz[%lld];\n"
+            "    char* p = platz;\n    __asm__ volatile(\"\" : \"+r\"(p) : : \"memory\");\n    return p;\n}\n",
+            (long long)nummer, (long long)r->rückgabe_bytes);
+    }
     schreib(b, "LOKAL ");
     kopf(b, nummer, r, 'f');
     schreib(b, "\n{\n");
@@ -1129,7 +1145,8 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
         }
     }
     if (f.arena) schreib(b, "    G64 marke = sss_rt_marke_laden();\n");
-    if (f.platz) schreib(b, "    static _Thread_local _Alignas(16) char platz[%lld];\n", (long long)r->rückgabe_bytes);
+    if (f.platz && b->fasern) schreib(b, "    char* platz;\n");
+    else if (f.platz) schreib(b, "    static _Thread_local _Alignas(16) char platz[%lld];\n", (long long)r->rückgabe_bytes);
     for (int64_t i = 0; i < r->blöcke; ++i)
     {
         schreib(b, "b%lld:;\n", (long long)i);
@@ -1233,11 +1250,40 @@ feste_daten(bau_t* b)
     schreib(b, "#endif\n");
 }
 
+static int
+startet_fasern(bau_t* b)
+{
+    SSS_routine_t r;
+    for (int64_t i = 0; i < b->p.routinen; ++i)
+    {
+        if (!b->e->Routine(b->lauf, i, &r)) continue;
+        for (int64_t block = 0; block < r.blöcke; ++block)
+        {
+            for (int64_t k = 0; k < b->e->Befehlszahl(b->lauf, i, block); ++k)
+            {
+                SSS_befehl_t a;
+                b->e->Befehl(b->lauf, i, block, k, &a);
+                if (a.art == SSS_BEFEHL_FASER_STARTEN) return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static void
 programm(bau_t* b)
 {
+    b->fasern = startet_fasern(b);
     schreib(b, "#ifndef TEILE\n#define TEILE 1\n#define TEIL 0\n#endif\n"
         "#if TEILE == 1\n#define LOKAL static\n#else\n#define LOKAL __attribute__((visibility(\"hidden\")))\n#endif\n%s", vorspann);
+    if (b->fasern)
+    {
+        // Nach jedem Aufruf kann die Faser auf einem anderen Faden laufen. Clang merkte sich die Adresse einer fadenlokalen
+        // Variable trotzdem, also holt sie jedes Mal eine Funktion, die es weder einbettet noch zusammenfasst
+        schreib(b, "#define FRISCH __attribute__((noinline)) static\n"
+            "FRISCH Z* erg_hier(void)\n{\n    Z* p = erg;\n    __asm__ volatile(\"\" : \"+r\"(p) : : \"memory\");\n    return p;\n}\n"
+            "#define erg erg_hier()\n");
+    }
     for (size_t i = 0; i < sizeof(mathe) / sizeof(mathe[0]); ++i)
     {
         schreib(b, "D64 sss_rt_mathe_%s(D64%s);\n", mathe[i], i >= SSS_MATHE_ATAN2 ? ", D64" : "");
@@ -1465,7 +1511,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
         { SSS_BEFEHL_GLEICH, SSS_BEFEHL_TEXT_VERGLEICHEN },
         { SSS_BEFEHL_ALLOKA, SSS_BEFEHL_SPEICHER_VERGLEICHEN },
         { SSS_BEFEHL_ATOMAR_LADEN, SSS_BEFEHL_ATOMAR_TAUSCHEN_WENN },
-        { SSS_BEFEHL_FADEN_STARTEN, SSS_BEFEHL_FADEN_LOSLÖSEN },
+        { SSS_BEFEHL_FADEN_STARTEN, SSS_BEFEHL_ADRESSE_WECKEN },
         { SSS_BEFEHL_AUFRUF, SSS_BEFEHL_ERGEBNIS },
         { SSS_BEFEHL_UMGEBUNG_LADEN, SSS_BEFEHL_UMGEBUNG_MERKEN },
         { SSS_BEFEHL_AUSGABE, SSS_BEFEHL_PROZESSOR_KANN },

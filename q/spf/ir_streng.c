@@ -318,6 +318,8 @@ ir_form(const SPF_ir_anweisung_t* a)
             return (IR_form_t){ IR_FREI, IR_IMMER, IR_IMMER, 1 };
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
         case SPF_IR_OP_FADEN_STARTEN:
+        case SPF_IR_OP_FASER_STARTEN:
+        case SPF_IR_OP_ADRESSE_WARTEN:
         case SPF_IR_OP_BÜNDEL_WÄHLEN:
             return (IR_form_t){ IR_IMMER, IR_IMMER, IR_IMMER, 1 };
         case SPF_IR_OP_SPEICHER_KOPIEREN:
@@ -328,6 +330,7 @@ ir_form(const SPF_ir_anweisung_t* a)
         case SPF_IR_OP_KOPIEREN:
         case SPF_IR_OP_ATOMAR_SPEICHERN:
         case SPF_IR_OP_LECK_MELDEN:
+        case SPF_IR_OP_ADRESSE_WECKEN:
         case SPF_IR_OP_PROTOKOLL_ZEILE:
             return (IR_form_t){ IR_NIE, IR_IMMER, IR_IMMER, 0 };
 
@@ -347,6 +350,7 @@ ir_form(const SPF_ir_anweisung_t* a)
         case SPF_IR_OP_AUFRUF_INDIREKT: return (IR_form_t){ IR_FREI, IR_IMMER, IR_NIE, -1 };
         case SPF_IR_OP_WERKBANK: return (IR_form_t){ IR_FREI, IR_FREI, IR_FREI, -1 };
 
+        case SPF_IR_OP_FASER_NACHGEBEN: return (IR_form_t){ IR_NIE, IR_NIE, IR_NIE, 0 };
         case SPF_IR_OP_SPRUNG: return (IR_form_t){ IR_NIE, IR_NIE, IR_NIE, -1 };
         case SPF_IR_OP_VERZWEIGUNG: return (IR_form_t){ IR_NIE, IR_IMMER, IR_NIE, -1 };
         case SPF_IR_OP_RÜCKGABE: return (IR_form_t){ IR_NIE, IR_FREI, IR_NIE, -1 };
@@ -435,6 +439,9 @@ ir_typen_streng(IR_streng_t* p, const SPF_ir_anweisung_t* a)
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
         case SPF_IR_OP_TEXT_VERGLEICHEN:
         case SPF_IR_OP_FADEN_STARTEN:
+        case SPF_IR_OP_FASER_STARTEN:
+        case SPF_IR_OP_ADRESSE_WARTEN:
+        case SPF_IR_OP_ADRESSE_WECKEN:
         case SPF_IR_OP_LECK_MELDEN:
         case SPF_IR_OP_PROTOKOLL_ZEILE:
         case SPF_IR_OP_PROGRAMM_ARGUMENTE:
@@ -631,6 +638,8 @@ ir_übergabe_streng(IR_streng_t* p, const SPF_ir_block_t* b, const SPF_ir_anweis
         case SPF_IR_OP_SPEICHER_SETZEN:
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
         case SPF_IR_OP_FADEN_STARTEN:
+        case SPF_IR_OP_FASER_STARTEN:
+        case SPF_IR_OP_ADRESSE_WARTEN:
             return ir_operand(p, bis_sf_wert(&r->aufruf_argumente, a->arg_start), SPF_IR_TYP_N64);
         default:
             return true;

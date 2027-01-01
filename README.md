@@ -1288,6 +1288,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_werkbank_umbau.sss`](d/beispiel_werkbank_umbau.sss) | Werkbank: Syntaxbaum lesen & ändern (`Knotenkennung`, Protokollaufruf am Routinenanfang, `Typ()`/`Bezug()`) | `e/sss d/beispiel_werkbank_umbau.sss` |
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
+| [`d/beispiel_faser.sss`](d/beispiel_faser.sss) | 10.000 Fasern auf wenigen Fäden, Ergebnisse durch einen Kanal | `e/sss --backend x64 -o e/faser.exe d/beispiel_faser.sss` |
 | [`d/beispiel_kanal.sss`](d/beispiel_kanal.sss) | `Kanal[T]`: Werte zwischen Fäden weiterreichen | `e/sss d/beispiel_kanal.sss` |
 | [`d/beispiel_auswahl.sss`](d/beispiel_auswahl.sss) | `Wähle`: auf mehrere Kanäle zugleich warten, auch mit Zeitgrenze | `e/sss d/beispiel_auswahl.sss` |
 | [`d/beispiel_sperren.sss`](d/beispiel_sperren.sss) | `Semaphor`, `LeseSchreibSperre` und `Sperrwirt` | `e/sss d/beispiel_sperren.sss` |

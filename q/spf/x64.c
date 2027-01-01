@@ -2938,6 +2938,36 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_rt_aufruf_1_int(kod, ziel, "sss_rt_faden_loslösen", SPF_X64_RAX);
             break;
 
+        case SPF_IR_OP_FASER_STARTEN:
+        case SPF_IR_OP_ADRESSE_WARTEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
+            spf_x64_push(kod, SPF_X64_RAX);
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 0));
+            if (ia->op == SPF_IR_OP_FASER_STARTEN)
+            {
+                spf_x64_mov_rr(kod, spf_x64_abi_int_arg_reg(ziel, 3), SPF_X64_UMGEBUNG);
+            }
+            spf_x64_call_relok(kod, bis_text(
+                ia->op == SPF_IR_OP_FASER_STARTEN ? "sss_rt_faser_starten" : "sss_rt_adresse_warten"));
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
+        case SPF_IR_OP_FASER_NACHGEBEN:
+            spf_x64_call_relok(kod, bis_text("sss_rt_faser_nachgeben"));
+            break;
+
+        case SPF_IR_OP_ADRESSE_WECKEN:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
+            x64_rt_aufruf_2_int(kod, ziel, "sss_rt_adresse_wecken", SPF_X64_RAX, SPF_X64_R11);
+            break;
+
         case SPF_IR_OP_PROTOKOLL_ZEILE:
             x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
@@ -4988,13 +5018,15 @@ __asm__(
     ".globl " X64_LAUFZEIT_SYMBOL("spf_x64_laufzeit_text") "\n"
     X64_LAUFZEIT_SYMBOL("spf_x64_laufzeit_text") ":\n"
     // Muss vor dem ersten #include der C-Bibliothek stehen, das hier schon in sss_laufzeit.h kommt
-    ".ascii \"#define _DEFAULT_SOURCE\\n\"\n"
+    ".ascii \"#define _DEFAULT_SOURCE\\n#define SSS_RT_EINGEBETTET\\n\"\n"
     ".ascii \"# 1 \\\"sss_laufzeit.h\\\" 1\\n\"\n"
     ".incbin \"erw/sss_laufzeit.h\"\n"
     ".ascii \"\\n# 1 \\\"sss_128.h\\\" 1\\n\"\n"
     ".incbin \"rt/sss_128.h\"\n"
     ".ascii \"\\n# 1 \\\"sss_rt.c\\\" 2\\n\"\n"
     ".incbin \"rt/sss_rt.c\"\n"
+    ".ascii \"\\n# 1 \\\"sss_faser.h\\\" 1\\n\"\n"
+    ".incbin \"rt/sss_faser.h\"\n"
     "spf_x64_laufzeit_ende:\n"
     ".text\n");
 extern const char spf_x64_laufzeit_text[];
@@ -5074,7 +5106,7 @@ x64_laufzeit_objekt_pfad(
     }
     else
     {
-        static const char* const quellen[] = { "q/rt/sss_rt.c", "q/rt/sss_128.h", "q/erw/sss_laufzeit.h" };
+        static const char* const quellen[] = { "q/rt/sss_rt.c", "q/rt/sss_128.h", "q/rt/sss_faser.h", "q/erw/sss_laufzeit.h" };
         for (size_t i = 0; i < sizeof(quellen) / sizeof(quellen[0]); ++i)
         {
             BIS_datei_t datei = {0};

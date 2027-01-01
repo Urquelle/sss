@@ -3,8 +3,8 @@
 #if !defined(_WIN32) && !defined(WIN32) && !defined(_DEFAULT_SOURCE)
 #define _DEFAULT_SOURCE // pthread und flockfile bei -std=c17
 #endif
-// Der Ersteller trägt diese Datei samt den beiden folgenden als einen Text in sich (x64_laufzeit_eingebettet in
-// q/spf/x64.c), dort sind sie schon da. Eine weitere eigene Datei auch dort und in x64_laufzeit_objekt_pfad eintragen
+// Der Ersteller trägt diese Datei samt den beiden folgenden und sss_faser.h, das am Ende folgt, als einen Text in sich
+// (x64_laufzeit_eingebettet in q/spf/x64.c). Eine weitere eigene Datei auch dort und in x64_laufzeit_objekt_pfad eintragen
 #ifndef SSS_LAUFZEIT_H
 #include "../erw/sss_laufzeit.h" // so steht dort nur, was hier stimmt
 #endif
@@ -34,6 +34,7 @@
 // hier liegt nur die beim Start angelegte. Neue Fäden richtet der Abschnitt »Fäden« unten ein.
 static _Thread_local uint8_t*  sss_rt_arena = NULL;
 static _Thread_local uint64_t  sss_rt_arena_kap = 0;
+static _Thread_local uint64_t  sss_rt_arena_zugesagt = 0; // so viel davon ist benutzbar; mehr sagt erst sss_rt_arena_erweitern zu
 static _Thread_local uint64_t  sss_rt_sp = 0;
 static _Thread_local void*     sss_rt_umgebung = NULL;
 static _Thread_local int64_t   sss_rt_ergebnisse[32]; // 16..31: obere Hälften von 128-Bit-Werten
@@ -179,6 +180,7 @@ sss_rt_init(
         {
             sss_rt_panik_grund(4);
         }
+        sss_rt_arena_zugesagt = sss_rt_arena_kap;
     }
     sss_rt_sp = 16;
     memset(sss_rt_ergebnisse, 0, sizeof(sss_rt_ergebnisse));
@@ -197,14 +199,33 @@ sss_rt_init(
     sss_rt_sp = sss_rt_ausrichten(umg_adr + umg_gr, 16);
 }
 
+// Die Arena einer Faser ist unter Windows nur reserviert; jede andere ist von Anfang an ganz benutzbar
+__attribute__((noinline)) static void
+sss_rt_arena_erweitern(uint64_t bis)
+{
+    if (sss_rt_arena == NULL || bis > sss_rt_arena_kap)
+    {
+        sss_rt_panik_grund(4);
+    }
+#if defined(_WIN32) || defined(WIN32)
+    uint64_t neu = sss_rt_ausrichten(bis, 64 * 1024);
+    if (neu > sss_rt_arena_kap) neu = sss_rt_arena_kap;
+    if (VirtualAlloc(sss_rt_arena, (SIZE_T)neu, MEM_COMMIT, PAGE_READWRITE) == NULL)
+    {
+        sss_rt_panik_grund(4);
+    }
+    sss_rt_arena_zugesagt = neu;
+#endif
+}
+
 void*
 sss_rt_alloka(int64_t größe)
 {
     uint64_t gr = größe > 0 ? (uint64_t)größe : 8ULL;
     uint64_t adr = sss_rt_ausrichten(sss_rt_sp, 8);
-    if (sss_rt_arena == NULL || adr + gr > sss_rt_arena_kap)
+    if (adr + gr > sss_rt_arena_zugesagt)
     {
-        sss_rt_panik_grund(4);
+        sss_rt_arena_erweitern(adr + gr);
     }
     memset(sss_rt_arena + adr, 0, (size_t)gr);
     sss_rt_sp = adr + gr;
@@ -978,7 +999,8 @@ typedef struct sss_faden_t
 static sss_faden_t** sss_fäden = NULL;
 static int64_t sss_fäden_anzahl = 0;
 static int64_t sss_fäden_platz = 0;
-static uint32_t sss_nächster_faden_index = 1;
+static uint32_t sss_nächster_faden_index = 1; // atomar, auch für Fasern
+#define SSS_FADEN_KENNUNG_FASER (-1) // auf einem Arbeiterfaden: Was eine Faser startet, endet wie sie spätestens mit dem Programm
 static _Thread_local int64_t sss_eigene_kennung = 0; // Hauptfaden: 0
 static uint64_t sss_umgebung_größe = 64;
 
@@ -988,6 +1010,18 @@ sss_faden_panik(const char* meldung)
     fprintf(stderr, "Laufzeitfehler: %s\n", meldung);
     fflush(stderr);
     exit(1);
+}
+
+// Läuft nach N32/MAX um; 0 bleibt der Hauptfaden
+static uint32_t
+sss_faden_index_neu(void)
+{
+    uint32_t index = 0;
+    while (index == 0)
+    {
+        index = __atomic_fetch_add(&sss_nächster_faden_index, 1, __ATOMIC_RELAXED);
+    }
+    return index;
 }
 
 void
@@ -1013,11 +1047,13 @@ sss_faden_laufen(sss_faden_t* faden)
     sss_eigene_kennung = faden->kennung;
     sss_rt_arena = faden->stapel;
     sss_rt_arena_kap = faden->stapel_größe;
+    sss_rt_arena_zugesagt = faden->stapel_größe;
     sss_rt_sp = 16;
     sss_rt_umgebung = faden->umgebung;
     sss_faden_schale(faden->routine, faden->daten, faden->umgebung);
     sss_rt_arena = NULL;
     sss_rt_arena_kap = 0;
+    sss_rt_arena_zugesagt = 0;
 
     SSS_FADEN_SPERREN();
     faden->fertig = 1;
@@ -1095,12 +1131,11 @@ sss_rt_faden_starten(void* routine, void* daten, uint64_t stapel_größe, const 
         memcpy(faden->umgebung, umgebung, (size_t)sss_umgebung_größe);
         faden->kennung = sss_fäden_anzahl + 1;
         faden->starter = sss_eigene_kennung;
-        uint32_t index = sss_nächster_faden_index;
+        uint32_t index = sss_faden_index_neu();
         memcpy(faden->umgebung, &index, sizeof(index));
         faden->zustand = SSS_FADEN_OFFEN;
         if (sss_faden_erzeugen(faden, größe))
         {
-            sss_nächster_faden_index += 1;
             sss_fäden[sss_fäden_anzahl++] = faden;
             kennung = faden->kennung;
         }
@@ -1164,20 +1199,61 @@ sss_rt_faden_loslösen(int64_t kennung)
     if (!gut) sss_faden_panik("Dieser Faden ist schon losgelöst, oder es wurde auf ihn gewartet");
 }
 
+// Was die Laufzeit je Faden führt, wandert mit der Faser (sss_faser.h)
+typedef struct
+{
+    uint8_t* arena;
+    uint64_t arena_kap;
+    uint64_t arena_zugesagt;
+    uint64_t sp;
+    void*    umgebung;
+    void*    umgebung_gemerkt;
+    int64_t  ergebnisse[32];
+} sss_rt_zustand_t;
+
+#if !defined(__wasm__)
+static void
+sss_rt_zustand_lesen(sss_rt_zustand_t* z)
+{
+    z->arena = sss_rt_arena;
+    z->arena_kap = sss_rt_arena_kap;
+    z->arena_zugesagt = sss_rt_arena_zugesagt;
+    z->sp = sss_rt_sp;
+    z->umgebung = sss_rt_umgebung;
+    z->umgebung_gemerkt = sss_rt_umgebung_gemerkt;
+    memcpy(z->ergebnisse, sss_rt_ergebnisse, sizeof(z->ergebnisse));
+}
+
+static void
+sss_rt_zustand_setzen(const sss_rt_zustand_t* z)
+{
+    sss_rt_arena = z->arena;
+    sss_rt_arena_kap = z->arena_kap;
+    sss_rt_arena_zugesagt = z->arena_zugesagt;
+    sss_rt_sp = z->sp;
+    sss_rt_umgebung = z->umgebung;
+    sss_rt_umgebung_gemerkt = z->umgebung_gemerkt;
+    memcpy(sss_rt_ergebnisse, z->ergebnisse, sizeof(z->ergebnisse));
+}
+#endif
+
 #if !defined(SSS_RT_BIBLIOTHEK)
-// Ob er selbst oder einer der Fäden, von denen er abstammt, losgelöst ist und noch läuft (unter `sss_faden_sperre`)
+static int64_t sss_faser_lebende(void);
+
+// Ob er selbst oder einer der Fäden, von denen er abstammt, losgelöst ist und noch läuft oder ob ihn eine Faser gestartet hat (unter `sss_faden_sperre`)
 static int
 sss_faden_gehört_losgelöstem(const sss_faden_t* faden)
 {
     while (faden->zustand != SSS_FADEN_LOSGELÖST)
     {
         if (faden->starter == 0) return 0;
+        if (faden->starter == SSS_FADEN_KENNUNG_FASER) return 1;
         faden = sss_fäden[faden->starter - 1];
     }
     return 1;
 }
 
-// Beim Ende von `Ausführen`: auf jeden Faden muss gewartet worden sein, außer er ist losgelöst
+// Beim Ende von `Ausführen`, das keine Faser abwartet: auf jeden Faden muss gewartet worden sein, außer er ist losgelöst
 static void
 sss_faden_abschluss(int64_t ergebnis)
 {
@@ -1196,7 +1272,7 @@ sss_faden_abschluss(int64_t ergebnis)
         fflush(stdout);
         sss_faden_panik("Das Programm endet, ohne auf alle Fäden gewartet zu haben");
     }
-    if (losgelöst)
+    if (losgelöst || sss_faser_lebende() > 0)
     {
         // Sie laufen noch und benutzen den Speicher des Programms: sofort beenden, ohne ihn freizugeben
         fflush(stdout);
@@ -1246,6 +1322,7 @@ sss_fls_destruktor(void* daten)
     {
         sss_rt_arena = NULL;
         sss_rt_arena_kap = 0;
+        sss_rt_arena_zugesagt = 0;
         sss_rt_sp = 0;
         sss_rt_umgebung = NULL;
         sss_rt_umgebung_gemerkt = NULL;
@@ -1266,6 +1343,7 @@ sss_fremdfaden_destruktor(void* daten)
     {
         sss_rt_arena = NULL;
         sss_rt_arena_kap = 0;
+        sss_rt_arena_zugesagt = 0;
         sss_rt_sp = 0;
         sss_rt_umgebung = NULL;
         sss_rt_umgebung_gemerkt = NULL;
@@ -1349,6 +1427,7 @@ sss_fremdfaden_arena_anlegen(uint32_t faden_index, const void* basis)
 
     sss_rt_arena = arena;
     sss_rt_arena_kap = kap;
+    sss_rt_arena_zugesagt = kap;
     sss_rt_sp = sss_rt_ausrichten(umg_adr + umg_gr, 16ULL);
     sss_rt_umgebung = umg;
     sss_rt_umgebung_gemerkt = NULL;
@@ -1460,6 +1539,7 @@ DllMain(HINSTANCE instanz, DWORD grund, LPVOID reserviert)
             uint8_t* arena = sss_rt_arena;
             sss_rt_arena = NULL;
             sss_rt_arena_kap = 0;
+            sss_rt_arena_zugesagt = 0;
             sss_rt_sp = 0;
             sss_rt_umgebung = NULL;
             sss_rt_umgebung_gemerkt = NULL;
@@ -1526,4 +1606,8 @@ main(int argc, char** argv)
     }
     return (int)erg;
 }
+#endif
+
+#ifndef SSS_RT_EINGEBETTET // sonst steht sie schon dahinter
+#include "sss_faser.h"
 #endif

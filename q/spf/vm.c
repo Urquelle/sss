@@ -3189,6 +3189,18 @@ vm_routine_ausführen_kern(
                 }
             } break;
 
+            case SPF_IR_OP_FASER_STARTEN:
+            case SPF_IR_OP_ADRESSE_WARTEN:
+                // Auch #! landet hier; sss-sfsk.2 bringt Fasern in die VM
+                erg.erfolgreich = false;
+                erg.schritte_ausgeführt = *schritte_zgr;
+                erg.fehler_text = bis_text("VM: Fasern (std/faser) laufen bisher nur in nativen Programmen: »--backend x64«");
+                goto ende;
+
+            case SPF_IR_OP_FASER_NACHGEBEN: // ohne Fasern ist niemand da, der an die Reihe käme …
+            case SPF_IR_OP_ADRESSE_WECKEN:  // … oder wartet
+                break;
+
             case SPF_IR_OP_ATOMAR_LADEN:
             case SPF_IR_OP_ATOMAR_SPEICHERN:
             case SPF_IR_OP_ATOMAR_ADDIEREN:

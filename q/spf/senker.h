@@ -218,6 +218,7 @@ struct SPF_senker_t
     g32 panik_melden;
     g32 panik_grund_melden;
     g32 stapelverlauf;
+    w32 hat_fasern; // das Programm bindet std/faser ein
     w32 in_ortsroutine;     // senkt gerade eine Routine von senker_panik_ortsroutine
     g32 rufstelle;          // zuletzt angelegte, gilt für `rufstelle_routine` und `rufstelle_ort`
     g32 rufstelle_routine;

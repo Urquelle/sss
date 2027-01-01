@@ -380,6 +380,10 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_FADEN_STARTEN:       return "faden.starten";
         case SPF_IR_OP_FADEN_WARTEN:        return "faden.warten";
         case SPF_IR_OP_FADEN_LOSLÖSEN:      return "faden.loslösen";
+        case SPF_IR_OP_FASER_STARTEN:       return "faser.starten";
+        case SPF_IR_OP_FASER_NACHGEBEN:     return "faser.nachgeben";
+        case SPF_IR_OP_ADRESSE_WARTEN:      return "adresse.warten";
+        case SPF_IR_OP_ADRESSE_WECKEN:      return "adresse.wecken";
         case SPF_IR_OP_LECK_MELDEN:         return "leck.melden";
         case SPF_IR_OP_PROTOKOLL_ZEILE:     return "protokoll.zeile";
         case SPF_IR_OP_WERKBANK:            return "werkbank";
@@ -1467,7 +1471,7 @@ spf_ir_erreichbar(
             for (n64 ai = 0; ai < a_anz; ++ai)
             {
                 SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
-                if (fäden && a->op == SPF_IR_OP_FADEN_STARTEN)
+                if (fäden && (a->op == SPF_IR_OP_FADEN_STARTEN || a->op == SPF_IR_OP_FASER_STARTEN))
                 {
                     return r;
                 }

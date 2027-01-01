@@ -42,7 +42,7 @@
 | Form | Module |
 |---|---|
 | `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `syntax/*`, `text`, `idna`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `netz`, `tls`, `hpack`, `prüf`, `zlib`, `bündel`, `c`, `fenster`, `schreibtisch`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
-| `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Http` (`http`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`), `Ws` (`websocket`) |
+| `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Faser` (`faser`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Http` (`http`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`), `Ws` (`websocket`) |
 
 Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`, `Ereignis`) oder ein abgegrenztes Fachgebiet ist. Grundbausteine und Oberflächen bleiben kurz.
 

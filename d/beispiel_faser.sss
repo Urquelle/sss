@@ -1,0 +1,56 @@
+## Beispielprogramm: 10.000 Aufträge, jeder in einer eigenen Faser (std/faser.sss)
+## Fasern gibt es bisher nur nativ:
+##   e/sss --backend x64 -o e/faser.exe d/beispiel_faser.sss  &&  e/faser.exe
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zeit.sss".
+Parallel || #import "std/parallel.sss".
+Faser    || #import "std/faser.sss".
+
+AUFTRÄGE || 10000.
+DAUER_MS || 50.
+
+## Auf Fasern lässt sich nicht warten. Ihr Ergebnis geht durch einen Kanal, und daran erkennt man auch ihr Ende.
+## Was sie benutzen, muss so lange leben wie sie: hier globale Variablen
+nummern    | [AUFTRÄGE]N64.
+ergebnisse | Parallel/Kanal[N64].
+
+## Gewöhnlicher Code, der wartet: Schlafen und Senden halten nur die Faser an, nicht ihren Arbeiterfaden
+Erledige || (nummer | *N64)
+{
+    Parallel/Schlafen(DAUER_MS). ## steht für eine Anfrage, auf deren Antwort man wartet
+    ergebnisse/Senden(*nummer * 2).
+}
+
+Ausführen || () -> G32
+{
+    kanal; fehler |= Parallel/Kanal[N64]/Neu(16).
+    wenn ¬fehler/IstIo() { ergo 1. }
+    ergebnisse = kanal. ## vor dem ersten Benutzen darf er noch kopiert werden
+
+    uhr |= Uhr/Starten().
+    für i | 0..AUFTRÄGE
+    {
+        nummern[i] = N64(i).
+        ## Meldet /FadenFehler, wenn das Betriebssystem keine Stapel mehr hergibt
+        gestartet |= Faser/Starten(Erledige; &nummern[i]).
+        wenn ¬gestartet/IstIo() { ergo 1. }
+    }
+
+    summe | N64.
+    für i | 0..AUFTRÄGE
+    {
+        weiche ergebnisse/Empfangen()
+        {
+            /Etwas(zahl) => { summe += zahl. }
+            /Nichts      => { ergo 1. }
+        }
+    }
+
+    ## Nacheinander dauerte es mehr als acht Minuten
+    AusgabeZeile("{} Aufträge zu je {} ms, Summe {}"; AUFTRÄGE; DAUER_MS; summe).
+    wenn uhr/Vergangen()/AlsSekunden() > 60,0 { ergo 1. }
+    ergebnisse/Freigeben().
+    ergo 0.
+}

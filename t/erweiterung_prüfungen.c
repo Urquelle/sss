@@ -2061,6 +2061,15 @@ erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs)
     TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_fall" QS_ERW_PROGRAMM, 1,
         "7\n1,5\n1237940039285380274899124224\n2000\n127\n"), "Fall läuft bis zum Überlauf");
 
+    // Fasern wechseln den Faden: Fadenlokale Adressen darf das erzeugte C über kein Warten hinweg behalten
+    const char* faser[] = { "--erweiterungen", "e", "--backend", "clang", "--modus", "schnell", "-o",
+        "e/qs_erw_faser" QS_ERW_PROGRAMM, "t/stdlib/faser.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, faser, 0, "Ausführbare Datei erstellt"), "Fasern mit clang bauen");
+    for (g32 i = 0; i < 4; ++i)
+    {
+        TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_faser" QS_ERW_PROGRAMM, 0, "1618"), "Fasern mit clang");
+    }
+
     // Aus einer Werkbank
     TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_bau.sss",
         "#import \"std/ersteller.sss\".\n"

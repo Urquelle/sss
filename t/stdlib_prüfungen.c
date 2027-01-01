@@ -531,7 +531,7 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     (void)schöpfer;
     (void)prüfer;
     static const char* const module[] = {
-        "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "hpack", "http", "idna", "json", "kern",
+        "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "faser", "fenster", "hpack", "http", "idna", "json", "kern",
         "mathe", "mathe/rechteck", "netz", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
         "selbst", "speicher", "syntax", "syntax/c", "syntax/go", "syntax/html", "syntax/js", "syntax/json", "syntax/python",

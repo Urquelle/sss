@@ -139,6 +139,10 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_FADEN_STARTEN,        // op1 = Routinenwert, op2 = Daten, Argument 0 = Stapelgröße; liefert die Kennung
     SPF_IR_OP_FADEN_WARTEN,         // op1 = Kennung
     SPF_IR_OP_FADEN_LOSLÖSEN,       // op1 = Kennung
+    SPF_IR_OP_FASER_STARTEN,        // wie FADEN_STARTEN; liefert 0, wenn es nicht geht
+    SPF_IR_OP_FASER_NACHGEBEN,      // lässt andere Fasern an die Reihe
+    SPF_IR_OP_ADRESSE_WARTEN,       // op1 = Adresse, op2 = erwarteter Wert dort (N64), Argument 0 = Nanosekunden (G64, < 0: ohne Ende); 0: Zeit um
+    SPF_IR_OP_ADRESSE_WECKEN,       // op1 = Adresse, op2 = höchstens so viele
     SPF_IR_OP_LECK_MELDEN,          // op1 = offene Blöcke, op2 = doppelte Freigaben (nur wenn ungleich 0)
     SPF_IR_OP_WERKBANK,             // Ruf in den Ersteller (nur VM): ganz_wert = SPF_werkbank_ruf_e, alles in den Argumenten
 

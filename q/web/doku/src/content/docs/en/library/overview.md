@@ -62,6 +62,7 @@ for every one of them.
 | `std/bündel.sss` | `#import` | `Bündel[T; N]` and `Maske[T; N]`: several numbers per instruction, `D32x4`, `N8x16`, … | [Bundles (SIMD)](../bundles/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
 | `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Loslösen`, `Sperre`, `LeseSchreibSperre`, `Bedingung`, `Semaphor`, `Kanal[T]`, `Wähle`, `WähleBis`, `Sperrwirt`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |
+| `std/faser.sss` | `Faser \|\| #import` | `Starten`, `Nachgeben`: light threads, native only so far | [Fibers](../../language/concurrency/#fibers) |
 | `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` and the metadata of types and routines, `Beliebig` for values of any type | [Introspection](../../language/introspection/) |
 | `std/ersteller.sss` | `Ersteller \|\| #import` | calls into the compiler: `Werkbank` (`Werkbank/Neu`), `Einstellungen`, `Ereignis` | [Workbenches](../../language/workbench/) |
 | `std/ersteller_statistik.sss` | `#import` | a report of a build in a workbench: `Statistik` | [Workbenches](../../language/workbench/#statistics) |

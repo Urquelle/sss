@@ -9,6 +9,8 @@
 #import "std/speicher.sss".
 #import "std/zeit.sss".
 
+ParallelAtomar || #import "std/atomar.sss".
+
 Faden || schablone
 {
     kennung | N64. ##* 0: kein Faden
@@ -46,6 +48,121 @@ Loslösen || (faden | *Faden)
     FadenLoslösen(faden/kennung).
 }
 
+## Eigene Sperren {{{
+## Eine Faser (std/faser.sss) wechselt den Faden, die Sperren des Betriebssystems gehören aber dem, der sie genommen hat.
+## Bindet das Programm std/faser ein, gelten deshalb diese hier (k/fibers.md 9.2), für Fäden und Fasern gemeinsam. Jede ist
+## ein Wort in der Sperre; wer warten muss, schläft an seiner Adresse. Alle anderen Programme behalten die des
+## Betriebssystems.
+
+## Steht beim Übersetzen fest. Als Bedingung von `wenn` entsteht nur der Zweig, der gilt
+#lokal FasernImProgramm || () -> Bool #eingebaut.
+
+## Schläft, solange an `adresse` der Wert `erwartet` steht, bis jemand dort weckt; `nanos` < 0 heißt ohne Ende.
+## 0: Die Zeit ist um. Kann auch ohne Wecken zurückkehren.
+#lokal AdresseWarten || (adresse | *N64; erwartet | N64; nanos | G64) -> N64 #eingebaut.
+
+## Weckt höchstens so viele, den ältesten zuerst. Den Wert an `adresse` vorher ändern.
+#lokal AdresseWecken || (adresse | *N64; anzahl | N64) #eingebaut.
+
+#lokal OHNE_ENDE || -1.
+
+## Werte einer `Sperre`
+#lokal SPERRE_FREI     || 0.
+#lokal SPERRE_BELEGT   || 1.
+#lokal SPERRE_UMKÄMPFT || 2. ##* belegt, und jemand wartet
+
+## Werte einer `LeseSchreibSperre`; darunter steht, wie viele lesen
+#lokal LESER_SCHREIBT || 1073741824.
+#lokal LESER_WARTET   || 2147483648. ##* dazu, wenn jemand wartet; neue Leser stellen sich hinten an
+
+#lokal WortSperren || (wort | *N64)
+{
+    wenn ParallelAtomar/TauschenWenn(wort; SPERRE_FREI; SPERRE_BELEGT) == SPERRE_FREI { ergo. }
+    solange ParallelAtomar/Tauschen(wort; SPERRE_UMKÄMPFT) != SPERRE_FREI
+    {
+        AdresseWarten(wort; SPERRE_UMKÄMPFT; OHNE_ENDE).
+    }
+}
+
+#lokal WortEntsperren || (wort | *N64)
+{
+    wenn ParallelAtomar/Tauschen(wort; SPERRE_FREI) == SPERRE_UMKÄMPFT { AdresseWecken(wort; 1). }
+}
+
+## Eine `Bedingung` zählt, wie oft geweckt wurde. `unwahr`: Die Zeit ist um
+#lokal WortBedingungWarten || (wort, sperre | *N64; nanos | G64) -> Bool
+{
+    stand | N64 = ParallelAtomar/Laden(wort).
+    WortEntsperren(sperre).
+    erg | Bool = AdresseWarten(wort; stand; nanos) != 0.
+    WortSperren(sperre).
+    ergo erg.
+}
+
+## Negativ hieße »ohne Ende«
+#lokal HöchstensNanos || (wartezeit | Zeitspanne) -> G64
+{
+    wenn wartezeit/nanos < 0 { ergo 0. }
+    ergo wartezeit/nanos.
+}
+
+#lokal WortBedingungWecken || (wort | *N64; anzahl | N64)
+{
+    ParallelAtomar/Addieren(wort; 1).
+    AdresseWecken(wort; anzahl).
+}
+
+#lokal WortLesenSperren || (wort | *N64)
+{
+    solange wahr
+    {
+        stand | N64 = ParallelAtomar/Laden(wort).
+        wenn stand < LESER_SCHREIBT
+        {
+            wenn ParallelAtomar/TauschenWenn(wort; stand; stand + 1) == stand { ergo. }
+        }
+        sonst { WortLeserWarten(wort; stand). }
+    }
+}
+
+#lokal WortSchreibenSperren || (wort | *N64)
+{
+    solange wahr
+    {
+        stand | N64 = ParallelAtomar/TauschenWenn(wort; 0; LESER_SCHREIBT).
+        wenn stand == 0 { ergo. }
+        WortLeserWarten(wort; stand).
+    }
+}
+
+## Vermerkt erst, dass jemand wartet: Sonst weckte ihn beim Entsperren niemand
+#lokal WortLeserWarten || (wort | *N64; stand | N64)
+{
+    vermerkt | N64 = stand.
+    wenn stand < LESER_WARTET { vermerkt += LESER_WARTET. }
+    wenn stand == vermerkt ∨ ParallelAtomar/TauschenWenn(wort; stand; vermerkt) == stand
+    {
+        AdresseWarten(wort; vermerkt; OHNE_ENDE).
+    }
+}
+
+#lokal WortLesenEntsperren || (wort | *N64)
+{
+    vorher | N64 = ParallelAtomar/Addieren(wort; N64/MAX). ##* eins weniger
+    ## Der letzte Leser. Solange der Vermerk steht, nimmt niemand die Sperre, also gelingt der Tausch
+    wenn vorher == LESER_WARTET + 1
+    {
+        ParallelAtomar/TauschenWenn(wort; LESER_WARTET; 0).
+        AdresseWecken(wort; N64(G64/MAX)).
+    }
+}
+
+#lokal WortSchreibenEntsperren || (wort | *N64)
+{
+    wenn ParallelAtomar/Tauschen(wort; 0) != LESER_SCHREIBT { AdresseWecken(wort; N64(G64/MAX)). }
+}
+## }}}
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ##* Genullt sofort benutzbar (SRWLOCK_INIT, CONDITION_VARIABLE_INIT)
@@ -79,16 +196,38 @@ Loslösen || (faden | *Faden)
 
     impl Sperre
     {
-        Sperren    || (*ego) { System/AcquireSRWLockExclusive(ego). }
-        Entsperren || (*ego) { System/ReleaseSRWLockExclusive(ego). }
+        Sperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortSperren(&ego/roh). } sonst { System/AcquireSRWLockExclusive(ego). }
+        }
+
+        Entsperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortEntsperren(&ego/roh). } sonst { System/ReleaseSRWLockExclusive(ego). }
+        }
     }
 
     impl LeseSchreibSperre
     {
-        LesenSperren         || (*ego) { SystemLesen/AcquireSRWLockShared(ego). }
-        LesenEntsperren      || (*ego) { SystemLesen/ReleaseSRWLockShared(ego). }
-        SchreibenSperren     || (*ego) { SystemLesen/AcquireSRWLockExclusive(ego). }
-        SchreibenEntsperren  || (*ego) { SystemLesen/ReleaseSRWLockExclusive(ego). }
+        LesenSperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortLesenSperren(&ego/roh). } sonst { SystemLesen/AcquireSRWLockShared(ego). }
+        }
+
+        LesenEntsperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortLesenEntsperren(&ego/roh). } sonst { SystemLesen/ReleaseSRWLockShared(ego). }
+        }
+
+        SchreibenSperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortSchreibenSperren(&ego/roh). } sonst { SystemLesen/AcquireSRWLockExclusive(ego). }
+        }
+
+        SchreibenEntsperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortSchreibenEntsperren(&ego/roh). } sonst { SystemLesen/ReleaseSRWLockExclusive(ego). }
+        }
     }
 
     impl Bedingung
@@ -97,6 +236,7 @@ Loslösen || (faden | *Faden)
         ##* Kann auch ohne Wecken zurückkehren: die Bedingung in einer Schleife prüfen.
         Warten     || (*ego; sperre | *Sperre)
         {
+            wenn FasernImProgramm() { WortBedingungWarten(&ego/roh; &sperre/roh; OHNE_ENDE). ergo. }
             ## Nie in annahme(…) aufrufen: im Modus »schnell« entfällt der ganze Ausdruck
             gut |= System/SleepConditionVariableSRW(ego; sperre; N32/MAX; 0).
             annahme(gut != 0).
@@ -106,6 +246,7 @@ Loslösen || (faden | *Faden)
         ##* Faden danach in jedem Fall wieder. Ist sie nicht positiv, wartet er nicht.
         WartenBis  || (*ego; sperre | *Sperre; wartezeit | Zeitspanne) -> Bool
         {
+            wenn FasernImProgramm() { ergo WortBedingungWarten(&ego/roh; &sperre/roh; HöchstensNanos(wartezeit)). }
             ## Aufrunden, sonst dreht sich eine Schleife im letzten Bruchteil einer Millisekunde
             millisekunden | G64 = wartezeit/nanos : 1000000.
             wenn wartezeit/nanos % 1000000 > 0 { millisekunden += 1. }
@@ -116,11 +257,18 @@ Loslösen || (faden | *Faden)
             gut |= System/SleepConditionVariableSRW(ego; sperre; N32(millisekunden); 0).
             ergo gut != 0 ∨ gekürzt.
         }
-        Wecken     || (*ego) { System/WakeConditionVariable(ego). }
-        AlleWecken || (*ego) { System/WakeAllConditionVariable(ego). }
+        Wecken || (*ego)
+        {
+            wenn FasernImProgramm() { WortBedingungWecken(&ego/roh; 1). } sonst { System/WakeConditionVariable(ego). }
+        }
+
+        AlleWecken || (*ego)
+        {
+            wenn FasernImProgramm() { WortBedingungWecken(&ego/roh; N64(G64/MAX)). } sonst { System/WakeAllConditionVariable(ego). }
+        }
     }
 
-    Schlafen         || (millisekunden | N32) { System/Sleep(millisekunden). }
+    #lokal SchlafenBs || (millisekunden | N32) { System/Sleep(millisekunden). }
     ProzessorAnzahl  || () -> N32 { ergo System/GetActiveProcessorCount(N16/MAX). } ##* alle Gruppen
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
@@ -153,26 +301,66 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
     impl Sperre
     {
         ##* Aufrufe nie in annahme(…): im Modus »schnell« entfällt der ganze Ausdruck
-        Sperren    || (*ego) { fehler |= System/pthread_mutex_lock(ego). annahme(fehler == 0). }
-        Entsperren || (*ego) { fehler |= System/pthread_mutex_unlock(ego). annahme(fehler == 0). }
+        Sperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortSperren(&ego/roh[0]). ergo. }
+            fehler |= System/pthread_mutex_lock(ego).
+            annahme(fehler == 0).
+        }
+
+        Entsperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortEntsperren(&ego/roh[0]). ergo. }
+            fehler |= System/pthread_mutex_unlock(ego).
+            annahme(fehler == 0).
+        }
     }
 
     impl LeseSchreibSperre
     {
-        LesenSperren         || (*ego) { fehler |= System/pthread_rwlock_rdlock(ego). annahme(fehler == 0). }
-        LesenEntsperren      || (*ego) { fehler |= System/pthread_rwlock_unlock(ego). annahme(fehler == 0). }
-        SchreibenSperren     || (*ego) { fehler |= System/pthread_rwlock_wrlock(ego). annahme(fehler == 0). }
-        SchreibenEntsperren  || (*ego) { fehler |= System/pthread_rwlock_unlock(ego). annahme(fehler == 0). }
+        LesenSperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortLesenSperren(&ego/roh[0]). ergo. }
+            fehler |= System/pthread_rwlock_rdlock(ego).
+            annahme(fehler == 0).
+        }
+
+        LesenEntsperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortLesenEntsperren(&ego/roh[0]). ergo. }
+            fehler |= System/pthread_rwlock_unlock(ego).
+            annahme(fehler == 0).
+        }
+
+        SchreibenSperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortSchreibenSperren(&ego/roh[0]). ergo. }
+            fehler |= System/pthread_rwlock_wrlock(ego).
+            annahme(fehler == 0).
+        }
+
+        SchreibenEntsperren || (*ego)
+        {
+            wenn FasernImProgramm() { WortSchreibenEntsperren(&ego/roh[0]). ergo. }
+            fehler |= System/pthread_rwlock_unlock(ego).
+            annahme(fehler == 0).
+        }
     }
 
     impl Bedingung
     {
-        Warten     || (*ego; sperre | *Sperre) { fehler |= System/pthread_cond_wait(ego; sperre). annahme(fehler == 0). }
+        Warten || (*ego; sperre | *Sperre)
+        {
+            wenn FasernImProgramm() { WortBedingungWarten(&ego/roh[0]; &sperre/roh[0]; OHNE_ENDE). ergo. }
+            fehler |= System/pthread_cond_wait(ego; sperre).
+            annahme(fehler == 0).
+        }
 
         ##* Wie `Warten`, gibt aber nach `wartezeit` auf: `unwahr`, wenn sie abgelaufen ist. Die Sperre hält der
         ##* Faden danach in jedem Fall wieder. Ist sie nicht positiv, wartet er nicht.
         WartenBis  || (*ego; sperre | *Sperre; wartezeit | Zeitspanne) -> Bool
         {
+            wenn FasernImProgramm() { ergo WortBedingungWarten(&ego/roh[0]; &sperre/roh[0]; HöchstensNanos(wartezeit)). }
             ende | G64 = ZeitBsMonoton().
             wenn wartezeit/nanos > G64/MAX - ende { ende = G64/MAX. }
             sonst wenn wartezeit/nanos > 0 { ende += wartezeit/nanos. }
@@ -182,11 +370,22 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
             ergo fehler == 0.
         }
 
-        Wecken     || (*ego) { fehler |= System/pthread_cond_signal(ego). annahme(fehler == 0). }
-        AlleWecken || (*ego) { fehler |= System/pthread_cond_broadcast(ego). annahme(fehler == 0). }
+        Wecken || (*ego)
+        {
+            wenn FasernImProgramm() { WortBedingungWecken(&ego/roh[0]; 1). ergo. }
+            fehler |= System/pthread_cond_signal(ego).
+            annahme(fehler == 0).
+        }
+
+        AlleWecken || (*ego)
+        {
+            wenn FasernImProgramm() { WortBedingungWecken(&ego/roh[0]; N64(G64/MAX)). ergo. }
+            fehler |= System/pthread_cond_broadcast(ego).
+            annahme(fehler == 0).
+        }
     }
 
-    Schlafen || (millisekunden | N32)
+    #lokal SchlafenBs || (millisekunden | N32)
     {
         ## usleep ist nur für Werte unter einer Sekunde zugesichert
         rest | N32 = millisekunden.
@@ -206,6 +405,24 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 sonst
 {
     #fehler »std/parallel.sss: Plattform nicht unterstützt«
+}
+
+##* Hält den Faden oder die Faser so lange an; andere Fasern laufen währenddessen weiter
+Schlafen || (millisekunden | N32)
+{
+    wenn FasernImProgramm()
+    {
+        wort | N64 = 0. ##* niemand weckt hier
+        uhr | Uhr = Uhr/Starten().
+        rest | G64 = G64(millisekunden) * 1000000.
+        dauer |= rest.
+        solange rest > 0
+        {
+            AdresseWarten(&wort; 0; rest).
+            rest = dauer - uhr/Vergangen()/nanos.
+        }
+    }
+    sonst { SchlafenBs(millisekunden). }
 }
 
 ## Semaphor {{{

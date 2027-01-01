@@ -5436,6 +5436,25 @@ senker_ergo_weiterreichen(SPF_senker_t* s, SYN_anweisung_t* anw)
 
 static void senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 
+// `FasernImProgramm()` (std/parallel): steht schon fest, wenn der erste Rumpf gesenkt wird
+static w32
+senker_fragt_nach_fasern(const SYN_knoten_t* bedingung)
+{
+    if (bedingung == NULL || bedingung->art != AST_KNOTEN_AUSDRUCK_AUFRUF)
+    {
+        return false;
+    }
+    const SYN_knoten_t* basis = bedingung->ausdruck->aufruf.basis;
+    const SEM_symbol_t* r = basis != NULL ? basis->symbol : NULL;
+    if (r == NULL || r->knoten == NULL || r->knoten->art != AST_KNOTEN_DEKLARATION_ROUTINE)
+    {
+        return false;
+    }
+    const SYN_knoten_t* rumpf = r->knoten->deklaration->routine.ausdruck;
+    return rumpf != NULL && rumpf->ausdruck != NULL &&
+        rumpf->ausdruck->routine.eingebaut == SYN_EINGEBAUT_FASERN_IM_PROGRAMM;
+}
+
 static void
 senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
@@ -5652,6 +5671,27 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 }
 
                 s->aktueller_block = b_ende->id;
+                break;
+            }
+
+            if (senker_fragt_nach_fasern(anw->wenn.bedingung))
+            {
+                // Der andere Zweig entsteht gar nicht erst: Ohne Fasern kosten die Sperren in std/parallel so viel wie zuvor
+                SYN_knoten_t* zweig = s->hat_fasern ? anw->wenn.rumpf : hat_alt ? anw->wenn.alternative : NULL;
+                const SYN_knoten_t* bed = zweig != NULL && zweig->art == AST_KNOTEN_ANWEISUNG_WENN ? zweig->anweisung->wenn.bedingung : NULL;
+                if (bed != NULL && bed->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER &&
+                    bis_text_ist_gleich(SynAusdr_Text(bed).wert, bis_text("wahr")))
+                {
+                    zweig = zweig->anweisung->wenn.rumpf; // `sonst { … }` liest der Parser als `sonst wenn wahr { … }`
+                }
+                if (zweig != NULL)
+                {
+                    senker_anweisung_senken(s, zweig);
+                    if (senker_block_abgeschlossen(s))
+                    {
+                        s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("wenn_ende"))->id;
+                    }
+                }
                 break;
             }
 
@@ -7463,11 +7503,11 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         werte[p] = senker_emit(s, p_anw, true);
     }
 
-    if (eingebaut == SYN_EINGEBAUT_FADEN_ANLEGEN)
+    if (eingebaut == SYN_EINGEBAUT_FADEN_ANLEGEN || eingebaut == SYN_EINGEBAUT_FASER_ANLEGEN)
     {
         g32 alt_umg_adr = senker_faden_umgebung_setzen(s);
         SPF_ir_anweisung_t start = {
-            .op = SPF_IR_OP_FADEN_STARTEN,
+            .op = eingebaut == SYN_EINGEBAUT_FADEN_ANLEGEN ? SPF_IR_OP_FADEN_STARTEN : SPF_IR_OP_FASER_STARTEN,
             .typ = r->rückgabe_typ,
             .op1 = werte[0],
             .op2 = werte[1],
@@ -7540,6 +7580,37 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
             .op2 = SPF_IR_WERT_UNGÜLTIG,
         };
         senker_emit(s, warten, false);
+        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        return;
+    }
+    if (eingebaut == SYN_EINGEBAUT_FASERN_IM_PROGRAMM)
+    {
+        senker_emit_rückgabe(s, senker_konst_bool(s, s->hat_fasern));
+        return;
+    }
+    if (eingebaut == SYN_EINGEBAUT_ADRESSE_WARTEN)
+    {
+        SPF_ir_anweisung_t warten = {
+            .op = SPF_IR_OP_ADRESSE_WARTEN,
+            .typ = r->rückgabe_typ,
+            .op1 = werte[0],
+            .op2 = werte[1],
+            .arg_start = (g32)bis_sf_anzahl(&r->aufruf_argumente),
+            .arg_anzahl = 1,
+        };
+        bis_sf_hinzufügen(s->speicher, &r->aufruf_argumente, werte[2]);
+        senker_emit_rückgabe(s, senker_emit(s, warten, true));
+        return;
+    }
+    if (eingebaut == SYN_EINGEBAUT_ADRESSE_WECKEN || eingebaut == SYN_EINGEBAUT_FASER_NACHGEBEN)
+    {
+        SPF_ir_anweisung_t wecken = {
+            .op = eingebaut == SYN_EINGEBAUT_ADRESSE_WECKEN ? SPF_IR_OP_ADRESSE_WECKEN : SPF_IR_OP_FASER_NACHGEBEN,
+            .typ = SPF_IR_TYP_EINHEIT,
+            .op1 = werte[0],
+            .op2 = werte[1],
+        };
+        senker_emit(s, wecken, false);
         senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
         return;
     }
@@ -7838,6 +7909,13 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
             {
                 s->abschluss_routine = r->id + 1;
+            }
+
+            // Nicht FaserAnlegen: Das ist generisch und entsteht erst mit der ersten Ausprägung
+            if (bis_text_ist_gleich(kurz_name, bis_text("FaserNachgeben")) &&
+                spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
+            {
+                s->hat_fasern = true;
             }
 
             if (senker_selbst_ist_aufruf(kurz_name) && spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))

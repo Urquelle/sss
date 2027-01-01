@@ -1,6 +1,6 @@
 ---
 title: Threads and atomics
-description: Atomar and Parallel.
+description: Atomar, Parallel and Faser.
 sidebar:
   order: 12
 ---
@@ -177,6 +177,55 @@ nummer |= Parallel/Wähle(&fall_links; rechts/Empfangsfall(&von_rechts)).
 `Ausführen` returns, a detached thread is stopped mid-work and its `final` does not run. If its work
 must be finished, let it signal with a `Semaphor`. Its data must live as long as the thread, so use
 global variables or memory from an allocator.
+
+## Fibers
+
+A fiber is a light thread. Many fibers run on few worker threads, as many as the processor has cores; when one waits, the
+next one runs. A program can therefore use ordinary waiting code for every connection or request, even a hundred thousand
+at a time.
+
+```sss
+Parallel || #import "std/parallel.sss".
+Faser    || #import "std/faser.sss".
+#import "std/kern.sss".
+
+fertig | Parallel/Semaphor.
+
+Arbeite || (ergebnis | *N64)
+{
+    Parallel/Schlafen(10).    ## pauses only this fiber
+    *ergebnis = 42.
+    fertig/Abgeben().
+}
+
+Ausführen || () -> G32
+{
+    ergebnisse | [1000]N64.
+    für i | 0..1000
+    {
+        fehler |= Faser/Starten(Arbeite; &ergebnisse[i]).
+        annahme(fehler == Fehler/KeinFehler).
+    }
+    für i | 0..1000 { fertig/Nehmen(). }
+    annahme(ergebnisse[999] == 42).
+    ergo 0.
+}
+```
+
+- **Start and forget:** You cannot wait for a fiber. It reports its result or its end with a `Semaphor` or a `Kanal`. When
+  `Ausführen` returns, running fibers are stopped mid-work and their `final` does not run.
+- **Together with threads:** In a fiber, all locks, `Kanal`, `Wähle` and `Parallel/Schlafen` pause only the fiber. Threads
+  and fibers may share the same lock and the same channel.
+- `Faser/Nachgeben()` lets other fibers run. A fiber that computes for a long time needs it.
+- **They change threads:** After every wait a fiber may continue on another thread. C libraries that are tied to one thread,
+  such as windows, COM or OpenGL, belong in a real thread.
+- **Memory:** A waiting fiber occupies about 10 KB. `Starten(routine; daten; stapel)` changes the room for local variables,
+  1 MiB by default; only what the fiber uses is occupied.
+- **Many fibers on Linux:** `vm.max_map_count = 65530`, the default of many systems, is enough for about 32,000. After that
+  `Starten` returns `/FadenFehler`. `sysctl vm.max_map_count=1000000` allows more.
+
+So far fibers exist only in native programs (`--backend x64`); the VM reports them as an error. Whatever waits in C holds its
+worker thread: files, `std/netz`, `std/http` and also `Parallel/Warten`.
 
 ## Sharing an allocator
 
