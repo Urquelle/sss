@@ -24,6 +24,7 @@ struct SPF_x64_symbol_t
     n32 versatz;
     w32 ist_global;
     w32 ist_funktion;
+    w32 ist_fadenlokal; // setzt nur der Schreiber für ELF
 };
 
 // Weiterer Abschnitt, etwa für Abwicklungsdaten; `symbol` der Relokationen ist ein Symbol oder ein Abschnittsname

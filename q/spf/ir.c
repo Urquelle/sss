@@ -243,6 +243,14 @@ ir_nachfolger(SPF_ir_block_t* b, g32 ziele[2])
 
 // McCabe als Entscheidungen + 1; gleich Kanten - Knoten + 2, wenn alle Ausgänge (`ergo`, Panik) in ein
 // gemeinsames Ende münden. Nur erreichbare Blöcke zählen: der Senker hinterlässt vor der Optimierung tote.
+w32
+spf_ir_liefert_fehlerstelle(const SPF_ir_routine_t* routine)
+{
+    return routine->ist_fremd &&
+        (bis_text_ist_gleich(routine->fremd_symbol, bis_text("__errno_location")) ||
+            bis_text_ist_gleich(routine->fremd_symbol, bis_text("_errno")));
+}
+
 g32
 spf_ir_routine_komplexität(SPF_ir_routine_t* routine)
 {

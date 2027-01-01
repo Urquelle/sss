@@ -1023,9 +1023,7 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
     vm_r->ist_fremd = ir_r->ist_fremd;
     vm_r->ist_c_variadisch = ir_r->ist_c_variadisch;
     vm_r->ist_c_zeiger = ir_r->ist_c_zeiger;
-    vm_r->liefert_fehlerstelle = ir_r->ist_fremd &&
-        (bis_text_ist_gleich(ir_r->fremd_symbol, bis_text("__errno_location")) ||
-            bis_text_ist_gleich(ir_r->fremd_symbol, bis_text("_errno")));
+    vm_r->liefert_fehlerstelle = spf_ir_liefert_fehlerstelle(ir_r);
     vm_r->rückgabe_anzahl = ir_r->fremd_rückgabe_anzahl;
     vm_r->rückgabe_klassen[0] = ir_r->fremd_rückgabe_klassen[0];
     vm_r->rückgabe_klassen[1] = ir_r->fremd_rückgabe_klassen[1];
@@ -3270,7 +3268,9 @@ vm_routine_ausführen_kern(
                 }
                 else if (bef->op == SPF_IR_OP_FADEN_WARTEN)
                 {
+                    vm_faser_in_c(faden, true);
                     fehler = vm_faden_warten(faden, regs[bef->a].n);
+                    vm_faser_in_c(faden, false);
                 }
                 else
                 {
@@ -3324,11 +3324,12 @@ vm_routine_ausführen_kern(
                 w32 gut = vm_atomar(mem, prüf_größe, bereiche, SPF_IR_OP_ATOMAR_LADEN, SPF_IR_TYP_N64, regs[bef->a].n,
                     leer, leer, &steht);
                 w32 wartet = gut && steht.n == erwartet && nanos != 0;
-                if (!gut || (wartet && faden == NULL && nanos < 0))
+                const char* verboten = wartet && faden != NULL ? vm_faser_darf_warten(faden, nanos) : NULL;
+                if (!gut || verboten != NULL || (wartet && faden == NULL && nanos < 0))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
-                    erg.fehler_text = bis_text(gut
+                    erg.fehler_text = verboten != NULL ? bis_text((char*)verboten) : bis_text(gut
                         ? "VM: Warten ohne einen anderen Faden, der wecken könnte"
                         : "VM: Ungültiger Speicherzugriff beim Warten an einer Adresse");
                     goto ende;
@@ -3354,8 +3355,19 @@ vm_routine_ausführen_kern(
 
             // Ohne Fäden, etwa in »#!«, gibt es keine Netzabfrage; std/netz meldet dann FadenFehler
             case SPF_IR_OP_FASER_DIENST:
-                regs[bef->ziel].n = faden != NULL ? vm_faser_dienst(faden, regs[bef->a].n, regs[bef->b].n) : 0;
-                break;
+            {
+                n64 ergebnis = 0;
+                const char* fehler = faden != NULL
+                    ? vm_faser_dienst(faden, regs[bef->a].n, regs[bef->b].n, &ergebnis) : NULL;
+                if (fehler != NULL)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text((char*)fehler);
+                    goto ende;
+                }
+                regs[bef->ziel].n = ergebnis;
+            } break;
 
             case SPF_IR_OP_ATOMAR_LADEN:
             case SPF_IR_OP_ATOMAR_SPEICHERN:

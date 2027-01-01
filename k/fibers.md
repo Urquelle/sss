@@ -1,6 +1,6 @@
 # Concept: Fibers (`std/faser`)
 
-**Status:** Designed (grilled on 2027-01-01); stages 1 (native), 2 (VM, JIT, REPL) and 3 (network) implemented, stages 4 to 6 open  
+**Status:** Designed (grilled on 2027-01-01); stages 1 (native), 2 (VM, JIT, REPL), 3 (network) and 4 (blocking C calls) implemented, stages 5 and 6 open  
 **Related Issues:** `sss-sfsk` (epic), `sss-sfsk.1` to `sss-sfsk.6` (stages, section 10), `sss-o31t` (arena of threads committed on demand)  
 **Depends On:** [parallel-programming.md](parallel-programming.md), [netzwerk.md](netzwerk.md), [memory-safety-and-context.md](memory-safety-and-context.md), [ffi.md](ffi.md)
 
@@ -56,14 +56,14 @@ Rejected: switching only while waiting; fibers fixed to one worker; a single wor
 
 ### 3.1 Keeping C calls together
 
-A fiber may continue on another thread after an interruption. C libraries with state per thread do not survive that between two calls. An example is `std/tls` on Linux: `ERR_clear_error`, the OpenSSL call, `SSL_get_error`.
+A fiber may continue on another thread after an interruption, and since stage 4 after every C call. C libraries with state per thread do not survive that between two calls. An example is `std/tls` on Linux: `ERR_clear_error`, the OpenSSL call, `SSL_get_error`.
 
 ```sss
 Faser/Zusammenhalten().
 final Faser/Freigeben().
 ```
 
-- In between the fiber is not interrupted. The calls can be nested; in a thread they do nothing.
+- In between the fiber keeps its thread and is not interrupted. The calls can be nested; in a thread they do nothing.
 - Waiting in between is a runtime error.
 - The modules in `std` do this themselves. Bindings written by the program must think of it.
 - `GetLastError` and `errno` belong to the fiber; the switch saves them.
@@ -171,9 +171,9 @@ As built in stage 3:
 - **Sending over TCP on Windows** stays non-blocking with `WSAEventSelect`, so the count after an expired deadline is exact. The event is watched by a wait of the system's thread pool, which costs no thread per call. Connecting works the same way; both attempts of a connection share one event.
 - **The guard.** When there is nothing to do, one worker sleeps at `epoll` or the port until the next deadline; the others sleep as before. Waking it goes through an `eventfd` or an empty completion. Workers that are busy look without waiting when their queues are empty, and every 61st round.
 - **End of a run in the VM.** Calls still in progress on Windows are cancelled and waited for before the memory is freed or belongs to the next input of a REPL session. A call that fails at once leaves `STATUS_PENDING` in its `OVERLAPPED`, so the point itself records whether one is in progress.
-- **`errno` in the VM.** The VM may switch a fiber at any jump, also between fetching the address of `errno` and reading it. After fetching it, the next three jumps do not switch. OpenSSL keeps its errors per thread as well: `std/tls` holds those calls together with an internal service, the first piece of `Zusammenhalten` (stage 5). Native code needs neither until it can be interrupted.
+- **`errno` in the VM.** The VM may switch a fiber at any jump, also between fetching the address of `errno` and reading it. After fetching it, the next three jumps do not switch. OpenSSL keeps its errors per thread as well: `std/tls` holds those calls together with the service behind `Zusammenhalten`. Native code needs it too since stage 4.
 - **In `#!`** and wherever else the VM runs without threads, network calls of a program with fibers report `/FadenFehler`.
-- **Resolving a name** without a deadline still occupies its worker until stage 4.
+- **Resolving a name** without a deadline blocks in C; since stage 4 that no longer holds up other fibers.
 
 Measured on 2027-01-01, native, `HttpAuftragnehmer` in a fiber, each connection idle after one request:
 
@@ -203,10 +203,10 @@ Linux needs `ulimit -n` and `vm.max_map_count` (two mappings per fiber) raised f
 
 As built in stage 2 (`q/spf/vm_faser.c`):
 
-- The VM includes `q/rt/sss_faser.h` too. Worker threads and the lists of waiting fibers belong to the process, not to the run, because REPL and library execute many runs one after another. A fiber that stays in C after its run has ended keeps its worker until the call returns; stage 4 supplies replacements.
+- The VM includes `q/rt/sss_faser.h` too. Worker threads and the lists of waiting fibers belong to the process, not to the run, because REPL and library execute many runs one after another. A fiber that stays in C after its run has ended keeps its thread until the call returns; others take over its place (9.6).
 - **Stacks:** registers (65,536) and frames (1,024) have the same limits as in a thread, but only what is used is committed. The end of the committed part counts as the end of the stack for the JIT, which hands over to the interpreter there, and the interpreter commits the next piece.
 - **Local variables** lie in a region of 16 GiB of address space behind the memory of the run, enough for about 16,000 fibers of 1 MiB. In programs without foreign code, where accesses are checked, a table knows which pages of it exist; anything else is an error and never a crash. The JIT checks the block of its own fiber inline and leaves those of other fibers to the interpreter.
-- **Switching while computing:** when a fiber has used up its portion of steps (100,000), it yields at the next jump, call or return. Between two instructions without a jump nothing is interrupted, so the address that `_errno` returns is still valid when it is used. `Zusammenhalten` (stage 5) has to hold here too.
+- **Switching while computing:** when a fiber has used up its portion of steps (100,000), it yields at the next jump, call or return. Between two instructions without a jump nothing is interrupted, so the address that `_errno` returns is still valid when it is used. Inside `Zusammenhalten` it does not yield.
 - **`#ausgabe`:** its lock belongs to an operating system thread. A fiber that holds it is not switched, and it gives the lock back while it waits at an address.
 - **End of the run:** whoever waits at an address names the abort flag of the run, and setting the flag wakes all of them. Fibers then end at the next instruction; those in C are abandoned.
 - **WebAssembly:** `FasernImProgramm()` is false there, so locks and `Schlafen` stay as they are without fibers.
@@ -214,6 +214,21 @@ As built in stage 2 (`q/spf/vm_faser.c`):
 - Windows with ASan: the handler for stack overflows is registered last, because ASan commits its shadow memory in a handler of its own, and a deleted stack is unpoisoned first.
 
 Measured in the VM on Windows (`--modus schnell`, 10,000 waiting fibers): 29 KB occupied and 90 KB committed per fiber, 0.12 s to start all, 1.6 µs for two fibers there and back through two semaphores.
+
+### 9.6 Blocking C calls
+
+As built in stage 4 (`q/rt/sss_faser.h`):
+
+- **Place and thread are separate.** There is one place (Arbeitsplatz) per core, with the queue and the count of the running fiber. A worker is a thread that holds a place or has lost it. Taking a place away is one compare-and-swap on that count, which differs for every run of a fiber; the worker notices when its own fails.
+- **Marks around C calls.** Generated code sets a thread-local word before a C call and clears it afterwards. In programs that start fibers the x64 backend writes this inline; programs without fibers contain nothing of it. A pair of function calls instead cost about 2 ns per C call and was rejected. `d/erweiterungen/clang.c` calls `sss_rt_fremd_anfang` and `sss_rt_fremd_ende`. The runtime marks `#ausgabe` and waiting for a thread itself.
+- **The monitor** looks every 250 µs, and less often, down to every 10 ms, while nothing happens. It acts only if no worker sleeps and somebody has work. A place is given away when the same run of a fiber was in C in two consecutive rounds. Once workers have been asleep for 100 rounds the monitor sleeps too, so an idle program uses no CPU time.
+- **Afterwards** the fiber finds that its place is gone, and queues up in the shared queue. Inside `Zusammenhalten` it goes on with its thread instead, without a place, until it is released and next switches.
+- **Threads** without a place rest and are reused, up to 64 of them; the others end. There are at most 10,000 workers.
+- **`errno`:** calls of `_errno` and `__errno_location` are not marked, because the address they return belongs to the thread.
+- **`Zusammenhalten` and `Freigeben`** came with this stage instead of stage 5, because a native fiber can now change its thread after any C call.
+- **VM:** the same marks, set where the VM calls C. After a call the fiber yields at the next jump.
+
+Measured on Windows, native, `--modus schnell`: an empty C call (`llabs` in a loop) takes 1.53 ns instead of 1.07 ns, `malloc` and `free` together 26.9 ns instead of 25.4 ns. 1,000 waiting fibers use no CPU time. Two fibers there and back through two semaphores still take 0.42 µs. After 300 fibers were blocked at once, four times in a row, 99 threads remain on 32 cores.
 
 ---
 
@@ -226,8 +241,8 @@ Each stage is usable by itself.
 | 1 | `sss-sfsk.1` | Native, Windows and Linux: `std/faser.sss`, switch, stacks, scheduler, locks, channels, `Schlafen` |
 | 2 | `sss-sfsk.2` | VM, JIT and REPL |
 | 3 | `sss-sfsk.3` | Network polling, `std/netz`, `std/tls`, `std/http`; 100,000 waiting connections |
-| 4 | `sss-sfsk.4` | Replacement threads for blocking C calls |
-| 5 | `sss-sfsk.5` | Interrupting with signals, `Zusammenhalten` |
+| 4 | `sss-sfsk.4` | Replacement threads for blocking C calls, `Zusammenhalten` |
+| 5 | `sss-sfsk.5` | Interrupting with signals |
 | 6 | `sss-sfsk.6` | Tools: `--datenrennen`, ASan, Inspektor (waiting fibers too), profile of the VM |
 
-Until stage 4 a blocking C call holds its worker thread, and until stage 5 a computing fiber does. ASan needs to know about every switch of a stack from stage 1 on, because the test suite in the CI runs with it; the annotations are part of stage 1, the rest of stage 6 is the tools for users.
+Until stage 5 a computing fiber holds its worker thread. ASan needs to know about every switch of a stack from stage 1 on, because the test suite in the CI runs with it; the annotations are part of stage 1, the rest of stage 6 is the tools for users.

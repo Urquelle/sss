@@ -48,6 +48,12 @@ void sss_rt_umgebung_merken(void* umgebung); // SSS_BEFEHL_UMGEBUNG_MERKEN
 void* sss_rt_callback_betreten(void);
 void* sss_rt_export_betreten(const sss_rt_modul_t* modul);
 
+// Startet das Programm Fasern (SSS_BEFEHL_FASER_STARTEN), gehören sie um jeden Aufruf einer fremden Routine, außer um die, die
+// die Adresse von errno holen (»_errno«, »__errno_location«), und sss_rt_fremd_anfang auch ans Ende eines Rückrufs. Nach
+// sss_rt_fremd_ende läuft die Faser vielleicht auf einem anderen Faden
+void sss_rt_fremd_anfang(void);
+void sss_rt_fremd_ende(void);
+
 // --- Fallen und Meldungen ------------------------------------------------------------------------
 
 void sss_rt_panik_grund(int64_t grund); // 1 Überlauf, 2 Division, 3 Rest durch 0, 4 Speicher, 5 ungültiger Zugriff

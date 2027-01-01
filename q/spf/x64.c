@@ -74,6 +74,7 @@ struct SPF_x64_modul_bau_t
     SPF_x64_dezimal_t letzte_dezimale[SPF_X64_LETZTE_DEZIMALE];
     g32 nächste_dezimale;
     w32 nutzt_bündel; // eine Routine enthält Befehle über SSE2 hinaus
+    w32 startet_fasern; // jeder Aufruf in C bekommt x64_fremd_anfang und x64_fremd_ende
     SPF_x64_bündel_konstante_t letzte_bündel[SPF_X64_LETZTE_DEZIMALE];
     g32 nächstes_bündel;
 };
@@ -1478,6 +1479,54 @@ x64_verbund_kopieren(SPF_x64_kodierer_t* kod, SPF_x64_adresse_t ziel, SPF_x64_ad
     }
 }
 
+// sss_fremd_stand_t in rt/sss_rt.c
+#define X64_FREMD_STAND   "sss_rt_fremd_stand"
+#define X64_FREMD_IN_C    0
+#define X64_FREMD_ERSETZT 4
+
+// In Programmen mit Fasern um jeden Aufruf in C: Der Überwacher gibt den Platz eines Arbeiterfadens weg, der dort feststeckt
+// (k/fibers.md, 5). Davor sind die Argumente schon in ihren Registern, danach die Ergebnisse noch in RAX, RDX, XMM0 und XMM1
+static void
+x64_fremd_anfang(SPF_x64_modul_bau_t* mb, SPF_x64_reg_e hilf)
+{
+    spf_x64_fadenlokal_holen(mb->kod, mb->ziel, bis_text(X64_FREMD_STAND), hilf);
+    spf_x64_fadenlokal_setzen(mb->kod, mb->ziel, bis_text(X64_FREMD_STAND), X64_FREMD_IN_C, 1);
+}
+
+static void
+x64_fremd_ende(SPF_x64_modul_bau_t* mb)
+{
+    SPF_x64_kodierer_t* kod = mb->kod;
+    spf_x64_fadenlokal_holen(kod, mb->ziel, bis_text(X64_FREMD_STAND), SPF_X64_R11);
+    spf_x64_fadenlokal_setzen(kod, mb->ziel, bis_text(X64_FREMD_STAND), X64_FREMD_IN_C, 0);
+    spf_x64_fadenlokal_cmp_null(kod, mb->ziel, bis_text(X64_FREMD_STAND), X64_FREMD_ERSETZT);
+    g32 weiter = spf_x64_kod_marke_neu(kod);
+    spf_x64_jcc_marke(kod, SPF_X64_BED_E, weiter);
+    spf_x64_call_relok(kod, bis_text("sss_rt_fremd_ersetzt"));
+    spf_x64_kod_marke_setzen(kod, weiter);
+}
+
+static w32
+x64_startet_fasern(const SPF_ir_modul_t* modul)
+{
+    for (n64 r = 0; r < bis_sf_anzahl(&modul->routinen); ++r)
+    {
+        const SPF_ir_routine_t* routine = bis_sf_element(&modul->routinen, r);
+        for (n64 b = 0; b < bis_sf_anzahl(&routine->blöcke); ++b)
+        {
+            const SPF_ir_block_t* block = bis_sf_element(&routine->blöcke, b);
+            for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
+            {
+                if (bis_sf_element(&block->anweisungen, a)->op == SPF_IR_OP_FASER_STARTEN)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 static void
 x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 {
@@ -1643,6 +1692,12 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         x64_umzüge_ausgeben(rb, &umzüge);
     }
 
+    w32 überwacht = fremd != NULL && rb->mb->startet_fasern && !spf_ir_liefert_fehlerstelle(fremd);
+    if (überwacht)
+    {
+        x64_fremd_anfang(rb->mb, SPF_X64_RAX);
+    }
+
     // SysV: Bei C-variadischen Aufrufen enthält AL die Zahl der benutzten Vektorregister (RAX ist hier kein Argument)
     if (c_variadisch && ziel != SPF_X64_ZIEL_WIN64)
     {
@@ -1670,6 +1725,10 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         spf_x64_call_relok(kod, rb->mb->routine_symbole[rid]);
     }
     x64_rufort(rb->mb, ia->rufstelle);
+    if (überwacht)
+    {
+        x64_fremd_ende(rb->mb);
+    }
 
     if (platz_bytes > 0 && ia->ziel >= 0 && ia->ziel < rb->aw->wert_anzahl && rb->aw->rückgabe_arena[ia->ziel])
     {
@@ -4425,6 +4484,10 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
         // SSS liefert die Adresse des 8-Byte-Option-Slots; C erwartet den Zeigerwert direkt
         spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RAX, 0);
     }
+    if (mb->startet_fasern && !ist_export)
+    {
+        x64_fremd_anfang(mb, SPF_X64_R11); // zurück in C; am Anfang hat sss_rt_callback_betreten es gelöscht
+    }
 
     spf_x64_add_ri32(kod, SPF_X64_RSP, rahmen);
     spf_x64_pop(kod, SPF_X64_UMGEBUNG);
@@ -4541,6 +4604,7 @@ spf_x64_übersetzen_ziel(
     bis_sf_init(&mb.symbole);
     bis_sf_init(&mb.insp.routinen);
     mb.insp.voll = modul->inspektion;
+    mb.startet_fasern = x64_startet_fasern(modul);
 
     // 1. Eindeutige ASCII-Symbolnamen für alle Routinen anlegen (sss_fn_<id>)
     n64 rout_anz = bis_sf_anzahl(&modul->routinen);

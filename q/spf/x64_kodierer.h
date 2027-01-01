@@ -83,8 +83,10 @@ typedef enum SPF_x64_relok_art_e
     SPF_X64_RELOK_ADDR32     = 3, // Absolute 32-Bit-Adresse, hier Versatz in einem Abschnitt (ELF R_X86_64_32)
     SPF_X64_RELOK_PC32       = 4, // Abstand von der Stelle selbst                            (ELF R_X86_64_PC32)
     SPF_X64_RELOK_BILD32     = 5, // Abstand vom Anfang des Abbilds                           (COFF ADDR32NB)
-    SPF_X64_RELOK_ABSCHNITT32 = 6, // Versatz im Abschnitt                                    (COFF SECREL)
+    SPF_X64_RELOK_ABSCHNITT32 = 6, // Versatz im Abschnitt, auch im Code für Fadenlokales     (COFF SECREL)
     SPF_X64_RELOK_ABSCHNITT16 = 7, // Nummer des Abschnitts                                   (COFF SECTION)
+    // Nur in .text: Abstand zum Eintrag, in dem der Versatz einer fadenlokalen Variable steht
+    SPF_X64_RELOK_FADENLOKAL = 8, //                                                          (ELF R_X86_64_GOTTPOFF)
 } SPF_x64_relok_art_e;
 
 typedef struct SPF_x64_relok_t SPF_x64_relok_t;
@@ -492,6 +494,12 @@ void spf_x64_vzeroupper(SPF_x64_kodierer_t* kod); // nullt die oberen Hälften a
 void spf_x64_jmp_marke(SPF_x64_kodierer_t* kod, g32 marke_id);
 void spf_x64_jcc_marke(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, g32 marke_id);
 void spf_x64_call_relok(SPF_x64_kodierer_t* kod, BIS_text_t symbol);
+
+// Fadenlokale Variable aus 32-Bit-Zahlen: Nach dem Holen ihrer Stelle lässt sie sich setzen und mit 0 vergleichen. Überschreibt
+// R10 und `hilf` (Win64) und hält nur bis zum nächsten Aufruf, denn danach läuft eine Faser vielleicht auf einem anderen Faden
+void spf_x64_fadenlokal_holen(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_t symbol, SPF_x64_reg_e hilf);
+void spf_x64_fadenlokal_setzen(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_t symbol, g32 versatz, g32 imm);
+void spf_x64_fadenlokal_cmp_null(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_t symbol, g32 versatz);
 void spf_x64_call_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e ziel_reg);
 void spf_x64_jmp_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e ziel_reg);
 void spf_x64_jmp_m64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp);

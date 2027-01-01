@@ -255,10 +255,18 @@ stdlib_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfe
 {
     (void)schöpfer;
     (void)prüfer;
-    Prüfung_Ergebnis erg = qs_stdlib_varianten_prüfen("t/stdlib/faser.sss", true, false, QS_STDLIB_MAX_SCHRITTE_FASERN);
-    return erg.erfolg
-        ? qs_stdlib_varianten_prüfen("t/stdlib/faser_stapel.sss", true, false, QS_STDLIB_MAX_SCHRITTE_FASERN)
-        : erg;
+    static const char* const programme[] = {
+        "t/stdlib/faser.sss", "t/stdlib/faser_stapel.sss", "t/stdlib/faser_blockiert.sss",
+    };
+    for (size_t i = 0; i < sizeof(programme) / sizeof(programme[0]); ++i)
+    {
+        Prüfung_Ergebnis erg = qs_stdlib_varianten_prüfen(programme[i], true, false, QS_STDLIB_MAX_SCHRITTE_FASERN);
+        if (!erg.erfolg)
+        {
+            return erg;
+        }
+    }
+    return prüfung_ergebnis_erfolg();
 }
 
 // Dieselben Prüfprogramme wie ohne Fasern, von t/stdlib/fasern/lauf.sss in einer gestartet. Nur die Läufe, die sich für

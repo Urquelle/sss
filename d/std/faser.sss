@@ -7,18 +7,28 @@
 ## Fäden und Fasern gemeinsam. Auch wer in std/netz, std/tls, std/http oder std/websocket wartet, hält nur seine Faser an, und
 ## ein `HttpAuftragnehmer`, der in einer Faser bedient, nimmt je Verbindung eine.
 ##
-## Datenrennen verhindert der Ersteller nicht: Fasern laufen gleichzeitig, und eine kann nach jedem Warten auf einem anderen
-## Faden weiterlaufen. C-Bibliotheken, die an einem Faden hängen (Fenster, COM, OpenGL), gehören in einen echten Faden.
+## Auch Aufrufe in C halten die übrigen Fasern nicht auf, etwa wenn sie auf eine Datei oder den Namensdienst warten: Bleibt
+## einer zu lange dort und haben andere zu tun, bekommen sie einen weiteren Faden. Gleichzeitig wartende Aufrufe in C kosten
+## also je einen Faden, höchstens 10000.
+##
+## Datenrennen verhindert der Ersteller nicht: Fasern laufen gleichzeitig, und eine kann nach jedem Warten und nach jedem
+## Aufruf in C auf einem anderen Faden weiterlaufen. Gehören mehrere Aufrufe in C zusammen, weil die Bibliothek sich je Faden
+## etwas merkt, hält `Zusammenhalten` sie auf einem. C-Bibliotheken, die ganz an einem Faden hängen (Fenster, COM, OpenGL),
+## gehören in einen echten Faden. Für GetLastError und errno ist nichts nötig, beide wandern mit.
 ##
 ## Läuft nativ, in der VM und in der REPL. Die VM lässt auch andere an die Reihe, wenn eine Faser lange rechnet; in nativen
-## Programmen braucht das bisher `Nachgeben`. Was in C wartet, etwa auf eine Datei oder ohne Frist auf den Namensdienst,
-## hält seinen Arbeiterfaden auf. In »#!« und ohne die Erlaubnis für fremden Code ist `Starten` ein Laufzeitfehler, im
-## Erkunder liefert es `FadenFehler`.
+## Programmen braucht das bisher `Nachgeben`. In »#!« und ohne die Erlaubnis für fremden Code ist `Starten` ein
+## Laufzeitfehler, im Erkunder liefert es `FadenFehler`.
 
 #import "std/kern.sss".
 
 FaserAnlegen   || (routine | (*T); daten | *?T; stapel | N64) -> N64 #eingebaut.
 FaserNachgeben || () #eingebaut.
+#lokal FaserDienst || (welcher, argument | N64) -> N64 #eingebaut.
+
+## Nummern wie in rt/sss_faser.h
+#lokal DIENST_ZUSAMMENHALTEN || 7.
+#lokal DIENST_LOSLASSEN      || 8.
 
 ##* Startet `routine(daten)` in einer neuen Faser. Auf sie lässt sich nicht warten: Wer ihr Ergebnis oder ihr Ende braucht,
 ##* nimmt einen `Semaphor` oder `Kanal`. Was am Ende von `Ausführen` noch läuft, wird mittendrin abgebrochen, auch ohne sein
@@ -36,7 +46,22 @@ Starten || (routine | (*T); daten | *?T; stapel | N64 = 1048576) -> Fehler
     ergo /KeinFehler.
 }
 
-##* Lässt andere Fasern an die Reihe; in einem Faden ohne Wirkung
+##* Bis `Freigeben` bleibt die Faser auf ihrem Faden. Das brauchen Aufrufe in C, die zusammengehören, weil sich die Bibliothek
+##* dazwischen je Faden etwas merkt:
+##*
+##* ```sss
+##* Faser/Zusammenhalten().
+##* final Faser/Freigeben().
+##* ```
+##*
+##* Lässt sich schachteln; in einem Faden ohne Wirkung. Wer dazwischen wartet (`Sperre`, `Kanal`, `Schlafen`, Netz), bekommt
+##* einen Laufzeitfehler, denn sonst stünde der Faden für alle still.
+Zusammenhalten || () { FaserDienst(DIENST_ZUSAMMENHALTEN; 0). }
+
+##* Beendet das letzte `Zusammenhalten`; ohne eines ist das in einer Faser ein Laufzeitfehler
+Freigeben || () { FaserDienst(DIENST_LOSLASSEN; 0). }
+
+##* Lässt andere Fasern an die Reihe; in einem Faden und nach `Zusammenhalten` ohne Wirkung
 Nachgeben || ()
 {
     FaserNachgeben().

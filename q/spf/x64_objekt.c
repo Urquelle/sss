@@ -605,10 +605,12 @@ spf_x64_objekt_coff_erzeugen(
 #define ELF_STT_OBJECT        1U
 #define ELF_STT_FUNC          2U
 #define ELF_STT_SECTION       3U
+#define ELF_STT_TLS           6U
 #define ELF_R_X86_64_64       1U
 #define ELF_R_X86_64_PC32     2U
 #define ELF_R_X86_64_PLT32    4U
 #define ELF_R_X86_64_32       10U
+#define ELF_R_X86_64_GOTTPOFF 22U
 #define ELF_KOPF_SEKTIONEN    11U // feste Sektionen 0..10, dahinter die Zusätze
 
 static void
@@ -725,6 +727,7 @@ spf_x64_objekt_elf64_erzeugen(
                 .versatz = 0,
                 .ist_global = true,
                 .ist_funktion = false,
+                .ist_fadenlokal = eingabe->text_reloks[i].art == SPF_X64_RELOK_FADENLOKAL,
             };
             bis_sf_hinzufügen(speicher, &globale, ext);
         }
@@ -796,7 +799,7 @@ spf_x64_objekt_elf64_erzeugen(
         SPF_x64_symbol_t s = bis_sf_wert(&globale, i);
         n32 noff = strtab_hinzufügen(&strtab, s.name);
         n8 styp = (s.sektion == SPF_X64_SEKT_EXTERN)
-            ? (n8)ELF_STT_NOTYPE
+            ? (s.ist_fadenlokal ? (n8)ELF_STT_TLS : (n8)ELF_STT_NOTYPE)
             : (s.ist_funktion ? (n8)ELF_STT_FUNC : (n8)ELF_STT_OBJECT);
         elf64_sym_schreiben(&symtab, noff, ELF_STB_GLOBAL, styp, (n16)s.sektion, (n64)s.versatz, 0);
         bis_tabelle_setzen(speicher, sym_index, s.name, (void*)(uintptr_t)(cur_sym + 1));
@@ -818,6 +821,10 @@ spf_x64_objekt_elf64_erzeugen(
         {
             rtyp = ELF_R_X86_64_PLT32;
             addend = r.addend - 4;
+        }
+        else if (r.art == SPF_X64_RELOK_FADENLOKAL)
+        {
+            rtyp = ELF_R_X86_64_GOTTPOFF;
         }
         else if (r.art == SPF_X64_RELOK_ADDR64)
         {

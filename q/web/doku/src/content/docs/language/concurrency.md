@@ -217,8 +217,8 @@ Ausführen || () -> G32
   Fäden und Fasern dürfen sich dieselbe Sperre und denselben Kanal teilen.
 - `Faser/Nachgeben()` lässt andere Fasern an die Reihe. Das braucht in nativen Programmen eine Faser, die lange rechnet; die
   VM wechselt dann von selbst.
-- **Sie wechseln den Faden:** Nach jedem Warten kann eine Faser auf einem anderen Faden weiterlaufen. C-Bibliotheken, die an
-  einem Faden hängen, etwa Fenster, COM oder OpenGL, gehören in einen echten Faden.
+- **Sie wechseln den Faden:** Nach jedem Warten und nach jedem Aufruf in C kann eine Faser auf einem anderen Faden
+  weiterlaufen. C-Bibliotheken, die an einem Faden hängen, etwa Fenster, COM oder OpenGL, gehören in einen echten Faden.
 - **Speicher:** Eine wartende Faser belegt nativ rund 10 KB, in der VM rund 30 KB. `Starten(routine; daten; stapel)` ändert den Platz für lokale
   Variablen, ohne Angabe 1 MiB; belegt wird nur, was sie benutzt.
 - **Viele Fasern unter Linux:** Bei `vm.max_map_count = 65530`, der Vorgabe vieler Systeme, reicht es für rund 32.000. Danach
@@ -238,8 +238,25 @@ Für sehr viele Verbindungen braucht es höhere Grenzen: `HttpGrenzen/verbindung
 und `vm.max_map_count`. 100.000 ruhende Verbindungen belegen dort rund 3 GB und keine Rechenzeit. Ein vollständiges Beispiel
 ist `d/beispiel_faser_http.sss`.
 
-Was sonst in C wartet, hält bisher seinen Arbeiterfaden auf: Dateien, das Auflösen eines Rechnernamens ohne Frist und
-`Parallel/Warten`.
+### C-Aufrufe in Fasern
+
+Auch wer in C wartet, hält die übrigen Fasern nicht auf: beim Lesen einer Datei, beim Auflösen eines Rechnernamens, in
+`Parallel/Warten` oder in einer eigenen Bibliothek. Bleibt ein Aufruf länger dort und haben andere Fasern zu tun, übernimmt
+sie ein weiterer Faden. Ankündigen muss man nichts. Jeder Aufruf, der gleichzeitig in C wartet, belegt aber einen Faden,
+höchstens 10.000.
+
+Manche Bibliotheken merken sich zwischen zwei Aufrufen etwas je Faden, zum Beispiel den letzten Fehler. Solche Aufrufe hält
+`Zusammenhalten` auf demselben Faden:
+
+```sss fragment
+Faser/Zusammenhalten().
+final Faser/Freigeben().
+## hier die Aufrufe, die zusammengehören
+```
+
+Dazwischen darf die Faser nicht warten, etwa an einer `Sperre` oder auf das Netz; das ist ein Laufzeitfehler. Die Aufrufe
+lassen sich schachteln, und in einem Faden bewirken sie nichts. Für `errno` und `GetLastError` ist nichts nötig, beide wandern
+mit der Faser. Ein vollständiges Beispiel ist `d/beispiel_faser_c.sss`.
 
 ## Einen Speicherwirt teilen
 

@@ -392,6 +392,7 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
         "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "d/beispiel_http.sss",
         "d/beispiel_http_auftragnehmer.sss", "t/stdlib/auswahl.sss", "d/beispiel_faser.sss", "t/stdlib/faser.sss",
+        "d/beispiel_faser_c.sss", "t/stdlib/faser_blockiert.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -471,6 +472,7 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
         "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "d/beispiel_http.sss",
         "d/beispiel_http_auftragnehmer.sss", "t/stdlib/auswahl.sss", "d/beispiel_faser.sss",
+        "d/beispiel_faser_c.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -621,6 +623,13 @@ atomar_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
         // Ein zu großer Stapel ist ein Fehlerwert
         { QS_P "Ausführen || () -> G32 { e |= F/Starten(Dreht; &x; 1152921504606846976). "
                "wenn e == Fehler/FadenFehler { ergo 7. } ergo 0. }\n", 7, NULL },
+        // Zusammengehalten wartet eine Faser nicht, sonst stünde der Faden für alle still
+        { QS_P "Hält || (x | *N64) { F/Zusammenhalten(). P/Schlafen(1). }\n"
+               "Ausführen || () -> G32 { e |= F/Starten(Hält; &x). P/Schlafen(20000). ergo 0. }\n", 1, "nicht warten" },
+        { QS_P "Gibt || (x | *N64) { F/Freigeben(). }\n"
+               "Ausführen || () -> G32 { e |= F/Starten(Gibt; &x). P/Schlafen(20000). ergo 0. }\n", 1, "ohne Zusammenhalten" },
+        // In einem Faden ohne Wirkung
+        { QS_P "Ausführen || () -> G32 { F/Zusammenhalten(). P/Schlafen(1). F/Freigeben(). F/Freigeben(). ergo 0. }\n", 0, NULL },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {

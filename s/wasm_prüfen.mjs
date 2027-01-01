@@ -21,6 +21,7 @@ const ohneWasm = {
     datenrennen: fäden,
     faeden_vm: fäden,
     faser: fremd, // seine Kanäle brauchen die Sperren des Betriebssystems
+    faser_c: /\(WebAssembly\)/,
     faser_http: /\(WebAssembly\)/, // Fäden oder Sperren, je nachdem, was zuerst auffällt
     fremd,
     fremd_bereich: fremd,

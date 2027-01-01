@@ -505,6 +505,8 @@ n64 spf_ir_routine_parameter_anzahl(const SPF_ir_routine_t* r);
 SPF_ir_typ_e spf_ir_routine_parameter(const SPF_ir_routine_t* r, n64 nummer);
 
 // Zyklomatische Komplexität nach McCabe: Verzweigungen der erreichbaren Blöcke + 1
+// Ob sie die Adresse von errno liefert. Die gehört dem Faden, bis zu ihrer Benutzung darf eine Faser ihn nicht wechseln
+w32 spf_ir_liefert_fehlerstelle(const SPF_ir_routine_t* routine);
 g32 spf_ir_routine_komplexität(SPF_ir_routine_t* routine);
 g32 spf_ir_routine_befehle(SPF_ir_routine_t* routine);
 const char* spf_ir_typ_name(SPF_ir_typ_e typ);

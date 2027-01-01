@@ -38,6 +38,14 @@ static _Thread_local uint64_t  sss_rt_arena_zugesagt = 0; // so viel davon ist b
 static _Thread_local uint64_t  sss_rt_sp = 0;
 static _Thread_local void*     sss_rt_umgebung = NULL;
 static _Thread_local int64_t   sss_rt_ergebnisse[32]; // 16..31: obere Hälften von 128-Bit-Werten
+// Was der Überwacher der Fasern von einem Faden wissen muss (sss_faser.h). Um jeden Aufruf in C schreibt der erzeugte Code
+// hinein, über den Namen und mit diesen Versätzen (x64_fremd_anfang, x64_fremd_ende in q/spf/x64.c)
+typedef struct
+{
+    int32_t in_c;    // führt gerade C aus
+    int32_t ersetzt; // hat dabei vielleicht seinen Platz verloren; sieht nach jedem Aufruf nach
+} sss_fremd_stand_t;
+_Thread_local sss_fremd_stand_t sss_rt_fremd_stand;
 // Textpool: nach sss_rt_init nur noch gelesen, daher gemeinsam
 static const char* const* sss_rt_texte_daten = NULL;
 static const int64_t*     sss_rt_texte_längen = NULL;
@@ -273,6 +281,7 @@ sss_rt_callback_betreten(void)
         fflush(stderr);
         exit(1);
     }
+    sss_rt_fremd_stand.in_c = 0;
     return sss_rt_umgebung_gemerkt != NULL ? sss_rt_umgebung_gemerkt : sss_rt_umgebung;
 }
 
@@ -459,6 +468,7 @@ sss_rt_mathe_potenz(double x, double y)
 void
 sss_rt_ausgabe_anfang(void)
 {
+    sss_rt_fremd_anfang(); // eine volle Leitung hält die Ausgabe auf
 #if defined(_WIN32) || defined(WIN32)
     _lock_file(stdout);
 #else
@@ -475,6 +485,7 @@ sss_rt_ausgabe_ende(void)
 #else
     funlockfile(stdout);
 #endif
+    sss_rt_fremd_ende();
 }
 
 static void
@@ -653,7 +664,9 @@ sss_rt_roh_ausgabe(const uint8_t* sicht)
     }
     if (länge > 0 && daten != 0)
     {
+        sss_rt_fremd_anfang();
         fwrite((const void*)(uintptr_t)daten, 1, (size_t)länge, stdout);
+        sss_rt_fremd_ende();
     }
 }
 
@@ -1165,12 +1178,14 @@ sss_rt_faden_warten(int64_t kennung)
     if (zustand == SSS_FADEN_LOSGELÖST) sss_faden_panik("Warten auf einen losgelösten Faden");
     if (zustand != SSS_FADEN_OFFEN) sss_faden_panik("Auf diesen Faden wurde schon gewartet");
 
+    sss_rt_fremd_anfang();
 #if defined(_WIN32) || defined(WIN32)
     WaitForSingleObject((HANDLE)faden->os_kennung, INFINITE);
     CloseHandle((HANDLE)faden->os_kennung);
 #else
     pthread_join(faden->os_kennung, NULL);
 #endif
+    sss_rt_fremd_ende();
 
     SSS_FADEN_SPERREN();
     sss_faden_abräumen(faden);

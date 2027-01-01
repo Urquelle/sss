@@ -59,7 +59,7 @@ struct SPF_vm_faden_t
     w32 ist_faser;
     w32 wechsel_fällig; // hat ihre Zeit verbraucht und gibt beim nächsten Sprung nach
     g32 sprünge_ohne_wechsel; // SPF_VM_FEHLERSTELLE_SPRÜNGE, seit sie die Adresse von `errno` geholt hat
-    g32 zusammengehalten;     // > 0: wechselt nicht, auch wenn es fällig ist
+    g32 zusammengehalten;     // > 0: wechselt nicht, auch wenn es fällig ist, und darf nicht warten
     SPF_vm_wert_t* reg_ende; // so weit sind die Stapel belegt
     SPF_vm_rahmen_t* rahmen_ende;
     n64 reg_belegt; // in Bytes
@@ -132,12 +132,15 @@ vm_faden_abgebrochen(const SPF_vm_faden_t* faden)
     return faden != NULL && vm_lauf_abgebrochen(faden->lauf);
 }
 
+static void vm_faser_in_c(SPF_vm_faden_t* faden, w32 in_c);
+
 static void
 vm_faden_im_fremden(SPF_vm_faden_t* faden, g32 wert)
 {
     if (faden != NULL)
     {
         __atomic_store_n(&faden->im_fremden, wert, __ATOMIC_SEQ_CST);
+        vm_faser_in_c(faden, wert != 0);
     }
 }
 
@@ -147,6 +150,7 @@ vm_lauf_ausgabe_sperren(SPF_vm_faden_t* faden)
 {
     if (faden != NULL && !faden->ausgabe_gesperrt)
     {
+        vm_faser_in_c(faden, true); // eine volle Leitung hält die Ausgabe auf, und mit ihr alle, die hier warten
         bis_bs_sperre_sperren(&faden->lauf->ausgabe_sperre);
         faden->ausgabe_gesperrt = true;
     }
@@ -159,6 +163,7 @@ vm_lauf_ausgabe_freigeben(SPF_vm_faden_t* faden)
     {
         faden->ausgabe_gesperrt = false;
         bis_bs_sperre_entsperren(&faden->lauf->ausgabe_sperre);
+        vm_faser_in_c(faden, false);
     }
 }
 

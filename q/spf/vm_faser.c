@@ -30,6 +30,7 @@ static w32 vm_faser_reicht(SPF_vm_faden_t* faden, const SPF_vm_wert_t* reg_bis, 
 }
 static w32 vm_faser_sp_reicht(SPF_vm_faden_t* faden, n64 bis) { (void)faden; (void)bis; return false; }
 static void vm_faser_nachgeben(SPF_vm_faden_t* faden) { (void)faden; }
+static void vm_faser_in_c(SPF_vm_faden_t* faden, w32 in_c) { (void)faden; (void)in_c; }
 static const char* vm_faser_starten(
     SPF_vm_faden_t* aufrufer, n64 routine_wert, n64 daten, n64 stapel_größe, n64 umgebung_adr, n64* gestartet)
 {
@@ -42,8 +43,14 @@ static n64 vm_adresse_warten(SPF_vm_faden_t* faden, n64 adresse, n64 erwartet, g
     (void)faden; (void)adresse; (void)erwartet; (void)nanos;
     return 1;
 }
+static const char* vm_faser_darf_warten(const SPF_vm_faden_t* faden, g64 nanos) { (void)faden; (void)nanos; return NULL; }
 static void vm_adresse_wecken(n64 adresse, n64 anzahl) { (void)adresse; (void)anzahl; }
-static n64 vm_faser_dienst(SPF_vm_faden_t* faden, n64 welcher, n64 argument) { (void)faden; (void)welcher; (void)argument; return 0; }
+static const char* vm_faser_dienst(SPF_vm_faden_t* faden, n64 welcher, n64 argument, n64* ergebnis)
+{
+    (void)faden; (void)welcher; (void)argument;
+    *ergebnis = 0;
+    return NULL;
+}
 static w32 vm_fasern_netz_abbrechen(SPF_vm_lauf_t* lauf) { (void)lauf; return true; }
 static void vm_fasern_wecken(SPF_vm_lauf_t* lauf) { (void)lauf; }
 static w32 vm_fasern_abfangen(SPF_vm_lauf_t* lauf, n64 frist) { (void)lauf; (void)frist; return true; }
@@ -150,15 +157,39 @@ vm_faser_sp_reicht(SPF_vm_faden_t* faden, n64 bis)
     return gut;
 }
 
-// Lässt andere Fasern an die Reihe; in einem Faden ohne Wirkung. Mitten in einem mehrteiligen `#ausgabe` bleibt sie dran,
+// Lässt andere Fasern an die Reihe; in einem Faden und zusammengehalten ohne Wirkung. Mitten in einem mehrteiligen `#ausgabe` bleibt sie dran,
 // denn die Sperre dafür gehört dem Arbeiterfaden
 static void
 vm_faser_nachgeben(SPF_vm_faden_t* faden)
 {
-    if (faden != NULL && faden->ist_faser && !faden->ausgabe_gesperrt)
+    if (faden != NULL && faden->ist_faser && !faden->ausgabe_gesperrt && faden->zusammengehalten == 0)
     {
         sss_faser_anhalten(sss_faser_diese(), SSS_FASER_GIBT_NACH);
     }
+}
+
+// Um jeden Aufruf in C: Steckt sie dort fest, gibt der Überwacher ihren Platz einem anderen. Danach stellt sie sich beim
+// nächsten Sprung an
+static void
+vm_faser_in_c(SPF_vm_faden_t* faden, w32 in_c)
+{
+    if (!faden->ist_faser)
+    {
+        return;
+    }
+    sss_fremd_stand_t* stand = sss_fremd_stand_dieser();
+    __atomic_store_n(&stand->in_c, in_c ? 1 : 0, __ATOMIC_RELAXED);
+    if (!in_c && __atomic_load_n(&stand->ersetzt, __ATOMIC_RELAXED) != 0)
+    {
+        faden->wechsel_fällig = true;
+    }
+}
+
+// NULL oder die Meldung eines Laufzeitfehlers
+static const char*
+vm_faser_darf_warten(const SPF_vm_faden_t* faden, g64 nanos)
+{
+    return nanos != 0 && faden->ist_faser && faden->zusammengehalten > 0 ? "VM: " SSS_FASER_MELDUNG_WARTEN : NULL;
 }
 
 // Wie sss_rt_adresse_warten. Kehrt auch zurück, wenn der Lauf endet; der Interpreter merkt das vor dem nächsten Befehl.
@@ -183,16 +214,26 @@ vm_adresse_wecken(n64 adresse, n64 anzahl)
     sss_adresse_wecken((const int64_t*)(uintptr_t)adresse, anzahl > INT64_MAX ? INT64_MAX : (int64_t)anzahl);
 }
 
-// Wie sss_rt_faser_dienst
-static n64
-vm_faser_dienst(SPF_vm_faden_t* faden, n64 welcher, n64 argument)
+// Wie sss_rt_faser_dienst. NULL oder die Meldung eines Laufzeitfehlers
+static const char*
+vm_faser_dienst(SPF_vm_faden_t* faden, n64 welcher, n64 argument, n64* ergebnis)
 {
-    if (welcher == SSS_FASER_DIENST_ZUSAMMENHALTEN || welcher == SSS_FASER_DIENST_LOSLASSEN)
+    *ergebnis = 0;
+    if (welcher != SSS_FASER_DIENST_ZUSAMMENHALTEN && welcher != SSS_FASER_DIENST_LOSLASSEN)
     {
-        faden->zusammengehalten += welcher == SSS_FASER_DIENST_ZUSAMMENHALTEN ? 1 : -1;
-        return 0;
+        *ergebnis = (n64)sss_faser_dienst((int64_t)welcher, (int64_t)argument);
+        return NULL;
     }
-    return (n64)sss_faser_dienst((int64_t)welcher, (int64_t)argument);
+    if (!faden->ist_faser)
+    {
+        return NULL;
+    }
+    if (welcher == SSS_FASER_DIENST_LOSLASSEN && faden->zusammengehalten == 0)
+    {
+        return "VM: " SSS_FASER_MELDUNG_FREIGEBEN;
+    }
+    faden->zusammengehalten += welcher == SSS_FASER_DIENST_ZUSAMMENHALTEN ? 1 : -1;
+    return NULL;
 }
 
 // Wenn niemand mehr läuft, aber bevor der Speicher frei wird oder der nächsten Eingabe einer Sitzung gehört: Ein angefangener

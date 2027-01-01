@@ -1,0 +1,71 @@
+## Beispielprogramm: Fasern, die lange in C bleiben (std/faser.sss)
+## Ausführen (VM):  e/sss d/beispiel_faser_c.sss
+## Nativ:           e/sss --backend x64 -o e/faser_c.exe d/beispiel_faser_c.sss  &&  e/faser_c.exe
+
+#import "std/c.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zeit.sss".
+Parallel || #import "std/parallel.sss".
+Faser    || #import "std/faser.sss".
+
+ABFRAGEN || 200.
+DAUER_MS || 100.
+
+## Steht für eine C-Bibliothek, die auf ein Gerät oder einen Rechner wartet. Anders als Parallel/Schlafen weiß sie nichts von
+## Fasern und hält den ganzen Faden auf
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    Bibliothek || fremd »kernel32« { Schlafen || (ms | N32) = »Sleep«. }
+    FrageGerät || () { Bibliothek/Schlafen(DAUER_MS). }
+}
+sonst
+{
+    Bibliothek || fremd »c« { Schlafen || (mikrosekunden | N32) -> CGanz = »usleep«. }
+    FrageGerät || () { Bibliothek/Schlafen(DAUER_MS * 1000). }
+}
+
+fertig   | Parallel/Semaphor.
+falsch   | N64. ## nur unter `zugriff`
+zugriff  | Parallel/Sperre.
+nummern  | [ABFRAGEN]CGanz.
+
+Frage || (nummer | *CGanz)
+{
+    ## Nichts davon muss man ankündigen: Bleibt der Aufruf lange aus und haben andere zu tun, übernimmt sie ein weiterer Faden
+    FrageGerät().
+
+    ## Merkt sich eine Bibliothek zwischen zwei Aufrufen etwas je Faden, gehören sie zusammen. Bis `Freigeben` bleibt die Faser
+    ## auf ihrem Faden und darf nicht warten. (errno wandert von selbst mit und steht hier nur als Beispiel.)
+    gemerkt | CGanz = 0.
+    {
+        Faser/Zusammenhalten().
+        final Faser/Freigeben().
+        CFehlerkennungSetzen(*nummer).
+        gemerkt = CFehlerkennung().
+    }
+    wenn gemerkt != *nummer
+    {
+        zugriff/Sperren().
+        falsch += 1.
+        zugriff/Entsperren().
+    }
+    fertig/Abgeben().
+}
+
+Ausführen || () -> G32
+{
+    uhr |= Uhr/Starten().
+    für i | 0..ABFRAGEN
+    {
+        nummern[i] = CGanz(i) + 1.
+        gestartet |= Faser/Starten(Frage; &nummern[i]).
+        wenn ¬gestartet/IstIo() { ergo 1. }
+    }
+    für i | 0..ABFRAGEN { fertig/Nehmen(). }
+
+    ## Nacheinander dauerte es 20 Sekunden
+    AusgabeZeile("{} Abfragen zu je {} ms in C, {} falsch"; ABFRAGEN; DAUER_MS; falsch).
+    wenn falsch != 0 ∨ uhr/Vergangen()/AlsSekunden() > 15,0 { ergo 1. }
+    ergo 0.
+}

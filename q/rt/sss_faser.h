@@ -10,6 +10,10 @@
 // Hat kein Arbeiterfaden mehr etwas zu tun, wartet einer von ihnen als Wächter: bis zur nächsten Frist und, sobald das Programm
 // einen Sockel angemeldet hat, am Anschluss des Betriebssystems für Netzereignisse (»Netzabfrage« unten).
 //
+// Plätze und Fäden sind zweierlei: Es gibt so viele Arbeitsplätze wie Prozessorkerne, und nur ein Arbeiterfaden mit Platz
+// führt Fasern aus. Steckt er zu lange in C, nimmt ihm der Überwacher den Platz und gibt ihn einem Ersatzfaden (»Überwacher«
+// unten). Kehrt der Aufruf zurück, stellt sich die Faser wieder an.
+//
 // Reihenfolge der Sperren: Eimer -> Fristen. Alle übrigen werden einzeln gehalten.
 #ifndef SSS_FASER_H
 #define SSS_FASER_H
@@ -27,8 +31,7 @@ enum
     SSS_FASER_DIENST_ABMELDEN,       // nur Linux: vor dem Schließen von `sockel`
     SSS_FASER_DIENST_EREIGNIS,       // nur Windows: das Ereignis des Punkts, 0: geht nicht
     SSS_FASER_DIENST_BEOBACHTEN,     // nur Windows: Wird es gesetzt, zählt `lesen` einmal weiter; gilt für ein Mal
-    // Ohne Argument: Dazwischen bleibt die Faser auf ihrem Arbeiterfaden. Das gilt bisher nur in der VM, denn nativ wechselt
-    // sie ohnehin nur, wenn sie wartet
+    // Ohne Argument: Dazwischen bleibt die Faser auf ihrem Arbeiterfaden und darf nicht warten
     SSS_FASER_DIENST_ZUSAMMENHALTEN,
     SSS_FASER_DIENST_LOSLASSEN,
 };
@@ -54,6 +57,8 @@ sss_rt_adresse_warten(const int64_t* adresse, int64_t erwartet, int64_t nanos)
 
 void sss_rt_adresse_wecken(const int64_t* adresse, int64_t anzahl) { (void)adresse; (void)anzahl; }
 int64_t sss_rt_faser_dienst(int64_t welcher, int64_t argument) { (void)welcher; (void)argument; return 0; }
+void sss_rt_fremd_anfang(void) { }
+void sss_rt_fremd_ende(void) { }
 #if !defined(SSS_RT_BIBLIOTHEK)
 static int64_t sss_faser_lebende(void) { return 0; }
 #endif
@@ -103,6 +108,11 @@ void __sanitizer_finish_switch_fiber(void* ablage, const void** unten, size_t* g
 #define SSS_FASER_ZUSAGE       (64ULL * 1024ULL)  // Schritt, in dem die Arena unter Windows wächst
 #define SSS_FASER_ÜBERLAUF     (16UL * 1024UL)    // Rest des Stapels, auf dem Windows einen Überlauf meldet
 #define SSS_FASER_NIE          INT64_MAX
+#define SSS_ARBEITER_HÖCHSTENS 10000 // mit allen, die in C stecken; danach warten die übrigen Fasern
+#define SSS_ERSATZ_VORRAT      64    // so viele Arbeiterfäden ohne Platz warten auf den nächsten, weitere enden
+#define SSS_ÜBERWACHER_KURZ    250000LL   // Abstand zweier Runden in ns, nachdem jemand seinen Platz verloren hat
+#define SSS_ÜBERWACHER_LANG    10000000LL // verdoppelt sich bis hierhin
+#define SSS_ÜBERWACHER_RUHE    100        // nach so vielen Runden mit einem schlafenden Arbeiterfaden schläft auch er
 #define SSS_NETZ_EREIGNISSE    64 // so viele nimmt ein Arbeiterfaden auf einmal
 #define SSS_NETZ_BLOCK         64 // so viele Punkte werden auf einmal angelegt
 #define SSS_NETZ_GEDULD        1000000000LL // so lange darf ein Abbruch am Ende eines VM-Laufs dauern, ns
@@ -125,6 +135,7 @@ typedef struct sss_faser_t
     struct sss_faser_t* danach; // in genau einer Liste: bereit, geweckt oder Vorrat
     struct sss_arbeiter_t* arbeiter; // der sie gerade ausführt
     sss_faser_grund_e grund;
+    int zusammengehalten; // > 0: bleibt auf ihrem Arbeiterfaden (SSS_FASER_DIENST_ZUSAMMENHALTEN)
     sss_faser_sperre_t* sperre; // PARKT: gibt der Arbeiterfaden nach dem Wechsel frei
 #if !defined(SSS_FASER_VM)
     void* routine;
@@ -158,25 +169,59 @@ typedef struct
     int64_t anzahl; // atomar lesbar, geändert nur unter der Sperre
 } sss_faser_liste_t;
 
-typedef struct sss_arbeiter_t
+#if defined(SSS_FASER_VM)
+// Was der Überwacher von einem Faden wissen muss. In nativen Programmen steht es in sss_rt.c, und der erzeugte Code schreibt
+// selbst hinein
+typedef struct
+{
+    int32_t in_c;    // führt gerade C aus
+    int32_t ersetzt; // hat dabei vielleicht seinen Platz verloren; sieht nach jedem Aufruf nach
+} sss_fremd_stand_t;
+static _Thread_local sss_fremd_stand_t sss_rt_fremd_stand;
+#endif
+
+// Ein Arbeitsplatz. Ein Arbeiterfaden behält ihn auch, wenn er schläft
+typedef struct sss_platz_t
 {
     _Alignas(64) sss_faser_sperre_t sperre;
     sss_faser_liste_t bereit;
-    _Alignas(64) void* kontext;
-    sss_faser_t* läuft;
+    // Atomar: ungerade, solange hier eine Faser läuft, und für jede ein neuer Wert. Der Überwacher nimmt den Platz weg, indem er
+    // selbst weiterzählt
+    _Alignas(64) uint64_t lauf;
     uint32_t runde;
     uint32_t zufall;
     int sucht; // zählt in sss_suchende
+    // Nur der Überwacher, sobald alle angelegt sind
+    struct sss_arbeiter_t* arbeiter;
+    uint64_t gesehen; // `lauf`, als hier zuletzt C lief, sonst 0
     // Nur unter sss_schlaf_sperre
     sss_faser_bedingung_t weckruf;
     int geweckt;
     int am_netz;     // schläft nicht auf `weckruf`, sondern am Netzanschluss
     int angestoßen;  // dort liegt schon ein Zeichen für ihn
-    struct sss_arbeiter_t* nächster_schläfer;
+    struct sss_platz_t* nächster_schläfer;
+} sss_platz_t;
+
+typedef struct sss_arbeiter_t
+{
+    void* kontext;
+    sss_faser_t* läuft;
+    sss_platz_t* platz;       // NULL: keiner. Ist er verloren, steht er hier noch, bis die Faser anhält
+    sss_fremd_stand_t* stand; // atomar: seiner, NULL: noch nicht so weit
+    // Nur unter sss_ersatz_sperre
+    sss_faser_bedingung_t weckruf;
+    int neu; // wartet auf einen Platz, ohne in sss_ersatz zu stehen
+    struct sss_arbeiter_t* danach; // in sss_ersatz
+#if !defined(_WIN32) && !defined(WIN32)
+    void* signalstapel;
+#endif
 #if defined(SSS_FASER_ASAN)
     void* asan_ablage;
 #endif
 } sss_arbeiter_t;
+
+#define SSS_FASER_MELDUNG_WARTEN   "Eine Faser darf zwischen Zusammenhalten und Freigeben nicht warten"
+#define SSS_FASER_MELDUNG_FREIGEBEN "Freigeben in einer Faser ohne Zusammenhalten"
 
 // Ein Aufruf, der an einer Adresse wartet; liegt auf seinem Stapel
 typedef struct sss_wartender_t
@@ -205,19 +250,26 @@ typedef struct sss_eimer_t
 static sss_eimer_t sss_eimer[SSS_FASER_EIMER]; // genullt sind die Sperren unter Windows und Linux frei
 
 static sss_faser_sperre_t sss_anlegen_sperre;
-static sss_arbeiter_t* sss_arbeiter_alle = NULL; // atomar; gesetzt, wenn alle angelegt sind
-static int sss_arbeiter_anzahl = 0;
+static sss_platz_t* sss_plätze = NULL; // atomar; gesetzt, wenn alle angelegt sind
+static int sss_plätze_anzahl = 0;
 static _Thread_local sss_arbeiter_t* sss_arbeiter_eigener = NULL;
 
 static sss_faser_sperre_t sss_gemeinsam_sperre;
 static sss_faser_liste_t sss_gemeinsam;
 
 static sss_faser_sperre_t sss_schlaf_sperre;
-static sss_arbeiter_t* sss_schläfer = NULL;
-static sss_arbeiter_t* sss_wächter = NULL; // schläft nur bis zur nächsten Frist oder bis zum nächsten Netzereignis
+static sss_platz_t* sss_schläfer = NULL;
+static sss_platz_t* sss_wächter = NULL; // schläft nur bis zur nächsten Frist oder bis zum nächsten Netzereignis
 static int sss_wächter_am_netz = 0;        // atomar lesbar
 static int64_t sss_schläfer_anzahl = 0; // atomar lesbar
 static int64_t sss_suchende = 0;        // atomar: Arbeiterfäden, die geweckt wurden und noch nichts gefunden haben
+static sss_faser_bedingung_t sss_überwacher_weckruf;
+static int sss_überwacher_ruht = 0; // bis niemand mehr schläft
+
+static sss_faser_sperre_t sss_ersatz_sperre;
+static sss_arbeiter_t* sss_ersatz = NULL; // ohne Platz, warten auf einen
+static int64_t sss_ersatz_anzahl = 0;
+static int64_t sss_arbeiter_anzahl = 0; // mit und ohne Platz
 
 static sss_faser_sperre_t sss_fristen_sperre;
 static sss_wartender_t** sss_fristen = NULL; // Halde, die nächste Frist oben
@@ -338,6 +390,15 @@ sss_faser_diese(void)
     return a != NULL ? a->läuft : NULL;
 }
 
+// Nie einbetten, aus demselben Grund
+__attribute__((noinline)) static sss_fremd_stand_t*
+sss_fremd_stand_dieser(void)
+{
+    sss_fremd_stand_t* erg = &sss_rt_fremd_stand;
+    __asm__ volatile("" : "+r"(erg) : : "memory");
+    return erg;
+}
+
 #if !SSS_FASER_WECHSEL
 static void sss_faser_stapel_wechseln(void** alt, void* neu) { (void)alt; (void)neu; }
 #elif !defined(_WIN32) && !defined(WIN32)
@@ -425,6 +486,58 @@ sss_faser_anhalten(sss_faser_t* f, sss_faser_grund_e grund)
 #endif
     sss_fehlerstand_setzen(fehlerstand);
 }
+
+#if !defined(SSS_FASER_VM)
+// Nach einem Aufruf in C, wenn `ersetzt` steht: Den Platz hat jetzt vielleicht ein anderer, also stellt sich die Faser an
+__attribute__((used)) void
+sss_faser_aus_c(void)
+{
+    sss_faser_t* f = sss_faser_diese();
+    if (f != NULL && f->zusammengehalten == 0) sss_faser_anhalten(f, SSS_FASER_GIBT_NACH);
+}
+
+#if defined(__x86_64__)
+// Dasselbe für erzeugten Code: Was C geliefert hat (RAX, RDX, XMM0, XMM1), bleibt erhalten
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".globl sss_rt_fremd_ersetzt\n"
+#if defined(_WIN32) || defined(WIN32)
+    ".def sss_rt_fremd_ersetzt; .scl 2; .type 32; .endef\n"
+    ".seh_proc sss_rt_fremd_ersetzt\n"
+#else
+    ".hidden sss_rt_fremd_ersetzt\n"
+    ".type sss_rt_fremd_ersetzt, @function\n"
+#endif
+    "sss_rt_fremd_ersetzt:\n"
+    "    subq $88, %rsp\n"
+#if defined(_WIN32) || defined(WIN32)
+    "    .seh_stackalloc 88\n"
+    "    .seh_endprologue\n"
+#endif
+    "    movq %rax, 32(%rsp)\n"
+    "    movq %rdx, 40(%rsp)\n"
+    "    movups %xmm0, 48(%rsp)\n"
+    "    movups %xmm1, 64(%rsp)\n"
+#if defined(_WIN32) || defined(WIN32)
+    "    callq sss_faser_aus_c\n"
+#else
+    "    callq sss_faser_aus_c@PLT\n"
+#endif
+    "    movq 32(%rsp), %rax\n"
+    "    movq 40(%rsp), %rdx\n"
+    "    movups 48(%rsp), %xmm0\n"
+    "    movups 64(%rsp), %xmm1\n"
+    "    addq $88, %rsp\n"
+    "    retq\n"
+#if defined(_WIN32) || defined(WIN32)
+    "    .seh_endproc\n"
+#else
+    ".size sss_rt_fremd_ersetzt, .-sss_rt_fremd_ersetzt\n"
+#endif
+);
+#endif
+#endif
 
 // Nach dem Ende ihrer Routine wartet die Faser mit ihrem Stapel im Vorrat auf die nächste
 static void
@@ -727,7 +840,7 @@ sss_netz_holen(sss_netzereignis_t* ereignisse, int64_t frist, int* zeichen)
 
 // Nur unter sss_schlaf_sperre
 static void
-sss_arbeiter_anstoßen(sss_arbeiter_t* a)
+sss_arbeiter_anstoßen(sss_platz_t* a)
 {
     if (!a->am_netz)
     {
@@ -737,6 +850,18 @@ sss_arbeiter_anstoßen(sss_arbeiter_t* a)
     {
         a->angestoßen = 1;
         sss_netz_anstoßen();
+    }
+}
+
+// Nur unter sss_schlaf_sperre. Schläft niemand mehr, sieht der Überwacher nach, ob jemand in C feststeckt
+static void
+sss_schläfer_zählen(int64_t dazu)
+{
+    __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl + dazu, __ATOMIC_SEQ_CST);
+    if (sss_schläfer_anzahl == 0 && sss_überwacher_ruht)
+    {
+        sss_überwacher_ruht = 0;
+        sss_bedingung_wecken(&sss_überwacher_weckruf);
     }
 }
 
@@ -791,11 +916,11 @@ sss_arbeiter_wecken(void)
         return;
     }
     SSS_FASER_SPERREN(&sss_schlaf_sperre);
-    sss_arbeiter_t* a = sss_schläfer;
+    sss_platz_t* a = sss_schläfer;
     if (a != NULL)
     {
         sss_schläfer = a->nächster_schläfer;
-        __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl - 1, __ATOMIC_SEQ_CST);
+        sss_schläfer_zählen(-1);
         a->geweckt = 1;
         a->sucht = 1;
         sss_arbeiter_anstoßen(a);
@@ -808,7 +933,9 @@ sss_arbeiter_wecken(void)
 static void
 sss_fasern_bereit(sss_faser_t* erste, sss_faser_t* letzte, int64_t anzahl, int gemeinsam)
 {
-    sss_arbeiter_t* a = gemeinsam ? NULL : sss_arbeiter_dieser();
+    // Hat er seinen Platz inzwischen verloren, findet sie dort eben der andere
+    sss_arbeiter_t* dieser = gemeinsam ? NULL : sss_arbeiter_dieser();
+    sss_platz_t* a = dieser != NULL ? dieser->platz : NULL;
     sss_faser_sperre_t* sperre = a != NULL ? &a->sperre : &sss_gemeinsam_sperre;
     SSS_FASER_SPERREN(sperre);
     sss_liste_anhängen(a != NULL ? &a->bereit : &sss_gemeinsam, erste, letzte, anzahl);
@@ -921,6 +1048,8 @@ static int64_t
 sss_adresse_warten(const int64_t* adresse, int64_t erwartet, int64_t nanos, const int32_t* abbruch)
 {
     if (nanos == 0) return __atomic_load_n(adresse, __ATOMIC_SEQ_CST) != erwartet;
+    sss_faser_t* f = sss_faser_diese();
+    if (f != NULL && f->zusammengehalten > 0) sss_faden_panik(SSS_FASER_MELDUNG_WARTEN);
 
     sss_eimer_t* e = sss_eimer_von(adresse);
     int64_t frist = nanos < 0 ? SSS_FASER_NIE : sss_faser_frist(nanos);
@@ -939,7 +1068,6 @@ sss_adresse_warten(const int64_t* adresse, int64_t erwartet, int64_t nanos, cons
     if (e->letzter != NULL) e->letzter->danach = &w; else e->erster = &w;
     e->letzter = &w;
 
-    sss_faser_t* f = sss_faser_diese();
     if (f != NULL)
     {
         w.faser = f;
@@ -1238,9 +1366,9 @@ static int
 sss_irgendwo_bereit(void)
 {
     if (sss_liste_anzahl(&sss_gemeinsam) > 0) return 1;
-    for (int i = 0; i < sss_arbeiter_anzahl; ++i)
+    for (int i = 0; i < sss_plätze_anzahl; ++i)
     {
-        if (sss_liste_anzahl(&sss_arbeiter_alle[i].bereit) > 0) return 1;
+        if (sss_liste_anzahl(&sss_plätze[i].bereit) > 0) return 1;
     }
     return 0;
 }
@@ -1259,13 +1387,13 @@ sss_aus_liste(sss_faser_sperre_t* sperre, sss_faser_liste_t* liste)
 
 // Nimmt einem anderen Arbeiterfaden die halbe Liste ab; die erste Faser daraus läuft gleich
 static sss_faser_t*
-sss_stehlen(sss_arbeiter_t* a)
+sss_stehlen(sss_platz_t* a)
 {
     a->zufall = a->zufall * 1664525u + 1013904223u;
-    uint32_t ab = (a->zufall >> 8) % (uint32_t)sss_arbeiter_anzahl;
-    for (int i = 0; i < sss_arbeiter_anzahl; ++i)
+    uint32_t ab = (a->zufall >> 8) % (uint32_t)sss_plätze_anzahl;
+    for (int i = 0; i < sss_plätze_anzahl; ++i)
     {
-        sss_arbeiter_t* b = &sss_arbeiter_alle[(ab + (uint32_t)i) % (uint32_t)sss_arbeiter_anzahl];
+        sss_platz_t* b = &sss_plätze[(ab + (uint32_t)i) % (uint32_t)sss_plätze_anzahl];
         if (b == a || sss_liste_anzahl(&b->bereit) == 0) continue;
         sss_faser_t* letzte = NULL;
         int64_t anzahl = 0;
@@ -1287,13 +1415,13 @@ sss_stehlen(sss_arbeiter_t* a)
 }
 
 static void
-sss_arbeiter_schlafen(sss_arbeiter_t* a)
+sss_arbeiter_schlafen(sss_platz_t* a)
 {
     SSS_FASER_SPERREN(&sss_schlaf_sperre);
     a->geweckt = 0;
     a->nächster_schläfer = sss_schläfer;
     sss_schläfer = a;
-    __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl + 1, __ATOMIC_SEQ_CST);
+    sss_schläfer_zählen(1);
     if (a->sucht)
     {
         a->sucht = 0;
@@ -1331,17 +1459,17 @@ sss_arbeiter_schlafen(sss_arbeiter_t* a)
     if (sss_wächter == a) sss_wächter = NULL;
     if (!a->geweckt)
     {
-        sss_arbeiter_t** stelle = &sss_schläfer;
+        sss_platz_t** stelle = &sss_schläfer;
         while (*stelle != a) stelle = &(*stelle)->nächster_schläfer;
         *stelle = a->nächster_schläfer;
-        __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl - 1, __ATOMIC_SEQ_CST);
+        sss_schläfer_zählen(-1);
     }
     SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
     sss_netz_zustellen(ereignisse, ereignis_anzahl);
 }
 
 static sss_faser_t*
-sss_nächste_faser(sss_arbeiter_t* a)
+sss_nächste_faser(sss_platz_t* a)
 {
     for (;;)
     {
@@ -1389,6 +1517,11 @@ sss_faser_ausführen(sss_arbeiter_t* a, sss_faser_t* f)
     sss_rt_zustand_setzen(&f->zustand);
     f->arbeiter = a;
     a->läuft = f;
+    __atomic_store_n(&a->stand->in_c, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&a->stand->ersetzt, 0, __ATOMIC_RELAXED);
+    sss_platz_t* p = a->platz;
+    uint64_t lauf = __atomic_load_n(&p->lauf, __ATOMIC_RELAXED) + 1;
+    __atomic_store_n(&p->lauf, lauf, __ATOMIC_RELEASE);
 #if defined(SSS_FASER_ASAN)
     __sanitizer_start_switch_fiber(&a->asan_ablage, f->stapel_unten, f->stapel_größe);
 #endif
@@ -1402,6 +1535,8 @@ sss_faser_ausführen(sss_arbeiter_t* a, sss_faser_t* f)
 #endif
     a->läuft = NULL;
     sss_rt_zustand_lesen(&f->zustand);
+    uint64_t erwartet = lauf;
+    if (!__atomic_compare_exchange_n(&p->lauf, &erwartet, lauf + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) a->platz = NULL;
 
     // Nach dem letzten Schritt jedes Zweigs kann `f` schon auf einem anderen Arbeiterfaden laufen
     switch (f->grund)
@@ -1455,6 +1590,29 @@ sss_faser_signal(int signal, siginfo_t* angaben, void* kontext)
 }
 #endif
 
+// Wartet auf einen Platz; 0: Es warten schon genug andere, dieser Arbeiterfaden kann enden
+static int
+sss_arbeiter_ruhen(sss_arbeiter_t* a)
+{
+    SSS_FASER_SPERREN(&sss_ersatz_sperre);
+    // Ein neuer kann seinen Platz schon haben, bevor er hier ankommt
+    int bleiben = a->platz != NULL || a->neu || sss_ersatz_anzahl < SSS_ERSATZ_VORRAT;
+    if (bleiben && a->platz == NULL && !a->neu)
+    {
+        a->danach = sss_ersatz;
+        sss_ersatz = a;
+        sss_ersatz_anzahl += 1;
+    }
+    a->neu = 0;
+    while (bleiben && a->platz == NULL)
+    {
+        sss_bedingung_warten(&a->weckruf, &sss_ersatz_sperre, SSS_FASER_NIE);
+    }
+    if (!bleiben) sss_arbeiter_anzahl -= 1;
+    SSS_FASER_ENTSPERREN(&sss_ersatz_sperre);
+    return bleiben;
+}
+
 static void
 sss_arbeiter_laufen(sss_arbeiter_t* a)
 {
@@ -1468,13 +1626,27 @@ sss_arbeiter_laufen(sss_arbeiter_t* a)
 #else
     // Auf dem vollen Stapel der Faser könnte ein Signal nichts mehr melden
     size_t größe = (size_t)SIGSTKSZ < 65536 ? 65536 : (size_t)SIGSTKSZ;
-    stack_t eigener = { .ss_sp = malloc(größe), .ss_size = größe };
+    a->signalstapel = malloc(größe);
+    stack_t eigener = { .ss_sp = a->signalstapel, .ss_size = größe };
     if (eigener.ss_sp != NULL) sigaltstack(&eigener, NULL);
 #endif
-    for (;;)
+    __atomic_store_n(&a->stand, sss_fremd_stand_dieser(), __ATOMIC_RELEASE);
+    while (__atomic_load_n(&a->platz, __ATOMIC_ACQUIRE) != NULL || sss_arbeiter_ruhen(a))
     {
-        sss_faser_ausführen(a, sss_nächste_faser(a));
+        sss_faser_ausführen(a, sss_nächste_faser(a->platz));
     }
+
+    // Ohne Platz kennt ihn niemand mehr
+    sss_arbeiter_eigener = NULL;
+#if defined(_WIN32) || defined(WIN32)
+    ConvertFiberToThread();
+#else
+    stack_t keiner = { .ss_flags = SS_DISABLE };
+    sigaltstack(&keiner, NULL);
+    free(a->signalstapel);
+    pthread_cond_destroy(&a->weckruf);
+#endif
+    free(a);
 }
 
 #if defined(_WIN32) || defined(WIN32)
@@ -1493,11 +1665,17 @@ sss_arbeiter_einstieg(void* arbeiter)
 }
 #endif
 
+#if defined(_WIN32) || defined(WIN32)
+typedef unsigned (__stdcall *sss_hilfsfaden_t)(void*);
+#else
+typedef void* (*sss_hilfsfaden_t)(void*);
+#endif
+
 static int
-sss_arbeiterfaden_starten(sss_arbeiter_t* a)
+sss_hilfsfaden_starten(sss_hilfsfaden_t einstieg, void* daten)
 {
 #if defined(_WIN32) || defined(WIN32)
-    uintptr_t faden = _beginthreadex(NULL, (unsigned)SSS_FASER_ARBEITER_MIN, sss_arbeiter_einstieg, a,
+    uintptr_t faden = _beginthreadex(NULL, (unsigned)SSS_FASER_ARBEITER_MIN, einstieg, daten,
         STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
     if (faden == 0) return 0;
     CloseHandle((HANDLE)faden);
@@ -1508,20 +1686,201 @@ sss_arbeiterfaden_starten(sss_arbeiter_t* a)
     pthread_t faden;
     int gut = pthread_attr_setstacksize(&merkmale, (size_t)SSS_FASER_ARBEITER_MIN) == 0 &&
         pthread_attr_setdetachstate(&merkmale, PTHREAD_CREATE_DETACHED) == 0 &&
-        pthread_create(&faden, &merkmale, sss_arbeiter_einstieg, a) == 0;
+        pthread_create(&faden, &merkmale, einstieg, daten) == 0;
     pthread_attr_destroy(&merkmale);
     return gut;
 #endif
 }
 
+// NULL: geht nicht. Ohne `p` wartet er, bis ihm jemand einen Platz gibt
+static sss_arbeiter_t*
+sss_arbeiter_starten(sss_platz_t* p)
+{
+    sss_arbeiter_t* a = (sss_arbeiter_t*)calloc(1, sizeof(sss_arbeiter_t));
+    if (a == NULL) return NULL;
+    sss_bedingung_init(&a->weckruf);
+    a->platz = p;
+    a->neu = p == NULL;
+    if (p != NULL) p->arbeiter = a;
+    if (sss_hilfsfaden_starten(sss_arbeiter_einstieg, a)) return a;
+    if (p != NULL) p->arbeiter = NULL;
+#if !defined(_WIN32) && !defined(WIN32)
+    pthread_cond_destroy(&a->weckruf);
+#endif
+    free(a);
+    return NULL;
+}
+// }}}
+
+// Überwacher {{{
+// Ein eigener Faden. Er greift nur ein, wenn kein Arbeiterfaden schläft, denn sonst findet der die Arbeit: Er stiehlt sie dem,
+// der feststeckt, und wartet auf Fristen und Netz. Wer in zwei Runden hintereinander mit derselben Faser in C steckt, verliert
+// seinen Platz. Ob es noch derselbe Aufruf ist, spielt keine Rolle; die Faser hat den Platz dann jedenfalls lange genug.
+
+static void
+sss_überwacher_schlafen(int64_t nanos, void* uhr)
+{
+#if defined(_WIN32) || defined(WIN32)
+    LARGE_INTEGER bis = { .QuadPart = -(nanos / 100) };
+    if (uhr != NULL && SetWaitableTimer((HANDLE)uhr, &bis, 0, NULL, NULL, FALSE))
+    {
+        WaitForSingleObject((HANDLE)uhr, INFINITE);
+        return;
+    }
+    Sleep((DWORD)((nanos + 999999) / 1000000));
+#else
+    (void)uhr;
+    struct timespec dauer = { .tv_sec = 0, .tv_nsec = (long)nanos };
+    nanosleep(&dauer, NULL);
+#endif
+}
+
+// Für so viele Plätze gäbe es Arbeit
+static int64_t
+sss_überwacher_bedarf(void)
+{
+    int64_t erg = sss_liste_anzahl(&sss_gemeinsam);
+    for (int i = 0; i < sss_plätze_anzahl; ++i)
+    {
+        erg += sss_liste_anzahl(&sss_plätze[i].bereit);
+    }
+    // Auf die nächste Frist und auf das Netz muss jemand achten
+    int wacht = sss_netz_bereit() || __atomic_load_n(&sss_nächste_frist, __ATOMIC_SEQ_CST) != SSS_FASER_NIE;
+    return erg == 0 && wacht ? 1 : erg;
+}
+
+static sss_arbeiter_t*
+sss_ersatz_holen(void)
+{
+    SSS_FASER_SPERREN(&sss_ersatz_sperre);
+    sss_arbeiter_t* a = sss_ersatz;
+    int starten = a == NULL && sss_arbeiter_anzahl < SSS_ARBEITER_HÖCHSTENS;
+    if (a != NULL)
+    {
+        sss_ersatz = a->danach;
+        sss_ersatz_anzahl -= 1;
+    }
+    SSS_FASER_ENTSPERREN(&sss_ersatz_sperre);
+    if (!starten) return a;
+
+    a = sss_arbeiter_starten(NULL);
+    SSS_FASER_SPERREN(&sss_ersatz_sperre);
+    if (a != NULL) sss_arbeiter_anzahl += 1;
+    SSS_FASER_ENTSPERREN(&sss_ersatz_sperre);
+    return a;
+}
+
+// Gibt den Platz von dem, der dort seit `lauf` dieselbe Faser ausführt, an einen anderen; 0: Es gibt keinen mehr
+static int
+sss_platz_umbesetzen(sss_platz_t* p, uint64_t lauf)
+{
+    sss_arbeiter_t* ersatz = sss_ersatz_holen();
+    if (ersatz == NULL) return 0;
+
+    // Zuerst das Zeichen: Danach kann der Faden schon enden. Kam die Faser gerade zurück, gibt sie einmal unnötig nach
+    __atomic_store_n(&p->arbeiter->stand->ersetzt, 1, __ATOMIC_RELAXED);
+    int gut = __atomic_compare_exchange_n(&p->lauf, &lauf, lauf + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    if (gut) p->arbeiter = ersatz;
+
+    SSS_FASER_SPERREN(&sss_ersatz_sperre);
+    if (gut)
+    {
+        ersatz->neu = 0; // sonst trüge er sich nach dem Verlust dieses Platzes nicht ein, und niemand fände ihn wieder
+        __atomic_store_n(&ersatz->platz, p, __ATOMIC_RELEASE);
+        sss_bedingung_wecken(&ersatz->weckruf);
+    }
+    else
+    {
+        ersatz->danach = sss_ersatz;
+        sss_ersatz = ersatz;
+        sss_ersatz_anzahl += 1;
+    }
+    SSS_FASER_ENTSPERREN(&sss_ersatz_sperre);
+    return 1;
+}
+
+static void
+sss_überwacher_laufen(void)
+{
+    void* uhr = NULL;
+#if defined(_WIN32) || defined(WIN32)
+    // Sleep wacht nur etwa alle 16 ms auf
+#if !defined(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION)
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+    uhr = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+#endif
+    int64_t abstand = SSS_ÜBERWACHER_KURZ;
+    int ruhig = 0;
+    for (;;)
+    {
+        sss_überwacher_schlafen(abstand, uhr);
+        abstand = abstand * 2 > SSS_ÜBERWACHER_LANG ? SSS_ÜBERWACHER_LANG : abstand * 2;
+
+        if (__atomic_load_n(&sss_schläfer_anzahl, __ATOMIC_SEQ_CST) > 0)
+        {
+            ruhig += 1;
+            if (ruhig < SSS_ÜBERWACHER_RUHE) continue;
+            SSS_FASER_SPERREN(&sss_schlaf_sperre);
+            sss_überwacher_ruht = sss_schläfer_anzahl > 0;
+            while (sss_überwacher_ruht)
+            {
+                sss_bedingung_warten(&sss_überwacher_weckruf, &sss_schlaf_sperre, SSS_FASER_NIE);
+            }
+            SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
+            abstand = SSS_ÜBERWACHER_KURZ;
+            ruhig = 0;
+            continue;
+        }
+        ruhig = 0;
+        int64_t bedarf = sss_überwacher_bedarf();
+        for (int i = 0; i < sss_plätze_anzahl; ++i)
+        {
+            sss_platz_t* p = &sss_plätze[i];
+            uint64_t lauf = __atomic_load_n(&p->lauf, __ATOMIC_ACQUIRE);
+            // Wer einen Platz hat, endet nicht, und nehmen kann ihn nur der Überwacher. `stand` gilt also noch
+            sss_fremd_stand_t* stand = p->arbeiter != NULL ? __atomic_load_n(&p->arbeiter->stand, __ATOMIC_ACQUIRE) : NULL;
+            int in_c = lauf % 2 != 0 && stand != NULL && __atomic_load_n(&stand->in_c, __ATOMIC_RELAXED) != 0;
+            int fest = in_c && p->gesehen == lauf;
+            p->gesehen = in_c ? lauf : 0;
+            if (!fest || bedarf <= 0) continue;
+            if (!sss_platz_umbesetzen(p, lauf)) break;
+            p->gesehen = 0;
+            bedarf -= 1;
+            abstand = SSS_ÜBERWACHER_KURZ;
+        }
+    }
+}
+
+#if defined(_WIN32) || defined(WIN32)
+static unsigned __stdcall
+sss_überwacher_einstieg(void* ungenutzt)
+{
+    (void)ungenutzt;
+    sss_überwacher_laufen();
+    return 0;
+}
+#else
+static void*
+sss_überwacher_einstieg(void* ungenutzt)
+{
+    (void)ungenutzt;
+    sss_überwacher_laufen();
+    return NULL;
+}
+#endif
+// }}}
+
+// Anlaufen und Dienste {{{
+
 // Startet beim ersten Mal die Arbeiterfäden; 0, wenn nicht einer davon läuft
 static int
 sss_arbeiter_bereitstellen(void)
 {
-    if (__atomic_load_n(&sss_arbeiter_alle, __ATOMIC_ACQUIRE) != NULL) return 1;
+    if (__atomic_load_n(&sss_plätze, __ATOMIC_ACQUIRE) != NULL) return 1;
 
     SSS_FASER_SPERREN(&sss_anlegen_sperre);
-    if (sss_arbeiter_alle == NULL)
+    if (sss_plätze == NULL)
     {
 #if defined(_WIN32) || defined(WIN32)
         int64_t kerne = (int64_t)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
@@ -1529,11 +1888,11 @@ sss_arbeiter_bereitstellen(void)
         int64_t kerne = (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
 #endif
         if (kerne < 1) kerne = 1;
-        size_t größe = (size_t)kerne * sizeof(sss_arbeiter_t);
+        size_t größe = (size_t)kerne * sizeof(sss_platz_t);
 #if defined(_WIN32) || defined(WIN32)
-        sss_arbeiter_t* alle = (sss_arbeiter_t*)_aligned_malloc(größe, _Alignof(sss_arbeiter_t));
+        sss_platz_t* alle = (sss_platz_t*)_aligned_malloc(größe, _Alignof(sss_platz_t));
 #else
-        sss_arbeiter_t* alle = (sss_arbeiter_t*)aligned_alloc(_Alignof(sss_arbeiter_t), größe);
+        sss_platz_t* alle = (sss_platz_t*)aligned_alloc(_Alignof(sss_platz_t), größe);
 #endif
         if (alle != NULL)
         {
@@ -1555,18 +1914,22 @@ sss_arbeiter_bereitstellen(void)
 #endif
             }
             // Die Zahl steht fest, bevor der erste läuft: Er geht beim Suchen alle durch. Ein Platz ohne Faden schadet nicht
-            sss_arbeiter_anzahl = (int)kerne;
-            __atomic_store_n(&sss_arbeiter_alle, alle, __ATOMIC_RELEASE);
-            int laufend = 0;
+            sss_plätze_anzahl = (int)kerne;
+            __atomic_store_n(&sss_plätze, alle, __ATOMIC_RELEASE);
+            int64_t laufend = 0;
             for (int64_t i = 0; i < kerne; ++i)
             {
-                laufend += sss_arbeiterfaden_starten(&alle[i]);
+                laufend += sss_arbeiter_starten(&alle[i]) != NULL;
             }
             if (laufend == 0) sss_faden_panik("Für Fasern ließ sich kein Arbeiterfaden starten");
+            sss_arbeiter_anzahl = laufend; // vor dem Überwacher zählt niemand mit
+            sss_bedingung_init(&sss_überwacher_weckruf);
+            // Ohne ihn hält ein Aufruf in C seinen Platz auf, sonst fehlt nichts
+            (void)sss_hilfsfaden_starten(sss_überwacher_einstieg, NULL);
         }
     }
     SSS_FASER_ENTSPERREN(&sss_anlegen_sperre);
-    return sss_arbeiter_alle != NULL;
+    return sss_plätze != NULL;
 }
 
 // Legt beim ersten Mal den Anschluss an. Auch wenn nur Fäden warten, holen die Arbeiterfäden die Meldungen ab
@@ -1591,6 +1954,23 @@ sss_faser_dienst(int64_t welcher, int64_t argument)
     switch (welcher)
     {
         case SSS_FASER_DIENST_IN_FASER:      return sss_faser_diese() != NULL;
+#if !defined(SSS_FASER_VM)
+        case SSS_FASER_DIENST_ZUSAMMENHALTEN:
+        {
+            sss_faser_t* f = sss_faser_diese();
+            if (f != NULL) f->zusammengehalten += 1;
+            return 0;
+        }
+        case SSS_FASER_DIENST_LOSLASSEN:
+        {
+            sss_faser_t* f = sss_faser_diese();
+            if (f == NULL) return 0;
+            if (f->zusammengehalten == 0) sss_faden_panik(SSS_FASER_MELDUNG_FREIGEBEN);
+            f->zusammengehalten -= 1;
+            if (__atomic_load_n(&sss_fremd_stand_dieser()->ersetzt, __ATOMIC_RELAXED) != 0) sss_faser_aus_c();
+            return 0;
+        }
+#endif
         case SSS_FASER_DIENST_PUNKT_NEHMEN:  return sss_netz_bereitstellen() ? (int64_t)(intptr_t)sss_netzpunkt_nehmen() : 0;
         case SSS_FASER_DIENST_PUNKT_ABGEBEN: sss_netzpunkt_abgeben(p); return 0;
         case SSS_FASER_DIENST_ANMELDEN:      return sss_netz_bereitstellen() ? sss_netz_anmelden(argument) : -1;
@@ -1621,6 +2001,7 @@ sss_rt_faser_starten(void* routine, void* daten, uint64_t stapel_größe, const 
     if (f == NULL) return 0;
     f->routine = routine;
     f->daten = daten;
+    f->zusammengehalten = 0;
     memcpy(f->umgebung, umgebung, (size_t)sss_umgebung_größe);
     uint32_t index = sss_faden_index_neu();
     memcpy(f->umgebung, &index, sizeof(index));
@@ -1646,8 +2027,23 @@ sss_rt_faser_starten(void* routine, void* daten, uint64_t stapel_größe, const 
 void
 sss_rt_faser_nachgeben(void)
 {
-    sss_faser_t* f = sss_faser_diese();
-    if (f != NULL) sss_faser_anhalten(f, SSS_FASER_GIBT_NACH);
+    sss_faser_aus_c();
+}
+
+// Um jeden Aufruf in C, in Programmen mit Fasern: So bemerkt der Überwacher, wer dort feststeckt. Das Backend x64 schreibt
+// dasselbe als Befehle in den Code
+void
+sss_rt_fremd_anfang(void)
+{
+    __atomic_store_n(&sss_fremd_stand_dieser()->in_c, 1, __ATOMIC_RELAXED);
+}
+
+void
+sss_rt_fremd_ende(void)
+{
+    sss_fremd_stand_t* stand = sss_fremd_stand_dieser();
+    __atomic_store_n(&stand->in_c, 0, __ATOMIC_RELAXED);
+    if (__atomic_load_n(&stand->ersetzt, __ATOMIC_RELAXED) != 0) sss_faser_aus_c();
 }
 
 int64_t

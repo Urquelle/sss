@@ -218,8 +218,8 @@ Ausführen || () -> G32
   and fibers may share the same lock and the same channel.
 - `Faser/Nachgeben()` lets other fibers run. In native programs a fiber that computes for a long time needs it; the VM
   switches by itself.
-- **They change threads:** After every wait a fiber may continue on another thread. C libraries that are tied to one thread,
-  such as windows, COM or OpenGL, belong in a real thread.
+- **They change threads:** After every wait and after every call into C a fiber may continue on another thread. C libraries
+  that are tied to one thread, such as windows, COM or OpenGL, belong in a real thread.
 - **Memory:** A waiting fiber occupies about 10 KB natively and about 30 KB in the VM. `Starten(routine; daten; stapel)` changes the room for local variables,
   1 MiB by default; only what the fiber uses is occupied.
 - **Many fibers on Linux:** `vm.max_map_count = 65530`, the default of many systems, is enough for about 32,000. After that
@@ -239,8 +239,24 @@ Very many connections need higher limits: `HttpGrenzen/verbindungen` (256 by def
 `vm.max_map_count`. There, 100,000 idle connections occupy about 3 GB and no CPU time. `d/beispiel_faser_http.sss` is a
 complete example.
 
-Whatever else waits in C still holds its worker thread: files, resolving a host name without a deadline, and
-`Parallel/Warten`.
+### C calls in fibers
+
+Waiting in C does not hold up the other fibers either: reading a file, resolving a host name, `Parallel/Warten` or a library
+of your own. If a call stays there for longer and other fibers have work to do, another thread takes them over. Nothing has
+to be announced. Every call that waits in C at the same time does occupy a thread, though, 10,000 at most.
+
+Some libraries remember something per thread between two calls, for example the last error. `Zusammenhalten` keeps such calls
+on the same thread:
+
+```sss fragment
+Faser/Zusammenhalten().
+final Faser/Freigeben().
+## the calls that belong together go here
+```
+
+In between the fiber must not wait, for instance for a `Sperre` or the network; that is a runtime error. The calls can be
+nested, and in a thread they do nothing. `errno` and `GetLastError` need nothing, both move with the fiber.
+`d/beispiel_faser_c.sss` is a complete example.
 
 ## Sharing an allocator
 

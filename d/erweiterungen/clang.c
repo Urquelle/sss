@@ -115,6 +115,7 @@ static const char vorspann[] =
     "void sss_rt_init(G64, const char* const*, const G64*, G64); void sss_rt_modul_bereit(void);\n"
     "void* sss_rt_alloka(G64); G64 sss_rt_marke_laden(void); void sss_rt_marke_setzen(G64);\n"
     "void* sss_rt_umgebung_laden(void); void sss_rt_umgebung_merken(void*);\n"
+    "void sss_rt_fremd_anfang(void); void sss_rt_fremd_ende(void);\n"
     "void* sss_rt_callback_betreten(void); void* sss_rt_export_betreten(const Modul*);\n"
     "void sss_rt_kopieren(void*, const void*, G64); void sss_rt_nullen(void*, const void*, G64);\n"
     "void sss_rt_speicher_setzen(void*, G64, G64); G64 sss_rt_speicher_vergleichen(const void*, const void*, G64);\n"
@@ -388,6 +389,18 @@ web_hülle(bau_t* b, int64_t nummer, const SSS_routine_t* r)
     schreib(b, "%s; }\n", r->rückgabe != SSS_TYP_EINHEIT ? ")" : "");
 }
 
+// Die Adresse von errno gehört dem Faden; bis zu ihrer Benutzung darf die Faser ihn nicht wechseln
+static int
+ist_fehlerstelle(const SSS_routine_t* r)
+{
+    static const char* const namen[] = { "_errno", "__errno_location" };
+    for (size_t i = 0; i < sizeof(namen) / sizeof(namen[0]); ++i)
+    {
+        if ((size_t)r->symbol.größe == strlen(namen[i]) && memcmp(r->symbol.daten, namen[i], strlen(namen[i])) == 0) return 1;
+    }
+    return 0;
+}
+
 static void
 aufruf(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_befehl_t* a)
 {
@@ -407,6 +420,9 @@ aufruf(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_bef
     {
         nicht_null(b, a, a->links);
     }
+    // Steckt der Aufruf in C fest, bekommt ein anderer Faden die übrigen Fasern
+    int überwacht = fremd && b->fasern && b->p.ziel != SSS_ZIEL_WEB && !ist_fehlerstelle(&ziel);
+    if (überwacht) schreib(b, "sss_rt_fremd_anfang(); ");
     // Kommt eine Schablone zurück, ist das letzte Argument nicht für C, sondern die Adresse für sie
     int schablone = ziel.register1 != 0;
     int64_t argumente = a->argumente - schablone;
@@ -455,6 +471,7 @@ aufruf(bau_t* b, const routine_t* f, int64_t block, int64_t index, const SSS_bef
         schreib(b, " __builtin_memcpy(P(v%lld), &s, sizeof(s)); }",
             (long long)b->e->Argument(b->lauf, f->nummer, block, index, argumente));
     }
+    if (überwacht) schreib(b, " sss_rt_fremd_ende();");
     if (f->ergebnis && a->ziel >= 0)
     {
         schreib(b, " ");
@@ -1169,13 +1186,17 @@ einstieg(bau_t* b, int64_t nummer, const SSS_routine_t* r, char art)
     kopf(b, nummer, r, art);
     schreib(b, " { Z u = (Z)%s; ", art == 'c' ? "sss_rt_callback_betreten()" : "sss_rt_export_betreten(&modul)");
     int nische = (r->merkmale & SSS_ROUTINE_RÜCKGABE_NISCHE) != 0;
-    schreib(b, "%sf%lld(", r->rückgabe == SSS_TYP_EINHEIT ? "" : nische ? "return AN(Z, " : "return ", (long long)nummer);
+    int fasern = art == 'c' && b->fasern && b->p.ziel != SSS_ZIEL_WEB;
+    if (fasern && r->rückgabe != SSS_TYP_EINHEIT) schreib(b, "__auto_type e = %sf%lld(", nische ? "AN(Z, " : "", (long long)nummer);
+    else schreib(b, "%sf%lld(", r->rückgabe == SSS_TYP_EINHEIT ? "" : nische ? "return AN(Z, " : "return ", (long long)nummer);
     for (int64_t i = 0; i < r->parameter; ++i)
     {
         int adresse = (b->e->ParameterMerkmale(b->lauf, nummer, i) & SSS_PARAMETER_NISCHE) != 0;
         schreib(b, "%sp%lld, ", adresse ? "(Z)&" : "", (long long)i);
     }
-    schreib(b, "u)%s; }\n", nische ? ")" : "");
+    schreib(b, "u)%s;", nische ? ")" : "");
+    if (fasern) schreib(b, " sss_rt_fremd_anfang();%s", r->rückgabe != SSS_TYP_EINHEIT ? " return e;" : "");
+    schreib(b, " }\n");
 }
 
 // --- Programm ---

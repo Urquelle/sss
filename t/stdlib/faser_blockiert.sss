@@ -1,0 +1,231 @@
+## Prüfprogramm für Fasern, die in C feststecken (k/fibers.md, 5): Ihren Platz bekommen die übrigen. Jede wartet hier auf
+## etwas, das erst eine später gestartete Faser auslöst. Ohne Ersatzfäden liefe die Wartezeit ab, und das zählt als Verstoß.
+
+#import "std/c.sss".
+#import "std/kern.sss".
+#import "std/parallel.sss".
+#import "std/speicher.sss".
+Atomar || #import "std/atomar.sss".
+Faser  || #import "std/faser.sss".
+
+FASERN  || 300. ## mehr, als ein Rechner Kerne hat
+GEDULD  || 20000. ## ms
+RUNDEN  || 3.
+FÄDEN   || 100. ## so viele Fasern warten auf einen echten Faden
+KENNUNG || 1618.
+
+verstöße | N64.
+drin     | N64. ## so viele stehen vor dem Aufruf in C oder darin
+fertig   | Semaphor.
+
+Soll || (bedingung | Bool) { wenn ¬bedingung { Atomar/Addieren(&verstöße; 1). } }
+
+Starte || (routine | (*T); daten | *?T)
+{
+    fehler |= Faser/Starten(routine; daten).
+    Soll(fehler/IstIo()).
+}
+
+WarteAuf || (anzahl | N64) { für i | 0..anzahl { fertig/Nehmen(). } }
+
+## Ein Tor, vor dem der Faden in C wartet, bis es jemand öffnet {{{
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    FadenEintrag || schablone { größe, benutzt, faden, prozess | N32. vorrang, abstand | G32. merkmale | N32. }
+    ALLE_FÄDEN || 4. ## TH32CS_SNAPTHREAD
+    Kern || fremd »kernel32«
+    {
+        EreignisNeu    || (schutz | N64; von_hand, offen | G32; name | N64) -> N64 = »CreateEventW«.
+        EreignisSetzen || (ereignis | N64) -> G32 = »SetEvent«.
+        EreignisWarten || (ereignis | N64; ms | N32) -> N32 = »WaitForSingleObject«.
+        Schließen      || (kennung | N64) -> G32 = »CloseHandle«.
+        FadenNummer    || () -> N32 = »GetCurrentThreadId«.
+        ProzessNummer  || () -> N32 = »GetCurrentProcessId«.
+        Aufnahme       || (was, prozess | N32) -> N64 = »CreateToolhelp32Snapshot«.
+        ErsterFaden    || (aufnahme | N64; eintrag | *FadenEintrag) -> G32 = »Thread32First«.
+        NächsterFaden  || (aufnahme | N64; eintrag | *FadenEintrag) -> G32 = »Thread32Next«.
+    }
+
+    Tor || schablone { ereignis | N64. }
+    impl Tor
+    {
+        Neu    || () -> Tor { ergo { /ereignis = Kern/EreignisNeu(0; 1; 0; 0) }. }
+        Öffnen || (*ego) { Soll(Kern/EreignisSetzen(ego/ereignis) != 0). }
+        ## Ob es aufging
+        Warten || (*ego) -> Bool { ergo Kern/EreignisWarten(ego/ereignis; GEDULD) == 0. }
+        Weg    || (*ego) { Kern/Schließen(ego/ereignis). }
+    }
+    FadenNummer || () -> N64 { ergo N64(Kern/FadenNummer()). }
+    FädenImProzess || () -> N64
+    {
+        erg | N64 = 0.
+        aufnahme |= Kern/Aufnahme(ALLE_FÄDEN; 0).
+        final Kern/Schließen(aufnahme).
+        eintrag | FadenEintrag = { /größe = N32(TypGröße(FadenEintrag)) }.
+        gefunden |= Kern/ErsterFaden(aufnahme; &eintrag).
+        solange gefunden != 0
+        {
+            wenn eintrag/prozess == Kern/ProzessNummer() { erg += 1. }
+            gefunden = Kern/NächsterFaden(aufnahme; &eintrag).
+        }
+        ergo erg.
+    }
+}
+sonst
+{
+    TorPoll || schablone { kennung | G32. will, ist | G16. }
+    Kern || fremd »c«
+    {
+        Leitung     || (enden | *G32) -> G32 = »pipe«.
+        Warten      || (stellen | *TorPoll; anzahl | N64; ms | G32) -> G32 = »poll«.
+        Schließen   || (kennung | G32) -> G32 = »close«.
+        FadenNummer || () -> N64 = »pthread_self«.
+        Öffnen      || (pfad | [*]N8) -> N64 = »opendir«.
+        Lesen       || (verzeichnis | N64) -> N64 = »readdir«.
+        Zumachen    || (verzeichnis | N64) -> G32 = »closedir«.
+    }
+
+    Tor || schablone { enden | [2]G32. }
+    impl Tor
+    {
+        Neu || () -> Tor
+        {
+            t | Tor = {}.
+            Soll(Kern/Leitung(&t/enden[0]) == 0).
+            ergo t.
+        }
+        ## Ist das andere Ende zu, kehrt poll bei allen zurück
+        Öffnen || (*ego) { Soll(Kern/Schließen(ego/enden[1]) == 0). }
+        Warten || (*ego) -> Bool
+        {
+            p | TorPoll = { /kennung = ego/enden[0]; /will = 1 }.
+            ergo Kern/Warten(&p; 1; GEDULD) == 1.
+        }
+        Weg || (*ego) { Kern/Schließen(ego/enden[0]). }
+    }
+    FadenNummer || () -> N64 { ergo Kern/FadenNummer(). }
+    FädenImProzess || () -> N64
+    {
+        erg | N64 = 0.
+        verzeichnis |= Kern/Öffnen("/proc/self/task"/daten).
+        wenn verzeichnis == 0 { ergo 0. }
+        final Kern/Zumachen(verzeichnis).
+        solange Kern/Lesen(verzeichnis) != 0 { erg += 1. } ## mit ».« und »..«
+        ergo erg.
+    }
+}
+
+tor | Tor.
+
+## Solange das Tor zu ist, rechnen, warten und sperren sie
+ÜBRIGE          || 50.
+ÜBRIGE_SCHRITTE || 20.
+gemeinsam | Sperre.
+summe     | N64.
+Übrige || (nummer | *N64)
+{
+    für i | 0..ÜBRIGE_SCHRITTE
+    {
+        gemeinsam/Sperren().
+        Atomar/Speichern(&summe; Atomar/Laden(&summe) + 1).
+        gemeinsam/Entsperren().
+        wenn i % 10 == 0 { Schlafen(1). }
+    }
+    fertig/Abgeben().
+}
+
+Öffnet || (anzahl | *N64)
+{
+    ## Erst wenn alle feststecken können; wer noch vor dem Aufruf steht, findet das Tor schon offen. Dasselbe für die übrigen
+    solange Atomar/Laden(&drin) < *anzahl ∨ Atomar/Laden(&summe) < ÜBRIGE * ÜBRIGE_SCHRITTE { Faser/Nachgeben(). }
+    tor/Öffnen().
+    fertig/Abgeben().
+}
+
+## Startet `anzahl` Mal `routine` mit ihrer Nummer, dann die übrigen und die Faser, die das Tor öffnet
+nummern | [FASERN]N64.
+Lauf || (routine | (*N64); anzahl | N64)
+{
+    alle |= anzahl.
+    tor = Tor/Neu().
+    Atomar/Speichern(&drin; 0).
+    Atomar/Speichern(&summe; 0).
+    für i | 0..anzahl
+    {
+        nummern[i] = N64(i) + 1.
+        Starte(routine; &nummern[i]).
+    }
+    für i | 0..ÜBRIGE { Starte(Übrige; &alle). }
+    Starte(Öffnet; &alle).
+    WarteAuf(anzahl + ÜBRIGE + 1).
+    tor/Weg().
+}
+## }}}
+
+## Auch was danach steht, ist noch da: lokale Variablen, umgebung und die Fehlerkennung
+Steckt || (nummer | *N64)
+{
+    eigene |= *nummer * 7.
+    index |= umgebung/thread_index.
+    CFehlerkennungSetzen(CGanz(*nummer)).
+    Atomar/Addieren(&drin; 1).
+    Soll(tor/Warten()).
+    Soll(CFehlerkennung() == CGanz(*nummer)).
+    Soll(eigene == *nummer * 7 ∧ umgebung/thread_index == index).
+    fertig/Abgeben().
+}
+
+## Zusammenhalten: derselbe Faden vor und nach dem Aufruf, auch wenn der Platz inzwischen weg ist
+Zusammen || (nummer | *N64)
+{
+    {
+        Faser/Zusammenhalten().
+        final Faser/Freigeben().
+        vorher |= FadenNummer().
+        Atomar/Addieren(&drin; 1).
+        Soll(tor/Warten()).
+        {
+            Faser/Zusammenhalten().
+            final Faser/Freigeben().
+            Soll(FadenNummer() == vorher).
+        }
+        Faser/Nachgeben().
+        Soll(FadenNummer() == vorher).
+    }
+    Faser/Nachgeben().
+    fertig/Abgeben().
+}
+
+## Wer auf einen echten Faden wartet, steckt genauso fest
+Öffner || (ungenutzt | *N64) { Soll(tor/Warten()). }
+WartetAufFaden || (nummer | *N64)
+{
+    faden; fehler |= Starten(Öffner; nummer; 65536).
+    Soll(fehler/IstIo()).
+    Atomar/Addieren(&drin; 1).
+    Warten(&faden).
+    fertig/Abgeben().
+}
+
+## Ersatzfäden enden, wenn niemand sie mehr braucht; nur ein Vorrat bleibt. Blieben von jedem Lauf welche übrig, wären es
+## jetzt weit mehr als FASERN
+PrüfeFädenEnden || ()
+{
+    für ms | 0..GEDULD
+    {
+        wenn FädenImProzess() < FASERN { ergo. }
+        Schlafen(1).
+    }
+    Soll(unwahr).
+}
+
+Ausführen || () -> G32
+{
+    für runde | 0..RUNDEN { Lauf(Steckt; FASERN). }
+    Lauf(Zusammen; FASERN).
+    Lauf(WartetAufFaden; FÄDEN).
+    PrüfeFädenEnden().
+    wenn verstöße != 0 { #ausgabe verstöße. ergo 1. }
+    #ausgabe KENNUNG
+    ergo 0.
+}
