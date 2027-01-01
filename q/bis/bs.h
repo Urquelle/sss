@@ -204,11 +204,12 @@ w32 bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe);
 
 // Trennt stdin und stdout des Prozesses von dem, was das laufende Programm benutzt: `ein` und `aus` sind danach die
 // ursprünglichen. Das Programm schreibt (auch stderr) in eine Leitung mit dem Ende `programm` und liest aus einer, die
-// `eingabe` füllt; wird `eingabe` geschlossen, sieht es das Ende
-w32 bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm, FILE** eingabe);
+// `eingabe` füllt; wird `eingabe` geschlossen, sieht es das Ende. `einwurf` schreibt in dieselbe Leitung wie das Programm,
+// wohin dessen stdout auch zeigt; `programm` endet erst, wenn auch `einwurf` geschlossen ist
+w32 bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm, FILE** eingabe, FILE** einwurf);
 // Das Programm liest seine Eingabe ab jetzt aus dieser Datei (UTF-8); `unwahr`, wenn sie sich nicht öffnen lässt
 w32 bis_bs_eingabe_aus_datei(const char* pfad);
-// Schließt die Ausgabe des Programms: `programm` endet, sobald alles gelesen ist
+// Schließt die Ausgabe des Programms: Ohne `einwurf` endet `programm`, sobald alles gelesen ist
 void bis_bs_leitungen_programm_schließen(void);
 // Beendet den Prozess, auch wenn Fäden noch in einer Leitung lesen; `exit` würde auf deren Ströme warten.
 // Schreibt nichts mehr weg, was in Puffern liegt

@@ -784,7 +784,7 @@ bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe)
 }
 
 w32
-bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm, FILE** eingabe)
+bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm, FILE** eingabe, FILE** einwurf)
 {
     fflush(stdout);
     fflush(stderr);
@@ -804,14 +804,14 @@ bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm, FILE** eingabe
         return false;
     }
     _close(ein_enden[0]);
-    _close(enden[1]);
     (void)_setmode(ein_fd, _O_BINARY);
     (void)_setmode(aus_fd, _O_BINARY);
     *ein = _fdopen(ein_fd, "rb");
     *aus = _fdopen(aus_fd, "wb");
     *programm = _fdopen(enden[0], "rb");
     *eingabe = _fdopen(ein_enden[1], "wb");
-    return *ein != NULL && *aus != NULL && *programm != NULL && *eingabe != NULL;
+    *einwurf = _fdopen(enden[1], "wb");
+    return *ein != NULL && *aus != NULL && *programm != NULL && *eingabe != NULL && *einwurf != NULL;
 }
 
 w32

@@ -95,6 +95,30 @@ Ausführen || () -> G32 { AusgabeZeile(»da«). P/Schlafen(60000). ergo 0. }
     ergo 7.
 }
 `,
+    // Zeile 10 folgt auf jede Ausgabe
+    zählt: `${KOPF}Ausführen || () -> G32
+{
+    summe | G32.
+    für i | 0..300
+    {
+        AusgabeZeile(»Zeile {}«; i).
+        summe += i.
+    }
+    ergo 0.
+}
+`,
+    // Gibt ein ä in zwei Hälften aus; Zeile 10 steht dazwischen
+    zerteilt: `${KOPF}Ausführen || () -> G32
+{
+    aus | Konsole.
+    oben | [1]N8 = { 195 }. unten | [1]N8 = { 164 }.
+    n; fehler |= aus/SchreibeRoh(oben).
+    annahme(fehler/IstIo() ∧ n == 1).
+    m; danach |= aus/SchreibeRoh(unten).
+    annahme(danach/IstIo() ∧ m == 1).
+    ergo 0.
+}
+`,
     // Liest nie etwas
     taub: `${KOPF}P || #import "std/parallel.sss".
 Ausführen || () -> G32
@@ -179,6 +203,12 @@ class Sitzung {
     get ausgabe() {
         return this.nachrichten.filter((n) => n.event === 'output' && n.body.category === 'stdout')
             .map((n) => n.body.output).join('');
+    }
+    // Was vor dem soundsovielten `stopped` ankam
+    ausgabeVorHalt(nummer) {
+        const halt = this.nachrichten.filter((n) => n.event === 'stopped')[nummer - 1];
+        return this.nachrichten.slice(0, this.nachrichten.indexOf(halt))
+            .filter((n) => n.event === 'output' && n.body.category === 'stdout').map((n) => n.body.output).join('');
     }
     gibtAus(text) { return this.bis(`Ausgabe ${JSON.stringify(text)}`, () => this.ausgabe.includes(text)); }
 
@@ -271,6 +301,25 @@ const fälle = {
         gleich(s.ausgabe, 'da\nwach\n', 'Ausgabe am Haltepunkt');
         s.senden('continue', { threadId: 1 });
         gleich((await s.ereignis('exited')).body.exitCode, 5, 'Rückgabewert');
+    },
+    async 'Beim Halt ist alles da, was das Programm vorher ausgab'(s) {
+        await s.starten('zählt', {}, 10);
+        let soll = '';
+        for (let n = 0; n < 300; n += 1) {
+            soll += `Zeile ${n}\n`;
+            await s.ereignis('stopped', n + 1);
+            gleich(s.ausgabeVorHalt(n + 1), soll, `Ausgabe beim ${n + 1}. Halt`);
+            s.senden('continue', { threadId: 1 });
+        }
+        gleich((await s.ereignis('exited')).body.exitCode, 0, 'Rückgabewert');
+    },
+    async 'Ein Halt mitten in einem Zeichen zerreißt es nicht'(s) {
+        await s.starten('zerteilt', {}, 10);
+        await s.ereignis('stopped');
+        gleich(s.ausgabe, '', 'halbes Zeichen');
+        s.senden('continue', { threadId: 1 });
+        gleich((await s.ereignis('exited')).body.exitCode, 0, 'Rückgabewert');
+        gleich(s.ausgabe, 'ä', 'ganzes Zeichen');
     },
     async 'Hängt ein Programm ohne Fäden in C, beendet es Trennen'(s) {
         await s.starten('schläft lange');

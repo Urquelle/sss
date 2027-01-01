@@ -32,6 +32,8 @@ struct SPF_inspektor_leitung_t
     void (*Schreiben)(void* kontext, BIS_text_t nachricht);
     // Das Programm ist fertig: was es ausgegeben hat, soll vor den nächsten Nachrichten ankommen. Darf NULL sein
     void (*ProgrammFertig)(void* kontext);
+    // Das Programm hält an: Kehrt zurück, wenn verschickt ist, was es bis hierher ausgegeben hat. Darf NULL sein
+    void (*AusgabeAbwarten)(void* kontext);
     // Wechselt zwischen Laufen und Stehen; kommt vor der Nachricht, die es dem Editor sagt. Wartet das Programm auf
     // Eingabe, holt niemand Nachrichten ab: Was dafür bestimmt ist, muss die Leitung selbst zustellen. Darf NULL sein
     void (*Lauf)(void* kontext, SPF_inspektor_lauf_e lauf);

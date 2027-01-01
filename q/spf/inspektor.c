@@ -673,6 +673,10 @@ ins_anhalten(SPF_inspektor_t* i, const SPF_vm_ebene_t* ebene, const char* grund,
     {
         fflush(i->leitung->programm_ausgabe);
     }
+    if (i->leitung->AusgabeAbwarten != NULL)
+    {
+        i->leitung->AusgabeAbwarten(i->leitung->kontext);
+    }
     ins_lauf_melden(i, SPF_INSPEKTOR_STEHT);
 
     BIS_json_schreiber_t* z = ins_ereignis_anfang(i, "stopped");
@@ -1794,6 +1798,12 @@ spf_inspektor_ausführen(
 // --- stdin und stdout ---
 
 #define INS_POST_PLÄTZE 256
+
+// Steht in der Leitung des Programms hinter dem, was es bis zu einem Halt ausgab. Beginnt mit Bytes, die in UTF-8 nie
+// vorkommen; der Mitleser verschickt sie nicht
+#define INS_MARKIERUNG "\xFF\xFEsss-inspektor-halt\xFE\xFF"
+#define INS_MARKIERUNG_GRÖSSE ((g64)sizeof(INS_MARKIERUNG) - 1)
+
 #define INS_RUF_GEDULD_NS 1000000000ULL // so lange gilt Getipptes während eines Aufrufs noch als nächster Ausdruck
 
 typedef struct INS_stdio_t
@@ -1814,6 +1824,8 @@ typedef struct INS_stdio_t
     BIS_faden_t leser;
     BIS_faden_t mitleser;
     w32 mitleser_läuft;
+    FILE* einwurf;           // für die Markierungen; NULL, wenn das Programm fertig ist
+    n64 markierungen;        // so viele hat der Mitleser schon erreicht
 
     // Eingabe des Programms. Schreiben kann warten, wenn es nichts liest, deshalb tut das ein eigener Faden
     BIS_faden_t zusteller;
@@ -2071,48 +2083,120 @@ ins_stdio_aufgeben(void* kontext)
     bis_bs_prozess_abbrechen(0);
 }
 
-// Reicht weiter, was das Programm ausgibt. Ein angebrochenes Zeichen wartet auf den Rest
+// So viele der `größe` Bytes lassen sich verschicken, ohne das letzte Zeichen zu zerreißen
+static g64
+ins_ganze_zeichen(const char* daten, g64 größe)
+{
+    if (größe == 0)
+    {
+        return 0;
+    }
+    g64 anfang = größe - 1;
+    while (anfang > 0 && größe - anfang < 4 && ((n8)daten[anfang] & 0xC0) == 0x80)
+    {
+        anfang -= 1;
+    }
+    n8 erstes = (n8)daten[anfang];
+    g64 länge = erstes >= 0xF0 ? 4 : erstes >= 0xE0 ? 3 : erstes >= 0xC0 ? 2 : 1;
+    return anfang + länge > größe ? anfang : größe;
+}
+
+// Wo die erste Markierung beginnt, auch eine, deren Ende noch nicht da ist; ohne `größe`
+static g64
+ins_markierung_suchen(const char* daten, g64 größe)
+{
+    for (g64 i = 0; i < größe; ++i)
+    {
+        g64 übrig = größe - i;
+        g64 vergleichbar = übrig < INS_MARKIERUNG_GRÖSSE ? übrig : INS_MARKIERUNG_GRÖSSE;
+        if (memcmp(daten + i, INS_MARKIERUNG, (size_t)vergleichbar) == 0)
+        {
+            return i;
+        }
+    }
+    return größe;
+}
+
+static void
+ins_stdio_ausgabe_verschicken(INS_stdio_t* s, BIS_json_schreiber_t* z, const char* daten, g64 größe)
+{
+    if (größe <= 0)
+    {
+        return;
+    }
+    bis_json_schreiber_leeren(z);
+    bis_json_schreiber_cstr(z,
+        "{\"seq\":0,\"type\":\"event\",\"event\":\"output\",\"body\":{\"category\":\"stdout\",\"output\":");
+    bis_json_schreiber_str(z, (BIS_text_t){ .daten = (char*)daten, .größe = größe, .länge = 0 });
+    bis_json_schreiber_cstr(z, "}}");
+    ins_stdio_schreiben(s, bis_json_schreiber_text(z));
+}
+
+// Reicht weiter, was das Programm ausgibt, und meldet erreichte Markierungen. Ein angebrochenes Zeichen wartet auf den Rest
 static void
 ins_stdio_mitleser(void* kontext)
 {
     INS_stdio_t* s = (INS_stdio_t*)kontext;
     char puffer[8192];
-    g64 rest = 0;
+    g64 da = 0;
     BIS_json_schreiber_t z;
     bis_json_schreiber_init(&z, s->bs);
     for (;;)
     {
-        g64 n = bis_bs_leitung_lesen(s->programm, puffer + rest, (g64)sizeof(puffer) - rest);
-        g64 da = rest + n;
-        g64 ganz = da;
-        if (n > 0)
-        {
-            g64 anfang = da - 1;
-            while (anfang > 0 && da - anfang < 4 && ((n8)puffer[anfang] & 0xC0) == 0x80)
-            {
-                anfang -= 1;
-            }
-            n8 erstes = (n8)puffer[anfang];
-            g64 länge = erstes >= 0xF0 ? 4 : erstes >= 0xE0 ? 3 : erstes >= 0xC0 ? 2 : 1;
-            ganz = anfang + länge > da ? anfang : da;
-        }
-        if (ganz > 0)
-        {
-            bis_json_schreiber_leeren(&z);
-            bis_json_schreiber_cstr(&z,
-                "{\"seq\":0,\"type\":\"event\",\"event\":\"output\",\"body\":{\"category\":\"stdout\",\"output\":");
-            bis_json_schreiber_str(&z, (BIS_text_t){ .daten = puffer, .größe = ganz, .länge = 0 });
-            bis_json_schreiber_cstr(&z, "}}");
-            ins_stdio_schreiben(s, bis_json_schreiber_text(&z));
-        }
-        rest = da - ganz;
-        memmove(puffer, puffer + ganz, (size_t)rest);
+        g64 n = bis_bs_leitung_lesen(s->programm, puffer + da, (g64)sizeof(puffer) - da);
         if (n <= 0)
         {
             break;
         }
+        da += n;
+        g64 marke = ins_markierung_suchen(puffer, da);
+        while (da - marke >= INS_MARKIERUNG_GRÖSSE)
+        {
+            // Ein angebrochenes Zeichen davor rückt an das heran, was hinter der Markierung kommt
+            g64 ganz = ins_ganze_zeichen(puffer, marke);
+            ins_stdio_ausgabe_verschicken(s, &z, puffer, ganz);
+            g64 danach = marke + INS_MARKIERUNG_GRÖSSE;
+            memmove(puffer, puffer + ganz, (size_t)(marke - ganz));
+            memmove(puffer + marke - ganz, puffer + danach, (size_t)(da - danach));
+            da -= ganz + INS_MARKIERUNG_GRÖSSE;
+
+            bis_bs_sperre_sperren(&s->sperre);
+            s->markierungen += 1;
+            bis_bs_bedingung_wecken_alle(&s->neues);
+            bis_bs_sperre_entsperren(&s->sperre);
+            marke = ins_markierung_suchen(puffer, da);
+        }
+        g64 ganz = ins_ganze_zeichen(puffer, marke);
+        ins_stdio_ausgabe_verschicken(s, &z, puffer, ganz);
+        da -= ganz;
+        memmove(puffer, puffer + ganz, (size_t)da);
     }
+    ins_stdio_ausgabe_verschicken(s, &z, puffer, da);
     bis_json_schreiber_zerstören(&z);
+}
+
+// Der Mitleser ist ein eigener Faden: Ohne zu warten, überholte die Haltemeldung die letzte Ausgabe
+static void
+ins_stdio_ausgabe_abwarten(void* kontext)
+{
+    INS_stdio_t* s = (INS_stdio_t*)kontext;
+    if (s->einwurf == NULL)
+    {
+        return;
+    }
+    bis_bs_sperre_sperren(&s->sperre);
+    n64 vorher = s->markierungen;
+    bis_bs_sperre_entsperren(&s->sperre);
+    if (!bis_bs_leitung_schreiben(s->einwurf, INS_MARKIERUNG, INS_MARKIERUNG_GRÖSSE))
+    {
+        return;
+    }
+    bis_bs_sperre_sperren(&s->sperre);
+    while (s->markierungen == vorher)
+    {
+        bis_bs_bedingung_warten(&s->neues, &s->sperre);
+    }
+    bis_bs_sperre_entsperren(&s->sperre);
 }
 
 static void
@@ -2120,6 +2204,11 @@ ins_stdio_programm_fertig(void* kontext)
 {
     INS_stdio_t* s = (INS_stdio_t*)kontext;
     bis_bs_leitungen_programm_schließen();
+    if (s->einwurf != NULL)
+    {
+        fclose(s->einwurf);
+        s->einwurf = NULL;
+    }
     if (s->mitleser_läuft)
     {
         bis_bs_faden_warten(&s->mitleser);
@@ -2137,7 +2226,7 @@ spf_inspektor_stdio(BIS_betriebssystem_t bs, const SPF_inspektor_vorgabe_t* vorg
     }
     memset(s, 0, sizeof(*s));
     s->bs = bs; // bleibt stehen: der Leser benutzt `s` bis zum Ende des Prozesses
-    if (!bis_bs_hat_fäden() || !bis_bs_leitungen_trennen(&s->ein.leitung, &s->aus, &s->programm, &s->eingabe))
+    if (!bis_bs_hat_fäden() || !bis_bs_leitungen_trennen(&s->ein.leitung, &s->aus, &s->programm, &s->eingabe, &s->einwurf))
     {
         fprintf(stderr, "Fehler: Der Inspektor braucht Fäden und Leitungen; auf dieser Plattform gibt es sie nicht.\n");
         return 1;
@@ -2157,6 +2246,7 @@ spf_inspektor_stdio(BIS_betriebssystem_t bs, const SPF_inspektor_vorgabe_t* vorg
         .Lesen = ins_stdio_lesen,
         .Schreiben = ins_stdio_schreiben,
         .ProgrammFertig = ins_stdio_programm_fertig,
+        .AusgabeAbwarten = ins_stdio_ausgabe_abwarten,
         .Lauf = ins_stdio_lauf,
         .EingabeAusDatei = ins_stdio_eingabe_aus_datei,
         .Warten = ins_stdio_warten,
