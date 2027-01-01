@@ -30,6 +30,7 @@ speicher_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Speicher_P
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Generation, Statistik & Scratch"), speicher_prüfer_generation_und_statistik_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Datei-Einlesen ohne OS-Leak"), speicher_prüfer_datei_einlesen_ohne_leak_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Abbild & Zurückspielen"), speicher_prüfer_abbild_prüfen, ausgabe);
+    speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Ausschnitt & Zurückspielen"), speicher_prüfer_ausschnitt_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher ASan-Poisoning Verifikation"), speicher_prüfer_asan_poisoning_aktiv_prüfen, ausgabe);
 }
 
@@ -322,6 +323,54 @@ speicher_prüfer_abbild_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prü
     TEST_ANNAHME(!bis_speicher_abbild_zurückspielen(&sp, &abbild), "Nach dem Zurücksetzen gilt das Abbild nicht mehr");
     bis_speicher_abbild_freigeben(&sp, &abbild);
     TEST_ANNAHME(abbild.daten == NULL, "Abbild freigeben");
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+speicher_prüfer_ausschnitt_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
+{
+    (void)speicher;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(4));
+    g8* davor = sp.Anfordern(&sp, 1000);
+    memset(davor, 1, 1000);
+    BIS_speicher_marke_t anfang = bis_speicher_marke(&sp);
+    // Über mehrere Blöcke, mit krummen Größen und einem Stück über der Grenze für eine Kopie
+    enum { ANZAHL = 40, GROẞ = 300000 };
+    g8* stücke[ANZAHL];
+    for (g32 i = 0; i < ANZAHL; ++i)
+    {
+        stücke[i] = sp.Anfordern(&sp, 700 + i);
+        memset(stücke[i], i + 1, (size_t)(700 + i));
+    }
+    g8* groß = sp.Anfordern(&sp, GROẞ);
+    memset(groß, 55, GROẞ);
+    BIS_speicher_ausschnitt_t ausschnitt;
+    g64 größe = bis_speicher_größe_seit(&sp, anfang);
+    TEST_ANNAHME(bis_speicher_ausschnitt_merken(&sp, anfang, &ausschnitt), "Ausschnitt merken");
+    TEST_ANNAHME(ausschnitt.größe == größe && größe >= GROẞ + ANZAHL * 700, "Größe des Ausschnitts");
+    for (g32 runde = 0; runde < 3; ++runde)
+    {
+        memset(davor, 90 + runde, 1000);
+        memset(groß, 99, GROẞ);
+        for (g32 i = 0; i < ANZAHL; ++i)
+        {
+            memset(stücke[i], 99, (size_t)(700 + i));
+        }
+        g8* danach = sp.Anfordern(&sp, 900);
+        memset(danach, 77, 900);
+        TEST_ANNAHME(bis_speicher_ausschnitt_zurückspielen(&sp, &ausschnitt), "Zurückspielen");
+        for (g32 i = 0; i < ANZAHL; ++i)
+        {
+            TEST_ANNAHME(stücke[i][0] == i + 1 && stücke[i][699 + i] == i + 1, "Der alte Inhalt muss wieder da sein");
+        }
+        TEST_ANNAHME(groß[0] == 55 && groß[GROẞ / 2] == 55 && groß[GROẞ - 1] == 55, "Auch der eines großen Stücks");
+        TEST_ANNAHME(davor[0] == 90 + runde && davor[999] == 90 + runde, "Davor bleibt alles");
+        TEST_ANNAHME(danach[0] == 77 && danach[899] == 77, "Danach auch");
+    }
+    sp.Zurücksetzen(&sp);
+    TEST_ANNAHME(!bis_speicher_ausschnitt_zurückspielen(&sp, &ausschnitt), "Nach dem Zurücksetzen gilt er nicht mehr");
     bis_speicher_scratch_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

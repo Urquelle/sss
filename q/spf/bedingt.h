@@ -70,4 +70,7 @@ w32 spf_auflösung_ist_parameter(const SPF_syntax_t* syntax, g32 glied_index);
 struct SEM_t;
 void spf_bedingt_auflösen(SPF_schöpfer_t* schöpfer, struct SEM_t* semantik);
 
+// Entstehen gerade Module, die sich Teilprogramme teilen (bedingt_vorrat.c)?
+w32 spf_modulvorrat_lädt(const SPF_schöpfer_t* schöpfer);
+
 #endif

@@ -506,6 +506,56 @@ anpassen_gemerktes_ergebnis(
     return erg;
 }
 
+// Liest das Ergebnis des Blocks aus `ziel`; NULL nach einer Meldung
+static SEM_anpassung_ergebnis_t*
+anpassen_ergebnis_lesen(
+    SEM_t* semantik, const SPF_teilprogramm_t* teil, const SYN_knoten_t* ziel, SEM_zone_t* bindungen,
+    BIS_Feld(SYN_generik_param_t*) gparams, SPF_spanne_t spanne)
+{
+    BIS_speicher_t* sp = semantik->schöpfer->pspeicher;
+    // Die Konstanten stehen in der Reihenfolge der Felder von `__Ergebnis`
+    g32 anzahl = bis_feld_anzahl(gparams);
+    SEM_anpassung_ergebnis_t* erg = sp->Anfordern(sp, sizeof(SEM_anpassung_ergebnis_t));
+    erg->grund = ziel->konstanten[0].text;
+    erg->typen = sp->Anfordern(sp, (g64)(anzahl + 1) * (g64)sizeof(SEM_datentyp_t*));
+    erg->konst = sp->Anfordern(sp, (g64)(anzahl + 1) * (g64)sizeof(g64));
+    for (g32 i = 0; i < anzahl && erg->grund.größe == 0; ++i)
+    {
+        const SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+        g64 wert = ziel->konstanten[i + 1].ganz;
+        erg->konst[i] = wert;
+        erg->typen[i] = semantik->typen.n64;
+        if (gp->ist_konst)
+        {
+            SEM_datentyp_t* kdt = spf_sem_zone_symbol_suchen(bindungen, gp->name, false)->datentyp;
+            if (kdt->größe < 8 && kdt->art == SPF_DATENTYP_ART_GANZE_ZAHL && !sem_datentyp_ist_vorzeichenlos(kdt))
+            {
+                g32 frei = 64 - (g32)kdt->größe * 8;
+                erg->konst[i] = (g64)((n64)wert << frei) >> frei;
+            }
+            continue;
+        }
+        SEM_datentyp_t* gewählt = (SEM_datentyp_t*)(uintptr_t)wert;
+        if (gewählt == NULL || gewählt->art == SPF_DATENTYP_ART_VERTRAG ||
+            gewählt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+        {
+            anpassen_melden(semantik, spanne,
+                "'#anpassen' setzt »%.*s« auf etwas, das kein Typ ist (eine Routine, ein Vertrag oder ein Modul).",
+                gp->name);
+            return NULL;
+        }
+        erg->typen[i] = anpassen_typ_übernehmen(semantik, teil, gewählt);
+        if (!Datentyp_Gültig(erg->typen[i]))
+        {
+            anpassen_melden(semantik, spanne,
+                "'#anpassen' setzt »%.*s« auf einen Typ, den es nur in einer Routine oder nur zur Erstellungszeit gibt.",
+                gp->name);
+            return NULL;
+        }
+    }
+    return erg;
+}
+
 // `semantik->zone` ist die Zone der gebundenen Parameter. NULL: gemeldet
 static SEM_anpassung_ergebnis_t*
 anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN_generik_param_t*) gparams)
@@ -576,45 +626,11 @@ anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN
         return NULL;
     }
 
-    // Die Konstanten stehen in der Reihenfolge der Felder von `__Ergebnis`
-    g32 anzahl = bis_feld_anzahl(gparams);
-    SEM_anpassung_ergebnis_t* erg = sp->Anfordern(sp, sizeof(SEM_anpassung_ergebnis_t));
-    erg->grund = ziel->konstanten[0].text;
-    erg->typen = sp->Anfordern(sp, (g64)(anzahl + 1) * (g64)sizeof(SEM_datentyp_t*));
-    erg->konst = sp->Anfordern(sp, (g64)(anzahl + 1) * (g64)sizeof(g64));
-    for (g32 i = 0; i < anzahl && erg->grund.größe == 0; ++i)
+    SEM_anpassung_ergebnis_t* erg = anpassen_ergebnis_lesen(semantik, anpassung.teil, ziel, bindungen, gparams, block->spanne);
+    bed_vorratsstand_zurückgeben(anpassung.teil->module); // die Typen sind übernommen
+    if (erg == NULL)
     {
-        const SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
-        g64 wert = ziel->konstanten[i + 1].ganz;
-        erg->konst[i] = wert;
-        erg->typen[i] = semantik->typen.n64;
-        if (gp->ist_konst)
-        {
-            SEM_datentyp_t* kdt = spf_sem_zone_symbol_suchen(bindungen, gp->name, false)->datentyp;
-            if (kdt->größe < 8 && kdt->art == SPF_DATENTYP_ART_GANZE_ZAHL && !sem_datentyp_ist_vorzeichenlos(kdt))
-            {
-                g32 frei = 64 - (g32)kdt->größe * 8;
-                erg->konst[i] = (g64)((n64)wert << frei) >> frei;
-            }
-            continue;
-        }
-        SEM_datentyp_t* gewählt = (SEM_datentyp_t*)(uintptr_t)wert;
-        if (gewählt == NULL || gewählt->art == SPF_DATENTYP_ART_VERTRAG ||
-            gewählt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
-        {
-            anpassen_melden(semantik, block->spanne,
-                "'#anpassen' setzt »%.*s« auf etwas, das kein Typ ist (eine Routine, ein Vertrag oder ein Modul).",
-                gp->name);
-            return NULL;
-        }
-        erg->typen[i] = anpassen_typ_übernehmen(semantik, anpassung.teil, gewählt);
-        if (!Datentyp_Gültig(erg->typen[i]))
-        {
-            anpassen_melden(semantik, block->spanne,
-                "'#anpassen' setzt »%.*s« auf einen Typ, den es nur in einer Routine oder nur zur Erstellungszeit gibt.",
-                gp->name);
-            return NULL;
-        }
+        return NULL;
     }
     anpassen_ergebnis_merken(&b, schlüssel, erg, bindungen, gparams);
     return erg;

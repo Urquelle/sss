@@ -2540,6 +2540,8 @@ bed_stapel_setzen(BED_t* b, SPF_modul_speicher_t* module, n64 tiefe)
     }
 }
 
+#include "spf/bedingt_vorrat.c"
+
 #include "spf/bedingt_geber.c"
 
 // Baut das Teilprogramm, prüft `ziel` und führt es aus. Bei Erfolg trägt `ziel` Wert und Typ.
@@ -2652,6 +2654,7 @@ bed_teilprogramm_lauf(
         b->stapel = NULL;
         if (!gelungen)
         {
+            bed_vorratsstand_zurückgeben(module);
             sch->empfänger.stamm = vorher_empfänger;
             sch->module = vorher_module;
             return BED_BLOCKIERT;
@@ -2686,6 +2689,7 @@ bed_teilprogramm_lauf(
         b->anpassung->teil = teil;
         sem->ergebnis_mit_typen = true;
     }
+    bed_vorrat_einsetzen(b, module, sem);
     sem_starten(sch, sem, false);
     sem->zone = sem->global;
     if (bindungen != NULL)
@@ -2817,6 +2821,10 @@ bed_teilprogramm_lauf(
         erg = BED_FEHLER;
     }
 
+    if (b->anpassung == NULL || erg != BED_OK)
+    {
+        bed_vorratsstand_zurückgeben(module); // sonst braucht anpassen.c die Typen darin noch
+    }
     sch->empfänger.stamm = vorher_empfänger;
     sch->module = vorher_module;
     return erg;

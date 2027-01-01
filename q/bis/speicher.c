@@ -4,6 +4,7 @@
 #include <string.h>
 
 #define BIS_SPEICHER_AUSRICHTUNG 16
+#define BIS_SPEICHER_STÜCK_MAX_GRÖSSE KB(256) // größere Stücke verschenkten den Rest eines Blocks
 
 #if defined(__SANITIZE_ADDRESS__)
 #define BIS_HAT_ASAN 1
@@ -427,6 +428,70 @@ bis_speicher_abbild_freigeben(BIS_speicher_t* speicher, BIS_speicher_abbild_t* a
         speicher->bs.Freigeben(abbild->daten);
     }
     *abbild = (BIS_speicher_abbild_t){0};
+}
+
+g64
+bis_speicher_größe_seit(const BIS_speicher_t* speicher, BIS_speicher_marke_t von)
+{
+    if (von.block == NULL || von.generation != speicher->generation)
+    {
+        return 0;
+    }
+    g64 erg = -von.verwendet;
+    for (const BIS_speicher_block_t* b = von.block; b != NULL; b = b->nachfolger)
+    {
+        erg += b->verwendet;
+    }
+    return erg;
+}
+
+w32
+bis_speicher_ausschnitt_merken(BIS_speicher_t* speicher, BIS_speicher_marke_t von, BIS_speicher_ausschnitt_t* erg)
+{
+    *erg = (BIS_speicher_ausschnitt_t){ .generation = speicher->generation };
+    BIS_speicher_marke_t bis = bis_speicher_marke(speicher);
+    if (von.block == NULL || von.generation != speicher->generation)
+    {
+        return false;
+    }
+    // Die Stücke kommen hinter `bis` in dieselbe Arena
+    BIS_speicher_stück_t** ende = &erg->stücke;
+    for (BIS_speicher_block_t* b = von.block; b != NULL; b = b == bis.block ? NULL : b->nachfolger)
+    {
+        g64 stelle = b == von.block ? von.verwendet : 0;
+        g64 grenze = b == bis.block ? bis.verwendet : b->verwendet;
+        while (stelle < grenze)
+        {
+            g64 größe = grenze - stelle < BIS_SPEICHER_STÜCK_MAX_GRÖSSE ? grenze - stelle : BIS_SPEICHER_STÜCK_MAX_GRÖSSE;
+            BIS_speicher_stück_t* stück = speicher->Anfordern(speicher, (g64)sizeof(BIS_speicher_stück_t) + größe);
+            if (stück == NULL)
+            {
+                return false;
+            }
+            *stück = (BIS_speicher_stück_t){ .ort = (g8*)b->daten + stelle, .größe = größe };
+            BIS_ASAN_ENTGIFTEN(stück->ort, größe); // auch die Lücken zwischen den Anforderungen
+            memcpy(stück + 1, stück->ort, (size_t)größe);
+            *ende = stück;
+            ende = &stück->nächstes;
+            erg->größe += größe;
+            stelle += größe;
+        }
+    }
+    return true;
+}
+
+w32
+bis_speicher_ausschnitt_zurückspielen(BIS_speicher_t* speicher, const BIS_speicher_ausschnitt_t* ausschnitt)
+{
+    if (ausschnitt->generation != speicher->generation)
+    {
+        return false;
+    }
+    for (const BIS_speicher_stück_t* s = ausschnitt->stücke; s != NULL; s = s->nächstes)
+    {
+        memcpy(s->ort, s + 1, (size_t)s->größe);
+    }
+    return true;
 }
 
 BIS_speicher_statistik_t

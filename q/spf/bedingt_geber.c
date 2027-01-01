@@ -620,6 +620,7 @@ bed_module_zurücksetzen(BED_t* b, SPF_modul_speicher_t* module, n64 anzahl)
     if (anzahl == 0)
     {
         struct SPF_teilprogramm_t* teil = module->teilprogramm;
+        bed_vorratsstand_zurückgeben(module);
         spf_modul_speicher_init(b->speicher, module);
         module->teilprogramm = teil;
         module->geber_werte = b->ruf->werte;
@@ -710,6 +711,7 @@ bed_geber_versuchen(
         }
     }
 
+    bed_vorrat_einsetzen(b, module, sem);
     SPF_modul_t* modul = bis_sf_anfügen(sp, &module->module);
     *modul = (SPF_modul_t){
         .schlüssel = sem_texte_verbinden(sp, bis_text(auftrag->behalten > 0 ? "<aufrufer>" : "<importeur>"), geber->asb->dateiname),

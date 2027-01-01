@@ -918,7 +918,8 @@ spf_erweiterungen_ausführen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
         return;
     }
     // Ein Modul, das ein Teilprogramm für `#wenn` oder eine Konstante lädt, kommt im Programm noch einmal
-    if (spf_diagnostik_hat_fehler(*semantik->diagnostik) || schöpfer->module->teilprogramm != NULL)
+    if (spf_diagnostik_hat_fehler(*semantik->diagnostik) || schöpfer->module->teilprogramm != NULL
+        || spf_modulvorrat_lädt(schöpfer))
     {
         return;
     }

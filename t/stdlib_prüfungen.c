@@ -2358,8 +2358,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Ausprägungen, #wenn, Verträge, JSON_TIEFE"), stdlib_prüfer_modulparameter_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Module: #lokal in Rümpfen, Generik, Parametern (sss-by8.4)"), stdlib_prüfer_lokal_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Standardbibliothek: jedes Modul einzeln importieren, #lade nur für Teile (sss-by8.8)"), stdlib_prüfer_module_einzeln_prüfen, ausgabe);
-    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Typen, Schranken, Weiterreichen"), stdlib_prüfer_modultypen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
-    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Methoden übergebener Typen in Konstanten und #wenn"), stdlib_prüfer_modulmethoden_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Typen, Schranken, Weiterreichen"), stdlib_prüfer_modultypen_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Methoden übergebener Typen in Konstanten und #wenn"), stdlib_prüfer_modulmethoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generik: #wenn und #annahme rufen Methoden des Typparameters"), stdlib_prüfer_wenn_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generik: #anpassen ruft Methoden des Typparameters"), stdlib_prüfer_anpassen_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speicherwirt: Schranke über Modulgrenzen"), stdlib_prüfer_speicherwirt_prüfen, ausgabe);

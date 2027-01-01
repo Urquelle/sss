@@ -116,6 +116,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Fehlermeldungen zu Typen (sss-by8.2)"), modul_prüfer_typparameter_fehler_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: ein Wert im ganzen Programm (sss-by8.3)"), modul_prüfer_programmparameter_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: Fehlermeldungen (sss-by8.3)"), modul_prüfer_programmparameter_fehler_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Teilprogramme teilen sich Module (sss-ehmn)"), modul_prüfer_vorrat_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Zugriff von außen (sss-by8.4)"), modul_prüfer_lokaler_zugriff_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul: Importe sind privat, Vorgaben eines Vertrags, #lade der Bibliothek (sss-by8.8, sss-by8.10)"), modul_prüfer_lokaler_import_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul: Überladungen aus mehreren Modulen (sss-z6f)"), modul_prüfer_überladung_prüfen, ausgabe);
@@ -1053,6 +1054,92 @@ modul_prüfer_programmparameter_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfe
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Dasselbe Modul mit und ohne Argument");
     TEST_ANNAHME(qs_modul_symbol(sem, "A")->zone == qs_modul_symbol(sem, "B")->zone, "Nicht Teil des Schlüssels");
     TEST_ANNAHME(qs_modul_symbol(sem, "A")->zone != qs_modul_symbol(sem, "C")->zone, "#parameter trennt weiterhin");
+    return prüfung_ergebnis_erfolg();
+}
+
+// Konstanten und `#wenn` laden ihre Module in Teilprogrammen (bedingt_vorrat.c). `gelesen`: wie oft die Datei dafür und
+// für das Programm selbst gelesen wird; 0: so oft wie ohne Vorrat, also für jede Auswertung
+Prüfung_Ergebnis
+modul_prüfer_vorrat_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static QS_virtuelle_datei_t dateien[] = {
+        {
+            .pfad = "mv/m.sss",
+            .inhalt = "#import »unten.sss«.\n#umgebung stufe | G32 = 3.\nzähler | G32 = 10.\n"
+                      "Weiter || () -> G32 { zähler += 1. Erhöhe(). ergo zähler + Stand(). }\n"
+                      "Paar[T] || schablone { a | T. b | T. }\n"
+                      "impl[T] Paar[T] { Zweites || (ego) -> T { ergo ego/b. } }\n"
+                      "Gleich || (x | ?T) -> T { y | T = x. ergo y. }\n"
+                      "Ton || variante { Hell. Dunkel. }\n",
+        },
+        {
+            .pfad = "mv/unten.sss",
+            .inhalt = "stand | G32 = 100.\nErhöhe || () { stand += 1. }\nStand || () -> G32 { ergo stand. }\n",
+        },
+        { .pfad = "mv/pp.sss", .inhalt = "#programmparameter (TIEFE | G32 = 2).\nTief || () -> G32 { ergo TIEFE. }\n" },
+        { .pfad = "mv/e.sss", .inhalt = "#einfügen »Zahl || () -> G32 { ergo 5. }«.\n" },
+        { .pfad = "mv/kreis.sss", .inhalt = "#import »haupt.sss«.\nK || () -> G32 { ergo 1. }\n" },
+    };
+    static const struct
+    {
+        const char* quelle;
+        g32 datei;
+        g32 gelesen;
+        g64 werte[6]; // A bis F
+    } fälle[] = {
+        // Jede Auswertung beginnt mit den Anfangswerten der Module
+        { "M || #import »m.sss«.\nA || M/Weiter().\nB || M/Weiter() + M/Weiter().\nC || M/Weiter().\n"
+          "D || M/Weiter() + A.\nE || M/Weiter().\nF || M/Weiter().\n", 0, 3, { 112, 226, 112, 224, 112, 112 } },
+        { "M || #import »m.sss«.\nA || M/Weiter().\nB || M/Weiter().\nC || M/Weiter().\n"
+          "D || M/Weiter().\nE || M/Weiter().\nF || M/Weiter().\n", 1, 3, { 112, 112, 112, 112, 112, 112 } },
+        // Ausprägungen mit gleichnamigen Typen aus verschiedenen Teilprogrammen
+        { "M || #import »m.sss«.\nX || schablone { x | G32. }\nY || schablone { x | [3]G32. }\n"
+          "Px || () -> G32 { p | M/Paar[X] = {}. p/b/x = 4. ergo p/Zweites()/x. }\n"
+          "Py || () -> G32 { p | M/Paar[Y] = {}. p/b/x[2] = 6. ergo p/Zweites()/x[2]. }\n"
+          "A || Px().\nB || Py().\nC || Px().\nD || M/Gleich(7).\nE || M/Gleich(N64(9)).\nF || Px() + Py().\n",
+          0, 3, { 4, 6, 4, 7, 9, 10 } },
+        // `#wenn`, auch abhängig in einer Ausprägung
+        { "M || #import »m.sss«.\nT || M/Ton/Dunkel.\n#wenn M/Weiter() == 112 { A || 1. } sonst { A || 2. }\n"
+          "#wenn T == M/Ton/Dunkel { B || 3. } sonst { B || 4. }\nW || (x | ?T) -> G32 {\n"
+          "#wenn T == N64 { ergo M/Weiter(). } sonst { ergo 1. } }\n"
+          "C || W(N64(1)).\nD || W(N8(1)).\nE || W(N64(1)).\nF || M/Weiter().\n", 0, 0, { 1, 3, 112, 1, 112, 112 } },
+        // Was im Schöpfer Spuren hinterlässt, lädt jedes Teilprogramm selbst
+        { "P || #import »pp.sss« { /TIEFE = 7 }.\nQ || #import »pp.sss«.\nA || Q/Tief().\nB || Q/Tief().\nC || Q/Tief().\n"
+          "D || Q/Tief().\nE || P/Tief().\nF || Q/Tief().\n", 2, 0, { 7, 7, 7, 7, 7, 7 } },
+        { "M || #import »e.sss«.\nA || M/Zahl().\nB || M/Zahl().\nC || M/Zahl().\nD || M/Zahl().\nE || M/Zahl().\nF || M/Zahl().\n",
+          3, 0, { 5, 5, 5, 5, 5, 5 } },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        g32 anzahl = (g32)(sizeof(dateien) / sizeof(dateien[0]));
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, anzahl);
+        for (g32 k = 0; k < anzahl; ++k)
+        {
+            dateien[k].lese_anzahl = 0;
+        }
+        SEM_t* sem = qs_modul_analysieren(&lokal, "mv/haupt.sss", fälle[i].quelle, false, NULL);
+        for (g32 k = 0; k < bis_feld_anzahl(sem->diagnostik->meldungen); ++k)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, k);
+            fprintf(stderr, "\n  unerwartete Meldung: %s\n", m->fehler != NULL ? m->fehler->text.daten : "?");
+        }
+        TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), (char*)fälle[i].quelle);
+        for (g32 k = 0; k < 6; ++k)
+        {
+            char name[2] = { (char)('A' + k), '\0' };
+            SEM_symbol_t* s = qs_modul_symbol(sem, name);
+            TEST_ANNAHME(s != NULL && s->konst_ganz_wert == fälle[i].werte[k], (char*)fälle[i].quelle);
+        }
+        g32 gelesen = dateien[fälle[i].datei].lese_anzahl;
+        TEST_ANNAHME(fälle[i].gelesen == 0 || gelesen == fälle[i].gelesen, "Der zweite Bedarf lädt für alle folgenden");
+    }
+
+    // Ein Kreis wird bei jeder Auswertung erkannt, auch wenn die Module schon einmal bereitstanden
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 5);
+    SEM_t* sem = qs_modul_analysieren(&lokal, "mv/haupt.sss",
+        "M || #import »kreis.sss«.\nA || M/K().\nB || M/K().\nC || M/K().\n", false, NULL);
+    TEST_ANNAHME(spf_diagnostik_hat_fehler(*sem->diagnostik), "Zirkulärer Import");
     return prüfung_ergebnis_erfolg();
 }
 

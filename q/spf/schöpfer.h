@@ -88,6 +88,7 @@ struct SPF_schöpfer_t
     volatile g32 abbruch_angefordert;
     BIS_intern_t* intern;
     SPF_modul_speicher_t* module;
+    struct SPF_modulvorrat_t* modulvorrat; // Module, die sich Teilprogramme teilen (bedingt_vorrat.c), oder NULL
     SPF_programmparameter_liste_t programmparameter; // gilt für alle Module, auch die der Teilprogramme
     BIS_SegmentFeld(SPF_eingespeister_quelltext_t) eingespeiste_quelltexte;
     BIS_SegmentFeld(SPF_eingefügter_text_t) eingefügte;

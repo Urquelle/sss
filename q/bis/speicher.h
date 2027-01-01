@@ -55,6 +55,22 @@ typedef struct BIS_speicher_abbild_t
     g64 größe;
 } BIS_speicher_abbild_t;
 
+// Kopie von allem, was seit einer Marke angefordert wurde; sie liegt in derselben Arena dahinter
+typedef struct BIS_speicher_stück_t BIS_speicher_stück_t;
+struct BIS_speicher_stück_t
+{
+    BIS_speicher_stück_t* nächstes;
+    void* ort;
+    g64 größe;
+};
+
+typedef struct BIS_speicher_ausschnitt_t
+{
+    BIS_speicher_stück_t* stücke;
+    g64 größe;
+    n64 generation;
+} BIS_speicher_ausschnitt_t;
+
 struct BIS_speicher_statistik_t
 {
     g64 gesamt_reserviert;
@@ -111,6 +127,11 @@ w32 bis_speicher_bis_marke_zurücksetzen(BIS_speicher_t* speicher, BIS_speicher_
 w32 bis_speicher_abbild_erstellen(BIS_speicher_t* speicher, BIS_speicher_abbild_t* erg);
 w32 bis_speicher_abbild_zurückspielen(BIS_speicher_t* speicher, const BIS_speicher_abbild_t* abbild);
 void bis_speicher_abbild_freigeben(BIS_speicher_t* speicher, BIS_speicher_abbild_t* abbild);
+
+// Wie das Abbild, aber nur für den Abschnitt ab `von`: Was danach angefordert wird, bleibt beim Zurückspielen stehen
+g64 bis_speicher_größe_seit(const BIS_speicher_t* speicher, BIS_speicher_marke_t von);
+w32 bis_speicher_ausschnitt_merken(BIS_speicher_t* speicher, BIS_speicher_marke_t von, BIS_speicher_ausschnitt_t* erg);
+w32 bis_speicher_ausschnitt_zurückspielen(BIS_speicher_t* speicher, const BIS_speicher_ausschnitt_t* ausschnitt);
 
 BIS_speicher_statistik_t bis_speicher_statistik(const BIS_speicher_t* speicher);
 w32 bis_speicher_datei_einlesen(

@@ -144,6 +144,17 @@ Inside a generic routine or `schablone`, a condition may use its type and consta
 - A generic routine whose body (or whose types) cannot be decided with open parameters is not checked at its definition; the diagnostics of that check are discarded and every instantiation is checked.
 - `#lade` and `#import` in dependent branches are errors. Constants (`||`) cannot depend on a parameter.
 
+### 9.4 Shared modules (`sss-ehmn`)
+
+Every small program (*Teilprogramm*: a `#!`, a constant with a call, such a `#wenn`, `#anpassen`) has its own module store. Reading and analysing its modules again each time took most of the time and about 10 MB per evaluation. They are now shared (`q/spf/bedingt_vorrat.c`):
+
+- The key is the list of `#import` without arguments plus the folder of the file. Imports with arguments depend on the program and are still loaded by each small program.
+- The first small program with a key loads its modules as before. The second one causes them to be loaded once on their own; a copy of that part of the arena (`BIS_speicher_ausschnitt_t`) keeps the state. A small program may change the modules freely (instances, `#umgebung`, values noted in the syntax tree). Before the next one the copy is written back.
+- What a small program allocates itself lies behind that part and stays valid: values, types and messages need no copying.
+- While the modules are loaded, the tables of the `SPF_schöpfer_t` are swapped for empty ones, so that nothing foreign lies in the part. Modules that leave something in those tables (extensions, `#programmparameter`, text from `#einfügen`) or that have errors are not shared, and neither are modules involved in an import cycle. **A new table in `SPF_schöpfer_t` that modules write to must be swapped there too.**
+- If a small program runs inside another one and needs the same modules, it gets a second copy. For `#anpassen` the modules stay in use until the chosen types have been taken over.
+- All copies together take at most 256 MB (64 MB in the browser). Beyond that, modules are loaded as before.
+
 ---
 
 ## 10. Later Work
