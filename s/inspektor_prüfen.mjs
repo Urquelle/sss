@@ -48,9 +48,37 @@ Ausführen || () -> G32
 }
 `;
 const FASERN_HALT = 17;
+// Beide warten in Zeile 7 auf einen Semaphor, den niemand abgibt
+const verklemmt = (modul, ende) => `${KOPF}P || #import "std/parallel.sss".
+F || #import "std/${modul}.sss".
+tor | P/Semaphor.
+Warte || (x | *P/Semaphor) { AusgabeZeile(»da«). x/Nehmen(). }
+Ausführen || () -> G32
+{
+    eigene | N64 = 42.
+    ${ende}
+    Warte(&tor).
+    ergo G32(eigene).
+}
+`;
 const programme = {
     fasern: fasern(3),
     'viele fasern': fasern(1000),
+    'verklemmte fäden': verklemmt('parallel', 'f; fehler |= F/Starten(Warte; &tor). annahme(fehler/IstIo()).'),
+    'verklemmte fasern': verklemmt('faser', 'f |= F/Starten(Warte; &tor). annahme(f/IstIo()).'),
+    // Ohne Fäden: wartet in C. Zeile 8 kommt danach
+    schläft: `${KOPF}P || #import "std/parallel.sss".
+Ausführen || () -> G32
+{
+    AusgabeZeile(»da«).
+    P/Schlafen(1500).
+    AusgabeZeile(»wach«).
+    ergo 5.
+}
+`,
+    'schläft lange': `${KOPF}P || #import "std/parallel.sss".
+Ausführen || () -> G32 { AusgabeZeile(»da«). P/Schlafen(60000). ergo 0. }
+`,
     // Zeile 13 begrüßt, Zeile 15 meldet das Ende
     echo: `${KOPF}Ausführen || () -> G32
 {
@@ -171,7 +199,84 @@ function gleich(ist, soll, was) {
     if (ist !== soll) throw new Error(`${was}: erwartet ${JSON.stringify(soll)}, ist ${JSON.stringify(ist)}`);
 }
 
+async function endetBald(s, was) {
+    const vorher = Date.now();
+    s.senden('disconnect');
+    gleich(await s.ende, 0, 'Rückgabewert');
+    if (Date.now() - vorher > 4000) throw new Error(`Trennen beendet ${was} nicht`);
+}
+
+// Alle Fäden warten aufeinander: Niemand käme von selbst zu einer Anfrage (sss-73zi)
+async function verklemmung(s, programm) {
+    await s.starten(programm);
+    await s.gibtAus('da\nda\n');
+    await new Promise((f) => { setTimeout(f, 300); }); // danach wartet auch der zweite
+    for (let n = 1; n <= 2; n += 1) {
+        s.senden('pause', { threadId: 1 });
+        const halt = (await s.ereignis('stopped', n)).body;
+        gleich(`${halt.reason} ${halt.threadId}`, 'pause 1', 'Halt');
+        gleich((await s.fragen('threads')).body.threads.length, 2, 'Fäden');
+        for (const threadId of [1, 2]) {
+            const { stackFrames } = (await s.fragen('stackTrace', { threadId })).body;
+            if (!stackFrames.some((r) => r.name.includes('Nehmen'))) throw new Error(`${threadId} wartet nicht in Nehmen`);
+            const warte = stackFrames.find((r) => r.name === 'Warte');
+            gleich(warte.line, 7, 'Zeile');
+            gleich((await s.fragen('evaluate', { expression: 'x/frei', frameId: warte.id })).body.result, '0', 'Variable');
+            if (threadId === 1) {
+                const unten = stackFrames.at(-1);
+                gleich((await s.fragen('evaluate', { expression: 'eigene', frameId: unten.id })).body.result, '42', 'eigene');
+                const ruf = await s.fragen('evaluate', { expression: 'Warte(&tor)', frameId: unten.id, context: 'repl' });
+                if (ruf.success || !ruf.message.includes('wartet gerade')) throw new Error(`Aufruf: ${JSON.stringify(ruf)}`);
+            }
+        }
+        gleich((await s.fragen('continue', { threadId: 1 })).success, true, 'Weiter');
+    }
+}
+
 const fälle = {
+    async 'Warten alle Fäden, hält eine Pause, und Trennen beendet'(s) {
+        await verklemmung(s, 'verklemmte fäden');
+        await endetBald(s, 'wartende Fäden');
+    },
+    async 'Warten alle Fasern, hält eine Pause, und Trennen beendet'(s) {
+        await verklemmung(s, 'verklemmte fasern');
+        await endetBald(s, 'wartende Fasern');
+    },
+    async 'Angehaltenes, das wartet, lässt sich trennen'(s) {
+        await verklemmung(s, 'verklemmte fäden');
+        s.senden('pause', { threadId: 1 });
+        await s.ereignis('stopped', 3);
+        await endetBald(s, 'angehaltene Fäden');
+    },
+    async 'Warten alle Fäden, beendet auch terminate'(s) {
+        await s.starten('verklemmte fäden');
+        await s.gibtAus('da\nda\n');
+        s.senden('terminate');
+        gleich((await s.ereignis('exited')).body.exitCode, 1, 'Rückgabewert des Programms');
+        await s.ereignis('terminated');
+        s.senden('disconnect');
+        gleich(await s.ende, 0, 'Rückgabewert');
+    },
+    async 'Auch in C hält eine Pause, und danach läuft es richtig weiter'(s) {
+        await s.starten('schläft');
+        await s.gibtAus('da\n');
+        gleich((await s.fragen('setBreakpoints', {
+            source: { path: join(ordner, 'schläft.sss') }, breakpoints: [{ line: 10 }] })).success, true, 'Haltepunkt');
+        s.senden('pause', { threadId: 1 });
+        gleich((await s.ereignis('stopped')).body.reason, 'pause', 'Grund');
+        await new Promise((f) => { setTimeout(f, 1700); }); // C kehrt zurück, das Programm steht trotzdem
+        gleich(s.ausgabe, 'da\n', 'Ausgabe im Stand');
+        s.senden('continue', { threadId: 1 });
+        gleich((await s.ereignis('stopped', 2)).body.reason, 'breakpoint', 'Grund danach');
+        gleich(s.ausgabe, 'da\nwach\n', 'Ausgabe am Haltepunkt');
+        s.senden('continue', { threadId: 1 });
+        gleich((await s.ereignis('exited')).body.exitCode, 5, 'Rückgabewert');
+    },
+    async 'Hängt ein Programm ohne Fäden in C, beendet es Trennen'(s) {
+        await s.starten('schläft lange');
+        await s.gibtAus('da\n');
+        await endetBald(s, 'einen Aufruf in C');
+    },
     async 'Getipptes geht an das wartende Programm'(s) {
         await s.starten('echo');
         await s.gibtAus('Name?\n'); // muss da sein, bevor jemand antworten kann

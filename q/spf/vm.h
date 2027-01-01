@@ -138,6 +138,10 @@ typedef struct SPF_vm_ruf_t
 SPF_backend_ergebnis_t spf_vm_ebene_rufen(
     BIS_speicher_t* speicher, const struct SPF_vm_ebene_t* ebene, const SPF_vm_ruf_t* ruf);
 
+// Beendet den Lauf, zu dem `ebene` gehört, auch wenn alle seine Fäden warten; darf jeder Faden rufen, solange es die Ebene
+// gibt. Ohne Wirkung, wenn das Programm keine Fäden starten kann: Dann wartet es in C
+void spf_vm_ebene_abbrechen(const struct SPF_vm_ebene_t* ebene);
+
 // Ein Programm, das stückweise wächst und dabei weiterläuft (REPL; SPF_schöpfer_t.fortsetzung). Jedes Stück bringt
 // das ganze Programm neu übersetzt mit. Was die Sitzung schon kennt, behält Adresse und Nummer, damit Zeiger,
 // Routinenwerte und `dyn` in Variablen und auf der Halde gültig bleiben.

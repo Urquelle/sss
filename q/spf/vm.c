@@ -4027,6 +4027,16 @@ spf_vm_ebene_rufen(BIS_speicher_t* speicher, const SPF_vm_ebene_t* ebene, const 
     return erg;
 }
 
+void
+spf_vm_ebene_abbrechen(const SPF_vm_ebene_t* ebene)
+{
+    SPF_vm_faden_t* faden = ebene->kontext->faden;
+    if (faden != NULL)
+    {
+        vm_lauf_fehler(faden->lauf, bis_text("VM: Abgebrochen"), (SPF_backend_stelle_t){0}, false);
+    }
+}
+
 // Beginnt den Lauf in `halt` oder setzt ihn fort, wenn er wartet
 static SPF_backend_ergebnis_t
 vm_halt_ausführen(SPF_vm_halt_t* halt)

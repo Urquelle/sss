@@ -10,8 +10,9 @@
 // Der Inspektor lässt ein Programm in der VM laufen und hält es an: an Haltepunkten, nach Schritten und bei
 // Laufzeitfehlern. Editoren steuern ihn über das Debug Adapter Protocol (DAP).
 //
-// Alles geschieht in dem Faden, der das Programm ausführt: Die VM fragt vor jedem Befehl nach. Steht das Programm,
-// beantwortet der Inspektor Nachrichten, bis eine es weiterlaufen lässt.
+// Fast alles geschieht in dem Faden, der das Programm ausführt: Die VM fragt vor jedem Befehl nach. Steht das Programm,
+// beantwortet der Inspektor Nachrichten, bis eine es weiterlaufen lässt. Warten alle Fäden des Programms, fragt niemand;
+// dann springt ein eigener Faden ein, der Wächter.
 
 typedef enum SPF_inspektor_lauf_e
 {
@@ -36,6 +37,12 @@ struct SPF_inspektor_leitung_t
     void (*Lauf)(void* kontext, SPF_inspektor_lauf_e lauf);
     // Das Programm liest seine Eingabe aus dieser Datei; `unwahr`, wenn sie sich nicht öffnen lässt. Darf NULL sein
     w32 (*EingabeAusDatei)(void* kontext, const char* pfad);
+    // Wartet, bis seit dem Stand `gesehen` eine Nachricht kam, die Leitung zu ist oder jemand `Anstoßen` ruft; liefert den
+    // neuen Stand. Ruft nur der Wächter. NULL: Es gibt keinen, und ein wartendes Programm hält nicht an
+    n64 (*Warten)(void* kontext, n64 gesehen);
+    void (*Anstoßen)(void* kontext);
+    // Der Editor ist getrennt, aber das Programm hängt in C und endet nicht. Darf NULL sein und muss nicht zurückkehren
+    void (*Aufgeben)(void* kontext);
     FILE* programm_ausgabe;
 };
 

@@ -121,9 +121,11 @@ Until then the console takes it as the next expression.
 
 When one thread stops, all threads stop. A step applies to the thread you step in; the others run
 meanwhile. Routines called back from C appear in the call stack below the C routine. The inspector
-does not see into foreign code: a program waiting in a foreign call, for example for input, stops only
-after it returns. A program in which all threads and fibers are waiting for each other also stops only when
-one of them continues.
+does not see into foreign code; the call stack ends there.
+
+Pausing also works while all threads and fibers are waiting, for example because they block each other or the
+program waits for input. The main thread then stops where it is waiting. You can look at variables and change them,
+but calling routines only works again once it continues.
 
 [Fibers](../../language/concurrency/#fibers) appear in the list of threads, waiting ones included, each with its
 call stack and variables. That shows where a fiber is stuck. Beyond 200 fibers the list contains only some of them,

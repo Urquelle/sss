@@ -119,8 +119,11 @@ Bis dahin hält die Konsole sie für den nächsten Ausdruck.
 
 Hält ein Faden an, halten alle an. Ein Schritt gilt für den Faden, in dem man ihn macht; die anderen laufen derweil.
 Routinen, die C zurückruft, stehen im Aufrufstapel unter der C-Routine. In fremden Code sieht der Inspektor nicht
-hinein: Ein Programm, das in einem fremden Aufruf wartet, etwa auf eine Eingabe, hält erst, wenn er zurückkehrt. Auch ein
-Programm, in dem gerade alle Fäden und Fasern aufeinander warten, hält erst, wenn einer davon weiterläuft.
+hinein, dort endet der Aufrufstapel.
+
+Anhalten geht auch, wenn alle Fäden und Fasern warten, etwa weil sie sich gegenseitig blockieren oder das Programm auf
+eine Eingabe wartet. Dann hält der Hauptfaden dort, wo er wartet. Variablen lassen sich ansehen und ändern, Routinen aufrufen
+aber erst wieder, wenn er weiterläuft.
 
 [Fasern](../../language/concurrency/#fasern) stehen mit in der Liste der Fäden, auch die wartenden, jede mit Aufrufstapel und
 Variablen. So sieht man, wo eine Faser hängt. Ab 200 Fasern nennt die Liste nur einen Teil, die angehaltene ist immer dabei.

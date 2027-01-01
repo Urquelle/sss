@@ -18,12 +18,15 @@
 #include "spf/inspektor_werte.c"
 
 #define INS_POST_TAKT 4096 // so viele Befehle laufen zwischen zwei Blicken in die Post
+#define INS_WÄCHTER_TAKT_MS    10  // so oft sieht er nach, solange eine Pause oder das Ende aussteht
+#define INS_WÄCHTER_GEDULD_NS  100000000ULL  // läuft das Programm, hält es vorher von selbst
+#define INS_TRENNEN_GEDULD_NS  2000000000ULL // so lange darf es nach `disconnect` noch dauern
 #define INS_FASERN_HÖCHSTENS 200 // so viele nennt er dem Editor; der fragt zu jeder nach dem Aufrufstapel
 
 // Was der Inspektor zu jedem Befehl der VM weiß
 #define INS_MARKE_ANWEISUNG  1 // hier darf er nach einem Schritt stehen bleiben
 #define INS_MARKE_HALTEPUNKT 2
-#define INS_MARKE_FREMD      4 // ruft C und wartet dort womöglich, etwa auf Eingabe
+#define INS_MARKE_FREMD      4 // wartet womöglich, in C etwa auf Eingabe
 
 typedef enum INS_schritt_e
 {
@@ -81,6 +84,7 @@ struct SPF_inspektor_t
     const SPF_inspektor_leitung_t* leitung;
     const SPF_inspektor_vorgabe_t* vorgabe;
     BIS_speicher_t dauer;     // lebt so lange wie der Inspektor
+    BIS_speicher_t punkte;    // Haltepunkte: Sie kommen auch, während das Programm läuft und `dauer` benutzt
     BIS_speicher_t kurz;      // für eine Nachricht
     BIS_speicher_t stand;     // solange das Programm steht: Verweise und Rahmen
     BIS_speicher_marke_t stand_leer;
@@ -129,10 +133,14 @@ struct SPF_inspektor_t
     // Nur solange das Programm steht
     const SPF_vm_ebene_t* ebene;
     w32 fehler_steht;    // wegen eines Laufzeitfehlers
+    w32 im_warten;       // der Wächter hat angehalten: `ebene` ist mitten in einem Befehl
     w32 fehler_gemeldet;
     w32 fasern_gemeldet; // dass die Liste nicht alle nennt
     BIS_SegmentFeld(INS_rahmen_t) rahmen;
     BIS_SegmentFeld(INS_verweis_t) verweise;
+
+    BIS_faden_t wächter;
+    g32 wächter_ende; // atomar: das Programm ist fertig
 };
 
 // --- Nachrichten schreiben ---
@@ -257,7 +265,7 @@ ins_rahmen_bilden(const SPF_inspektor_t* i, const SPF_vm_ebene_t* ebene, g32 tie
 {
     const SPF_vm_rahmen_t* r = &ebene->rahmen_stapel[tiefe];
     // Nur der oberste Aufruf der angehaltenen Ebene steht vor seinem Befehl, alle anderen sind mitten in einem
-    w32 steht_davor = ebene == i->ebene && tiefe == ebene->tiefe && !i->fehler_steht;
+    w32 steht_davor = ebene == i->ebene && tiefe == ebene->tiefe && !i->fehler_steht && !i->im_warten;
     g32 anfang = ((SPF_vm_routine_t*)bis_sf_element(&i->prog->routinen, (n64)r->routine_id))->code_start;
     g32 pc = steht_davor || r->pc <= anfang ? r->pc : r->pc - 1;
     return (INS_rahmen_t){ .ebene = ebene, .rahmen = r, .pc = pc };
@@ -929,10 +937,15 @@ ins_ist_anweisung(const SPF_inspektor_t* i, n64 pc, const SPF_ir_ort_t* deklarat
         !(ort->quelle == deklaration->quelle && ort->versatz == deklaration->versatz);
 }
 
+// Auch die eingebauten Befehle, die auf andere warten
 static w32
 ins_ruft_fremd(const SPF_inspektor_t* i, n64 pc)
 {
     const SPF_vm_befehl_t* b = bis_sf_element(&i->prog->befehle, pc);
+    if (b->op == SPF_IR_OP_ADRESSE_WARTEN || b->op == SPF_IR_OP_FADEN_WARTEN || b->op == SPF_IR_OP_FASER_DIENST)
+    {
+        return true;
+    }
     return b->op == SPF_IR_OP_AUFRUF && (n64)b->imm_ganz < bis_sf_anzahl(&i->prog->routinen) &&
         ((const SPF_vm_routine_t*)bis_sf_element(&i->prog->routinen, (n64)b->imm_ganz))->ist_fremd;
 }
@@ -941,9 +954,9 @@ static BIS_text_t
 ins_pfad_vervollständigen(SPF_inspektor_t* i, BIS_text_t pfad)
 {
     char voll[4096];
-    BIS_text_t erg = ins_text_kopieren(&i->dauer, pfad);
+    BIS_text_t erg = ins_text_kopieren(&i->punkte, pfad);
     return bis_bs_vollständiger_pfad(erg.daten, voll, (g64)sizeof(voll))
-        ? ins_text_kopieren(&i->dauer, bis_text(voll)) : erg;
+        ? ins_text_kopieren(&i->punkte, bis_text(voll)) : erg;
 }
 
 // Vergrößert `alt` auf `platz` Elemente; der alte Platz bleibt in der Arena liegen
@@ -1092,7 +1105,7 @@ ins_haltepunkte_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, co
         INS_haltepunkt_t h = bis_sf_wert(&i->haltepunkte, n);
         if (!lsp_pfade_gleich(h.pfad, pfad))
         {
-            bis_sf_hinzufügen(&i->dauer, &alle, h);
+            bis_sf_hinzufügen(&i->punkte, &alle, h);
         }
     }
     n64 erster_neuer = bis_sf_anzahl(&alle);
@@ -1104,17 +1117,17 @@ ins_haltepunkte_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, co
             .kennung = ++i->nächste_kennung,
             .pfad = pfad,
             .zeile = (g32)bis_json_ganz_wert(bis_json_objekt_feld(eintrag, "line"), 0),
-            .bedingung = ins_text_kopieren(&i->dauer, bis_json_text_wert(bis_json_objekt_feld(eintrag, "condition"))),
-            .protokoll = ins_text_kopieren(&i->dauer, bis_json_text_wert(bis_json_objekt_feld(eintrag, "logMessage"))),
+            .bedingung = ins_text_kopieren(&i->punkte, bis_json_text_wert(bis_json_objekt_feld(eintrag, "condition"))),
+            .protokoll = ins_text_kopieren(&i->punkte, bis_json_text_wert(bis_json_objekt_feld(eintrag, "logMessage"))),
             .treffer_nötig = treffer.größe > 0 ? strtoll(ins_text_kopieren(&i->kurz, treffer).daten, NULL, 10) : 0,
         };
         h.zeile = i->prog != NULL ? ins_zeile_mit_anweisung(i, h.pfad, h.zeile) : h.zeile;
-        bis_sf_hinzufügen(&i->dauer, &alle, h);
+        bis_sf_hinzufügen(&i->punkte, &alle, h);
     }
     bis_sf_init(&i->haltepunkte);
     for (n64 n = 0; n < bis_sf_anzahl(&alle); ++n)
     {
-        bis_sf_hinzufügen(&i->dauer, &i->haltepunkte, bis_sf_wert(&alle, n));
+        bis_sf_hinzufügen(&i->punkte, &i->haltepunkte, bis_sf_wert(&alle, n));
     }
 
     for (n64 pc = 0; pc < i->befehle; ++pc)
@@ -1609,12 +1622,75 @@ ins_post(SPF_inspektor_t* i, w32 warten)
     }
 }
 
+// Liest Anfragen, wenn die VM es nicht tut, weil alle Fäden und Fasern warten. Kommt danach keiner zu einem Befehl, hält er
+// selbst an oder bricht ab. Alles unter der Sperre des Anschlusses, wie die Fäden der VM auch
+static void
+ins_wächter(void* kontext)
+{
+    SPF_inspektor_t* i = (SPF_inspektor_t*)kontext;
+    n64 stand = 0;
+    n64 offen_seit_ns = 0; // 0: keine Pause und kein Ende steht aus
+    w32 abgebrochen = false;
+    for (;;)
+    {
+        if (offen_seit_ns == 0)
+        {
+            stand = i->leitung->Warten(i->leitung->kontext, stand);
+        }
+        else
+        {
+            bis_bs_schlafen_ms(INS_WÄCHTER_TAKT_MS);
+        }
+        if (__atomic_load_n(&i->wächter_ende, __ATOMIC_ACQUIRE) != 0)
+        {
+            return;
+        }
+
+        bis_bs_sperre_sperren(&i->anschluss->sperre);
+        if (i->abbruch == 0 || !i->getrennt)
+        {
+            ins_post(i, false);
+        }
+        w32 offen = i->abbruch != 0 || (i->schritt == INS_SCHRITT_PAUSE && !i->ohne_halt);
+        n64 jetzt_ns = bis_bs_zeit_ns(&i->bs);
+        offen_seit_ns = !offen ? 0 : offen_seit_ns == 0 ? jetzt_ns : offen_seit_ns;
+        w32 fällig = offen && jetzt_ns - offen_seit_ns >= INS_WÄCHTER_GEDULD_NS;
+        // Der Hauptfaden ist der älteste. Vor und nach ihm läuft nichts, was sich anhalten ließe
+        const SPF_vm_ebene_t* ebene = i->erster_faden != NULL ? i->erster_faden->oberste : NULL;
+        if (fällig && ebene != NULL && i->abbruch == 0)
+        {
+            i->im_warten = true;
+            ins_anhalten(i, ebene, "pause", (BIS_text_t){0}, 0);
+            i->im_warten = false;
+            offen_seit_ns = i->abbruch != 0 ? jetzt_ns : 0;
+        }
+        else if (fällig && ebene != NULL && !abgebrochen)
+        {
+            abgebrochen = true;
+            spf_vm_ebene_abbrechen(ebene);
+        }
+        w32 aufgeben = i->getrennt && offen && jetzt_ns - offen_seit_ns >= INS_TRENNEN_GEDULD_NS;
+        bis_bs_sperre_entsperren(&i->anschluss->sperre);
+        if (aufgeben && i->leitung->Aufgeben != NULL)
+        {
+            i->leitung->Aufgeben(i->leitung->kontext);
+        }
+    }
+}
+
 static void
 ins_programm_ausführen(SPF_inspektor_t* i)
 {
     i->phase = INS_PHASE_LÄUFT;
     ins_lauf_melden(i, SPF_INSPEKTOR_LÄUFT);
+    w32 bewacht = i->leitung->Warten != NULL && bis_bs_faden_starten(&i->wächter, ins_wächter, i);
     SPF_backend_ergebnis_t lauf = spf_bau_ausführen(&i->schöpfer, &i->einstellungen, &i->bau, false);
+    if (bewacht)
+    {
+        __atomic_store_n(&i->wächter_ende, 1, __ATOMIC_RELEASE);
+        i->leitung->Anstoßen(i->leitung->kontext);
+        bis_bs_faden_warten(&i->wächter);
+    }
     // Steht ein aufgegebener Faden noch an einem Haltepunkt, wartet das, bis es dort weitergeht
     bis_bs_sperre_sperren(&i->anschluss->sperre);
     i->anschluss->inspektor = NULL;
@@ -1667,6 +1743,7 @@ spf_inspektor_ausführen(
         .leitung = leitung,
         .vorgabe = vorgabe,
         .dauer = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0),
+        .punkte = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0),
         .kurz = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0),
         .stand = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0),
     };
@@ -1709,6 +1786,7 @@ spf_inspektor_ausführen(
     bis_speicher_arena_zerstören(&flüchtig);
     bis_speicher_arena_zerstören(&i.stand);
     bis_speicher_arena_zerstören(&i.kurz);
+    bis_speicher_arena_zerstören(&i.punkte);
     bis_speicher_arena_zerstören(&i.dauer);
     return 0;
 }
@@ -1730,6 +1808,7 @@ typedef struct INS_stdio_t
     g32 anfang;
     g32 anzahl;
     w32 zu;
+    n64 eingegangen;         // wächst mit jeder Nachricht, beim Ende und beim Anstoßen
     BIS_text_t laufende;     // zuletzt ausgeliefert
     BIS_sperre_t aus_sperre;
     BIS_faden_t leser;
@@ -1913,6 +1992,7 @@ ins_stdio_leser(void* kontext)
         {
             s->post[(s->anfang + s->anzahl) % INS_POST_PLÄTZE] = nachricht;
             s->anzahl += 1;
+            s->eingegangen += 1;
             // Wartet das Programm auf Eingabe, muss es davon loskommen, um das Ende zu sehen
             s->eingabe_zu = s->eingabe_zu || art == INS_POST_ENDE;
         }
@@ -1922,6 +2002,7 @@ ins_stdio_leser(void* kontext)
     }
     bis_bs_sperre_sperren(&s->sperre);
     s->zu = true;
+    s->eingegangen += 1;
     s->eingabe_zu = true;
     bis_bs_bedingung_wecken_alle(&s->neues);
     bis_bs_sperre_entsperren(&s->sperre);
@@ -1957,6 +2038,37 @@ ins_stdio_lesen(void* kontext, w32 warten, BIS_text_t* nachricht, w32* zu)
     *zu = !erg && s->zu;
     bis_bs_sperre_entsperren(&s->sperre);
     return erg;
+}
+
+static n64
+ins_stdio_warten(void* kontext, n64 gesehen)
+{
+    INS_stdio_t* s = (INS_stdio_t*)kontext;
+    bis_bs_sperre_sperren(&s->sperre);
+    while (s->eingegangen == gesehen)
+    {
+        bis_bs_bedingung_warten(&s->neues, &s->sperre);
+    }
+    n64 erg = s->eingegangen;
+    bis_bs_sperre_entsperren(&s->sperre);
+    return erg;
+}
+
+static void
+ins_stdio_anstoßen(void* kontext)
+{
+    INS_stdio_t* s = (INS_stdio_t*)kontext;
+    bis_bs_sperre_sperren(&s->sperre);
+    s->eingegangen += 1;
+    bis_bs_bedingung_wecken_alle(&s->neues);
+    bis_bs_sperre_entsperren(&s->sperre);
+}
+
+static void
+ins_stdio_aufgeben(void* kontext)
+{
+    (void)kontext;
+    bis_bs_prozess_abbrechen(0);
 }
 
 // Reicht weiter, was das Programm ausgibt. Ein angebrochenes Zeichen wartet auf den Rest
@@ -2047,6 +2159,9 @@ spf_inspektor_stdio(BIS_betriebssystem_t bs, const SPF_inspektor_vorgabe_t* vorg
         .ProgrammFertig = ins_stdio_programm_fertig,
         .Lauf = ins_stdio_lauf,
         .EingabeAusDatei = ins_stdio_eingabe_aus_datei,
+        .Warten = ins_stdio_warten,
+        .Anstoßen = ins_stdio_anstoßen,
+        .Aufgeben = ins_stdio_aufgeben,
         .programm_ausgabe = stdout,
     };
     int erg = spf_inspektor_ausführen(bs, &leitung, vorgabe);

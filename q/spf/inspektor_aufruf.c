@@ -391,6 +391,11 @@ ins_aufruf_auswerten(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg)
     {
         return ins_scheitern(c, "Beim Zeigen mit der Maus ruft der Inspektor keine Routinen", (BIS_text_t){0}, "");
     }
+    if (i->im_warten)
+    {
+        // Sein Faden kann jeden Augenblick aus C zurückkommen und benutzt dann denselben Stapel
+        return ins_scheitern(c, "Der Faden wartet gerade; Aufrufe gehen erst, wenn er weiterläuft", (BIS_text_t){0}, "");
+    }
     if (i->aufrufe_gesperrt.größe > 0)
     {
         return ins_scheitern(c, "", i->aufrufe_gesperrt, "");
