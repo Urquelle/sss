@@ -450,6 +450,8 @@ Ausführen || () -> G32
 - Eine ablehnende Überladung scheidet aus. Passt keine andere, nennt der Fehler den Grund.
 - Der Block ist gewöhnlicher Code mit Schleifen, Variablen und Aufrufen. `#wenn T == …`, `#wenn T | Vertrag` und `Info(T)`
   gehen wie in einem Rumpf. Fremde Routinen kann er nicht rufen, und gewöhnliche Parameter haben noch keinen Wert.
+- Auch Methoden des Typs darf er rufen: `wenn plätze < T/Mindestens() { plätze = T/Mindestens(). }`. Eine Schranke braucht
+  `T` dafür nicht; fehlt die Methode, ist das ein Fehler.
 - Signatur und Schranken gelten für die endgültigen Typen. Ein Argument, das nicht mehr passt, ist ein Fehler am Aufruf.
 - `#prägen` legt alle `?`-Parameter einer solchen Routine fest oder keinen.
 - Methoden eines Vertrags können den Block nicht haben, Methoden in einem einfachen `impl` schon.

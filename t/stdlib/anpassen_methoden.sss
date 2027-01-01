@@ -1,0 +1,66 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): der Block von `#anpassen` ruft Methoden des Typparameters
+## (k/polymorphism.md 2.9, sss-by8.15)
+
+#import "std/prüf.sss".
+V || #import "modulmethoden_vertrag.sss".
+M || #import "anpassen_methoden_modul.sss" { /Element = P }.
+
+P || schablone { x | G32. }
+Q || schablone { y | G8. }
+SIEBEN || 7.
+impl V/Rang für P { Stufe || () -> G32 { ergo SIEBEN. } Farbton || () -> V/Farbe { ergo /Rot. } Wert || (*ego) -> G32 { ergo 0. } }
+impl V/Rang für Q { Stufe || () -> G32 { ergo 1. } Farbton || () -> V/Farbe { ergo /Rot. } Wert || (*ego) -> G32 { ergo 0. } }
+
+Name || (?T | typ) -> Text { #wenn T == P { ergo »P«. } sonst #wenn T == Q { ergo »Q«. } sonst { ergo »anders«. } }
+Niedrig || (?T | typ) -> Text #anpassen { wenn T/Stufe() > 2 { T = Q. } } { ergo Name(T). }
+NiedrigWenn || (?T | typ | V/Rang) -> Text #anpassen { #wenn T/Stufe() > 2 { T = Q. } } { ergo Name(T). }
+Plus || (?T | typ; ?n | G32) -> G32 #anpassen { n = n + T/Stufe(). } { ergo n. }
+Geprägt || #prägen Plus(T = P; n = 4).
+
+IstHoch || (?T | typ | V/Rang) -> Bool { ergo T/Stufe() > 2. }
+Art || (x | ?T) -> Text #anpassen { wenn ¬IstHoch(T) { ergo »zu niedrig«. } } { ergo »hoch«. }
+Art || (x | ?T; y | G32 = 0) -> Text { ergo »niedrig«. }
+
+## In einem `impl`, mit dessen Typparameter; und ein gewählter generischer Typ
+Box[T] || schablone { i | T. }
+impl[T] Box[T] { Plus || (*ego; ?n | G32) -> G32 #anpassen { n = n + T/Stufe(). } { ergo n. } }
+Packe || (?T | typ) -> Text
+#anpassen { wenn T/Stufe() == SIEBEN { T = M/Kiste[T]. } sonst { T = Box[T]. } }
+{
+    #wenn T == M/Kiste[P] { ergo »Kiste«. } sonst #wenn T == Box[Q] { ergo »Box«. } sonst { ergo »anders«. }
+}
+
+Lokal || (x | ?T) -> G32 { Ort || schablone { o | T. } ergo MitOrt(x; Ort). }
+MitOrt || (x | ?T; ?U | typ) -> G32
+#anpassen { wenn T/Stufe() < 3 ∨ Selbst/Info(U)/größe != 4 { ergo »nein«. } } { ergo 1. }
+Selbst || #import "std/selbst.sss".
+
+## Jede Stufe braucht das `#anpassen` der nächsten
+K1 || schablone { k | G32. }
+K2 || schablone { k | G32. }
+K3 || schablone { k | G32. }
+impl V/Rang für K1 { Stufe || () -> G32 { ergo Plus(K2; 1). } Farbton || () -> V/Farbe { ergo /Rot. } Wert || (*ego) -> G32 { ergo 0. } }
+impl V/Rang für K2 { Stufe || () -> G32 { ergo Plus(K3; 1). } Farbton || () -> V/Farbe { ergo /Rot. } Wert || (*ego) -> G32 { ergo 0. } }
+impl V/Rang für K3 { Stufe || () -> G32 { ergo 3. } Farbton || () -> V/Farbe { ergo /Rot. } Wert || (*ego) -> G32 { ergo 0. } }
+
+Ausführen || () -> G32
+{
+    p | P = {}.
+    q | Q = {}.
+    PrüfeWahr(Niedrig(P) == »Q« ∧ NiedrigWenn(P) == »Q« ∧ Niedrig(K1) == »Q«; »Typ«).
+    PrüfeWahr(Plus(P; 10) == 17 ∧ Plus(Q; 10) == 11 ∧ Geprägt() == 11; »Wert«).
+    PrüfeWahr(Art(p) == »hoch« ∧ Art(q) == »niedrig«; »Ablehnen«).
+
+    a | Box[P] = {}.
+    b | Box[Q] = {}.
+    PrüfeWahr(a/Plus(1) == 8 ∧ b/Plus(1) == 2; »Methode«).
+    PrüfeWahr(Packe(P) == »Kiste« ∧ Packe(Q) == »Box«; »generischer Typ«).
+    PrüfeWahr(Lokal(p) == 1; »lokaler Typ«).
+    PrüfeWahr(Plus(K1; 1) == 6; »Kette von Typen«).
+
+    PrüfeWahr(M/Wahl(p) == 1 ∧ M/Wahl(q) == 2; »Routine aus einem Modul«).
+    PrüfeWahr(M/Beide(Q; 1) == 711 ∧ M/Beide(P; 1) == 771 ∧ M/Innen() == 771; »Typparameter des Moduls«).
+    PrüfeWahr(M/Höherer(Q) == 7 ∧ M/Höherer(P) == 7; »#wenn im Block eines Moduls«).
+    #ausgabe 1618
+    ergo 0.
+}

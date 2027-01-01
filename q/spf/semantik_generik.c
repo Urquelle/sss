@@ -3920,6 +3920,10 @@ sem_generik_routine_definition_prüfen(
     {
         return; // `#prägen`: den Rumpf hat schon das Ziel geprüft
     }
+    if (bis_text_ist_gleich(dekl->spanne.von.quelldatei, bis_text(SPF_QUELLE_ANPASSEN)))
+    {
+        return; // der Block eines `#anpassen` läuft nur mit festen Typen und darf alles rufen, was diese haben
+    }
     BIS_feld_t gparams = dekl->deklaration->generik_parameter;
     g32 gp_anz = bis_feld_anzahl(gparams);
     if (gp_anz == 0) return;

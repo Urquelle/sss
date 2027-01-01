@@ -91,6 +91,7 @@ Ausführen || () -> G32
     q | Q = {}.
     e | M/Eigener = {}.
     PrüfeWahr(M/Hoch(p) ∧ ¬M/Hoch(q) ∧ M/Hoch(e); »Routine aus einem Modul«).
+    PrüfeWahr(M/ÜberHoch(p) == 1 ∧ M/ÜberHoch(q) == 2 ∧ M/ÜberHoch(e) == 1; »verschachtelt, im Modul«).
     PrüfeWahr(M/Nur(1) == 1 ∧ M/Nur(G8(1)) == 2; »Typparameter des Moduls«).
     PrüfeWahr(M/Beide(p) == 1 ∧ M/Beide(q) == 2 ∧ M/Innen() == 1; »beide zugleich«).
     #ausgabe 1618

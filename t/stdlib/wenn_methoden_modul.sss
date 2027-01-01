@@ -4,6 +4,8 @@ V || #import "modulmethoden_vertrag.sss".
 #parameter (Element | typ | V/Rang = V/Standard).
 
 Hoch || (x | ?T | V/Rang) -> Bool { #wenn T/Stufe() > 2 { ergo wahr. } sonst { ergo unwahr. } }
+ÜberHoch || (x | ?T | V/Rang) -> G32 { #wenn IstHoch(T) { ergo 1. } sonst { ergo 2. } }
+IstHoch || (?T | typ) -> Bool { #wenn T/Stufe() > 2 { ergo wahr. } sonst { ergo unwahr. } }
 
 ## Mit dem Typparameter des Moduls, allein und neben dem der Routine; beide kommen vom selben Importeur
 Nur || (x | ?T) -> G32 { #wenn Element/Stufe() > 2 ∧ T != G8 { ergo 1. } sonst { ergo 2. } }

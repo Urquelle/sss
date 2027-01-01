@@ -91,6 +91,7 @@ Summe || (a | ?T; b | T) -> T
 
 - **Position:** the last item of the head, after `wobei`, `#export` and `#prozessor`.
 - **Arbitrary code** on the VM: loops, variables, calls of other routines of the module. No foreign code. Ordinary parameters have no value yet.
+- **Methods of `T`** may be called (`wenn T/Stufe() > 2`, `sss-by8.15`), with or without a bound: the block only runs with fixed types. A missing method is an error, not a rejection. A method that needs the same block for the same types is reported as `Dieses '#anpassen' braucht sein eigenes Ergebnis`.
 - **`T` is a type**, as in a body: `#wenn T == G16`, `#wenn T | Vertrag`, `Selbst/Info(T)`, `Prüfe(T)`.
 - **`T = X.` sets it anew.** `X` is a type (`G64`, `[4]Punkt`, `Paar[T; G32]`) or a `*Selbst/Symbol`, so a helper routine can choose the type. `n = n + 1.` does the same for a value. Only `=` is allowed, and only for the `?` parameters of the routine itself, not for the `T` of an `impl[T]`.
 - **`T` and `n` keep the meaning of the call** in the whole block, also after an assignment. The last assignment counts.
@@ -135,6 +136,7 @@ Summe || (a | ?T; b | T) -> T
 - `#anpassen` (`q/spf/anpassen.c`) runs as a sub-program like a dependent `#wenn`. The block becomes the body of a generated generic routine with the same `?` parameters. The parser has already rewritten `T = X.` to `__neu/T = __Setze_T(X).` The result holds one `*Selbst/Symbol` per type; the reader maps its address back to the type.
 - That type belongs to the sub-program. The main program looks up the same declaration by file and position and rebuilds pointers, arrays, routines and generic instances around it.
 - The other way round, a sub-program recognises the types of the main program by their declaration (`sem_bedingt_typ_wiedererkannt`) and asks the main program for their `impl` (`sem_schranke_im_hauptprogramm`). This also holds for helper routines called by a dependent `#wenn`.
+- If a method of a bound type is missing in the sub-program, the block runs a second time with the caller read again as a small module, as for a dependent `#wenn` (`k/conditional-compilation.md`, `q/spf/bedingt_geber.c`). Results made of the given and built-in types are shared with all sub-programs; otherwise chains of types whose methods need such blocks would double the work at each step. The generated routines are not checked at their definition.
 - Results are cached per routine and arguments. With an open `T` (definition check) the block does not run; the instantiation decides.
 - Whether `?X` in `Name[?X]` is a type or a constant comes from the declaration of `Name`.
 

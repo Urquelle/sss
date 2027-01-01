@@ -64,6 +64,7 @@ typedef struct SPF_teilprogramm_t
     SPF_modul_speicher_t* module;
     struct SEM_t* haupt;
     SPF_modul_speicher_t* haupt_module;
+    struct SEM_t* aufrufer; // wer die Routine mit der Bedingung ausprägt, oder NULL
     SPF_spanne_t spanne;
     w32 mit_typgebern; // auch Typen aus den Importeuren von `semantik` gehören dazu
 } SPF_teilprogramm_t;

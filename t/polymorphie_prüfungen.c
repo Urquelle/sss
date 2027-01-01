@@ -355,6 +355,9 @@ polymorphie_prüfer_anpassen_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
 #define QS_P "P || schablone { x | G32. }\nV || vertrag { M || (*ego). }\nimpl V für P { M || (*ego) { } }\n"
 #define QS_R "\nR || () { F(1). }"
 #define QS_N "F || (?n | G32) #anpassen { wenn n < 0 { ergo »nicht negativ«. } } { }\n"
+#define QS_M(RUMPF) "Rang || vertrag { Stufe || () -> G32. }\nP || schablone { x | G32. }\n" \
+    "impl Rang für P { Stufe || () -> G32 { " RUMPF " } }\n" \
+    "F || (?T | typ) -> G32 #anpassen { wenn T/Stufe() < 3 { ergo »zu niedrig«. } } { ergo 1. }\n"
     static const char* const fälle[][2] = {
         // Form
         { "F || (x | G32) #anpassen { } { }", "diese hat keinen" },
@@ -380,6 +383,12 @@ polymorphie_prüfer_anpassen_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
         { "S || (x | ?T) #anpassen { S(1). } { }\n" QS_N "R || () { S(1). F(-1). }", "nicht negativ" },
         { "C || #bibliothek »c«.\nfremd C { abs || (x | G32) -> G32. }\n"
           "F || (?n | G32) #anpassen { n = abs(n). } { }" QS_R, "keinen fremden Code" },
+        // Methoden des Typparameters (sss-by8.15): es fehlt eine, ihr Rumpf ist falsch, sie braucht den Block selbst
+        { QS_M("ergo 7.") "R || () { F(P). }", NULL },
+        { QS_M("ergo 7.") "R || () { F(G32). }", "Stufe" },
+        { QS_M("ergo 1.") "R || () { F(P). }", "'F' lehnt den Aufruf ab: zu niedrig" },
+        { QS_M("ergo gibtsnicht.") "R || () { F(P). }", "»P/Stufe« lässt sich hier nicht prüfen: Unbekannter Bezeichner" },
+        { QS_M("ergo F(P).") "R || () { F(P). }", "»P/Stufe« lässt sich hier nicht prüfen: Dieses '#anpassen' braucht sein eigenes" },
         // Das Ergebnis gilt wie geschrieben: Argumente und Schranken müssen dazu passen
         { QS_P "F || (x | ?T) #anpassen { #wenn T == P { T = G32. } } { }\nR || (p | P) { F(p). }", "nicht kompatibel" },
         { QS_P "F || (?T | typ | V) #anpassen { T = G32. } { }\nR || () { F(P). }", "Vertragsschranke" },
@@ -389,6 +398,7 @@ polymorphie_prüfer_anpassen_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
         { QS_N "G || #prägen F(n = -1).", "»F« lehnt die Prägung ab: nicht negativ" },
     };
 #undef QS_P
+#undef QS_M
 #undef QS_R
 #undef QS_N
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)

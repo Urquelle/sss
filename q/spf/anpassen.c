@@ -185,6 +185,18 @@ anpassen_modul_suchen(const SPF_teilprogramm_t* t, BIS_text_t kennung)
             return m->zone;
         }
     }
+    // Der Aufrufer und die Importeure stehen nicht unter den Modulen, solange sie selbst noch entstehen
+    const SEM_t* wurzeln[] = { t->haupt, t->aufrufer };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        for (const SEM_t* s = wurzeln[i]; s != NULL; s = s->typgeber)
+        {
+            if (bis_text_ist_gleich(spf_sem_zone_modulkennung(s->global), kennung))
+            {
+                return s->global;
+            }
+        }
+    }
     return NULL;
 }
 
@@ -419,6 +431,81 @@ anpassen_meldungen_glätten(SEM_t* semantik, g32 vorher, const SYN_ausdruck_t* r
     }
 }
 
+// Ein Ergebnis, das in jedem Teilprogramm gilt: ruft der Block Methoden, deren Rumpf wieder ein `#anpassen` braucht,
+// liefe er sonst mit jeder Stufe doppelt so oft. Die Tabelle teilen sich die Teilprogramme mit den Werten von `#wenn`
+typedef struct SEM_anpassung_gemerkt_t
+{
+    BIS_text_t grund;
+    g64* konst;
+    SEM_datentyp_t** eingebaut;
+    g32* parameter; // sonst der Typ, mit dem dieser `?`-Parameter gerufen wurde
+} SEM_anpassung_gemerkt_t;
+
+static SEM_datentyp_t*
+anpassen_gebundener_typ(SEM_zone_t* bindungen, BIS_Feld(SYN_generik_param_t*) gparams, g32 i)
+{
+    const SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, i);
+    return gp->ist_konst ? NULL : spf_sem_zone_symbol_suchen(bindungen, gp->name, false)->datentyp;
+}
+
+static void
+anpassen_ergebnis_merken(BED_t* b, BIS_text_t schlüssel, const SEM_anpassung_ergebnis_t* erg, SEM_zone_t* bindungen,
+    BIS_Feld(SYN_generik_param_t*) gparams)
+{
+    BIS_speicher_t* sp = b->speicher;
+    BIS_tabelle_t* werte = b->schöpfer->module->geber_werte;
+    if (schlüssel.größe == 0 || werte == NULL)
+    {
+        return;
+    }
+    g32 anzahl = bis_feld_anzahl(gparams);
+    SEM_anpassung_gemerkt_t* neu = sp->Anfordern(sp, sizeof(SEM_anpassung_gemerkt_t));
+    *neu = (SEM_anpassung_gemerkt_t){ .grund = erg->grund, .konst = erg->konst,
+        .eingebaut = sp->Anfordern(sp, (g64)(anzahl + 1) * (g64)sizeof(SEM_datentyp_t*)),
+        .parameter = sp->Anfordern(sp, (g64)(anzahl + 1) * (g64)sizeof(g32)) };
+    for (g32 i = 0; i < anzahl && erg->grund.größe == 0; ++i)
+    {
+        SEM_datentyp_t* typ = erg->typen[i];
+        neu->eingebaut[i] = typ->art == SPF_DATENTYP_ART_GANZE_ZAHL || typ->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ||
+            typ->art == SPF_DATENTYP_ART_BOOL ? typ : NULL;
+        neu->parameter[i] = 0;
+        while (neu->eingebaut[i] == NULL && neu->parameter[i] < anzahl &&
+            anpassen_gebundener_typ(bindungen, gparams, neu->parameter[i]) != typ)
+        {
+            neu->parameter[i] += 1;
+        }
+        if (neu->parameter[i] == anzahl)
+        {
+            return; // ein anderer Typ gehört dem Programm, das ihn gewählt hat
+        }
+    }
+    bis_tabelle_setzen(sp, werte, schlüssel, neu);
+}
+
+static SEM_anpassung_ergebnis_t*
+anpassen_gemerktes_ergebnis(
+    BED_t* b, BIS_text_t schlüssel, SEM_zone_t* bindungen, BIS_Feld(SYN_generik_param_t*) gparams)
+{
+    BIS_speicher_t* sp = b->speicher;
+    BIS_tabelle_t* werte = b->schöpfer->module->geber_werte;
+    const SEM_anpassung_gemerkt_t* alt =
+        schlüssel.größe > 0 && werte != NULL ? bis_tabelle_suchen(werte, schlüssel) : NULL;
+    if (alt == NULL)
+    {
+        return NULL;
+    }
+    g32 anzahl = bis_feld_anzahl(gparams);
+    SEM_anpassung_ergebnis_t* erg = sp->Anfordern(sp, sizeof(SEM_anpassung_ergebnis_t));
+    *erg = (SEM_anpassung_ergebnis_t){ .grund = alt->grund, .konst = alt->konst,
+        .typen = sp->Anfordern(sp, (g64)(anzahl + 1) * (g64)sizeof(SEM_datentyp_t*)) };
+    for (g32 i = 0; i < anzahl && erg->grund.größe == 0; ++i)
+    {
+        erg->typen[i] = alt->eingebaut[i] != NULL
+            ? alt->eingebaut[i] : anpassen_gebundener_typ(bindungen, gparams, alt->parameter[i]);
+    }
+    return erg;
+}
+
 // `semantik->zone` ist die Zone der gebundenen Parameter. NULL: gemeldet
 static SEM_anpassung_ergebnis_t*
 anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN_generik_param_t*) gparams)
@@ -441,13 +528,15 @@ anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN
     SEM_t sicht = *semantik;
     sicht.asb = asb;
     sicht.global = modul;
+    bed_sicht_des_moduls(semantik, &sicht);
 
     SPF_auflösung_t auflösung = {0};
     bis_sf_init(&auflösung.konstanten);
     bis_sf_init(&auflösung.bedingte);
     bis_sf_init(&auflösung.importe);
     BED_anpassung_t anpassung = { .block = block };
-    BED_t b = { .schöpfer = sch, .speicher = sp, .semantik = &sicht, .auflösung = &auflösung, .anpassung = &anpassung };
+    BED_t b = { .schöpfer = sch, .speicher = sp, .semantik = &sicht, .auflösung = &auflösung, .anpassung = &anpassung,
+        .aufrufer = semantik };
     bis_sf_init(&b.benutzt);
 
     BED_namen_t namen = {0};
@@ -461,6 +550,14 @@ anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN
     if (!bed_parameter_binden(semantik, modul, bindungen, &namen, block, &lokale))
     {
         return NULL;
+    }
+    b.aufrufer = bed_aufrufer_wählen(&b, semantik, bindungen);
+    BIS_text_t schlüssel = sem_texte_verbinden(sp, bis_text("<anpassen>"), bed_geber_schlüssel(&b, NULL, bindungen));
+    schlüssel = schlüssel.größe > bis_text("<anpassen>").größe ? schlüssel : bis_text("");
+    SEM_anpassung_ergebnis_t* bekannt = anpassen_gemerktes_ergebnis(&b, schlüssel, bindungen, gparams);
+    if (bekannt != NULL)
+    {
+        return bekannt;
     }
     sem_selbst_verträge_im_baum(sp, semantik, asb, modul);
 
@@ -519,6 +616,7 @@ anpassen_ausführen(SEM_t* semantik, const SYN_ausdruck_t* routine, BIS_Feld(SYN
             return NULL;
         }
     }
+    anpassen_ergebnis_merken(&b, schlüssel, erg, bindungen, gparams);
     return erg;
 }
 

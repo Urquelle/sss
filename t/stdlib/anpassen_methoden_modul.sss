@@ -1,0 +1,18 @@
+## Modul für t/stdlib/anpassen_methoden.sss: der Block ruft Methoden von Typen, die er nur vom Aufrufer oder Importeur hat
+
+V || #import "modulmethoden_vertrag.sss".
+#parameter (Element | typ | V/Rang = V/Standard).
+
+Kiste[T] || schablone { inhalt | T. }
+
+Wahl || (x | ?T) -> G32 #anpassen { wenn T/Stufe() < 3 { ergo »zu niedrig«. } } { ergo 1. }
+Wahl || (x | ?T; y | G32 = 0) -> G32 { ergo 2. }
+Beide || (?T | typ; ?n | G32) -> G32 #anpassen { n = Element/Stufe() * 100 + T/Stufe() * 10 + n. } { ergo n. }
+Innen || () -> G32 { ergo Beide(Element; 1). }
+
+## Der höhere Typ gewinnt: entschieden mit `#wenn` im Block
+Höherer || (?T | typ | V/Rang) -> G32
+#anpassen { #wenn Element/Stufe() > T/Stufe() { T = Element. } }
+{
+    ergo T/Stufe().
+}

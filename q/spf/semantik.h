@@ -231,6 +231,7 @@ struct SEM_t
     SEM_t* typgeber; // der Importeur: aus ihm stammen die übergebenen Typen und ihre `impl`
     SYN_knoten_t* typgeber_argumente; // sein `{ /Name = Typ }`
     SEM_t* urbild;     // in Teilprogrammen und Aufbauten: das Programm oder Modul, für das sie stehen
+    SEM_t* aufrufer;   // im Teilprogramm einer generischen Routine: wer sie ausprägt
     g32 geber_tiefe;   // so viele Aufbauten eines Importeurs liegen darum herum
     w32 rümpfe_geprüft; // ein Importeur, den bedingt_geber.c samt Methodenrümpfen aufgebaut hat
     SPF_diagnostik_t* schranken_diagnostik; // ein übergebener Typ verletzt seine Schranke; sonst NULL

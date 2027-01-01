@@ -21,6 +21,7 @@
 // Wird von bedingt.c eingebunden.
 
 static SEM_datentyp_t* anpassen_typ_übernehmen(SEM_t* semantik, const SPF_teilprogramm_t* t, SEM_datentyp_t* dt);
+static w32 anpassen_ist_parameter(const SEM_symbol_t* symbol);
 
 typedef struct BED_rumpf_t
 {
@@ -258,43 +259,45 @@ bed_rumpf_grund(BED_t* b, const BED_rumpf_t* r, const char* format, BIS_text_t w
     return sem_text_kopieren(b->speicher, puffer, (g64)(n < (int)sizeof(puffer) ? n : (int)sizeof(puffer) - 1));
 }
 
-// Unter welchen Namen findet `geber` den Typ? Ein Typ aus einem Modul kommt mit dessen `#import`
-static void
+// Unter welchen Namen findet `geber` den Typ? Ein Typ aus einem Modul kommt mit dessen `#import`. false: er kennt ihn nicht
+static w32
 bed_typ_namen_sammeln(BED_t* b, const SEM_t* geber, SEM_datentyp_t* dt, BED_namen_t* namen, g32 tiefe)
 {
     if (dt == NULL || tiefe > 32)
     {
-        return;
+        return true;
     }
+    w32 kennt = true;
     for (g32 i = 0; dt->generik_vorlage != NULL && i < bis_feld_anzahl(dt->generik_typ_args); ++i)
     {
-        bed_typ_namen_sammeln(
-            b, geber, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->generik_typ_args, i), namen, tiefe + 1);
+        kennt = bed_typ_namen_sammeln(
+            b, geber, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->generik_typ_args, i), namen, tiefe + 1) && kennt;
     }
     dt = dt->generik_vorlage != NULL ? dt->generik_vorlage : dt;
     switch (dt->art)
     {
-        case SPF_DATENTYP_ART_ZEIGER: bed_typ_namen_sammeln(b, geber, dt->zeiger.basis, namen, tiefe + 1); return;
-        case SPF_DATENTYP_ART_FELD: bed_typ_namen_sammeln(b, geber, dt->feld.basis, namen, tiefe + 1); return;
-        case SPF_DATENTYP_ART_DYN: bed_typ_namen_sammeln(b, geber, dt->dyn.vertrag, namen, tiefe + 1); return;
+        case SPF_DATENTYP_ART_ZEIGER: return bed_typ_namen_sammeln(b, geber, dt->zeiger.basis, namen, tiefe + 1);
+        case SPF_DATENTYP_ART_FELD: return bed_typ_namen_sammeln(b, geber, dt->feld.basis, namen, tiefe + 1);
+        case SPF_DATENTYP_ART_DYN: return bed_typ_namen_sammeln(b, geber, dt->dyn.vertrag, namen, tiefe + 1);
         case SPF_DATENTYP_ART_ROUTINE:
             for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
             {
-                bed_typ_namen_sammeln(
-                    b, geber, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i), namen, tiefe + 1);
+                kennt = bed_typ_namen_sammeln(b, geber,
+                    *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i), namen, tiefe + 1) && kennt;
             }
             for (g32 i = 0; i < sem_routine_rückgaben_anzahl(dt); ++i)
             {
-                bed_typ_namen_sammeln(b, geber, sem_routine_rückgabe(dt, i), namen, tiefe + 1);
+                kennt = bed_typ_namen_sammeln(b, geber, sem_routine_rückgabe(dt, i), namen, tiefe + 1) && kennt;
             }
-            return;
+            return kennt;
         default: break;
     }
     if (dt->deklaration == NULL || dt->symbol == NULL)
     {
         bed_name_merken(b, namen, sem_typ_kurzname(b->speicher, dt), false, false); // eingebaut: seine `impl` stehen hier
-        return;
+        return kennt;
     }
+    w32 gefunden = false;
     BIS_text_t kennung = sem_typ_modulkennung(dt);
     w32 eigener = bis_text_ist_gleich(kennung, spf_sem_zone_modulkennung(geber->global));
     for (g32 i = 0; i < bis_feld_anzahl(geber->global->symbole); ++i)
@@ -302,15 +305,41 @@ bed_typ_namen_sammeln(BED_t* b, const SEM_t* geber, SEM_datentyp_t* dt, BED_name
         const SEM_symbol_t* s = spf_sem_zone_symbol(geber->global, i);
         const SYN_knoten_t* dekl = s->knoten != NULL ? bed_deklaration(s->knoten) : NULL;
         dekl = dekl != NULL ? dekl : s->knoten;
+        w32 übergeben = !eigener && dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS
+            && dekl->deklaration->parameter_gesetzt;
         w32 passt = eigener ? bis_text_ist_gleich(s->name, dt->symbol->name)
-            : (s->art == SYM_MODUL && s->zone != NULL
-                && bis_text_ist_gleich(spf_sem_zone_modulkennung(s->zone), kennung))
-                || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS && dekl->deklaration->parameter_gesetzt);
-        if (passt)
+            : s->art == SYM_MODUL && s->zone != NULL
+                && bis_text_ist_gleich(spf_sem_zone_modulkennung(s->zone), kennung);
+        if (passt || übergeben)
         {
             bed_name_merken(b, namen, s->name, false, false);
+            gefunden = gefunden || passt || (s->datentyp != NULL && sem_gleiche_deklaration(s->datentyp, dt));
         }
     }
+    return kennt && gefunden;
+}
+
+// Wessen `impl` gelten für die gebundenen Typen? Prägt ein Teilprogramm die Routine aus, steht es für ihr Modul, und ein
+// Typ kann von weiter außen kommen, den dieses nicht kennt
+static SEM_t*
+bed_aufrufer_wählen(BED_t* b, SEM_t* semantik, SEM_zone_t* bindungen)
+{
+    for (SEM_t* s = semantik; s != NULL; s = s->aufrufer)
+    {
+        BED_namen_t namen = {0};
+        bis_sf_init(&namen);
+        w32 kennt = true;
+        for (g32 i = 0; kennt && i < bis_feld_anzahl(bindungen->symbole); ++i)
+        {
+            SEM_datentyp_t* dt = spf_sem_zone_symbol(bindungen, i)->datentyp;
+            kennt = !Datentyp_Gültig(dt) || bed_typ_namen_sammeln(b, s->urbild != NULL ? s->urbild : s, dt, &namen, 0);
+        }
+        if (kennt)
+        {
+            return s;
+        }
+    }
+    return semantik;
 }
 
 // Was die Typen des Auftrags brauchen, mit jedem Rumpf, für den es schon alles gibt
@@ -794,7 +823,7 @@ bed_geber_schlüssel(BED_t* b, const SYN_knoten_t* ziel, const SEM_zone_t* bindu
 {
     BIS_speicher_t* sp = b->speicher;
     const SEM_t* sem = b->semantik;
-    if ((sem->typgeber_argumente == NULL && bindungen == NULL) || b->anpassung != NULL)
+    if (sem->typgeber_argumente == NULL && bindungen == NULL)
     {
         return bis_text("");
     }
@@ -805,10 +834,11 @@ bed_geber_schlüssel(BED_t* b, const SYN_knoten_t* ziel, const SEM_zone_t* bindu
     }
     wurzel = wurzel->urbild != NULL ? wurzel->urbild : wurzel;
 
+    SPF_spanne_t spanne = b->anpassung != NULL ? b->anpassung->block->spanne : ziel->spanne;
     char puffer[96];
     int n = snprintf(puffer, sizeof(puffer), "|%d-%d|%p|",
-        (int)ziel->spanne.von.versatz, (int)ziel->spanne.bis.versatz, (const void*)wurzel);
-    BIS_text_t erg = sem_texte_verbinden(sp, ziel->spanne.von.quelldatei, sem_text_kopieren(sp, puffer, (g64)n));
+        (int)spanne.von.versatz, (int)spanne.bis.versatz, (const void*)wurzel);
+    BIS_text_t erg = sem_texte_verbinden(sp, spanne.von.quelldatei, sem_text_kopieren(sp, puffer, (g64)n));
     erg = sem_texte_verbinden(sp, erg, spf_sem_zone_modulkennung(sem->global));
     erg = sem_texte_verbinden(sp, erg, sem->modul != NULL ? sem->modul->schlüssel : bis_text(""));
     for (g32 i = 0; sem->typgeber_argumente != NULL
@@ -829,8 +859,14 @@ bed_geber_schlüssel(BED_t* b, const SYN_knoten_t* ziel, const SEM_zone_t* bindu
     for (g32 i = 0; bindungen != NULL && i < bis_feld_anzahl(bindungen->symbole); ++i)
     {
         const SEM_symbol_t* symbol = bis_feld_zgr_element(bindungen->symbole, i);
-        BIS_text_t typ = symbol->art == SYM_DATENTYP ? sem_typ_text(sp, symbol->datentyp, true, 0) : bis_text("");
-        if (typ.größe == 0 || strstr(typ.daten, "Platzhalter:") != NULL) // Werte und offene Typen
+        w32 ist_wert = symbol->art != SYM_DATENTYP && anpassen_ist_parameter(symbol) && !symbol->ist_platzhalter;
+        BIS_text_t typ = symbol->art == SYM_DATENTYP || ist_wert ? sem_typ_text(sp, symbol->datentyp, true, 0) : bis_text("");
+        if (ist_wert)
+        {
+            n = snprintf(puffer, sizeof(puffer), ":%lld", (long long)symbol->konst_ganz_wert);
+            typ = sem_texte_verbinden(sp, typ, sem_text_kopieren(sp, puffer, (g64)n));
+        }
+        if (typ.größe == 0 || strstr(typ.daten, "Platzhalter:") != NULL) // Texte und offene Typen
         {
             return bis_text("");
         }

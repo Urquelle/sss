@@ -455,6 +455,8 @@ Ausführen || () -> G32
 - A rejected overload drops out. If no other fits, the error names the reason.
 - The block is ordinary code with loops, variables and calls. `#wenn T == …`, `#wenn T | Vertrag` and
   `Info(T)` work as in a body. It cannot call foreign routines, and ordinary parameters have no value yet.
+- It may also call methods of the type: `wenn plätze < T/Mindestens() { plätze = T/Mindestens(). }`. `T` needs no
+  bound for that; if the method is missing, that is an error.
 - Signature and bounds apply to the final types. An argument that no longer fits is an error at the call.
 - `#prägen` fixes all `?` parameters of such a routine or none.
 - Methods of a contract cannot have the block, methods in a plain `impl` can.

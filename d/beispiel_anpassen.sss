@@ -69,6 +69,23 @@ Bytes || (?T | typ) -> N64
 
 Punkt || schablone { x | G32. y | G32. }
 
+## Der Typ bestimmt selbst mit: der Block ruft seine Methoden. So bekommt jede Sorte ihren eigenen Mindestplatz
+Sorte || vertrag { Mindestens || () -> N64. }
+Brief || schablone { text | Text. }
+Paket || schablone { gewicht | G32. }
+impl Sorte für Brief { Mindestens || () -> N64 { ergo 20. } }
+impl Sorte für Paket { Mindestens || () -> N64 { ergo 3. } }
+
+Lager || (?T | typ | Sorte; ?plätze | N64) -> N64
+#anpassen
+{
+    wenn plätze < T/Mindestens() { plätze = T/Mindestens(). }
+}
+{
+    regal | [plätze]T = {}.
+    ergo regal/länge.
+}
+
 Ausführen || () -> G32
 {
     a | G16 = 30000.
@@ -82,7 +99,10 @@ Ausführen || () -> G32
     PrüfeWahr(Merke(p) == »als Kopie« ∧ Merke(&p) == »über einen Zeiger«; »Überladung«).
     PrüfeWahr(Bytes(N8) == 2 ∧ Bytes(N16) == 4 ∧ Bytes(D64) == 8; »Hilfsroutine wählt den Typ«).
 
+    PrüfeWahr(Lager(Brief; 5) == 20 ∧ Lager(Paket; 5) == 5; »der Typ nennt den Mindestplatz«).
+
     #ausgabe Summe(a; a; a)
     #ausgabe Fassung(5)
+    #ausgabe Lager(Brief; 5)
     ergo 0.
 }

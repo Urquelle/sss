@@ -2675,10 +2675,11 @@ bed_teilprogramm_lauf(
         sem->umgebung_plan = geber->semantik->umgebung_plan;
     }
     sem->haupt = bindungen != NULL ? b->semantik : NULL;
+    sem->aufrufer = b->aufrufer;
     sem->bedingt_tiefe = b->semantik->bedingt_tiefe + 1;
     SPF_teilprogramm_t* teil = sp->Anfordern(sp, sizeof(SPF_teilprogramm_t));
     *teil = (SPF_teilprogramm_t){ .semantik = sem, .module = module, .haupt = b->semantik,
-        .haupt_module = vorher_module, .spanne = ziel->spanne };
+        .haupt_module = vorher_module, .aufrufer = b->aufrufer, .spanne = ziel->spanne };
     module->teilprogramm = teil;
     if (b->anpassung != NULL)
     {
@@ -3030,7 +3031,9 @@ bed_teilprogramm_ausführen(
     }
     if (bed_geber_läuft(b, schlüssel))
     {
-        bed_melden(b, ziel->spanne, "Diese Bedingung braucht ihr eigenes Ergebnis.%.*s", bis_text(""));
+        bed_melden(b, ziel->spanne, b->anpassung != NULL
+            ? "Dieses '#anpassen' braucht sein eigenes Ergebnis.%.*s"
+            : "Diese Bedingung braucht ihr eigenes Ergebnis.%.*s", bis_text(""));
         return BED_FEHLER;
     }
     g32 gemeldet = bis_feld_anzahl(*meldungen);
@@ -3049,7 +3052,7 @@ bed_teilprogramm_ausführen(
     // Ohne Schlüssel fällt ein Kreis nicht auf, dann endet er an der Tiefe
     if (erg != BED_FEHLER || !zweiter || (schlüssel.größe == 0 && b->semantik->geber_tiefe >= 3))
     {
-        if (erg == BED_OK && b->semantik->typgeber != NULL)
+        if (erg == BED_OK && b->semantik->typgeber != NULL && b->anpassung == NULL)
         {
             bed_geber_wert_merken(b, schlüssel, ziel, bis_feld_anzahl(*meldungen));
         }
@@ -3091,7 +3094,7 @@ bed_teilprogramm_ausführen(
     // Fand er die Methode, die zuerst fehlte, liegt es an etwas anderem, etwa an fremdem Code darin
     w32 sagt_mehr = fehlt_rumpf || bed_nennt_grund(&ruf, meldungen, gemeldet)
         || (fehlte_eigenschaft && !b->fehlt_eigenschaft && !b->passt_nicht);
-    if (erg == BED_OK)
+    if (erg == BED_OK && b->anpassung == NULL) // die Typen daraus gehören diesem Teilprogramm
     {
         bed_geber_wert_merken(b, schlüssel, ziel, bis_feld_anzahl(*meldungen));
     }
@@ -4302,6 +4305,17 @@ bed_semantik_zu_zone(SEM_t* semantik, const SEM_zone_t* zone)
     return semantik;
 }
 
+// Die Typparameter des Moduls kommen von dessen Importeur, nicht von dem, der die Routine ausprägt
+static void
+bed_sicht_des_moduls(SEM_t* semantik, SEM_t* sicht)
+{
+    const SEM_t* seine = bed_semantik_zu_zone(semantik, sicht->global);
+    sicht->urbild = seine->urbild != NULL ? seine->urbild : (SEM_t*)seine;
+    sicht->modul = seine->modul;
+    sicht->typgeber = seine->typgeber;
+    sicht->typgeber_argumente = seine->typgeber_argumente;
+}
+
 static SYN_knoten_t*
 spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
 {
@@ -4321,12 +4335,7 @@ spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
     SEM_t sicht = *semantik;
     sicht.asb = asb;
     sicht.global = modul;
-    // Die Typparameter des Moduls kommen von dessen Importeur, nicht von dem, der die Routine ausprägt
-    SEM_t* seine = bed_semantik_zu_zone(semantik, modul);
-    sicht.urbild = seine->urbild != NULL ? seine->urbild : seine;
-    sicht.modul = seine->modul;
-    sicht.typgeber = seine->typgeber;
-    sicht.typgeber_argumente = seine->typgeber_argumente;
+    bed_sicht_des_moduls(semantik, &sicht);
 
     SPF_auflösung_t auflösung = {0};
     bis_sf_init(&auflösung.konstanten);
@@ -4352,6 +4361,7 @@ spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
     {
         return NULL;
     }
+    b.aufrufer = bed_aufrufer_wählen(&b, semantik, bindungen);
     // Beschreibungen, die das Teilprogramm aus dem Hauptprogramm braucht
     sem_selbst_verträge_im_baum(sp, semantik, asb, modul);
 
