@@ -33,12 +33,63 @@ static const n8 spf_lexer_ziffern[256] =
     ['f'] = 15,
 };
 
+// Texte der Glieder aus einem einzigen ASCII-Zeichen, damit nicht jede Klammer ihren eigenen anlegt
+#define Z(C)   { (char)(C), '\0' }
+#define Z8(C)  Z(C), Z((C) + 1), Z((C) + 2), Z((C) + 3), Z((C) + 4), Z((C) + 5), Z((C) + 6), Z((C) + 7)
+#define Z32(C) Z8(C), Z8((C) + 8), Z8((C) + 16), Z8((C) + 24)
+static const char spf_lexer_ascii[128][2] = { Z32(0), Z32(32), Z32(64), Z32(96) };
+#undef Z32
+#undef Z8
+#undef Z
+
 static SPF_glied_t
 spf_lexer_glied_erzeugen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, g32 art, SPF_spanne_t spanne)
 {
+    g64 id = ++lexer->nächste_glied_id;
+    const char* daten = spf_spanne_daten(spanne);
+    if (spanne.länge == 1 && daten != NULL && (n8)daten[0] < 0x80)
+    {
+        BIS_text_t text = { .daten = (char*)spf_lexer_ascii[(n8)daten[0]], .größe = 1, .länge = 1 };
+        return spf_glied_mit_text(id, art, spanne, text);
+    }
     SPF_glied_t erg = spf_glied(speicher, art, spanne);
-    erg.id = ++lexer->nächste_glied_id;
+    erg.id = id;
     return erg;
+}
+
+// Die folgenden Helfer überspringen ganze Läufe byteweise. Das geht, weil kein Byte eines mehrteiligen Zeichens wie
+// ASCII aussieht, und spart je Zeichen ein SPF_zeichen_t. Ein '\0' im Text gilt wie sein Ende.
+
+// Bis zum nächsten `a`, `b` oder '\0'
+static SPF_zeichen_t
+spf_lexer_weiter_bis(SPF_lexer_t* lexer, char a, char b)
+{
+    const char* daten = lexer->inhalt.daten;
+    g64 i = (g64)lexer->index;
+    while (i < lexer->inhalt.größe && daten[i] != a && daten[i] != b && daten[i] != '\0')
+    {
+        i += 1;
+    }
+    lexer->index = (n32)i;
+    return spf_lexer_nächstes_zeichen(lexer, 0);
+}
+
+// Über Buchstaben, Ziffern und '_' aus ASCII
+static SPF_zeichen_t
+spf_lexer_weiter_im_wort(SPF_lexer_t* lexer)
+{
+    const char* daten = lexer->inhalt.daten;
+    g64 i = (g64)lexer->index;
+    for (; i < lexer->inhalt.größe; ++i)
+    {
+        char c = daten[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+        {
+            break;
+        }
+    }
+    lexer->index = (n32)i;
+    return spf_lexer_nächstes_zeichen(lexer, 0);
 }
 
 SPF_lexer_t*
@@ -418,14 +469,15 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
 void
 spf_lexer_leerzeichen_einlesen(SPF_lexer_t* lexer)
 {
-    SPF_zeichen_t z = spf_lexer_nächstes_zeichen(lexer, 0);
-
-    while (z.codepunkt == ' '  ||
-           z.codepunkt == '\n' ||
-           z.codepunkt == '\r' ||
-           z.codepunkt == '\t')
+    const char* daten = lexer->inhalt.daten;
+    while (daten != NULL && (g64)lexer->index < lexer->inhalt.größe)
     {
-        z = spf_lexer_weiter(lexer, 1);
+        char c = daten[lexer->index];
+        if (c != ' ' && c != '\n' && c != '\r' && c != '\t')
+        {
+            break;
+        }
+        lexer->index += 1;
     }
 }
 
@@ -437,16 +489,7 @@ spf_lexer_nächstes_zeichen(SPF_lexer_t* lexer, g16 versatz)
     if (lexer->inhalt.daten == NULL || byte_index >= (g32)lexer->inhalt.größe || byte_index < 0)
     {
         g32 eof_versatz = byte_index < 0 ? 0 : (g32)lexer->inhalt.größe;
-        char* eof_daten = lexer->inhalt.daten != NULL
-            ? (lexer->inhalt.daten + lexer->inhalt.größe)
-            : "";
-        BIS_text_t eof_slice = {
-            .daten = eof_daten,
-            .größe = 0,
-            .länge = 0,
-        };
         SPF_zeichen_t erg = {0};
-        erg.utf8 = eof_slice;
         erg.text = lexer->inhalt;
         erg.quelldatei = lexer->quelle;
         erg.versatz = eof_versatz;
@@ -462,7 +505,13 @@ spf_lexer_nächstes_zeichen(SPF_lexer_t* lexer, g16 versatz)
 
     if ((bytes[0] & 0x80) == 0)
     {
-        zeichen_länge = 1;
+        return (SPF_zeichen_t){
+            .quelldatei = lexer->quelle,
+            .codepunkt = bytes[0],
+            .text = lexer->inhalt,
+            .versatz = byte_index,
+            .byte_länge = 1,
+        };
     }
     else if ((bytes[0] & 0xE0) == 0xC0)
     {
@@ -505,7 +554,11 @@ spf_lexer_weiter(SPF_lexer_t *lexer, g32 anzahl)
         {
             break;
         }
-        g8 schritt = spf_lexer_nächstes_zeichen(lexer, 0).byte_länge;
+        g8 schritt = 1;
+        if (lexer->inhalt.daten != NULL && ((n8)lexer->inhalt.daten[lexer->index] & 0x80) != 0)
+        {
+            schritt = spf_lexer_nächstes_zeichen(lexer, 0).byte_länge;
+        }
         if (schritt <= 0)
         {
             schritt = 1;
@@ -755,17 +808,15 @@ spf_lexer_raute_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(
                 }
                 else
                 {
-                    z = spf_lexer_weiter(lexer, 1);
+                    spf_lexer_weiter(lexer, 1);
+                    z = spf_lexer_weiter_bis(lexer, '#', '#');
                 }
             }
         }
         else
         {
             // Einzeiliger Kommentar
-            while (z.codepunkt != '\0' && z.codepunkt != '\n' && z.codepunkt != '\r')
-            {
-                z = spf_lexer_weiter(lexer, 1);
-            }
+            spf_lexer_weiter_bis(lexer, '\n', '\r');
         }
     }
     else
@@ -969,7 +1020,7 @@ spf_lexer_text_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(S
 void
 spf_lexer_bezeichner_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_Feld(SPF_glied_t)* glieder, SPF_zeichen_t anfang)
 {
-    SPF_zeichen_t z = anfang;
+    SPF_zeichen_t z = spf_lexer_weiter_im_wort(lexer);
 
     while (spf_zeichen_ist_letter(z)
     ||     spf_zeichen_ist_emoji(z)
@@ -978,7 +1029,8 @@ spf_lexer_bezeichner_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_
     ||     spf_zeichen_ist_kombo(z)
     ||     z.codepunkt == '_')
     {
-        z = spf_lexer_weiter(lexer, 1);
+        spf_lexer_weiter(lexer, 1);
+        z = spf_lexer_weiter_im_wort(lexer);
     }
 
     SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);

@@ -77,6 +77,12 @@ text_prüfer_utf8_vergleich_und_ungültig_prüfen(BIS_speicher_t* speicher, Text
     TEST_ANNAHME_GL_G32(3, (g32)t.größe, "Byte-Größe bei ungültigem UTF-8 falsch");
     TEST_ANNAHME_GL_G32(3, (g32)t.länge, "Länge bei ungültigem UTF-8 darf nicht hängen");
 
+    // Acht Bytes ASCII zählen auf einmal: davor, dahinter und dazwischen steht anderes
+    BIS_text_t lang = bis_text("0123456789abcdefä01234567€0123456😈0123456789");
+    TEST_ANNAHME_GL_G32(44, (g32)lang.länge, "Länge eines langen Texts mit Umlaut, Euro und Emoji falsch");
+    lang.größe -= 11; // mitten im Emoji
+    TEST_ANNAHME_GL_G32(36, (g32)bis_text_länge(lang), "Ein abgeschnittenes Zeichen zählt je Byte");
+
     g8 schritt = 0;
     g32 cp = bis_text_utf8_dekodieren(t, &schritt);
     TEST_ANNAHME_GL_G32(0xFFFD, cp, "Ungültiges UTF-8 muss U+FFFD liefern");

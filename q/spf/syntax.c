@@ -67,7 +67,8 @@ spf_syn_ist_schlüsselwort(SPF_syntax_t* syntax, const char* sw, g32 versatz)
     return g != NULL &&
            g->art == SPF_GLIED_BEZEICHNER &&
            !g->ist_eskapiert &&
-           bis_text_ist_gleich(g->text, bis_text((char*)sw));
+           g->text.größe == (g64)strlen(sw) && // steht nach dem Einbetten beim Bau fest
+           memcmp(g->text.daten, sw, (size_t)g->text.größe) == 0;
 }
 
 static w32
@@ -1215,6 +1216,8 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     SPF_syntax_t* erg = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, sizeof(SPF_syntax_t));
 
     erg->glieder = glieder;
+    erg->glied_block = glieder.anfang;
+    erg->glied_block_ab = 0;
     erg->schöpfer = schöpfer;
     erg->quelle = quelle;
     erg->glied_index = 0;
@@ -6271,6 +6274,41 @@ spf_syn_erwarte(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_art_e 
 }
 
 SPF_glied_t*
+spf_syn_glied_an(const SPF_syntax_t* syntax, g32 index)
+{
+    if (index < 0 || index >= bis_feld_anzahl(syntax->glieder))
+    {
+        return NULL;
+    }
+
+    BIS_feld_block_t* block = syntax->glied_block;
+    g32 ab = syntax->glied_block_ab;
+    if (block == NULL)
+    {
+        block = syntax->glieder.anfang;
+        ab = 0;
+    }
+    if (index < ab || index >= ab + block->anzahl)
+    {
+        while (index < ab)
+        {
+            block = block->vorgänger;
+            ab -= block->anzahl;
+        }
+        while (index >= ab + block->anzahl)
+        {
+            ab += block->anzahl;
+            block = block->nachfolger;
+        }
+        // Nur ein Merker: Für den Aufrufer bleibt die Analyse unverändert
+        SPF_syntax_t* merker = (SPF_syntax_t*)syntax;
+        merker->glied_block = block;
+        merker->glied_block_ab = ab;
+    }
+    return (SPF_glied_t*)block->daten + (index - ab);
+}
+
+SPF_glied_t*
 spf_syn_glied(SPF_syntax_t* syntax, g32 versatz)
 {
     static SPF_glied_t leer_glied = { .art = SPF_GLIED_ENDE };
@@ -6291,7 +6329,7 @@ spf_syn_glied(SPF_syntax_t* syntax, g32 versatz)
         index = anzahl_elemente - 1;
     }
 
-    SPF_glied_t* erg = bis_feld_zgr_element(syntax->glieder, index);
+    SPF_glied_t* erg = spf_syn_glied_an(syntax, index);
     return erg != NULL ? erg : &leer_glied;
 }
 

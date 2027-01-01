@@ -9,7 +9,6 @@
 typedef struct SPF_zeichen_t SPF_zeichen_t;
 struct SPF_zeichen_t
 {
-    BIS_text_t utf8;
     BIS_text_t quelldatei;
     n32        codepunkt;
     BIS_text_t text;

@@ -91,11 +91,12 @@ typedef struct SPF_eigenes_glied_t
 
 struct SPF_glied_t
 {
+    // Ein Programm mit Wieland hat Hunderttausende Glieder: Die Reihenfolge lässt keine Lücken
     g64 id;
     SPF_glied_art_e art;
+    w32 ist_eskapiert;
     SPF_spanne_t spanne;
     BIS_text_t text;
-    w32 ist_eskapiert;
     // Steht das Glied in `#code`, aber nicht in einer Lücke (spf/syntax_code.c)? Dann sein neutraler Ersatz für
     // spf/bedingt.c, sonst NULL
     SPF_glied_t* im_code;

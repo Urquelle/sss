@@ -50,6 +50,9 @@ struct SPF_syntax_t
     BIS_text_t quelle;
     SPF_schöpfer_t* schöpfer;
     BIS_Feld(SPF_glied_t*) glieder;
+    // Der Block von `glieder`, aus dem zuletzt gelesen wurde, und der Index seines ersten Glieds (spf_syn_glied_an)
+    BIS_feld_block_t* glied_block;
+    g32 glied_block_ab;
     g32 glied_index;
     g32 rekursion_tiefe;
     w32 tiefe_fehler_gemeldet;
@@ -145,6 +148,8 @@ SYN_knoten_t* spf_syn_markierung_anweisung_einlesen(BIS_speicher_t* speicher, SP
 BIS_Feld(SYN_marke_t*) spf_syn_marken_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 
 SPF_glied_t* spf_syn_glied(SPF_syntax_t* syntax, g32 versatz /* = 0 */);
+// Das Glied an dieser Stelle der Datei oder NULL. Nahe beieinander liegende Stellen kosten fast nichts
+SPF_glied_t* spf_syn_glied_an(const SPF_syntax_t* syntax, g32 index);
 SPF_glied_t* spf_syn_weiter(SPF_syntax_t* syntax, g32 anzahl /* = 1 */);
 SPF_glied_t* spf_syn_erwarte(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_art_e art);
 w32 spf_syn_passt(SPF_syntax_t* syntax, SPF_glied_art_e art);

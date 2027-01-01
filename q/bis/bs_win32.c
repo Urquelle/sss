@@ -32,6 +32,8 @@ BIS_BETRIEBSSYSTEM_SPEICHER_FREIGEBEN(bis_betriebssystem_speicher_freigeben)
     }
 }
 
+// Ein Pfad braucht ein paar hundert Bytes: von der Halde, denn VirtualAlloc holte dafür jedes Mal eigene Seiten.
+// Wieder abgeben mit bis_win32_weit_freigeben
 static WCHAR*
 bis_win32_utf8_zu_weit(BIS_text_t text)
 {
@@ -52,7 +54,7 @@ bis_win32_utf8_zu_weit(BIS_text_t text)
         return NULL;
     }
 
-    WCHAR* weit = (WCHAR*)bis_betriebssystem_speicher_anfordern((g64)(weit_anzahl + 1) * (g64)sizeof(WCHAR));
+    WCHAR* weit = (WCHAR*)malloc((size_t)(weit_anzahl + 1) * sizeof(WCHAR));
     if (weit == NULL)
     {
         return NULL;
@@ -60,12 +62,18 @@ bis_win32_utf8_zu_weit(BIS_text_t text)
 
     if (MultiByteToWideChar(CP_UTF8, 0, text.daten, (int)text.größe, weit, weit_anzahl) <= 0)
     {
-        bis_betriebssystem_speicher_freigeben(weit);
+        free(weit);
         return NULL;
     }
 
     weit[weit_anzahl] = L'\0';
     return weit;
+}
+
+static void
+bis_win32_weit_freigeben(WCHAR* weit)
+{
+    free(weit);
 }
 
 static w32
@@ -108,7 +116,7 @@ BIS_BETRIEBSSYSTEM_DATEI_EINLESEN(bis_betriebssystem_datei_einlesen)
         FILE_ATTRIBUTE_NORMAL,
         NULL);
 
-    bis_betriebssystem_speicher_freigeben(pfad_weit);
+    bis_win32_weit_freigeben(pfad_weit);
 
     if (datei == INVALID_HANDLE_VALUE)
     {
@@ -185,7 +193,7 @@ BIS_BETRIEBSSYSTEM_DATEI_SCHREIBEN(bis_betriebssystem_datei_schreiben)
         FILE_ATTRIBUTE_NORMAL,
         NULL);
 
-    bis_betriebssystem_speicher_freigeben(pfad_weit);
+    bis_win32_weit_freigeben(pfad_weit);
 
     if (datei == INVALID_HANDLE_VALUE)
     {
@@ -229,7 +237,7 @@ BIS_BETRIEBSSYSTEM_DATEI_EXISTIERT(bis_betriebssystem_datei_existiert)
     }
 
     DWORD attr = GetFileAttributesW(pfad_weit);
-    bis_betriebssystem_speicher_freigeben(pfad_weit);
+    bis_win32_weit_freigeben(pfad_weit);
 
     if (attr == INVALID_FILE_ATTRIBUTES)
     {
@@ -255,7 +263,7 @@ bis_bs_datei_größe(BIS_text_t dateiname, g64* größe_erg)
 
     WIN32_FILE_ATTRIBUTE_DATA daten;
     BOOL ok = GetFileAttributesExW(pfad_weit, GetFileExInfoStandard, &daten);
-    bis_betriebssystem_speicher_freigeben(pfad_weit);
+    bis_win32_weit_freigeben(pfad_weit);
 
     if (!ok || (daten.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
     {
@@ -283,7 +291,7 @@ BIS_BETRIEBSSYSTEM_DATEI_LÖSCHEN(bis_betriebssystem_datei_löschen)
     }
 
     BOOL ok = DeleteFileW(pfad_weit);
-    bis_betriebssystem_speicher_freigeben(pfad_weit);
+    bis_win32_weit_freigeben(pfad_weit);
 
     return ok != 0;
 }
@@ -299,8 +307,8 @@ bis_bs_datei_umbenennen(const char* von, const char* nach)
     WCHAR* von_weit = bis_win32_utf8_zu_weit(bis_text((char*)von));
     WCHAR* nach_weit = bis_win32_utf8_zu_weit(bis_text((char*)nach));
     BOOL ok = von_weit != NULL && nach_weit != NULL && MoveFileExW(von_weit, nach_weit, MOVEFILE_REPLACE_EXISTING);
-    bis_betriebssystem_speicher_freigeben(von_weit);
-    bis_betriebssystem_speicher_freigeben(nach_weit);
+    bis_win32_weit_freigeben(von_weit);
+    bis_win32_weit_freigeben(nach_weit);
 
     return ok != 0;
 }
@@ -456,28 +464,28 @@ bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_größe)
     DWORD nötig = GetFullPathNameW(pfad_weit, 0, NULL, NULL);
     if (nötig == 0)
     {
-        bis_betriebssystem_speicher_freigeben(pfad_weit);
+        bis_win32_weit_freigeben(pfad_weit);
         return false;
     }
 
-    WCHAR* voll_weit = (WCHAR*)bis_betriebssystem_speicher_anfordern((g64)(nötig + 1) * (g64)sizeof(WCHAR));
+    WCHAR* voll_weit = (WCHAR*)malloc((size_t)(nötig + 1) * sizeof(WCHAR));
     if (voll_weit == NULL)
     {
-        bis_betriebssystem_speicher_freigeben(pfad_weit);
+        bis_win32_weit_freigeben(pfad_weit);
         return false;
     }
 
     DWORD geschrieben = GetFullPathNameW(pfad_weit, nötig, voll_weit, NULL);
-    bis_betriebssystem_speicher_freigeben(pfad_weit);
+    bis_win32_weit_freigeben(pfad_weit);
 
     if (geschrieben == 0 || geschrieben >= nötig)
     {
-        bis_betriebssystem_speicher_freigeben(voll_weit);
+        bis_win32_weit_freigeben(voll_weit);
         return false;
     }
 
     w32 ok = bis_win32_weit_zu_utf8(voll_weit, ziel, ziel_größe);
-    bis_betriebssystem_speicher_freigeben(voll_weit);
+    bis_win32_weit_freigeben(voll_weit);
     return ok;
 }
 
@@ -523,7 +531,7 @@ bis_bs_programm_suchen(const char* name, char* ziel, g64 ziel_größe)
     }
     WCHAR pfad_weit[4096];
     DWORD n = SearchPathW(NULL, name_weit, L".exe", 4096, pfad_weit, NULL);
-    bis_betriebssystem_speicher_freigeben(name_weit);
+    bis_win32_weit_freigeben(name_weit);
     if (n == 0 || n >= 4096)
     {
         return false;
@@ -584,7 +592,7 @@ bis_bs_datei_anhängen(const char* pfad, BIS_text_t text)
     }
     HANDLE h = CreateFileW(weit, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
         FILE_ATTRIBUTE_NORMAL, NULL);
-    bis_betriebssystem_speicher_freigeben(weit);
+    bis_win32_weit_freigeben(weit);
     if (h == INVALID_HANDLE_VALUE)
     {
         return false;
@@ -815,7 +823,7 @@ bis_bs_eingabe_aus_datei(const char* pfad)
         return false;
     }
     int datei = _wopen(pfad_weit, _O_RDONLY | _O_BINARY);
-    bis_betriebssystem_speicher_freigeben(pfad_weit);
+    bis_win32_weit_freigeben(pfad_weit);
     if (datei < 0)
     {
         return false;
@@ -1239,7 +1247,7 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
         };
         if (!CreatePipe(&lese_rohr, &schreib_rohr, &sa, 0))
         {
-            bis_betriebssystem_speicher_freigeben(befehl_weit);
+            bis_win32_weit_freigeben(befehl_weit);
             return false;
         }
         SetHandleInformation(lese_rohr, HANDLE_FLAG_INHERIT, 0);
@@ -1309,7 +1317,7 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
         bis_betriebssystem_speicher_freigeben(si.lpAttributeList);
     }
 
-    bis_betriebssystem_speicher_freigeben(befehl_weit);
+    bis_win32_weit_freigeben(befehl_weit);
 
     if (schreib_rohr != NULL)
     {
@@ -1424,7 +1432,7 @@ bis_win32_bibliothek_laden(const char* pfad, DWORD merkmale)
     SetThreadErrorMode(SEM_FAILCRITICALERRORS, &vorher);
     HMODULE erg = LoadLibraryExW(weit, NULL, merkmale);
     SetThreadErrorMode(vorher, NULL);
-    bis_betriebssystem_speicher_freigeben(weit);
+    bis_win32_weit_freigeben(weit);
     return (void*)erg;
 }
 
@@ -1547,7 +1555,7 @@ bis_bs_verzeichnis_anlegen(const char* pfad)
         DWORD art = GetFileAttributesW(weit);
         erg = art != INVALID_FILE_ATTRIBUTES && (art & FILE_ATTRIBUTE_DIRECTORY) != 0;
     }
-    bis_betriebssystem_speicher_freigeben(weit);
+    bis_win32_weit_freigeben(weit);
     return erg;
 }
 
@@ -1556,7 +1564,7 @@ bis_bs_verzeichnis_löschen(const char* pfad)
 {
     WCHAR* weit = pfad != NULL ? bis_win32_utf8_zu_weit(bis_text((char*)pfad)) : NULL;
     w32 erg = weit != NULL && RemoveDirectoryW(weit) != 0;
-    bis_betriebssystem_speicher_freigeben(weit);
+    bis_win32_weit_freigeben(weit);
     return erg;
 }
 
@@ -1582,7 +1590,7 @@ bis_bs_verzeichnis_auflisten(const char* pfad, BIS_Verzeichnis_Besuch* besuchen,
 
     WIN32_FIND_DATAW eintrag;
     HANDLE suche = FindFirstFileW(muster_weit, &eintrag);
-    bis_betriebssystem_speicher_freigeben(muster_weit);
+    bis_win32_weit_freigeben(muster_weit);
     if (suche == INVALID_HANDLE_VALUE)
     {
         return false;

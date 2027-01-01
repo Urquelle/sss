@@ -57,6 +57,22 @@ bis_text_länge(BIS_text_t text)
         g64 versatz = 0;
         while (versatz < byte_grenze)
         {
+            // Reines ASCII, der Regelfall: acht Zeichen auf einmal
+            n64 acht = 0;
+            while (byte_grenze - versatz >= (g64)sizeof(acht))
+            {
+                memcpy(&acht, z + versatz, sizeof(acht));
+                if ((acht & 0x8080808080808080ULL) != 0)
+                {
+                    break;
+                }
+                erg += (g64)sizeof(acht);
+                versatz += (g64)sizeof(acht);
+            }
+            if (versatz >= byte_grenze)
+            {
+                break;
+            }
             g32 größe = bis_text_utf8_zeichen_größe(z + versatz);
             if (größe <= 0 || versatz + größe > byte_grenze)
             {

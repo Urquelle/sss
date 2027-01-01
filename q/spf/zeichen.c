@@ -13,7 +13,6 @@ spf_zeichen_kopie(SPF_zeichen_t original)
 {
     SPF_zeichen_t erg = {0};
 
-    erg.utf8       = original.utf8;
     erg.codepunkt  = original.codepunkt;
     erg.text       = original.text;
     erg.quelldatei = original.quelldatei;
@@ -28,7 +27,6 @@ spf_zeichen_mit_daten(BIS_text_t utf8, g32 versatz, g8 byte_länge, BIS_text_t q
 {
     SPF_zeichen_t erg = {0};
 
-    erg.utf8       = utf8;
     erg.text       = text;
     erg.quelldatei = quelldatei;
     erg.versatz    = versatz;

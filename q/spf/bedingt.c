@@ -351,7 +351,7 @@ bed_deklaration(SYN_knoten_t* knoten)
 static SPF_glied_t*
 bed_glied(const SPF_syntax_t* datei, g32 index)
 {
-    SPF_glied_t* glied = bis_feld_zgr_element(datei->glieder, index);
+    SPF_glied_t* glied = spf_syn_glied_an(datei, index);
     return glied->im_code != NULL ? glied->im_code : glied;
 }
 

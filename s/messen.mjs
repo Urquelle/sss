@@ -75,13 +75,16 @@ function bereitstellen(exe, name) {
     return ort;
 }
 
-// Phase: [Beginn-Ereignis, Ende-Ereignis], jeweils für die Hauptdatei
+// Phase: ihre Ereignisse (…_BEGONNEN bis …_BEENDET), über alle Dateien zusammengezählt. Module werden mitten in der
+// Semantik ihres Importeurs gelesen: Was in einem Abschnitt ein anderer ist, zählt nur zum inneren.
+// »Lex« enthält auch das Ereignis je Glied, das es ohne --ereignisse nicht gibt; was bleibt, zeigt s/profil.mjs.
 const phasen = {
-    'Lex + Parse': ['LEX_BEGONNEN', 'SEMANTIK_BEGONNEN'],
-    'Semantik': ['SEMANTIK_BEGONNEN', 'SEMANTIK_BEENDET'],
-    'Comptime': ['COMPTIME_BEGONNEN', 'COMPTIME_BEENDET'],
-    'IR': ['IR_BEGONNEN', 'IR_BEENDET'],
-    'Backend': ['BACKEND_BEGONNEN', 'BACKEND_BEENDET'],
+    'Lex': ['LEX'],
+    'Parse': ['SYNTAX'],
+    'Semantik': ['SEMANTIK'],
+    'Comptime': ['COMPTIME'],
+    'IR': ['IR'],
+    'Backend': ['BACKEND'],
 };
 const namen = [...Object.keys(phasen), 'Prozess'];
 
@@ -93,16 +96,22 @@ function messen(exe) {
         console.error(erg.stdout, erg.stderr);
         abbrechen(`Übersetzung von ${datei} fehlgeschlagen`);
     }
-    const zeiten = {};
-    for (const [, ms, ereignis, quelle] of erg.stdout.matchAll(/\+\s*([\d.]+) ms\] (\w+)\s+\((.*)\)/g)) {
-        if (quelle === datei && !(ereignis in zeiten)) zeiten[ereignis] = Number(ms);
+    const eigen = {};
+    const offen = [];
+    let zuletzt = 0;
+    for (const [, ms, abschnitt, art] of erg.stdout.matchAll(/\+\s*([\d.]+) ms\] (\w+)_(BEGONNEN|BEENDET)\s/g)) {
+        const innen = offen.at(-1);
+        if (innen) eigen[innen] = (eigen[innen] ?? 0) + Number(ms) - zuletzt;
+        zuletzt = Number(ms);
+        if (art === 'BEGONNEN') offen.push(abschnitt);
+        else if (offen.pop() !== abschnitt) abbrechen(`Ereignis ${abschnitt}_BEENDET ohne passenden Beginn`);
     }
     const lauf = { Prozess: dauer };
-    for (const [name, [von, bis]] of Object.entries(phasen)) {
-        if (zeiten[von] === undefined || zeiten[bis] === undefined) {
-            abbrechen(`Ereignis ${von}/${bis} fehlt in der Ausgabe`);
+    for (const [name, abschnitte] of Object.entries(phasen)) {
+        for (const a of abschnitte) {
+            if (eigen[a] === undefined) abbrechen(`Ereignisse zu ${a} fehlen in der Ausgabe`);
         }
-        lauf[name] = zeiten[bis] - zeiten[von];
+        lauf[name] = abschnitte.reduce((summe, a) => summe + eigen[a], 0);
     }
     return lauf;
 }

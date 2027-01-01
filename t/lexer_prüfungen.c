@@ -2,6 +2,7 @@
 
 #include "bis/feld.h"
 #include "spf/lexer.h"
+#include "spf/syntax.h"
 #include "spf/syntaxdatei.h"
 #include "spf/schlüsselwörter.h"
 #include "spf/datentypen.h"
@@ -523,6 +524,67 @@ lexer_prüfer_syntaxdatei_json_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer
     return prüfung_ergebnis_erfolg();
 }
 
+// Leerraum, Kommentare und Wörter überspringt der Lexer byteweise
+Prüfung_Ergebnis
+lexer_prüfer_läufe_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
+{
+    BIS_Feld(SPF_glied_t) erg = lexer_prüfer_lex(schöpfer, prüfer, bis_text(
+        "aÄb_1ß😈z \t\r\n## Kömmentar # mit ##( Raute\r\nx##(ä # ## ##( innen ##) »\n##) y## bis zum Ende"));
+    TEST_ANNAHME_GL_G32(4, bis_feld_anzahl(erg), "Falsche Anzahl an Gliedern");
+    TEST_ANNAHME(bis_text_ist_gleich(ERG(0)->text, bis_text("aÄb_1ß😈z")), "Wort aus ASCII, Umlauten und Emoji falsch");
+    TEST_ANNAHME_GL_G32(13, ERG(0)->spanne.länge, "Spanne des Worts falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(ERG(1)->text, bis_text("x")), "Glied hinter dem Zeilenkommentar falsch");
+    TEST_ANNAHME(bis_text_ist_gleich(ERG(2)->text, bis_text("y")), "Glied hinter dem Blockkommentar falsch");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_ENDE, ERG(3)->art, "Falsche Gliedart");
+    lexer_prüfer_aufräumen(prüfer, &erg);
+
+    // Ein '\0' im Kommentar gilt als Dateiende, ein ungültiges Byte nicht
+    char roh[] = "a ## x\xC3\n b ## \0\n c";
+    BIS_text_t eingabe = { .daten = roh, .größe = (g64)sizeof(roh) - 1 };
+    eingabe.länge = bis_text_länge(eingabe);
+    erg = lexer_prüfer_lex(schöpfer, prüfer, eingabe);
+    TEST_ANNAHME_GL_G32(3, bis_feld_anzahl(erg), "Falsche Anzahl an Gliedern vor dem '\\0'");
+    TEST_ANNAHME(bis_text_ist_gleich(ERG(1)->text, bis_text("b")), "Glied hinter dem ungültigen Byte falsch");
+    TEST_ANNAHME_GL_G32(SPF_GLIED_ENDE, ERG(2)->art, "Falsche Gliedart");
+    lexer_prüfer_aufräumen(prüfer, &erg);
+
+    return prüfung_ergebnis_erfolg();
+}
+
+// Der Parser merkt sich den Block des letzten Glieds: Sprünge in beide Richtungen müssen dasselbe liefern
+Prüfung_Ergebnis
+lexer_prüfer_glied_an_stelle_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
+{
+    enum { PUNKTE = 3000 };
+    char roh[PUNKTE + 1];
+    memset(roh, '.', PUNKTE);
+    for (g32 i = 1; i < PUNKTE; i += 2)
+    {
+        roh[i] = ';'; // zwei Punkte hintereinander wären ein Glied
+    }
+    roh[PUNKTE] = '\0';
+    BIS_Feld(SPF_glied_t) erg = lexer_prüfer_lex(schöpfer, prüfer, bis_text(roh));
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.sss"), erg);
+    g32 anzahl = bis_feld_anzahl(erg);
+    TEST_ANNAHME_GL_G32(PUNKTE + 1, anzahl, "Falsche Anzahl an Gliedern");
+
+    const g32 schritte[] = { 1, -1, 7, 513, -511, 1999 };
+    for (size_t s = 0; s < sizeof(schritte) / sizeof(schritte[0]); ++s)
+    {
+        g32 index = schritte[s] > 0 ? 0 : anzahl - 1;
+        for (g32 i = 0; i < anzahl; ++i)
+        {
+            TEST_ANNAHME(spf_syn_glied_an(syntax, index) == bis_feld_zgr_element(erg, index), "Falsches Glied an der Stelle");
+            index = (index + schritte[s] + anzahl) % anzahl;
+        }
+    }
+    TEST_ANNAHME(spf_syn_glied_an(syntax, -1) == NULL, "Vor dem Anfang steht kein Glied");
+    TEST_ANNAHME(spf_syn_glied_an(syntax, anzahl) == NULL, "Hinter dem Ende steht kein Glied");
+    lexer_prüfer_aufräumen(prüfer, &erg);
+
+    return prüfung_ergebnis_erfolg();
+}
+
 void
 lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer, FILE* ausgabe)
 {
@@ -537,6 +599,8 @@ lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüf
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Zahlen Unterstriche und Escapes"), lexer_prüfer_zahlen_unterstriche_und_escapes_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Lexer Diagnosen und Interning"), lexer_prüfer_diagnosen_und_interning_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Inklusivbereich ..= und @Escape"), lexer_prüfer_bereich_und_eskapiert_prüfen, ausgabe);
+    lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Leerraum, Kommentare und Wörter am Stück"), lexer_prüfer_läufe_prüfen, ausgabe);
+    lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Glied an beliebiger Stelle"), lexer_prüfer_glied_an_stelle_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Syntaxdatei für Neovim"), lexer_prüfer_syntaxdatei_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Syntaxdatei als JSON"), lexer_prüfer_syntaxdatei_json_prüfen, ausgabe);
 }
