@@ -1,0 +1,119 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Schriften des Systems für fehlende Zeichen (sss-otl5)
+## Welche Schriften es gibt, hängt vom Rechner ab: Nach dem Laden muss ein Zeichen nur dann bekannt sein, wenn eine der üblichen
+## Dateien da ist. Die App-Schale läuft auf einem unsichtbaren Fenster.
+
+#lade "wieland_anwendung_hilfen.sss"
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/datei.sss".
+#import "std/kern.sss".
+#import "std/speicher.sss".
+
+## Die Schriften, die `Schriftsatz/Neu` lädt
+EINGEBETTET || 7.
+
+##* Ob der Rechner eine der bekannten japanischen Schriften hat
+HatJapanisch || () -> Bool
+{
+    dateien | [5]Text = {
+        »C:/Windows/Fonts/YuGothR.ttc«; »C:/Windows/Fonts/msgothic.ttc«;
+        »/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc«; »/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc«;
+        »/usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc«
+    }.
+    für d | dateien { wenn Datei/Existiert(d) { ergo wahr. } }
+    ergo unwahr.
+}
+
+SatzPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    stil | Textstil = { /größe = 20,0 }.
+
+    ## Fehlt nichts, lädt nichts, auch nicht für Steuerzeichen, Leerraum und die Symbole von Lucide
+    satz/Maß(»Grüße ∧ 😀 a b«; &stil; 1,0).
+    annahme(satz/Auflösen(/Mittel; SymbolZeichen(/Haken)) == satz/kästchen).
+    geladen | Bool = LadeSystemschriften(&satz).
+    annahme(¬geladen ∧ satz/schriften/länge == EINGEBETTET ∧ satz/versucht == 0).
+
+    ## ein Zeichen, das keine Schrift der Liste kennt, lässt es beim Kästchen; ein zweiter Versuch liest nichts mehr
+    rune | N32 = 5847.
+    satz/Maß(»ᛗ«; &stil; 1,0).
+    LadeSystemschriften(&satz).
+    annahme(satz/Auflösen(/Mittel; rune) == satz/kästchen).
+    versucht | N64 = satz/versucht.
+    annahme(versucht != 0).
+    satz/Maß(»ᛗ«; &stil; 2,0).
+    geladen = LadeSystemschriften(&satz).
+    annahme(¬geladen ∧ satz/versucht == versucht).
+
+    ## Japanisch: der Vorrat vergisst die Breite des Kästchens, und der Text ist danach so breit wie drei Gevierte
+    satz/Maß(»日本の«; &stil; 1,0).
+    geladen = LadeSystemschriften(&satz).
+    wenn HatJapanisch()
+    {
+        annahme(geladen).
+        breite; * |= satz/Maß(»日本の«; &stil; 1,0).
+        annahme(Nahe(breite; 60,0; 0,1)).
+        hiragana | N32 = 12398.
+        annahme(satz/Auflösen(/Mittel; hiragana) != satz/kästchen ∧ satz/Kennt(hiragana)).
+        ## dieselbe Schrift hat auch die chinesischen Zeichen davor
+        geladen = LadeSystemschriften(&satz).
+        annahme(¬geladen).
+    }
+}
+
+##* Baut ein Einzelbild mit japanischem Text; liefert die Zahl der Schriften danach
+Zeige || (app | *WielandAnwendung) -> N64
+{
+    weiter_geht | Bool = app/NächstesEinzelbild().
+    annahme(weiter_geht).
+    app/Ui()/Text(»日本の«).
+    app/Ui()/WeckeNach(0,001).
+    ergo app/Ui()/Schriften()/schriften/länge.
+}
+
+SchalePrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        app; f |= Neue(wahr; &prüfwirt).
+        annahme(f == /KeinFehler).
+        vorher | N64 = Zeige(&app).
+        nachher | N64 = Zeige(&app).
+        annahme(vorher == EINGEBETTET).
+        wenn HatJapanisch() { annahme(nachher == EINGEBETTET + 1). }
+        danach | N64 = Zeige(&app).
+        annahme(danach == nachher).
+        app/Freigeben().
+
+        ## abgeschaltet bleibt es beim Kästchen
+        ohne; g |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr; /software = wahr;
+                                          /systemschriften = unwahr }; &prüfwirt).
+        annahme(g == /KeinFehler).
+        Zeige(&ohne).
+        anzahl | N64 = Zeige(&ohne).
+        annahme(anzahl == EINGEBETTET).
+        ohne/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    SatzPrüfen().
+    ## Ohne Fenstersystem gibt es keine App-Schale
+    probe; f |= Neue(wahr).
+    wenn f/IstIo()
+    {
+        probe/Freigeben().
+        SchalePrüfen().
+    }
+    #ausgabe 1618
+    ergo 0.
+}

@@ -161,13 +161,7 @@ In the browser, the page shows the composed text at the cursor.
 Outside of text fields and in password fields the input method is off, so it cannot swallow shortcuts. Your own component
 that reads typed text (`ui/eingabe/zeichen`) calls `ui/SchreibtText()` in each frame in which it has the focus.
 
-The embedded fonts do not contain these characters. Add one that does, once after the start; the bytes must stay alive as
-long as the window:
-
-```sss fragment
-schrift; f |= Datei/LeseAlles(»C:/Windows/Fonts/msgothic.ttc«).
-wenn ¬f/IstNio() { ui/Schriften()/FügeErsatzschriftHinzu(schrift/Sicht()). }
-```
+The embedded fonts do not contain these characters; `WielandAnwendung` loads a [system font](#system-fonts) for them.
 
 With your own loop, pass `Wünsche/eingabemethode` and `eingabelage` to `Fenster/SetzeEingabemethode` after each frame, and
 hand `Fenster/EntstehenderText` to `ui/TextEntsteht` when the event `/TextEntsteht` arrives.
@@ -221,7 +215,7 @@ text aligns right, arrows and chevrons point the other way, and the left arrow k
 
 Text that mixes directions is ordered by the Unicode rules whatever the setting, and the cursor and selection in text
 fields follow. Charts, timelines, code and canvases stay left to right. The embedded fonts contain neither Hebrew nor
-Arabic; add a font that does with `satz/FügeErsatzschriftHinzu(daten)`.
+Arabic; those come from a [system font](#system-fonts).
 
 In your own components, ask for `ui/NimmTaste(ui/Pfeil(/Rechts))` to mean »forward«, and `ui/IstRnl()` before you
 compute with `MausX()`.
@@ -394,6 +388,23 @@ no font knows shows as a box, so missing text is visible. A `Textstil` picks the
 a line limit. `SetzeSchriftRolle` swaps a role's font and `FügeErsatzschriftHinzu` adds a fallback font for
 characters the role font lacks. Both copy the bytes; pass `/Leihen` as the last argument to skip the copy for data
 that outlives the font set, such as `#einbetten`.
+
+### System fonts
+
+No embedded font knows Chinese, Japanese, Korean, Hebrew, Arabic, Thai and many symbols. When the program shows such a
+character, `WielandAnwendung` loads a suitable font of the operating system as a fallback font and builds the frame again
+right away, so no boxes appear. Each file is read at most once, which takes a few milliseconds. An East Asian font takes
+13 to 20 MB while the window is open.
+
+- On Windows it looks in the system's font folder, on Linux for Noto Sans CJK, WenQuanYi, Droid Sans Fallback, DejaVu
+  Sans and a few more Noto fonts where Debian, Arch and Fedora put them. If they are missing, and always in the browser,
+  the box stays.
+- Chinese characters without kana next to them appear in their simplified Chinese forms. For others, add your own font
+  with `FügeErsatzschriftHinzu` before the first frame; it takes precedence.
+- Scripts such as Devanagari that join letters into new shapes do not work yet.
+- `/systemschriften = unwahr` in the `Anwendungsstil` turns this off.
+- With your own loop, call `LadeSystemschriften(&satz)` after each frame. If it returns `wahr`, build the frame again.
+  `d/beispiel_wieland_systemschriften.sss` shows how.
 
 Measuring and drawing share the same code: `Maß` returns the size in points for a given width, `Breiten` the
 preferred and smallest width the layout asks for, `ZeichenAnStelle` the byte under a click and `StelleVonZeichen`
@@ -1171,7 +1182,7 @@ double-click time and wheel lines apply at start and again when the window regai
 
 | Method | Meaning |
 |---|---|
-| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`, `eigene_titelleiste`, `lage`, `feste_größe`, `material`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
+| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`, `eigene_titelleiste`, `lage`, `feste_größe`, `material`, `systemschriften`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
 | `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
 | `Ui()`, `Fenster()` | The core to build in and the window: `app/Fenster()/SetzeTitel(»letter.txt«)`, `SetzeVollbild`, size, clipboard |
 | `Grafikart()` | `/D3D12`, `/WebGL2`, `/Software`, or `/Keine` after `Freigeben` |

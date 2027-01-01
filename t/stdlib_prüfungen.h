@@ -66,6 +66,7 @@ Prüfung_Ergebnis stdlib_prüfer_wieland_konsole_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis stdlib_prüfer_wieland_lecks_code_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_anwendung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_anwendung_text_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_systemschriften_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_lecks_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_hlsl_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_d3d12_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);

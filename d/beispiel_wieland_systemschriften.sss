@@ -1,0 +1,33 @@
+## Chinesisch, Japanisch, Koreanisch und mehr mit den Schriften des Systems (std/wieland/systemschriften.sss)
+##
+##     e/sss d/beispiel_wieland_systemschriften.sss
+##
+## Die eingebetteten Schriften kennen diese Zeichen nicht, sie erscheinen als Kästchen. `WielandAnwendung` lädt dann von selbst
+## eine passende Schrift des Systems. Hier steht, was sie dafür nach jedem Einzelbild tut; mit eigener Schleife macht man es
+## genauso. Ohne Fenster: Das Programm misst die Texte vor und nach dem Laden. Welche Schriften es gibt, hängt vom Rechner ab.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    stil | Textstil = { /größe = 20,0 }.
+    texte | [6]Text = { »日本の文字«; »한국어«; »这是中文«; »ไทย«; »שלום«; »⇧ ♞« }.
+    für text | texte
+    {
+        ## Beim Messen merkt sich der Schriftsatz, was fehlt
+        vorher; * |= satz/Maß(text; &stil; 1,0).
+        geladen | Bool = LadeSystemschriften(&satz).
+        nachher; * |= satz/Maß(text; &stil; 1,0).
+        wenn geladen { AusgabeZeile(»{}: {:.1} Punkte breit, mit Kästchen waren es {:.1}«; text; nachher; vorher). }
+        sonst { AusgabeZeile(»{}: keine neue Schrift, {:.1} Punkte breit«; text; nachher). }
+    }
+    ergo 0.
+}

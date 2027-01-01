@@ -230,6 +230,28 @@ SatzAtlas || schablone
     atlas   | *Schriftatlas.
 }
 
+## Schriftgebiete, für die `LadeSystemschriften` eine Schrift des Systems suchen kann, und ihre Anzahl
+#lokal GEBIET_JAPANISCH   || N64(0).
+#lokal GEBIET_KOREANISCH  || N64(1).
+#lokal GEBIET_CHINESISCH  || N64(2).
+#lokal GEBIET_SÜDOSTASIEN || N64(3).
+#lokal GEBIET_SYMBOLE     || N64(4).
+#lokal GEBIET_BUCHSTABEN  || N64(5).
+#lokal SCHRIFTGEBIETE     || N64(6).
+
+## Das Gebiet eines Zeichens; `/Nichts`: dafür gibt es keine Schrift zu suchen
+#lokal Schriftgebiet || (z | N32) -> Option[N64]
+{
+    ## Steuerzeichen und die Bereiche zum eigenen Gebrauch, in denen auch die Symbole von Lucide liegen
+    wenn z < 160 ∨ (z >= 55296 ∧ z < 63744) ∨ z >= 262144 { ergo /Nichts. }
+    wenn (z >= 12352 ∧ z < 12544) ∨ (z >= 12784 ∧ z < 12800) ∨ (z >= 65377 ∧ z < 65440) { ergo /Etwas(GEBIET_JAPANISCH). }
+    wenn (z >= 4352 ∧ z < 4608) ∨ (z >= 12592 ∧ z < 12688) ∨ (z >= 43360 ∧ z < 43392) ∨ (z >= 44032 ∧ z < 55296) { ergo /Etwas(GEBIET_KOREANISCH). }
+    wenn (z >= 11904 ∧ z < 42192) ∨ (z >= 63744 ∧ z < 64256) ∨ (z >= 65072 ∧ z < 65104) ∨ (z >= 65280 ∧ z < 65520) ∨ z >= 131072 { ergo /Etwas(GEBIET_CHINESISCH). }
+    wenn (z >= 3584 ∧ z < 3840) ∨ (z >= 6016 ∧ z < 6144) { ergo /Etwas(GEBIET_SÜDOSTASIEN). }
+    wenn (z >= 8192 ∧ z < 11264) ∨ (z >= 65520 ∧ z < 65536) ∨ (z >= 118784 ∧ z < 131072) { ergo /Etwas(GEBIET_SYMBOLE). }
+    ergo /Etwas(GEBIET_BUCHSTABEN).
+}
+
 ##* Die Schriften und ihre Atlanten. Gehört zu einer `Grafikeinheit`, die länger leben muss.
 Schriftsatz || schablone
 {
@@ -243,6 +265,10 @@ Schriftsatz || schablone
     ersatz     | Liste[N64].
     ##* Die Schrift, deren Form für unbekannte Zeichen das Kästchen ist
     kästchen   | N64.
+    ## Je Schriftgebiet das erste Zeichen, das seit `LadeSystemschriften` keine Schrift kannte (0: keines), und die Schriftdateien
+    ## des Systems, die schon versucht sind (ein Bit je Datei)
+    fehlend    | [SCHRIFTGEBIETE]N32.
+    versucht   | N64.
     atlanten   | Liste[SatzAtlas].
     ##* Arbeitsspeicher, den sich alle Atlanten fürs Rastern teilen (ein Block statt einem je Atlas)
     arbeit     | Flexarenawirt.
@@ -356,7 +382,7 @@ impl Schriftsatz
     }
 
     ##* Hängt eine Schrift an, die Zeichen übernimmt, die die Rollenschrift nicht hat (etwa kyrillische Buchstaben); `art` wie bei
-    ##* `SetzeSchriftRolle`
+    ##* `SetzeSchriftRolle`. Schriften des Systems sucht `LadeSystemschriften`.
     FügeErsatzschriftHinzu || (*ego; daten | []N8; art | Schriftbytes = /Kopieren) -> Fehler
     {
         nr; f |= ego/LadeSchrift(daten; art).
@@ -420,6 +446,23 @@ impl Schriftsatz
         }
         wenn zeichen < 32 ∨ (zeichen >= 127 ∧ zeichen < 160) ∨ IstLeerzeichen(zeichen) ∨ IstUnsichtbar(zeichen) { ergo basis. }
         ergo ego/kästchen.
+    }
+
+    ## Merkt sich ein Zeichen, das keine Schrift kennt, für `LadeSystemschriften`
+    Vermisse || (*ego; zeichen | N32)
+    {
+        weiche Schriftgebiet(zeichen)
+        {
+            /Etwas(g) => { wenn ego/fehlend[g] == 0 { ego/fehlend[g] = zeichen. } }
+            /Nichts => {}
+        }
+    }
+
+    ##* Ob eine Ersatzschrift dieses Zeichen hat
+    Kennt || (*ego; zeichen | N32) -> Bool
+    {
+        für s | ego/ersatz { wenn ego/schriften[s]/HatZeichen(zeichen) { ergo wahr. } }
+        ergo unwahr.
     }
 
     ##* Der Atlas der Schrift an der Stelle `schrift` bei dieser Pixelhöhe; legt ihn bei Bedarf an
@@ -1282,6 +1325,7 @@ impl Zeichenlauf
     Miss || (*ego; z | N32) -> (schrift | N64; glyphe | N32; vorschub | D32)
     {
         s | N64 = ego/satz/Auflösen(ego/rolle; z).
+        wenn s == ego/satz/kästchen ∧ ¬ego/satz/schriften[s]/HatZeichen(z) { ego/satz/Vermisse(z). }
         ## ein Leerraum, den die Schrift nicht kennt (etwa der schmale vor Einheiten), ist so breit wie ein Leerzeichen
         gz | N32 = z.
         wenn IstLeerzeichen(z) ∧ ¬ego/satz/schriften[s]/HatZeichen(z) { gz = 32. }

@@ -34,6 +34,7 @@
 #lade "kachelzeichner.sss"
 #lade "webzeichner.sss"
 #lade "titelleiste.sss"
+#lade "systemschriften.sss"
 #import "std/kern.sss".
 
 ## So lange dauert ein Einzelbild bei laufender Animation, in Sekunden, wenn das Fenster die Bildrate seines Bildschirms
@@ -104,6 +105,9 @@ Anwendungsstil || schablone
     ##* Ein Material von Windows 11 als Hintergrund des Fensters. Es liegt dort, wo das Programm nichts zeichnet, statt der
     ##* Farbe `/Hintergrund`; wo es das nicht gibt oder der Rechner zeichnet, und bei hohem Kontrast, bleibt es bei der Farbe
     material  | Fenstermaterial.
+    ##* `wahr`: Fehlt ein Zeichen in allen Schriften, etwa ein chinesisches, lädt die Anwendung eine Schrift des Systems nach
+    ##* (`LadeSystemschriften`). `unwahr`: Es bleibt beim Kästchen.
+    systemschriften | Bool = wahr.
 }
 
 ## Alles, was die Anwendung hält; liegt fest im Speicher, `WielandAnwendung` ist nur der Verweis darauf
@@ -144,6 +148,7 @@ AnwendungsZustand || schablone
     ## Kleinste Größe des Fensters in Punkten, und der Schriftfaktor, mit dem sie zuletzt galt
     mindest_breite, mindest_höhe | N64.
     schriftfaktor | D32.
+    systemschriften | Bool.
     ## Zustand der Schleife
     erstes      | Bool.
     eile        | Bool.
@@ -327,6 +332,7 @@ impl AnwendungsZustand
         ego/ui/palette/SetzeReduzierteBewegung(ego/bewegung).
 
         ego/mit_schließwunsch = stil/mit_schließwunsch.
+        ego/systemschriften = stil/systemschriften.
         ego/uhr = Uhr/Starten().
         ego/erstes = wahr.
         ego/weck = -1,0.
@@ -538,7 +544,9 @@ impl AnwendungsZustand
         }
         ego/weck = w/weck_in.
         aktion | Fensteraktion = w/fenster.
-        ego/Zeichne().
+        ## Mit einer neuen Schrift gleich noch einmal aufbauen, statt Kästchen zu zeigen; das vorige Bild bleibt so lange stehen
+        wenn ego/systemschriften ∧ LadeSystemschriften(&ego/schriften) { ego/eile = wahr. }
+        sonst { ego/Zeichne(). }
         ego/leser/NachEinzelbild().
         ego/Fensterknopf(aktion).
     }

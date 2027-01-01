@@ -73,6 +73,7 @@ const andersAlsNativ = {
     wieland_navigation: ohneFenster,
     wieland_planung: ohneFenster,
     wieland_post: ohneFenster,
+    wieland_systemschriften: /»?.*keine neue Schrift, 60,0 Punkte breit[^]*\n\nErgebnis: 0\n/, // es gibt keine Schriftdateien
     wieland_titelleiste: ohneFenster,
     wieland_werkstatt: ohneFenster,
     wuerfel: ohneFenster,

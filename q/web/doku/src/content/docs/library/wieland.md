@@ -156,13 +156,7 @@ den entstehenden Text an der Schreibmarke.
 Außerhalb von Textfeldern und in Passwortfeldern ist die Eingabemethode aus, sie kann also keine Kürzel verschlucken. Eine eigene Komponente, die
 Getipptes liest (`ui/eingabe/zeichen`), ruft `ui/SchreibtText()` in jedem Einzelbild, in dem sie den Fokus hat.
 
-Die eingebetteten Schriften enthalten diese Zeichen nicht. Eine Schrift, die sie hat, fügt man einmal nach dem Start hinzu; die Bytes müssen so
-lange leben wie das Fenster:
-
-```sss fragment
-schrift; f |= Datei/LeseAlles(»C:/Windows/Fonts/msgothic.ttc«).
-wenn ¬f/IstNio() { ui/Schriften()/FügeErsatzschriftHinzu(schrift/Sicht()). }
-```
+Die eingebetteten Schriften enthalten diese Zeichen nicht, `WielandAnwendung` lädt dafür eine [Schrift des Systems](#schriften-des-systems).
 
 Mit eigener Schleife gibt man nach jedem Einzelbild `Wünsche/eingabemethode` und `eingabelage` an `Fenster/SetzeEingabemethode` weiter und reicht
 `Fenster/EntstehenderText` an `ui/TextEntsteht`, wenn das Ereignis `/TextEntsteht` ankommt. `d/beispiel_wieland_eingabemethode.sss` spielt eine
@@ -215,8 +209,8 @@ weiter, auch an Menüs, die sich daraus öffnen.
 | `/RnlAuto` | Kästen von rechts nach links, jeder Text entscheidet |
 
 Text mit gemischten Richtungen wird in jedem Fall nach den Regeln von Unicode geordnet, und Schreibmarke und Auswahl in Textfeldern folgen dem.
-Diagramme, Zeitleisten, Code und Leinwände bleiben von links nach rechts. Die eingebetteten Schriften enthalten weder Hebräisch noch Arabisch; eine
-Schrift, die es hat, fügt man mit `satz/FügeErsatzschriftHinzu(daten)` hinzu.
+Diagramme, Zeitleisten, Code und Leinwände bleiben von links nach rechts. Die eingebetteten Schriften enthalten weder Hebräisch noch Arabisch;
+das kommt aus einer [Schrift des Systems](#schriften-des-systems).
 
 In eigenen Komponenten fragt man `ui/NimmTaste(ui/Pfeil(/Rechts))`, wenn »vorwärts« gemeint ist, und `ui/IstRnl()`, bevor man mit `MausX()`
 rechnet.
@@ -387,6 +381,22 @@ Kästchen, fehlender Text fällt also auf. Ein `Textstil` wählt die Rolle (`Fli
 Punkten, Zeilenabstand, Ausrichtung, Umbruch an Wörtern, `…` bei Überlänge und eine Höchstzahl von Zeilen. `SetzeSchriftRolle` tauscht die Schrift
 einer Rolle, `FügeErsatzschriftHinzu` ergänzt eine Ersatzschrift für Zeichen, die der Schrift der Rolle fehlen. Beide kopieren die Bytes; mit
 `/Leihen` als letztem Argument entfällt die Kopie bei Daten, die länger leben als der Schriftsatz, etwa aus `#einbetten`.
+
+### Schriften des Systems
+
+Chinesisch, Japanisch, Koreanisch, Hebräisch, Arabisch, Thai und viele Symbole kennt keine eingebettete Schrift. Zeigt das Programm so ein
+Zeichen, lädt `WielandAnwendung` eine passende Schrift des Betriebssystems als Ersatzschrift und baut das Einzelbild gleich noch einmal auf,
+Kästchen sind dabei nicht zu sehen. Jede Datei wird höchstens einmal gelesen, das dauert wenige Millisekunden. Eine ostasiatische Schrift belegt 13
+bis 20 MB, solange das Fenster offen ist.
+
+- Gesucht wird unter Windows in dessen Schriftordner, unter Linux nach Noto Sans CJK, WenQuanYi, Droid Sans Fallback, DejaVu Sans und einigen
+  weiteren Noto-Schriften an den Orten, an denen Debian, Arch und Fedora sie ablegen. Fehlen sie, und immer im Browser, bleibt es beim Kästchen.
+- Chinesische Zeichen ohne Kana daneben erscheinen in den vereinfachten chinesischen Formen. Will man andere, fügt man vor dem ersten Einzelbild
+  die eigene Schrift mit `FügeErsatzschriftHinzu` an, sie hat Vorrang.
+- Schriften wie Devanagari, die Buchstaben zu neuen Formen verbinden, gehen noch nicht.
+- `/systemschriften = unwahr` im `Anwendungsstil` schaltet das Nachladen ab.
+- Mit eigener Schleife ruft man nach jedem Einzelbild `LadeSystemschriften(&satz)`. Liefert es `wahr`, baut man das Einzelbild noch einmal auf.
+  `d/beispiel_wieland_systemschriften.sss` zeigt es.
 
 Messen und Zeichnen benutzen denselben Code: `Maß` gibt die Größe in Punkten für eine Breite zurück, `Breiten` die gewünschte und die kleinste
 Breite, nach denen die Anordnung fragt, `ZeichenAnStelle` das Byte unter einem Klick und `StelleVonZeichen` die Stelle eines Bytes (Schreibmarke und
@@ -1153,7 +1163,7 @@ fest).
 
 | Methode | Bedeutung |
 |---|---|
-| `Neu(stil)` | öffnet das Fenster und richtet alles ein. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` und `mindest_höhe` (in Punkten), `symbol`, `vollbild`, `eigene_titelleiste`, `lage`, `feste_größe`, `material`. Unter Windows zeichnet ein sichtbares Fenster auf der Grafikkarte (D3D12) und weicht auf den Prozessor aus; ein unsichtbares (`sichtbar = unwahr`) zeichnet immer auf dem Prozessor |
+| `Neu(stil)` | öffnet das Fenster und richtet alles ein. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` und `mindest_höhe` (in Punkten), `symbol`, `vollbild`, `eigene_titelleiste`, `lage`, `feste_größe`, `material`, `systemschriften`. Unter Windows zeichnet ein sichtbares Fenster auf der Grafikkarte (D3D12) und weicht auf den Prozessor aus; ein unsichtbares (`sichtbar = unwahr`) zeichnet immer auf dem Prozessor |
 | `NächstesEinzelbild()` | beendet, zeichnet und zeigt das offene Einzelbild, schläft, beginnt das nächste. `unwahr`, wenn der Benutzer das Fenster schließt, nach `Beenden` oder nach `Freigeben` |
 | `Ui()`, `Fenster()` | der Kern, in dem man baut, und das Fenster: `app/Fenster()/SetzeTitel(»brief.txt«)`, `SetzeVollbild`, Größe, Zwischenablage |
 | `Grafikart()` | `/D3D12`, `/WebGL2`, `/Software` oder nach `Freigeben` `/Keine` |

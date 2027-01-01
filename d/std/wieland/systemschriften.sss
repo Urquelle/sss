@@ -1,0 +1,168 @@
+## Standardmodul: Wieland — Schriften des Systems für Zeichen, die den eingebetteten fehlen
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Chinesisch, Japanisch und Koreanisch, Hebräisch, Arabisch, Thai und viele Symbole kennt keine eingebettete Schrift. Der
+## `Schriftsatz` merkt sich je `Schriftgebiet` das erste Zeichen, das ihm beim Messen fehlt. `LadeSystemschriften` sucht dafür eine
+## Schrift des Betriebssystems und hängt sie als Ersatzschrift an. `WielandAnwendung` ruft das nach jedem Einzelbild, mit eigener
+## Schleife ruft man es selbst.
+
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+#import "std/system.sss".
+#import "std/text.sss".
+#import "std/grafik/schrift.sss".
+#lade "text.sss"
+
+## Die Gebiete einer Schrift als Bits: sie kann mehrere abdecken
+#lokal FÜR_JAPANISCH   || N64(1) <| GEBIET_JAPANISCH.
+#lokal FÜR_KOREANISCH  || N64(1) <| GEBIET_KOREANISCH.
+#lokal FÜR_CHINESISCH  || N64(1) <| GEBIET_CHINESISCH.
+#lokal FÜR_SÜDOSTASIEN || N64(1) <| GEBIET_SÜDOSTASIEN.
+#lokal FÜR_SYMBOLE     || N64(1) <| GEBIET_SYMBOLE.
+#lokal FÜR_BUCHSTABEN  || N64(1) <| GEBIET_BUCHSTABEN.
+#lokal FÜR_OSTASIEN    || FÜR_JAPANISCH + FÜR_KOREANISCH + FÜR_CHINESISCH.
+
+## Eine Schriftdatei, die es auf diesem Betriebssystem geben kann
+#lokal Systemschrift || schablone
+{
+    gebiete | N64.
+    pfad    | Text.
+}
+
+## Der ganze Inhalt einer Schriftdatei am Stück, im Speicher von `wirt`
+#lokal LeseSchriftdatei || (pfad | Text; wirt | *dyn Speicherwirt) -> (inhalt | Liste[N8]; fehler | Fehler)
+{
+    erg | Liste[N8] = Liste[N8]/Neu(wirt).
+    info; f |= Datei/Info(pfad).
+    wenn f/IstNio() { ergo erg; f. }
+    wenn info/art != /Datei ∨ info/größe == 0 { ergo erg; /UngültigesFormat. }
+    d; g |= Datei/Öffnen(pfad).
+    wenn g/IstNio() { ergo erg; g. }
+    final d/Schließen().
+    h | Fehler = erg/VersucheReserviere(info/größe).
+    wenn h/IstNio() { ergo erg; h. }
+    block | []N8 = erg/Block().
+    solange erg/länge < info/größe
+    {
+        n; i |= d/LeseRoh(block[erg/länge..info/größe]).
+        wenn i == /KeinFehler ∧ n == 0 { i = /UngültigesFormat. }
+        wenn i/IstNio()
+        {
+            erg/Freigeben().
+            ergo erg; i.
+        }
+        erg/länge += n.
+    }
+    ergo erg; /KeinFehler.
+}
+
+## Hängt die Schrift aus `pfad` als Ersatzschrift an; ihre Bytes gehören danach ihr
+#lokal HängeSystemschriftAn || (satz | *Schriftsatz; pfad | Text) -> Bool
+{
+    inhalt; f |= LeseSchriftdatei(pfad; satz/wirt).
+    wenn f/IstNio() { ergo unwahr. }
+    g | Fehler = satz/FügeErsatzschriftHinzu(inhalt/Sicht(); /Leihen).
+    wenn g/IstNio()
+    {
+        ## Bricht es nach dem Lesen der Schrift ab, kennt der Satz sie schon und braucht die Bytes weiter
+        letzte | *Schrift = satz/schriften[satz/schriften/länge - 1].
+        wenn letzte/bytes/daten == inhalt/Sicht()/daten { letzte/daten = inhalt. }
+        sonst { inhalt/Freigeben(). }
+        ergo unwahr.
+    }
+    satz/schriften[satz/schriften/länge - 1]/daten = inhalt.
+    ergo wahr.
+}
+
+## Probiert die Schriften `liste` der Reihe nach, bis eine das fehlende Zeichen jedes Gebiets hat
+#lokal LadeAus || (satz | *Schriftsatz; ordner | Text; liste | []Systemschrift) -> Bool
+{
+    geladen | Bool = unwahr.
+    für g | 0..SCHRIFTGEBIETE
+    {
+        zeichen | N32 = satz/fehlend[g].
+        satz/fehlend[g] = 0.
+        wenn zeichen == 0 { weiter. }
+        für i | 0..liste/länge
+        {
+            ## Was ein früheres Gebiet geladen hat, kann auch dieses Zeichen haben
+            wenn satz/Kennt(zeichen) { raus. }
+            wenn (liste[i]/gebiete |> g) % 2 != 0 ∧ (satz/versucht |> i) % 2 == 0
+            {
+                satz/versucht += N64(1) <| i.
+                pfad | Textwirt = Textwirt/Neu(satz/wirt).
+                pfad/AnhängenText(ordner).
+                pfad/AnhängenText(liste[i]/pfad).
+                wenn HängeSystemschriftAn(satz; pfad/AlsText()) { geladen = wahr. }
+                pfad/Freigeben().
+            }
+        }
+    }
+    ergo geladen.
+}
+
+##* Lädt für die Zeichen, die seit dem letzten Aufruf beim Messen fehlten, Schriften des Betriebssystems und hängt sie als
+##* Ersatzschriften an. `wahr`: Es kam eine dazu, das Einzelbild ist neu aufzubauen. Jede Datei wird höchstens einmal gelesen;
+##* eine ostasiatische belegt 13 bis 20 MB, solange der Schriftsatz lebt. Gibt es keine passende, bleibt es beim Kästchen.
+##* Aufzurufen zwischen zwei Einzelbildern, nicht während des Aufbaus.
+LadeSystemschriften || (satz | *Schriftsatz) -> Bool
+{
+    etwas | Bool = unwahr.
+    für g | 0..SCHRIFTGEBIETE { etwas = etwas ∨ satz/fehlend[g] != 0. }
+    wenn ¬etwas { ergo unwahr. }
+    #wenn BETRIEBSSYSTEM == /Windows
+    {
+        ## Japanisch steht vor Chinesisch: neben Kana gelten für gemeinsame Zeichen die japanischen Formen
+        liste | [10]Systemschrift = {
+            { /gebiete = FÜR_JAPANISCH; /pfad = »YuGothR.ttc« };
+            { /gebiete = FÜR_JAPANISCH; /pfad = »msgothic.ttc« };
+            { /gebiete = FÜR_KOREANISCH; /pfad = »malgun.ttf« };
+            { /gebiete = FÜR_CHINESISCH; /pfad = »msyh.ttc« };
+            { /gebiete = FÜR_CHINESISCH; /pfad = »msjh.ttc« };
+            { /gebiete = FÜR_CHINESISCH; /pfad = »simsunb.ttf« };
+            { /gebiete = FÜR_SÜDOSTASIEN; /pfad = »LeelawUI.ttf« };
+            { /gebiete = FÜR_SYMBOLE; /pfad = »seguisym.ttf« };
+            { /gebiete = FÜR_SYMBOLE; /pfad = »seguiemj.ttf« };
+            { /gebiete = FÜR_BUCHSTABEN; /pfad = »segoeui.ttf« }
+        }.
+        ordner | Textwirt = Textwirt/Neu(satz/wirt).
+        final ordner/Freigeben().
+        weiche Umgebungsvariable(»SystemRoot«)
+        {
+            /Etwas(w) => { ordner/AnhängenText(w/AlsText()). w/Freigeben(). }
+            /Nichts   => { ordner/AnhängenText(»C:/Windows«). }
+        }
+        ordner/AnhängenText(»/Fonts/«).
+        ergo LadeAus(satz; ordner/AlsText(); liste).
+    }
+    sonst #wenn BETRIEBSSYSTEM == /Linux
+    {
+        ## Debian und Ubuntu, Arch, Fedora
+        liste | [14]Systemschrift = {
+            { /gebiete = FÜR_OSTASIEN; /pfad = »opentype/noto/NotoSansCJK-Regular.ttc« };
+            { /gebiete = FÜR_OSTASIEN; /pfad = »noto-cjk/NotoSansCJK-Regular.ttc« };
+            { /gebiete = FÜR_OSTASIEN; /pfad = »google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc« };
+            { /gebiete = FÜR_OSTASIEN; /pfad = »truetype/wqy/wqy-microhei.ttc« };
+            { /gebiete = FÜR_OSTASIEN; /pfad = »truetype/droid/DroidSansFallbackFull.ttf« };
+            { /gebiete = FÜR_SÜDOSTASIEN; /pfad = »truetype/noto/NotoSansThai-Regular.ttf« };
+            { /gebiete = FÜR_SÜDOSTASIEN; /pfad = »noto/NotoSansThai-Regular.ttf« };
+            { /gebiete = FÜR_SYMBOLE + FÜR_BUCHSTABEN; /pfad = »truetype/dejavu/DejaVuSans.ttf« };
+            { /gebiete = FÜR_SYMBOLE + FÜR_BUCHSTABEN; /pfad = »TTF/DejaVuSans.ttf« };
+            { /gebiete = FÜR_SYMBOLE + FÜR_BUCHSTABEN; /pfad = »dejavu-sans-fonts/DejaVuSans.ttf« };
+            { /gebiete = FÜR_SYMBOLE; /pfad = »truetype/noto/NotoSansSymbols2-Regular.ttf« };
+            { /gebiete = FÜR_SYMBOLE; /pfad = »noto/NotoSansSymbols2-Regular.ttf« };
+            { /gebiete = FÜR_BUCHSTABEN; /pfad = »truetype/noto/NotoSansHebrew-Regular.ttf« };
+            { /gebiete = FÜR_BUCHSTABEN; /pfad = »truetype/noto/NotoSansArabic-Regular.ttf« }
+        }.
+        ergo LadeAus(satz; »/usr/share/fonts/«; liste).
+    }
+    sonst
+    {
+        ## Im Erkunder gibt es keine Schriftdateien
+        für g | 0..SCHRIFTGEBIETE { satz/fehlend[g] = 0. }
+        ergo unwahr.
+    }
+}
