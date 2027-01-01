@@ -1,6 +1,7 @@
 ## Prüfprogramm für std/faser.sss, in der VM und nativ; t/atomar_prüfungen.c führt es nativ auch in den übrigen Modi aus.
 ## Zählt Verstöße, statt `annahme` zu nehmen, und prüft so auch im Modus »schnell«.
 
+#import "std/c.sss".
 #import "std/zeit.sss".
 #import "std/kern.sss".
 #import "std/parallel.sss".
@@ -326,11 +327,42 @@ PrüfeVerschachtelt || ()
 }
 ## }}}
 
+## Der letzte Fehler eines C-Aufrufs gehört der Faser, auch wenn sie dazwischen den Faden wechselt {{{
+FEHLER_FASERN || 100.
+FEHLER_RUNDEN || 2000.
+
+Fehlerträger || schablone { nummer | G32. }
+
+TrageFehler || (f | *Fehlerträger)
+{
+    falsch | N64 = 0.
+    für i | 0..FEHLER_RUNDEN
+    {
+        CFehlerkennungSetzen(f/nummer).
+        wenn CFehlerkennung() != f/nummer { falsch += 1. }
+    }
+    Soll(falsch == 0).
+    fertig/Abgeben().
+}
+
+PrüfeFehlerkennung || ()
+{
+    träger | [FEHLER_FASERN]Fehlerträger = {}.
+    für i | 0..FEHLER_FASERN
+    {
+        träger[i]/nummer = G32(i) + 1.
+        Starte(TrageFehler; &träger[i]).
+    }
+    WarteAuf(FEHLER_FASERN).
+}
+## }}}
+
 Ausführen || () -> G32
 {
     für runde | 0..3
     {
-        PrüfeSperre().
+        PrüfeFehlerkennung().
+    PrüfeSperre().
         PrüfeKanal().
         PrüfeLeseSchreibSperre().
         PrüfeFristen().

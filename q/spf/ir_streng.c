@@ -302,6 +302,7 @@ ir_form(const SPF_ir_anweisung_t* a)
         case SPF_IR_OP_TEXT_VERGLEICHEN:
         case SPF_IR_OP_PROGRAMM_ARGUMENTE:
         case SPF_IR_OP_STAPELVERLAUF:
+        case SPF_IR_OP_FASER_DIENST:
         case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
         case SPF_IR_OP_BÜNDEL_FÜGEN:
             return (IR_form_t){ IR_IMMER, IR_IMMER, IR_IMMER, 0 };
@@ -442,6 +443,7 @@ ir_typen_streng(IR_streng_t* p, const SPF_ir_anweisung_t* a)
         case SPF_IR_OP_FASER_STARTEN:
         case SPF_IR_OP_ADRESSE_WARTEN:
         case SPF_IR_OP_ADRESSE_WECKEN:
+        case SPF_IR_OP_FASER_DIENST:
         case SPF_IR_OP_LECK_MELDEN:
         case SPF_IR_OP_PROTOKOLL_ZEILE:
         case SPF_IR_OP_PROGRAMM_ARGUMENTE:

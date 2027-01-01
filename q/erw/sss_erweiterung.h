@@ -451,6 +451,7 @@ typedef enum SSS_befehl_art_e
     SSS_BEFEHL_FASER_NACHGEBEN = 94,
     SSS_BEFEHL_ADRESSE_WARTEN = 95, // links Adresse, rechts erwarteter Wert, Argument 0 Nanosekunden; ziel = 0: Zeit um
     SSS_BEFEHL_ADRESSE_WECKEN = 96, // links Adresse, rechts höchstens so viele
+    SSS_BEFEHL_FASER_DIENST = 97, // ziel = sss_rt_faser_dienst(links, rechts)
     // Aufrufe. Die umgebung der Routine geht an jede gerufene mit. Kennt eine Routine `rückgabe_bytes` oder liefert
     // Adressen eigener ALLOKA, müssen diese Bytes nur bis zur nächsten ALLOKA oder dem nächsten Aufruf des Rufers
     // halten

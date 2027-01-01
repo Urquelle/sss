@@ -1,0 +1,94 @@
+## Beispielprogramm: Auftragnehmer und viele Anfragen, alles in Fasern (std/faser.sss, std/http.sss)
+## Ausführen (VM):  e/sss d/beispiel_faser_http.sss
+## Nativ:           e/sss --backend x64 -o e/faser_http.exe d/beispiel_faser_http.sss  &&  e/faser_http.exe
+##
+## Am Code für std/http ändert sich nichts. Läuft `Bediene` in einer Faser, bedient es jede Verbindung ebenfalls in einer.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
+Atomar   || #import "std/atomar.sss".
+Parallel || #import "std/parallel.sss".
+Faser    || #import "std/faser.sss".
+Http     || #import "std/http.sss".
+
+ANFRAGEN || 200.
+DAUER_MS || 100.
+GEDULD   || 20. ## Sekunden
+GRENZE   || 4096.
+
+## Was Fasern benutzen, lebt so lange wie sie: hier globale Variablen
+auftragnehmer | Http/HttpAuftragnehmer.
+auftraggeber  | Http/HttpAuftraggeber.
+beendet       | Parallel/Semaphor.
+fertig        | Parallel/Semaphor.
+gelungen      | N64.
+nummern       | [ANFRAGEN]N64.
+
+Öffne || (egal | *N64)
+{
+    fehler | Fehler = auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag) mit ()
+    {
+        Parallel/Schlafen(DAUER_MS). ## steht für eine Datenbank, auf deren Antwort man wartet
+        ergo auftrag/Antworte(200; »text/plain; charset=utf-8«; »Hallo«).
+    }).
+    wenn fehler/IstNio() { AusgabeZeile(»Bediene: {}«; fehler/Kennung()). }
+    beendet/Abgeben().
+}
+
+Frage || (nummer | *N64) -> Fehler
+{
+    adresse | Textwirt = FormatiereText(»http://{}/{}«; auftragnehmer/Adresse(); *nummer).
+    final adresse/Freigeben().
+    antwort |= auftraggeber/Hole(adresse/AlsText(); Frist/In(Zeitspanne/AusSekunden(GEDULD))) oder_ergo.
+    final antwort/Freigeben().
+    inhalt |= antwort/LeseAlles(GRENZE) oder_ergo.
+    final inhalt/Freigeben().
+    wenn BytesAlsText(inhalt/Sicht()) == »Hallo« { Atomar/Addieren(&gelungen; 1). }
+    ergo /KeinFehler.
+}
+
+Hole || (nummer | *N64)
+{
+    fehler | Fehler = Frage(nummer).
+    wenn fehler/IstNio() { AusgabeZeile(»Anfrage {}: {}«; *nummer; fehler/Kennung()). }
+    fertig/Abgeben().
+}
+
+Vorführen || () -> Fehler
+{
+    grenzen | Http/HttpGrenzen = { /verbindungen = ANFRAGEN * 2 }.
+    dienst |= Http/HttpAuftragnehmer/Lauschen(0; /NurHier; grenzen) oder_ergo.
+    auftragnehmer = dienst.
+    kunde |= Http/HttpAuftraggeber/Neu() oder_ergo.
+    auftraggeber = kunde.
+    Faser/Starten(Öffne; &nummern[0]) oder_ergo.
+
+    uhr |= Uhr/Starten().
+    für i | 0..ANFRAGEN
+    {
+        nummern[i] = N64(i).
+        Faser/Starten(Hole; &nummern[i]) oder_ergo.
+    }
+    für 0..ANFRAGEN { fertig/Nehmen(). }
+    ## Nacheinander dauerte es zwanzig Sekunden
+    AusgabeZeile(»{} von {} Anfragen zu je {} ms beantwortet«; gelungen; ANFRAGEN; DAUER_MS).
+    wenn uhr/Vergangen()/AlsSekunden() > 10,0 { AusgabeZeile(»Das war zu langsam«). }
+
+    auftraggeber/Freigeben().
+    auftragnehmer/Beenden(Frist/In(Zeitspanne/AusSekunden(GEDULD))).
+    beendet/Nehmen().
+    auftragnehmer/Freigeben().
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    fehler | Fehler = Vorführen().
+    wenn fehler/IstNio() { AusgabeZeile(»Fehler {}«; fehler/Kennung()). ergo 1. }
+    wenn gelungen != ANFRAGEN { ergo 1. }
+    ergo 0.
+}

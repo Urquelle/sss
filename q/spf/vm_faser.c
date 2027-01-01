@@ -43,6 +43,8 @@ static n64 vm_adresse_warten(SPF_vm_faden_t* faden, n64 adresse, n64 erwartet, g
     return 1;
 }
 static void vm_adresse_wecken(n64 adresse, n64 anzahl) { (void)adresse; (void)anzahl; }
+static n64 vm_faser_dienst(SPF_vm_faden_t* faden, n64 welcher, n64 argument) { (void)faden; (void)welcher; (void)argument; return 0; }
+static w32 vm_fasern_netz_abbrechen(SPF_vm_lauf_t* lauf) { (void)lauf; return true; }
 static void vm_fasern_wecken(SPF_vm_lauf_t* lauf) { (void)lauf; }
 static w32 vm_fasern_abfangen(SPF_vm_lauf_t* lauf, n64 frist) { (void)lauf; (void)frist; return true; }
 
@@ -179,6 +181,29 @@ static void
 vm_adresse_wecken(n64 adresse, n64 anzahl)
 {
     sss_adresse_wecken((const int64_t*)(uintptr_t)adresse, anzahl > INT64_MAX ? INT64_MAX : (int64_t)anzahl);
+}
+
+// Wie sss_rt_faser_dienst
+static n64
+vm_faser_dienst(SPF_vm_faden_t* faden, n64 welcher, n64 argument)
+{
+    if (welcher == SSS_FASER_DIENST_ZUSAMMENHALTEN || welcher == SSS_FASER_DIENST_LOSLASSEN)
+    {
+        faden->zusammengehalten += welcher == SSS_FASER_DIENST_ZUSAMMENHALTEN ? 1 : -1;
+        return 0;
+    }
+    return (n64)sss_faser_dienst((int64_t)welcher, (int64_t)argument);
+}
+
+// Wenn niemand mehr läuft, aber bevor der Speicher frei wird oder der nächsten Eingabe einer Sitzung gehört: Ein angefangener
+// Empfang schriebe sonst noch hinein. Unwahr: Er lässt sich nicht abbrechen
+static w32
+vm_fasern_netz_abbrechen(SPF_vm_lauf_t* lauf)
+{
+    const n8* ende = lauf->faserbereich.fasern != NULL
+        ? lauf->faserbereich.fasern + lauf->faserbereich.faser_größe
+        : lauf->mem + lauf->mem_größe;
+    return !lauf->mit_fasern || sss_netz_abbrechen(lauf->mem, ende);
 }
 
 // Nach dem Setzen von `abbruch`: Wer an einer Adresse wartet, sieht sonst nie, dass der Lauf zu Ende ist

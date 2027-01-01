@@ -15,6 +15,7 @@
 #import "std/tls.sss".
 #import "std/zeit.sss".
 #import "tls_gegenseite.sss".
+#import "zweig.sss".
 
 KURZ   || 60.     ##* Millisekunden
 GRENZE || 100000. ##* mehr liest hier niemand
@@ -277,10 +278,10 @@ Gedränge || ()
     liste | Liste[Rufer] = {}.
     für 0..VIELE { liste/Anhängen({ /dienst = &d }). }
     rufer | []Rufer = liste/Sicht().
-    fäden | [VIELE]Faden = {}.
+    fäden | [VIELE]Zweig = {}.
     für i | 0..VIELE
     {
-        faden; fehler |= Starten(Rufen; &rufer[i]).
+        faden; fehler |= Abzweigen(Rufen; &rufer[i]).
         PrüfeFehler(fehler; /KeinFehler; »Starten«).
         fäden[i] = faden.
     }
@@ -291,7 +292,7 @@ Gedränge || ()
     }
     für i | 0..VIELE
     {
-        Warten(&fäden[i]).
+        Abwarten(&fäden[i]).
         PrüfeGleich(rufer[i]/gelungen; N64(RUNDEN); »alle gelungen«).
     }
     liste/Freigeben().

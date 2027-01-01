@@ -4,14 +4,16 @@
 ##
 ## Viele Fasern laufen auf wenigen Arbeiterfäden, so vielen, wie der Prozessor Kerne hat. Wartet eine, nimmt ihr
 ## Arbeiterfaden die nächste. Sperre, Bedingung, Semaphor, Kanal, `Wähle` und `Schlafen` aus std/parallel.sss gelten für
-## Fäden und Fasern gemeinsam.
+## Fäden und Fasern gemeinsam. Auch wer in std/netz, std/tls, std/http oder std/websocket wartet, hält nur seine Faser an, und
+## ein `HttpAuftragnehmer`, der in einer Faser bedient, nimmt je Verbindung eine.
 ##
 ## Datenrennen verhindert der Ersteller nicht: Fasern laufen gleichzeitig, und eine kann nach jedem Warten auf einem anderen
 ## Faden weiterlaufen. C-Bibliotheken, die an einem Faden hängen (Fenster, COM, OpenGL), gehören in einen echten Faden.
 ##
 ## Läuft nativ, in der VM und in der REPL. Die VM lässt auch andere an die Reihe, wenn eine Faser lange rechnet; in nativen
-## Programmen braucht das bisher `Nachgeben`. Was in C wartet, etwa auf eine Datei, hält seinen Arbeiterfaden auf. In »#!«
-## und ohne die Erlaubnis für fremden Code ist `Starten` ein Laufzeitfehler, im Erkunder liefert es `FadenFehler`.
+## Programmen braucht das bisher `Nachgeben`. Was in C wartet, etwa auf eine Datei oder ohne Frist auf den Namensdienst,
+## hält seinen Arbeiterfaden auf. In »#!« und ohne die Erlaubnis für fremden Code ist `Starten` ein Laufzeitfehler, im
+## Erkunder liefert es `FadenFehler`.
 
 #import "std/kern.sss".
 

@@ -1023,6 +1023,9 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
     vm_r->ist_fremd = ir_r->ist_fremd;
     vm_r->ist_c_variadisch = ir_r->ist_c_variadisch;
     vm_r->ist_c_zeiger = ir_r->ist_c_zeiger;
+    vm_r->liefert_fehlerstelle = ir_r->ist_fremd &&
+        (bis_text_ist_gleich(ir_r->fremd_symbol, bis_text("__errno_location")) ||
+            bis_text_ist_gleich(ir_r->fremd_symbol, bis_text("_errno")));
     vm_r->rückgabe_anzahl = ir_r->fremd_rückgabe_anzahl;
     vm_r->rückgabe_klassen[0] = ir_r->fremd_rückgabe_klassen[0];
     vm_r->rückgabe_klassen[1] = ir_r->fremd_rückgabe_klassen[1];
@@ -2573,13 +2576,20 @@ vm_routine_ausführen_kern(
             erg.fehler_text = bis_text("VM: Maximale Schrittanzahl (Fuel) überschritten");
             goto ende;
         }
-        // Nur nach einem Sprung, Aufruf oder Rücksprung: Was zwischen zwei Befehlen ohne Sprung an den Faden gebunden ist, etwa
-        // die Adresse von `errno`, gilt so bis zu seiner Benutzung
-        if (faden != NULL && faden->wechsel_fällig && jit_prüfen)
+        // Nur nach einem Sprung, Aufruf oder Rücksprung. Die Adresse von `errno` gehört dem Faden; bis sie benutzt ist, kommen
+        // aber noch der Rücksprung aus ihrer Routine und die Prüfung auf null
+        if (faden != NULL && faden->wechsel_fällig && jit_prüfen && faden->zusammengehalten == 0)
         {
-            faden->wechsel_fällig = false;
-            vm_faser_nachgeben(faden);
-            continue;
+            if (faden->sprünge_ohne_wechsel > 0)
+            {
+                faden->sprünge_ohne_wechsel -= 1;
+            }
+            else
+            {
+                faden->wechsel_fällig = false;
+                vm_faser_nachgeben(faden);
+                continue;
+            }
         }
 
         SPF_vm_rahmen_t* rahmen = &rahmen_stapel[tiefe];
@@ -3342,6 +3352,11 @@ vm_routine_ausführen_kern(
                 }
                 break;
 
+            // Ohne Fäden, etwa in »#!«, gibt es keine Netzabfrage; std/netz meldet dann FadenFehler
+            case SPF_IR_OP_FASER_DIENST:
+                regs[bef->ziel].n = faden != NULL ? vm_faser_dienst(faden, regs[bef->a].n, regs[bef->b].n) : 0;
+                break;
+
             case SPF_IR_OP_ATOMAR_LADEN:
             case SPF_IR_OP_ATOMAR_SPEICHERN:
             case SPF_IR_OP_ATOMAR_ADDIEREN:
@@ -3632,6 +3647,10 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.fehler_text = bis_text("VM: Abgebrochen");
                         goto ende;
+                    }
+                    if (faden != NULL && ziel_r->liefert_fehlerstelle)
+                    {
+                        faden->sprünge_ohne_wechsel = SPF_VM_FEHLERSTELLE_SPRÜNGE;
                     }
                     if (gelungen && anhalten)
                     {
@@ -3989,7 +4008,7 @@ vm_halt_ausführen(SPF_vm_halt_t* halt)
     return erg;
 }
 
-// `fasern`: ob das Programm auch Fasern starten kann
+// `fasern`: ob das Programm auch Fasern starten kann oder wie mit Fasern auf das Netz wartet
 static w32
 vm_hat_fäden(SPF_vm_programm_t* prog, w32* fasern)
 {
@@ -3998,9 +4017,9 @@ vm_hat_fäden(SPF_vm_programm_t* prog, w32* fasern)
     for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle); ++i)
     {
         SPF_ir_op_e op = ((SPF_vm_befehl_t*)bis_sf_element(&prog->befehle, i))->op;
-        *fasern = *fasern || op == SPF_IR_OP_FASER_STARTEN;
+        *fasern = *fasern || op == SPF_IR_OP_FASER_STARTEN || op == SPF_IR_OP_FASER_DIENST;
         erg = erg || op == SPF_IR_OP_FADEN_STARTEN || op == SPF_IR_OP_FADEN_WARTEN || op == SPF_IR_OP_FADEN_LOSLÖSEN ||
-            op == SPF_IR_OP_FASER_STARTEN;
+            op == SPF_IR_OP_FASER_STARTEN || op == SPF_IR_OP_FASER_DIENST;
     }
     return erg;
 }

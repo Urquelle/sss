@@ -10,6 +10,7 @@
 #define SPF_VM_FADEN_BEREICH     (64ULL * 1024ULL * 1024ULL)
 #define SPF_VM_KONTINGENT        1000ULL
 #define SPF_VM_KONTINGENT_GROSS  100000ULL // solange das Budget praktisch unbegrenzt ist
+#define SPF_VM_FEHLERSTELLE_SPRÜNGE 3 // so viele liegen höchstens zwischen dem Holen der Adresse von `errno` und ihrer Benutzung
 #define SPF_VM_AUFGEBEN_NS       2000000000ULL
 #define SPF_VM_KENNUNG_FASER     UINT64_MAX // in `kennung` und `starter`; Fasern stehen nicht in `fäden`
 
@@ -57,6 +58,8 @@ struct SPF_vm_faden_t
     // Nur Fasern (vm_faser.c). `sp_grenze` ist bei ihnen das Ende dessen, was belegt ist
     w32 ist_faser;
     w32 wechsel_fällig; // hat ihre Zeit verbraucht und gibt beim nächsten Sprung nach
+    g32 sprünge_ohne_wechsel; // SPF_VM_FEHLERSTELLE_SPRÜNGE, seit sie die Adresse von `errno` geholt hat
+    g32 zusammengehalten;     // > 0: wechselt nicht, auch wenn es fällig ist
     SPF_vm_wert_t* reg_ende; // so weit sind die Stapel belegt
     SPF_vm_rahmen_t* rahmen_ende;
     n64 reg_belegt; // in Bytes
@@ -691,6 +694,7 @@ vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
 
     // Auch wenn schon ein Faden hängt: So viele wie möglich sollen ihren Arbeiterfaden hergeben
     aufgegeben = !vm_fasern_abfangen(lauf, frist) || aufgegeben;
+    aufgegeben = !vm_fasern_netz_abbrechen(lauf) || aufgegeben;
 
     if (aufgegeben)
     {

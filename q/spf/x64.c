@@ -2968,6 +2968,13 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_rt_aufruf_2_int(kod, ziel, "sss_rt_adresse_wecken", SPF_X64_RAX, SPF_X64_R11);
             break;
 
+        case SPF_IR_OP_FASER_DIENST:
+            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
+            x64_rt_aufruf_2_int(kod, ziel, "sss_rt_faser_dienst", SPF_X64_RAX, SPF_X64_R11);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
         case SPF_IR_OP_PROTOKOLL_ZEILE:
             x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);

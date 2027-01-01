@@ -6,6 +6,7 @@
 #import "std/prüf.sss".
 #import "std/speicher.sss".
 #import "std/zeit.sss".
+#import "zweig.sss".
 
 GEDULD      || 20.     ##* Sekunden, die ein Schritt höchstens dauern darf
 KURZ        || 60.     ##* Millisekunden: so lange wird gewartet, bevor etwas abläuft oder ein anderer Faden eingreift
@@ -38,8 +39,10 @@ Verbunden || () -> Zwei
     final lauscher/Freigeben().
     PrüfeWahr(fehler/IstIo(); »Lauschen«).
     hier; fehler2 |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+    ## Vor `Annehmen`, das sonst ewig wartet
+    PrüfeFehler(fehler2; /KeinFehler; »Verbinden«).
     dort; fehler3 |= lauscher/Annehmen().
-    PrüfeWahr(fehler2/IstIo() ∧ fehler3/IstIo(); »Verbinden«).
+    PrüfeFehler(fehler3; /KeinFehler; »Annehmen«).
     ergo { /hier = hier; /dort = dort }.
 }
 
@@ -86,9 +89,9 @@ SchreibeWartend || (w | *Wartender)
     }
 }
 
-Beginne || (routine | (*Wartender); w | *Wartender) -> Faden
+Beginne || (routine | (*Wartender); w | *Wartender) -> Zweig
 {
-    faden; fehler |= Starten(routine; w).
+    faden; fehler |= Abzweigen(routine; w).
     PrüfeWahr(fehler/IstIo(); »Starten«).
     Schlafen(KURZ).
     ergo faden.
@@ -119,19 +122,19 @@ Fristen || ()
 
     ## Aus einem anderen Faden, während der Aufruf wartet
     w | Wartender = { /verbindung = zwei/hier }.
-    faden | Faden = Beginne(LeseWartend; &w).
+    faden | Zweig = Beginne(LeseWartend; &w).
     zwei/hier/SetzeLesefrist(Frist/In(Zeitspanne/NULL)).
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeWahr(w/fehler == Fehler/Zeitüberschreitung; »Frist trifft Wartenden«).
 
     ## Verlängern lässt ihn weiterwarten
     zwei/hier/SetzeLesefrist(Gleich_vorbei()).
     w = { /verbindung = zwei/hier }.
-    faden2; * |= Starten(LeseWartend; &w).
+    faden2; * |= Abzweigen(LeseWartend; &w).
     zwei/hier/SetzeLesefrist(Bald()).
     Schlafen(LANG).
     zwei/dort/SchreibeRoh(puffer[..ANDERES]).
-    Warten(&faden2).
+    Abwarten(&faden2).
     PrüfeWahr(w/fehler/IstIo() ∧ w/anzahl == ANDERES; »Frist verlängert«).
     zwei/hier/Freigeben().
     zwei/dort/Freigeben().
@@ -161,16 +164,16 @@ Schließen_weckt || ()
 {
     zwei | Zwei = Verbunden().
     w | Wartender = { /verbindung = zwei/hier }.
-    lesend | Faden = Beginne(LeseWartend; &w).
+    lesend | Zweig = Beginne(LeseWartend; &w).
     zwei/hier/Schließen().
-    Warten(&lesend).
+    Abwarten(&lesend).
     PrüfeWahr(w/fehler == Fehler/Geschlossen ∧ w/anzahl == 0; »LeseRoh geweckt«).
     zwei/dort/Freigeben().
 
     lauscher; * |= TcpLauscher/Lauschen(0).
     wo | Netzadresse = lauscher/Adresse().
     b | [FÄDEN]Wartender = {}.
-    annehmend | [FÄDEN]Faden = {}.
+    annehmend | [FÄDEN]Zweig = {}.
     für i | 0..FÄDEN
     {
         b[i]/lauscher = lauscher.
@@ -179,7 +182,7 @@ Schließen_weckt || ()
     lauscher/Schließen().
     für i | 0..FÄDEN
     {
-        Warten(&annehmend[i]).
+        Abwarten(&annehmend[i]).
         PrüfeWahr(b[i]/fehler == Fehler/Geschlossen; »Annehmen geweckt«).
     }
     ## Nach `Schließen` ist der Port sofort wieder frei
@@ -189,17 +192,17 @@ Schließen_weckt || ()
 
     udp; * |= UdpSockel/Öffnen(0).
     u | Wartender = { /udp = udp }.
-    empfangend | Faden = Beginne(EmpfangeWartend; &u).
+    empfangend | Zweig = Beginne(EmpfangeWartend; &u).
     udp/Freigeben().
-    Warten(&empfangend).
+    Abwarten(&empfangend).
     PrüfeWahr(u/fehler == Fehler/Geschlossen; »Empfange geweckt«).
 
     ## Ein Schreiber, dem niemand etwas abnimmt
     voll | Zwei = Verbunden().
     s | Wartender = { /verbindung = voll/hier }.
-    schreibend | Faden = Beginne(SchreibeWartend; &s).
+    schreibend | Zweig = Beginne(SchreibeWartend; &s).
     voll/hier/Schließen().
-    Warten(&schreibend).
+    Abwarten(&schreibend).
     PrüfeWahr(s/fehler == Fehler/Geschlossen; »SchreibeRoh geweckt«).
     voll/dort/Freigeben().
 }
@@ -232,13 +235,13 @@ Halb_geschrieben || ()
     }
     PrüfeWahr(grund == Fehler/Zeitüberschreitung; »Schreiben läuft voll«).
     w | Wartender = { /verbindung = zwei/dort }.
-    faden; * |= Starten(LiesBisEnde; &w).
+    faden; * |= Abzweigen(LiesBisEnde; &w).
     ## Auch danach ist die Verbindung heil
     zwei/hier/SetzeFrist(Bald()).
     n; fehler |= zwei/hier/SchreibeRoh(gross[..BLOCK]).
     PrüfeWahr(n == BLOCK ∧ fehler/IstIo(); »nach voller Leitung«).
     zwei/hier/SchreibenBeenden().
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeGleich(w/anzahl; geschrieben + BLOCK).
     PrüfeWahr(w/fehler/IstIo(); »Ende nach voller Leitung«).
     zwei/hier/Freigeben().
@@ -251,14 +254,14 @@ Abbruch_weckt || (vorher_ende | Bool)
     zwei | Zwei = Verbunden().
     zwei/hier/SetzeSchreibfrist(Bald()).
     s | Wartender = { /verbindung = zwei/hier }.
-    schreibend | Faden = Beginne(SchreibeWartend; &s).
+    schreibend | Zweig = Beginne(SchreibeWartend; &s).
     wenn vorher_ende
     {
         zwei/dort/SchreibenBeenden().
         Schlafen(KURZ).
     }
     zwei/dort/Schließen().
-    Warten(&schreibend).
+    Abwarten(&schreibend).
     PrüfeWahr(s/fehler == Fehler/VerbindungGetrennt; »Abbruch weckt den Schreiber«).
     zwei/hier/Freigeben().
 }
@@ -301,10 +304,10 @@ Gleichzeitig || ()
     schreiber | [SCHREIBER]Schreiber_mit_Nummer = {
         { /verbindung = zwei/hier; /nummer = ERSTER }; { /verbindung = zwei/hier; /nummer = ZWEITER }; { /verbindung = zwei/dort; /nummer = GEGENÜBER }
     }.
-    fäden | [SCHREIBER]Faden = {}.
+    fäden | [SCHREIBER]Zweig = {}.
     für i | 0..SCHREIBER
     {
-        faden; fehler |= Starten(SchreibeBlöcke; &schreiber[i]).
+        faden; fehler |= Abzweigen(SchreibeBlöcke; &schreiber[i]).
         PrüfeWahr(fehler/IstIo(); »Starten«).
         fäden[i] = faden.
     }
@@ -326,7 +329,7 @@ Gleichzeitig || ()
     }
     für i | 0..SCHREIBER
     {
-        Warten(&fäden[i]).
+        Abwarten(&fäden[i]).
         PrüfeWahr(schreiber[i]/fehler/IstIo(); »Schreiber«).
     }
     PrüfeWahr(blöcke[ERSTER] == BLÖCKE ∧ blöcke[ZWEITER] == BLÖCKE; »alle Blöcke da«).
@@ -346,15 +349,15 @@ Frage || (f | *Fragender)
 Mehrere_fragen || ()
 {
     fragende | [FÄDEN]Fragender = {}.
-    fäden | [FÄDEN]Faden = {}.
+    fäden | [FÄDEN]Zweig = {}.
     für i | 0..FÄDEN
     {
-        faden; * |= Starten(Frage; &fragende[i]).
+        faden; * |= Abzweigen(Frage; &fragende[i]).
         fäden[i] = faden.
     }
     für i | 0..FÄDEN
     {
-        Warten(&fäden[i]).
+        Abwarten(&fäden[i]).
         PrüfeWahr(fragende[i]/gut; »Auflösen in mehreren Fäden«).
     }
 }

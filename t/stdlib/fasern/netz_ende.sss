@@ -1,0 +1,74 @@
+## Das Programm endet, während Fasern annehmen, lesen und empfangen. In der VM darf das Betriebssystem danach nicht mehr in
+## ihren Speicher schreiben, und die Arbeiterfäden gehören dem nächsten Lauf.
+
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/zeit.sss".
+Faser || #import "std/faser.sss".
+
+WARTENDE || 20.
+KURZ     || 50. ##* Millisekunden, bis sicher alle warten
+
+Wartender || schablone
+{
+    lauscher  | TcpLauscher.
+    leser     | TcpVerbindung.
+    sender    | TcpVerbindung.
+    sockel    | UdpSockel.
+}
+
+## Global: Die Fasern leben länger als `Ausführen`
+wartet   | Semaphor.
+wartende | [WARTENDE]Wartender.
+
+Nimm_an || (w | *Wartender)
+{
+    wartet/Abgeben().
+    w/lauscher/Annehmen().
+}
+
+Lies || (w | *Wartender)
+{
+    puffer | [64]N8 = {}.
+    wartet/Abgeben().
+    w/leser/LeseRoh(puffer).
+}
+
+Empfange || (w | *Wartender)
+{
+    puffer | [64]N8 = {}.
+    wartet/Abgeben().
+    w/sockel/Empfange(puffer).
+}
+
+Starte || (routine | (*Wartender); w | *Wartender)
+{
+    PrüfeFehler(Faser/Starten(routine; w); /KeinFehler; »Faser starten«).
+}
+
+Ausführen || ()
+{
+    lauscher; fehler |= TcpLauscher/Lauschen(0).
+    PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
+    stiller; fehler2 |= TcpLauscher/Lauschen(0). ## zu dem kommt niemand
+    PrüfeFehler(fehler2; /KeinFehler; »Lauschen«).
+    für i | 0..WARTENDE
+    {
+        w | *Wartender = &wartende[i].
+        hin; grund |= TcpVerbindung/Verbinden(lauscher/Adresse()).
+        PrüfeFehler(grund; /KeinFehler; »Verbinden«).
+        her; grund2 |= lauscher/Annehmen().
+        PrüfeFehler(grund2; /KeinFehler; »Annehmen«).
+        sockel; grund3 |= UdpSockel/Öffnen(0; /NurHier).
+        PrüfeFehler(grund3; /KeinFehler; »Öffnen«).
+        *w = { /lauscher = stiller; /leser = her; /sender = hin; /sockel = sockel }.
+        Starte(Nimm_an; w).
+        Starte(Lies; w).
+        Starte(Empfange; w).
+    }
+    für 0..WARTENDE * 3 { wartet/Nehmen(). }
+    Schlafen(KURZ).
+    #ausgabe 1618.
+}

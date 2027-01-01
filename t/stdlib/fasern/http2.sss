@@ -1,0 +1,12 @@
+## t/stdlib/http2.sss in Fasern
+
+#import "lauf.sss".
+Prüfung || #import "../http2.sss".
+
+Prüfe || (l | *Lauf)
+{
+    Prüfung/Ausführen().
+    l/fertig/Abgeben().
+}
+
+Ausführen || () { InFasern(Prüfe). }

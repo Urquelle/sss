@@ -14,6 +14,7 @@
 #import "std/tls.sss".
 #import "std/zeit.sss".
 #import "tls_gegenseite.sss".
+#import "zweig.sss".
 
 KURZ   || 60.  ##* Millisekunden
 ZÜGIG  || 5.   ##* Sekunden; dauert ein geweckter Aufruf länger, hat ihn nichts geweckt
@@ -30,7 +31,7 @@ Läufer || schablone
     soll    | Text.
     fehler  | Fehler.
     anfrage | HttpAnfrage.
-    faden   | Faden.
+    faden   | Zweig.
 }
 
 Auftraggeber || (l | *Läufer) -> *HttpAuftraggeber
@@ -55,14 +56,14 @@ Laufe || (l | *Läufer)
 Los || (l | *Läufer)
 {
     l/anfrage = HttpAnfrage/Neu(/GET; l/adresse).
-    faden; status |= Starten(Laufe; l).
+    faden; status |= Abzweigen(Laufe; l).
     PrüfeFehler(status; /KeinFehler; »Starten«).
     l/faden = faden.
 }
 
 Fertig || (l | *Läufer; soll | Fehler; name | Text)
 {
-    Warten(&l/faden).
+    Abwarten(&l/faden).
     PrüfeFehler(l/fehler; soll; name).
     l/anfrage/Freigeben().
 }
@@ -241,10 +242,10 @@ Fristen || ()
 
     außen; * |= a/Hole(adresse/AlsText(); Bald()).
     leser | Abholer = { /antwort = außen }.
-    faden; * |= Starten(Lies; &leser).
+    faden; * |= Abzweigen(Lies; &leser).
     Schlafen(KURZ).
     außen/Freigeben().
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeFehler(leser/fehler; /Geschlossen; »von außen freigegeben«).
 
     viel | Liste[N8] = {}.
@@ -394,10 +395,10 @@ Viele || ()
     für i | 0..FÄDEN
     {
         läufer[i] = { /a = /Etwas(&a); /adresse = adresse/AlsText() }.
-        faden; * |= Starten(Runden; &läufer[i]).
+        faden; * |= Abzweigen(Runden; &läufer[i]).
         läufer[i]/faden = faden.
     }
-    für i | 0..FÄDEN { Warten(&läufer[i]/faden). }
+    für i | 0..FÄDEN { Abwarten(&läufer[i]/faden). }
     adresse/Freigeben().
     a/Freigeben().
     g/Ende().

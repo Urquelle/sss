@@ -15,6 +15,7 @@
 #import "std/tls.sss".
 #import "std/zeit.sss".
 #import "tls_gegenseite.sss".
+#import "zweig.sss".
 
 GEDULD  || 20.      ##* Sekunden, die ein Schritt höchstens dauern darf
 KURZ    || 60.      ##* Millisekunden
@@ -45,7 +46,7 @@ Rolle || variante(N8)
 Gegner || schablone
 {
     lauscher      | TcpLauscher.
-    faden         | Faden.
+    faden         | Zweig.
     rolle         | Rolle.
     ausweis       | TlsAusweis.
     fertig        | Semaphor. ##* der Auftraggeber ist fertig
@@ -153,7 +154,7 @@ impl Gegner
         lauscher; fehler |= TcpLauscher/Lauschen(0).
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
         *ego = { /lauscher = lauscher; /rolle = rolle; /ausweis = ausweis; /fertig = Semaphor/Neu(0); /verschlüsselt = Semaphor/Neu(0); /muster = wahr }.
-        faden; status |= Starten(Bedienen; ego).
+        faden; status |= Abzweigen(Bedienen; ego).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         ego/faden = faden.
     }
@@ -170,7 +171,7 @@ impl Gegner
     Ende || (*ego)
     {
         ego/fertig/Abgeben().
-        Warten(&ego/faden).
+        Abwarten(&ego/faden).
         ego/lauscher/Freigeben().
     }
 }
@@ -649,7 +650,7 @@ Einigung || (ausweis | TlsAusweis; angebot | []Text; protokolle | []Text; erwart
     lauscher; * |= TcpLauscher/Lauschen(0).
     final lauscher/Freigeben().
     a | Verhandler = { /lauscher = lauscher; /ausweis = ausweis; /protokolle = protokolle; /erwartet = erwartet }.
-    faden; * |= Starten(Verhandeln; &a).
+    faden; * |= Abzweigen(Verhandeln; &a).
     einstellungen | TlsEinstellungen = { /wurzeln = Wurzel() }.
     tcp; fehler |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
     PrüfeFehler(fehler; /KeinFehler; name).
@@ -657,7 +658,7 @@ Einigung || (ausweis | TlsAusweis; angebot | []Text; protokolle | []Text; erwart
     PrüfeFehler(status; /KeinFehler; name).
     PrüfeWahr(TlsSpricht(tcp/kennung; erwartet); name).
     tcp/Freigeben().
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeFehler(a/fehler; /KeinFehler; name).
     PrüfeWahr(a/einig; name).
 }
@@ -701,7 +702,7 @@ Wahlfall || (ausweise | []TlsAusweis; name | Text; erwartet | Fehler)
 {
     lauscher; * |= TcpLauscher/Lauschen(0).
     a | Annehmer = { /lauscher = lauscher; /ausweise = ausweise }.
-    faden; status |= Starten(NimmAn; &a).
+    faden; status |= Abzweigen(NimmAn; &a).
     PrüfeFehler(status; /KeinFehler; »Starten«).
     tcp; * |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
     v; fehler |= TlsVerbindung/Über(tcp; name; Bald(); { /wurzeln = Wurzel() }).
@@ -716,7 +717,7 @@ Wahlfall || (ausweise | []TlsAusweis; name | Text; erwartet | Fehler)
         PrüfeWahr(n2 == 0 ∧ ende/IstIo(); »ordentliches Ende«).
     }
     v/Freigeben().
-    Warten(&faden).
+    Abwarten(&faden).
     wenn erwartet/IstIo() { PrüfeFehler(a/fehler; /KeinFehler; name). }
     lauscher/Freigeben().
 }
@@ -880,10 +881,10 @@ Freigegeben || (f | TlsFassungen)
     Löschen_neben_Lesen || ()
     {
         ende | N64 = 0.
-        fäden | [DURCHSEHER]Faden = {}.
+        fäden | [DURCHSEHER]Zweig = {}.
         für i | 0..DURCHSEHER
         {
-            faden; fehler |= Starten(Durchsehen; &ende).
+            faden; fehler |= Abzweigen(Durchsehen; &ende).
             PrüfeFehler(fehler; /KeinFehler; »Starten«).
             fäden[i] = faden.
         }
@@ -909,7 +910,7 @@ Freigegeben || (f | TlsFassungen)
         anfang/Freigeben().
         pkcs8/Freigeben().
         Speichern(&ende; 1).
-        für i | 0..DURCHSEHER { Warten(&fäden[i]). }
+        für i | 0..DURCHSEHER { Abwarten(&fäden[i]). }
         PrüfeGleich(EigeneSchlüssel(); N64(0); »gelöscht, obwohl jemand las«).
     }
 }

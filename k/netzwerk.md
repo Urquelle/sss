@@ -19,7 +19,7 @@ final v/Freigeben().
 v/SetzeFrist(frist).
 ```
 
-Go additionally runs its goroutines on few threads and parks them while they wait. SSS has fibers too (`std/faser`, [fibers.md](fibers.md), `sss-sfsk`), but network calls do not park them yet (`sss-sfsk.3`). Code written against `std/netz` and `std/http` must not have to change when they arrive. Until then the limit is one thread per connection: hundreds of connections, not tens of thousands.
+Go additionally runs its goroutines on few threads and parks them while they wait. SSS has fibers too (`std/faser`, [fibers.md](fibers.md), `sss-sfsk`): in a program that imports them, a waiting network call parks its fiber (section 9.3 there). Code written against `std/netz` and `std/http` does not change. Without fibers the limit is one thread per connection: hundreds of connections, not tens of thousands.
 
 ### 1.1 Stages
 
@@ -81,6 +81,7 @@ Every waiting call has a place of its own to sleep on, which `Schließen` and `S
 - **Linux:** the sockets do not block. A call that cannot go on waits with `poll` for its socket and for an `eventfd`.
 - **Windows:** overlapped calls with two events, one for the end of the call and one for waking. A woken call is cancelled with `CancelIoEx`; if it finished in the same moment, its result counts, so no data and no connection is lost.
 - **Exception: sending over TCP on Windows.** A cancelled overlapped `WSASend` reports 0 bytes although its data still arrives, which would make the count from section 2.3 wrong. There the call does not block and waits for `FD_WRITE` or `FD_CLOSE`.
+- **Programs with fibers** wait differently, threads in them included: see [fibers.md](fibers.md) 9.3.
 
 ---
 

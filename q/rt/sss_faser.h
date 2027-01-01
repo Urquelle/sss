@@ -7,9 +7,31 @@
 // Arbeiterfaden, und der führt auf seinem eigenen Stapel aus, was in `grund` steht. Vorher könnte ein anderer
 // Arbeiterfaden sie schon weiterlaufen lassen.
 //
+// Hat kein Arbeiterfaden mehr etwas zu tun, wartet einer von ihnen als Wächter: bis zur nächsten Frist und, sobald das Programm
+// einen Sockel angemeldet hat, am Anschluss des Betriebssystems für Netzereignisse (»Netzabfrage« unten).
+//
 // Reihenfolge der Sperren: Eimer -> Fristen. Alle übrigen werden einzeln gehalten.
 #ifndef SSS_FASER_H
 #define SSS_FASER_H
+
+// sss_rt_faser_dienst; dieselben Nummern stehen in d/std/netz_system.sss. Wo nicht anders gesagt, ist das Argument ein
+// sss_netzpunkt_t
+enum
+{
+    SSS_FASER_DIENST_IN_FASER,       // ohne Argument: 1, wenn der Aufrufer in einer Faser läuft
+    SSS_FASER_DIENST_PUNKT_NEHMEN,   // ohne Argument: ein neuer Punkt, 0: geht nicht
+    SSS_FASER_DIENST_PUNKT_ABGEBEN,
+    // Ab jetzt meldet das Betriebssystem, was sich am Sockel tut: unter Linux dem `sockel` des Punkts, unter Windows ist das
+    // Argument selbst ein Sockel, denn dort gehört der Punkt zum einzelnen Aufruf. 0, der Fehler oder -1: geht nicht
+    SSS_FASER_DIENST_ANMELDEN,
+    SSS_FASER_DIENST_ABMELDEN,       // nur Linux: vor dem Schließen von `sockel`
+    SSS_FASER_DIENST_EREIGNIS,       // nur Windows: das Ereignis des Punkts, 0: geht nicht
+    SSS_FASER_DIENST_BEOBACHTEN,     // nur Windows: Wird es gesetzt, zählt `lesen` einmal weiter; gilt für ein Mal
+    // Ohne Argument: Dazwischen bleibt die Faser auf ihrem Arbeiterfaden. Das gilt bisher nur in der VM, denn nativ wechselt
+    // sie ohnehin nur, wenn sie wartet
+    SSS_FASER_DIENST_ZUSAMMENHALTEN,
+    SSS_FASER_DIENST_LOSLASSEN,
+};
 
 #if defined(__wasm__)
 
@@ -31,6 +53,7 @@ sss_rt_adresse_warten(const int64_t* adresse, int64_t erwartet, int64_t nanos)
 }
 
 void sss_rt_adresse_wecken(const int64_t* adresse, int64_t anzahl) { (void)adresse; (void)anzahl; }
+int64_t sss_rt_faser_dienst(int64_t welcher, int64_t argument) { (void)welcher; (void)argument; return 0; }
 #if !defined(SSS_RT_BIBLIOTHEK)
 static int64_t sss_faser_lebende(void) { return 0; }
 #endif
@@ -45,6 +68,10 @@ typedef CONDITION_VARIABLE sss_faser_bedingung_t;
 #define SSS_FASER_ENTSPERREN(s) ReleaseSRWLockExclusive(s)
 #else
 #include <signal.h>
+#if defined(__linux__)
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+#endif
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
@@ -76,6 +103,9 @@ void __sanitizer_finish_switch_fiber(void* ablage, const void** unten, size_t* g
 #define SSS_FASER_ZUSAGE       (64ULL * 1024ULL)  // Schritt, in dem die Arena unter Windows wächst
 #define SSS_FASER_ÜBERLAUF     (16UL * 1024UL)    // Rest des Stapels, auf dem Windows einen Überlauf meldet
 #define SSS_FASER_NIE          INT64_MAX
+#define SSS_NETZ_EREIGNISSE    64 // so viele nimmt ein Arbeiterfaden auf einmal
+#define SSS_NETZ_BLOCK         64 // so viele Punkte werden auf einmal angelegt
+#define SSS_NETZ_GEDULD        1000000000LL // so lange darf ein Abbruch am Ende eines VM-Laufs dauern, ns
 
 // Auf einer anderen Plattform lässt sich keine Faser anlegen; Warten und Wecken an einer Adresse geht trotzdem
 #if defined(_WIN32) || defined(WIN32) || (defined(__x86_64__) && defined(__ELF__))
@@ -140,6 +170,8 @@ typedef struct sss_arbeiter_t
     // Nur unter sss_schlaf_sperre
     sss_faser_bedingung_t weckruf;
     int geweckt;
+    int am_netz;     // schläft nicht auf `weckruf`, sondern am Netzanschluss
+    int angestoßen;  // dort liegt schon ein Zeichen für ihn
     struct sss_arbeiter_t* nächster_schläfer;
 #if defined(SSS_FASER_ASAN)
     void* asan_ablage;
@@ -182,7 +214,8 @@ static sss_faser_liste_t sss_gemeinsam;
 
 static sss_faser_sperre_t sss_schlaf_sperre;
 static sss_arbeiter_t* sss_schläfer = NULL;
-static sss_arbeiter_t* sss_uhr_wächter = NULL; // schläft nur bis zur nächsten Frist
+static sss_arbeiter_t* sss_wächter = NULL; // schläft nur bis zur nächsten Frist oder bis zum nächsten Netzereignis
+static int sss_wächter_am_netz = 0;        // atomar lesbar
 static int64_t sss_schläfer_anzahl = 0; // atomar lesbar
 static int64_t sss_suchende = 0;        // atomar: Arbeiterfäden, die geweckt wurden und noch nichts gefunden haben
 
@@ -562,7 +595,150 @@ sss_faser_zurücklegen(sss_faser_t* f)
 }
 // }}}
 
+// Netzabfrage: der Anschluss {{{
+// Unter Linux ein epoll, unter Windows ein Vervollständigungsport. Jede Meldung zählt ein Wort in einem `sss_netzpunkt_t`
+// weiter und weckt, wer an dessen Adresse wartet. Wer warten will, merkt sich erst den Stand des Worts, versucht dann seinen
+// Aufruf und wartet, solange der Stand noch gilt. Ein Zählen zu viel schadet also nie, und deshalb darf eine Meldung auch dann
+// noch eintreffen, wenn der Punkt schon jemand anderem gehört: Punkte werden nie freigegeben.
+
+typedef struct sss_netzpunkt_t
+{
+    // Bis `überlappt` so wie NetzBsPunkt in d/std/netz_system.sss
+    int64_t lesen;     // unter Windows für alles
+    int64_t schreiben;
+    uint64_t sockel;
+    uint64_t vorgang;  // wohin das Betriebssystem gerade schreibt, sonst 0; danach sucht sss_netz_abbrechen
+#if defined(_WIN32) || defined(WIN32)
+    OVERLAPPED überlappt;
+    HANDLE ereignis;
+    PTP_WAIT beobachter;
+#endif
+    struct sss_netzpunkt_t* danach; // im Vorrat
+} sss_netzpunkt_t;
+
+typedef struct sss_netzblock_t
+{
+    struct sss_netzblock_t* danach;
+    sss_netzpunkt_t punkte[SSS_NETZ_BLOCK];
+} sss_netzblock_t;
+
+static sss_faser_sperre_t sss_netz_sperre;
+static sss_netzblock_t* sss_netzblöcke = NULL;
+static sss_netzpunkt_t* sss_netz_vorrat = NULL;
+static int sss_netz_an = 0; // atomar; danach ändert sich der Anschluss nicht mehr
+
+#if defined(_WIN32) || defined(WIN32)
+#define SSS_NETZ 1
+typedef OVERLAPPED_ENTRY sss_netzereignis_t;
+static HANDLE sss_netz_anschluss = NULL;
+#elif defined(__linux__)
+#define SSS_NETZ 1
+typedef struct epoll_event sss_netzereignis_t;
+static int sss_netz_anschluss = -1;
+static int sss_netz_zeichen = -1; // eventfd am Anschluss
+#else
+#define SSS_NETZ 0
+typedef struct { int keins; } sss_netzereignis_t;
+#endif
+
+static int
+sss_netz_bereit(void)
+{
+    return __atomic_load_n(&sss_netz_an, __ATOMIC_SEQ_CST);
+}
+
+static int
+sss_netz_anschluss_anlegen(void)
+{
+#if defined(_WIN32) || defined(WIN32)
+    sss_netz_anschluss = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, (DWORD)INT32_MAX);
+    return sss_netz_anschluss != NULL;
+#elif SSS_NETZ
+    if (sss_netz_anschluss < 0) sss_netz_anschluss = epoll_create1(EPOLL_CLOEXEC);
+    if (sss_netz_zeichen < 0) sss_netz_zeichen = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    struct epoll_event e = { .events = EPOLLIN | EPOLLET, .data.ptr = NULL };
+    return sss_netz_anschluss >= 0 && sss_netz_zeichen >= 0 &&
+        epoll_ctl(sss_netz_anschluss, EPOLL_CTL_ADD, sss_netz_zeichen, &e) == 0;
+#else
+    return 0;
+#endif
+}
+
+// Legt ein Zeichen an den Anschluss: Wer dort schläft, kehrt zurück
+static void
+sss_netz_anstoßen(void)
+{
+#if defined(_WIN32) || defined(WIN32)
+    PostQueuedCompletionStatus(sss_netz_anschluss, 0, 0, NULL);
+#elif SSS_NETZ
+    // Jedes Schreiben meldet sich neu (EPOLLET), gelesen wird das Zeichen deshalb nie
+    uint64_t eins = 1;
+    ssize_t egal = write(sss_netz_zeichen, &eins, sizeof(eins));
+    (void)egal;
+#endif
+}
+
+// Holt Meldungen ab und wartet darauf höchstens bis `frist`, mit 0 gar nicht. `zeichen`: Eines von sss_netz_anstoßen war dabei;
+// gezählt wird es nicht
+static int
+sss_netz_holen(sss_netzereignis_t* ereignisse, int64_t frist, int* zeichen)
+{
+    *zeichen = 0;
+#if SSS_NETZ
+    int64_t ms = -1;
+    if (frist == 0)
+    {
+        ms = 0;
+    }
+    else if (frist != SSS_FASER_NIE)
+    {
+        int64_t rest = frist - sss_faser_jetzt();
+        ms = rest <= 0 ? 0 : (rest - 1) / 1000000 + 1;
+        ms = ms > INT32_MAX ? INT32_MAX : ms;
+    }
+    int gültig = 0;
+#if defined(_WIN32) || defined(WIN32)
+    ULONG anzahl = 0;
+    if (!GetQueuedCompletionStatusEx(
+            sss_netz_anschluss, ereignisse, SSS_NETZ_EREIGNISSE, &anzahl, ms < 0 ? INFINITE : (DWORD)ms, FALSE))
+    {
+        return 0;
+    }
+    for (ULONG i = 0; i < anzahl; ++i)
+    {
+        if (ereignisse[i].lpOverlapped == NULL) *zeichen = 1; else ereignisse[gültig++] = ereignisse[i];
+    }
+#else
+    int anzahl = epoll_wait(sss_netz_anschluss, ereignisse, SSS_NETZ_EREIGNISSE, (int)ms);
+    for (int i = 0; i < anzahl; ++i)
+    {
+        if (ereignisse[i].data.ptr == NULL) *zeichen = 1; else ereignisse[gültig++] = ereignisse[i];
+    }
+#endif
+    return gültig;
+#else
+    (void)ereignisse; (void)frist;
+    return 0;
+#endif
+}
+// }}}
+
 // Bereite Fasern {{{
+
+// Nur unter sss_schlaf_sperre
+static void
+sss_arbeiter_anstoßen(sss_arbeiter_t* a)
+{
+    if (!a->am_netz)
+    {
+        sss_bedingung_wecken(&a->weckruf);
+    }
+    else if (!a->angestoßen)
+    {
+        a->angestoßen = 1;
+        sss_netz_anstoßen();
+    }
+}
 
 static int64_t
 sss_liste_anzahl(const sss_faser_liste_t* l)
@@ -622,7 +798,7 @@ sss_arbeiter_wecken(void)
         __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl - 1, __ATOMIC_SEQ_CST);
         a->geweckt = 1;
         a->sucht = 1;
-        sss_bedingung_wecken(&a->weckruf);
+        sss_arbeiter_anstoßen(a);
     }
     SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
     if (a == NULL) __atomic_fetch_sub(&sss_suchende, 1, __ATOMIC_SEQ_CST);
@@ -709,8 +885,8 @@ sss_frist_eintragen(sss_wartender_t* w)
     if (vorn)
     {
         SSS_FASER_SPERREN(&sss_schlaf_sperre);
-        int wacht = sss_uhr_wächter != NULL;
-        if (wacht) sss_bedingung_wecken(&sss_uhr_wächter->weckruf);
+        int wacht = sss_wächter != NULL;
+        if (wacht) sss_arbeiter_anstoßen(sss_wächter);
         SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
         // Rechnen alle, die wach sind, noch lange, sähe sonst niemand auf die Uhr
         if (!wacht) sss_arbeiter_wecken();
@@ -901,6 +1077,161 @@ sss_fristen_prüfen(void)
 }
 // }}}
 
+// Netzabfrage: Punkte und Meldungen {{{
+
+static void
+sss_netz_melden(int64_t* wort)
+{
+    __atomic_fetch_add(wort, 1, __ATOMIC_SEQ_CST);
+    sss_adresse_wecken(wort, INT64_MAX);
+}
+
+static void
+sss_netz_zustellen(const sss_netzereignis_t* ereignisse, int anzahl)
+{
+    for (int i = 0; i < anzahl; ++i)
+    {
+#if defined(_WIN32) || defined(WIN32)
+        uint8_t* stelle = (uint8_t*)ereignisse[i].lpOverlapped - offsetof(sss_netzpunkt_t, überlappt);
+        sss_netz_melden(&((sss_netzpunkt_t*)(void*)stelle)->lesen);
+#elif SSS_NETZ
+        sss_netzpunkt_t* p = (sss_netzpunkt_t*)ereignisse[i].data.ptr;
+        uint32_t was = ereignisse[i].events;
+        if ((was & (EPOLLIN | EPOLLRDHUP | EPOLLHUP | EPOLLERR)) != 0) sss_netz_melden(&p->lesen);
+        if ((was & (EPOLLOUT | EPOLLHUP | EPOLLERR)) != 0) sss_netz_melden(&p->schreiben);
+#else
+        (void)ereignisse;
+#endif
+    }
+}
+
+// Sieht nach, ohne zu warten; nur nötig, solange kein Wächter am Anschluss schläft
+static void
+sss_netz_nachsehen(void)
+{
+    sss_netzereignis_t ereignisse[SSS_NETZ_EREIGNISSE];
+    int zeichen = 0;
+    int anzahl = sss_netz_holen(ereignisse, 0, &zeichen);
+    if (zeichen)
+    {
+        // Inzwischen kann sich einer hingelegt haben; dann galt das Zeichen ihm
+        SSS_FASER_SPERREN(&sss_schlaf_sperre);
+        if (sss_wächter != NULL && sss_wächter->am_netz) sss_netz_anstoßen();
+        SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
+    }
+    sss_netz_zustellen(ereignisse, anzahl);
+}
+
+static sss_netzpunkt_t*
+sss_netzpunkt_nehmen(void)
+{
+    SSS_FASER_SPERREN(&sss_netz_sperre);
+    if (sss_netz_vorrat == NULL)
+    {
+        sss_netzblock_t* b = (sss_netzblock_t*)calloc(1, sizeof(sss_netzblock_t));
+        if (b != NULL)
+        {
+            b->danach = sss_netzblöcke;
+            sss_netzblöcke = b;
+            for (int i = 0; i < SSS_NETZ_BLOCK; ++i)
+            {
+                b->punkte[i].danach = sss_netz_vorrat;
+                sss_netz_vorrat = &b->punkte[i];
+            }
+        }
+    }
+    sss_netzpunkt_t* p = sss_netz_vorrat;
+    if (p != NULL) sss_netz_vorrat = p->danach;
+    SSS_FASER_ENTSPERREN(&sss_netz_sperre);
+    return p;
+}
+
+static void
+sss_netzpunkt_abgeben(sss_netzpunkt_t* p)
+{
+    SSS_FASER_SPERREN(&sss_netz_sperre);
+    p->danach = sss_netz_vorrat;
+    sss_netz_vorrat = p;
+    SSS_FASER_ENTSPERREN(&sss_netz_sperre);
+}
+
+static int64_t
+sss_netz_anmelden(int64_t argument)
+{
+#if defined(_WIN32) || defined(WIN32)
+    HANDLE sockel = (HANDLE)(intptr_t)argument;
+    if (CreateIoCompletionPort(sockel, sss_netz_anschluss, 0, 0) == NULL) return (int64_t)GetLastError();
+    // Was sofort fertig ist, braucht keine Meldung. Kommt sie trotzdem, stört sie nicht
+    SetFileCompletionNotificationModes(sockel, FILE_SKIP_COMPLETION_PORT_ON_SUCCESS | FILE_SKIP_SET_EVENT_ON_HANDLE);
+    return 0;
+#elif SSS_NETZ
+    sss_netzpunkt_t* p = (sss_netzpunkt_t*)(intptr_t)argument;
+    struct epoll_event e = { .events = EPOLLIN | EPOLLOUT | EPOLLRDHUP | EPOLLET, .data.ptr = p };
+    if (epoll_ctl(sss_netz_anschluss, EPOLL_CTL_ADD, (int)p->sockel, &e) == 0) return 0;
+    // Nach dem Verbinden bekommt der Sockel einen anderen Punkt
+    if (errno == EEXIST && epoll_ctl(sss_netz_anschluss, EPOLL_CTL_MOD, (int)p->sockel, &e) == 0) return 0;
+    return errno;
+#else
+    (void)argument;
+    return ENOSYS;
+#endif
+}
+
+#if defined(_WIN32) || defined(WIN32)
+static VOID CALLBACK
+sss_netz_ereignis_da(PTP_CALLBACK_INSTANCE lauf, PVOID punkt, PTP_WAIT beobachter, TP_WAIT_RESULT warum)
+{
+    (void)lauf; (void)beobachter; (void)warum;
+    sss_netz_melden(&((sss_netzpunkt_t*)punkt)->lesen);
+}
+
+// Setzt sich beim Melden selbst zurück, damit zwischen Nachsehen und neuem Beobachten nichts verloren geht
+static int64_t
+sss_netz_ereignis(sss_netzpunkt_t* p)
+{
+    if (p->ereignis == NULL) p->ereignis = CreateEventW(NULL, FALSE, FALSE, NULL);
+    if (p->ereignis != NULL && p->beobachter == NULL) p->beobachter = CreateThreadpoolWait(sss_netz_ereignis_da, p, NULL);
+    return p->beobachter != NULL ? (int64_t)(intptr_t)p->ereignis : 0;
+}
+#endif
+
+#if defined(SSS_FASER_VM)
+// Bricht ab, was noch nach `von` bis vor `bis` schreiben will, und wartet, bis das Betriebssystem den Speicher in Ruhe lässt;
+// 0: Das dauert zu lange
+static int
+sss_netz_abbrechen(const void* von, const void* bis)
+{
+#if defined(_WIN32) || defined(WIN32)
+    int64_t ende = sss_faser_jetzt() + SSS_NETZ_GEDULD;
+    for (int runde = 0; sss_netz_bereit() && sss_faser_jetzt() < ende; ++runde)
+    {
+        int offen = 0;
+        SSS_FASER_SPERREN(&sss_netz_sperre);
+        for (sss_netzblock_t* b = sss_netzblöcke; b != NULL; b = b->danach)
+        {
+            for (int i = 0; i < SSS_NETZ_BLOCK; ++i)
+            {
+                sss_netzpunkt_t* p = &b->punkte[i];
+                if (__atomic_load_n(&p->überlappt.Internal, __ATOMIC_SEQ_CST) != (ULONG_PTR)STATUS_PENDING) continue;
+                uintptr_t ziel = (uintptr_t)__atomic_load_n(&p->vorgang, __ATOMIC_SEQ_CST);
+                if (ziel < (uintptr_t)von || ziel >= (uintptr_t)bis) continue;
+                offen = 1;
+                if (runde == 0) CancelIoEx((HANDLE)(uintptr_t)p->sockel, &p->überlappt);
+            }
+        }
+        SSS_FASER_ENTSPERREN(&sss_netz_sperre);
+        if (!offen) return 1;
+        Sleep(1);
+    }
+    return !sss_netz_bereit();
+#else
+    (void)von; (void)bis; // zwischen zwei Versuchen läuft dort im Betriebssystem nichts
+    return 1;
+#endif
+}
+#endif
+// }}}
+
 // Arbeiterfäden {{{
 
 static int
@@ -971,15 +1302,33 @@ sss_arbeiter_schlafen(sss_arbeiter_t* a)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
 
     // Ab hier sieht ihn jeder, der etwas bereit macht. Was vorher kam, findet er selbst
-    while (!a->geweckt && !sss_irgendwo_bereit())
+    sss_netzereignis_t ereignisse[SSS_NETZ_EREIGNISSE];
+    int ereignis_anzahl = 0;
+    while (!a->geweckt && ereignis_anzahl == 0 && !sss_irgendwo_bereit())
     {
         int64_t frist = __atomic_load_n(&sss_nächste_frist, __ATOMIC_SEQ_CST);
-        int wacht = frist != SSS_FASER_NIE && (sss_uhr_wächter == NULL || sss_uhr_wächter == a);
-        if (wacht && sss_faser_jetzt() >= frist) break;
-        sss_uhr_wächter = wacht ? a : (sss_uhr_wächter == a ? NULL : sss_uhr_wächter);
-        sss_bedingung_warten(&a->weckruf, &sss_schlaf_sperre, wacht ? frist : SSS_FASER_NIE);
+        int netz = sss_netz_bereit();
+        int wacht = (netz || frist != SSS_FASER_NIE) && (sss_wächter == NULL || sss_wächter == a);
+        if (wacht && frist != SSS_FASER_NIE && sss_faser_jetzt() >= frist) break;
+        sss_wächter = wacht ? a : (sss_wächter == a ? NULL : sss_wächter);
+        if (wacht && netz)
+        {
+            a->am_netz = 1;
+            __atomic_store_n(&sss_wächter_am_netz, 1, __ATOMIC_SEQ_CST);
+            SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
+            int zeichen = 0;
+            ereignis_anzahl = sss_netz_holen(ereignisse, frist, &zeichen);
+            SSS_FASER_SPERREN(&sss_schlaf_sperre);
+            __atomic_store_n(&sss_wächter_am_netz, 0, __ATOMIC_SEQ_CST);
+            a->am_netz = 0;
+            a->angestoßen = 0;
+        }
+        else
+        {
+            sss_bedingung_warten(&a->weckruf, &sss_schlaf_sperre, wacht ? frist : SSS_FASER_NIE);
+        }
     }
-    if (sss_uhr_wächter == a) sss_uhr_wächter = NULL;
+    if (sss_wächter == a) sss_wächter = NULL;
     if (!a->geweckt)
     {
         sss_arbeiter_t** stelle = &sss_schläfer;
@@ -988,6 +1337,7 @@ sss_arbeiter_schlafen(sss_arbeiter_t* a)
         __atomic_store_n(&sss_schläfer_anzahl, sss_schläfer_anzahl - 1, __ATOMIC_SEQ_CST);
     }
     SSS_FASER_ENTSPERREN(&sss_schlaf_sperre);
+    sss_netz_zustellen(ereignisse, ereignis_anzahl);
 }
 
 static sss_faser_t*
@@ -1000,9 +1350,19 @@ sss_nächste_faser(sss_arbeiter_t* a)
 
         a->runde += 1;
         sss_faser_t* f = NULL;
-        if (a->runde % SSS_FASER_GEMEINSAM == 0) f = sss_aus_liste(&sss_gemeinsam_sperre, &sss_gemeinsam);
+        int netz_offen = sss_netz_bereit() && !__atomic_load_n(&sss_wächter_am_netz, __ATOMIC_SEQ_CST);
+        if (a->runde % SSS_FASER_GEMEINSAM == 0)
+        {
+            if (netz_offen) sss_netz_nachsehen();
+            f = sss_aus_liste(&sss_gemeinsam_sperre, &sss_gemeinsam);
+        }
         if (f == NULL) f = sss_aus_liste(&a->sperre, &a->bereit);
         if (f == NULL) f = sss_aus_liste(&sss_gemeinsam_sperre, &sss_gemeinsam);
+        if (f == NULL && netz_offen)
+        {
+            sss_netz_nachsehen();
+            f = sss_aus_liste(&a->sperre, &a->bereit);
+        }
         if (f == NULL) f = sss_stehlen(a);
         if (f != NULL)
         {
@@ -1010,8 +1370,9 @@ sss_nächste_faser(sss_arbeiter_t* a)
             {
                 a->sucht = 0;
                 __atomic_fetch_sub(&sss_suchende, 1, __ATOMIC_SEQ_CST);
-                // Jemand muss weitersuchen, und jemand muss auf die nächste Frist achten
-                if (sss_irgendwo_bereit() || __atomic_load_n(&sss_nächste_frist, __ATOMIC_SEQ_CST) != SSS_FASER_NIE)
+                // Jemand muss weitersuchen, und jemand muss auf die nächste Frist und auf das Netz achten
+                if (sss_irgendwo_bereit() || __atomic_load_n(&sss_nächste_frist, __ATOMIC_SEQ_CST) != SSS_FASER_NIE ||
+                    (sss_netz_bereit() && !__atomic_load_n(&sss_wächter_am_netz, __ATOMIC_SEQ_CST)))
                 {
                     sss_arbeiter_wecken();
                 }
@@ -1207,6 +1568,42 @@ sss_arbeiter_bereitstellen(void)
     SSS_FASER_ENTSPERREN(&sss_anlegen_sperre);
     return sss_arbeiter_alle != NULL;
 }
+
+// Legt beim ersten Mal den Anschluss an. Auch wenn nur Fäden warten, holen die Arbeiterfäden die Meldungen ab
+static int
+sss_netz_bereitstellen(void)
+{
+    if (sss_netz_bereit()) return 1;
+    if (!SSS_NETZ || !SSS_FASER_WECHSEL || !sss_arbeiter_bereitstellen()) return 0;
+
+    SSS_FASER_SPERREN(&sss_anlegen_sperre);
+    if (!sss_netz_bereit() && sss_netz_anschluss_anlegen()) __atomic_store_n(&sss_netz_an, 1, __ATOMIC_SEQ_CST);
+    SSS_FASER_ENTSPERREN(&sss_anlegen_sperre);
+    if (!sss_netz_bereit()) return 0;
+    sss_arbeiter_wecken(); // einer von denen, die schon schlafen, muss an den Anschluss
+    return 1;
+}
+
+static int64_t
+sss_faser_dienst(int64_t welcher, int64_t argument)
+{
+    sss_netzpunkt_t* p = (sss_netzpunkt_t*)(intptr_t)argument;
+    switch (welcher)
+    {
+        case SSS_FASER_DIENST_IN_FASER:      return sss_faser_diese() != NULL;
+        case SSS_FASER_DIENST_PUNKT_NEHMEN:  return sss_netz_bereitstellen() ? (int64_t)(intptr_t)sss_netzpunkt_nehmen() : 0;
+        case SSS_FASER_DIENST_PUNKT_ABGEBEN: sss_netzpunkt_abgeben(p); return 0;
+        case SSS_FASER_DIENST_ANMELDEN:      return sss_netz_bereitstellen() ? sss_netz_anmelden(argument) : -1;
+#if defined(_WIN32) || defined(WIN32)
+        case SSS_FASER_DIENST_EREIGNIS:      return sss_netz_ereignis(p);
+        case SSS_FASER_DIENST_BEOBACHTEN:    SetThreadpoolWait(p->beobachter, p->ereignis, NULL); return 0;
+#elif SSS_NETZ
+        case SSS_FASER_DIENST_ABMELDEN:
+            return epoll_ctl(sss_netz_anschluss, EPOLL_CTL_DEL, (int)p->sockel, NULL) == 0 ? 0 : errno;
+#endif
+        default: return 0;
+    }
+}
 // }}}
 
 #if !defined(SSS_FASER_VM)
@@ -1251,6 +1648,12 @@ sss_rt_faser_nachgeben(void)
 {
     sss_faser_t* f = sss_faser_diese();
     if (f != NULL) sss_faser_anhalten(f, SSS_FASER_GIBT_NACH);
+}
+
+int64_t
+sss_rt_faser_dienst(int64_t welcher, int64_t argument)
+{
+    return sss_faser_dienst(welcher, argument);
 }
 #endif
 

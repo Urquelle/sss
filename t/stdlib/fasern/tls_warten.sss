@@ -1,0 +1,12 @@
+## t/stdlib/tls_warten.sss in Fasern
+
+#import "lauf.sss".
+Prüfung || #import "../tls_warten.sss".
+
+Prüfe || (l | *Lauf)
+{
+    Prüfung/Ausführen().
+    l/fertig/Abgeben().
+}
+
+Ausführen || () { InFasern(Prüfe). }

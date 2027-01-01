@@ -32,6 +32,7 @@ struct QS_stdlib_variante_t
     SPF_ir_modul_t* modul;
     SPF_opt_stufe_e stufe;
     n64 max_schritte; // der VM
+    w32 nur_nativ;
     w32 nativ_zuerst; // sonst zerlegt die VM breite Bündel, bevor der native Ersteller sie sieht
     char exe[64];
     Prüfung_Ergebnis erg;
@@ -96,12 +97,20 @@ qs_stdlib_variante_prüfen(QS_stdlib_variante_t* v)
     SPF_schöpfer_t schöpfer = spf_schöpfer(sp, sp, bis_bs());
     TEST_ANNAHME(
         spf_opt_modul_ausführen(sp, &schöpfer, v->modul, v->stufe, spf_diagnostik(sp), NULL), "Optimierung");
+    if (v->nur_nativ)
+    {
+        return qs_stdlib_variante_nativ_prüfen(v);
+    }
     Prüfung_Ergebnis erg = v->nativ_zuerst ? qs_stdlib_variante_nativ_prüfen(v) : qs_stdlib_variante_vm_prüfen(v);
     if (!erg.erfolg)
     {
         return erg;
     }
-    return v->nativ_zuerst ? qs_stdlib_variante_vm_prüfen(v) : qs_stdlib_variante_nativ_prüfen(v);
+    if (v->nativ_zuerst)
+    {
+        return qs_stdlib_variante_vm_prüfen(v);
+    }
+    return qs_stdlib_variante_nativ_prüfen(v);
 }
 
 static void
@@ -111,17 +120,24 @@ qs_stdlib_variante_faden(void* kontext)
     v->erg = qs_stdlib_variante_prüfen(v);
 }
 
+#define QS_STDLIB_LÄUFE_MAX 3
+
+typedef struct QS_stdlib_lauf_t
+{
+    SPF_sicherheits_modus_e modus;
+    SPF_opt_stufe_e stufe;
+    const char* name;
+    w32 nur_nativ;
+} QS_stdlib_lauf_t;
+
 // Übersetzt das Programm einmal bis zur Semantik und senkt es je Variante. `nebeneinander`: jede Variante
 // bekommt einen Faden; das geht nur, wenn sich mehrere Läufe des Programms nicht stören.
 static Prüfung_Ergebnis
-qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuerst, n64 max_schritte)
+qs_stdlib_läufe_prüfen(
+    const char* pfad, const QS_stdlib_lauf_t* läufe, g32 anzahl, w32 nebeneinander, w32 nativ_zuerst, n64 max_schritte)
 {
-    static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; const char* name; } läufe[] = {
-        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, "o0" },
-        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2, "o2" },
-        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2, "schnell" },
-    };
-    enum { ANZAHL = sizeof(läufe) / sizeof(läufe[0]) };
+    enum { ANZAHL = QS_STDLIB_LÄUFE_MAX };
+    TEST_ANNAHME(anzahl <= ANZAHL, "Zu viele Läufe");
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_text_t quelltext = qs_stdlib_datei_lesen(&sp, pfad);
     TEST_ANNAHME(quelltext.größe > 0, "Prüfprogramm fehlt (aus dem Wurzelverzeichnis starten)");
@@ -131,12 +147,13 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuers
 
     // Erst alle senken, dann starten: der Senker legt seine Diagnosen in der gemeinsamen Semantik ab
     QS_stdlib_variante_t varianten[ANZAHL] = {0};
-    for (g32 i = 0; i < ANZAHL; ++i)
+    for (g32 i = 0; i < anzahl; ++i)
     {
         QS_stdlib_variante_t* v = &varianten[i];
         v->speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
         v->stufe = läufe[i].stufe;
         v->nativ_zuerst = nativ_zuerst;
+        v->nur_nativ = läufe[i].nur_nativ;
         v->max_schritte = max_schritte;
         qs_stdlib_exe(v->exe, sizeof(v->exe), läufe[i].name);
         v->modul = qs_x64_senken(&v->speicher, &frontend, läufe[i].modus);
@@ -145,7 +162,7 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuers
 
     BIS_faden_t fäden[ANZAHL] = {0};
     w32 gestartet[ANZAHL] = {0};
-    for (g32 i = 0; i < ANZAHL; ++i)
+    for (g32 i = 0; i < anzahl; ++i)
     {
         gestartet[i] = nebeneinander && bis_bs_hat_fäden() &&
             bis_bs_faden_starten(&fäden[i], qs_stdlib_variante_faden, &varianten[i]);
@@ -154,7 +171,7 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuers
             qs_stdlib_variante_faden(&varianten[i]);
         }
     }
-    for (g32 i = 0; i < ANZAHL; ++i)
+    for (g32 i = 0; i < anzahl; ++i)
     {
         if (gestartet[i])
         {
@@ -164,7 +181,7 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuers
 
     // Die Meldung einer Prüfung ist fester Text und überlebt die Arena
     Prüfung_Ergebnis erg = prüfung_ergebnis_erfolg();
-    for (g32 i = ANZAHL - 1; i >= 0; --i)
+    for (g32 i = anzahl - 1; i >= 0; --i)
     {
         if (!varianten[i].erg.erfolg)
         {
@@ -175,6 +192,17 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuers
     }
     bis_speicher_arena_zerstören(&sp);
     return erg;
+}
+
+static Prüfung_Ergebnis
+qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuerst, n64 max_schritte)
+{
+    static const QS_stdlib_lauf_t läufe[] = {
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, "o0", false },
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2, "o2", false },
+        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2, "schnell", false },
+    };
+    return qs_stdlib_läufe_prüfen(pfad, läufe, sizeof(läufe) / sizeof(läufe[0]), nebeneinander, nativ_zuerst, max_schritte);
 }
 
 static Prüfung_Ergebnis
@@ -232,6 +260,47 @@ stdlib_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfe
         ? qs_stdlib_varianten_prüfen("t/stdlib/faser_stapel.sss", true, false, QS_STDLIB_MAX_SCHRITTE_FASERN)
         : erg;
 }
+
+// Dieselben Prüfprogramme wie ohne Fasern, von t/stdlib/fasern/lauf.sss in einer gestartet. Nur die Läufe, die sich für
+// Fasern unterscheiden: Windows sperrt den Port jeder Verbindung noch zwei Minuten und hat nur 16.384
+static Prüfung_Ergebnis
+qs_stdlib_in_fasern_prüfen(const char* const* namen, n64 anzahl)
+{
+    static const QS_stdlib_lauf_t läufe[] = {
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, "o0", false },
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2, "o2", true },
+    };
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        char pfad[128];
+        snprintf(pfad, sizeof(pfad), "t/stdlib/fasern/%s.sss", namen[i]);
+        Prüfung_Ergebnis erg =
+            qs_stdlib_läufe_prüfen(pfad, läufe, sizeof(läufe) / sizeof(läufe[0]), true, false, QS_STDLIB_MAX_SCHRITTE_FASERN);
+        if (!erg.erfolg)
+        {
+            fprintf(stderr, "%s\n", pfad);
+            return erg;
+        }
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+#define QS_IN_FASERN(ROUTINE, ...) \
+    Prüfung_Ergebnis \
+    ROUTINE(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer) \
+    { \
+        static const char* const namen[] = { __VA_ARGS__ }; \
+        (void)schöpfer; \
+        (void)prüfer; \
+        return qs_stdlib_in_fasern_prüfen(namen, sizeof(namen) / sizeof(namen[0])); \
+    }
+
+QS_IN_FASERN(stdlib_prüfer_fasern_netz_prüfen, "netz", "netz_warten", "netz_ende")
+QS_IN_FASERN(stdlib_prüfer_fasern_tls_prüfen, "tls", "tls_warten")
+QS_IN_FASERN(stdlib_prüfer_fasern_http_prüfen, "http", "http_warten", "http_auftragnehmer", "http_auftragnehmer_warten")
+QS_IN_FASERN(stdlib_prüfer_fasern_https_prüfen, "https", "https_auftragnehmer")
+QS_IN_FASERN(stdlib_prüfer_fasern_http2_prüfen, "http2", "http2_warten", "http2_auftragnehmer", "http2_auftragnehmer_warten")
+QS_IN_FASERN(stdlib_prüfer_fasern_websocket_prüfen, "websocket", "websocket_warten")
 
 Prüfung_Ergebnis
 stdlib_prüfer_system_modul_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
@@ -2354,6 +2423,12 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/http: Auftragnehmer, Zeiten, Schließen, mehrere Fäden"), stdlib_prüfer_http_auftragnehmer_warten_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/websocket: beide Seiten, Handschlag, kaputte Rahmen"), stdlib_prüfer_websocket_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/websocket: miteinander, Stille, Beenden, mehrere Fäden"), stdlib_prüfer_websocket_warten_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("In Fasern: std/netz"), stdlib_prüfer_fasern_netz_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("In Fasern: std/tls"), stdlib_prüfer_fasern_tls_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("In Fasern: std/http, beide Seiten"), stdlib_prüfer_fasern_http_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("In Fasern: std/http mit https"), stdlib_prüfer_fasern_https_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("In Fasern: std/http mit HTTP/2"), stdlib_prüfer_fasern_http2_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("In Fasern: std/websocket"), stdlib_prüfer_fasern_websocket_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Aufruf über eine Schranke bei gleichen Namen"), stdlib_prüfer_schranken_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Überladung: generische Routinen, mehrere impl, mehrere Module"), stdlib_prüfer_überladung_module_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Werte, Typen, Module, Überladung, Ausdrücke"), stdlib_prüfer_prägen_prüfen, ausgabe);

@@ -1672,11 +1672,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         f | *TlsBsFunktionen = TlsBsF().
         TlsBsZuführen(s) oder_ergo.
+        NetzBsZusammenhalten().
         f/fehler_vergessen().
         erg |= f/handschlag(s/ssl).
         grund | G32 = 0.
         wenn erg != 1 { grund = f/grund(s/ssl; erg). }
         f/fehler_vergessen().
+        NetzBsLoslassen().
         ## Auch wenn es scheitert: Dann ist es die Nachricht an die Gegenseite, warum
         TlsBsAbholen(s) oder_ergo.
         wenn erg == 1 { ergo /Fertig. }
@@ -1696,11 +1698,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         f | *TlsBsFunktionen = TlsBsF().
         TlsBsZuführen(s) oder_ergo.
+        NetzBsZusammenhalten().
         f/fehler_vergessen().
         erg |= f/lies(s/ssl; ziel/daten; G32(Min(ziel/länge; NETZ_STÜCK))).
         grund | G32 = 0.
         wenn erg <= 0 { grund = f/grund(s/ssl; erg). }
         f/fehler_vergessen().
+        NetzBsLoslassen().
         TlsBsAbholen(s) oder_ergo.
         wenn erg > 0 { ergo N64(erg); /Fertig. }
         wenn grund == TlsWert/SSL_ERROR_WANT_READ { ergo 0; /Wartet. }
@@ -1712,9 +1716,11 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     #lokal TlsBsSchreibe || (s | *TlsBsSitzung; daten | []N8) -> Fehler
     {
         f | *TlsBsFunktionen = TlsBsF().
+        NetzBsZusammenhalten().
         f/fehler_vergessen().
         erg |= f/schreib(s/ssl; daten/daten; G32(daten/länge)).
         f/fehler_vergessen().
+        NetzBsLoslassen().
         TlsBsAbholen(s) oder_ergo.
         wenn erg != G32(daten/länge) { ergo /VerbindungGetrennt. }
         ergo /KeinFehler.
@@ -1724,9 +1730,11 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     #lokal TlsBsVerabschiede || (s | *TlsBsSitzung) -> Fehler
     {
         f | *TlsBsFunktionen = TlsBsF().
+        NetzBsZusammenhalten().
         f/fehler_vergessen().
         f/ende(s/ssl).
         f/fehler_vergessen().
+        NetzBsLoslassen().
         ergo TlsBsAbholen(s).
     }
 

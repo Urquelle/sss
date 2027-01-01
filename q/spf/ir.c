@@ -385,6 +385,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_FASER_NACHGEBEN:     return "faser.nachgeben";
         case SPF_IR_OP_ADRESSE_WARTEN:      return "adresse.warten";
         case SPF_IR_OP_ADRESSE_WECKEN:      return "adresse.wecken";
+        case SPF_IR_OP_FASER_DIENST:        return "faser.dienst";
         case SPF_IR_OP_LECK_MELDEN:         return "leck.melden";
         case SPF_IR_OP_PROTOKOLL_ZEILE:     return "protokoll.zeile";
         case SPF_IR_OP_WERKBANK:            return "werkbank";

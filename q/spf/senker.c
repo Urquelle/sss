@@ -7602,6 +7602,17 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit_rückgabe(s, senker_emit(s, warten, true));
         return;
     }
+    if (eingebaut == SYN_EINGEBAUT_FASER_DIENST)
+    {
+        SPF_ir_anweisung_t dienst = {
+            .op = SPF_IR_OP_FASER_DIENST,
+            .typ = r->rückgabe_typ,
+            .op1 = werte[0],
+            .op2 = werte[1],
+        };
+        senker_emit_rückgabe(s, senker_emit(s, dienst, true));
+        return;
+    }
     if (eingebaut == SYN_EINGEBAUT_ADRESSE_WECKEN || eingebaut == SYN_EINGEBAUT_FASER_NACHGEBEN)
     {
         SPF_ir_anweisung_t wecken = {

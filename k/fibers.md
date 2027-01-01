@@ -1,6 +1,6 @@
 # Concept: Fibers (`std/faser`)
 
-**Status:** Designed (grilled on 2027-01-01); stages 1 (native) and 2 (VM, JIT, REPL) implemented, stages 3 to 6 open  
+**Status:** Designed (grilled on 2027-01-01); stages 1 (native), 2 (VM, JIT, REPL) and 3 (network) implemented, stages 4 to 6 open  
 **Related Issues:** `sss-sfsk` (epic), `sss-sfsk.1` to `sss-sfsk.6` (stages, section 10), `sss-o31t` (arena of threads committed on demand)  
 **Depends On:** [parallel-programming.md](parallel-programming.md), [netzwerk.md](netzwerk.md), [memory-safety-and-context.md](memory-safety-and-context.md), [ffi.md](ffi.md)
 
@@ -160,8 +160,31 @@ Measured with 100,000 waiting fibers in `--modus schnell`, each waiting at a `Se
 
 - **Linux:** `epoll`, one registration per socket.
 - **Windows:** a completion port. A socket bound to it stays bound, but threads may use it too: if the lowest bit of the event in `OVERLAPPED` is set, no completion is queued for that call.
-- **Open (stage 3):** sending over TCP on Windows. Today it does not use overlapped calls, because a cancelled `WSASend` reports 0 bytes although its data arrives (`netzwerk.md` 2.4). Fibers need a way to wait for `FD_WRITE` without one thread per call, or the count after an expired deadline becomes inexact.
 - Deadlines and `Schlafen` share one ordered list of points in time.
+
+As built in stage 3:
+
+- **Only in programs that import `std/faser`.** Everything else keeps `poll` and events (`netzwerk.md` 2.4). In a program with fibers, threads wait the same way as fibers, so there is one path.
+- **Points.** Each report of the operating system counts up a word in a `sss_netzpunkt_t` and wakes whoever waits at its address (9.2). A caller remembers the count, tries its call, and waits only while the count is unchanged. A report too many is harmless, so it may arrive after the call is over or the socket closed. Points are reused but never freed.
+- **Linux:** one point per socket, registered edge-triggered for both directions, with one word for each. Before the socket is closed it is taken out of `epoll`, because a child process could still hold it open.
+- **Windows:** one point per waiting call, because each needs its own `OVERLAPPED`. Every socket is bound to the completion port; the trick with the lowest bit was not needed.
+- **Sending over TCP on Windows** stays non-blocking with `WSAEventSelect`, so the count after an expired deadline is exact. The event is watched by a wait of the system's thread pool, which costs no thread per call. Connecting works the same way; both attempts of a connection share one event.
+- **The guard.** When there is nothing to do, one worker sleeps at `epoll` or the port until the next deadline; the others sleep as before. Waking it goes through an `eventfd` or an empty completion. Workers that are busy look without waiting when their queues are empty, and every 61st round.
+- **End of a run in the VM.** Calls still in progress on Windows are cancelled and waited for before the memory is freed or belongs to the next input of a REPL session. A call that fails at once leaves `STATUS_PENDING` in its `OVERLAPPED`, so the point itself records whether one is in progress.
+- **`errno` in the VM.** The VM may switch a fiber at any jump, also between fetching the address of `errno` and reading it. After fetching it, the next three jumps do not switch. OpenSSL keeps its errors per thread as well: `std/tls` holds those calls together with an internal service, the first piece of `Zusammenhalten` (stage 5). Native code needs neither until it can be interrupted.
+- **In `#!`** and wherever else the VM runs without threads, network calls of a program with fibers report `/FadenFehler`.
+- **Resolving a name** without a deadline still occupies its worker until stage 4.
+
+Measured on 2027-01-01, native, `HttpAuftragnehmer` in a fiber, each connection idle after one request:
+
+| | Linux (WSL), 100,000 connections | Windows, 10,000 connections |
+|---|---|---|
+| Threads | 33 | 33 |
+| Resident memory | 3.0 GB, 31 KB each | 354 MB, 35 KB each |
+| CPU while idle | none | none |
+| Answer out of idleness, median / 99 % | 113 µs / 170 µs | 55 µs / 97 µs |
+
+Linux needs `ulimit -n` and `vm.max_map_count` (two mappings per fiber) raised for that. Windows was measured with 10,000 only, to leave ports to other programs. After four waves of 20,000 connections each, 232, 324, 370 and 382 MB stayed resident: the stacks of up to 1,024 finished fibers are kept for the next ones, and the growth levels off.
 
 ### 9.4 Interrupting
 

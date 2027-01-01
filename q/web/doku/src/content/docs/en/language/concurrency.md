@@ -229,7 +229,18 @@ Fibers run natively, in the VM and in the REPL, where they need the same permiss
 in the playground `Starten` returns `/FadenFehler`. The VM has room for about 16,000 fibers at a time, and for more with a
 smaller `stapel`. `--datenrennen` and the inspector do not know fibers yet.
 
-Whatever waits in C still holds its worker thread: files, `std/netz`, `std/http` and also `Parallel/Warten`.
+### Network in fibers
+
+Waiting in `std/netz`, `std/tls`, `std/http` and `std/websocket` also pauses only the fiber. The code stays the same. If
+`HttpAuftragnehmer/Bediene` is called in a fiber, it serves every connection in a fiber too, otherwise in a thread. The
+handler may then continue on another thread after every wait.
+
+Very many connections need higher limits: `HttpGrenzen/verbindungen` (256 by default) and, on Linux, `ulimit -n` and
+`vm.max_map_count`. There, 100,000 idle connections occupy about 3 GB and no CPU time. `d/beispiel_faser_http.sss` is a
+complete example.
+
+Whatever else waits in C still holds its worker thread: files, resolving a host name without a deadline, and
+`Parallel/Warten`.
 
 ## Sharing an allocator
 

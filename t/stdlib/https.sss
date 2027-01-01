@@ -13,6 +13,7 @@
 #import "std/tls.sss".
 #import "std/zeit.sss".
 #import "tls_gegenseite.sss".
+#import "zweig.sss".
 
 KURZ   || 60.     ##* Millisekunden
 GRENZE || 100000. ##* mehr liest hier niemand
@@ -214,10 +215,10 @@ Im_Handschlag || ()
 
     anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
     l | Laufende = { /a = &a; /anfrage = &anfrage }.
-    faden; * |= Starten(SendeLaufend; &l).
+    faden; * |= Abzweigen(SendeLaufend; &l).
     Schlafen(KURZ).
     anfrage/Abbrechen().
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeFehler(l/fehler; /Geschlossen; »Abbrechen im Handschlag«).
     anfrage/Freigeben().
     a/Freigeben().

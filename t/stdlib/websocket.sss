@@ -14,6 +14,7 @@
 #import "std/websocket.sss".
 #import "std/zeit.sss".
 #import "websocket_rahmen.sss".
+#import "zweig.sss".
 
 GRENZE   || 70000. ##* so groß darf eine Nachricht hier sein
 RFC_KEY  || »dGhlIHNhbXBsZSBub25jZQ==«. ##* das Beispiel aus RFC 6455, 1.3
@@ -568,7 +569,7 @@ DA || »HTTP/1.1 101 Switching Protocols\r\nupgrade: WebSocket\r\nconnection: up
 ## Verbindet sich mit der vorbereiteten Gegenseite und ruft bei Erfolg `danach`
 Verbinde || (g | *Gegenseite; name | Text; fehler | Fehler; danach | (*WebsocketVerbindung))
 {
-    faden; status |= Starten(Antworten; g).
+    faden; status |= Abzweigen(Antworten; g).
     PrüfeFehler(status; /KeinFehler; »Starten«).
     wo | Textwirt = FormatiereText(»ws://{}/chat?a=ä«; g/lauscher/Adresse()).
     will | [2]Text = { »chat«; »chat.v2« }.
@@ -576,7 +577,7 @@ Verbinde || (g | *Gegenseite; name | Text; fehler | Fehler; danach | (*Websocket
     PrüfeFehler(ist; fehler; name).
     wenn ist/IstIo() { danach(&v). }
     v/Freigeben().
-    Warten(&faden).
+    Abwarten(&faden).
     wo/Freigeben().
 }
 

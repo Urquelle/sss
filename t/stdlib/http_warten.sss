@@ -11,6 +11,7 @@
 #import "std/speicher.sss".
 #import "std/text.sss".
 #import "std/zeit.sss".
+#import "zweig.sss".
 
 KURZ      || 60.      ##* Millisekunden: so lange wartet ein Aufruf, bevor etwas abläuft oder ein anderer Faden eingreift
 VERSUCHE  || 5.       ##* so oft, jedes Mal viermal so lange, darf eine Anfrage es bis zu ihrem Abschnitt probieren
@@ -57,7 +58,7 @@ Stumme || schablone
     lauscher | TcpLauscher.
     v        | TcpVerbindung.
     antwort  | Text.
-    faden    | Faden.
+    faden    | Zweig.
 }
 
 StummBedienen || (s | *Stumme)
@@ -74,7 +75,7 @@ impl Stumme
         lauscher; fehler |= TcpLauscher/Lauschen(0).
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
         *ego = { /lauscher = lauscher; /antwort = antwort }.
-        faden; * |= Starten(StummBedienen; ego).
+        faden; * |= Abzweigen(StummBedienen; ego).
         ego/faden = faden.
     }
 
@@ -83,7 +84,7 @@ impl Stumme
     Ende || (*ego)
     {
         ego/lauscher/Schließen().
-        Warten(&ego/faden).
+        Abwarten(&ego/faden).
         ego/v/Freigeben().
     }
 }
@@ -202,14 +203,14 @@ HaltAn || (auftraggeber | *HttpAuftraggeber; anfrage | *HttpAnfrage; mit_abbruch
         l/frist = Bald().
     }
     uhr | Uhr = Uhr/Starten().
-    faden; fehler |= Starten(Laufen; &l).
+    faden; fehler |= Abzweigen(Laufen; &l).
     PrüfeFehler(fehler; /KeinFehler; »Starten«).
     wenn mit_abbruch
     {
         Schlafen(dauer).
         anfrage/Abbrechen().
     }
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeFehler(l/fehler; soll; name).
     PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(ZÜGIG)/nanos + Zeitspanne/AusMillisekunden(G64(dauer))/nanos; name).
     ergo l/rumpf_da.
@@ -328,7 +329,7 @@ Weiterlesen || (kopf | Text; teile | []Text; anhang | []N8; soll | Text)
     auftraggeber; * |= HttpAuftraggeber/Neu().
     antwort; fehler |= auftraggeber/Hole(adresse/AlsText(); Bald()).
     PrüfeFehler(fehler; /KeinFehler; kopf).
-    Warten(&s/faden).
+    Abwarten(&s/faden).
     erg | Textwirt = {}.
     puffer | [KLEIN]N8 = {}.
     nächster | N64 = 0.
@@ -400,7 +401,7 @@ Andere_Fäden_greifen_ein || ()
         auftraggeber; * |= HttpAuftraggeber/Neu().
         antwort; * |= auftraggeber/Hole(adresse/AlsText(); Bald()).
         l | LiesLauf = { /antwort = antwort }.
-        faden; * |= Starten(LiesEinmal; &l).
+        faden; * |= Abzweigen(LiesEinmal; &l).
         Schlafen(KURZ).
         soll | Fehler = /Geschlossen.
         wenn mit_frist
@@ -409,7 +410,7 @@ Andere_Fäden_greifen_ein || ()
             antwort/SetzeFrist(Frist/In(Zeitspanne/NULL)).
         }
         sonst { antwort/Freigeben(). }
-        Warten(&faden).
+        Abwarten(&faden).
         PrüfeFehler(l/fehler; soll; »wartender Leser«).
         antwort/Freigeben().
         auftraggeber/Freigeben().
@@ -589,7 +590,7 @@ Ströme || ()
 Echo || schablone
 {
     lauscher  | TcpLauscher.
-    faden     | Faden.
+    faden     | Zweig.
     sperre    | Sperre.
     verbindungen | N64.
     laufend   | N64.
@@ -644,9 +645,9 @@ EchoAnnehmen || (echo | *Echo)
                 echo/laufend += 1.
                 echo/verbindungen += 1.
                 echo/sperre/Entsperren().
-                faden; status |= Starten(EchoBedienen; e).
+                faden; status |= Abzweigen(EchoBedienen; e).
                 PrüfeFehler(status; /KeinFehler; »Starten«).
-                Loslösen(&faden).
+                ZweigLoslösen(&faden).
             }
         }
     }
@@ -656,14 +657,14 @@ EchoBeginnen || (echo | *Echo)
 {
     lauscher; * |= TcpLauscher/Lauschen(0).
     echo/lauscher = lauscher.
-    faden; * |= Starten(EchoAnnehmen; echo).
+    faden; * |= Abzweigen(EchoAnnehmen; echo).
     echo/faden = faden.
 }
 
 EchoEnde || (echo | *Echo)
 {
     echo/lauscher/Schließen().
-    Warten(&echo/faden).
+    Abwarten(&echo/faden).
     solange wahr
     {
         echo/sperre/Sperren().
@@ -705,11 +706,11 @@ Viele_zugleich || ()
     auftraggeber; * |= HttpAuftraggeber/Neu().
     muster | Holer = { /auftraggeber = auftraggeber; /echo = &echo }.
     holer | [FÄDEN]Holer = { muster; muster; muster; muster }.
-    fäden | [FÄDEN]Faden = {}.
+    fäden | [FÄDEN]Zweig = {}.
     für i | 0..FÄDEN
     {
         holer[i]/nummer = N64(i).
-        faden; * |= Starten(Holen; &holer[i]).
+        faden; * |= Abzweigen(Holen; &holer[i]).
         fäden[i] = faden.
     }
 
@@ -719,25 +720,25 @@ Viele_zugleich || ()
     {
         anfrage | HttpAnfrage = HttpAnfrage/Neu(/GET; adresse/AlsText()).
         l | Lauf = { /auftraggeber = auftraggeber; /anfrage = &anfrage; /frist = Bald() }.
-        faden; * |= Starten(Laufen; &l).
+        faden; * |= Abzweigen(Laufen; &l).
         uhr | Uhr = Uhr/Starten().
         solange uhr/Vergangen()/nanos < G64(i % VERSCHIEDENE) * HÄPPCHEN {}
         anfrage/Abbrechen().
-        Warten(&faden).
+        Abwarten(&faden).
         PrüfeWahr(l/fehler/IstIo() ∨ l/fehler == /Geschlossen; »abgebrochen oder fertig«).
         anfrage/Freigeben().
     }
     für i | 0..FÄDEN
     {
-        Warten(&fäden[i]).
+        Abwarten(&fäden[i]).
         PrüfeGleich(holer[i]/falsch; N64(0); »Holen neben Abbrüchen«).
     }
     adresse/Freigeben().
     ## Freigeben, während noch jemand sendet, ist erlaubt: Er wird fertig oder hört `Geschlossen`
     h | Holer = { /auftraggeber = auftraggeber; /echo = &echo }.
-    faden; * |= Starten(Holen; &h).
+    faden; * |= Abzweigen(Holen; &h).
     auftraggeber/Freigeben().
-    Warten(&faden).
+    Abwarten(&faden).
     EchoEnde(&echo).
     PrüfeWahr(echo/verbindungen < FÄDEN * RUNDEN + ABBRÜCHE; »Verbindungen wiederverwendet«).
 }

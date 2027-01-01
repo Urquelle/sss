@@ -917,8 +917,9 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_FASER_ANLEGEN,
     SYN_EINGEBAUT_FASER_NACHGEBEN,
     SYN_EINGEBAUT_FASERN_IM_PROGRAMM, // nur in std/parallel: Bindet das Programm std/faser ein?
-    SYN_EINGEBAUT_ADRESSE_WARTEN,     // nur in std/parallel
-    SYN_EINGEBAUT_ADRESSE_WECKEN,     // nur in std/parallel
+    SYN_EINGEBAUT_ADRESSE_WARTEN,     // nur in std/parallel und std/netz
+    SYN_EINGEBAUT_ADRESSE_WECKEN,     // nur in std/parallel und std/netz
+    SYN_EINGEBAUT_FASER_DIENST,       // nur in std/netz: SSS_FASER_DIENST_… in rt/sss_faser.h
     SYN_EINGEBAUT_LECK_MELDEN, // nur in std/speicher: Warnung auf stderr
     SYN_EINGEBAUT_SPEICHER_KOPIEREN,
     SYN_EINGEBAUT_SPEICHER_VERSCHIEBEN,

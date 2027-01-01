@@ -1525,7 +1525,8 @@ spf_syn_eingebaut_einlesen(
 {
     static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn",
                                            "FadenAnlegen", "FadenAbwarten", "FadenLoslösen",
-                                           "FaserAnlegen", "FaserNachgeben", "FasernImProgramm", "AdresseWarten", "AdresseWecken", "LeckMelden",
+                                           "FaserAnlegen", "FaserNachgeben", "FasernImProgramm", "AdresseWarten", "AdresseWecken", "FaserDienst",
+                                           "LeckMelden",
                                            "SpeicherKopieren", "SpeicherVerschieben", "SpeicherSetzen",
                                            "SpeicherVergleichen", "Panik", "PanikEnde", "ProtokollZeile",
                                            "ProgrammArgumente", "StapelLesen",

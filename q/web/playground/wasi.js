@@ -7,6 +7,7 @@ const BADF = 8;
 const INVAL = 28;
 const NOENT = 44;
 const ROFS = 69;
+const NOTSUP = 58;
 const SPIPE = 70;
 
 const ZEICHENGERÄT = 2;
@@ -16,10 +17,27 @@ const DATEI = 4;
 const RECHTE_ALLE = 0x1fffffffn;
 const RECHT_SEEK = 1n << 2n;
 const RECHT_TELL = 1n << 5n;
+// `poll_oneoff`: Aufbau von subscription und event
+const MELDUNG_GRÖSSE = 32;
+const WUNSCH_UHR = 0;
+const UHR_WELTZEIT = 0;
+const FRIST_ABSOLUT = 1;
+const NANOS_JE_MS = 1e6;
+
 const OFLAGS_SCHREIBEND = 1 | 8; // CREAT, TRUNC
 
 // Verlässt das Modul mitten in `main`: das Programm wartet, sein Stand bleibt im Speicher des Moduls
 class Angehalten {}
+
+// Hält den Faden an. Ohne gemeinsamen Speicher, den nicht jeder Erkunder hergibt, bleibt nur Kreiseln
+function schlafe(ms) {
+    try {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    } catch {
+        const ende = performance.now() + ms;
+        while (performance.now() < ende);
+    }
+}
 
 class Ende {
     constructor(code) {
@@ -204,6 +222,20 @@ export async function führeAus(modul, { argumente, dateien, schreibe, eingabe =
             if (basis === undefined || neu < 0) return INVAL;
             o.stelle = neu;
             sicht().setBigUint64(neuAb, BigInt(neu), true);
+            return OK;
+        },
+        // Nur Schlafen, also genau eine Uhr
+        poll_oneoff(wunsch, meldung, anzahl, gemeldetAb) {
+            const s = sicht();
+            if (anzahl !== 1 || s.getUint8(wunsch + 8) !== WUNSCH_UHR) return NOTSUP;
+            let ms = Number(s.getBigUint64(wunsch + 24, true)) / NANOS_JE_MS;
+            if (s.getUint16(wunsch + 40, true) & FRIST_ABSOLUT) {
+                ms -= s.getUint32(wunsch + 16, true) === UHR_WELTZEIT ? Date.now() : performance.now();
+            }
+            if (ms > 0) schlafe(ms);
+            bytes(meldung, MELDUNG_GRÖSSE).fill(0);
+            s.setBigUint64(meldung, s.getBigUint64(wunsch, true), true);
+            s.setUint32(gemeldetAb, 1, true);
             return OK;
         },
         proc_exit(code) {

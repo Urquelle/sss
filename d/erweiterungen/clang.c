@@ -124,6 +124,7 @@ static const char vorspann[] =
     "void sss_rt_faden_warten(G64); void sss_rt_faden_loslösen(G64);\n"
     "G64 sss_rt_faser_starten(void*, void*, N64, const void*); void sss_rt_faser_nachgeben(void);\n"
     "G64 sss_rt_adresse_warten(const void*, G64, G64); void sss_rt_adresse_wecken(const void*, G64);\n"
+    "G64 sss_rt_faser_dienst(G64, G64);\n"
     "void sss_rt_ausgabe_anfang(void); void sss_rt_ausgabe_ende(void);\n"
     "void sss_rt_ausgabe_ganz(G64); void sss_rt_ausgabe_teil_ganz(G64);\n"
     "void sss_rt_ausgabe_nat(N64); void sss_rt_ausgabe_teil_nat(N64);\n"
@@ -1055,6 +1056,7 @@ befehl(bau_t* b, const routine_t* f, int64_t block, int64_t index)
         case SSS_BEFEHL_FASER_NACHGEBEN: schreib(b, "sss_rt_faser_nachgeben();"); break;
         case SSS_BEFEHL_ADRESSE_WARTEN: schreib(b, "v%lld = sss_rt_adresse_warten(P(v%lld), v%lld, v%lld);", z, l, r, arg); break;
         case SSS_BEFEHL_ADRESSE_WECKEN: schreib(b, "sss_rt_adresse_wecken(P(v%lld), v%lld);", l, r); break;
+        case SSS_BEFEHL_FASER_DIENST: schreib(b, "v%lld = sss_rt_faser_dienst(v%lld, v%lld);", z, l, r); break;
 
         case SSS_BEFEHL_AUFRUF:
         case SSS_BEFEHL_AUFRUF_INDIREKT: aufruf(b, f, block, index, &a); break;
@@ -1511,7 +1513,7 @@ erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
         { SSS_BEFEHL_GLEICH, SSS_BEFEHL_TEXT_VERGLEICHEN },
         { SSS_BEFEHL_ALLOKA, SSS_BEFEHL_SPEICHER_VERGLEICHEN },
         { SSS_BEFEHL_ATOMAR_LADEN, SSS_BEFEHL_ATOMAR_TAUSCHEN_WENN },
-        { SSS_BEFEHL_FADEN_STARTEN, SSS_BEFEHL_ADRESSE_WECKEN },
+        { SSS_BEFEHL_FADEN_STARTEN, SSS_BEFEHL_FASER_DIENST },
         { SSS_BEFEHL_AUFRUF, SSS_BEFEHL_ERGEBNIS },
         { SSS_BEFEHL_UMGEBUNG_LADEN, SSS_BEFEHL_UMGEBUNG_MERKEN },
         { SSS_BEFEHL_AUSGABE, SSS_BEFEHL_PROZESSOR_KANN },

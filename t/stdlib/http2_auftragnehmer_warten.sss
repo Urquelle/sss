@@ -17,6 +17,7 @@
 #import "std/zeit.sss".
 #import "tls_gegenseite.sss".
 D || #import "http_dienst.sss".
+#import "zweig.sss".
 
 KURZ     || 60.     ##* Millisekunden
 KNAPP    || 400.    ##* Millisekunden; auch der Handschlag muss darin zu schaffen sein
@@ -220,7 +221,7 @@ Beenden_wartet || ()
     l/Frage(1; »GET«; »/warte«).
     amt/drin/Nehmen().
     b | Beender = { /auftragnehmer = amt/d/auftragnehmer; /frist = Bald() }.
-    faden; status |= Starten(BeenderLaufen; &b).
+    faden; status |= Abzweigen(BeenderLaufen; &b).
     PrüfeFehler(status; /KeinFehler; »Starten«).
     ruhig/ErwarteAbschied(1; Http2Grund/KEINER; »ruhig«).
     ruhig/Zu().
@@ -231,7 +232,7 @@ Beenden_wartet || ()
     l/Höre(1; »200«; »gewartet«; »trotz Beenden«).
     PrüfeGleich(l/Nimm(); KEIN_RAHMEN; »danach ist Schluss«).
     l/Freigeben().
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeFehler(b/ergebnis; /KeinFehler; »Beenden«).
     PrüfeGleich(Laden(&amt/begonnen); N64(2); »nichts Neues mehr«).
     amt/d/Ende().
@@ -332,7 +333,7 @@ Läufer || schablone
     adresse | Text.
     nummer  | N8.
     soll    | HttpFassung.
-    faden   | Faden.
+    faden   | Zweig.
 }
 
 Laufe || (l | *Läufer)
@@ -372,11 +373,11 @@ Miteinander || (hier | HttpFassungen; dort | HttpFassungen; soll | HttpFassung)
     für i | 0..FÄDEN
     {
         läufer[i] = { /a = /Etwas(&a); /adresse = adresse/AlsText(); /nummer = N8(i) * 16; /soll = soll }.
-        faden; status |= Starten(Laufe; &läufer[i]).
+        faden; status |= Abzweigen(Laufe; &läufer[i]).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         läufer[i]/faden = faden.
     }
-    für i | 0..FÄDEN { Warten(&läufer[i]/faden). }
+    für i | 0..FÄDEN { Abwarten(&läufer[i]/faden). }
     PrüfeGleich(Laden(&amt/begonnen); N64(FÄDEN * RUNDEN); »jede genau einmal«).
     adresse/Freigeben().
     a/Freigeben().
@@ -396,13 +397,13 @@ Gedränge || ()
     {
         a[i] = MitWurzel().
         läufer[i] = { /a = /Etwas(&a[i]); /adresse = adresse/AlsText(); /nummer = N8(i) * 16; /soll = /Http2 }.
-        faden; status |= Starten(Laufe; &läufer[i]).
+        faden; status |= Abzweigen(Laufe; &läufer[i]).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         läufer[i]/faden = faden.
     }
     für i | 0..FÄDEN
     {
-        Warten(&läufer[i]/faden).
+        Abwarten(&läufer[i]/faden).
         a[i]/Freigeben().
     }
     PrüfeGleich(Laden(&amt/begonnen); N64(FÄDEN * RUNDEN); »im Gedränge genau einmal«).

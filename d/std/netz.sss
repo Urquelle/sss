@@ -2,8 +2,8 @@
 ##
 ## Einbinden mit:  Netz || #import "std/netz.sss".
 ##
-## Aufrufe warten einfach, wie bei Dateien; ein Auftragnehmer nimmt je Verbindung einen Faden. Wie lange gewartet wird,
-## begrenzt eine `Frist` (std/zeit.sss):
+## Aufrufe warten einfach, wie bei Dateien; ein Auftragnehmer nimmt je Verbindung einen Faden, für sehr viele eine Faser
+## (std/faser.sss), denn dort hält Warten nur die Faser an. Wie lange gewartet wird, begrenzt eine `Frist` (std/zeit.sss):
 ##
 ##     frist |= Frist/In(Zeitspanne/AusSekunden(10)).
 ##     v; fehler |= Netz/TcpVerbindung/Verbinden(»example.org«; 443; frist).
@@ -56,6 +56,26 @@ sonst
     NetzFaden || #import "std/parallel.sss".
     NetzSperre    || typ = NetzFaden/Sperre.
     NetzBedingung || typ = NetzFaden/Bedingung.
+
+    #lokal FaserAnlegen || (routine | (*T); daten | *?T; stapel | N64) -> N64 #eingebaut.
+    #lokal NETZ_STAPEL  || 1048576.
+
+    ##* `routine(daten)` läuft allein weiter: in einer Faser, wenn der Aufrufer selbst in einer läuft, sonst in einem
+    ##* losgelösten Faden
+    NetzAbzweigen || (routine | (*T); daten | *?T) -> Fehler
+    {
+        wenn FasernImProgramm()
+        {
+            wenn FaserDienst(DIENST_IN_FASER; 0) != 0
+            {
+                wenn FaserAnlegen(routine; daten; NETZ_STAPEL) == 0 { ergo /FadenFehler. }
+                ergo /KeinFehler.
+            }
+        }
+        faden |= NetzFaden/Starten(routine; daten) oder_ergo.
+        NetzFaden/Loslösen(&faden).
+        ergo /KeinFehler.
+    }
 }
 
 ## ---------------------------------------------------------------------------
@@ -473,6 +493,7 @@ NetzPlatz || schablone
     aufsatz      | Option[*dyn NetzAufsatz].
     laufend      | N64.       ##* Aufrufe, die den Sockel benutzen
     sockel       | N64.
+    anschluss    | NetzBsAnschluss.
     familie      | G32.
     lesefrist    | Frist.
     schreibfrist | Frist.
@@ -491,6 +512,13 @@ netz_plätze | Liste[*NetzPlatz].
 ## Nimmt `sockel` in die Tabelle auf; scheitert das, ist er geschlossen
 #lokal NetzAufnehmen || (sockel | N64; familie | G32; fern | Netzadresse) -> (kennung | NetzKennung = {}; fehler | Fehler = /KeinFehler)
 {
+    anschluss | NetzBsAnschluss = {}.
+    angeschlossen | Fehler = NetzBsAnschließen(&anschluss; sockel).
+    wenn angeschlossen/IstNio()
+    {
+        NetzBsSchließen(sockel).
+        ergo fehler = angeschlossen.
+    }
     netz_sperre/Sperren().
     final netz_sperre/Entsperren().
     platz; status |= NetzPlatzBesorgen().
@@ -498,6 +526,7 @@ netz_plätze | Liste[*NetzPlatz].
     {
         /Nichts   =>
         {
+            NetzBsAbhängen(&anschluss; sockel).
             NetzBsSchließen(sockel).
             ergo fehler = status.
         }
@@ -512,6 +541,7 @@ netz_plätze | Liste[*NetzPlatz].
             p/schreibt = unwahr.
             p/ausgeschrieben = unwahr.
             p/sockel = sockel.
+            p/anschluss = anschluss.
             p/familie = familie.
             p/lesefrist = /Nie.
             p/schreibfrist = /Nie.
@@ -663,19 +693,21 @@ NetzVerlassen || (p | *NetzPlatz)
 ## `NETZ_ABSCHIED` lang. Schließt man, während noch etwas ungelesen ist oder unterwegs, bricht das Betriebssystem die Verbindung
 ## ab, und die Gegenseite verliert, was sie noch nicht gelesen hat. Mit TLS 1.3 ist das fast immer so, denn der Auftragnehmer
 ## schickt nach dem Handschlag noch Sitzungskarten.
-#lokal NetzAuslaufen || (sockel | N64; stelle | *NetzStelle)
+#lokal NetzAuslaufen || (p | *NetzPlatz; stelle | *NetzStelle)
 {
-    wenn NetzBsSchreibenBeenden(sockel)/IstNio() { ergo. }
+    wenn NetzBsSchreibenBeenden(p/sockel)/IstNio() { ergo. }
     frist | Frist = Frist/In(Zeitspanne/AusMillisekunden(NETZ_ABSCHIED)).
-    NetzBsWeckenLöschen(&stelle/bs).
+    NetzBsStelleRichten(&stelle/bs; &p/anschluss; /Lesen).
     puffer | [NETZ_AUSLAUF_GRÖSSE]N8 = {}.
     für 0..NETZ_AUSLAUF_STÜCKE
     {
-        v | NetzVorgang = { /auftrag = /Empfangen; /sockel = sockel; /puffer = puffer }.
+        v | NetzVorgang = { /auftrag = /Empfangen; /sockel = p/sockel; /puffer = puffer }.
+        NetzBsWeckenLöschen(&stelle/bs).
         stand | NetzStand = NetzBsStarten(&v; &stelle/bs).
         solange stand == /Wartet ∧ ¬frist/IstAbgelaufen()
         {
             NetzBsWarten(&v; &stelle/bs; frist).
+            NetzBsWeckenLöschen(&stelle/bs).
             stand = NetzBsNachsehen(&v; &stelle/bs).
         }
         wenn stand == /Wartet { stand = NetzBsAbbrechen(&v; &stelle/bs). }
@@ -711,10 +743,11 @@ NetzSchließen || (kennung | NetzKennung)
                 /Etwas(*) =>
                 {
                     p/sperre/Entsperren().
-                    weiche p/vorrat { /Etwas(s) => { NetzAuslaufen(p/sockel; s). } /Nichts => {} }
+                    weiche p/vorrat { /Etwas(s) => { NetzAuslaufen(p; s). } /Nichts => {} }
                     p/sperre/Sperren().
                 }
             }
+            NetzBsAbhängen(&p/anschluss; p/sockel).
             NetzBsSchließen(p/sockel).
             p/sockel = NETZ_KEIN_SOCKEL.
             vorrat | Option[*NetzStelle] = p/vorrat.
@@ -838,6 +871,7 @@ NetzHindernis || (p | *NetzPlatz; richtung | NetzRichtung) -> Fehler
         {
             p/vorrat = s/nächste.
             s/richtung = richtung.
+            NetzBsStelleRichten(&s/bs; &p/anschluss; richtung).
             s/nächste = p/wartende.
             p/wartende = /Etwas(s).
         }
@@ -860,6 +894,7 @@ NetzHindernis || (p | *NetzPlatz; richtung | NetzRichtung) -> Fehler
                 Freigeben(s; &netz_wirt).
                 ergo fehler = status.
             }
+            NetzBsStelleRichten(&s/bs; &p/anschluss; richtung).
             p/wartende = /Etwas(s).
             ergo neu.
         }
@@ -1386,7 +1421,7 @@ NetzFrüher || (a | Frist; b | Frist) -> Frist
 }
 
 ## Bringt die Spur weiter: startet die nächste Adresse, wenn keine läuft. `Fertig`: verbunden, `Gescheitert`: keine übrig
-#lokal NetzSpurWeiter || (spur | *NetzSpur; ziele | []Netzadresse; frist | Frist; erster_fehler | *Fehler) -> NetzStand
+#lokal NetzSpurWeiter || (spur | *NetzSpur; stelle | *NetzBsStelle; ziele | []Netzadresse; frist | Frist; erster_fehler | *Fehler) -> NetzStand
 {
     solange wahr
     {
@@ -1423,7 +1458,7 @@ NetzFrüher || (a | Frist; b | Frist) -> Frist
             spur/nächste = spur/zuletzt + 1.
             spur/bis = NetzAnteil(frist; rest).
             adresse; länge |= NetzNachBs(ziele[spur/zuletzt]; spur/familie).
-            stand = NetzBsVersuchStarten(&spur/versuch; &adresse; länge).
+            stand = NetzBsVersuchStarten(&spur/versuch; stelle; &adresse; länge).
         }
         wenn stand != /Gescheitert { ergo stand. }
         wenn spur/zuletzt == 0 { *erster_fehler = spur/versuch/fehler. }
@@ -1441,6 +1476,9 @@ NetzFrüher || (a | Frist; b | Frist) -> Frist
     andere | G32 = NetzWert/AF_INET.
     wenn ¬ziele[0]/ip/ist_v6 { andere = NetzWert/AF_INET6. }
     spuren | [2]NetzSpur = { { /familie = NetzFamilie(&ziele[0]/ip) }; { /familie = andere } }.
+    stelle | NetzBsStelle = {}.
+    NetzBsVersuchsstelleÖffnen(&stelle) oder_ergo.
+    final NetzBsVersuchsstelleSchließen(&stelle).
     final NetzBsVersuchAufgeben(&spuren[0]/versuch).
     final NetzBsVersuchAufgeben(&spuren[1]/versuch).
     zweite_ab | Frist = Frist/In(Zeitspanne/AusMillisekunden(NETZ_VORSPRUNG)).
@@ -1449,11 +1487,12 @@ NetzFrüher || (a | Frist; b | Frist) -> Frist
     solange wahr
     {
         NetzWartehindernis(frist; abbruch) oder_ergo.
+        NetzBsVersuchsstelleMerken(&stelle).
         für s | 0..2
         {
             wenn s == 1 ∧ ¬zweite_läuft { zweite_läuft = spuren[0]/erledigt ∨ zweite_ab/IstAbgelaufen(). }
             wenn spuren[s]/erledigt ∨ (s == 1 ∧ ¬zweite_läuft) { weiter. }
-            wenn NetzSpurWeiter(&spuren[s]; ziele; frist; &erster_fehler) == /Fertig
+            wenn NetzSpurWeiter(&spuren[s]; &stelle; ziele; frist; &erster_fehler) == /Fertig
             {
                 sockel | N64 = spuren[s]/versuch/sockel.
                 kennung; status |= NetzAufnehmenTcp(sockel; spuren[s]/familie; ziele[spuren[s]/zuletzt]).
@@ -1464,7 +1503,7 @@ NetzFrüher || (a | Frist; b | Frist) -> Frist
         bis | Frist = NetzSchlafBis(frist; abbruch).
         für s | 0..2 { wenn spuren[s]/versuch/läuft { bis = NetzFrüher(bis; spuren[s]/bis). } }
         wenn ¬zweite_läuft { bis = NetzFrüher(bis; zweite_ab). }
-        NetzBsVersucheAbwarten(&spuren[0]/versuch; &spuren[1]/versuch; bis).
+        NetzBsVersucheAbwarten(&stelle; &spuren[0]/versuch; &spuren[1]/versuch; bis).
     }
     unerreichbar.
 }

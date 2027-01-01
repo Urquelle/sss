@@ -1,0 +1,12 @@
+## t/stdlib/netz.sss in Fasern
+
+#import "lauf.sss".
+Prüfung || #import "../netz.sss".
+
+Prüfe || (l | *Lauf)
+{
+    Prüfung/Ausführen().
+    l/fertig/Abgeben().
+}
+
+Ausführen || () { InFasern(Prüfe). }

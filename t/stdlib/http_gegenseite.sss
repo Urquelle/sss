@@ -10,6 +10,7 @@
 #import "std/speicher.sss".
 #import "std/text.sss".
 #import "std/zeit.sss".
+#import "zweig.sss".
 
 GEDULD   || 20.   ##* Sekunden, die ein Schritt höchstens dauern darf
 SCHRITTE || 120.  ##* so viele Schritte hat ein Plan höchstens
@@ -39,7 +40,7 @@ Gegenseite || schablone
     schritte | []Schritt.
     vorspann | Option[*dyn Vorspann].
     lauscher | TcpLauscher.
-    faden    | Faden.
+    faden    | Zweig.
     beendet  | Bool.
     annahmen | N64.    ##* so viele Verbindungen gab es
     erledigt | N64.    ##* so viele Schritte sind getan
@@ -59,7 +60,7 @@ impl Gegenseite
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
         *ego = { /schritte = schritte; /vorspann = vorspann; /lauscher = lauscher; /gegangen = Semaphor/Neu(0) }.
         für i | 0..SCHRITTE { ego/anfragen[i] = Textwirt/Neu(&gegenseite_wirt). }
-        faden; status |= Starten(Bedienen; ego).
+        faden; status |= Abzweigen(Bedienen; ego).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         ego/faden = faden.
     }
@@ -78,7 +79,7 @@ impl Gegenseite
         wenn ego/beendet { ergo. }
         ego/beendet = wahr.
         ego/lauscher/Schließen().
-        Warten(&ego/faden).
+        Abwarten(&ego/faden).
     }
 
     Freigeben || (*ego)

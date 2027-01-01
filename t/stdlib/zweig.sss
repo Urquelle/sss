@@ -1,0 +1,84 @@
+## Gemeinsam für die Prüfprogramme rund um std/netz: Was neben der Prüfung herläuft, ist ein Faden oder, unter
+## `InFasern`, eine Faser. So prüft dasselbe Programm beides; die Fassungen in Fasern stehen in t/stdlib/fasern/.
+
+#import "std/kern.sss".
+#import "std/netz.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+
+##* Ab da startet `Abzweigen` Fasern
+zweige_in_fasern | Bool.
+
+ZweigAuftrag[T] || schablone
+{
+    routine | (*T).
+    daten   | *T.
+    fertig  | *Semaphor.
+}
+
+Zweig || schablone
+{
+    faden  | Faden.
+    fertig | Option[*Semaphor]. ##* statt `faden`, wenn es eine Faser ist
+}
+
+## Was hier liegt, bleibt liegen: Die Faser rührt den Semaphor noch an, wenn der Wartende schon weiterläuft
+zweig_wirt | Haldenwirt.
+
+ZweigLauf || (a | *ZweigAuftrag[?T])
+{
+    fertig | *Semaphor = a/fertig.
+    routine | (*T) = a/routine.
+    routine(a/daten).
+    fertig/Abgeben().
+}
+
+Abzweigen || (routine | (*T); daten | *?T) -> (zweig | Zweig = {}; fehler | Fehler = /KeinFehler)
+{
+    wenn ¬zweige_in_fasern
+    {
+        faden |= Starten(routine; daten) oder_ergo.
+        ergo { /faden = faden }.
+    }
+    fertig |= Anfordern(Semaphor; &zweig_wirt) oder_ergo.
+    auftrag |= Anfordern(ZweigAuftrag[T]; &zweig_wirt) oder_ergo.
+    weiche fertig
+    {
+        /Nichts   => {}
+        /Etwas(f) =>
+        {
+            weiche auftrag
+            {
+                /Nichts   => {}
+                /Etwas(a) =>
+                {
+                    *f = Semaphor/Neu(0).
+                    *a = { /routine = routine; /daten = daten; /fertig = f }.
+                    NetzAbzweigen(ZweigLauf; a) oder_ergo.
+                    ergo { /fertig = fertig }.
+                }
+            }
+        }
+    }
+    ergo fehler = /KeinSpeicher.
+}
+
+##* Genau einmal je Zweig, außer nach `ZweigLoslösen`
+Abwarten || (zweig | *Zweig)
+{
+    weiche zweig/fertig
+    {
+        /Nichts   => { Warten(&zweig/faden). }
+        /Etwas(f) => { f/Nehmen(). }
+    }
+}
+
+ZweigLoslösen || (zweig | *Zweig)
+{
+    weiche zweig/fertig
+    {
+        /Nichts   => { Loslösen(&zweig/faden). }
+        /Etwas(*) => {}
+    }
+}

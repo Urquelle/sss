@@ -7,6 +7,11 @@
 ## Daten noch ankommen. Deshalb geht es dort wie unter Linux, und die genannte Anzahl stimmt.
 ##
 ## Ein Sockel ist hier immer N64: unter Windows der SOCKET, unter Linux der Dateideskriptor.
+##
+## Bindet das Programm std/faser ein, wartet stattdessen niemand im Betriebssystem (k/fibers.md 9.3): Dessen Meldungen holen
+## die Arbeiterfäden der Fasern ab, unter Windows vom Vervollständigungsport, unter Linux von epoll. Jede zählt ein Wort in
+## einem `NetzBsPunkt` weiter, und wer wartet, schläft an dessen Adresse, gleich ob Faser oder Faden. Erst den Stand merken,
+## dann versuchen, dann warten, solange er noch gilt: So geht keine Meldung verloren, und eine zu viel schadet nie.
 
 #import "std/system_gemeinsam.sss".
 #import "std/kern.sss".
@@ -62,6 +67,71 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     {
         /Nichts      => { ergo ohne. }
         /Etwas(rest) => { ergo Min(höchstens; (rest/nanos + NETZ_NANOS_JE_MS - 1) : NETZ_NANOS_JE_MS). }
+    }
+}
+
+#wenn BETRIEBSSYSTEM != /Web
+{
+    ## Steht beim Übersetzen fest. Als Bedingung von `wenn` entsteht nur der Zweig, der gilt
+    #lokal FasernImProgramm || () -> Bool #eingebaut.
+    #lokal AdresseWarten    || (adresse | *N64; erwartet | N64; nanos | G64) -> N64 #eingebaut.
+    #lokal AdresseWecken    || (adresse | *N64; anzahl | N64) #eingebaut.
+    #lokal FaserDienst      || (welcher, argument | N64) -> N64 #eingebaut.
+
+    ## SSS_FASER_DIENST_… in q/rt/sss_faser.h; dort steht, was sie tun
+    #lokal
+    {
+        DIENST_IN_FASER      || 0.
+        DIENST_PUNKT_NEHMEN  || 1.
+        DIENST_PUNKT_ABGEBEN || 2.
+        DIENST_ANMELDEN      || 3.
+        DIENST_ABMELDEN      || 4.
+        DIENST_EREIGNIS      || 5.
+        DIENST_BEOBACHTEN    || 6.
+        DIENST_ZUSAMMENHALTEN || 7.
+        DIENST_LOSLASSEN     || 8.
+
+        DIENST_GEHT_NICHT    || 18446744073709551615. ##* von DIENST_ANMELDEN: keine Arbeiterfäden
+        NETZ_OHNE_ENDE       || -1.
+        NETZ_ALLE            || 9223372036854775807.
+    }
+
+    ##* Bis `NetzBsLoslassen` bleibt eine Faser auf ihrem Faden, für C-Aufrufe, die sich je Faden etwas merken. Dazwischen
+    ##* darf nichts warten. Ohne Fasern bleibt jeder ohnehin auf seinem.
+    NetzBsZusammenhalten || () { wenn FasernImProgramm() { FaserDienst(DIENST_ZUSAMMENHALTEN; 0). } }
+    NetzBsLoslassen      || () { wenn FasernImProgramm() { FaserDienst(DIENST_LOSLASSEN; 0). } }
+
+    #lokal NetzBsAlsZahl || (zeiger | *?T) -> N64
+    {
+        kopie | *T = zeiger.
+        erg | N64 = 0.
+        SpeicherKopieren(ObjektAlsBytes(&erg)/daten; ObjektAlsBytes(&kopie)/daten; TypGröße(N64)).
+        ergo erg.
+    }
+
+    #lokal NetzBsPunktNehmen || () -> (punkt | Option[*NetzBsPunkt] = /Nichts; fehler | Fehler = /KeinFehler)
+    {
+        adresse | N64 = FaserDienst(DIENST_PUNKT_NEHMEN; 0).
+        wenn adresse == 0 { ergo fehler = /FadenFehler. }
+        erg | Option[*NetzBsPunkt] = /Nichts.
+        SpeicherKopieren(ObjektAlsBytes(&erg)/daten; ObjektAlsBytes(&adresse)/daten; TypGröße(N64)).
+        ergo erg.
+    }
+
+    ## Mit -1 für »keine Frist«
+    #lokal NetzBsNanos || (frist | Frist) -> G64
+    {
+        weiche frist/Rest()
+        {
+            /Nichts      => { ergo NETZ_OHNE_ENDE. }
+            /Etwas(rest) => { ergo Max(rest/nanos; 0). }
+        }
+    }
+
+    #lokal NetzBsMelden || (wort | *N64)
+    {
+        NetzAtomar/Addieren(wort; 1).
+        AdresseWecken(wort; NETZ_ALLE).
     }
 }
 
@@ -264,14 +334,58 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
 
     ## Weckstelle {{{
 
+    ## Anfang von sss_netzpunkt_t in q/rt/sss_faser.h. Er gehört zu einer Weckstelle, denn jeder laufende Aufruf braucht ein
+    ## eigenes OVERLAPPED.
+    NetzBsPunkt || schablone
+    {
+        lesen     | N64. ##* zählt jede Meldung, auch zum Schreiben
+        schreiben | N64.
+        sockel    | N64.
+        vorgang   | N64. ##* Adresse des `NetzVorgang`, in den das Betriebssystem gerade schreibt; 0: in keinen
+        überlappt | NetzBsÜberlappt.
+    }
+
     NetzBsStelle || schablone
     {
-        ende | N64. ##* Ereignis: der Vorgang ist fertig
-        weck | N64. ##* Ereignis: jemand hat geweckt
+        ende  | N64. ##* Ereignis: der Vorgang ist fertig
+        weck  | N64. ##* Ereignis: jemand hat geweckt
+        ## Mit Fasern stattdessen
+        punkt | Option[*NetzBsPunkt].
+        stand | N64. ##* von `NetzBsPunkt/lesen`, bevor nachgesehen wurde
+    }
+
+    ##* Was ein offener Sockel außer sich selbst noch braucht
+    NetzBsAnschluss || schablone { }
+
+    #lokal NetzBsAnschließen || (anschluss | *NetzBsAnschluss; sockel | N64) -> Fehler
+    {
+        wenn FasernImProgramm()
+        {
+            code |= FaserDienst(DIENST_ANMELDEN; sockel).
+            wenn code == DIENST_GEHT_NICHT { ergo /FadenFehler. }
+            wenn code != 0 { ergo NetzBsFehlerAus(G32(code)). }
+        }
+        ergo /KeinFehler.
+    }
+
+    #lokal NetzBsAbhängen || (anschluss | *NetzBsAnschluss; sockel | N64) { }
+
+    #lokal NetzBsStelleRichten || (stelle | *NetzBsStelle; anschluss | *NetzBsAnschluss; richtung | NetzRichtung) { }
+
+    ## Nur mit Fasern
+    #lokal NetzBsPunktVon || (stelle | *NetzBsStelle) -> *NetzBsPunkt
+    {
+        weiche stelle/punkt { /Etwas(punkt) => { ergo punkt. } /Nichts => { unerreichbar. } }
     }
 
     #lokal NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
     {
+        wenn FasernImProgramm()
+        {
+            genommen |= NetzBsPunktNehmen() oder_ergo.
+            stelle/punkt = genommen.
+            ergo /KeinFehler.
+        }
         stelle/ende = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
         wenn stelle/ende == 0 { ergo BsFehler(). }
         stelle/weck = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
@@ -286,12 +400,39 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
 
     #lokal NetzBsStelleSchließen || (stelle | *NetzBsStelle)
     {
-        NetzBsKern/CloseHandle(stelle/ende).
-        NetzBsKern/CloseHandle(stelle/weck).
+        wenn FasernImProgramm() { FaserDienst(DIENST_PUNKT_ABGEBEN; NetzBsAlsZahl(NetzBsPunktVon(stelle))). }
+        sonst
+        {
+            NetzBsKern/CloseHandle(stelle/ende).
+            NetzBsKern/CloseHandle(stelle/weck).
+        }
     }
 
-    #lokal NetzBsWecken       || (stelle | *NetzBsStelle) { NetzBsKern/SetEvent(stelle/weck). }
-    #lokal NetzBsWeckenLöschen || (stelle | *NetzBsStelle) { NetzBsKern/ResetEvent(stelle/weck). }
+    #lokal NetzBsWecken || (stelle | *NetzBsStelle)
+    {
+        wenn FasernImProgramm() { NetzBsMelden(&NetzBsPunktVon(stelle)/lesen). }
+        sonst { NetzBsKern/SetEvent(stelle/weck). }
+    }
+
+    #lokal NetzBsWeckenLöschen || (stelle | *NetzBsStelle)
+    {
+        wenn FasernImProgramm() { stelle/stand = NetzAtomar/Laden(&NetzBsPunktVon(stelle)/lesen). }
+        sonst { NetzBsKern/ResetEvent(stelle/weck). }
+    }
+
+    ## Das Ereignis, an dem ein Sockel mit WSAEventSelect meldet; nur mit Fasern. 0: Es gibt keins
+    #lokal NetzBsEreignisVon || (stelle | *NetzBsStelle) -> N64
+    {
+        ergo FaserDienst(DIENST_EREIGNIS; NetzBsAlsZahl(NetzBsPunktVon(stelle))).
+    }
+
+    ## Ebenso. Das Ereignis setzt sich beim Melden zurück, deshalb vor jedem Warten neu beobachten
+    #lokal NetzBsEreignisAbwarten || (stelle | *NetzBsStelle; frist | Frist)
+    {
+        punkt | *NetzBsPunkt = NetzBsPunktVon(stelle).
+        FaserDienst(DIENST_BEOBACHTEN; NetzBsAlsZahl(punkt)).
+        AdresseWarten(&punkt/lesen; stelle/stand; NetzBsNanos(frist)).
+    }
     ## }}}
 
     ## Vorgang {{{
@@ -342,7 +483,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     {
         solange wahr
         {
-            NetzBsKern/ResetEvent(stelle/ende).
+            wenn ¬FasernImProgramm() { NetzBsKern/ResetEvent(stelle/ende). }
             anzahl | N32 = 0.
             erg |= NetzBs/WSASendSofort(v/sockel; &v/stück; 1; &anzahl; 0; /Nichts; /Nichts).
             code | G32 = 0.
@@ -351,7 +492,14 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
             {
                 wenn v/gemeldet { ergo /Wartet. }
                 ## Danach noch ein Versuch: Zwischen den beiden Aufrufen kann Platz geworden sein
-                v/gemeldet = NetzBs/WSAEventSelect(v/sockel; stelle/ende; NetzWert/FD_WRITE + NetzWert/FD_CLOSE) == 0.
+                ereignis | N64 = stelle/ende.
+                wenn FasernImProgramm() { ereignis = NetzBsEreignisVon(stelle). }
+                wenn ereignis == 0
+                {
+                    v/fehler = BsFehler().
+                    ergo /Gescheitert.
+                }
+                v/gemeldet = NetzBs/WSAEventSelect(v/sockel; ereignis; NetzWert/FD_WRITE + NetzWert/FD_CLOSE) == 0.
                 wenn v/gemeldet { weiter. }
                 code = NetzBs/WSAGetLastError().
             }
@@ -370,38 +518,68 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         v/gemeldet = unwahr.
     }
 
+    ## Mit Fasern darf eine Meldung noch eintreffen, wenn es den Vorgang nicht mehr gibt
+    #lokal NetzBsÜberlapptVon || (v | *NetzVorgang; stelle | *NetzBsStelle) -> *NetzBsÜberlappt
+    {
+        wenn FasernImProgramm() { ergo &NetzBsPunktVon(stelle)/überlappt. }
+        sonst { ergo &v/überlappt. }
+    }
+
+    ## Am OVERLAPPED selbst ist das nicht zu sehen: Scheitert ein Aufruf sofort, steht dort weiter »läuft noch«
+    #lokal NetzBsBeendet || (stelle | *NetzBsStelle)
+    {
+        wenn FasernImProgramm() { NetzBsPunktVon(stelle)/vorgang = 0. }
+    }
+
     #lokal NetzBsStarten || (v | *NetzVorgang; stelle | *NetzBsStelle) -> NetzStand
     {
-        NetzBsKern/ResetEvent(stelle/ende).
-        v/überlappt = { /ereignis = stelle/ende }.
+        wenn v/auftrag == /Senden
+        {
+            v/stück = { /länge = N32(v/puffer/länge); /daten = /Etwas(v/puffer/daten) }.
+            ergo NetzBsSenden(v; stelle).
+        }
+        überlappt | *NetzBsÜberlappt = NetzBsÜberlapptVon(v; stelle).
+        wenn FasernImProgramm()
+        {
+            punkt | *NetzBsPunkt = NetzBsPunktVon(stelle).
+            punkt/sockel = v/sockel.
+            punkt/vorgang = NetzBsAlsZahl(v).
+            *überlappt = {}.
+        }
+        sonst
+        {
+            NetzBsKern/ResetEvent(stelle/ende).
+            *überlappt = { /ereignis = stelle/ende }.
+        }
         v/stück = { /länge = N32(v/puffer/länge); /daten = /Etwas(v/puffer/daten) }.
         v/merkmale = 0.
         erg | G32 = 0.
         weiche v/auftrag
         {
-            /Empfangen    => { erg = NetzBs/WSARecv(v/sockel; &v/stück; 1; /Nichts; &v/merkmale; &v/überlappt; /Nichts). }
-            /Senden       => { ergo NetzBsSenden(v; stelle). }
+            /Empfangen    => { erg = NetzBs/WSARecv(v/sockel; &v/stück; 1; /Nichts; &v/merkmale; überlappt; /Nichts). }
+            /Senden       => { unerreichbar. }
             /EmpfangenVon =>
             {
                 v/länge = NETZ_ADRESSE_IPV6.
-                erg = NetzBs/WSARecvFrom(v/sockel; &v/stück; 1; /Nichts; &v/merkmale; &v/adresse; &v/länge; &v/überlappt; /Nichts).
+                erg = NetzBs/WSARecvFrom(v/sockel; &v/stück; 1; /Nichts; &v/merkmale; &v/adresse; &v/länge; überlappt; /Nichts).
             }
             /SendenAn     =>
             {
-                erg = NetzBs/WSASendTo(v/sockel; &v/stück; 1; /Nichts; 0; &v/adresse; v/länge; &v/überlappt; /Nichts).
+                erg = NetzBs/WSASendTo(v/sockel; &v/stück; 1; /Nichts; 0; &v/adresse; v/länge; überlappt; /Nichts).
             }
             /Annehmen     =>
             {
                 neuer; status |= NetzBsSockel(v/familie; NetzWert/SOCK_STREAM).
                 wenn status/IstNio()
                 {
+                    NetzBsBeendet(stelle).
                     v/fehler = status.
                     ergo /Gescheitert.
                 }
                 v/neuer = neuer.
                 gelesen | N32 = 0.
                 gut |= NetzBsAnnahme/AcceptEx(v/sockel; neuer; v/adressraum/daten; 0; NETZ_ANNAHME_ADRESSE; NETZ_ANNAHME_ADRESSE;
-                    &gelesen; &v/überlappt).
+                    &gelesen; überlappt).
                 wenn gut == 0 { erg = -1. }
             }
         }
@@ -409,6 +587,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         {
             code |= NetzBs/WSAGetLastError().
             wenn code == NetzWert/WSA_IO_PENDING { ergo /Wartet. }
+            NetzBsBeendet(stelle).
             ergo NetzBsGescheitert(v; stelle; code).
         }
         ergo NetzBsNachsehen(v; stelle).
@@ -417,10 +596,11 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     #lokal NetzBsErgebnis || (v | *NetzVorgang; stelle | *NetzBsStelle; warten | G32) -> NetzStand
     {
         anzahl | N32 = 0.
-        gut |= NetzBs/WSAGetOverlappedResult(v/sockel; &v/überlappt; &anzahl; warten; &v/merkmale).
+        gut |= NetzBs/WSAGetOverlappedResult(v/sockel; NetzBsÜberlapptVon(v; stelle); &anzahl; warten; &v/merkmale).
         code | G32 = 0.
         wenn gut == 0 { code = NetzBs/WSAGetLastError(). }
         wenn code == NetzWert/WSA_IO_INCOMPLETE { ergo /Wartet. }
+        NetzBsBeendet(stelle).
         v/anzahl = N64(anzahl).
         wenn gut == 0 { ergo NetzBsGescheitert(v; stelle; code). }
         wenn v/auftrag == /Annehmen
@@ -439,9 +619,17 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
 
     #lokal NetzBsWarten || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
     {
-        kennungen | [2]N64 = { stelle/ende; stelle/weck }.
-        ms | G64 = NetzBsMillisekunden(frist; NetzWert/INFINITE; NetzWert/INFINITE - 1).
-        NetzBsKern/WaitForMultipleObjects(2; kennungen/daten; 0; N32(ms)).
+        wenn FasernImProgramm()
+        {
+            wenn v/auftrag == /Senden { NetzBsEreignisAbwarten(stelle; frist). }
+            sonst { AdresseWarten(&NetzBsPunktVon(stelle)/lesen; stelle/stand; NetzBsNanos(frist)). }
+        }
+        sonst
+        {
+            kennungen | [2]N64 = { stelle/ende; stelle/weck }.
+            ms | G64 = NetzBsMillisekunden(frist; NetzWert/INFINITE; NetzWert/INFINITE - 1).
+            NetzBsKern/WaitForMultipleObjects(2; kennungen/daten; 0; N32(ms)).
+        }
     }
 
     ##* Danach fasst das Betriebssystem den Vorgang nicht mehr an. `Fertig`: Er war schneller als der Abbruch
@@ -452,11 +640,29 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
             NetzBsSendenAufhören(v).
             ergo /Gescheitert.
         }
-        NetzBsKern/CancelIoEx(v/sockel; &v/überlappt).
+        überlappt | *NetzBsÜberlappt = NetzBsÜberlapptVon(v; stelle).
+        NetzBsKern/CancelIoEx(v/sockel; überlappt).
         anzahl | N32 = 0.
-        gut |= NetzBs/WSAGetOverlappedResult(v/sockel; &v/überlappt; &anzahl; 1; &v/merkmale).
+        gut | G32 = 0.
         code | G32 = 0.
-        wenn gut == 0 { code = NetzBs/WSAGetLastError(). }
+        wenn FasernImProgramm()
+        {
+            solange wahr
+            {
+                NetzBsWeckenLöschen(stelle).
+                gut = NetzBs/WSAGetOverlappedResult(v/sockel; überlappt; &anzahl; 0; &v/merkmale).
+                code = 0.
+                wenn gut == 0 { code = NetzBs/WSAGetLastError(). }
+                wenn code != NetzWert/WSA_IO_INCOMPLETE { raus. }
+                NetzBsWarten(v; stelle; /Nie).
+            }
+            NetzBsBeendet(stelle).
+        }
+        sonst
+        {
+            gut = NetzBs/WSAGetOverlappedResult(v/sockel; überlappt; &anzahl; 1; &v/merkmale).
+            wenn gut == 0 { code = NetzBs/WSAGetLastError(). }
+        }
         v/anzahl = N64(anzahl).
         wenn gut != 0 { ergo NetzBsErgebnis(v; stelle; 1). }
         ## Ein zu großes Paket ist trotzdem angekommen
@@ -486,10 +692,28 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         wenn ¬v/läuft { ergo. }
         v/läuft = unwahr.
         NetzBsSchließen(v/sockel).
-        NetzBsKern/CloseHandle(v/ereignis).
+        wenn ¬FasernImProgramm() { NetzBsKern/CloseHandle(v/ereignis). }
     }
 
-    #lokal NetzBsVersuchStarten || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    ##* Woran die Versuche eines Verbindens gemeinsam melden; nur mit Fasern, sonst hat jeder ein eigenes Ereignis
+    #lokal NetzBsVersuchsstelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
+    {
+        wenn FasernImProgramm() { ergo NetzBsStelleÖffnen(stelle). }
+        ergo /KeinFehler.
+    }
+
+    #lokal NetzBsVersuchsstelleSchließen || (stelle | *NetzBsStelle)
+    {
+        wenn FasernImProgramm() { NetzBsStelleSchließen(stelle). }
+    }
+
+    ##* Vor jedem Nachsehen: Was ab jetzt geschieht, beendet `NetzBsVersucheAbwarten`
+    #lokal NetzBsVersuchsstelleMerken || (stelle | *NetzBsStelle)
+    {
+        wenn FasernImProgramm() { NetzBsWeckenLöschen(stelle). }
+    }
+
+    #lokal NetzBsVersuchStarten || (v | *NetzBsVersuch; stelle | *NetzBsStelle; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
     {
         sockel; status |= NetzBsSockel(G32(adresse/familie); NetzWert/SOCK_STREAM).
         wenn status/IstNio()
@@ -497,7 +721,8 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
             v/fehler = status.
             ergo /Gescheitert.
         }
-        v/ereignis = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts).
+        wenn FasernImProgramm() { v/ereignis = NetzBsEreignisVon(stelle). }
+        sonst { v/ereignis = NetzBsKern/CreateEventW(/Nichts; 1; 0; /Nichts). }
         wenn v/ereignis == 0
         {
             v/fehler = BsFehler().
@@ -520,7 +745,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     #lokal NetzBsVersuchFertig || (v | *NetzBsVersuch) -> NetzStand
     {
         NetzBs/WSAEventSelect(v/sockel; 0; 0).
-        NetzBsKern/CloseHandle(v/ereignis).
+        wenn ¬FasernImProgramm() { NetzBsKern/CloseHandle(v/ereignis). }
         v/läuft = unwahr.
         ergo /Fertig.
     }
@@ -528,7 +753,10 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     #lokal NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand
     {
         was | NetzBsEreignisse = {}.
-        wenn NetzBs/WSAEnumNetworkEvents(v/sockel; v/ereignis; &was) != 0
+        ## Ein gemeinsames Ereignis darf nicht zurückgesetzt werden, es kann dem anderen Versuch gelten
+        ereignis | N64 = v/ereignis.
+        wenn FasernImProgramm() { ereignis = 0. }
+        wenn NetzBs/WSAEnumNetworkEvents(v/sockel; ereignis; &was) != 0
         {
             v/fehler = NetzBsFehler().
             NetzBsVersuchAufgeben(v).
@@ -543,7 +771,13 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
     }
 
     ##* Schläft, bis einer der laufenden Versuche entschieden oder die Frist um ist
-    #lokal NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
+    #lokal NetzBsVersucheAbwarten || (stelle | *NetzBsStelle; a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
+    {
+        wenn FasernImProgramm() { NetzBsEreignisAbwarten(stelle; frist). }
+        sonst { NetzBsEreignisseAbwarten(a; b; frist). }
+    }
+
+    #lokal NetzBsEreignisseAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
     {
         kennungen | [2]N64 = {}.
         anzahl | N64 = 0.
@@ -802,30 +1036,142 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     ## Weckstelle {{{
 
+    ## Anfang von sss_netzpunkt_t in q/rt/sss_faser.h. Er gehört zum Sockel: epoll meldet nur, wenn sich dort etwas ändert, und
+    ## dann sehen alle nach, die in dieser Richtung warten.
+    NetzBsPunkt || schablone
+    {
+        lesen     | N64. ##* zählt, wie oft es etwas zu lesen gab
+        schreiben | N64. ##* zählt, wie oft wieder Platz war
+        sockel    | N64.
+        vorgang   | N64.
+    }
+
     NetzBsStelle || schablone
     {
-        weck | G32. ##* eventfd: lesbar, sobald jemand geweckt hat
+        weck  | G32. ##* eventfd: lesbar, sobald jemand geweckt hat
+        ## Mit Fasern stattdessen
+        punkt | Option[*NetzBsPunkt].
+        wort  | Option[*N64]. ##* das der Richtung in `punkt`
+        stand | N64.          ##* des Worts, bevor nachgesehen wurde
+    }
+
+    ##* Was ein offener Sockel außer sich selbst noch braucht; nur mit Fasern
+    NetzBsAnschluss || schablone
+    {
+        punkt | Option[*NetzBsPunkt].
+    }
+
+    #lokal NetzBsAnmelden || (punkt | *NetzBsPunkt; sockel | N64) -> Fehler
+    {
+        punkt/sockel = sockel.
+        code |= FaserDienst(DIENST_ANMELDEN; NetzBsAlsZahl(punkt)).
+        wenn code == DIENST_GEHT_NICHT { ergo /FadenFehler. }
+        wenn code != 0 { ergo NetzBsFehlerAus(G32(code)). }
+        ergo /KeinFehler.
+    }
+
+    #lokal NetzBsAbmelden || (punkt | *NetzBsPunkt; sockel | N64)
+    {
+        punkt/sockel = sockel.
+        FaserDienst(DIENST_ABMELDEN; NetzBsAlsZahl(punkt)).
+    }
+
+    #lokal NetzBsAnschließen || (anschluss | *NetzBsAnschluss; sockel | N64) -> Fehler
+    {
+        wenn FasernImProgramm()
+        {
+            genommen |= NetzBsPunktNehmen() oder_ergo.
+            weiche genommen
+            {
+                /Nichts       => { ergo /FadenFehler. }
+                /Etwas(punkt) =>
+                {
+                    status | Fehler = NetzBsAnmelden(punkt; sockel).
+                    wenn status/IstNio()
+                    {
+                        FaserDienst(DIENST_PUNKT_ABGEBEN; NetzBsAlsZahl(punkt)).
+                        ergo status.
+                    }
+                }
+            }
+            anschluss/punkt = genommen.
+        }
+        ergo /KeinFehler.
+    }
+
+    ##* Vor dem Schließen. Ein Kindprozess kann den Sockel noch offen halten, und dann meldete epoll weiter
+    #lokal NetzBsAbhängen || (anschluss | *NetzBsAnschluss; sockel | N64)
+    {
+        wenn FasernImProgramm()
+        {
+            weiche anschluss/punkt
+            {
+                /Nichts       => {}
+                /Etwas(punkt) =>
+                {
+                    NetzBsAbmelden(punkt; sockel).
+                    FaserDienst(DIENST_PUNKT_ABGEBEN; NetzBsAlsZahl(punkt)).
+                    anschluss/punkt = /Nichts.
+                }
+            }
+        }
+    }
+
+    ##* Die Stelle wartet ab jetzt auf diesen Anschluss
+    #lokal NetzBsStelleRichten || (stelle | *NetzBsStelle; anschluss | *NetzBsAnschluss; richtung | NetzRichtung)
+    {
+        wenn FasernImProgramm()
+        {
+            stelle/punkt = anschluss/punkt.
+            weiche anschluss/punkt
+            {
+                /Nichts       => {}
+                /Etwas(punkt) =>
+                {
+                    wenn richtung == /Lesen { stelle/wort = /Etwas(&punkt/lesen). }
+                    sonst { stelle/wort = /Etwas(&punkt/schreiben). }
+                }
+            }
+        }
+    }
+
+    ## Nur mit Fasern
+    #lokal NetzBsWortVon || (stelle | *NetzBsStelle) -> *N64
+    {
+        weiche stelle/wort { /Etwas(wort) => { ergo wort. } /Nichts => { unerreichbar. } }
     }
 
     #lokal NetzBsStelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
     {
+        wenn FasernImProgramm() { ergo /KeinFehler. }
         stelle/weck = NetzBs/eventfd(0; NetzWert/EFD_NONBLOCK + NetzWert/EFD_CLOEXEC).
         wenn stelle/weck < 0 { ergo NetzBsFehler(). }
         ergo /KeinFehler.
     }
 
-    #lokal NetzBsStelleSchließen || (stelle | *NetzBsStelle) { NetzBs/close(stelle/weck). }
+    #lokal NetzBsStelleSchließen || (stelle | *NetzBsStelle)
+    {
+        wenn ¬FasernImProgramm() { NetzBs/close(stelle/weck). }
+    }
 
     #lokal NetzBsWecken || (stelle | *NetzBsStelle)
     {
-        eins | N64 = 1.
-        NetzBs/write(stelle/weck; &eins; TypGröße(N64)).
+        wenn FasernImProgramm() { NetzBsMelden(NetzBsWortVon(stelle)). }
+        sonst
+        {
+            eins | N64 = 1.
+            NetzBs/write(stelle/weck; &eins; TypGröße(N64)).
+        }
     }
 
     #lokal NetzBsWeckenLöschen || (stelle | *NetzBsStelle)
     {
-        stand | N64 = 0.
-        NetzBs/read(stelle/weck; &stand; TypGröße(N64)).
+        wenn FasernImProgramm() { stelle/stand = NetzAtomar/Laden(NetzBsWortVon(stelle)). }
+        sonst
+        {
+            stand | N64 = 0.
+            NetzBs/read(stelle/weck; &stand; TypGröße(N64)).
+        }
     }
     ## }}}
 
@@ -899,6 +1245,12 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
     #lokal NetzBsWarten || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
     {
+        wenn FasernImProgramm() { AdresseWarten(NetzBsWortVon(stelle); stelle/stand; NetzBsNanos(frist)). }
+        sonst { NetzBsAbfragen(v; stelle; frist). }
+    }
+
+    #lokal NetzBsAbfragen || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist)
+    {
         wunsch | G16 = NetzWert/POLLIN.
         wenn v/auftrag == /Senden ∨ v/auftrag == /SendenAn { wunsch = NetzWert/POLLOUT. }
         abfragen | [2]NetzBsAbfrage = {
@@ -918,6 +1270,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         läuft  | Bool.
         sockel | N64.
+        punkt  | Option[*NetzBsPunkt]. ##* der gemeinsame der Versuche, wenn der Sockel dort angemeldet ist
         fehler | Fehler.
     }
 
@@ -925,10 +1278,37 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         wenn ¬v/läuft { ergo. }
         v/läuft = unwahr.
+        wenn FasernImProgramm() { weiche v/punkt { /Etwas(punkt) => { NetzBsAbmelden(punkt; v/sockel). } /Nichts => {} } }
         NetzBsSchließen(v/sockel).
     }
 
-    #lokal NetzBsVersuchStarten || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    ##* Woran die Versuche eines Verbindens gemeinsam melden; nur mit Fasern, sonst fragt poll die Sockel selbst
+    #lokal NetzBsVersuchsstelleÖffnen || (stelle | *NetzBsStelle) -> Fehler
+    {
+        wenn FasernImProgramm()
+        {
+            genommen |= NetzBsPunktNehmen() oder_ergo.
+            stelle/punkt = genommen.
+            weiche stelle/punkt { /Etwas(punkt) => { stelle/wort = /Etwas(&punkt/schreiben). } /Nichts => { ergo /FadenFehler. } }
+        }
+        ergo /KeinFehler.
+    }
+
+    #lokal NetzBsVersuchsstelleSchließen || (stelle | *NetzBsStelle)
+    {
+        wenn FasernImProgramm()
+        {
+            weiche stelle/punkt { /Etwas(punkt) => { FaserDienst(DIENST_PUNKT_ABGEBEN; NetzBsAlsZahl(punkt)). } /Nichts => {} }
+        }
+    }
+
+    ##* Vor jedem Nachsehen: Was ab jetzt geschieht, beendet `NetzBsVersucheAbwarten`
+    #lokal NetzBsVersuchsstelleMerken || (stelle | *NetzBsStelle)
+    {
+        wenn FasernImProgramm() { NetzBsWeckenLöschen(stelle). }
+    }
+
+    #lokal NetzBsVersuchStarten || (v | *NetzBsVersuch; stelle | *NetzBsStelle; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
     {
         sockel; status |= NetzBsSockel(G32(adresse/familie); NetzWert/SOCK_STREAM).
         wenn status/IstNio()
@@ -938,6 +1318,18 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         }
         v/sockel = sockel.
         v/läuft = wahr.
+        v/punkt = /Nichts.
+        wenn FasernImProgramm()
+        {
+            weiche stelle/punkt { /Etwas(punkt) => { status = NetzBsAnmelden(punkt; sockel). } /Nichts => { status = /FadenFehler. } }
+            wenn status/IstNio()
+            {
+                v/fehler = status.
+                NetzBsVersuchAufgeben(v).
+                ergo /Gescheitert.
+            }
+            v/punkt = stelle/punkt.
+        }
         wenn NetzBs/connect(G32(sockel); adresse; N32(länge)) == 0
         {
             v/läuft = unwahr.
@@ -969,7 +1361,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     }
 
     ##* Schläft, bis einer der laufenden Versuche entschieden oder die Frist um ist
-    #lokal NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
+    #lokal NetzBsVersucheAbwarten || (stelle | *NetzBsStelle; a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
+    {
+        wenn FasernImProgramm() { AdresseWarten(NetzBsWortVon(stelle); stelle/stand; NetzBsNanos(frist)). }
+        sonst { NetzBsVersucheAbfragen(a; b; frist). }
+    }
+
+    #lokal NetzBsVersucheAbfragen || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist)
     {
         abfragen | [2]NetzBsAbfrage = {}.
         anzahl | N64 = 0.
@@ -1109,6 +1507,11 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     #lokal NetzBsWecken          || (stelle | *NetzBsStelle) { }
     #lokal NetzBsWeckenLöschen   || (stelle | *NetzBsStelle) { }
 
+    NetzBsAnschluss || schablone { }
+    #lokal NetzBsAnschließen     || (anschluss | *NetzBsAnschluss; sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsAbhängen        || (anschluss | *NetzBsAnschluss; sockel | N64) { }
+    #lokal NetzBsStelleRichten   || (stelle | *NetzBsStelle; anschluss | *NetzBsAnschluss; richtung | NetzRichtung) { }
+
     #lokal NetzVorgang || schablone
     {
         auftrag   | NetzAuftrag.
@@ -1136,13 +1539,16 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     #lokal NetzBsWarten    || (v | *NetzVorgang; stelle | *NetzBsStelle; frist | Frist) { }
 
     #lokal NetzBsVersuchAufgeben  || (v | *NetzBsVersuch) { }
-    #lokal NetzBsVersuchStarten   || (v | *NetzBsVersuch; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
+    #lokal NetzBsVersuchsstelleÖffnen    || (stelle | *NetzBsStelle) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsVersuchsstelleSchließen || (stelle | *NetzBsStelle) { }
+    #lokal NetzBsVersuchsstelleMerken    || (stelle | *NetzBsStelle) { }
+    #lokal NetzBsVersuchStarten   || (v | *NetzBsVersuch; stelle | *NetzBsStelle; adresse | *NetzBsAdresse; länge | G32) -> NetzStand
     {
         v/fehler = /NichtUnterstützt.
         ergo /Gescheitert.
     }
     #lokal NetzBsVersuchNachsehen || (v | *NetzBsVersuch) -> NetzStand { ergo /Gescheitert. }
-    #lokal NetzBsVersucheAbwarten || (a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist) { }
+    #lokal NetzBsVersucheAbwarten || (stelle | *NetzBsStelle; a | *NetzBsVersuch; b | *NetzBsVersuch; frist | Frist) { }
 
     #lokal NetzBsBereitmachen       || () -> Fehler { ergo /NichtUnterstützt. }
     #lokal NetzBsSockel             || (familie | G32; art | G32) -> (sockel | N64; fehler | Fehler) { ergo NETZ_KEIN_SOCKEL; /NichtUnterstützt. }

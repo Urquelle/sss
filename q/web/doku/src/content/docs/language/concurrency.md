@@ -228,7 +228,18 @@ Fasern laufen nativ, in der VM und in der REPL und brauchen dort dieselbe Erlaub
 im Playground liefert `Starten` `/FadenFehler`. In der VM ist Platz für rund 16.000 Fasern zugleich, mit kleinerem `stapel` für
 mehr. `--datenrennen` und der Inspektor kennen Fasern noch nicht.
 
-Was in C wartet, hält bisher seinen Arbeiterfaden auf: Dateien, `std/netz`, `std/http` und auch `Parallel/Warten`.
+### Netz in Fasern
+
+Auch Warten in `std/netz`, `std/tls`, `std/http` und `std/websocket` hält nur die Faser an. Am Code ändert sich nichts. Ruft
+man `HttpAuftragnehmer/Bediene` in einer Faser auf, bedient er jede Verbindung ebenfalls in einer, sonst in einem Faden.
+Die Steuerung wechselt dann nach jedem Warten womöglich den Faden.
+
+Für sehr viele Verbindungen braucht es höhere Grenzen: `HttpGrenzen/verbindungen` (Vorgabe 256) und unter Linux `ulimit -n`
+und `vm.max_map_count`. 100.000 ruhende Verbindungen belegen dort rund 3 GB und keine Rechenzeit. Ein vollständiges Beispiel
+ist `d/beispiel_faser_http.sss`.
+
+Was sonst in C wartet, hält bisher seinen Arbeiterfaden auf: Dateien, das Auflösen eines Rechnernamens ohne Frist und
+`Parallel/Warten`.
 
 ## Einen Speicherwirt teilen
 

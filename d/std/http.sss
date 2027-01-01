@@ -25,7 +25,7 @@
 ##     final auftragnehmer/Freigeben().
 ##     auftragnehmer/Bediene((auftrag | *Http/HttpAuftrag) { ergo auftrag/Antworte(200; »text/plain«; »Hallo!«). }) oder_ergo.
 ##
-## Jede Verbindung hat einen eigenen Faden, die Steuerung läuft also mehrfach zugleich. Während sie arbeitet, ist
+## Jede Verbindung hat einen eigenen Faden oder, wenn `Bediene` in einer Faser läuft (std/faser.sss), eine eigene Faser, die Steuerung läuft also mehrfach zugleich. Während sie arbeitet, ist
 ## `umgebung/temp_speicherwirt` die Arena des Auftrags, freigeben muss sie daraus nichts. Was eine Verbindung höchstens kosten
 ## darf, steht in `HttpGrenzen`; was gegen das Protokoll verstößt, lehnt die Bibliothek ab, bevor die Steuerung es sieht.
 ##
@@ -2922,7 +2922,8 @@ HttpBedienung || schablone
 {
     betrieb    | *HttpBetrieb.
     steuerung  | *dyn HttpSteuerung.
-    ## Diese fünf nur unter der Sperre des Betriebs
+    ## Diese sechs nur unter der Sperre des Betriebs
+    nummer     | N64.  ##* ihr Platz in `HttpBetrieb/bedienungen`
     ruht_seit  | N64.  ##* 0: Sie arbeitet; sonst, je kleiner, desto länger
     zu         | Bool. ##* der Betrieb hat sie geschlossen, während sie ruhte
     vertrieben | Bool.
@@ -2938,22 +2939,9 @@ HttpBedienung || schablone
 }
 sonst
 {
-    HttpFaden || #import "std/parallel.sss".
-
-    ## Der Faden läuft allein weiter; der Betrieb wartet, bis er sich ausgetragen hat
-    #lokal HttpBedienungStarten || (b | *HttpBedienung) -> Fehler
-    {
-        faden |= HttpFaden/Starten(HttpBedienen; b) oder_ergo.
-        HttpFaden/Loslösen(&faden).
-        ergo /KeinFehler.
-    }
-
-    #lokal Http2FadenStarten || (s | *Http2Strom) -> Fehler
-    {
-        faden |= HttpFaden/Starten(Http2AufträgeBearbeiten; s) oder_ergo.
-        HttpFaden/Loslösen(&faden).
-        ergo /KeinFehler.
-    }
+    ## Sie laufen allein weiter; der Betrieb wartet, bis sie sich ausgetragen haben
+    #lokal HttpBedienungStarten || (b | *HttpBedienung) -> Fehler { ergo NetzAbzweigen(HttpBedienen; b). }
+    #lokal Http2FadenStarten    || (s | *Http2Strom) -> Fehler { ergo NetzAbzweigen(Http2AufträgeBearbeiten; s). }
 }
 
 impl HttpBetrieb
@@ -3187,7 +3175,7 @@ impl HttpBetrieb
         }
     }
 
-    ## Wartet auf einen Platz und bedient die Verbindung dann in einem eigenen Faden. Nach einem Fehler gehört sie weiter dem
+    ## Wartet auf einen Platz und bedient die Verbindung dann in einem eigenen Faden oder einer Faser. Nach einem Fehler gehört sie weiter dem
     ## Aufrufer.
     Übernehmen || (*ego; v | TcpVerbindung; steuerung | *dyn HttpSteuerung) -> Fehler
     {
@@ -3209,6 +3197,7 @@ impl HttpBetrieb
                 b/betrieb = ego.
                 b/steuerung = steuerung.
                 b/auftrag/Einrichten(ego; v).
+                b/nummer = ego/bedienungen/länge.
                 status | Fehler = ego/bedienungen/VersucheAnhängen(b).
                 wenn status/IstIo()
                 {
@@ -3229,12 +3218,9 @@ impl HttpBetrieb
     Austragen || (*ego; b | *HttpBedienung)
     {
         ego/sperre/Sperren().
-        für i | 0..ego/bedienungen/länge
-        {
-            wenn ego/bedienungen[i] != b { weiter. }
-            ego/bedienungen/EntfernenTausch(i).
-            raus.
-        }
+        platz | N64 = b/nummer.
+        ego/bedienungen/EntfernenTausch(platz).
+        wenn platz < ego/bedienungen/länge { ego/bedienungen[platz]/nummer = platz. }
         wenn b/vertrieben { ego/vertrieben -= 1. }
         wenn b/scheidet { ego/scheidende -= 1. }
         Freigeben(b; &http_wirt).
@@ -4277,7 +4263,7 @@ impl SchreiberQuelle für HttpAntwortstrom
 ## Auftragnehmer
 ## ---------------------------------------------------------------------------
 
-##* Lauscht an einem Port und lässt jede Anfrage von einer `HttpSteuerung` beantworten, je Verbindung in einem eigenen Faden,
+##* Lauscht an einem Port und lässt jede Anfrage von einer `HttpSteuerung` beantworten, je Verbindung in einem eigenen Faden (läuft `Bediene` in einer Faser: in einer Faser),
 ##* bei HTTP/2 je Anfrage.
 ##* Kopien meinen denselben. Am Ende `Freigeben`.
 ##*

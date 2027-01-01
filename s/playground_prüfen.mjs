@@ -16,7 +16,7 @@ const node = (skript, argumente) => starte(process.execPath, ['--no-warnings', j
 
 // Baut eine ausführbare Datei und braucht dafür den Linker des Rechners; ersteller_statistik gibt gemessene Zeiten
 // aus, ersteller_profil braucht Fäden, faser auch (wie in s/wasm_prüfen.mjs)
-const nurNativ = new Set(['beispiel_werkbank_exe.sss', 'beispiel_ersteller_statistik.sss', 'beispiel_ersteller_profil.sss', 'beispiel_faser.sss', 'beispiel_erweiterung.sss', 'beispiel_eigene_syntax.sss', 'beispiel_code_eigene_syntax.sss', 'beispiel_eingriffe.sss',
+const nurNativ = new Set(['beispiel_werkbank_exe.sss', 'beispiel_ersteller_statistik.sss', 'beispiel_ersteller_profil.sss', 'beispiel_faser.sss', 'beispiel_faser_http.sss', 'beispiel_erweiterung.sss', 'beispiel_eigene_syntax.sss', 'beispiel_code_eigene_syntax.sss', 'beispiel_eingriffe.sss',
     'beispiel_fast_gleich.sss', 'beispiel_frontend.sss']);
 const beispiele = readdirSync(join(wurzel, 'd')).filter((n) => /^beispiel_.*\.sss$/.test(n) && !nurNativ.has(n)).sort();
 await gleichzeitig(beispiele, async (datei) => {

@@ -1,0 +1,22 @@
+## Führt ein Prüfprogramm in einer Faser aus; auch was es nebenher startet, sind dann Fasern (t/stdlib/zweig.sss)
+
+#import "std/kern.sss".
+#import "std/parallel.sss".
+#import "std/prüf.sss".
+#import "../zweig.sss".
+Faser || #import "std/faser.sss".
+
+LAUF_STAPEL || 8388608.
+
+Lauf || schablone
+{
+    fertig | Semaphor.
+}
+
+InFasern || (prüfung | (*Lauf))
+{
+    zweige_in_fasern = wahr.
+    l | Lauf = {}.
+    PrüfeFehler(Faser/Starten(prüfung; &l; LAUF_STAPEL); /KeinFehler; »Faser starten«).
+    l/fertig/Nehmen().
+}

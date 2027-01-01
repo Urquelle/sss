@@ -12,6 +12,7 @@
 #import "std/speicher.sss".
 #import "std/text.sss".
 #import "std/zeit.sss".
+#import "zweig.sss".
 
 KURZ     || 60.       ##* Millisekunden: so lange wartet ein Aufruf, bevor etwas abläuft oder ein anderer Faden eingreift
 VERSUCHE || 5.        ##* so oft, jedes Mal viermal so lange, falls der Rechner ausgelastet ist
@@ -518,7 +519,7 @@ Beenden_wartet || ()
     w/drin/Nehmen().
     PrüfeFehler(d/auftragnehmer/Bediene(&w); /BereitsVorhanden; »zweimal Bediene«).
     b | Beender = { /auftragnehmer = d/auftragnehmer; /frist = Bald() }.
-    faden; status |= Starten(BeenderLaufen; &b).
+    faden; status |= Abzweigen(BeenderLaufen; &b).
     PrüfeFehler(status; /KeinFehler; »Starten«).
     ## Die ruhende geht sofort, der Auftrag arbeitet noch
     Ist_zu(&ruht; »Beenden trennt ruhende«).
@@ -526,7 +527,7 @@ Beenden_wartet || ()
     w/weiter_so/Abgeben().
     HöreBisEnde(&v; OK_ZU; »Antwort trotz Beenden«).
     v/Freigeben().
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeFehler(b/ergebnis; /KeinFehler; »Beenden«).
     PrüfeFehler(w/Gemerkt(); /KeinFehler; »Auftrag wurde fertig«).
     Beende(&d; &w).
@@ -582,16 +583,16 @@ Viele_Fäden || (verbindungen | N64; methode | HttpMethode)
     d | Dienst = {}.
     Beginne(&d; &w; { /verbindungen = verbindungen }).
     auftraggeber; * |= HttpAuftraggeber/Neu().
-    fäden | Liste[Faden] = {}.
+    fäden | Liste[Zweig] = {}.
     frager | Liste[Frager] = {}.
     für i | 0..FÄDEN { frager/Anhängen({ /auftraggeber = &auftraggeber; /dienst = &d; /methode = methode; /nummer = N64(i) }). }
     für i | 0..frager/länge
     {
-        faden; status |= Starten(Fragen; &frager[i]).
+        faden; status |= Abzweigen(Fragen; &frager[i]).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         fäden/Anhängen(faden).
     }
-    für i | 0..fäden/länge { Warten(&fäden[i]). }
+    für i | 0..fäden/länge { Abwarten(&fäden[i]). }
     fäden/Freigeben().
     frager/Freigeben().
     auftraggeber/Freigeben().

@@ -89,6 +89,7 @@ int64_t sss_rt_faser_starten(void* routine, void* daten, uint64_t stapel_größe
 void sss_rt_faser_nachgeben(void);
 int64_t sss_rt_adresse_warten(const int64_t* adresse, int64_t erwartet, int64_t nanos);
 void sss_rt_adresse_wecken(const int64_t* adresse, int64_t anzahl);
+int64_t sss_rt_faser_dienst(int64_t welcher, int64_t argument); // Netzabfrage, nur für std/netz
 
 // --- Zahlen --------------------------------------------------------------------------------------
 

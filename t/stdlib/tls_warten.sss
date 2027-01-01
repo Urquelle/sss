@@ -9,6 +9,7 @@
 #import "std/tls.sss".
 #import "std/zeit.sss".
 #import "tls_gegenseite.sss".
+#import "zweig.sss".
 
 GEDULD      || 20.     ##* Sekunden, die ein Schritt höchstens dauern darf
 KURZ        || 60.     ##* Millisekunden: so lange wird gewartet, bevor etwas abläuft oder ein anderer Faden eingreift
@@ -67,8 +68,10 @@ TcpPaar || () -> (hier | TcpVerbindung; dort | TcpVerbindung)
     final lauscher/Freigeben().
     PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
     hier; fehler2 |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+    ## Vor `Annehmen`, das sonst ewig wartet
+    PrüfeFehler(fehler2; /KeinFehler; »Verbinden«).
     dort; fehler3 |= lauscher/Annehmen().
-    PrüfeWahr(fehler2/IstIo() ∧ fehler3/IstIo(); »Verbinden«).
+    PrüfeFehler(fehler3; /KeinFehler; »Annehmen«).
     ergo hier; dort.
 }
 
@@ -76,10 +79,10 @@ Verbunden || (ausweis | TlsAusweis) -> Zwei
 {
     hier; dort |= TcpPaar().
     a | Annehmender = { /verbindung = dort; /ausweis = ausweis }.
-    faden; status |= Starten(NimmAn; &a).
+    faden; status |= Abzweigen(NimmAn; &a).
     PrüfeFehler(status; /KeinFehler; »Starten«).
     v; fehler |= TlsVerbindung/Über(hier; »localhost«; Bald(); { /wurzeln = Wurzel() }).
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeFehler(fehler; /KeinFehler; »Handschlag«).
     PrüfeFehler(a/fehler; /KeinFehler; »Handschlag, andere Seite«).
     ergo { /hier = v; /dort = dort; /sitzung = a/sitzung }.
@@ -118,9 +121,9 @@ HandschlagWartend || (w | *Wartender)
     w/fehler = fehler.
 }
 
-Beginne || (routine | (*Wartender); w | *Wartender) -> Faden
+Beginne || (routine | (*Wartender); w | *Wartender) -> Zweig
 {
-    faden; fehler |= Starten(routine; w).
+    faden; fehler |= Abzweigen(routine; w).
     PrüfeWahr(fehler/IstIo(); »Starten«).
     Schlafen(KURZ).
     ergo faden.
@@ -148,9 +151,9 @@ Fristen || (ausweis | TlsAusweis)
 
     ## Aus einem anderen Faden, während der Aufruf wartet
     w | Wartender = { /verbindung = zwei/hier }.
-    faden | Faden = Beginne(LeseWartend; &w).
+    faden | Zweig = Beginne(LeseWartend; &w).
     zwei/hier/SetzeLesefrist(Frist/In(Zeitspanne/NULL)).
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeWahr(w/fehler == Fehler/Zeitüberschreitung; »Frist trifft Wartenden«).
     zwei/hier/Freigeben().
     zwei/dort/Freigeben().
@@ -160,9 +163,9 @@ Schließen_weckt || (ausweis | TlsAusweis)
 {
     zwei | Zwei = Verbunden(ausweis).
     w | Wartender = { /verbindung = zwei/hier }.
-    lesend | Faden = Beginne(LeseWartend; &w).
+    lesend | Zweig = Beginne(LeseWartend; &w).
     zwei/hier/Schließen().
-    Warten(&lesend).
+    Abwarten(&lesend).
     PrüfeWahr(w/fehler == Fehler/Geschlossen ∧ w/anzahl == 0; »LeseRoh geweckt«).
     ## Trotz des Wartenden sieht die Gegenseite ein ordentliches Ende
     puffer | [KLEIN]N8 = {}.
@@ -174,28 +177,28 @@ Schließen_weckt || (ausweis | TlsAusweis)
     ## Ein Schreiber, dem niemand etwas abnimmt. Der Abschied käme nie an; `Schließen` wartet nicht auf ihn.
     voll | Zwei = Verbunden(ausweis).
     s | Wartender = { /verbindung = voll/hier }.
-    schreibend | Faden = Beginne(SchreibeWartend; &s).
+    schreibend | Zweig = Beginne(SchreibeWartend; &s).
     voll/hier/Schließen().
-    Warten(&schreibend).
+    Abwarten(&schreibend).
     PrüfeWahr(s/fehler == Fehler/Geschlossen; »SchreibeRoh geweckt«).
     voll/dort/Freigeben().
 
     ## Mitten im Handschlag
     hier; dort |= TcpPaar().
     h | Wartender = { /tcp = hier }.
-    schüttelnd | Faden = Beginne(HandschlagWartend; &h).
+    schüttelnd | Zweig = Beginne(HandschlagWartend; &h).
     hier/Schließen().
-    Warten(&schüttelnd).
+    Abwarten(&schüttelnd).
     PrüfeWahr(h/fehler == Fehler/Geschlossen; »Handschlag geweckt«).
     dort/Freigeben().
 
     ## Auch auf der Seite, die annimmt, und dort greift auch die Frist
     hier2; dort2 |= TcpPaar().
     m | Annehmender = { /verbindung = dort2; /ausweis = ausweis }.
-    nimmt_an; * |= Starten(NimmAnMitFrist; &m).
+    nimmt_an; * |= Abzweigen(NimmAnMitFrist; &m).
     Schlafen(KURZ).
     dort2/Schließen().
-    Warten(&nimmt_an).
+    Abwarten(&nimmt_an).
     PrüfeWahr(m/fehler == Fehler/Geschlossen; »Annehmen geweckt«).
     hier2/Freigeben().
     hier3; dort3 |= TcpPaar().
@@ -233,12 +236,12 @@ Halb_geschrieben || (ausweis | TlsAusweis)
     }
     PrüfeWahr(grund == Fehler/Zeitüberschreitung; »Schreiben läuft voll«).
     w | Wartender = { /tcp = zwei/dort }.
-    faden; * |= Starten(LiesBisEnde; &w).
+    faden; * |= Abzweigen(LiesBisEnde; &w).
     zwei/hier/SetzeFrist(Bald()).
     n; fehler |= zwei/hier/SchreibeRoh(gross[..BLOCK]).
     PrüfeWahr(n == BLOCK ∧ fehler/IstIo(); »nach voller Leitung«).
     zwei/hier/SchreibenBeenden().
-    Warten(&faden).
+    Abwarten(&faden).
     PrüfeGleich(w/anzahl; geschrieben + BLOCK).
     PrüfeWahr(w/fehler/IstIo(); »Ende nach voller Leitung«).
     zwei/hier/Freigeben().
@@ -300,10 +303,10 @@ Gleichzeitig || (ausweis | TlsAusweis; fassung | TlsFassungen)
     schreiber | [SCHREIBER]Schreiber_mit_Nummer = {
         { /verbindung = hier; /nummer = ERSTER }; { /verbindung = hier; /nummer = ZWEITER }; { /verbindung = zwei/dort; /nummer = GEGENÜBER }
     }.
-    fäden | [SCHREIBER]Faden = {}.
+    fäden | [SCHREIBER]Zweig = {}.
     für i | 0..SCHREIBER
     {
-        faden; fehler |= Starten(SchreibeBlöcke; &schreiber[i]).
+        faden; fehler |= Abzweigen(SchreibeBlöcke; &schreiber[i]).
         PrüfeWahr(fehler/IstIo(); »Starten«).
         fäden[i] = faden.
     }
@@ -326,7 +329,7 @@ Gleichzeitig || (ausweis | TlsAusweis; fassung | TlsFassungen)
     }
     für i | 0..SCHREIBER
     {
-        Warten(&fäden[i]).
+        Abwarten(&fäden[i]).
         PrüfeWahr(schreiber[i]/fehler/IstIo(); »Schreiber«).
     }
     PrüfeWahr(blöcke[ERSTER] == BLÖCKE ∧ blöcke[ZWEITER] == BLÖCKE; »alle Blöcke da«).

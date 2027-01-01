@@ -10,6 +10,7 @@
 #import "std/text.sss".
 #import "std/tls.sss".
 #import "std/zeit.sss".
+#import "zweig.sss".
 
 GEDULD || 20.   ##* Sekunden, die ein Schritt höchstens dauern darf
 PUFFER || 4096.
@@ -22,7 +23,7 @@ Dienst || schablone
     steuerung     | Option[*dyn HttpSteuerung].
     adresse       | Netzadresse.
     schema        | Text.
-    faden         | Faden.
+    faden         | Zweig.
     ergebnis      | Fehler. ##* von `Bediene`, nach `Ende`
     beendet       | Bool.
 }
@@ -41,7 +42,7 @@ impl Dienst
         PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
         *ego = { /auftragnehmer = auftragnehmer; /steuerung = /Etwas(steuerung); /adresse = auftragnehmer/Adresse(); /schema = »http« }.
         wenn ausweise/länge > 0 { ego/schema = »https«. }
-        faden; status |= Starten(DienstBedienen; ego).
+        faden; status |= Abzweigen(DienstBedienen; ego).
         PrüfeFehler(status; /KeinFehler; »Starten«).
         ego/faden = faden.
     }
@@ -52,7 +53,7 @@ impl Dienst
         wenn ego/beendet { ergo. }
         ego/beendet = wahr.
         ego/auftragnehmer/Schließen().
-        Warten(&ego/faden).
+        Abwarten(&ego/faden).
         PrüfeFehler(ego/ergebnis; /KeinFehler; »Bediene«).
         ego/auftragnehmer/Freigeben().
     }
