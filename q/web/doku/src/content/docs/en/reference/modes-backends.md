@@ -75,9 +75,11 @@ developer prompt is needed. The compiled C runtime is kept in `%LOCALAPPDATA%\ss
 you can delete the folder at any time.
 
 Native programs run on every x86-64 processor unless they use [bundles](../../library/bundles/). Those need SSE4.2
-(x86-64-v2, common since about 2009) and check this when they start. `std/text.sss`, `std/mathe.sss` and the modules for PNG,
-JPEG and software rendering use bundles, so a program that imports one of them needs SSE4.2 too.
+(x86-64-v2, common since about 2009) and check this when they start. Some routines in `std/text.sss`,
+`std/mathe.sss` and the modules for PNG, JPEG and software rendering use bundles too. The import alone does not require SSE4.2.
 Routines marked with `#prozessor /Avx2` need [AVX2](../../library/bundles/#32-bytes-and-avx2); the rest of the program does not.
+
+A native program leaves out routines that nothing can call. With `--inspektion` they stay in.
 
 Both built-in backends use the same IR, so a program behaves the same on either. Threads and foreign calls
 in the VM need the same permission; `--ohne-fremd` forbids both.

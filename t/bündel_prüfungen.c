@@ -276,8 +276,17 @@ bündel_prüfer_prozessor_prüfen(SPF_schöpfer_t* schöpfer, Bündel_Prüfer* p
     (void)schöpfer;
     (void)prüfer;
     static const struct { const char* quelle; w32 prüft; } fälle[] = {
-        { QS_BÜNDEL "Ausführen || () -> G32 { v | G32x4 = G32x4/Alle(3). #ausgabe v. ergo 0. }", true },
+        { QS_BÜNDEL "zahl | G32 = 3.\nAusführen || () -> G32 { v | G32x4 = G32x4/Alle(zahl). #ausgabe v. ergo 0. }", true },
         { QS_BÜNDEL "Ausführen || () -> G32 { #ausgabe 3 ergo 0. }", false },
+        // Was niemand ruft, kommt nicht ins Programm (sss-b2x2)
+        { QS_BÜNDEL "zahl | G32 = 3.\nUngerufen || () { v | G32x4 = G32x4/Alle(zahl). #ausgabe v. }\n"
+          "Ausführen || () -> G32 { #ausgabe 3 ergo 0. }", false },
+        { "#import \"std/text.sss\".\n#import \"std/mathe.sss\".\n"
+          "Ausführen || () -> G32 { #ausgabe 3 ergo 0. }", false },
+        // Über einen Vertrag gerufen zählt als gebraucht
+        { QS_BÜNDEL "zahl | G32 = 3.\nV || vertrag { F || (*ego). }\nA || schablone { x | G32. }\n"
+          "impl V für A { F || (*ego) { v | G32x4 = G32x4/Alle(ego/x). #ausgabe v. } }\n"
+          "Ausführen || () -> G32 { a | A = { /x = zahl }. d | *dyn V = &a. d/F(). ergo 0. }", true },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
@@ -293,7 +302,11 @@ bündel_prüfer_prozessor_prüfen(SPF_schöpfer_t* schöpfer, Bündel_Prüfer* p
         {
             gefunden = memcmp(art->objekt.daten + k, gesucht, sizeof(gesucht) - 1) == 0;
         }
-        TEST_ANNAHME(gefunden == fälle[i].prüft, "Der Einstieg prüft den Prozessor genau dann, wenn es Bündel gibt");
+        if (gefunden != fälle[i].prüft)
+        {
+            fprintf(stderr, "Fall %zu: %s\n", i, fälle[i].quelle);
+        }
+        TEST_ANNAHME(gefunden == fälle[i].prüft, "Der Einstieg prüft den Prozessor genau dann, wenn eine gebrauchte Routine Bündel hat");
         bis_speicher_arena_zerstören(&sp);
     }
     return prüfung_ergebnis_erfolg();

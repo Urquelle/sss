@@ -4592,6 +4592,26 @@ spf_x64_artefakt_init(SPF_x64_artefakt_t* artefakt, SPF_x64_ziel_e ziel)
     artefakt->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
 }
 
+// Je Routine, ob sie ins Programm kommt. Für den Inspektor bleiben alle: Dort kann man auch rufen, was sonst niemand ruft
+static const n8*
+x64_gebrauchte_routinen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
+{
+    n64 anzahl = bis_sf_anzahl(&modul->routinen);
+    w32 hat_anfang = modul->haupt_routine_id >= 0 && (n64)modul->haupt_routine_id < anzahl;
+    for (n64 i = 0; i < anzahl && !hat_anfang; ++i)
+    {
+        hat_anfang = bis_sf_element(&modul->routinen, i)->ist_export;
+    }
+    n8* erg = hat_anfang && !modul->inspektion
+        ? spf_ir_laufzeit_routinen(speicher, modul, modul->haupt_routine_id) : NULL;
+    if (erg == NULL)
+    {
+        erg = (n8*)speicher->Anfordern(speicher, (g64)(anzahl > 0 ? anzahl : 1));
+        memset(erg, 1, (size_t)(anzahl > 0 ? anzahl : 1));
+    }
+    return erg;
+}
+
 void*
 spf_x64_übersetzen_ziel(
     BIS_speicher_t* speicher,
@@ -4626,6 +4646,7 @@ spf_x64_übersetzen_ziel(
 
     // 1. Eindeutige ASCII-Symbolnamen für alle Routinen anlegen (sss_fn_<id>)
     n64 rout_anz = bis_sf_anzahl(&modul->routinen);
+    const n8* gebraucht = x64_gebrauchte_routinen(speicher, modul);
     mb.routine_symbole = (BIS_text_t*)speicher->Anfordern(
         speicher, (g64)(rout_anz > 0 ? rout_anz : 1) * (g64)sizeof(BIS_text_t));
     for (n64 i = 0; i < rout_anz; ++i)
@@ -4739,7 +4760,8 @@ spf_x64_übersetzen_ziel(
             g32 mid = bis_sf_wert(&vt->methoden_ids, mi);
             n32 slot_off = (n32)bis_sf_anzahl(&mb.relro.bytes);
             x64_dp_u64(&mb.relro, 0);
-            if (mid >= 0 && (n64)mid < rout_anz)
+            // Fehlt die Methode, benutzt niemand diese Tabelle
+            if (mid >= 0 && (n64)mid < rout_anz && gebraucht[mid])
             {
                 SPF_x64_relok_t rel = {
                     .versatz = slot_off,
@@ -4781,7 +4803,7 @@ spf_x64_übersetzen_ziel(
         }
     }
 
-    // 5. Alle Routinen in x86-64-Maschinencode übersetzen
+    // 5. Die gebrauchten Routinen in x86-64-Maschinencode übersetzen
     // Mit Fasern in zwei Durchgängen: zuerst die, in denen keine unterbrochen werden darf
     for (n64 nr = 0; nr < (mb.startet_fasern ? 2 * rout_anz : rout_anz); ++nr)
     {
@@ -4791,7 +4813,7 @@ spf_x64_übersetzen_ziel(
             x64_code_marke(&mb, X64_CODE_ANFANG);
         }
         SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
-        if (r->ist_fremd || (mb.startet_fasern && spf_ir_holt_fehlerstelle(modul, r) != (nr < rout_anz)))
+        if (r->ist_fremd || !gebraucht[ri] || (mb.startet_fasern && spf_ir_holt_fehlerstelle(modul, r) != (nr < rout_anz)))
         {
             continue;
         }
@@ -4844,12 +4866,12 @@ spf_x64_übersetzen_ziel(
 
     // 6b. Einstiege für Callbacks (k/ffi.md 5.5): einer je Zielroutine, auf die RÜCKRUF_ADRESSE zeigt
     {
-        n8* gebraucht = (n8*)speicher->Anfordern(speicher, (g64)(rout_anz > 0 ? rout_anz : 1));
-        memset(gebraucht, 0, (size_t)(rout_anz > 0 ? rout_anz : 1));
+        n8* gerufen = (n8*)speicher->Anfordern(speicher, (g64)(rout_anz > 0 ? rout_anz : 1));
+        memset(gerufen, 0, (size_t)(rout_anz > 0 ? rout_anz : 1));
         for (n64 ri = 0; ri < rout_anz; ++ri)
         {
             SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
-            n64 b_anz = bis_sf_anzahl(&r->blöcke);
+            n64 b_anz = gebraucht[ri] ? bis_sf_anzahl(&r->blöcke) : 0;
             for (n64 bi = 0; bi < b_anz; ++bi)
             {
                 SPF_ir_block_t* blk = bis_sf_element(&r->blöcke, bi);
@@ -4859,14 +4881,14 @@ spf_x64_übersetzen_ziel(
                     SPF_ir_anweisung_t* a = bis_sf_element(&blk->anweisungen, ai);
                     if (a->op == SPF_IR_OP_RÜCKRUF_ADRESSE && a->ganz_wert >= 0 && (n64)a->ganz_wert < rout_anz)
                     {
-                        gebraucht[a->ganz_wert] = 1;
+                        gerufen[a->ganz_wert] = 1;
                     }
                 }
             }
         }
         for (n64 ri = 0; ri < rout_anz; ++ri)
         {
-            if (gebraucht[ri])
+            if (gerufen[ri])
             {
                 x64_c_einstieg_erzeugen(&mb, (g32)ri, x64_rückruf_symbol(&mb, (g32)ri), false);
             }

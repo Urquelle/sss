@@ -263,7 +263,7 @@ In `Sicher` the three loops take 3.7, 2.2 and 1.7 µs, in `Debug` 28.8, 2.7 and 
 Whole pictures with `Zeichner2D`: rectangles 27.2 → 9.1 ms, sprites 8.5 → 7.1 ms, text 6.6 → 7.1 ms. Text gets slower because its glyphs are small and blend only a few pixels per row.
 
 - **Same results:** `t/stdlib/bündel_nutzung.sss` compares each place with single numbers, including the edges of the groups of 16 and every product when dividing by 255. `t/stdlib/bündel_shader.sss` draws one shader with 32 columns of bundle arithmetic on the software unit and on D3D12 (WARP).
-- **Cost:** `std/text.sss`, `std/mathe.sss` and the picture modules now import `std/bündel.sss`. A native program that imports one of them needs SSE4.2, even if it never calls a routine with bundles, because the routines are part of the program all the same.
+- **Cost:** `std/text.sss`, `std/mathe.sss` and the picture modules now import `std/bündel.sss`. A native program needs SSE4.2 only if it can reach a routine with bundles: routines that nothing can call are left out (`sss-b2x2`). With `--inspektion` they stay in.
 - **Found on the way:** a routine that returns a bundle and ends with `weiche` got an integer zero as its unreachable result, and the JIT then refused the whole routine.
 
 ### 7.4 Result of stage 4

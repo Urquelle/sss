@@ -74,9 +74,11 @@ sonst in `$XDG_CACHE_HOME/sss` oder `~/.cache/sss`. Sie entsteht neu, wenn sich 
 der Ordner darf jederzeit gelöscht werden.
 
 Native Programme laufen auf jedem x86-64-Prozessor, solange sie keine [Bündel](../../library/bundles/) benutzen. Die brauchen
-SSE4.2 (x86-64-v2, verbreitet etwa seit 2009) und prüfen das beim Start. `std/text.sss`, `std/mathe.sss` und die Module für PNG,
-JPEG und das Zeichnen in Software benutzen Bündel, ein Programm, das eines davon importiert, braucht also ebenfalls SSE4.2.
+SSE4.2 (x86-64-v2, verbreitet etwa seit 2009) und prüfen das beim Start. Auch einige Routinen aus `std/text.sss`,
+`std/mathe.sss` und den Modulen für PNG, JPEG und das Zeichnen in Software benutzen Bündel. Der Import allein verlangt noch kein SSE4.2.
 Routinen mit `#prozessor /Avx2` brauchen [AVX2](../../library/bundles/#32-bytes-und-avx2), der Rest des Programms nicht.
+
+Routinen, die niemand rufen kann, lässt das native Programm weg. Mit `--inspektion` bleiben sie im Programm.
 
 Beide eingebauten Backends benutzen dieselbe IR, ein Programm verhält sich also auf beiden gleich. Fäden und fremde Aufrufe
 brauchen in der VM dieselbe Erlaubnis; `--ohne-fremd` verbietet beides.
