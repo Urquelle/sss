@@ -179,7 +179,7 @@ spf_diagnostik_melden_warnung_einmal(
     {
         SPF_meldung_t* m = bis_feld_zgr_element(diagnostik->meldungen, i);
         if (m->fehler != NULL && m->fehler->kennung == kennung && m->spanne.von.versatz == spanne.von.versatz &&
-            bis_text_ist_gleich(m->spanne.von.quelldatei, spanne.von.quelldatei))
+            bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), spf_stelle_datei(&spanne.von)))
         {
             return;
         }
@@ -686,8 +686,8 @@ spf_diagnostik_meldungen_löschen(SPF_diagnostik_t* diagnostik)
 static int
 spf_diagnostik_meldung_vergleichen(const SPF_meldung_t* a, const SPF_meldung_t* b)
 {
-    const char* da = a->spanne.von.quelldatei.daten != NULL ? a->spanne.von.quelldatei.daten : "";
-    const char* db = b->spanne.von.quelldatei.daten != NULL ? b->spanne.von.quelldatei.daten : "";
+    const char* da = spf_stelle_datei(&a->spanne.von).daten != NULL ? spf_stelle_datei(&a->spanne.von).daten : "";
+    const char* db = spf_stelle_datei(&b->spanne.von).daten != NULL ? spf_stelle_datei(&b->spanne.von).daten : "";
     int cmp = strcmp(da, db);
     if (cmp != 0)
     {
@@ -748,15 +748,15 @@ spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe)
     }
 
     SPF_quelle_position_t pos = {0};
-    w32 hat_quelle = (m.spanne.von.text.daten != NULL && m.spanne.von.text.größe > 0);
+    w32 hat_quelle = (spf_stelle_text(&m.spanne.von).daten != NULL && spf_stelle_text(&m.spanne.von).größe > 0);
     if (hat_quelle)
     {
-        pos = spf_quelle_position_aus_text(m.spanne.von.text, m.spanne.von.versatz);
+        pos = spf_quelle_position_aus_text(spf_stelle_text(&m.spanne.von), m.spanne.von.versatz);
     }
 
-    if (m.spanne.von.quelldatei.daten != NULL)
+    if (spf_stelle_datei(&m.spanne.von).daten != NULL)
     {
-        spf_diagnostik_datei_verknüpfung_ausgeben(m.spanne.von.quelldatei.daten, m.spanne.von.versatz, ausgabe);
+        spf_diagnostik_datei_verknüpfung_ausgeben(spf_stelle_datei(&m.spanne.von).daten, m.spanne.von.versatz, ausgabe);
         if (hat_quelle)
         {
             fprintf(ausgabe, ":%d:%d", pos.zeile, pos.spalte_utf8);
@@ -777,7 +777,7 @@ spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe)
         fprintf(ausgabe, "  %4d | %.*s\n",
             pos.zeile,
             zeilen_länge,
-            m.spanne.von.text.daten + pos.zeilen_anfang_byte);
+            spf_stelle_text(&m.spanne.von).daten + pos.zeilen_anfang_byte);
 
         fprintf(ausgabe, "       | ");
         for (g32 s = 1; s < pos.spalte_utf8; ++s)
@@ -793,7 +793,7 @@ spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe)
             if (begrenzt > 0)
             {
                 BIS_text_t mark_slice = {
-                    .daten = m.spanne.von.text.daten + m.spanne.von.versatz,
+                    .daten = spf_stelle_text(&m.spanne.von).daten + m.spanne.von.versatz,
                     .größe = begrenzt,
                     .länge = 0,
                 };
@@ -813,14 +813,14 @@ spf_diagnostik_meldung_ausgeben(SPF_meldung_t m, FILE* ausgabe)
     }
 
     // Bei tiefer Schachtelung genügen die inneren
-    const SPF_spanne_t* eingefügt = m.spanne.von.eingefügt;
+    const SPF_spanne_t* eingefügt = spf_stelle_eingefügt(&m.spanne.von);
     for (g32 i = 0; eingefügt != NULL && i < 4; ++i)
     {
-        SPF_quelle_position_t ort = spf_quelle_position_aus_text(eingefügt->von.text, eingefügt->von.versatz);
+        SPF_quelle_position_t ort = spf_quelle_position_aus_text(spf_stelle_text(&eingefügt->von), eingefügt->von.versatz);
         fprintf(ausgabe, "       = eingefügt von ");
-        spf_diagnostik_datei_verknüpfung_ausgeben(eingefügt->von.quelldatei.daten, eingefügt->von.versatz, ausgabe);
+        spf_diagnostik_datei_verknüpfung_ausgeben(spf_stelle_datei(&eingefügt->von).daten, eingefügt->von.versatz, ausgabe);
         fprintf(ausgabe, ":%d:%d\n", ort.zeile, ort.spalte_utf8);
-        eingefügt = eingefügt->von.eingefügt;
+        eingefügt = spf_stelle_eingefügt(&eingefügt->von);
     }
 }
 

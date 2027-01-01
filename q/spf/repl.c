@@ -316,7 +316,7 @@ repl_deklariert(const SYN_asb_t* asb, BIS_text_t quelle, g32 ab)
     for (g32 i = 0; i < bis_feld_anzahl(asb->anweisungen); ++i)
     {
         const SYN_knoten_t* k = bis_feld_zgr_element(asb->anweisungen, i);
-        if (k == NULL || (bis_text_ist_gleich(k->spanne.von.quelldatei, quelle) && k->spanne.von.versatz < ab))
+        if (k == NULL || (bis_text_ist_gleich(spf_stelle_datei(&k->spanne.von), quelle) && k->spanne.von.versatz < ab))
         {
             continue;
         }
@@ -378,10 +378,11 @@ repl_fortsetzung_nachführen(SPF_repl_t* repl, const SPF_schöpfer_t* schöpfer,
     {
         const SYN_knoten_t* k = bis_feld_zgr_element(sem->asb->anweisungen, i);
         const SPF_stelle_t* stelle = &k->spanne.von;
-        if (stelle->quelldatei.größe > 0 && !bis_text_ist_gleich(stelle->quelldatei, f->quelle) &&
+        if (spf_stelle_datei(stelle).größe > 0 && !bis_text_ist_gleich(spf_stelle_datei(stelle), f->quelle) &&
             !spf_schöpfer_schon_gelaufen(schöpfer, NULL, stelle))
         {
-            repl_prägung_setzen(speicher, f->geladene, stelle->quelldatei, spf_fortsetzung_prägung(stelle->text));
+            repl_prägung_setzen(
+                speicher, f->geladene, spf_stelle_datei(stelle), spf_fortsetzung_prägung(spf_stelle_text(stelle)));
         }
     }
 
@@ -607,7 +608,7 @@ repl_eingabe_ausführen(
         {
             SPF_meldung_t* m = bis_feld_zgr_element(gesamt_diag->meldungen, i);
             // Warnungen zu früheren Zeilen standen dort schon
-            if (!bis_text_ist_gleich(m->spanne.von.quelldatei, quelle) ||
+            if (!bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), quelle) ||
                 !spf_schöpfer_schon_gelaufen(schöpfer, NULL, &m->spanne.von))
             {
                 spf_diagnostik_meldung_ausgeben(*m, ausgabe);

@@ -779,7 +779,7 @@ static g64
 sem_umgebung_eingebauter_platz(const SYN_knoten_t* dekl)
 {
     if (bis_feld_anzahl(dekl->deklaration->namen) != 1 ||
-        !spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+        !spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
     {
         return -1;
     }
@@ -1265,15 +1265,15 @@ sem_deklarationen_melden(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
             continue;
         }
         g32 zeile = 0;
-        if (k->spanne.von.text.daten != NULL && k->spanne.von.text.größe > 0)
+        if (spf_stelle_text(&k->spanne.von).daten != NULL && spf_stelle_text(&k->spanne.von).größe > 0)
         {
-            zeile = spf_quelle_position_aus_text(k->spanne.von.text, k->spanne.von.versatz).zeile;
+            zeile = spf_quelle_position_aus_text(spf_stelle_text(&k->spanne.von), k->spanne.von.versatz).zeile;
         }
         w32 generisch = sym->datentyp->ist_generisch_vorlage ||
             bis_feld_anzahl(k->deklaration->generik_parameter) > 0;
         SPF_ereignis_t ev = {
             .art = SPF_EREIGNIS_ART_DEKLARATION,
-            .quelle = k->spanne.von.quelldatei,
+            .quelle = spf_stelle_datei(&k->spanne.von),
             .deklaration = {
                 .semantik = semantik,
                 .datentyp = sym->datentyp,
@@ -1318,10 +1318,10 @@ sem_deklarationen_melden(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
             BIS_text_t datei = bis_text("");
             if (k != NULL)
             {
-                datei = k->spanne.von.quelldatei;
-                if (k->spanne.von.text.daten != NULL && k->spanne.von.text.größe > 0)
+                datei = spf_stelle_datei(&k->spanne.von);
+                if (spf_stelle_text(&k->spanne.von).daten != NULL && spf_stelle_text(&k->spanne.von).größe > 0)
                 {
-                    zeile = spf_quelle_position_aus_text(k->spanne.von.text, k->spanne.von.versatz).zeile;
+                    zeile = spf_quelle_position_aus_text(spf_stelle_text(&k->spanne.von), k->spanne.von.versatz).zeile;
                 }
             }
             w32 generisch = sym == NULL || sym->datentyp == NULL || sym->datentyp->ist_generisch_vorlage ||
@@ -1761,8 +1761,8 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
             {
                 sem_verweise_impl_kopf(semantik, deklaration);
             }
-            imp->modul_quelle = dekl_knoten->spanne.von.quelldatei.größe > 0
-                ? spf_stelle_ursprung(&dekl_knoten->spanne.von)->quelldatei
+            imp->modul_quelle = spf_stelle_datei(&dekl_knoten->spanne.von).größe > 0
+                ? spf_stelle_datei(spf_stelle_ursprung(&dekl_knoten->spanne.von))
                 : (semantik->asb != NULL ? semantik->asb->dateiname : bis_text(""));
             imp->modul_zone = semantik->global;
             bis_sf_init(&imp->methoden);
@@ -2655,8 +2655,8 @@ sem_routine_analysieren(
         }
         char puffer[512];
         int n = snprintf(puffer, sizeof(puffer), "%.*s@%lld:%.*s",
-            (int)knoten->spanne.von.quelldatei.größe,
-            knoten->spanne.von.quelldatei.daten != NULL ? knoten->spanne.von.quelldatei.daten : "",
+            (int)spf_stelle_datei(&knoten->spanne.von).größe,
+            spf_stelle_datei(&knoten->spanne.von).daten != NULL ? spf_stelle_datei(&knoten->spanne.von).daten : "",
             (long long)knoten->spanne.von.versatz,
             (int)symbol->name.größe,
             symbol->name.daten != NULL ? symbol->name.daten : "");
@@ -2680,13 +2680,13 @@ sem_routine_analysieren(
 
     SPF_ereignis_t ereignis = {
         .art = SPF_EREIGNIS_ART_ROUTINE_GEPRÜFT,
-        .quelle = knoten != NULL ? knoten->spanne.von.quelldatei : bis_text(""),
+        .quelle = knoten != NULL ? spf_stelle_datei(&knoten->spanne.von) : bis_text(""),
         .routine = { .name = symbol->name, .dauer_ns = eigene },
     };
-    if (knoten != NULL && knoten->spanne.von.text.daten != NULL && knoten->spanne.von.text.größe > 0)
+    if (knoten != NULL && spf_stelle_text(&knoten->spanne.von).daten != NULL && spf_stelle_text(&knoten->spanne.von).größe > 0)
     {
         ereignis.routine.zeile =
-            spf_quelle_position_aus_text(knoten->spanne.von.text, knoten->spanne.von.versatz).zeile;
+            spf_quelle_position_aus_text(spf_stelle_text(&knoten->spanne.von), knoten->spanne.von.versatz).zeile;
     }
     spf_schöpfer_ereignis_melden(schöpfer, &ereignis);
 }
@@ -7068,8 +7068,8 @@ sem_einbetten_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_
     BIS_text_t quellpfad = ausdruck->einbetten.quellpfad;
     if (quellpfad.größe <= 0)
     {
-        quellpfad = knoten->spanne.von.quelldatei.größe > 0
-            ? spf_stelle_ursprung(&knoten->spanne.von)->quelldatei
+        quellpfad = spf_stelle_datei(&knoten->spanne.von).größe > 0
+            ? spf_stelle_datei(spf_stelle_ursprung(&knoten->spanne.von))
             : (semantik->asb != NULL ? semantik->asb->dateiname : bis_text(""));
     }
 
@@ -11102,7 +11102,7 @@ sem_panik_benutzung_merken(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker)
     }
     w32* merker = bis_text_ist_gleich(name, bis_text("panik_steuerung")) ? &semantik->umgebung_plan->panik_benutzt
         : bis_text_ist_gleich(name, bis_text("Stapelverlauf")) ? &semantik->umgebung_plan->verlauf_benutzt : NULL;
-    if (merker != NULL && !*merker && !spf_syn_pfad_ist_mitgeliefert(anker.von.quelldatei))
+    if (merker != NULL && !*merker && !spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&anker.von)))
     {
         *merker = true;
     }
@@ -11113,7 +11113,7 @@ sem_panik_benutzung_merken(SEM_t* semantik, BIS_text_t name, SPF_spanne_t anker)
 SPF_spanne_t
 sem_symbol_anker(const SEM_symbol_t* symbol)
 {
-    const SYN_knoten_t* k = symbol->spanne.erzeugt ? symbol->knoten : NULL;
+    const SYN_knoten_t* k = symbol->spanne.von.erzeugt ? symbol->knoten : NULL;
     if (k != NULL && k->art == AST_KNOTEN_ANWEISUNG_DEKLARATION && k->anweisung != NULL)
     {
         k = k->anweisung->deklaration.deklaration;

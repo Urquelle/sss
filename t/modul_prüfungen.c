@@ -1327,7 +1327,7 @@ modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
     {
         const SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, k);
         hinweis = hinweis || (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_HINWEIS
-            && strstr(m->spanne.von.quelldatei.daten, "m.sss") != NULL);
+            && strstr(spf_stelle_datei(&m->spanne.von).daten, "m.sss") != NULL);
     }
     TEST_ANNAHME(hinweis, "Ein Hinweis zeigt auf die lokale Deklaration");
     return prüfung_ergebnis_erfolg();

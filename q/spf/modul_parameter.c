@@ -646,7 +646,7 @@ spf_programmparameter_setzen(
     SPF_programmparameter_t* p = modul_programmparameter_suchen(schöpfer, pfad, argument->name);
     BIS_text_t text = modul_wert_text(speicher, argument->ausdruck);
     w32 dieselbe_stelle = p->haupt != NULL && p->haupt_spanne.von.versatz == argument->spanne.von.versatz
-        && bis_text_ist_gleich(p->haupt_spanne.von.quelldatei, argument->spanne.von.quelldatei);
+        && bis_text_ist_gleich(spf_stelle_datei(&p->haupt_spanne.von), spf_stelle_datei(&argument->spanne.von));
     char puffer[512];
     if (p->haupt != NULL && !dieselbe_stelle)
     {
@@ -822,7 +822,7 @@ modul_ausprägung_hinweisen(
     {
         SPF_meldung_t* m = bis_feld_zgr_element(ziel->meldungen, i);
         if (m->fehler == NULL || m->fehler->schwere != SPF_DIAGNOSTIK_SCHWERE_FEHLER
-            || bis_text_ist_gleich(m->spanne.von.quelldatei, import.von.quelldatei))
+            || bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), spf_stelle_datei(&import.von)))
         {
             continue;
         }

@@ -61,8 +61,8 @@ einf_benennen(
     char außen[2048];
     char innen[2048];
     w32 als_datei = schöpfer->einfügen_haupt.größe > 0 && einf_ordner(schöpfer, außen, innen, sizeof(innen));
-    BIS_text_t stamm = einf_stamm(stelle->quelldatei);
-    SPF_quelle_position_t ort = spf_quelle_position_aus_text(stelle->text, stelle->versatz);
+    BIS_text_t stamm = einf_stamm(spf_stelle_datei(stelle));
+    SPF_quelle_position_t ort = spf_quelle_position_aus_text(spf_stelle_text(stelle), stelle->versatz);
 
     for (g32 nummer = 1;; ++nummer)
     {
@@ -88,7 +88,7 @@ einf_benennen(
                 continue;
             }
             // Teilprogramme lesen Module noch einmal ein: dieselbe Stelle, derselbe Text
-            if (e->versatz == stelle->versatz && bis_text_ist_gleich(e->ursprung, stelle->quelldatei) &&
+            if (e->versatz == stelle->versatz && bis_text_ist_gleich(e->ursprung, spf_stelle_datei(stelle)) &&
                 bis_text_ist_gleich(e->inhalt, inhalt))
             {
                 return e->name;
@@ -100,7 +100,7 @@ einf_benennen(
             SPF_eingefügter_text_t neu = {
                 .name = einf_text(schöpfer, puffer, n),
                 .inhalt = inhalt,
-                .ursprung = stelle->quelldatei,
+                .ursprung = spf_stelle_datei(stelle),
                 .versatz = stelle->versatz,
             };
             bis_sf_hinzufügen(schöpfer->pspeicher, &schöpfer->eingefügte, neu);
@@ -115,7 +115,7 @@ einf_kette_beschreiben(const SPF_spanne_t* innen, char* ziel, size_t platz)
 {
     const SPF_spanne_t* glieder[SPF_EINFÜGEN_MAX_TIEFE + 2];
     g32 anzahl = 0;
-    for (const SPF_spanne_t* s = innen; s != NULL && anzahl < SPF_EINFÜGEN_MAX_TIEFE + 2; s = s->von.eingefügt)
+    for (const SPF_spanne_t* s = innen; s != NULL && anzahl < SPF_EINFÜGEN_MAX_TIEFE + 2; s = spf_stelle_eingefügt(&s->von))
     {
         glieder[anzahl++] = s;
     }
@@ -127,8 +127,8 @@ einf_kette_beschreiben(const SPF_spanne_t* innen, char* ziel, size_t platz)
         {
             continue;
         }
-        BIS_text_t datei = bis_bs_pfad_dateiname(glieder[i]->von.quelldatei);
-        g32 zeile = spf_quelle_position_aus_text(glieder[i]->von.text, glieder[i]->von.versatz).zeile;
+        BIS_text_t datei = bis_bs_pfad_dateiname(spf_stelle_datei(&glieder[i]->von));
+        g32 zeile = spf_quelle_position_aus_text(spf_stelle_text(&glieder[i]->von), glieder[i]->von.versatz).zeile;
         int n = snprintf(ziel + länge, platz - länge, "%s%s%.*s:%d", i < anzahl - 1 ? " → " : "",
             anzahl > 6 && i == 1 ? "… → " : "", (int)datei.größe, datei.daten, zeile);
         länge += n > 0 ? (size_t)n : 0;
@@ -141,7 +141,7 @@ spf_einfügung_vorbereiten(
 {
     BIS_speicher_t* sp = schöpfer->pspeicher;
     g32 tiefe = 0;
-    for (const SPF_spanne_t* s = knoten->spanne.von.eingefügt; s != NULL; s = s->von.eingefügt)
+    for (const SPF_spanne_t* s = spf_stelle_eingefügt(&knoten->spanne.von); s != NULL; s = spf_stelle_eingefügt(&s->von))
     {
         tiefe += 1;
     }
@@ -159,32 +159,23 @@ spf_einfügung_vorbereiten(
     }
 
     const SPF_stelle_t* stelle = &knoten->spanne.von;
-    BIS_text_t stamm = bis_bs_pfad_dateiname(stelle->quelldatei);
+    BIS_text_t stamm = bis_bs_pfad_dateiname(spf_stelle_datei(stelle));
     static const char* const format = EINF_KOPF "%.*s, Zeile %d. Der nächste Bau überschreibt Änderungen.\n%.*s%s";
     g64 platz = (g64)strlen(format) + stamm.größe + text.größe + 32;
     char* daten = sp->Anfordern(sp, platz);
     int n = snprintf(daten, (size_t)platz, format, (int)stamm.größe, stamm.daten,
-        spf_quelle_position_aus_text(stelle->text, stelle->versatz).zeile, (int)text.größe,
+        spf_quelle_position_aus_text(spf_stelle_text(stelle), stelle->versatz).zeile, (int)text.größe,
         text.größe > 0 ? text.daten : "", text.größe > 0 && text.daten[text.größe - 1] == '\n' ? "" : "\n");
     BIS_text_t inhalt = { .daten = daten, .größe = n };
     inhalt.länge = bis_text_länge(inhalt);
 
     BIS_text_t name = einf_benennen(schöpfer, stelle, ausprägung, inhalt);
     SPF_lexer_t* lexer = spf_lexer(sp, name, inhalt);
-    spf_erweiterungen_übernehmen(schöpfer, lexer, stelle->quelldatei, stelle->versatz);
-    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    spf_erweiterungen_übernehmen(schöpfer, lexer, spf_stelle_datei(stelle), stelle->versatz);
     SPF_spanne_t* ursprung = sp->Anfordern(sp, sizeof(SPF_spanne_t));
     *ursprung = knoten->spanne;
-    for (g32 i = 0; i < bis_feld_anzahl(glieder); ++i)
-    {
-        SPF_glied_t* g = bis_feld_zgr_element(glieder, i);
-        g->spanne.von.eingefügt = ursprung;
-    }
-    for (g32 i = 0; i < bis_feld_anzahl(lexer->diagnostik.meldungen); ++i)
-    {
-        SPF_meldung_t* m = bis_feld_zgr_element(lexer->diagnostik.meldungen, i);
-        m->spanne.von.eingefügt = ursprung;
-    }
+    lexer->quelle_daten->eingefügt = ursprung;
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
 
     SPF_syntax_t* erg = spf_syntax(schöpfer, name, glieder);
     spf_diagnostik_übernehmen(sp, diagnostik, &lexer->diagnostik);

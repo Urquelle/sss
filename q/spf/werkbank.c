@@ -563,11 +563,11 @@ werkbank_diagnose(void* kontext, SPF_meldung_t* meldung)
         e.zahl[WB_FELD_PHASE_SCHWERE_BACKEND] = meldung->fehler->schwere;
         e.text = meldung->fehler->text;
     }
-    e.datei = meldung->spanne.von.quelldatei;
-    if (meldung->spanne.von.text.daten != NULL && meldung->spanne.von.text.größe > 0)
+    e.datei = spf_stelle_datei(&meldung->spanne.von);
+    if (spf_stelle_text(&meldung->spanne.von).daten != NULL && spf_stelle_text(&meldung->spanne.von).größe > 0)
     {
         SPF_quelle_position_t pos =
-            spf_quelle_position_aus_text(meldung->spanne.von.text, meldung->spanne.von.versatz);
+            spf_quelle_position_aus_text(spf_stelle_text(&meldung->spanne.von), meldung->spanne.von.versatz);
         e.zahl[WB_FELD_ZEILE] = pos.zeile;
         e.zahl[WB_FELD_SPALTE] = pos.spalte_utf8;
     }

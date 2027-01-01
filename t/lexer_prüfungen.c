@@ -536,6 +536,15 @@ lexer_prüfer_läufe_prüfen(SPF_schöpfer_t* schöpfer, Lexer_Prüfer* prüfer)
     TEST_ANNAHME(bis_text_ist_gleich(ERG(1)->text, bis_text("x")), "Glied hinter dem Zeilenkommentar falsch");
     TEST_ANNAHME(bis_text_ist_gleich(ERG(2)->text, bis_text("y")), "Glied hinter dem Blockkommentar falsch");
     TEST_ANNAHME_GL_G32(SPF_GLIED_ENDE, ERG(3)->art, "Falsche Gliedart");
+    TEST_ANNAHME(ERG(0)->spanne.von.quelle == ERG(3)->spanne.von.quelle, "Glieder einer Datei teilen sich die Quelle");
+    TEST_ANNAHME(bis_text_ist_gleich(spf_stelle_datei(&ERG(3)->spanne.von), bis_text("test.sss")), "Datei der Stelle falsch");
+    TEST_ANNAHME(memcmp(spf_spanne_daten(ERG(1)->spanne), "x##(", 4) == 0, "Quelltext der Stelle falsch");
+    SPF_spanne_t nirgends = spf_spanne();
+    TEST_ANNAHME(spf_stelle_datei(&nirgends.von).daten == NULL && spf_stelle_text(&nirgends.von).daten == NULL &&
+        spf_stelle_eingefügt(&nirgends.von) == NULL, "Eine leere Stelle hat keine Quelle");
+    SPF_quelle_position_t ort = spf_quelle_position(ERG(1)->spanne.von.quelle, ERG(1)->spanne.von.versatz);
+    TEST_ANNAHME_GL_G32(3, ort.zeile, "Zeile aus einer Quelle ohne Tafel falsch");
+    TEST_ANNAHME_GL_G32(1, ort.spalte_utf8, "Spalte aus einer Quelle ohne Tafel falsch");
     lexer_prüfer_aufräumen(prüfer, &erg);
 
     // Ein '\0' im Kommentar gilt als Dateiende, ein ungültiges Byte nicht

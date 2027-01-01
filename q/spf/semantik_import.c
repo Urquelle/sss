@@ -692,7 +692,7 @@ sem_vertrag_aus_anderer_einbindung(SEM_t* semantik, SEM_datentyp_t* typ, const S
             && v->modul_zone != vertrag->modul_zone && sem_datentyp_ist_gleich_nominal(imp->ziel_typ, typ)
             && v->deklaration->spanne.von.versatz == vertrag->deklaration->spanne.von.versatz
             && bis_text_ist_gleich(
-                v->deklaration->spanne.von.quelldatei, vertrag->deklaration->spanne.von.quelldatei))
+                spf_stelle_datei(&v->deklaration->spanne.von), spf_stelle_datei(&vertrag->deklaration->spanne.von)))
         {
             return v;
         }
@@ -718,7 +718,7 @@ sem_schranke_melden(
         return;
     }
 
-    BIS_text_t pfad = vertrag->deklaration->spanne.von.quelldatei;
+    BIS_text_t pfad = spf_stelle_datei(&vertrag->deklaration->spanne.von);
     SYN_asb_t* einheiten[2] = {
         sem_asb_zu_zone(semantik, anderer->modul_zone), sem_asb_zu_zone(semantik, vertrag->modul_zone) };
     SPF_spanne_t stellen[2] = {0};

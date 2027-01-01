@@ -108,7 +108,7 @@ lsp_kreis_anweisungen_sammeln(BIS_speicher_t* sp, const SYN_asb_t* asb, g32* anz
             continue;
         }
         LSP_kreis_anweisung_t a = {
-            .datei = anw->spanne.von.quelldatei,
+            .datei = spf_stelle_datei(&anw->spanne.von),
             .von = anw->spanne.von.versatz,
             .bis = anw->spanne.bis.versatz,
         };
@@ -202,7 +202,7 @@ lsp_kreise_melden(SPF_lsp_dokument_t* dok)
             const SPF_meldung_t* m = bis_feld_zgr_element(gefunden->meldungen, i);
             // Kreise in Modulen zeigt der Editor dort
             if (m->fehler->kennung == SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT &&
-                lsp_kreis_anweisung_bei(liste, anzahl, m->spanne.von.quelldatei, m->spanne.von.versatz) != NULL)
+                lsp_kreis_anweisung_bei(liste, anzahl, spf_stelle_datei(&m->spanne.von), m->spanne.von.versatz) != NULL)
             {
                 spf_diagnostik_melden_fehler_kreis(sp, dok->diagnostik, m->spanne,
                     spf_diagnostik_formatieren(sp, "%.*s", (int)m->fehler->text.größe, m->fehler->text.daten));

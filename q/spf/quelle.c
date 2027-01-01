@@ -1,6 +1,17 @@
 #include "spf/quelle.h"
 
 SPF_quelle_t*
+spf_quelle(BIS_speicher_t* speicher, BIS_text_t name, BIS_text_t inhalt)
+{
+    SPF_quelle_t* erg = spf_quelle_erstellen(speicher);
+    if (erg != NULL)
+    {
+        *erg = (SPF_quelle_t){ .name = name, .inhalt = inhalt };
+    }
+    return erg;
+}
+
+SPF_quelle_t*
 spf_quelle_erstellen(BIS_speicher_t* speicher)
 {
     if (speicher == NULL)
@@ -22,6 +33,7 @@ spf_quelle_init(BIS_speicher_t* speicher, SPF_quelle_t* quelle, n32 datei_id, BI
     quelle->datei_id = datei_id;
     quelle->name = name;
     quelle->inhalt = inhalt;
+    quelle->eingefügt = NULL;
 
     g32 zeilen = 1;
     if (inhalt.daten != NULL && inhalt.größe > 0)
@@ -111,7 +123,11 @@ SPF_quelle_position_t
 spf_quelle_position(const SPF_quelle_t* quelle, g32 byte_versatz)
 {
     SPF_quelle_position_t erg = { .zeile = 1, .spalte_utf8 = 1, .spalte_utf16 = 1 };
-    if (quelle == NULL || quelle->zeilen_anfänge == NULL || quelle->anzahl_zeilen <= 0)
+    if (quelle != NULL && quelle->zeilen_anfänge == NULL)
+    {
+        return spf_quelle_position_aus_text(quelle->inhalt, byte_versatz);
+    }
+    if (quelle == NULL || quelle->anzahl_zeilen <= 0)
     {
         return erg;
     }

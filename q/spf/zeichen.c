@@ -14,8 +14,7 @@ spf_zeichen_kopie(SPF_zeichen_t original)
     SPF_zeichen_t erg = {0};
 
     erg.codepunkt  = original.codepunkt;
-    erg.text       = original.text;
-    erg.quelldatei = original.quelldatei;
+    erg.quelle     = original.quelle;
     erg.versatz    = original.versatz;
     erg.byte_länge = original.byte_länge;
 
@@ -23,12 +22,11 @@ spf_zeichen_kopie(SPF_zeichen_t original)
 }
 
 SPF_zeichen_t
-spf_zeichen_mit_daten(BIS_text_t utf8, g32 versatz, g8 byte_länge, BIS_text_t quelldatei, BIS_text_t text)
+spf_zeichen_mit_daten(BIS_text_t utf8, g32 versatz, g8 byte_länge, const SPF_quelle_t* quelle)
 {
     SPF_zeichen_t erg = {0};
 
-    erg.text       = text;
-    erg.quelldatei = quelldatei;
+    erg.quelle     = quelle;
     erg.versatz    = versatz;
     erg.codepunkt  = bis_text_utf8_dekodieren(utf8, &byte_länge);
     erg.byte_länge = byte_länge;

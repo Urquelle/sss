@@ -379,13 +379,13 @@ lsp_suche_c_namen(LSP_suche_t* suche, const SPF_lsp_dokument_t* dok)
             ausdruck->ausdruck->routine.ist_export && ausdruck->ausdruck->routine.export_name.größe == 0);
 
         SYN_knoten_t* name = bis_feld_zgr_element(dekl->deklaration->namen, 0);
-        if (!gebunden || name->spanne.von.quelldatei.daten == NULL || name->spanne.von.eingefügt != NULL ||
+        if (!gebunden || spf_stelle_datei(&name->spanne.von).daten == NULL || spf_stelle_eingefügt(&name->spanne.von) != NULL ||
             !bis_text_ist_gleich(name->ausdruck->bezeichner.wert, suche->namen[0]))
         {
             continue;
         }
         LSP_ort_t ort = {
-            .datei = lsp_suche_datei(suche, name->spanne.von.quelldatei),
+            .datei = lsp_suche_datei(suche, spf_stelle_datei(&name->spanne.von)),
             .von = name->spanne.bis.versatz - (g32)suche->namen[0].größe,
         };
         bis_sf_hinzufügen(suche->speicher, &suche->c_namen, ort);
@@ -451,9 +451,9 @@ lsp_suche_analysieren(LSP_suche_t* suche, g32 nummer)
         const SPF_stelle_t* stelle = spf_stelle_ursprung(&m->spanne.von);
         LSP_fehler_t f = {
             .text = lsp_text_ablegen(suche->speicher, m->fehler->text.daten, m->fehler->text.größe),
-            .datei = stelle->quelldatei.daten != NULL ? lsp_suche_datei(suche, stelle->quelldatei) : nummer,
-            .zeile = stelle->text.daten != NULL
-                ? (g32)spf_quelle_position_aus_text(stelle->text, stelle->versatz).zeile : 0,
+            .datei = spf_stelle_datei(stelle).daten != NULL ? lsp_suche_datei(suche, spf_stelle_datei(stelle)) : nummer,
+            .zeile = spf_stelle_text(stelle).daten != NULL
+                ? (g32)spf_quelle_position_aus_text(spf_stelle_text(stelle), stelle->versatz).zeile : 0,
         };
         bis_sf_hinzufügen(suche->speicher, &suche->fehler, f);
     }

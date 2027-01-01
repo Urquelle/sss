@@ -382,7 +382,7 @@ anpassen_ist_schon_gemeldet(const SPF_diagnostik_t* diagnostik, const SPF_meldun
         const SPF_meldung_t* alt = bis_feld_zgr_element(diagnostik->meldungen, i);
         if (alt->fehler != NULL && alt->spanne.von.versatz == m->spanne.von.versatz &&
             alt->spanne.bis.versatz == m->spanne.bis.versatz &&
-            bis_text_ist_gleich(alt->spanne.von.quelldatei, m->spanne.von.quelldatei) &&
+            bis_text_ist_gleich(spf_stelle_datei(&alt->spanne.von), spf_stelle_datei(&m->spanne.von)) &&
             bis_text_ist_gleich(alt->fehler->text, m->fehler->text))
         {
             return true;

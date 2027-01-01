@@ -327,7 +327,7 @@ erw_ir_spanne(const SPF_ir_modul_t* modul, SPF_ir_ort_t ort)
     if (ort.quelle > 0 && (n64)ort.quelle <= bis_sf_anzahl(&modul->quellen))
     {
         const SPF_ir_quelle_t* q = bis_sf_element(&modul->quellen, (n64)ort.quelle - 1);
-        erg.von = (SPF_stelle_t){ .quelldatei = q->name, .text = q->inhalt, .versatz = ort.versatz };
+        erg.von = (SPF_stelle_t){ .quelle = q->verweis, .versatz = ort.versatz };
         erg.bis.versatz = ort.versatz + 1;
     }
     return erg;
@@ -351,7 +351,7 @@ erw_befehl_stelle(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t inde
     }
     *erg = (SSS_stelle_t){ .datei = erw_text(bis_text("")) };
     SPF_spanne_t spanne = erw_befehl_spanne(lauf, routine, block, index);
-    if (spanne.von.text.daten != NULL)
+    if (spf_stelle_text(&spanne.von).daten != NULL)
     {
         erw_stelle_schreiben(&spanne, erg);
     }

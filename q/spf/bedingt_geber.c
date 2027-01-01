@@ -466,9 +466,9 @@ bed_rümpfe_entfernen(BED_t* b, BIS_Feld(SYN_knoten_t*) anweisungen)
 static w32
 bed_meldung_liegt_in(const SPF_meldung_t* m, const SPF_spanne_t* spanne)
 {
-    for (const SPF_spanne_t* s = &m->spanne; s != NULL; s = s->von.eingefügt)
+    for (const SPF_spanne_t* s = &m->spanne; s != NULL; s = spf_stelle_eingefügt(&s->von))
     {
-        if (bis_text_ist_gleich(s->von.quelldatei, spanne->von.quelldatei)
+        if (bis_text_ist_gleich(spf_stelle_datei(&s->von), spf_stelle_datei(&spanne->von))
             && s->von.versatz >= spanne->von.versatz && s->von.versatz < spanne->bis.versatz)
         {
             return true;
@@ -840,7 +840,7 @@ bed_geber_schlüssel(BED_t* b, const SYN_knoten_t* ziel, const SEM_zone_t* bindu
     char puffer[96];
     int n = snprintf(puffer, sizeof(puffer), "|%d-%d|%p|",
         (int)spanne.von.versatz, (int)spanne.bis.versatz, (const void*)wurzel);
-    BIS_text_t erg = sem_texte_verbinden(sp, spanne.von.quelldatei, sem_text_kopieren(sp, puffer, (g64)n));
+    BIS_text_t erg = sem_texte_verbinden(sp, spf_stelle_datei(&spanne.von), sem_text_kopieren(sp, puffer, (g64)n));
     erg = sem_texte_verbinden(sp, erg, spf_sem_zone_modulkennung(sem->global));
     erg = sem_texte_verbinden(sp, erg, sem->modul != NULL ? sem->modul->schlüssel : bis_text(""));
     for (g32 i = 0; sem->typgeber_argumente != NULL

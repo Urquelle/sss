@@ -1132,10 +1132,10 @@ ins_diagnose_melden(void* kontext, SPF_meldung_t* m)
     SPF_inspektor_t* i = (SPF_inspektor_t*)kontext;
     BIS_json_schreiber_t z;
     bis_json_schreiber_init(&z, i->bs);
-    BIS_text_t datei = m->spanne.von.quelldatei;
-    if (datei.daten != NULL && m->spanne.von.text.daten != NULL)
+    BIS_text_t datei = spf_stelle_datei(&m->spanne.von);
+    if (datei.daten != NULL && spf_stelle_text(&m->spanne.von).daten != NULL)
     {
-        SPF_quelle_position_t pos = spf_quelle_position_aus_text(m->spanne.von.text, m->spanne.von.versatz);
+        SPF_quelle_position_t pos = spf_quelle_position_aus_text(spf_stelle_text(&m->spanne.von), m->spanne.von.versatz);
         bis_json_schreiber_roh(&z, datei.daten, datei.größe);
         ins_format(&z, ":%d:%d: ", pos.zeile, pos.spalte_utf8);
     }

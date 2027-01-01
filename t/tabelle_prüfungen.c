@@ -168,10 +168,12 @@ tabelle_prüfer_diagnostik_format_und_sortierung_prüfen(SPF_schöpfer_t* schöp
     SPF_diagnostik_t* diag = spf_diagnostik(schöpfer->pspeicher);
     BIS_text_t src = bis_text("a = foo.\nb = bar.");
 
-    SPF_zeichen_t z_b = spf_zeichen_mit_daten((BIS_text_t){ .daten = src.daten + 13, .größe = 1, .länge = 1 }, 13, 1, bis_text("z.sss"), src);
-    SPF_zeichen_t z_b_end = spf_zeichen_mit_daten((BIS_text_t){ .daten = src.daten + 16, .größe = 1, .länge = 1 }, 16, 1, bis_text("z.sss"), src);
-    SPF_zeichen_t z_a = spf_zeichen_mit_daten((BIS_text_t){ .daten = src.daten + 4, .größe = 1, .länge = 1 }, 4, 1, bis_text("a.sss"), src);
-    SPF_zeichen_t z_a_end = spf_zeichen_mit_daten((BIS_text_t){ .daten = src.daten + 7, .größe = 1, .länge = 1 }, 7, 1, bis_text("a.sss"), src);
+    const SPF_quelle_t* q_z = spf_quelle(schöpfer->pspeicher, bis_text("z.sss"), src);
+    const SPF_quelle_t* q_a = spf_quelle(schöpfer->pspeicher, bis_text("a.sss"), src);
+    SPF_zeichen_t z_b = spf_zeichen_mit_daten((BIS_text_t){ .daten = src.daten + 13, .größe = 1, .länge = 1 }, 13, 1, q_z);
+    SPF_zeichen_t z_b_end = spf_zeichen_mit_daten((BIS_text_t){ .daten = src.daten + 16, .größe = 1, .länge = 1 }, 16, 1, q_z);
+    SPF_zeichen_t z_a = spf_zeichen_mit_daten((BIS_text_t){ .daten = src.daten + 4, .größe = 1, .länge = 1 }, 4, 1, q_a);
+    SPF_zeichen_t z_a_end = spf_zeichen_mit_daten((BIS_text_t){ .daten = src.daten + 7, .größe = 1, .länge = 1 }, 7, 1, q_a);
 
     spf_diagnostik_melden_fehler_unbekannter_bezeichner(schöpfer->pspeicher, diag, spf_spanne_zeichen(z_b, z_b_end), bis_text("bar"));
     spf_diagnostik_melden_fehler_unbekannter_bezeichner(schöpfer->pspeicher, diag, spf_spanne_zeichen(z_a, z_a_end), bis_text("foo"));
@@ -181,8 +183,8 @@ tabelle_prüfer_diagnostik_format_und_sortierung_prüfen(SPF_schöpfer_t* schöp
     SPF_meldung_t* m0 = (SPF_meldung_t*)bis_feld_zgr_element(diag->meldungen, 0);
     SPF_meldung_t* m1 = (SPF_meldung_t*)bis_feld_zgr_element(diag->meldungen, 1);
 
-    TEST_ANNAHME_TXTGL("a.sss", m0->spanne.von.quelldatei.daten, "Sortierung nach Datei fehlgeschlagen");
-    TEST_ANNAHME_TXTGL("z.sss", m1->spanne.von.quelldatei.daten, "Sortierung nach Datei fehlgeschlagen");
+    TEST_ANNAHME_TXTGL("a.sss", spf_stelle_datei(&m0->spanne.von).daten, "Sortierung nach Datei fehlgeschlagen");
+    TEST_ANNAHME_TXTGL("z.sss", spf_stelle_datei(&m1->spanne.von).daten, "Sortierung nach Datei fehlgeschlagen");
     TEST_ANNAHME(strstr(m0->fehler->text.daten, "foo") != NULL, "Formatierte Diagnose muss konkreten Bezeichner 'foo' enthalten");
     TEST_ANNAHME(strstr(m1->fehler->text.daten, "bar") != NULL, "Formatierte Diagnose muss konkreten Bezeichner 'bar' enthalten");
 

@@ -213,7 +213,7 @@ sem_überladung_doppelt_melden(BIS_speicher_t* speicher, SEM_t* semantik, SPF_sp
         const SPF_meldung_t* m = bis_feld_zgr_element(semantik->diagnostik->meldungen, i);
         if (m->fehler->kennung == SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN &&
             m->spanne.von.versatz == spanne.von.versatz &&
-            bis_text_ist_gleich(m->spanne.von.quelldatei, spanne.von.quelldatei))
+            bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), spf_stelle_datei(&spanne.von)))
         {
             return;
         }
@@ -587,7 +587,7 @@ sem_überladung_meldungen_verwerfen(BIS_speicher_t* speicher, SEM_t* semantik, g
         // Eine Erweiterung sieht den Knoten nur einmal
         if (m->fehler->kennung == SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG ||
             m->spanne.von.versatz < arg->spanne.von.versatz || m->spanne.von.versatz > arg->spanne.bis.versatz ||
-            !bis_text_ist_gleich(m->spanne.von.quelldatei, arg->spanne.von.quelldatei))
+            !bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), spf_stelle_datei(&arg->spanne.von)))
         {
             bis_feld_zgr_hinzufügen(speicher, &behalten, m);
         }
@@ -725,7 +725,7 @@ sem_überladung_wählen(
         if (zweimal)
         {
             text = sem_texte_verbinden(speicher, text, bis_text(" in "));
-            text = sem_texte_verbinden(speicher, text, kandidaten[i].symbol->knoten->spanne.von.quelldatei);
+            text = sem_texte_verbinden(speicher, text, spf_stelle_datei(&kandidaten[i].symbol->knoten->spanne.von));
         }
     }
     spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, knoten->spanne, text);
@@ -770,7 +770,7 @@ sem_impl_hat_überladungen(const SEM_impl_eintrag_t* imp, SEM_datentyp_t* typ)
 static w32
 sem_selbe_stelle(SPF_spanne_t a, SPF_spanne_t b)
 {
-    return a.von.versatz == b.von.versatz && bis_text_ist_gleich(a.von.quelldatei, b.von.quelldatei);
+    return a.von.versatz == b.von.versatz && bis_text_ist_gleich(spf_stelle_datei(&a.von), spf_stelle_datei(&b.von));
 }
 
 // Hat ein `impl` ohne Vertrag für `typ` außer `methode` noch eine dieses Namens? Meistens nicht, dann gibt es nichts zu
@@ -1011,7 +1011,7 @@ sem_impl_überladungen_eintragen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_
         SPF_stelle_t stelle = methode->deklaration->spanne.von;
         char zahl[24];
         int länge = snprintf(zahl, sizeof(zahl), "@%d", (int)stelle.versatz);
-        BIS_text_t schlüssel = sem_texte_verbinden(speicher, stelle.quelldatei,
+        BIS_text_t schlüssel = sem_texte_verbinden(speicher, spf_stelle_datei(&stelle),
             sem_text_kopieren(speicher, zahl, länge > 0 ? (g64)länge : 0));
         schlüssel = sem_texte_verbinden(speicher, schlüssel, parameter);
         const char* belegt = bis_tabelle_suchen(semantik->monomorph_typen_cache,

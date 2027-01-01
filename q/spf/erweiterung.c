@@ -617,7 +617,7 @@ erw_kinder_sammeln(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
     {
         SYN_knoten_t* k = erw_geschrieben(lauf, ((SYN_platz_t*)bis_feld_zgr_element(plätze, i))->kind);
         // Mit `#lade` und bei mehreren Quellen stehen hier auch die Anweisungen anderer Dateien
-        if (knoten->knoten == NULL && !bis_text_ist_gleich(k->spanne.von.quelldatei, lauf->quelle))
+        if (knoten->knoten == NULL && !bis_text_ist_gleich(spf_stelle_datei(&k->spanne.von), lauf->quelle))
         {
             continue;
         }
@@ -689,10 +689,10 @@ erw_quelltext(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
 static void
 erw_stelle_schreiben(const SPF_spanne_t* s, SSS_stelle_t* erg)
 {
-    erg->datei = erw_text(s->von.quelldatei);
-    if (s->von.text.daten != NULL)
+    erg->datei = erw_text(spf_stelle_datei(&s->von));
+    if (spf_stelle_text(&s->von).daten != NULL)
     {
-        SPF_quelle_position_t p = spf_quelle_position_aus_text(s->von.text, s->von.versatz);
+        SPF_quelle_position_t p = spf_quelle_position_aus_text(spf_stelle_text(&s->von), s->von.versatz);
         erg->anfang = s->von.versatz;
         erg->ende = s->bis.versatz > s->von.versatz ? s->bis.versatz : s->von.versatz;
         erg->zeile = p.zeile;
@@ -885,9 +885,9 @@ erw_datei_prüfen(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SPF_datei_erweite
         .erweiterung = von->erweiterung,
         .von = von,
         .diagnostik = semantik->diagnostik,
-        .hier = { .von = { .quelldatei = stelle->quelldatei, .text = stelle->text } },
-        .quelle = stelle->quelldatei,
-        .inhalt = stelle->text,
+        .hier = { .von = { .quelle = stelle->quelle } },
+        .quelle = spf_stelle_datei(stelle),
+        .inhalt = spf_stelle_text(stelle),
     };
     erw_betreten(schöpfer->erweiterungen);
     von->erweiterung->Datei(&erw_ersteller, &lauf, &lauf.datei);
@@ -934,7 +934,7 @@ spf_erweiterungen_ausführen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
         for (g32 k = 0; k < bis_feld_anzahl(semantik->asb->anweisungen); ++k)
         {
             const SYN_knoten_t* anw = bis_feld_zgr_element(semantik->asb->anweisungen, k);
-            if (anw != NULL && bis_text_ist_gleich(anw->spanne.von.quelldatei, da->quelle))
+            if (anw != NULL && bis_text_ist_gleich(spf_stelle_datei(&anw->spanne.von), da->quelle))
             {
                 erw_datei_prüfen(schöpfer, semantik, da, &anw->spanne.von);
                 break;

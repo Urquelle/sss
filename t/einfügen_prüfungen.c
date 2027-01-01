@@ -520,7 +520,7 @@ qs_einfügen_melden(void* kontext, SPF_meldung_t* meldung)
     {
         m->warnungen += 1;
     }
-    BIS_text_t datei = meldung->spanne.von.quelldatei;
+    BIS_text_t datei = spf_stelle_datei(&meldung->spanne.von);
     snprintf(m->pfad, sizeof(m->pfad), "%.*s", (int)datei.größe, datei.größe > 0 ? datei.daten : "");
     BIS_text_t text = meldung->fehler->text;
     snprintf(m->text, sizeof(m->text), "%.*s", (int)text.größe, text.größe > 0 ? text.daten : "");

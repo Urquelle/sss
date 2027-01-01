@@ -178,7 +178,7 @@ parallel_prüfer_stufe1_multi_datei_determinismus_prüfen(SPF_schöpfer_t* schö
         TEST_ANNAHME_GL_G32(a->fehler->kennung, b->fehler->kennung, "Diagnose-Kennung muss deterministisch sortiert sein");
         TEST_ANNAHME_GL_G32(a->spanne.von.versatz, b->spanne.von.versatz, "Diagnose-Versatz muss deterministisch identisch sein");
         TEST_ANNAHME(
-            bis_text_ist_gleich(a->spanne.von.quelldatei, b->spanne.von.quelldatei),
+            bis_text_ist_gleich(spf_stelle_datei(&a->spanne.von), spf_stelle_datei(&b->spanne.von)),
             "Diagnose-Quelldatei muss deterministisch sortiert sein");
     }
 

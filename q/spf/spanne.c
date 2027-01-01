@@ -28,15 +28,15 @@ spf_spanne_bereich(SPF_spanne_t von, SPF_spanne_t bis)
     erg.bis = bis.bis;
 
     // Ein Ende in einer anderen Datei gäbe mit dem Anfang keinen Bereich
-    if (von.von.text.daten != bis.von.text.daten && von.von.text.daten != NULL)
+    if (spf_stelle_text(&von.von).daten != spf_stelle_text(&bis.von).daten && spf_stelle_text(&von.von).daten != NULL)
     {
         erg.bis.versatz = von.von.versatz;
     }
     // Erzeugte Glieder haben alle dieselbe Spanne, und ein Kind darin eine kleinere
-    if (von.erzeugt || bis.erzeugt)
+    if (von.von.erzeugt || bis.von.erzeugt)
     {
-        erg.erzeugt = true;
-        w32 gleich = von.von.text.daten == bis.von.text.daten;
+        erg.von.erzeugt = true;
+        w32 gleich = spf_stelle_text(&von.von).daten == spf_stelle_text(&bis.von).daten;
         erg.von.versatz = gleich && bis.von.versatz < von.von.versatz ? bis.von.versatz : von.von.versatz;
         erg.bis.versatz = !gleich || von.bis.versatz > bis.bis.versatz ? von.bis.versatz : bis.bis.versatz;
     }
@@ -51,8 +51,7 @@ spf_spanne_zeichen(SPF_zeichen_t von, SPF_zeichen_t bis)
 {
     SPF_spanne_t erg = spf_spanne();
 
-    erg.von.quelldatei = von.quelldatei;
-    erg.von.text = von.text;
+    erg.von.quelle = von.quelle;
     erg.von.versatz = von.versatz;
     erg.bis.versatz = bis.versatz;
 
@@ -64,9 +63,9 @@ spf_spanne_zeichen(SPF_zeichen_t von, SPF_zeichen_t bis)
 const SPF_stelle_t*
 spf_stelle_ursprung(const SPF_stelle_t* stelle)
 {
-    while (stelle != NULL && stelle->eingefügt != NULL)
+    while (stelle != NULL && spf_stelle_eingefügt(stelle) != NULL)
     {
-        stelle = &stelle->eingefügt->von;
+        stelle = &spf_stelle_eingefügt(stelle)->von;
     }
     return stelle;
 }
@@ -74,7 +73,7 @@ spf_stelle_ursprung(const SPF_stelle_t* stelle)
 const char*
 spf_spanne_daten(SPF_spanne_t spanne)
 {
-    return spanne.von.text.daten != NULL ? spanne.von.text.daten + spanne.von.versatz : NULL;
+    return spf_stelle_text(&spanne.von).daten != NULL ? spf_stelle_text(&spanne.von).daten + spanne.von.versatz : NULL;
 }
 
 BIS_text_t
@@ -104,7 +103,7 @@ spf_spanne_länge_berechnen(SPF_spanne_t *spanne)
         return;
     }
 
-    if (spanne->von.text.daten == NULL)
+    if (spf_stelle_text(&spanne->von).daten == NULL)
     {
         spanne->länge = 0;
         return;
@@ -117,9 +116,9 @@ spf_spanne_länge_berechnen(SPF_spanne_t *spanne)
     {
         von = 0;
     }
-    if (bis > (g32)spanne->von.text.größe)
+    if (bis > (g32)spf_stelle_text(&spanne->von).größe)
     {
-        bis = (g32)spanne->von.text.größe;
+        bis = (g32)spf_stelle_text(&spanne->von).größe;
     }
 
     spanne->länge = bis > von ? (bis - von) : 0;
@@ -141,7 +140,7 @@ spf_spanne_ausgeben(SPF_spanne_t spanne, FILE *ausgabe)
         return;
     }
 
-    if (spanne.länge > 0 && spanne.von.text.daten != NULL)
+    if (spanne.länge > 0 && spf_stelle_text(&spanne.von).daten != NULL)
     {
         fprintf(ausgabe, "%.*s", spanne.länge, spf_spanne_daten(spanne));
     }

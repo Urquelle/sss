@@ -705,15 +705,15 @@ lsp_spanne_als_bereich_schreiben(
     SPF_quelle_position_t p_bis = { .zeile = 1, .spalte_utf16 = 1 };
 
     if (quelle != NULL && quelle->inhalt.daten != NULL &&
-        (spanne.von.quelldatei.größe <= 0 || lsp_pfade_gleich(spanne.von.quelldatei, quelle->name)))
+        (spf_stelle_datei(&spanne.von).größe <= 0 || lsp_pfade_gleich(spf_stelle_datei(&spanne.von), quelle->name)))
     {
         p_von = spf_quelle_position(quelle, start_byte);
         p_bis = spf_quelle_position(quelle, ende_byte);
     }
-    else if (spanne.von.text.daten != NULL && spanne.von.text.größe > 0)
+    else if (spf_stelle_text(&spanne.von).daten != NULL && spf_stelle_text(&spanne.von).größe > 0)
     {
-        p_von = spf_quelle_position_aus_text(spanne.von.text, start_byte);
-        p_bis = spf_quelle_position_aus_text(spanne.von.text, ende_byte);
+        p_von = spf_quelle_position_aus_text(spf_stelle_text(&spanne.von), start_byte);
+        p_bis = spf_quelle_position_aus_text(spf_stelle_text(&spanne.von), ende_byte);
     }
 
     lsp_bereich_schreiben(s, p_von.zeile - 1, p_von.spalte_utf16 - 1, p_bis.zeile - 1, p_bis.spalte_utf16 - 1);
@@ -876,16 +876,16 @@ static void
 lsp_meldungstext_schreiben(BIS_json_schreiber_t* body, const SPF_meldung_t* m)
 {
     const SPF_stelle_t* stelle = &m->spanne.von;
-    if (stelle->eingefügt == NULL)
+    if (spf_stelle_eingefügt(stelle) == NULL)
     {
         bis_json_schreiber_str(body, m->fehler->text);
         return;
     }
-    SPF_quelle_position_t ort = spf_quelle_position_aus_text(stelle->text, stelle->versatz);
+    SPF_quelle_position_t ort = spf_quelle_position_aus_text(spf_stelle_text(stelle), stelle->versatz);
     char puffer[2048];
     int n = snprintf(puffer, sizeof(puffer), "%.*s (im eingefügten Code: %.*s)",
         (int)m->fehler->text.größe, m->fehler->text.daten,
-        (int)(ort.zeilen_ende_byte - ort.zeilen_anfang_byte), stelle->text.daten + ort.zeilen_anfang_byte);
+        (int)(ort.zeilen_ende_byte - ort.zeilen_anfang_byte), spf_stelle_text(stelle).daten + ort.zeilen_anfang_byte);
     if (n < 0 || n >= (int)sizeof(puffer))
     {
         bis_json_schreiber_str(body, m->fehler->text);
@@ -1038,9 +1038,9 @@ lsp_diagnosen_senden(
 
                 // Was in eingefügtem Code steht, zeigt der Editor am `#einfügen`
                 const SPF_spanne_t* sichtbar = &m->spanne;
-                while (sichtbar->von.eingefügt != NULL)
+                while (spf_stelle_eingefügt(&sichtbar->von) != NULL)
                 {
-                    sichtbar = sichtbar->von.eingefügt;
+                    sichtbar = spf_stelle_eingefügt(&sichtbar->von);
                 }
                 bis_json_schreiber_cstr(&body, "{\"range\":");
                 lsp_spanne_als_bereich_schreiben(&body, dok->quelle, *sichtbar);
@@ -1095,11 +1095,11 @@ lsp_knoten_in_dokument(const SPF_lsp_dokument_t* dok, SPF_spanne_t sp)
     {
         return false;
     }
-    if (sp.von.quelldatei.daten == NULL || sp.von.quelldatei.größe <= 0)
+    if (spf_stelle_datei(&sp.von).daten == NULL || spf_stelle_datei(&sp.von).größe <= 0)
     {
         return true;
     }
-    return lsp_pfade_gleich(sp.von.quelldatei, dok->quelle->name);
+    return lsp_pfade_gleich(spf_stelle_datei(&sp.von), dok->quelle->name);
 }
 
 static const char*
@@ -1665,7 +1665,7 @@ static BIS_text_t
 lsp_dok_ab(LSP_dok_t* doku, BIS_text_t name, SPF_spanne_t anker, g32 art)
 {
     const SPF_verzeichnis_t* verzeichnis = doku->dok->verzeichnis;
-    if (verzeichnis == NULL || anker.von.quelldatei.daten == NULL)
+    if (verzeichnis == NULL || spf_stelle_datei(&anker.von).daten == NULL)
     {
         return (BIS_text_t){0};
     }
@@ -1676,7 +1676,7 @@ lsp_dok_ab(LSP_dok_t* doku, BIS_text_t name, SPF_spanne_t anker, g32 art)
         const SPF_name_stelle_t* s = bis_sf_element(&verzeichnis->stellen, i);
         if (s->ist_deklaration && s->von >= anker.von.versatz && (dekl == NULL || s->von < dekl->von) &&
             (art == 0 || s->art == art) && bis_text_ist_gleich(s->name, name) &&
-            lsp_pfade_gleich(s->datei, anker.von.quelldatei))
+            lsp_pfade_gleich(s->datei, spf_stelle_datei(&anker.von)))
         {
             dekl = s;
         }
@@ -1723,7 +1723,7 @@ lsp_erweiterung_fragen(
 static w32
 lsp_ist_erfunden(const SEM_symbol_t* sym)
 {
-    return sem_symbol_anker(sym).erzeugt;
+    return sem_symbol_anker(sym).von.erzeugt;
 }
 
 // --- LSP Handler: hover, definition, completion, documentSymbol ---
@@ -2619,7 +2619,7 @@ lsp_document_symbol_behandeln(
                 SYN_knoten_t* nk = (SYN_knoten_t*)bis_feld_zgr_element(dekl->deklaration->namen, 0);
                 if (nk != NULL && nk->ausdruck != NULL)
                 {
-                    if (nk->spanne.erzeugt)
+                    if (nk->spanne.von.erzeugt)
                     {
                         continue; // ein Name, den nur eine Erweiterung kennt
                     }

@@ -38,6 +38,26 @@ spf_parallel_text_kopieren(BIS_speicher_t* speicher, BIS_text_t t)
     return erg;
 }
 
+static SPF_spanne_t
+spf_parallel_spanne_klonen(BIS_speicher_t* ziel, SPF_spanne_t spanne)
+{
+    const SPF_quelle_t* alt = spanne.von.quelle;
+    if (alt == NULL)
+    {
+        return spanne;
+    }
+    SPF_quelle_t* neu = spf_quelle(
+        ziel, spf_parallel_text_kopieren(ziel, alt->name), spf_parallel_text_kopieren(ziel, alt->inhalt));
+    if (neu != NULL && alt->eingefügt != NULL)
+    {
+        SPF_spanne_t* eingefügt = ziel->Anfordern(ziel, sizeof(SPF_spanne_t));
+        *eingefügt = spf_parallel_spanne_klonen(ziel, *alt->eingefügt);
+        neu->eingefügt = eingefügt;
+    }
+    spanne.von.quelle = neu;
+    return spanne;
+}
+
 static SPF_meldung_t*
 spf_parallel_meldung_klonen(BIS_speicher_t* ziel, const SPF_meldung_t* quelle)
 {
@@ -46,15 +66,7 @@ spf_parallel_meldung_klonen(BIS_speicher_t* ziel, const SPF_meldung_t* quelle)
         return NULL;
     }
 
-    SPF_spanne_t sp = quelle->spanne;
-    if (sp.von.quelldatei.daten != NULL && sp.von.quelldatei.größe > 0)
-    {
-        sp.von.quelldatei = spf_parallel_text_kopieren(ziel, sp.von.quelldatei);
-    }
-    if (sp.von.text.daten != NULL && sp.von.text.größe > 0)
-    {
-        sp.von.text = spf_parallel_text_kopieren(ziel, sp.von.text);
-    }
+    SPF_spanne_t sp = spf_parallel_spanne_klonen(ziel, quelle->spanne);
 
     BIS_text_t fehler_text = spf_parallel_text_kopieren(ziel, quelle->fehler->text);
     SPF_fehler_t* f = spf_fehler_mit_schwere(ziel, fehler_text, quelle->fehler->kennung, quelle->fehler->schwere);

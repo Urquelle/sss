@@ -295,7 +295,7 @@ sem_annahme_melden(SEM_wk_t* wk, const SYN_knoten_t* knoten, BIS_text_t name)
         if (m != NULL && m->fehler != NULL && m->fehler->kennung == SPF_FEHLER_KENNUNG_ANNAHME_WIRKUNG &&
             m->spanne.von.versatz == knoten->spanne.von.versatz &&
             m->spanne.bis.versatz == knoten->spanne.bis.versatz &&
-            bis_text_ist_gleich(m->spanne.von.quelldatei, knoten->spanne.von.quelldatei))
+            bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), spf_stelle_datei(&knoten->spanne.von)))
         {
             return;
         }

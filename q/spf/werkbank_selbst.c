@@ -202,7 +202,7 @@ wb_selbst_ort_schlüssel(
     {
         int n = snprintf(puffer, sizeof(puffer), "@%lld:", (long long)dekl->spanne.von.versatz);
         BIS_text_t ort = wb_selbst_verbinden(
-            sp, präfix, dekl->spanne.von.quelldatei, "",
+            sp, präfix, spf_stelle_datei(&dekl->spanne.von), "",
             wb_selbst_verbinden(sp, "", spf_sem_zone_modulkennung(zone), "", wb_selbst_arena_text(sp, puffer, n)));
         return wb_selbst_verbinden(sp, "", ort, "", name);
     }

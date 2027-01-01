@@ -60,14 +60,14 @@ senker_selbst_dauerhaft(SPF_senker_t* s, const SPF_senker_selbst_t* e)
         return senker_selbst_verbinden(s, "M", e->modul->name, "", spf_sem_zone_modulkennung(e->modul));
     }
     BIS_text_t signatur = e->signatur != NULL ? senker_selbst_typ_text(s, e->signatur, true, 0) : bis_text("");
-    if (e->dekl == NULL || e->dekl->spanne.von.text.daten == NULL)
+    if (e->dekl == NULL || spf_stelle_text(&e->dekl->spanne.von).daten == NULL)
     {
         return senker_selbst_verbinden(s, "", e->name, " ", signatur);
     }
     char puffer[40];
     int n = snprintf(puffer, sizeof(puffer), "@%lld ", (long long)e->dekl->spanne.von.versatz);
     BIS_text_t ort = senker_selbst_verbinden(
-        s, "", e->dekl->spanne.von.quelldatei, "", senker_selbst_verbinden(
+        s, "", spf_stelle_datei(&e->dekl->spanne.von), "", senker_selbst_verbinden(
             s, "", spf_sem_zone_modulkennung(e->zone), "", senker_selbst_text(s, puffer, n)));
     return senker_selbst_verbinden(s, "", ort, "", senker_selbst_verbinden(s, "", e->name, " ", signatur));
 }
@@ -1142,7 +1142,7 @@ spf_senker_selbst_prüfen(SPF_senker_t* s, BIS_text_t start_name)
         {
             SPF_senker_selbst_verwendung_t* v = bis_sf_element(&s->selbst_verwendungen, i);
             w32 im_modul = modul != NULL &&
-                bis_text_ist_gleich(v->spanne.von.quelldatei, modul->spanne.von.quelldatei);
+                bis_text_ist_gleich(spf_stelle_datei(&v->spanne.von), spf_stelle_datei(&modul->spanne.von));
             if (!erreicht[v->routine_id] || im_modul != (durchgang == 1))
             {
                 continue;

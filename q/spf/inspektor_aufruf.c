@@ -373,7 +373,7 @@ ins_aufruf_auswerten(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg)
 {
     SPF_inspektor_t* i = c->i;
     const INS_rahmen_t* r = ins_rahmen_suchen(i, c->rahmen);
-    BIS_text_t quelle = k->spanne.von.text;
+    BIS_text_t quelle = spf_stelle_text(&k->spanne.von);
     BIS_text_t text = { .daten = quelle.daten + k->spanne.von.versatz,
         .größe = k->spanne.bis.versatz - k->spanne.von.versatz };
     c->mit_aufruf = true;

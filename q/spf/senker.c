@@ -137,14 +137,14 @@ senker_block_abgeschlossen(SPF_senker_t* s)
 static SPF_ir_ort_t
 senker_ir_ort(SPF_senker_t* s, const SPF_stelle_t* stelle)
 {
-    if (stelle->text.daten == NULL)
+    if (spf_stelle_text(stelle).daten == NULL)
     {
         return (SPF_ir_ort_t){0};
     }
-    if (s->ort_quelle_daten != stelle->text.daten)
+    if (s->ort_quelle_daten != spf_stelle_text(stelle).daten)
     {
-        s->ort_quelle_daten = stelle->text.daten;
-        s->ort_quelle = spf_ir_quelle_eintragen(s->speicher, s->modul, stelle->quelldatei, stelle->text);
+        s->ort_quelle_daten = spf_stelle_text(stelle).daten;
+        s->ort_quelle = spf_ir_quelle_eintragen(s->speicher, s->modul, spf_stelle_datei(stelle), spf_stelle_text(stelle));
     }
     return (SPF_ir_ort_t){ .quelle = s->ort_quelle, .versatz = stelle->versatz };
 }
@@ -152,7 +152,7 @@ senker_ir_ort(SPF_senker_t* s, const SPF_stelle_t* stelle)
 static void
 senker_ort_setzen(SPF_senker_t* s, const SYN_knoten_t* knoten)
 {
-    if (knoten != NULL && knoten->spanne.von.text.daten != NULL)
+    if (knoten != NULL && spf_stelle_text(&knoten->spanne.von).daten != NULL)
     {
         s->ort = knoten->spanne.von;
     }
@@ -162,7 +162,7 @@ senker_ort_setzen(SPF_senker_t* s, const SYN_knoten_t* knoten)
 static void
 senker_ort_ans_ende_setzen(SPF_senker_t* s, const SYN_knoten_t* knoten)
 {
-    if (knoten != NULL && knoten->spanne.von.text.daten != NULL && knoten->spanne.bis.versatz > 0)
+    if (knoten != NULL && spf_stelle_text(&knoten->spanne.von).daten != NULL && knoten->spanne.bis.versatz > 0)
     {
         s->ort = knoten->spanne.von;
         s->ort.versatz = knoten->spanne.bis.versatz - 1;
@@ -668,10 +668,10 @@ senker_rufstelle(SPF_senker_t* s)
     // Diese Routinen und alles, was sie rufen, stehen über der Stelle, um die es geht
     if (!s->in_ortsroutine && id != s->stapelverlauf - 1 && id != s->panik_melden - 1 && id != s->panik_grund_melden - 1)
     {
-        spf_quelle_zeiger_setzen(&s->ort_zeiger, s->ort.text, s->ort.versatz, &neu.zeile, &neu.spalte);
+        spf_quelle_zeiger_setzen(&s->ort_zeiger, spf_stelle_text(&s->ort), s->ort.versatz, &neu.zeile, &neu.spalte);
         neu.routine = spf_ir_text_internieren(s->speicher, s->modul, spf_ir_kurzname(s->aktuelle_routine->name));
         neu.datei = spf_ir_text_internieren(s->speicher, s->modul,
-            s->ort.quelldatei.daten != NULL ? s->ort.quelldatei : bis_text(""));
+            spf_stelle_datei(&s->ort).daten != NULL ? spf_stelle_datei(&s->ort) : bis_text(""));
     }
     bis_sf_hinzufügen(s->speicher, &s->modul->rufstellen, neu);
     s->rufstelle = (g32)bis_sf_anzahl(&s->modul->rufstellen);
@@ -721,8 +721,8 @@ senker_panik_ruf(SPF_senker_t* s, g32 ziel, g32 erstes)
 {
     g32 zeile = 0;
     g32 spalte = 0;
-    spf_quelle_zeiger_setzen(&s->ort_zeiger, s->ort.text, s->ort.versatz, &zeile, &spalte);
-    BIS_text_t datei = s->ort.quelldatei.daten != NULL ? s->ort.quelldatei : bis_text("");
+    spf_quelle_zeiger_setzen(&s->ort_zeiger, spf_stelle_text(&s->ort), s->ort.versatz, &zeile, &spalte);
+    BIS_text_t datei = spf_stelle_datei(&s->ort).daten != NULL ? spf_stelle_datei(&s->ort) : bis_text("");
     g32 werte[4];
     werte[0] = erstes;
     werte[1] = senker_panik_text(s, datei);
@@ -750,7 +750,7 @@ senker_panik_ruf(SPF_senker_t* s, g32 ziel, g32 erstes)
 static g32
 senker_panik_ortsroutine(SPF_senker_t* s)
 {
-    if (s->ort_routine > 0 && s->ort_routine_text == (const n8*)s->ort.text.daten &&
+    if (s->ort_routine > 0 && s->ort_routine_text == (const n8*)spf_stelle_text(&s->ort).daten &&
         s->ort_routine_versatz == s->ort.versatz)
     {
         return s->ort_routine - 1;
@@ -791,7 +791,7 @@ senker_panik_ortsroutine(SPF_senker_t* s)
     s->aktuelle_routine = alt_routine;
     s->aktueller_block = alt_block;
     s->ort_routine = r->id + 1;
-    s->ort_routine_text = (const n8*)s->ort.text.daten;
+    s->ort_routine_text = (const n8*)spf_stelle_text(&s->ort).daten;
     s->ort_routine_versatz = s->ort.versatz;
     return r->id;
 }
@@ -6675,7 +6675,7 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
     }
     SPF_ir_bibliothek_t eintrag = {
         .name = bibliothek->deklaration->fremd_bibliothek,
-        .quelldatei = spf_stelle_ursprung(&bibliothek->spanne.von)->quelldatei, // daneben wird sie gesucht
+        .quelldatei = spf_stelle_datei(spf_stelle_ursprung(&bibliothek->spanne.von)), // daneben wird sie gesucht
     };
     n64 anz = bis_sf_anzahl(&s->modul->bibliotheken);
     for (n64 i = 0; i < anz; ++i)
@@ -6866,7 +6866,7 @@ senker_hlsl_übersetzen(SPF_senker_t* s)
         if (imp->ist_generisch_vorlage || imp->verworfen || imp->geerbt_feld.größe > 0 || imp->vertrag_typ == NULL ||
             imp->ziel_typ == NULL || imp->vertrag_typ->symbol == NULL || imp->vertrag_typ->deklaration == NULL ||
             !bis_text_ist_gleich(imp->vertrag_typ->symbol->name, bis_text("Shader")) ||
-            !spf_syn_pfad_ist_mitgeliefert(imp->vertrag_typ->deklaration->spanne.von.quelldatei))
+            !spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&imp->vertrag_typ->deklaration->spanne.von)))
         {
             continue;
         }
@@ -6876,7 +6876,7 @@ senker_hlsl_übersetzen(SPF_senker_t* s)
         g32 fragment = senker_hlsl_methode(s, imp, "Fragment", NULL);
         if (quelle_id == SPF_IR_ROUTINE_UNGÜLTIG || vertex == SPF_IR_ROUTINE_UNGÜLTIG ||
             fragment == SPF_IR_ROUTINE_UNGÜLTIG ||
-            !spf_syn_pfad_ist_mitgeliefert(quelle->deklaration->spanne.von.quelldatei))
+            !spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&quelle->deklaration->spanne.von)))
         {
             continue; // eine eigene `HlslQuelle` bleibt, wie sie ist
         }
@@ -7725,7 +7725,7 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
         {
             SYN_knoten_t* namensknoten = bis_feld_zgr_element(dekl->deklaration->namen, 0);
             if (bis_text_ist_gleich(SynAusdr_Text(namensknoten).wert, bis_text("HlslÜbersetzung")) &&
-                spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+                spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
             {
                 s->hlsl_aktiv = true;
             }
@@ -7835,21 +7835,21 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
             senker_modul_symbol_hinzufügen(s, eintrag);
 
             if (bis_text_ist_gleich(SynAusdr_Text(name_knoten).wert, bis_text("StandardWirtAbschluss")) &&
-                spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+                spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
             {
                 s->abschluss_routine = r->id + 1;
             }
 
-            if (senker_selbst_ist_aufruf(kurz_name) && spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+            if (senker_selbst_ist_aufruf(kurz_name) && spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
             {
-                senker_selbst_aufruf_merken(s, kurz_name, dekl->spanne.von.quelldatei, r->id, r_dt);
+                senker_selbst_aufruf_merken(s, kurz_name, spf_stelle_datei(&dekl->spanne.von), r->id, r_dt);
             }
 
             if ((bis_text_ist_gleich(kurz_name, bis_text("Panik")) ||
                  bis_text_ist_gleich(kurz_name, bis_text("PanikMelden")) ||
                  bis_text_ist_gleich(kurz_name, bis_text("PanikGrundMelden")) ||
                  bis_text_ist_gleich(kurz_name, bis_text("Stapelverlauf"))) &&
-                spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+                spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
             {
                 if (bis_text_ist_gleich(kurz_name, bis_text("Panik")))
                 {
@@ -9645,7 +9645,7 @@ senker_umgebung_standard_setzen(SPF_senker_t* s, const SEM_umgebung_feld_t* feld
         return;
     }
     // Ein `#!` rechnet den Standardwert erst aus, in dem es steht
-    if (s->ausführen != NULL && s->ausführen->spanne.von.text.daten == init->spanne.von.text.daten &&
+    if (s->ausführen != NULL && spf_stelle_text(&s->ausführen->spanne.von).daten == spf_stelle_text(&init->spanne.von).daten &&
         s->ausführen->spanne.von.versatz >= init->spanne.von.versatz &&
         s->ausführen->spanne.bis.versatz <= init->spanne.bis.versatz)
     {

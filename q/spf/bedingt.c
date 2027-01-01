@@ -2348,9 +2348,9 @@ bed_fehler_übertragen(BED_t* b, SPF_diagnostik_t* quelle, SPF_spanne_t ziel, w3
         }
         fehler = true;
         // Ein Fehler in eingefügtem Code liegt im Ausdruck, wenn dessen `#einfügen` darin steht
-        for (const SPF_spanne_t* s = &m->spanne; s != NULL; s = s->von.eingefügt)
+        for (const SPF_spanne_t* s = &m->spanne; s != NULL; s = spf_stelle_eingefügt(&s->von))
         {
-            if (bis_text_ist_gleich(s->von.quelldatei, ziel.von.quelldatei)
+            if (bis_text_ist_gleich(spf_stelle_datei(&s->von), spf_stelle_datei(&ziel.von))
                 && s->von.versatz >= ziel.von.versatz && s->von.versatz <= ziel.bis.versatz)
             {
                 bis_feld_zgr_hinzufügen(b->speicher, &b->semantik->diagnostik->meldungen, m);

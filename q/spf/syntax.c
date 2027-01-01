@@ -5631,7 +5631,7 @@ static w32
 spf_syn_zeile_schon_gemeldet(const SPF_syntax_t* syntax, SPF_spanne_t spanne)
 {
     g32 anzahl = bis_feld_anzahl(syntax->diagnostik.meldungen);
-    if (anzahl < 1 || spanne.von.text.daten == NULL)
+    if (anzahl < 1 || spf_stelle_text(&spanne.von).daten == NULL)
     {
         return false;
     }
@@ -5643,7 +5643,7 @@ spf_syn_zeile_schon_gemeldet(const SPF_syntax_t* syntax, SPF_spanne_t spanne)
     }
     for (g32 i = letzte->spanne.von.versatz; i < spanne.von.versatz; ++i)
     {
-        if (spanne.von.text.daten[i] == '\n')
+        if (spf_stelle_text(&spanne.von).daten[i] == '\n')
         {
             return false;
         }

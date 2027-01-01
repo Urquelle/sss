@@ -644,7 +644,7 @@ syn_knoten_zeichen(const SYN_knoten_t* k)
 BIS_text_t
 syn_knoten_quelltext(const SYN_knoten_t* k)
 {
-    if (k == NULL || k->spanne.von.text.daten == NULL || k->spanne.von.text.größe <= 0)
+    if (k == NULL || spf_stelle_text(&k->spanne.von).daten == NULL || spf_stelle_text(&k->spanne.von).größe <= 0)
     {
         return bis_text("");
     }
@@ -652,13 +652,13 @@ syn_knoten_quelltext(const SYN_knoten_t* k)
     g32 ende = k->spanne.bis.versatz;
     if (anfang < 0) anfang = 0;
     if (ende < anfang) ende = anfang + (k->spanne.länge > 0 ? k->spanne.länge : 0);
-    if (ende > k->spanne.von.text.größe) ende = k->spanne.von.text.größe;
+    if (ende > spf_stelle_text(&k->spanne.von).größe) ende = spf_stelle_text(&k->spanne.von).größe;
     if (anfang >= ende)
     {
         return bis_text("");
     }
     return (BIS_text_t){
-        .daten = k->spanne.von.text.daten + anfang,
+        .daten = spf_stelle_text(&k->spanne.von).daten + anfang,
         .größe = ende - anfang,
         .länge = ende - anfang,
     };
@@ -688,8 +688,8 @@ syn_knoten_ort(const SYN_knoten_t* k)
     {
         return ort;
     }
-    ort.datei = k->spanne.von.quelldatei;
-    BIS_text_t quelle = k->spanne.von.text;
+    ort.datei = spf_stelle_datei(&k->spanne.von);
+    BIS_text_t quelle = spf_stelle_text(&k->spanne.von);
     if (quelle.daten != NULL && quelle.größe > 0)
     {
         g32 anfang = k->spanne.von.versatz;

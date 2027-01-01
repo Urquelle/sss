@@ -224,7 +224,7 @@ static SPF_spanne_t
 erw_spanne(const SPF_lexer_t* lexer, g64 anfang, g64 ende)
 {
     SPF_spanne_t erg = spf_spanne();
-    erg.von = (SPF_stelle_t){ .quelldatei = lexer->quelle, .text = lexer->inhalt, .versatz = (g32)anfang };
+    erg.von = (SPF_stelle_t){ .quelle = lexer->quelle_daten, .versatz = (g32)anfang };
     erg.bis.versatz = (g32)ende;
     spf_spanne_länge_berechnen(&erg);
     return erg;
@@ -295,8 +295,6 @@ erw_sss(SSS_lauf_t* lauf, int64_t anfang, int64_t ende)
     innen.inhalt.größe = lauf->ab + ende;
     innen.index = (n32)(lauf->ab + anfang);
     innen.tiefe += 1;
-    g32 glied_ab = bis_feld_anzahl(*lauf->glieder);
-    g32 meldung_ab = bis_feld_anzahl(innen.diagnostik.meldungen);
     g32 klammern = 0;
     for (;;)
     {
@@ -312,14 +310,6 @@ erw_sss(SSS_lauf_t* lauf, int64_t anfang, int64_t ende)
         {
             spf_lexer_glied_einlesen(sp, &innen, lauf->glieder, z);
         }
-    }
-    for (g32 i = glied_ab; i < bis_feld_anzahl(*lauf->glieder); ++i)
-    {
-        ((SPF_glied_t*)bis_feld_zgr_element(*lauf->glieder, i))->spanne.von.text = lexer->inhalt;
-    }
-    for (g32 i = meldung_ab; i < bis_feld_anzahl(innen.diagnostik.meldungen); ++i)
-    {
-        ((SPF_meldung_t*)bis_feld_zgr_element(innen.diagnostik.meldungen, i))->spanne.von.text = lexer->inhalt;
     }
     lexer->diagnostik = innen.diagnostik;
     lexer->nächste_glied_id = innen.nächste_glied_id;
@@ -342,11 +332,11 @@ erw_melden_bereich(SSS_lauf_t* lauf, uint32_t schwere, int64_t anfang, int64_t e
     // Ein Bereich außerhalb ist kein Grund, die Meldung zu verschlucken: Dann gilt sie dem nächsten Zeichen darin
     anfang = anfang < 0 ? 0 : anfang > länge ? länge : anfang;
     ende = ende < anfang ? anfang : ende > länge ? länge : ende;
-    while (anfang > 0 && !erw_zeichengrenze(s.von.text, ab + anfang))
+    while (anfang > 0 && !erw_zeichengrenze(spf_stelle_text(&s.von), ab + anfang))
     {
         anfang -= 1;
     }
-    while (ende < länge && !erw_zeichengrenze(s.von.text, ab + ende))
+    while (ende < länge && !erw_zeichengrenze(spf_stelle_text(&s.von), ab + ende))
     {
         ende += 1;
     }
@@ -362,7 +352,7 @@ erw_text_lexen(SSS_lauf_t* lauf, BIS_text_t text, SPF_spanne_t spanne, w32 vorla
     BIS_Feld(SPF_glied_t)* glieder)
 {
     BIS_speicher_t* sp = lauf->schöpfer->pspeicher;
-    SPF_lexer_t* lexer = spf_lexer(sp, spanne.von.quelldatei, erw_text_kopieren(sp, text.daten, text.größe));
+    SPF_lexer_t* lexer = spf_lexer(sp, spf_stelle_datei(&spanne.von), erw_text_kopieren(sp, text.daten, text.größe));
     lexer->intern = lauf->schöpfer->intern;
     lexer->vorlage = vorlage;
     for (;;)
@@ -379,7 +369,7 @@ erw_text_lexen(SSS_lauf_t* lauf, BIS_text_t text, SPF_spanne_t spanne, w32 vorla
             SPF_glied_t* g = bis_feld_zgr_element(*glieder, i);
             g->spanne = spanne;
             // Ein Name steht hier nicht im Quelltext: Verweise und Umbenennen dürfen ihn nicht suchen
-            g->spanne.erzeugt = vorlage || g->art == SPF_GLIED_BEZEICHNER;
+            g->spanne.von.erzeugt = vorlage || g->art == SPF_GLIED_BEZEICHNER;
         }
         if (!weiter)
         {
@@ -667,7 +657,7 @@ spf_erweiterungen_ausleihen(
 {
     BIS_speicher_t* sp = schöpfer->pspeicher;
     schöpfer->erweiterungen = woher->erweiterungen;
-    const SPF_datei_erweiterung_t* da = spf_erweiterung_der_datei(woher, stelle->quelldatei, stelle->versatz, 0);
+    const SPF_datei_erweiterung_t* da = spf_erweiterung_der_datei(woher, spf_stelle_datei(stelle), stelle->versatz, 0);
     for (g32 i = 1; da != NULL; ++i)
     {
         SPF_datei_erweiterung_t* kopie = sp->Anfordern(sp, sizeof(SPF_datei_erweiterung_t));
@@ -680,7 +670,7 @@ spf_erweiterungen_ausleihen(
             memcpy(kopie->merken, da->merken, (size_t)da->merken_größe);
         }
         bis_sf_hinzufügen(sp, &lexer->aktive, kopie);
-        da = spf_erweiterung_der_datei(woher, stelle->quelldatei, stelle->versatz, i);
+        da = spf_erweiterung_der_datei(woher, spf_stelle_datei(stelle), stelle->versatz, i);
     }
 }
 
@@ -752,7 +742,7 @@ erw_stempeln(SSS_lauf_t* lauf, SYN_knoten_t* knoten, const SYN_eigener_t* kinder
         const SYN_knoten_t* kind = bis_feld_zgr_element(kinder->kinder, i);
         if (kind->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && kind->spanne.von.versatz == knoten->spanne.von.versatz &&
             bis_text_ist_gleich(kind->ausdruck->bezeichner.wert, knoten->ausdruck->bezeichner.wert) &&
-            bis_text_ist_gleich(kind->spanne.von.quelldatei, knoten->spanne.von.quelldatei))
+            bis_text_ist_gleich(spf_stelle_datei(&kind->spanne.von), spf_stelle_datei(&knoten->spanne.von)))
         {
             stempel = kind->eingriffe;
             break;
@@ -804,7 +794,8 @@ erw_vorlage(SSS_lauf_t* lauf, uint32_t ort, SSS_text_t text, SSS_knoten_t* eigen
             g->art = SPF_GLIED_BEZEICHNER;
             g->text = kind->ausdruck->bezeichner.wert;
             g->spanne = *s;
-            g->ist_eskapiert = s->länge > 0 && s->von.text.daten != NULL && s->von.text.daten[s->von.versatz] == '@';
+            const char* daten = spf_spanne_daten(*s);
+            g->ist_eskapiert = s->länge > 0 && daten != NULL && daten[0] == '@';
         }
     }
 
@@ -1086,7 +1077,7 @@ spf_erweiterung_lesen(SPF_syntax_t* syntax, g32 ort, SYN_knoten_t* links)
     SSS_lauf_t lauf = {
         .phase = ERW_PHASE_LESEN, .speicher = sp, .schöpfer = schöpfer, .von = von, .erweiterung = von->erweiterung,
         .syntax = syntax, .anfang = anfang, .diagnostik = &syntax->diagnostik, .hier = anfang->spanne,
-        .quelle = syntax->quelle, .inhalt = anfang->spanne.von.text,
+        .quelle = syntax->quelle, .inhalt = spf_stelle_text(&anfang->spanne.von),
         .bindung = ort == SSS_ORT_OPERATOR ? (g32)anfang->eigen->stärke + 1 : 0,
     };
     SYN_knoten_t* erg = NULL;
@@ -1262,7 +1253,7 @@ spf_erweiterung_knoten_ersetzen(SEM_t* semantik, SYN_knoten_t* knoten)
     SSS_lauf_t lauf = {
         .phase = ERW_PHASE_ERSETZEN, .speicher = schöpfer->pspeicher, .schöpfer = schöpfer, .semantik = semantik,
         .von = eigener->von, .erweiterung = eigener->von->erweiterung, .diagnostik = semantik->diagnostik,
-        .hier = knoten->spanne, .quelle = knoten->spanne.von.quelldatei, .inhalt = knoten->spanne.von.text,
+        .hier = knoten->spanne, .quelle = spf_stelle_datei(&knoten->spanne.von), .inhalt = spf_stelle_text(&knoten->spanne.von),
     };
     SYN_knoten_t alt = *knoten;
     SSS_knoten_t wurzel = { .knoten = &alt };

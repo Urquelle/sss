@@ -135,7 +135,7 @@ senker_rumpf_prüfen(SPF_senker_t* s, const n8* erreicht, g32 start_id)
                     }
                     else if (durchgang == 2)
                     {
-                        SPF_spanne_t spanne = { .von = { .quelldatei = q->name, .text = q->inhalt, .versatz = anw->ort.versatz } };
+                        SPF_spanne_t spanne = { .von = { .quelle = q->verweis, .versatz = anw->ort.versatz } };
                         g32 ende = anw->ort.versatz; // hinter dem Namen, `Ersteller/Rumpf`
                         while (ende < q->inhalt.größe && q->inhalt.daten[ende] != '(' && !spf_syn_ist_leerraum(q->inhalt.daten[ende]))
                         {

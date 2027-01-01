@@ -32,7 +32,7 @@ sem_selbst_eingebaut(const SEM_symbol_t* symbol)
 static w32
 sem_selbst_ist_modul_datei(SPF_spanne_t ort, const SYN_knoten_t* dekl)
 {
-    return dekl != NULL && bis_text_ist_gleich(ort.von.quelldatei, dekl->spanne.von.quelldatei);
+    return dekl != NULL && bis_text_ist_gleich(spf_stelle_datei(&ort.von), spf_stelle_datei(&dekl->spanne.von));
 }
 
 // Der Name am Anfang von `a/b`, `a[i]` und `*a`; er entscheidet, ob der Ausdruck ein Typ oder ein Wert ist
@@ -75,7 +75,7 @@ sem_selbst_enthält_datei(const SYN_asb_t* asb, BIS_text_t quelldatei)
     for (g32 i = 0; asb != NULL && i < bis_feld_anzahl(asb->anweisungen); ++i)
     {
         SYN_knoten_t* k = bis_feld_zgr_element(asb->anweisungen, i);
-        if (bis_text_ist_gleich(spf_stelle_ursprung(&k->spanne.von)->quelldatei, quelldatei))
+        if (bis_text_ist_gleich(spf_stelle_datei(spf_stelle_ursprung(&k->spanne.von)), quelldatei))
         {
             return true;
         }
@@ -100,7 +100,7 @@ static void
 sem_selbst_modul_zu_datei(
     SEM_t* semantik, const SPF_stelle_t* stelle, const SEM_zone_t* innen, SYN_asb_t** asb, SEM_zone_t** zone)
 {
-    BIS_text_t quelldatei = spf_stelle_ursprung(stelle)->quelldatei;
+    BIS_text_t quelldatei = spf_stelle_datei(spf_stelle_ursprung(stelle));
     SPF_modul_speicher_t* ms = semantik->schöpfer != NULL ? semantik->schöpfer->module : NULL;
     SPF_modul_t* erstes = NULL;
     // Das Modul, das gerade analysiert wird, steht noch ohne Syntaxbaum im Modulspeicher

@@ -96,7 +96,7 @@ static BIS_text_t
 sem_lambda_name(
     BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, const char* art, BIS_text_t schlüssel)
 {
-    BIS_text_t datei = spanne.von.quelldatei;
+    BIS_text_t datei = spf_stelle_datei(&spanne.von);
     g64 anfang = 0;
     for (g64 i = 0; i < datei.größe; ++i)
     {
@@ -105,8 +105,8 @@ sem_lambda_name(
             anfang = i + 1;
         }
     }
-    g32 zeile = spanne.von.text.daten != NULL && spanne.von.text.größe > 0
-        ? spf_quelle_position_aus_text(spanne.von.text, spanne.von.versatz).zeile
+    g32 zeile = spf_stelle_text(&spanne.von).daten != NULL && spf_stelle_text(&spanne.von).größe > 0
+        ? spf_quelle_position_aus_text(spf_stelle_text(&spanne.von), spanne.von.versatz).zeile
         : 0;
     char text[256];
     snprintf(text, sizeof(text), "%s@%.*s:%d", art,

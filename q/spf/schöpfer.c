@@ -109,12 +109,12 @@ spf_schöpfer_schon_gelaufen(const SPF_schöpfer_t* schöpfer, const SPF_modul_t
         return prägung != NULL && *prägung == modul->prägung;
     }
     stelle = spf_stelle_ursprung(stelle);
-    if (bis_text_ist_gleich(stelle->quelldatei, f->quelle))
+    if (bis_text_ist_gleich(spf_stelle_datei(stelle), f->quelle))
     {
         return stelle->versatz < f->bis;
     }
-    const n64* prägung = (const n64*)bis_tabelle_suchen(f->geladene, stelle->quelldatei);
-    return prägung != NULL && *prägung == spf_fortsetzung_prägung(stelle->text);
+    const n64* prägung = (const n64*)bis_tabelle_suchen(f->geladene, spf_stelle_datei(stelle));
+    return prägung != NULL && *prägung == spf_fortsetzung_prägung(spf_stelle_text(stelle));
 }
 
 void
@@ -954,8 +954,8 @@ spf_schöpfer_diagnose_melden(
 
     if (schöpfer != NULL && schöpfer->empfänger.stamm != NULL)
     {
-        BIS_text_t quelle = meldung->spanne.von.quelldatei.daten != NULL
-            ? meldung->spanne.von.quelldatei
+        BIS_text_t quelle = spf_stelle_datei(&meldung->spanne.von).daten != NULL
+            ? spf_stelle_datei(&meldung->spanne.von)
             : bis_text("");
         SPF_ereignis_t* ev = spf_ereignis_diagnose_gemeldet(schöpfer->fspeicher, quelle, meldung);
         if (ev != NULL)

@@ -160,7 +160,7 @@ static w32
 erw_im_bereich(const SPF_spanne_t* innen, const SPF_spanne_t* außen)
 {
     return innen->von.versatz >= außen->von.versatz && innen->von.versatz <= außen->bis.versatz &&
-        bis_text_ist_gleich(innen->von.quelldatei, außen->von.quelldatei);
+        bis_text_ist_gleich(spf_stelle_datei(&innen->von), spf_stelle_datei(&außen->von));
 }
 
 // Steht unter den Meldungen [ab, bis) ein Fehler im Bereich von `spanne`?
@@ -267,7 +267,7 @@ erw_fragen(SEM_t* semantik, SYN_knoten_t* knoten, const ERW_frage_t* frage, SPF_
     SSS_lauf_t lauf = {
         .phase = ERW_PHASE_EINGREIFEN, .speicher = sp, .schöpfer = schöpfer, .semantik = semantik, .von = von,
         .erweiterung = von->erweiterung, .diagnostik = semantik->diagnostik, .hier = knoten->spanne,
-        .quelle = knoten->spanne.von.quelldatei, .inhalt = knoten->spanne.von.text, .wurzel = &wurzel,
+        .quelle = spf_stelle_datei(&knoten->spanne.von), .inhalt = spf_stelle_text(&knoten->spanne.von), .wurzel = &wurzel,
         .zeitpunkt = frage->zeitpunkt, .ziel = frage->ziel,
     };
     memcpy(lauf.stempel, alt->eingriffe, sizeof(lauf.stempel));
@@ -339,7 +339,7 @@ erw_eingreifen(SEM_t* semantik, SYN_knoten_t* knoten, const ERW_frage_t* frage)
     for (g32 i = knoten->eingriffe[frage->zähler]; i < ERW_EINGRIFF_MAX; ++i)
     {
         SPF_datei_erweiterung_t* von = spf_erweiterung_der_datei(
-            semantik->schöpfer, knoten->spanne.von.quelldatei, knoten->spanne.von.versatz, i);
+            semantik->schöpfer, spf_stelle_datei(&knoten->spanne.von), knoten->spanne.von.versatz, i);
         if (von == NULL)
         {
             break;

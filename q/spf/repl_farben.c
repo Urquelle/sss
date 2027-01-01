@@ -386,14 +386,15 @@ repl_namen_bestimmen(SPF_repl_t* repl, BIS_text_t eingabe, BIS_speicher_t* speic
 
     // Wo ein Name aus einem Modul deklariert ist, spielt hier keine Rolle; so liest niemand dessen Datei
     BIS_text_t quelle = bis_text("<repl>");
+    const SPF_quelle_t* ort = spf_quelle(programm.speicher, quelle, (BIS_text_t){0});
     for (n64 i = 0; i < bis_sf_anzahl(&verzeichnis->meldungen); ++i)
     {
         SPF_name_meldung_t* m = bis_sf_element(&verzeichnis->meldungen, i);
-        if (!bis_text_ist_gleich(m->anker.von.quelldatei, quelle))
+        if (!bis_text_ist_gleich(spf_stelle_datei(&m->anker.von), quelle))
         {
-            m->anker = (SPF_spanne_t){ .von = { .quelldatei = quelle, .versatz = (g32)strlen(quelltext) } };
+            m->anker = (SPF_spanne_t){ .von = { .quelle = ort, .versatz = (g32)strlen(quelltext) } };
         }
-        if (!bis_text_ist_gleich(m->dekl_anker.von.quelldatei, quelle))
+        if (!bis_text_ist_gleich(spf_stelle_datei(&m->dekl_anker.von), quelle))
         {
             m->dekl_anker = (SPF_spanne_t){0};
         }

@@ -16,7 +16,7 @@ struct SPF_lexer_t
     n32 index;
     BIS_text_t quelle;
     BIS_text_t inhalt;
-    SPF_quelle_t* quelle_daten;
+    SPF_quelle_t* quelle_daten; // darauf verweisen die Spannen aller Glieder
     BIS_intern_t* intern;
     g64 nächste_glied_id;
     SPF_diagnostik_t diagnostik;

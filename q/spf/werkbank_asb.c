@@ -306,10 +306,10 @@ wb_asb_datei_registrieren(SPF_werkbank_t* bank, BIS_text_t dateiname, SYN_asb_t*
     for (g32 i = 0; i < bis_feld_anzahl(asb->anweisungen); ++i)
     {
         SYN_knoten_t* anw = bis_feld_zgr_element(asb->anweisungen, i);
-        if (anw != NULL && anw->spanne.von.text.daten != NULL && anw->spanne.von.text.größe > 0 &&
-            bis_text_ist_gleich(anw->spanne.von.quelldatei, name))
+        if (anw != NULL && spf_stelle_text(&anw->spanne.von).daten != NULL && spf_stelle_text(&anw->spanne.von).größe > 0 &&
+            bis_text_ist_gleich(spf_stelle_datei(&anw->spanne.von), name))
         {
-            quelltext = anw->spanne.von.text;
+            quelltext = spf_stelle_text(&anw->spanne.von);
             break;
         }
     }
@@ -1657,7 +1657,7 @@ wb_asb_weg_suchen(
     {
         SYN_platz_t* p = bis_feld_zgr_element(kinder, i);
         const SPF_spanne_t* s = &p->kind->spanne;
-        w32 gleiche_datei = bis_text_ist_gleich(s->von.quelldatei, ziel->quelldatei);
+        w32 gleiche_datei = bis_text_ist_gleich(spf_stelle_datei(&s->von), spf_stelle_datei(ziel));
         w32 gefunden = p->kind->art == AST_KNOTEN_DEKLARATION_ROUTINE && gleiche_datei && s->von.versatz == ziel->versatz;
         w32 enthält = gleiche_datei && s->von.versatz <= ziel->versatz && s->bis.versatz > ziel->versatz;
         if (!gefunden && !enthält && !überall)
@@ -1703,7 +1703,7 @@ wb_asb_rumpf_abfragen(SPF_werkbank_dienst_t* dienst, n64 adresse, n64* ergebnis,
 
     BIS_speicher_t* sp = bank->bau_speicher;
     BIS_Feld(SYN_platz_t) weg = bis_feld_zgr(sp, (g32)sizeof(SYN_platz_t));
-    BIS_text_t quelle = dekl->spanne.von.quelldatei;
+    BIS_text_t quelle = spf_stelle_datei(&dekl->spanne.von);
     wb_asb_datei_t* datei = quelle.größe > 0 ? wb_asb_datei_suchen(bank, quelle) : NULL;
     n64 idx = datei != NULL ? datei->wurzel_idx : 0;
     w32 gefunden = idx != 0 &&

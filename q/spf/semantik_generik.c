@@ -231,7 +231,7 @@ sem_gleiche_deklaration(const SEM_datentyp_t* a, const SEM_datentyp_t* b)
 {
     return a == b || (a->deklaration != NULL && b->deklaration != NULL
         && a->deklaration->spanne.von.versatz == b->deklaration->spanne.von.versatz
-        && bis_text_ist_gleich(a->deklaration->spanne.von.quelldatei, b->deklaration->spanne.von.quelldatei)
+        && bis_text_ist_gleich(spf_stelle_datei(&a->deklaration->spanne.von), spf_stelle_datei(&b->deklaration->spanne.von))
         && bis_text_ist_gleich(sem_typ_modulkennung(a), sem_typ_modulkennung(b)));
 }
 
@@ -336,7 +336,7 @@ sem_typ_text(BIS_speicher_t* speicher, SEM_datentyp_t* dt, w32 schlüssel, g32 t
         return sem_typ_text_verbinden(speicher, "", bis_text(sem_text_kopieren(speicher, puffer, n).daten), "", name);
     }
     int n = snprintf(puffer, sizeof(puffer), "@%lld:", (long long)vorlage->deklaration->spanne.von.versatz);
-    BIS_text_t ort = sem_typ_text_verbinden(speicher, "", vorlage->deklaration->spanne.von.quelldatei, "",
+    BIS_text_t ort = sem_typ_text_verbinden(speicher, "", spf_stelle_datei(&vorlage->deklaration->spanne.von), "",
         sem_typ_text_verbinden(speicher, "", sem_typ_modulkennung(vorlage), "",
             bis_text(sem_text_kopieren(speicher, puffer, n).daten)));
     BIS_text_t erg = sem_typ_text_verbinden(speicher, "", ort, "", name);
@@ -1688,9 +1688,9 @@ sem_impl_eintrag_vorbereiten(
     if (impl->vertrag_typ != NULL && impl->modul_quelle.größe > 0)
     {
         BIS_text_t v_datei = (impl->vertrag_typ->deklaration != NULL)
-            ? spf_stelle_ursprung(&impl->vertrag_typ->deklaration->spanne.von)->quelldatei : bis_text("");
+            ? spf_stelle_datei(spf_stelle_ursprung(&impl->vertrag_typ->deklaration->spanne.von)) : bis_text("");
         BIS_text_t t_datei = (impl->ziel_typ->deklaration != NULL)
-            ? spf_stelle_ursprung(&impl->ziel_typ->deklaration->spanne.von)->quelldatei : bis_text("");
+            ? spf_stelle_datei(spf_stelle_ursprung(&impl->ziel_typ->deklaration->spanne.von)) : bis_text("");
         w32 vertrag_lokal = (v_datei.größe == 0 || bis_text_ist_gleich(v_datei, impl->modul_quelle));
         w32 typ_lokal = (t_datei.größe > 0 && bis_text_ist_gleich(t_datei, impl->modul_quelle));
         w32 argument_lokal = false;
@@ -1698,7 +1698,7 @@ sem_impl_eintrag_vorbereiten(
         {
             SEM_datentyp_t* arg = *(SEM_datentyp_t**)bis_feld_zgr_element(impl->vertrag_typ->generik_typ_args, i);
             argument_lokal = arg != NULL && arg->deklaration != NULL &&
-                bis_text_ist_gleich(spf_stelle_ursprung(&arg->deklaration->spanne.von)->quelldatei, impl->modul_quelle);
+                bis_text_ist_gleich(spf_stelle_datei(spf_stelle_ursprung(&arg->deklaration->spanne.von)), impl->modul_quelle);
         }
         if (!vertrag_lokal && !typ_lokal && !argument_lokal)
         {
@@ -3920,7 +3920,7 @@ sem_generik_routine_definition_prüfen(
     {
         return; // `#prägen`: den Rumpf hat schon das Ziel geprüft
     }
-    if (bis_text_ist_gleich(dekl->spanne.von.quelldatei, bis_text(SPF_QUELLE_ANPASSEN)))
+    if (bis_text_ist_gleich(spf_stelle_datei(&dekl->spanne.von), bis_text(SPF_QUELLE_ANPASSEN)))
     {
         return; // der Block eines `#anpassen` läuft nur mit festen Typen und darf alles rufen, was diese haben
     }

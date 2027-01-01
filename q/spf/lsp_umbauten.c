@@ -336,7 +336,7 @@ umbau_baum_bauen(UMBAU_baum_t* b, BIS_speicher_t* speicher, const SYN_asb_t* asb
     for (g32 i = 0; asb != NULL && i < bis_feld_anzahl(asb->anweisungen); ++i)
     {
         SYN_knoten_t* k = bis_feld_zgr_element(asb->anweisungen, i);
-        if (k->spanne.von.quelldatei.daten != NULL && !lsp_pfade_gleich(k->spanne.von.quelldatei, datei))
+        if (spf_stelle_datei(&k->spanne.von).daten != NULL && !lsp_pfade_gleich(spf_stelle_datei(&k->spanne.von), datei))
         {
             continue;
         }

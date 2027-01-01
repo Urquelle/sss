@@ -708,8 +708,8 @@ lsp_code_action_behandeln(
             SPF_meldung_t* m = bis_feld_zgr_element(dok->diagnostik->meldungen, i);
             if (m == NULL || m->fehler == NULL || m->korrektur == NULL ||
                 m->spanne.bis.versatz < von || m->spanne.von.versatz > bis ||
-                (m->spanne.von.quelldatei.daten != NULL &&
-                 !lsp_pfade_gleich(m->spanne.von.quelldatei, dok->quelle->name)))
+                (spf_stelle_datei(&m->spanne.von).daten != NULL &&
+                 !lsp_pfade_gleich(spf_stelle_datei(&m->spanne.von), dok->quelle->name)))
             {
                 continue;
             }

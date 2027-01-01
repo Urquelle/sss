@@ -177,14 +177,14 @@ lsp_syntaxfehler(LSP_suche_t* suche, g32 nummer, g32* zeile)
                 continue;
             }
             // Fehler eingebundener Dateien zählen bei diesen
-            BIS_text_t ort = m->spanne.von.quelldatei;
+            BIS_text_t ort = spf_stelle_datei(&m->spanne.von);
             if (ort.daten != NULL &&
                 !bis_text_ist_gleich(lsp_pfad_schlüssel(&speicher, ort), datei->schlüssel))
             {
                 continue;
             }
-            *zeile = m->spanne.von.text.daten != NULL
-                ? (g32)spf_quelle_position_aus_text(m->spanne.von.text, m->spanne.von.versatz).zeile : 1;
+            *zeile = spf_stelle_text(&m->spanne.von).daten != NULL
+                ? (g32)spf_quelle_position_aus_text(spf_stelle_text(&m->spanne.von), m->spanne.von.versatz).zeile : 1;
             erg = true;
         }
     }
@@ -375,7 +375,7 @@ lsp_unsichere_stellen(
         for (g32 i = 0; i < bis_feld_anzahl(glieder); ++i)
         {
             SPF_glied_t* g = bis_feld_zgr_element(glieder, i);
-            if (g->art != SPF_GLIED_BEZEICHNER || g->spanne.erzeugt || !bis_text_ist_gleich(g->text, name))
+            if (g->art != SPF_GLIED_BEZEICHNER || g->spanne.von.erzeugt || !bis_text_ist_gleich(g->text, name))
             {
                 continue;
             }

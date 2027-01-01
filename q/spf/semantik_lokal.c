@@ -20,7 +20,7 @@ sem_lokal_melden(
         const SPF_meldung_t* m = bis_feld_zgr_element(semantik->diagnostik->meldungen, i);
         if (m->fehler->kennung == SPF_FEHLER_KENNUNG_LOKALER_NAME && m->fehler->schwere == schwere
             && m->spanne.von.versatz == spanne.von.versatz
-            && bis_text_ist_gleich(m->spanne.von.quelldatei, spanne.von.quelldatei))
+            && bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), spf_stelle_datei(&spanne.von)))
         {
             return;
         }
@@ -54,7 +54,7 @@ sem_lokal_herkunft(SEM_t* quelle, const SEM_symbol_t* symbol)
             return spf_syn_modulname(import->modul->pfad);
         }
     }
-    return spf_syn_modulname(spf_stelle_ursprung(&symbol->spanne.von)->quelldatei);
+    return spf_syn_modulname(spf_stelle_datei(spf_stelle_ursprung(&symbol->spanne.von)));
 }
 
 // Ist `name` nicht unbekannt, sondern lokal in `modul` (NULL: in einem Modul, das ohne Namen importiert ist)?
@@ -99,7 +99,7 @@ sem_lokalen_namen_melden(
         return true;
     }
     sem_lokal_melden(speicher, semantik, spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
-        "»%.*s« ist in seinem Modul #lokal und von außen nicht sichtbar (%.*s).", name, symbol->spanne.von.quelldatei);
+        "»%.*s« ist in seinem Modul #lokal und von außen nicht sichtbar (%.*s).", name, spf_stelle_datei(&symbol->spanne.von));
     sem_lokal_melden(speicher, semantik, symbol->spanne, SPF_DIAGNOSTIK_SCHWERE_HINWEIS,
         "Hier ist »%.*s« als lokal deklariert.%.*s", name, bis_text(""));
     return true;

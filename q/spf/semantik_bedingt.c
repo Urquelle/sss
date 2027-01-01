@@ -1056,7 +1056,7 @@ sem_meldungen_verwerfen(BIS_speicher_t* speicher, SEM_t* semantik, g32 ab, SPF_s
     for (g32 i = 0; i < bis_feld_anzahl(alle); ++i)
     {
         SPF_meldung_t* m = bis_feld_zgr_element(alle, i);
-        if (i >= ab && bis_text_ist_gleich(m->spanne.von.quelldatei, spanne.von.quelldatei)
+        if (i >= ab && bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), spf_stelle_datei(&spanne.von))
             && m->spanne.von.versatz >= spanne.von.versatz && m->spanne.von.versatz <= spanne.bis.versatz)
         {
             continue;

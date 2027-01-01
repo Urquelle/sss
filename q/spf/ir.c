@@ -679,7 +679,7 @@ spf_ir_quelle_eintragen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_tex
             return (g32)i + 1;
         }
     }
-    SPF_ir_quelle_t quelle = { .name = name, .inhalt = inhalt };
+    SPF_ir_quelle_t quelle = { .name = name, .inhalt = inhalt, .verweis = spf_quelle(speicher, name, inhalt) };
     bis_sf_hinzufügen(speicher, &modul->quellen, quelle);
     return (g32)anzahl + 1;
 }

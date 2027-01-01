@@ -204,7 +204,7 @@ static void
 spf_syn_code_zerteilen(
     BIS_speicher_t* speicher, SYN_code_t* code, BIS_Feld(SPF_glied_t) glieder, const SPF_glied_t* auf, const SPF_glied_t* zu)
 {
-    BIS_text_t quelle = auf->spanne.von.text;
+    BIS_text_t quelle = spf_stelle_text(&auf->spanne.von);
     g32 von = auf->spanne.bis.versatz;
     g32 bis = zu->spanne.von.versatz;
     if (code->ist_ausdruck)
@@ -529,7 +529,7 @@ spf_syn_bedingt_quelltext(const SYN_knoten_t* knoten)
     }
     const SPF_glied_t* letztes = bis_feld_zgr_element(glieder, ende - 1);
     return spf_syn_code_ausschnitt(
-        knoten->spanne.von.text, knoten->spanne.von.versatz, letztes->spanne.bis.versatz);
+        spf_stelle_text(&knoten->spanne.von), knoten->spanne.von.versatz, letztes->spanne.bis.versatz);
 }
 
 BIS_text_t
@@ -563,7 +563,7 @@ spf_syn_knoten_code(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SYN_knoten_t
         return text;
     }
     BIS_text_t leer = bis_text("");
-    BIS_text_t quelle = knoten->spanne.von.text;
+    BIS_text_t quelle = spf_stelle_text(&knoten->spanne.von);
     g32 von = knoten->spanne.von.versatz;
     SYN_knoten_t* dekl = knoten->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION ? knoten
         : knoten->art == AST_KNOTEN_ANWEISUNG_DEKLARATION ? knoten->anweisung->deklaration.deklaration : NULL;
@@ -605,11 +605,11 @@ spf_syn_knoten_code(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SYN_knoten_t
                 && auf->art == SPF_GLIED_GKLAMMER_AUF && auf->spanne.von.versatz < von)
             {
                 // Von den Mitgliedern eines `fremd`-Blocks reicht jedes über den ganzen Block
-                kopf = spf_syn_code_ausschnitt(g->spanne.von.text, g->spanne.von.versatz, auf->spanne.bis.versatz);
+                kopf = spf_syn_code_ausschnitt(spf_stelle_text(&g->spanne.von), g->spanne.von.versatz, auf->spanne.bis.versatz);
             }
             else
             {
-                quelle = g->spanne.von.text;
+                quelle = spf_stelle_text(&g->spanne.von);
                 von = g->spanne.von.versatz;
                 text = spf_syn_code_ausschnitt(quelle, von, bis->spanne.bis.versatz);
             }

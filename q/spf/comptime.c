@@ -667,7 +667,8 @@ comptime_schlüssel(
 {
     BIS_text_t routine = comptime_routine_von(herkünfte, k);
     const SPF_spanne_t* s = &k->spanne;
-    if (s->von.text.daten == NULL || s->bis.versatz <= s->von.versatz || s->bis.versatz > s->von.text.größe)
+    BIS_text_t text = spf_stelle_text(&s->von);
+    if (text.daten == NULL || s->bis.versatz <= s->von.versatz || s->bis.versatz > text.größe)
     {
         return bis_text("");
     }
@@ -675,19 +676,19 @@ comptime_schlüssel(
     {
         const SYN_knoten_t* anderer = bis_sf_wert(liste, i);
         if (anderer != NULL && anderer != k && anderer->spanne.von.versatz == s->von.versatz &&
-            anderer->spanne.von.text.daten == s->von.text.daten &&
+            spf_stelle_text(&anderer->spanne.von).daten == spf_stelle_text(&s->von).daten &&
             bis_text_ist_gleich(comptime_routine_von(herkünfte, anderer), routine))
         {
             return bis_text("");
         }
     }
-    w32 wächst = schöpfer->fortsetzung != NULL && bis_text_ist_gleich(s->von.quelldatei, schöpfer->fortsetzung->quelle);
-    n64 prägung = wächst ? 0 : spf_fortsetzung_prägung(s->von.text);
-    g64 platz = s->von.quelldatei.größe + routine.größe + (s->bis.versatz - s->von.versatz) + 64;
+    w32 wächst = schöpfer->fortsetzung != NULL && bis_text_ist_gleich(spf_stelle_datei(&s->von), schöpfer->fortsetzung->quelle);
+    n64 prägung = wächst ? 0 : spf_fortsetzung_prägung(spf_stelle_text(&s->von));
+    g64 platz = spf_stelle_datei(&s->von).größe + routine.größe + (s->bis.versatz - s->von.versatz) + 64;
     char* erg = (char*)speicher->Anfordern(speicher, platz);
-    snprintf(erg, (size_t)platz, "%.*s@%d#%llx%.*s:%.*s", (int)s->von.quelldatei.größe,
-        s->von.quelldatei.daten, (int)s->von.versatz, (unsigned long long)prägung, (int)routine.größe, routine.daten,
-        (int)(s->bis.versatz - s->von.versatz), s->von.text.daten + s->von.versatz);
+    snprintf(erg, (size_t)platz, "%.*s@%d#%llx%.*s:%.*s", (int)spf_stelle_datei(&s->von).größe,
+        spf_stelle_datei(&s->von).daten, (int)s->von.versatz, (unsigned long long)prägung, (int)routine.größe, routine.daten,
+        (int)(s->bis.versatz - s->von.versatz), spf_stelle_text(&s->von).daten + s->von.versatz);
     return bis_text(erg);
 }
 

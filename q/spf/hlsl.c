@@ -196,7 +196,7 @@ static const char* hlsl_typ(HLSL_t* h, SEM_datentyp_t* dt, const SYN_knoten_t* o
 static w32
 hlsl_ist_mitgeliefert(const SEM_datentyp_t* dt)
 {
-    return dt != NULL && dt->deklaration != NULL && spf_syn_pfad_ist_mitgeliefert(dt->deklaration->spanne.von.quelldatei);
+    return dt != NULL && dt->deklaration != NULL && spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dt->deklaration->spanne.von));
 }
 
 static w32

@@ -45,9 +45,10 @@ spf_verzeichnis_melden(
 {
     BIS_text_t rahmen = bis_text(SPF_QUELLE_ANPASSEN);
     // Eingefügter Code steht in keiner Datei, in der jemand umbenennen oder nachsehen könnte
-    if (verzeichnis == NULL || name.größe <= 0 || anker.erzeugt || dekl_anker.erzeugt ||
-        anker.von.eingefügt != NULL || dekl_anker.von.eingefügt != NULL || anker.von.quelldatei.daten == NULL ||
-        bis_text_ist_gleich(anker.von.quelldatei, rahmen) || bis_text_ist_gleich(dekl_anker.von.quelldatei, rahmen))
+    if (verzeichnis == NULL || name.größe <= 0 || anker.von.erzeugt || dekl_anker.von.erzeugt ||
+        spf_stelle_eingefügt(&anker.von) != NULL || spf_stelle_eingefügt(&dekl_anker.von) != NULL ||
+        spf_stelle_datei(&anker.von).daten == NULL || bis_text_ist_gleich(spf_stelle_datei(&anker.von), rahmen) ||
+        bis_text_ist_gleich(spf_stelle_datei(&dekl_anker.von), rahmen))
     {
         return;
     }
@@ -69,8 +70,8 @@ spf_verzeichnis_gruppe(
     SPF_spanne_t anker,
     SPF_spanne_t gruppe_anker)
 {
-    if (verzeichnis == NULL || name.größe <= 0 || anker.erzeugt || anker.von.eingefügt != NULL ||
-        anker.von.quelldatei.daten == NULL)
+    if (verzeichnis == NULL || name.größe <= 0 || anker.von.erzeugt || spf_stelle_eingefügt(&anker.von) != NULL ||
+        spf_stelle_datei(&anker.von).daten == NULL)
     {
         return;
     }
@@ -184,7 +185,7 @@ spf_verzeichnis_glied_suchen(
     for (g32 i = links; i < anzahl && i < links + SPF_VERZEICHNIS_SUCHWEITE; ++i)
     {
         SPF_glied_t* g = bis_feld_zgr_element(datei->glieder, i);
-        if (g->art == SPF_GLIED_BEZEICHNER && !g->spanne.erzeugt && bis_text_ist_gleich(g->text, name))
+        if (g->art == SPF_GLIED_BEZEICHNER && !g->spanne.von.erzeugt && bis_text_ist_gleich(g->text, name))
         {
             *bis = g->spanne.bis.versatz;
             *von = *bis - (g32)name.größe; // ohne das `@` eines geschützten Namens
@@ -303,7 +304,7 @@ spf_verzeichnis_abschließen(
         SPF_name_meldung_t* m = bis_sf_element(&verzeichnis->meldungen, i);
         SPF_name_stelle_t stelle = {
             .name = m->name,
-            .datei = m->anker.von.quelldatei,
+            .datei = spf_stelle_datei(&m->anker.von),
             .art = m->art,
             .datentyp = m->datentyp,
         };
@@ -314,27 +315,27 @@ spf_verzeichnis_abschließen(
             continue;
         }
 
-        if (m->dekl_anker.von.quelldatei.daten != NULL)
+        if (spf_stelle_datei(&m->dekl_anker.von).daten != NULL)
         {
             SPF_verzeichnis_datei_t* ziel = spf_verzeichnis_datei(
-                verzeichnis, schöpfer, &dateien, m->dekl_anker.von.quelldatei, NULL);
+                verzeichnis, schöpfer, &dateien, spf_stelle_datei(&m->dekl_anker.von), NULL);
             // Ohne auffindbare Deklaration (Vorspann) gilt der Name als eingebaut
             if (spf_verzeichnis_glied_suchen(ziel, m->name, m->dekl_anker, &stelle.dekl_von, &stelle.dekl_bis))
             {
-                stelle.dekl_datei = m->dekl_anker.von.quelldatei;
+                stelle.dekl_datei = spf_stelle_datei(&m->dekl_anker.von);
                 stelle.ist_deklaration = stelle.von == stelle.dekl_von &&
                     spf_verzeichnis_pfade_gleich(stelle.datei, stelle.dekl_datei);
             }
         }
 
-        if (m->gruppe_anker.von.quelldatei.daten != NULL)
+        if (spf_stelle_datei(&m->gruppe_anker.von).daten != NULL)
         {
             SPF_verzeichnis_datei_t* gruppe = spf_verzeichnis_datei(
-                verzeichnis, schöpfer, &dateien, m->gruppe_anker.von.quelldatei, NULL);
+                verzeichnis, schöpfer, &dateien, spf_stelle_datei(&m->gruppe_anker.von), NULL);
             g32 bis = 0;
             if (spf_verzeichnis_glied_suchen(gruppe, m->name, m->gruppe_anker, &stelle.gruppe_von, &bis))
             {
-                stelle.gruppe_datei = m->gruppe_anker.von.quelldatei;
+                stelle.gruppe_datei = spf_stelle_datei(&m->gruppe_anker.von);
             }
         }
 

@@ -26,15 +26,21 @@ typedef struct SPF_quelle_zeiger_t
     g32 zeilen_anfang;
 } SPF_quelle_zeiger_t;
 
+struct SPF_spanne_t;
+
+// Alle Spannen einer Datei verweisen hierher, also muss sie so lange leben wie die Glieder und Knoten daraus
 struct SPF_quelle_t
 {
     n32 datei_id;
     BIS_text_t name;
     BIS_text_t inhalt;
-    g32* zeilen_anfänge;
+    const struct SPF_spanne_t* eingefügt; // der Text eines `#einfügen`: die Direktive; sonst NULL
+    g32* zeilen_anfänge; // NULL: nur ein Verweis (spf_quelle)
     g32 anzahl_zeilen;
 };
 
+// Name und Inhalt für Spannen, ohne Tafel der Zeilen
+SPF_quelle_t* spf_quelle(BIS_speicher_t* speicher, BIS_text_t name, BIS_text_t inhalt);
 SPF_quelle_t* spf_quelle_erstellen(BIS_speicher_t* speicher);
 void spf_quelle_init(BIS_speicher_t* speicher, SPF_quelle_t* quelle, n32 datei_id, BIS_text_t name, BIS_text_t inhalt);
 

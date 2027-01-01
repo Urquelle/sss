@@ -479,7 +479,7 @@ sem_name_als_wert_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t
         const SPF_meldung_t* m = bis_feld_zgr_element(semantik->diagnostik->meldungen, i);
         if (m->fehler != NULL && m->fehler->kennung == SPF_FEHLER_KENNUNG_KEIN_WERT &&
             m->spanne.von.versatz == ziel->spanne.von.versatz &&
-            bis_text_ist_gleich(m->spanne.von.quelldatei, ziel->spanne.von.quelldatei))
+            bis_text_ist_gleich(spf_stelle_datei(&m->spanne.von), spf_stelle_datei(&ziel->spanne.von)))
         {
             return true;
         }

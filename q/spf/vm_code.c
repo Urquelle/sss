@@ -24,7 +24,7 @@ static SPF_zeichen_t
 vm_zeichen_bei(BIS_text_t text, g64 ab)
 {
     BIS_text_t rest = { .daten = text.daten + ab, .größe = text.größe - ab };
-    return spf_zeichen_mit_daten(rest, (g32)ab, 0, (BIS_text_t){0}, (BIS_text_t){0});
+    return spf_zeichen_mit_daten(rest, (g32)ab, 0, NULL);
 }
 
 // Besteht `text` ganz aus Buchstaben, Ziffern und '_'? Ein '@' davor gehört zu einem Namen. Auch eine Zahl gilt: In
@@ -385,7 +385,7 @@ static const SPF_erweiterung_t*
 vm_code_erweiterung(const SPF_backend_optionen_t* opt, g32 index)
 {
     const SPF_datei_erweiterung_t* da = opt->code_schöpfer == NULL ? NULL
-        : spf_erweiterung_der_datei(opt->code_schöpfer, opt->code_stelle.quelldatei, opt->code_stelle.versatz, index);
+        : spf_erweiterung_der_datei(opt->code_schöpfer, spf_stelle_datei(&opt->code_stelle), opt->code_stelle.versatz, index);
     return da != NULL ? da->erweiterung : NULL;
 }
 
@@ -525,27 +525,27 @@ vm_routine_rumpf(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, const SPF_ba
     }
     *ergebnis = 0;
     const SYN_knoten_t* rumpf = spf_syn_routine_rumpf(dekl);
-    if (rumpf == NULL || dekl->spanne.von.text.daten == NULL)
+    if (rumpf == NULL || spf_stelle_text(&dekl->spanne.von).daten == NULL)
     {
         return true;
     }
 
     const SPF_stelle_t* von = &dekl->spanne.von;
-    BIS_text_t text = von->text; // die Datei bis zum Ende der Routine
+    BIS_text_t text = spf_stelle_text(von); // die Datei bis zum Ende der Routine
     text.größe = rumpf->spanne.bis.versatz < text.größe ? rumpf->spanne.bis.versatz : text.größe;
     char stelle[32];
     snprintf(stelle, sizeof(stelle), "\n@%d", (int)von->versatz);
-    n64 kennung = vm_code_streuen(vm_code_streuen(14695981039346656037ULL, von->quelldatei), bis_text(stelle));
-    VM_codebaum_t* baum = vm_codebaum_suchen(prog, von->quelldatei, von->versatz, text, &kennung);
+    n64 kennung = vm_code_streuen(vm_code_streuen(14695981039346656037ULL, spf_stelle_datei(von)), bis_text(stelle));
+    VM_codebaum_t* baum = vm_codebaum_suchen(prog, spf_stelle_datei(von), von->versatz, text, &kennung);
     if (baum == NULL)
     {
         baum = speicher->Anfordern(speicher, sizeof(VM_codebaum_t));
-        *baum = (VM_codebaum_t){ .nächster = prog->code_bäume, .kennung = kennung, .datei = von->quelldatei,
+        *baum = (VM_codebaum_t){ .nächster = prog->code_bäume, .kennung = kennung, .datei = spf_stelle_datei(von),
             .versatz = von->versatz, .text = text };
         bis_sf_init(&baum->knoten);
         SPF_schöpfer_t* schöpfer = speicher->Anfordern(speicher, sizeof(SPF_schöpfer_t));
         *schöpfer = spf_schöpfer(speicher, speicher, bis_bs());
-        SPF_lexer_t* lexer = spf_lexer(speicher, von->quelldatei, text);
+        SPF_lexer_t* lexer = spf_lexer(speicher, spf_stelle_datei(von), text);
         spf_erweiterungen_ausleihen(schöpfer, lexer, opt->code_schöpfer, von);
         BIS_text_t grund = bis_text("");
         SYN_knoten_t* gelesen = spf_syn_deklaration_nachlesen(schöpfer, lexer, von->versatz, &grund);

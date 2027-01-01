@@ -377,6 +377,7 @@ typedef struct SPF_ir_quelle_t
     BIS_text_t name;
     BIS_text_t inhalt;
     SPF_quelle_zeiger_t zeiger; // Zwischenspeicher von spf_ir_ort_auflösen
+    const SPF_quelle_t* verweis; // für Spannen in Meldungen zu einem Ort
 } SPF_ir_quelle_t;
 
 struct SPF_ir_global_t

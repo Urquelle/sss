@@ -104,8 +104,7 @@ spf_lexer(BIS_speicher_t* speicher, BIS_text_t quelle, BIS_text_t inhalt)
     erg->index = 0;
     erg->quelle = quelle;
     erg->inhalt = inhalt;
-    erg->quelle_daten = spf_quelle_erstellen(speicher);
-    spf_quelle_init(speicher, erg->quelle_daten, 0, quelle, inhalt);
+    erg->quelle_daten = spf_quelle(speicher, quelle, inhalt);
     erg->intern = NULL;
     erg->nächste_glied_id = 0;
     erg->tiefe = 0;
@@ -490,8 +489,7 @@ spf_lexer_nächstes_zeichen(SPF_lexer_t* lexer, g16 versatz)
     {
         g32 eof_versatz = byte_index < 0 ? 0 : (g32)lexer->inhalt.größe;
         SPF_zeichen_t erg = {0};
-        erg.text = lexer->inhalt;
-        erg.quelldatei = lexer->quelle;
+        erg.quelle = lexer->quelle_daten;
         erg.versatz = eof_versatz;
         erg.codepunkt = '\0';
         erg.byte_länge = 1;
@@ -506,9 +504,8 @@ spf_lexer_nächstes_zeichen(SPF_lexer_t* lexer, g16 versatz)
     if ((bytes[0] & 0x80) == 0)
     {
         return (SPF_zeichen_t){
-            .quelldatei = lexer->quelle,
+            .quelle = lexer->quelle_daten,
             .codepunkt = bytes[0],
-            .text = lexer->inhalt,
             .versatz = byte_index,
             .byte_länge = 1,
         };
@@ -541,8 +538,7 @@ spf_lexer_nächstes_zeichen(SPF_lexer_t* lexer, g16 versatz)
         zeichen_slice,
         byte_index,
         zeichen_länge,
-        lexer->quelle,
-        lexer->inhalt);
+        lexer->quelle_daten);
 }
 
 SPF_zeichen_t
