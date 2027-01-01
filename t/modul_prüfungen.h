@@ -35,6 +35,7 @@ Prüfung_Ergebnis modul_prüfer_programmparameter_fehler_prüfen(SPF_schöpfer_t
 Prüfung_Ergebnis modul_prüfer_vorrat_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_lokaler_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
+Prüfung_Ergebnis modul_prüfer_schieben_ohne_typ_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_überladung_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_lokale_typen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_typparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);

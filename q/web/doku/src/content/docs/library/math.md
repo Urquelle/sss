@@ -96,7 +96,7 @@ Ausführen || () -> G32
 
 ## Bits verschieben
 
-`Bit || #import "std/bit.sss".` verschiebt ganze Zahlen. Einen Operator gibt es dafür nicht.
+`Bit || #import "std/bit.sss".` verschiebt und verknüpft ganze Zahlen. Operatoren gibt es dafür nicht.
 
 ```sss
 Bit || #import "std/bit.sss".
@@ -115,12 +115,13 @@ Ausführen || () -> G32
 |---|---|
 | `Bit/SchiebeLinks(zahl; weite)` | um `weite` Bits nach links. Was links hinausgeht, entfällt in jedem Modus ohne Meldung |
 | `Bit/SchiebeRechts(zahl; weite)` | um `weite` Bits nach rechts. Bei Typen mit Vorzeichen (`G8` bis `G128`) kommt von links das Vorzeichen nach, sonst Nullen |
+| `Bit/Xoder(a; b)` | exklusives Oder zweier `N64`: die Bits, in denen sich beide unterscheiden |
 
 - Haben `zahl` und `weite` verschieden breite Typen, rechnen beide im breiteren, und das Ergebnis hat ihn auch.
-- Ein Literal ohne Typ nimmt den erwarteten an. In einer Konstante steht er an der Zahl, wenn `G32` nicht reicht:
-  `MASKE || Bit/SchiebeLinks(G64(1); 40).`.
+- Ein Literal ohne Typ nimmt den erwarteten an. Gibt es keinen, gilt `G32` oder der erste breitere Typ, in den das Ergebnis
+  passt: `MASKE || Bit/SchiebeLinks(1; 40).` ist ein `G64`. Passt es auch nicht in 128 Bit, ist das ein Fehler.
 - Ein [Bündel](../bundles/) verschiebt alle Bahnen um dieselbe Weite.
-- Beide Aufrufe werden zu einem einzelnen Maschinenbefehl und gehen auch in Konstanten, in `#wenn` und im Shader.
+- Jeder Aufruf wird zu einem einzelnen Maschinenbefehl und geht auch in Konstanten und in `#wenn`, das Schieben auch im Shader.
 - Die früheren Operatoren `<|` und `|>` meldet der Ersteller mit E0069. Im Editor ersetzt eine Schnellkorrektur sie.
 
 ## Zufallszahlen

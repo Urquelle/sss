@@ -126,6 +126,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Teilprogramme teilen sich Module (sss-ehmn)"), modul_prüfer_vorrat_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Zugriff von außen (sss-by8.4)"), modul_prüfer_lokaler_zugriff_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul: Importe sind privat, Vorgaben eines Vertrags, #lade der Bibliothek (sss-by8.8, sss-by8.10)"), modul_prüfer_lokaler_import_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul: Schieben einer Zahl ohne Typ verliert keine Bits (sss-m5q0)"), modul_prüfer_schieben_ohne_typ_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul: Überladungen aus mehreren Modulen (sss-z6f)"), modul_prüfer_überladung_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Typen in sichtbaren Signaturen, falsche Stellen (sss-by8.4)"), modul_prüfer_lokale_typen_prüfen, ausgabe);
 }
@@ -1469,6 +1470,47 @@ modul_prüfer_überladung_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* pr�
         g32 fehler = 0;
         qs_lokal_analysieren(&lokal, fälle[i].kopf, fälle[i].rumpf, &lokale, &fehler);
         TEST_ANNAHME_GL_G32(fälle[i].fehler, fehler, (char*)fälle[i].kopf);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// Eine Zahl ohne Typ bekommt beim Schieben den ersten Typ, in den das Ergebnis passt; gibt es keinen, ist das ein Fehler
+Prüfung_Ergebnis
+modul_prüfer_schieben_ohne_typ_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const struct
+    {
+        const char* ausdruck;
+        g32 fehler;
+    } fälle[] = {
+        { "Bit/SchiebeLinks(1; 31)", 0 },
+        { "Bit/SchiebeLinks(1; 127)", 0 },
+        { "Bit/SchiebeLinks(-1; 127)", 0 },
+        { "Bit/SchiebeLinks(99999999999999999999; 60)", 0 },
+        { "Bit/SchiebeRechts(1; 127)", 0 },
+        { "Bit/SchiebeLinks(3; 127)", 1 },
+        { "Bit/SchiebeLinks(-3; 126)", 1 },
+        { "Bit/SchiebeLinks(Bit/SchiebeLinks(1; 100); 100)", 1 },
+        { "Bit/SchiebeLinks(1; 128)", 1 },
+        { "Bit/SchiebeLinks(1; -1)", 1 },
+        { "Bit/SchiebeRechts(1; 128)", 1 },
+        { "Bit/SchiebeLinks(3; G32(127))", 1 },
+        // Mit Typ fallen Bits weg
+        { "Bit/SchiebeLinks(N32(3); 31)", 0 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, NULL, 0);
+        lokal.bs = bis_bs();
+        char rumpf[256];
+        snprintf(rumpf, sizeof(rumpf), "x |= %s. #ausgabe x.", fälle[i].ausdruck);
+        g32 lokale = 0;
+        g32 fehler = 0;
+        SEM_t* sem = qs_lokal_analysieren(&lokal, "Bit || #import »std/bit.sss«.", rumpf, &lokale, &fehler);
+        TEST_ANNAHME_GL_G32(fälle[i].fehler, fehler, (char*)fälle[i].ausdruck);
+        TEST_ANNAHME(spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT)
+            == (fälle[i].fehler > 0), (char*)fälle[i].ausdruck);
     }
     return prüfung_ergebnis_erfolg();
 }

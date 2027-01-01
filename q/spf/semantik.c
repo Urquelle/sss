@@ -4,6 +4,7 @@
 #include "bis/paar.h"
 #include "bis/stapel.h"
 #include "bis/text.h"
+#include "rt/sss_128.h"
 #include "spf/asb.h"
 #include "spf/asb_kinder.h"
 #include "spf/datentyp.h"
@@ -6460,6 +6461,112 @@ sem_weite_verbreitern(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
     }
 }
 
+#define SEM_BITS_MAX 128 // der breiteste Ganzzahltyp
+
+// Wie viele Bits das Ergebnis eines Schiebens aus lauter Konstanten braucht
+typedef struct SEM_schiebebedarf_t
+{
+    g32 bits; // des Betrags
+    g32 weite;
+    w32 negativ;
+    w32 zweierpotenz; // -2^31 passt in G32, 2^31 nicht
+} SEM_schiebebedarf_t;
+
+// Der Betrag einer Zahl ohne festen Typ. Ist er nicht zu ermitteln, gilt das Meiste, was in ihren Typ passt
+static sss_u128
+sem_offene_zahl_betrag(SYN_knoten_t* knoten, w32* negativ)
+{
+    SYN_knoten_t* k = syn_rechenschritt(knoten);
+    SYN_ausdruck_t* a = k->ausdruck;
+    g64 wert = 0;
+    if (k->art == AST_KNOTEN_AUSDRUCK_GANZZAHL)
+    {
+        return sss_128_neu((n64)a->ganzzahl.wert, (n64)a->ganzzahl.hoch);
+    }
+    if (k->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+    {
+        return sem_offene_zahl_betrag(a->klammer.ausdruck, negativ);
+    }
+    if (k->art == AST_KNOTEN_AUSDRUCK_UNÄR && a->unär.op == AST_AUSDRUCK_UNÄR_MINUS)
+    {
+        sss_u128 betrag = sem_offene_zahl_betrag(a->unär.ausdruck, negativ);
+        *negativ = !*negativ;
+        return betrag;
+    }
+    w32 vorzeichenlos = sem_datentyp_ist_vorzeichenlos(k->datentyp);
+    if (sem_konstante_ganzzahl_auswerten(k, &wert))
+    {
+        *negativ = wert < 0 && !vorzeichenlos;
+        return sss_128_neu(*negativ ? 0 - (n64)wert : (n64)wert, 0);
+    }
+    *negativ = !vorzeichenlos;
+    return sss_128_rechts(sss_128_neu(UINT64_MAX, UINT64_MAX),
+        (unsigned)(SEM_BITS_MAX - k->datentyp->größe * 8 + (vorzeichenlos ? 0 : 1)), false);
+}
+
+// `unwahr`, wenn nicht beide Seiten feststehen
+static w32
+sem_schiebebedarf(SYN_knoten_t* knoten, SEM_schiebebedarf_t* erg)
+{
+    SYN_knoten_t* links = knoten->ausdruck->binär.links;
+    g64 weite = 0;
+    if (!sem_ist_zahl_ohne_eigenen_typ(links, false) || !sem_konstante_ganzzahl_auswerten(knoten->ausdruck->binär.rechts, &weite))
+    {
+        return false;
+    }
+    w32 negativ = false;
+    sss_u128 betrag = sem_offene_zahl_betrag(links, &negativ);
+    sss_u128 ohne_unterstes = sss_128_sub(betrag, sss_128_neu(1, 0));
+    *erg = (SEM_schiebebedarf_t){
+        .weite = weite >= 0 && weite < SEM_BITS_MAX ? (g32)weite : SEM_BITS_MAX,
+        .negativ = negativ && !sss_128_null(betrag),
+        .zweierpotenz = (betrag.lo & ohne_unterstes.lo) == 0 && (betrag.hi & ohne_unterstes.hi) == 0,
+    };
+    for (; !sss_128_null(betrag); betrag = sss_128_rechts(betrag, 1, false))
+    {
+        erg->bits += 1;
+    }
+    if (knoten->ausdruck->binär.op == AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS && erg->bits > 0)
+    {
+        erg->bits += erg->weite;
+    }
+    return true;
+}
+
+static w32
+sem_schiebebedarf_passt(SEM_schiebebedarf_t bedarf, SEM_datentyp_t* typ)
+{
+    g32 bits = (g32)typ->größe * 8;
+    if (bedarf.weite >= bits)
+    {
+        return false;
+    }
+    if (sem_datentyp_ist_vorzeichenlos(typ))
+    {
+        return !bedarf.negativ && bedarf.bits <= bits;
+    }
+    return bedarf.bits < bits || (bedarf.bits == bits && bedarf.negativ && bedarf.zweierpotenz);
+}
+
+// Der erste Typ, in dem beim Schieben nichts verloren geht. Passt es in keinen, wird das gemeldet: NULL
+static SEM_datentyp_t*
+sem_schiebetyp_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_schiebebedarf_t bedarf,
+    SEM_datentyp_t* const* typen, g32 anzahl)
+{
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        if (sem_schiebebedarf_passt(bedarf, typen[i]))
+        {
+            return typen[i];
+        }
+    }
+    spf_diagnostik_melden_fehler_speicher_sicherheit(speicher, semantik->diagnostik, knoten->spanne,
+        bis_text(bedarf.weite >= SEM_BITS_MAX
+            ? "Die Weite beim Schieben einer Zahl ohne Typ liegt zwischen 0 und 127."
+            : "Das Ergebnis passt in keinen Ganzzahltyp. Sollen Bits wegfallen, braucht die Zahl einen Typ: N64(1)."));
+    return NULL;
+}
+
 // Untypisierte Operanden rechnen im Typ des Gegenübers; sind beide offen, im erwarteten Typ
 static void
 sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet)
@@ -6488,6 +6595,8 @@ sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
         if (sem_ist_offene_ganzzahl(links->datentyp))
         {
             SEM_datentyp_t* weite = sem_ist_feste_zahl(rechts->datentyp) ? rechts->datentyp : NULL;
+            SEM_schiebebedarf_t bedarf = {0};
+            SEM_basis_typen_t* t = &semantik->typen;
             if (ziel != NULL && (weite == NULL || sem_datentypen_kompatibel(ziel, weite, false) ||
                     sem_datentypen_kompatibel(weite, ziel, false)))
             {
@@ -6495,9 +6604,25 @@ sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
             }
             else if (weite != NULL)
             {
-                sem_untypisiert_umtypen(speicher, semantik, links,
-                    weite->größe >= 4 ? weite : semantik->typen.g32, true);
+                SEM_datentyp_t* typ = weite->größe >= 4 ? weite : t->g32;
+                w32 vorzeichenlos = sem_datentyp_ist_vorzeichenlos(typ);
+                if (sem_schiebebedarf(knoten, &bedarf) && !(bedarf.negativ && vorzeichenlos))
+                {
+                    SEM_datentyp_t* typen[] = { typ, vorzeichenlos ? t->n64 : t->g64, vorzeichenlos ? t->n128 : t->g128 };
+                    SEM_datentyp_t* breit = sem_schiebetyp_wählen(
+                        speicher, semantik, knoten, bedarf, typen, (g32)(sizeof(typen) / sizeof(typen[0])));
+                    typ = breit != NULL ? breit : typ;
+                }
+                sem_untypisiert_umtypen(speicher, semantik, links, typ, true);
                 knoten->ausdruck->binär.weite_gibt_typ = true;
+            }
+            else if (sem_schiebebedarf(knoten, &bedarf))
+            {
+                // Wie ein Literal: G32, und nur wenn das Ergebnis nicht passt, der nächste Typ
+                SEM_datentyp_t* typen[] = { links->datentyp, t->literal_g64, t->literal_n64, t->literal_g128, t->literal_n128 };
+                SEM_datentyp_t* breit = sem_schiebetyp_wählen(
+                    speicher, semantik, knoten, bedarf, typen, (g32)(sizeof(typen) / sizeof(typen[0])));
+                sem_untypisiert_umtypen(speicher, semantik, links, breit, true);
             }
         }
         if (sem_ist_feste_zahl(links->datentyp))

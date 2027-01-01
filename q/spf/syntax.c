@@ -1530,7 +1530,7 @@ spf_syn_eingebaut_einlesen(
                                            "SpeicherKopieren", "SpeicherVerschieben", "SpeicherSetzen",
                                            "SpeicherVergleichen", "Panik", "PanikEnde", "ProtokollZeile",
                                            "ProgrammArgumente", "StapelLesen",
-                                           "BitXoder", "Mische", "Wurzel", "Sin", "Kos", "Tan", "Asin", "Akos", "Atan", "Exp",
+                                           "Xoder", "Mische", "Wurzel", "Sin", "Kos", "Tan", "Asin", "Akos", "Atan", "Exp",
                                            "Log", "Log2", "Log10", "Boden", "Decke", "Runde", "Abs", "Atan2", "Potenz",
                                            "Info", "Dahinter", "Umdeuten",
                                            "EigenesModul", "BytesAlsZeiger", "BytesAlsMehrfach", "ZeigerAlsBytes",

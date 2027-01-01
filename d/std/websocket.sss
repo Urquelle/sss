@@ -41,8 +41,6 @@
 #import "std/zeit.sss".
 Bit || #import "std/bit.sss".
 
-BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
-
 ##* Größte Nachricht und Abstand der Lebenszeichen, wenn `WebsocketEinstellungen` nichts anderes sagt
 WEBSOCKET_NACHRICHT_BYTES || 1048576.
 #lokal WEBSOCKET_LEBENSZEICHEN   || 30.
@@ -126,7 +124,7 @@ WebsocketVerbindung || schablone
 ## Handwerkszeug
 ## ---------------------------------------------------------------------------
 
-#lokal WebsocketUnd || (a | N64; b | N64) -> N64 { ergo (a + b - BitXoder(a; b)) : 2. }
+#lokal WebsocketUnd || (a | N64; b | N64) -> N64 { ergo (a + b - Bit/Xoder(a; b)) : 2. }
 
 #lokal SHA1_BLOCK   || 64.
 SHA1_BYTES   || 20.
@@ -154,7 +152,7 @@ SHA1_BYTES   || 20.
     }
     für i | SHA1_WORTE..SHA1_RUNDEN
     {
-        gemischt | N64 = BitXoder(BitXoder(N64(w[i - 3]); N64(w[i - 8])); BitXoder(N64(w[i - 14]); N64(w[i - 16]))).
+        gemischt | N64 = Bit/Xoder(Bit/Xoder(N64(w[i - 3]); N64(w[i - 8])); Bit/Xoder(N64(w[i - 14]); N64(w[i - 16]))).
         w[i] = Sha1Drehe(N32(gemischt); 1).
     }
     a | N32 = stand[0].
@@ -164,9 +162,9 @@ SHA1_BYTES   || 20.
     e | N32 = stand[4].
     für i | 0..SHA1_RUNDEN
     {
-        cd | N64 = BitXoder(N64(c); N64(d)).
-        f | N64 = BitXoder(N64(b); cd).
-        wenn i < SHA1_JE_ART { f = BitXoder(N64(d); WebsocketUnd(N64(b); cd)). }
+        cd | N64 = Bit/Xoder(N64(c); N64(d)).
+        f | N64 = Bit/Xoder(N64(b); cd).
+        wenn i < SHA1_JE_ART { f = Bit/Xoder(N64(d); WebsocketUnd(N64(b); cd)). }
         ## Die Mehrheit: beide Teile haben kein Bit gemeinsam
         sonst wenn i >= SHA1_JE_ART * 2 ∧ i < SHA1_JE_ART * 3 { f = WebsocketUnd(N64(c); N64(d)) + WebsocketUnd(N64(b); cd). }
         neu | N32 = Sha1Drehe(a; 5) +% N32(f) +% e +% SHA1_KONSTANTEN[i : SHA1_JE_ART] +% w[i].
@@ -284,7 +282,7 @@ WebsocketIstUtf8 || (bytes | []N8) -> Bool
     }
     solange i < daten/länge
     {
-        daten[i] = N8(BitXoder(N64(daten[i]); N64(muster[i % 16]))).
+        daten[i] = N8(Bit/Xoder(N64(daten[i]); N64(muster[i % 16]))).
         i += 1.
     }
 }

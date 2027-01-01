@@ -1,20 +1,25 @@
-## Standardmodul: Bit — ganze Zahlen bitweise verschieben
+## Standardmodul: Bit — ganze Zahlen bitweise verschieben und verknüpfen
 ##
 ## Einbinden mit:  Bit || #import "std/bit.sss".
 ##
 ##     Bit/SchiebeLinks(3; 4)          ## 48: um 4 Bits nach links, also mal 2 hoch 4
 ##     Bit/SchiebeRechts(farbe; 16)    ## um 16 Bits nach rechts, also durch 2 hoch 16
 ##     Bit/SchiebeRechts(v; 8)         ## bei einem Bündel (std/bündel) jede Bahn um 8 Bits
+##     Bit/Xoder(5; 3)                 ## 6: die Bits, in denen sich beide unterscheiden
 ##
 ## `zahl` ist eine ganze Zahl oder ein Bündel aus Bahnen mit 16, 32 oder 64 Bit, `weite` eine ganze Zahl. Bei zwei
 ## verschieden breiten Zahlen rechnen beide im breiteren Typ, und das Ergebnis hat ihn auch. Hat `zahl` als Literal
-## keinen eigenen Typ, gilt der erwartete: `maske | G64 = Bit/SchiebeLinks(1; 40)`. In einer
-## Konstante steht der Typ an der Zahl, wenn G32 nicht reicht: `MASKE || Bit/SchiebeLinks(G64(1); 40)`.
+## keinen eigenen Typ, gilt der erwartete: `maske | G64 = Bit/SchiebeLinks(1; 40)`. Gibt es auch den nicht, rechnet sie
+## wie jedes Literal in G32 oder dem ersten breiteren Typ, in den das Ergebnis passt: `MASKE || Bit/SchiebeLinks(1; 40)`
+## ist ein G64.
 ##
-## Der Ersteller setzt beide als einzelnen Maschinenbefehl um, auch in Konstanten und in Shadern.
+## Der Ersteller setzt jede als einzelnen Maschinenbefehl um, auch in Konstanten und in Shadern.
 
 ## `zahl` um `weite` Bits nach links; von rechts kommen Nullen nach, was links hinausgeht, entfällt
 SchiebeLinks || (zahl | ?T; weite | ?W) -> T #eingebaut.
 
 ## `zahl` um `weite` Bits nach rechts; von links kommen Nullen nach, bei Zahlen mit Vorzeichen deren Vorzeichen
 SchiebeRechts || (zahl | ?T; weite | ?W) -> T #eingebaut.
+
+## Exklusives Oder: ein Bit ist gesetzt, wenn es in genau einer der beiden Zahlen gesetzt ist
+Xoder || (a | N64; b | N64) -> N64 #eingebaut.

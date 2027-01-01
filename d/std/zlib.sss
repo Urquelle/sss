@@ -12,8 +12,6 @@
 #import "std/kern.sss".
 Bit || #import "std/bit.sss".
 
-BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
-
 ##* Mehr als so viele Bytes werden aus einem gepackten Byte nie: So lässt sich eine behauptete Größe prüfen, bevor
 ##* Speicher dafür belegt wird
 ZLIB_VERHÄLTNIS_MAX || 1032.
@@ -45,7 +43,7 @@ ZLIB_VERHÄLTNIS_MAX || 1032.
         c | N64 = N64(n).
         für 0..8
         {
-            wenn c % 2 == 1 { c = BitXoder(Bit/SchiebeRechts(c; 1); 3988292384). } sonst { c = Bit/SchiebeRechts(c; 1). }
+            wenn c % 2 == 1 { c = Bit/Xoder(Bit/SchiebeRechts(c; 1); 3988292384). } sonst { c = Bit/SchiebeRechts(c; 1). }
         }
         erg[n] = N32(c).
     }
@@ -57,12 +55,12 @@ ZLIB_VERHÄLTNIS_MAX || 1032.
 ##* CRC-32 wie in PNG, ZIP und gzip. Für Daten in mehreren Stücken das vorige Ergebnis als `bisher` mitgeben.
 Crc32 || (daten | []N8; bisher | N32 = 0) -> N32
 {
-    c | N64 = BitXoder(N64(bisher); 4294967295).
+    c | N64 = Bit/Xoder(N64(bisher); 4294967295).
     für i | 0..daten/länge
     {
-        c = BitXoder(N64(CRC32_TAFEL[BitXoder(c; N64(daten[i])) % 256]); Bit/SchiebeRechts(c; 8)).
+        c = Bit/Xoder(N64(CRC32_TAFEL[Bit/Xoder(c; N64(daten[i])) % 256]); Bit/SchiebeRechts(c; 8)).
     }
-    ergo N32(BitXoder(c; 4294967295)).
+    ergo N32(Bit/Xoder(c; 4294967295)).
 }
 
 ##* Adler-32, die Prüfsumme am Ende eines zlib-Stroms. Für Daten in mehreren Stücken das vorige Ergebnis als `bisher`

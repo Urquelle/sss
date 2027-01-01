@@ -1,13 +1,34 @@
-## Prüfprogramm (t/stdlib_prüfungen.c): std/bit (sss-2dj3)
+## Prüfprogramm (t/stdlib_prüfungen.c): std/bit (sss-2dj3, sss-m5q0, sss-euum)
 
 Bit || #import "std/bit.sss".
 #import "std/bündel.sss".
 #import "std/prüf.sss".
+## Alle drei rechnen mit Bit/Xoder; zusammen ohne Namen kamen sie sich früher ins Gehege
+#import "std/zufall.sss".
+#import "std/zlib.sss".
+#import "std/websocket.sss".
 
 EINS || 1.
 MASKE || Bit/SchiebeLinks(G64(1); 40).
 TYPISIERT || Bit/SchiebeLinks(N64(1); 63).
 VERSCHACHTELT || (Bit/SchiebeLinks(EINS; 4) + Bit/SchiebeRechts(256; 7)) * 2.
+
+## Ohne Typ: der erste, in den das Ergebnis passt
+WEITE_KLEIN || N8(40).
+ÜBER_WEITE  || Bit/SchiebeLinks(1; WEITE_KLEIN).
+ÜBER_G32    || Bit/SchiebeLinks(1; G32(40)).
+OHNE_TYP    || Bit/SchiebeLinks(1; 40).
+ALS_N64     || Bit/SchiebeLinks(1; 63).
+ALS_G128    || Bit/SchiebeLinks(1; 100).
+ALS_N128    || Bit/SchiebeLinks(1; 127).
+AB_31       || Bit/SchiebeLinks(1; 31).
+MINUS_31    || Bit/SchiebeLinks(-1; 31).
+MINUS_40    || Bit/SchiebeLinks(-3; 40).
+RECHNUNG    || Bit/SchiebeLinks(1; 40) - 1.
+DOPPELT     || Bit/SchiebeLinks(Bit/SchiebeLinks(EINS; 40); 40).
+ZURÜCK      || Bit/SchiebeRechts(Bit/SchiebeLinks(3; 40); 40).
+WEG         || Bit/SchiebeRechts(1; 64).
+NICHTS      || Bit/SchiebeLinks(0; 100).
 
 Felder || schablone
 {
@@ -34,6 +55,16 @@ Ausführen || () -> G32
     PrüfeGleich(VERSCHACHTELT; 36; »Konstante aus zwei Aufrufen«).
     PrüfeGleich(GEWÄHLT; 1; »#wenn«).
     PrüfeGleich(#! Bit/SchiebeLinks(5; 4); 80; »#!«).
+    PrüfeWahr(OHNE_TYP == G64(1099511627776) ∧ ÜBER_WEITE == OHNE_TYP ∧ ÜBER_G32 == OHNE_TYP; »ohne Typ G64«).
+    PrüfeWahr(ALS_N64 == N64(9223372036854775808) ∧ AB_31 == 2147483648 ∧ MINUS_31 == -2147483648; »Grenzen«).
+    PrüfeWahr(ALS_G128 == Bit/SchiebeLinks(G128(1); 100) ∧ ALS_N128 == Bit/SchiebeLinks(N128(1); 127); »128 Bit«).
+    PrüfeWahr(MINUS_40 == -3298534883328 ∧ RECHNUNG == 1099511627775; »Minus und Rechnung«).
+    PrüfeWahr(DOPPELT == Bit/SchiebeLinks(G128(1); 80) ∧ ZURÜCK == 3 ∧ WEG == 0 ∧ NICHTS == 0; »verschachtelt«).
+    schmal | N32 = AB_31.
+    PrüfeGleich(schmal; 2147483648; »Konstante in N32«).
+    offen |= Bit/SchiebeLinks(1; 40).
+    PrüfeGleich(offen; G64(1099511627776); »Variable ohne Typ«).
+    PrüfeGleich(Bit/Xoder(5; 3); N64(6); »Xoder«).
     f | Felder = {}.
     PrüfeGleich(N64(f/plätze/länge); N64(8); »Feldlänge«).
     PrüfeGleich(f/oben; 2147483648; »Feldstandard«).

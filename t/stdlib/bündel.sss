@@ -10,18 +10,18 @@
 #import "std/mathe.sss".
 Bit || #import "std/bit.sss".
 
-## Aus `a + b == BitXoder(a; b) + 2 * BitUnd(a; b)`, je Hälfte, damit nichts überläuft
+## Aus `a + b == Bit/Xoder(a; b) + 2 * BitUnd(a; b)`, je Hälfte, damit nichts überläuft
 BitUnd || (a | N64; b | N64) -> N64
 {
     a_oben | N64 = Bit/SchiebeRechts(a; 32).
     b_oben | N64 = Bit/SchiebeRechts(b; 32).
     a_unten | N64 = a -% Bit/SchiebeLinks(a_oben; 32).
     b_unten | N64 = b -% Bit/SchiebeLinks(b_oben; 32).
-    oben | N64 = Bit/SchiebeRechts(a_oben + b_oben - BitXoder(a_oben; b_oben); 1).
-    ergo Bit/SchiebeLinks(oben; 32) +% Bit/SchiebeRechts(a_unten + b_unten - BitXoder(a_unten; b_unten); 1).
+    oben | N64 = Bit/SchiebeRechts(a_oben + b_oben - Bit/Xoder(a_oben; b_oben); 1).
+    ergo Bit/SchiebeLinks(oben; 32) +% Bit/SchiebeRechts(a_unten + b_unten - Bit/Xoder(a_unten; b_unten); 1).
 }
 
-BitOder || (a | N64; b | N64) -> N64 { ergo BitXoder(a; b) +% BitUnd(a; b). }
+BitOder || (a | N64; b | N64) -> N64 { ergo Bit/Xoder(a; b) +% BitUnd(a; b). }
 BitNicht || (a | N64) -> N64 { ergo N64/MAX - a. }
 
 RUNDEN | N64 = 60.
@@ -216,7 +216,7 @@ GanzePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
     Vergleiche(a/Und(b); c; »Und«).
     für i | 0..N { c[i] = T(BitOder(N64(a[i]); N64(b[i]))). }
     Vergleiche(a/Oder(b); c; »Oder«).
-    für i | 0..N { c[i] = T(BitXoder(N64(a[i]); N64(b[i]))). }
+    für i | 0..N { c[i] = T(Bit/Xoder(N64(a[i]); N64(b[i]))). }
     Vergleiche(a/Xoder(b); c; »Xoder«).
     für i | 0..N { c[i] = T(BitNicht(N64(a[i]))). }
     Vergleiche(a/Nicht(); c; »Nicht«).

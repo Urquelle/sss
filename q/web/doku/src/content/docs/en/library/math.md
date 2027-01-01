@@ -99,7 +99,7 @@ Ausführen || () -> G32
 
 ## Shifting bits
 
-`Bit || #import "std/bit.sss".` shifts integers. There is no operator for it.
+`Bit || #import "std/bit.sss".` shifts and combines integers. There are no operators for it.
 
 ```sss
 Bit || #import "std/bit.sss".
@@ -118,12 +118,13 @@ Ausführen || () -> G32
 |---|---|
 | `Bit/SchiebeLinks(zahl; weite)` | left by `weite` bits. Bits that leave on the left are dropped without a message in every mode |
 | `Bit/SchiebeRechts(zahl; weite)` | right by `weite` bits. Signed types (`G8` to `G128`) fill up with the sign from the left, others with zeros |
+| `Bit/Xoder(a; b)` | exclusive or of two `N64`: the bits in which they differ |
 
 - If `zahl` and `weite` have types of different width, both compute in the wider one, and the result has it too.
-- A literal without a type takes the expected one. In a constant, write the type at the number if `G32` is not enough:
-  `MASKE || Bit/SchiebeLinks(G64(1); 40).`.
+- A literal without a type takes the expected one. If there is none, it is `G32` or the first wider type that holds the
+  result: `MASKE || Bit/SchiebeLinks(1; 40).` is a `G64`. If 128 bits are not enough either, that is an error.
 - A [bundle](../bundles/) shifts all lanes by the same width.
-- Both calls become a single machine instruction and also work in constants, in `#wenn` and in shaders.
+- Each call becomes a single machine instruction and also works in constants and in `#wenn`, shifting in shaders too.
 - The compiler reports the former operators `<|` and `|>` with E0069. In the editor a quick fix replaces them.
 
 ## Random numbers

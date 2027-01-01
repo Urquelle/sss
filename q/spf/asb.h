@@ -933,7 +933,7 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_PROTOKOLL_ZEILE, // nur in std/kern: Zeile auf die Fehlerausgabe
     SYN_EINGEBAUT_PROGRAMM_ARGUMENTE, // nur VM: die Argumente hinter »--« (std/system)
     SYN_EINGEBAUT_STAPEL_LESEN,       // nur in std/kern: die laufenden Aufrufe
-    SYN_EINGEBAUT_BIT_XODER, // nur in std/zufall: exklusives Oder auf N64
+    SYN_EINGEBAUT_BIT_XODER, // nur in std/bit: exklusives Oder auf N64
     // Mathematik auf D32/D64 (std/mathe)
     SYN_EINGEBAUT_MISCHE, // a + (b - a) * anteil; ohne eigene IR-Operation
     // ab hier Reihenfolge wie SPF_mathe_e

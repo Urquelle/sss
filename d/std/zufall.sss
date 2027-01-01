@@ -8,8 +8,6 @@
 #import "std/kern.sss".
 Bit || #import "std/bit.sss".
 
-BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
-
 ##* Der Zustand des Generators. Mit `AusSaat` anlegen: genullt liefert er immer 0.
 Zufall || schablone
 {
@@ -21,9 +19,9 @@ Zufall || schablone
 {
     *stand = *stand +% 11400714819323198485.
     z | N64 = *stand.
-    z = BitXoder(z; Bit/SchiebeRechts(z; 30)) *% 13787848793156543929.
-    z = BitXoder(z; Bit/SchiebeRechts(z; 27)) *% 10723151780598845931.
-    ergo BitXoder(z; Bit/SchiebeRechts(z; 31)).
+    z = Bit/Xoder(z; Bit/SchiebeRechts(z; 30)) *% 13787848793156543929.
+    z = Bit/Xoder(z; Bit/SchiebeRechts(z; 27)) *% 10723151780598845931.
+    ergo Bit/Xoder(z; Bit/SchiebeRechts(z; 31)).
 }
 
 #lokal ZufallDrehe || (x | N64; um | N64) -> N64
@@ -46,11 +44,11 @@ impl Zufall
     {
         ergebnis | N64 = ZufallDrehe(ego/zustand[0] +% ego/zustand[3]; 23) +% ego/zustand[0].
         t | N64 = Bit/SchiebeLinks(ego/zustand[1]; 17).
-        ego/zustand[2] = BitXoder(ego/zustand[2]; ego/zustand[0]).
-        ego/zustand[3] = BitXoder(ego/zustand[3]; ego/zustand[1]).
-        ego/zustand[1] = BitXoder(ego/zustand[1]; ego/zustand[2]).
-        ego/zustand[0] = BitXoder(ego/zustand[0]; ego/zustand[3]).
-        ego/zustand[2] = BitXoder(ego/zustand[2]; t).
+        ego/zustand[2] = Bit/Xoder(ego/zustand[2]; ego/zustand[0]).
+        ego/zustand[3] = Bit/Xoder(ego/zustand[3]; ego/zustand[1]).
+        ego/zustand[1] = Bit/Xoder(ego/zustand[1]; ego/zustand[2]).
+        ego/zustand[0] = Bit/Xoder(ego/zustand[0]; ego/zustand[3]).
+        ego/zustand[2] = Bit/Xoder(ego/zustand[2]; t).
         ego/zustand[3] = ZufallDrehe(ego/zustand[3]; 45).
         ergo ergebnis.
     }
