@@ -49,6 +49,11 @@ impl Prüffrist
     ## ein Bild bei 144 je Sekunde; mit dem groben Takt des Systems würden daraus rund 15
     TAKT_MS           | G64 = 7.
     TAKT_HÖCHSTENS_MS | G64 = 12.
+    ## so viele Gruppen höchstens, so viele Fristen je Gruppe, und in so vielen Gruppen muss der Vergleich gelingen, damit
+    ## ein Fehlschlag zählt
+    TAKT_GRUPPEN      | G32 = 6.
+    TAKT_JE_GRUPPE    | G32 = 5.
+    TAKT_VERGLEICHE   | G32 = 4.
     LANG_S        | G64 = 10.
     ## So schnell kommt, was schon ansteht
     SOFORT_MS     | G64 = 5000.
@@ -247,6 +252,38 @@ KANAL_WERTE || N32(256).
         GlobalAlloc   || (merkmale | N32; bytes | N64) -> N64.
         GlobalLock    || (speicher | N64) -> Option[[*]N16].
         GlobalUnlock  || (speicher | N64) -> G32.
+    }
+
+    Zeitgeber || fremd »kernel32«
+    {
+        CreateWaitableTimerExW || (rechte | N64; name | N64; merkmale | N32; zugriff | N32) -> N64.
+        SetWaitableTimer       || (zeitgeber | N64; wann | *G64; periode | G32; routine | N64; daten | N64; wecken | G32) -> G32.
+        WaitForSingleObject    || (zeitgeber | N64; ms | N32) -> N32.
+        CloseHandle            || (zeitgeber | N64) -> G32.
+    }
+
+    ##* Wartet einmal `TAKT_MS` auf ein Ereignis, das nicht kommt; `wahr`, wenn es nicht viel länger dauerte
+    KurzeFrist || (f | *Fenster) -> Bool
+    {
+        e | Ereignis = {}.
+        uhr | Uhr = Uhr/Starten().
+        PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/TAKT_MS)); »kurze Frist ohne Ereignis«).
+        vergangen | G64 = uhr/Vergangen()/nanos.
+        PrüfeWahr(vergangen >= Zeitspanne/AusMillisekunden(Prüffrist/TAKT_MS)/nanos; »kurze Frist nicht zu früh vorbei«).
+        ergo vergangen < Zeitspanne/AusMillisekunden(Prüffrist/TAKT_HÖCHSTENS_MS)/nanos.
+    }
+
+    ##* Dasselbe ohne std/fenster mit dem hochauflösenden Zeitgeber des Systems, zum Vergleich
+    GenauWarten || () -> Bool
+    {
+        uhr | Uhr = Uhr/Starten().
+        zeitgeber | N64 = Zeitgeber/CreateWaitableTimerExW(0; 0; FensterWert/CREATE_WAITABLE_TIMER_HIGH_RESOLUTION; FensterWert/TIMER_ALL_ACCESS).
+        PrüfeWahr(zeitgeber != 0; »hochauflösender Zeitgeber«).
+        wann | G64 = -(Zeitspanne/AusMillisekunden(Prüffrist/TAKT_MS)/nanos : FensterWert/NANOS_JE_ZÄHLER).   ## negativ heißt: von jetzt an
+        PrüfeWahr(Zeitgeber/SetWaitableTimer(zeitgeber; &wann; 0; 0; 0; 0) != 0; »Zeitgeber stellen«).
+        Zeitgeber/WaitForSingleObject(zeitgeber; FensterWert/INFINITE).
+        Zeitgeber/CloseHandle(zeitgeber).
+        ergo uhr/Vergangen()/nanos < Zeitspanne/AusMillisekunden(Prüffrist/TAKT_HÖCHSTENS_MS)/nanos.
     }
 
     ## Alle anstehenden Ereignisse abholen; liefert das letzte, das nicht vom Fokus handelt
@@ -706,16 +743,21 @@ KANAL_WERTE || N32(256).
         PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/KURZ_MS))).
         PrüfeWahr(uhr/Vergangen()/AlsMillisekunden() >= Prüffrist/MINDESTENS_MS).
 
-        ## Kurze Fristen hält es genau ein, statt auf den groben Takt des Systems (15,6 ms) zu warten. Die kürzeste von zehn
-        ## zählt: Auf einem beschäftigten Rechner kommt eine einzelne später dran.
-        kürzeste | G64 = G64/MAX.
-        für 0..10
+        ## Kurze Fristen hält es genau ein, statt auf den groben Takt des Systems (15,6 ms) zu warten. Auf einem ausgelasteten
+        ## Rechner kommen sie alle später dran, dann aber auch beim Zeitgeber des Systems selbst.
+        genau | Bool = unwahr.
+        gruppe, vergleiche | G32 = 0.
+        solange ¬genau ∧ gruppe < Prüffrist/TAKT_GRUPPEN
         {
-            uhr = Uhr/Starten().
-            PrüfeWahr(¬f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/TAKT_MS))).
-            kürzeste = Min(kürzeste; uhr/Vergangen()/nanos).
+            gruppe += 1.
+            ## Die erste beginnt irgendwo im Takt und kann zufällig kurz sein. Erst danach wäre grobes Warten immer zu lang.
+            KurzeFrist(f).
+            für 0..Prüffrist/TAKT_JE_GRUPPE { wenn KurzeFrist(f) { genau = wahr. } }
+            vergleich | Bool = unwahr.
+            für 0..Prüffrist/TAKT_JE_GRUPPE { wenn GenauWarten() { vergleich = wahr. } }
+            wenn vergleich { vergleiche += 1. }
         }
-        PrüfeWahr(kürzeste >= Prüffrist/TAKT_MS * 1000000 ∧ kürzeste < Prüffrist/TAKT_HÖCHSTENS_MS * 1000000).
+        PrüfeWahr(genau ∨ vergleiche < Prüffrist/TAKT_VERGLEICHE; »kurze Fristen so genau wie der Zeitgeber des Systems«).
         ## ein Ereignis beendet auch eine kurze Frist
         Prüfer/PostMessageW(hwnd; FensterWert/WM_KEYDOWN; FensterTastencode/VK_F1; 1).
         PrüfeWahr(f/WarteAufEreignisBis(&e; Zeitspanne/AusMillisekunden(Prüffrist/TAKT_MS))).

@@ -1914,6 +1914,7 @@ werkbank_prüfer_profil_fasern_prüfen(BIS_betriebssystem_t* bs)
 Prüfung_Ergebnis
 werkbank_prüfer_profil_ereignisse_prüfen(BIS_betriebssystem_t* bs)
 {
+    // `Viel` rechnet einige Zehntelsekunden: Auf einem ausgelasteten Rechner kommt der Uhrfaden sonst nie dran
     static const char programm[] =
         "#import \"std/kern.sss\".\n#import \"std/ea.sss\".\n#import \"std/zeit.sss\".\n#import \"std/ersteller.sss\".\n"
         "#import \"std/ersteller_statistik.sss\".\n"
@@ -1944,7 +1945,7 @@ werkbank_prüfer_profil_ereignisse_prüfen(BIS_betriebssystem_t* bs)
         "  final bank/Zerstöre().\n"
         "  bank/FügeQuelltextHinzu(»ziel.sss«; »Viel || (n | N64) -> N64\n"
         "{ s | N64 = 1. i | N64 = 0. solange i < n { s = (s *% 31) +% i. i += 1. } ergo s. }\n"
-        "Ausführen || () -> G32 { wenn Viel(30000000) == 0 { ergo 1. } ergo 0. }«).\n"
+        "Ausführen || () -> G32 { wenn Viel(400000000) == 0 { ergo 1. } ergo 0. }«).\n"
         "  bank/einstellungen/modus = /Schnell.\n"
         "  bank/einstellungen/profil = messen.\n"
         "  bank/Abonniere(B; &z).\n"

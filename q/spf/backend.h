@@ -206,6 +206,9 @@ typedef struct SPF_backend_stelle_t
     g32 spalte;
 } SPF_backend_stelle_t;
 
+// So viele Aufrufer nennt ein Laufzeitfehler höchstens
+#define SPF_BACKEND_AUFRUFER 6
+
 struct SPF_backend_ergebnis_t
 {
     w32 erfolgreich;
@@ -217,6 +220,7 @@ struct SPF_backend_ergebnis_t
     n64 schritte_ausgeführt;
     BIS_text_t fehler_text;
     SPF_backend_stelle_t fehler_stelle; // wo das Programm stand (nur VM)
+    SPF_backend_stelle_t fehler_aufrufer[SPF_BACKEND_AUFRUFER]; // von dort gerufen, der nächste zuerst; Zeile 0: keiner mehr
     w32 panik_gesteuert; // umgebung/panik_steuerung hat schon gemeldet: fehler_text nicht ausgeben
     n8* ergebnis_speicher; // Kopie von `ergebnis_bytes` Bytes
     // Mit `ergebnis_bytes`: der Speicher des Laufs, um den Bytes der Texte im Ergebnis zu folgen

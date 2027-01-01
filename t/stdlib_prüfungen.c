@@ -64,6 +64,12 @@ qs_stdlib_variante_vm_prüfen(QS_stdlib_variante_t* v)
             fputc(bis_sf_wert(&puffer, i), stderr);
         }
         fprintf(stderr, "%.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+        // Der Fehler selbst steht in d/std/prüf.sss, welche Prüfung es war, sagen die Aufrufer
+        for (g32 i = 0; i < SPF_BACKEND_AUFRUFER && erg.fehler_aufrufer[i].zeile > 0; ++i)
+        {
+            SPF_backend_stelle_t s = erg.fehler_aufrufer[i];
+            fprintf(stderr, "  gerufen bei %.*s:%d:%d\n", (int)s.datei.größe, s.datei.daten, s.zeile, s.spalte);
+        }
     }
     TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
     TEST_ANNAHME(erg.rückgabe_ganz == 0, "Programm muss auch in der VM mit 0 enden");

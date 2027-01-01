@@ -3958,6 +3958,10 @@ ende:
         if (faden == NULL || !vm_lauf_abgebrochen(faden->lauf))
         {
             erg.fehler_stelle = vm_stelle(prog, &rahmen_stapel[tiefe]);
+            for (g32 i = 0; i < SPF_BACKEND_AUFRUFER && i < tiefe; ++i)
+            {
+                erg.fehler_aufrufer[i] = vm_stelle(prog, &rahmen_stapel[tiefe - 1 - i]);
+            }
         }
         if (inspektion != NULL)
         {
