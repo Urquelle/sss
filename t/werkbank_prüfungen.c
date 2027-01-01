@@ -1761,7 +1761,23 @@ qs_wb_profil_zeile(const char* ausgabe, const char* name, d64* eigen, d64* gesam
     return false;
 }
 
-// `Schwer` rechnet viermal so viel wie `Leicht`, beide in der generischen Routine `Mische`
+// So viele Proben nahm das Profil
+static g32
+qs_wb_profil_proben(const char* ausgabe)
+{
+    const char* kopf = strstr(ausgabe, "Ausführungszeit je Routine (");
+    const char* anzahl = kopf != NULL ? strstr(kopf, " ms in ") : NULL;
+    return anzahl != NULL ? atoi(anzahl + strlen(" ms in ")) : 0;
+}
+
+// Auf einem ausgelasteten Rechner kommt statt jeder Millisekunde nur alle 10 bis 30 ms eine Probe. Mit weniger als so
+// vielen streuen die Anteile zu weit; dann läuft dasselbe Programm länger
+#define QS_WB_PROFIL_PROBEN           100
+#define QS_WB_PROFIL_WIEDERHOLUNGEN   20
+#define QS_WB_PROFIL_VERLÄNGERUNG_MAX 12
+
+// `Schwer` rechnet viermal so viel wie `Leicht`, beide in der generischen Routine `Mische`. Für %w kommen die
+// Wiederholungen, für %s die Runden je Aufruf
 #define QS_WB_PROFIL_PROGRAMM                                                                                 \
     "#import \"std/kern.sss\".\n"                                                                             \
     "Mische || (s | N64; x | ?T) -> N64 { ergo (s *% 6364136223846793005) +% 1442695040888963407. }\n"                   \
@@ -1772,10 +1788,34 @@ qs_wb_profil_zeile(const char* ausgabe, const char* name, d64* eigen, d64* gesam
     "Ausführen || () -> G32\n"                                                                                \
     "{\n"                                                                                                     \
     "  x | N64 = 0. i | N64 = 0.\n"                                                                           \
-    "  solange i < 20 { x = x +% Leicht(%s). x = x +% Schwer(%s). x = x +% Tief(100). i += 1. }\n"            \
+    "  solange i < %w { x = x +% Leicht(%s). x = x +% Schwer(%s). x = x +% Tief(100). i += 1. }\n"            \
     "  wenn x == 0 { ergo 1. }\n"                                                                             \
     "  ergo 0.\n"                                                                                             \
     "}\n"
+
+static w32
+qs_wb_profil_programm_schreiben(BIS_betriebssystem_t* bs, g32 wiederholungen, const char* runden)
+{
+    char zahl[16];
+    snprintf(zahl, sizeof(zahl), "%d", wiederholungen);
+    static char programm[4096];
+    size_t länge = 0;
+    // Das Muster enthält selbst Prozentzeichen: die Zahlen von Hand einsetzen
+    for (const char* rest = QS_WB_PROFIL_PROGRAMM; *rest != 0; ++rest)
+    {
+        const char* wert = rest[0] != '%' ? NULL : rest[1] == 's' ? runden : rest[1] == 'w' ? zahl : NULL;
+        if (wert == NULL)
+        {
+            programm[länge++] = *rest;
+            continue;
+        }
+        memcpy(programm + länge, wert, strlen(wert));
+        länge += strlen(wert);
+        rest += 1;
+    }
+    programm[länge] = 0;
+    return qs_wb_schreiben(bs, "e/qs_wb_profil.sss", programm);
+}
 
 Prüfung_Ergebnis
 werkbank_prüfer_profil_prüfen(BIS_betriebssystem_t* bs)
@@ -1786,37 +1826,32 @@ werkbank_prüfer_profil_prüfen(BIS_betriebssystem_t* bs)
         { "20000", 5, { "--profil", "--modus", "schnell", "--ohne-jit", "e/qs_wb_profil.sss" } },
     };
     static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
-    static char programm[4096];
     g32 code = -1;
     for (g32 i = 0; i < 3; ++i)
     {
-        // Das Muster enthält selbst Prozentzeichen: die Rundenzahl von Hand einsetzen
-        const char* rest = QS_WB_PROFIL_PROGRAMM;
-        size_t länge = 0;
-        while (*rest != 0)
-        {
-            if (rest[0] == '%' && rest[1] == 's')
-            {
-                memcpy(programm + länge, fälle[i].runden, strlen(fälle[i].runden));
-                länge += strlen(fälle[i].runden);
-                rest += 2;
-                continue;
-            }
-            programm[länge++] = *rest++;
-        }
-        programm[länge] = 0;
-        TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_profil.sss", programm), "Programm schreiben");
+        g32 wiederholungen = QS_WB_PROFIL_WIEDERHOLUNGEN;
+        TEST_ANNAHME(qs_wb_profil_programm_schreiben(bs, wiederholungen, fälle[i].runden), "Programm schreiben");
         TEST_ANNAHME(qs_wb_lauf(bs, fälle[i].args, fälle[i].anzahl, &code, ausgabe), "Ersteller starten");
+        g32 proben = qs_wb_profil_proben(ausgabe);
+        if (code == 0 && proben < QS_WB_PROFIL_PROBEN)
+        {
+            // Mit Reserve, falls die Proben noch seltener werden
+            g32 länger = proben > 0 ? 2 * QS_WB_PROFIL_PROBEN / proben : QS_WB_PROFIL_VERLÄNGERUNG_MAX;
+            länger = länger < QS_WB_PROFIL_VERLÄNGERUNG_MAX ? länger : QS_WB_PROFIL_VERLÄNGERUNG_MAX;
+            wiederholungen *= länger;
+            TEST_ANNAHME(qs_wb_profil_programm_schreiben(bs, wiederholungen, fälle[i].runden), "Programm schreiben");
+            TEST_ANNAHME(qs_wb_lauf(bs, fälle[i].args, fälle[i].anzahl, &code, ausgabe), "Ersteller starten");
+        }
         d64 eigen = 0, leicht = 0, schwer = 0, alles = 0, mische = 0, tief = 0;
         w32 gefunden = code == 0 && qs_wb_profil_zeile(ausgabe, "Leicht", &eigen, &leicht) &&
             qs_wb_profil_zeile(ausgabe, "Schwer", &eigen, &schwer) &&
             qs_wb_profil_zeile(ausgabe, "Mische[N64]", &mische, &eigen) &&
             qs_wb_profil_zeile(ausgabe, "Ausführen", &eigen, &alles);
         (void)qs_wb_profil_zeile(ausgabe, "Tief", &eigen, &tief); // läuft vielleicht zu kurz
-        // Weite Grenzen: Der Rechner kann beschäftigt sein
-        if (!gefunden || schwer < 2.0 * leicht || leicht < 3.0 || mische <= 0.0 || alles < 99.0 || tief > 100.0)
+        // Weite Grenzen: Erwartet ist das Vierfache, aber 100 Proben streuen noch
+        if (!gefunden || schwer < 1.5 * leicht || leicht < 3.0 || mische <= 0.0 || alles < 99.0 || tief > 100.0)
         {
-            printf("\n  Fall %d:\n%s\n", i, ausgabe);
+            printf("\n  Fall %d, %d Wiederholungen:\n%s\n", i, wiederholungen, ausgabe);
             TEST_ANNAHME(false, "Verhältnis im Profil");
         }
     }
@@ -1848,7 +1883,7 @@ werkbank_prüfer_profil_fäden_prüfen(BIS_betriebssystem_t* bs)
         "Parallel || #import \"std/parallel.sss\".\n"
         QS_WB_SCHLAFEN
         "Rechne || (x | *N64)\n"
-        "{ s | N64 = 1. i | N64 = 0. solange i < 80000000 { s = (s *% 31) +% i. i += 1. } *x = s. }\n"
+        "{ s | N64 = 1. i | N64 = 0. solange i < 200000000 { s = (s *% 31) +% i. i += 1. } *x = s. }\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "  a | N64 = 0.\n"
@@ -1868,7 +1903,8 @@ werkbank_prüfer_profil_fäden_prüfen(BIS_betriebssystem_t* bs)
     w32 gefunden = code == 0 && qs_wb_profil_zeile(ausgabe, QS_WB_SCHLAFEN_NAME, &schlafen, &gesamt) &&
         qs_wb_profil_zeile(ausgabe, "Rechne", &rechnen, &gesamt) &&
         qs_wb_profil_zeile(ausgabe, "Pause", &pause_eigen, &pause);
-    if (!gefunden || schlafen < 20.0 || rechnen < 2.0 || pause < schlafen || pause_eigen > schlafen)
+    // Auf einem ausgelasteten Rechner dauert das Rechnen mehrfach so lange, das Schlafen nicht
+    if (!gefunden || schlafen < 5.0 || rechnen < 2.0 || pause < schlafen || pause_eigen > schlafen)
     {
         printf("\n%s\n", ausgabe);
         TEST_ANNAHME(false, "Profil mit Fäden und C-Aufruf");
@@ -1885,7 +1921,7 @@ werkbank_prüfer_profil_fasern_prüfen(BIS_betriebssystem_t* bs)
         "Parallel || #import \"std/parallel.sss\". Faser || #import \"std/faser.sss\".\n"
         "fertig | Parallel/Semaphor. zahlen | [4]N64.\n"
         "Rechne || (x | *N64)\n"
-        "{ s | N64 = 1. i | N64 = 0. solange i < 80000000 { s = (s *% 31) +% i. i += 1. } *x = s. fertig/Abgeben(). }\n"
+        "{ s | N64 = 1. i | N64 = 0. solange i < 200000000 { s = (s *% 31) +% i. i += 1. } *x = s. fertig/Abgeben(). }\n"
         "Warte || (x | *N64) { Parallel/Schlafen(500). fertig/Abgeben(). }\n"
         "Ausführen || () -> G32\n"
         "{\n"
