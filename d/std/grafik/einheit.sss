@@ -246,11 +246,25 @@ Fragmenteingabe || schablone
 
 impl Texturplatz
 {
-    Texel || (*ego; x | G64; y | G64) -> Vek4
+    ## Stelle in `pixel` oder `tiefen`
+    Stelle || (*ego; x | G64; y | G64) -> N64
     {
         sx | N64 = TexelStelle(x; G64(ego/breite); ego/art/rand).
         sy | N64 = TexelStelle(y; G64(ego/höhe); ego/art/rand).
-        i | N64 = sy * ego/breite + sx.
+        ergo sy * ego/breite + sx.
+    }
+
+    ## Stelle des Texels, den der Filter `/Nächster` bei `uv` liest
+    NächsteStelle || (*ego; uv | Vek2) -> N64
+    {
+        x | D32 = TexelKoordinate(uv/x; ego/art/rand) * D32(ego/breite).
+        y | D32 = TexelKoordinate(uv/y; ego/art/rand) * D32(ego/höhe).
+        ergo ego/Stelle(G64(Boden(x)); G64(Boden(y))).
+    }
+
+    Texel || (*ego; x | G64; y | G64) -> Vek4
+    {
+        i | N64 = ego/Stelle(x; y).
         wenn ego/tiefen/länge > 0
         {
             ergo { /x = ego/tiefen[i]; /y = 0; /z = 0; /w = 1 }.

@@ -215,6 +215,14 @@ RasterByte || (zahl | D32) -> N8
     ergo { /r = RasterByte(farbe/x); /g = RasterByte(farbe/y); /b = RasterByte(farbe/z); /a = RasterByte(farbe/w) }.
 }
 
+## Ein Texel mal `farbe`, wie `Abtaste` und `Mal`
+#lokal RasterTexelMal || (texel | Farbe; farbe | Vek4) -> Farbe
+{
+    teil | D32 = 1,0 : 255,0.
+    gelesen | Vek4 = { /x = D32(texel/r) * teil; /y = D32(texel/g) * teil; /z = D32(texel/b) * teil; /w = D32(texel/a) * teil }.
+    ergo RasterFarbe(gelesen/Mal(farbe)).
+}
+
 #lokal RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
 {
     auftrag/pixel[stelle] = RasterGemischt(auftrag/leitung/mischung; RasterFarbe(farbe); auftrag/pixel[stelle]).
@@ -444,6 +452,9 @@ impl Rasterschicht
     ergo a/x == b/x ∧ a/y == b/y ∧ a/z == b/z ∧ a/w == b/w.
 }
 
+## So viele Farben einer Textur mischt `RasterDreieck` auf einmal
+#lokal RASTER_GRUPPE || 16.
+
 #lokal RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
                   e0 | *Rasterecke; e1 | *Rasterecke; e2 | *Rasterecke)
 {
@@ -520,6 +531,11 @@ impl Rasterschicht
             flächenfarbe = RasterFarbe(texel/Mal(a/werte[1])).
             wenn RasterWirkungslos(mischung; flächenfarbe) { ergo. }
         }
+        ## Nebeneinander liegt oft derselbe Texel oder einer mit derselben Farbe, bei Schrift fast immer
+        platz | *Texturplatz = &ein/plätze[0].
+        nächster | Bool = platz/art/filter == /Nächster ∧ platz/breite > 0 ∧ platz/tiefen/länge == 0.
+        letzter | Farbe = {}.
+        farbe | Farbe = RasterTexelMal(letzter; a/werte[1]).
         für y | von_y..bis_y
         {
             k0 | G64 = 0.
@@ -534,8 +550,9 @@ impl Rasterschicht
                 wenn ein_texel { RasterZeile(mischung; zeile; flächenfarbe). }
                 sonst
                 {
-                    ## Erst eine Gruppe von Farben, dann alle auf einmal mischen
-                    gruppe | [16]Farbe = undefiniert.
+                    ## Erst eine Gruppe von Farben, dann alle auf einmal mischen. Füllt die Zeile keine Gruppe, wie bei
+                    ## Schrift, geht es einzeln schneller, zumal viele Pixel leer sind.
+                    gruppe | [RASTER_GRUPPE]Farbe = undefiniert.
                     für i | 0..zeile/länge
                     {
                         k | G64 = k0 + G64(i).
@@ -546,12 +563,30 @@ impl Rasterschicht
                         la *= w.
                         lb *= w.
                         lc *= w.
-                        texel | Vek4 = ein/Abtaste(0; {
+                        uv | Vek2 = {
                             /x = la * a/werte[0]/x + lb * b/werte[0]/x + lc * c/werte[0]/x;
-                            /y = la * a/werte[0]/y + lb * b/werte[0]/y + lc * c/werte[0]/y }).
-                        n | N64 = i % 16.
-                        gruppe[n] = RasterFarbe(texel/Mal(a/werte[1])).
-                        wenn n == 15 ∨ i + 1 == zeile/länge { RasterMischeZeile(mischung; zeile[i - n..=i]; gruppe[..=n]). }
+                            /y = la * a/werte[0]/y + lb * b/werte[0]/y + lc * c/werte[0]/y }.
+                        wenn nächster
+                        {
+                            texel | *Farbe = &platz/pixel[platz/NächsteStelle(uv)].
+                            wenn texel/r != letzter/r ∨ texel/g != letzter/g ∨ texel/b != letzter/b ∨ texel/a != letzter/a
+                            {
+                                letzter = *texel.
+                                farbe = RasterTexelMal(letzter; a/werte[1]).
+                            }
+                        }
+                        sonst { farbe = RasterFarbe(ein/Abtaste(0; uv)/Mal(a/werte[1])). }
+                        wenn zeile/länge < RASTER_GRUPPE
+                        {
+                            wenn ¬RasterWirkungslos(mischung; farbe) { zeile[i] = RasterGemischt(mischung; farbe; zeile[i]). }
+                            weiter.
+                        }
+                        n | N64 = i % RASTER_GRUPPE.
+                        gruppe[n] = farbe.
+                        wenn n + 1 == RASTER_GRUPPE ∨ i + 1 == zeile/länge
+                        {
+                            RasterMischeZeile(mischung; zeile[i - n..=i]; gruppe[..=n]).
+                        }
                     }
                 }
             }

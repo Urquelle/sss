@@ -310,7 +310,9 @@ ZeilenPrüfen || ()
     {
         für f | N64(0)..2
         {
-            abtaster; * |= einheit/ErstelleAbtaster({ /filter = filter[f]; /rand = /Wiederholen }).
+            rand | Randart = /Wiederholen.
+            wenn mischarten[m] == /Alpha { rand = /Klemmen. }
+            abtaster; * |= einheit/ErstelleAbtaster({ /filter = filter[f]; /rand = rand }).
             ziele | [2]Texturkennung = {}.
             für w | N64(0)..2
             {
