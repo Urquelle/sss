@@ -1,0 +1,98 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): `#wenn` und `#annahme` in generischem Code rufen Methoden des Typparameters
+## (k/conditional-compilation.md, sss-by8.14)
+
+#import "std/prüf.sss".
+V || #import "modulmethoden_vertrag.sss".
+M || #import "wenn_methoden_modul.sss" { /Element = P }.
+
+Rang || vertrag { Stufe || () -> G32. Wert || (*ego) -> G32. }
+
+P || schablone { x | G32 = 9. }
+Q || schablone { y | G8. }
+SIEBEN || 7.
+Vier || () -> G32 { ergo 4. }
+impl V/Rang für P { Stufe || () -> G32 { ergo Vier(). } Farbton || () -> V/Farbe { ergo /Rot. } Wert || (*ego) -> G32 { ergo 0. } }
+impl V/Rang für Q { Stufe || () -> G32 { ergo 1. } Farbton || () -> V/Farbe { ergo /Rot. } Wert || (*ego) -> G32 { ergo 0. } }
+
+A || schablone { a | G32. }
+impl Rang für A
+{
+    Stufe || () -> G32 { ergo SIEBEN. }
+    ## Darf dieselbe Ausprägung benutzen: die Bedingung ruft diese Methode nicht
+    Wert || (*ego) -> G32 { ergo F(*ego) + 10. }
+}
+B || schablone { b | G32. }
+impl Rang für B { Stufe || () -> G32 { ergo 1. } Wert || (*ego) -> G32 { ergo 0. } }
+impl Rang für G32 { Stufe || () -> G32 { ergo 5. } Wert || (*ego) -> G32 { ergo *ego. } }
+Kiste[T] || schablone { inhalt | T. }
+impl[T | Rang] Rang für Kiste[T] { Stufe || () -> G32 { ergo T/Stufe() + 100. } Wert || (*ego) -> G32 { ergo 0. } }
+
+F || (x | ?T | Rang) -> G32 { #wenn T/Stufe() > 2 { ergo T/Stufe(). } sonst { ergo 0 - T/Stufe(). } }
+OhneSchranke || (x | ?T) -> G32 { #wenn T/Stufe() > 2 { ergo 1. } sonst { ergo 2. } }
+Kette || (x | ?T | Rang) -> Text
+{
+    #wenn T/Stufe() == 1 { ergo »eins«. }
+    sonst #wenn T/Stufe() == SIEBEN { ergo »sieben«. }
+    sonst { ergo »mehr«. }
+}
+Zwei || (x | ?T | Rang; y | ?U | Rang) -> G32 { #wenn T/Stufe() + U/Stufe() == 8 { ergo 1. } sonst { ergo 2. } }
+
+## Über eine andere Routine, die auch nach dem Typ selbst fragt; daneben ein lokaler Typ und eine lokale Konstante
+IstHohesA || (?T | typ | Rang) -> Bool { #wenn T == A { ergo T/Stufe() > 2. } sonst { ergo unwahr. } }
+NichtG32 || (?T | typ) -> Bool { #wenn T != G32 { ergo wahr. } sonst { ergo unwahr. } }
+Umweg || (x | ?T | Rang) -> G32
+{
+    Ort || schablone { o | T. }
+    GRENZE || 2.
+    o | Ort = {}.
+    #wenn IstHohesA(T) ∧ NichtG32(Ort) ∧ T/Stufe() > GRENZE { ergo 1. }
+    sonst { ergo 2. }
+}
+
+Puffer || [T | Rang] schablone { a | T. #wenn T/Stufe() > 2 { mehr | [4]G64. } }
+impl[T | Rang] Puffer[T]
+{
+    #wenn T/Stufe() > 2 { Stufe || (*ego) -> G32 { ergo T/Stufe(). } }
+    sonst { Stufe || (*ego) -> G32 { ergo 0. } }
+}
+Geprüft || (x | ?T | Rang) -> G32 { #annahme T/Stufe() > 2 »zu niedrig«. ergo 1. }
+
+## Jede Stufe hängt an der nächsten
+K1 || schablone { k | G32. }
+K2 || schablone { k | G32. }
+K3 || schablone { k | G32. }
+impl Rang für K1 { Stufe || () -> G32 { k | K2 = {}. ergo F(k) + 1. } Wert || (*ego) -> G32 { ergo 0. } }
+impl Rang für K2 { Stufe || () -> G32 { k | K3 = {}. ergo F(k) + 1. } Wert || (*ego) -> G32 { ergo 0. } }
+impl Rang für K3 { Stufe || () -> G32 { ergo 3. } Wert || (*ego) -> G32 { ergo 0. } }
+
+Ausführen || () -> G32
+{
+    a | A = {}.
+    b | B = {}.
+    k | Kiste[B] = {}.
+    PrüfeWahr(F(a) == 7 ∧ F(b) == -1 ∧ F(3) == 5 ∧ F(k) == 101; »eigener, eingebauter und generischer Typ«).
+    PrüfeWahr(OhneSchranke(a) == 1 ∧ OhneSchranke(b) == 2; »ohne Schranke«).
+    PrüfeGleich(Kette(a); »sieben«; »Kette«).
+    PrüfeGleich(Kette(b); »eins«; »Kette«).
+    PrüfeGleich(Kette(3); »mehr«; »Kette«).
+    PrüfeWahr(Zwei(a; b) == 1 ∧ Zwei(a; a) == 2; »zwei Typparameter«).
+    PrüfeWahr(Umweg(a) == 1 ∧ Umweg(b) == 2; »über eine Routine«).
+    PrüfeWahr(a/Wert() == 17; »ungerufene Methode benutzt dieselbe Ausprägung«).
+
+    pa | Puffer[A] = {}.
+    pb | Puffer[B] = {}.
+    PrüfeWahr(pa/Stufe() == 7 ∧ pb/Stufe() == 0 ∧ pa/mehr/länge == 4; »generischer Typ und sein impl«).
+    PrüfeWahr(Geprüft(a) == 1; »#annahme«).
+
+    k1 | K1 = {}.
+    PrüfeWahr(F(k1) == 5; »Kette von Typen«).
+
+    p | P = {}.
+    q | Q = {}.
+    e | M/Eigener = {}.
+    PrüfeWahr(M/Hoch(p) ∧ ¬M/Hoch(q) ∧ M/Hoch(e); »Routine aus einem Modul«).
+    PrüfeWahr(M/Nur(1) == 1 ∧ M/Nur(G8(1)) == 2; »Typparameter des Moduls«).
+    PrüfeWahr(M/Beide(p) == 1 ∧ M/Beide(q) == 2 ∧ M/Innen() == 1; »beide zugleich«).
+    #ausgabe 1618
+    ergo 0.
+}

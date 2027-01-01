@@ -775,6 +775,29 @@ selbst_prüfer_bedingt_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
     }
 #undef QS_BED
 
+    // Methoden des Typparameters (sss-by8.14): es fehlt eine, ihr Rumpf ist falsch, sie braucht die Bedingung selbst
+#define QS_MET(RUMPF, MEHR) "Rang || vertrag { Stufe || () -> G32. }\nP || schablone { x | G32. }\n" \
+    "impl Rang für P { Stufe || () -> G32 { " RUMPF " } }\n" MEHR \
+    "\nF || (x | ?T) -> G32 { #wenn T/Stufe() > 2 { ergo 1. } sonst { ergo 2. } }\nR || () -> G32 { p | P = {}. ergo F(p). }"
+#define QS_ALLE(N, A, B, C) "T" N " || schablone { x | G32. }\nimpl Rang für T" N " { Stufe || () -> G32 " \
+    "{ a | T" A " = {}. b | T" B " = {}. c | T" C " = {}. ergo F(a) + F(b) + F(c). } }\n"
+    static const char* const methoden[][2] = {
+        { QS_MET("ergo 7.", ""), NULL },
+        { QS_MET("ergo 7.", "O || schablone { x | G32. }\nS || () -> G32 { o | O = {}. ergo F(o). }"), "Eigenschaft 'Stufe'" },
+        { QS_MET("ergo gibtsnicht.", ""), "»P/Stufe« lässt sich hier nicht prüfen: Unbekannter Bezeichner 'gibtsnicht'" },
+        { QS_MET("p | P = {}. ergo F(p).", ""), "»P/Stufe« lässt sich hier nicht prüfen: Diese Bedingung braucht ihr eigenes Ergebnis" },
+        // Jeder braucht jeden: das darf nicht mit jeder Reihenfolge neu beginnen
+        { QS_MET("t | T0 = {}. ergo F(t).", QS_ALLE("0", "1", "2", "3") QS_ALLE("1", "0", "2", "3")
+            QS_ALLE("2", "0", "1", "3") QS_ALLE("3", "0", "1", "2")), "braucht ihr eigenes Ergebnis" },
+        { QS_MET("ergo abs(7).", "C || #bibliothek »c«.\nfremd C { abs || (x | G32) -> G32. }"), "keinen fremden Code" },
+    };
+    for (size_t i = 0; i < sizeof(methoden) / sizeof(methoden[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, methoden[i][0], methoden[i][1]), "Methoden des Typparameters: Diagnose fehlt oder ist falsch");
+    }
+#undef QS_ALLE
+#undef QS_MET
+
     // `#annahme` auf Metadaten (sss-eeo)
 #define QS_ANN(A) QS_SW "P || schablone { x | G32. }\n" \
     "Parameter || (s | *Selbst/Symbol) -> N64 { weiche s/art { /Routine(r) => { ergo r/parameter/länge. } sonst => {} } ergo 0. }\n" A

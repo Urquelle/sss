@@ -105,6 +105,9 @@ Erstes || (feld | *[?N]G32) -> G32
 }
 ```
 
+- Auch eine Methode des Typs darf entscheiden: `#wenn T/Höchstens() <= 8 { … }`. Sie kann alles benutzen, was in ihrer
+  Datei steht, nur keinen fremden Code und nicht die Bedingung, für die sie gerade gerufen wird. Dasselbe gilt für
+  `#annahme`.
 - Eine generische Routine mit einer solchen Bedingung wird nur je Ausprägung geprüft, nicht an ihrer Definition. Ein Fehler
   in einem Zweig zeigt sich, wenn etwas diesen Zweig benutzt. Andere generische Routinen werden weiter an der Definition
   geprüft.

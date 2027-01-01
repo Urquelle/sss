@@ -65,6 +65,7 @@ typedef struct SPF_teilprogramm_t
     struct SEM_t* haupt;
     SPF_modul_speicher_t* haupt_module;
     SPF_spanne_t spanne;
+    w32 mit_typgebern; // auch Typen aus den Importeuren von `semantik` gehören dazu
 } SPF_teilprogramm_t;
 
 // Ein `#programmparameter` (k/module-parameters.md, Abschnitt 3). Der Wert gehört zur Datei mit der Deklaration

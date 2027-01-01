@@ -844,6 +844,14 @@ stdlib_prüfer_modulmethoden_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer*
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wenn_methoden_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wenn_methoden.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_speicherwirt_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -2344,6 +2352,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Standardbibliothek: jedes Modul einzeln importieren, #lade nur für Teile (sss-by8.8)"), stdlib_prüfer_module_einzeln_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Typen, Schranken, Weiterreichen"), stdlib_prüfer_modultypen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Methoden übergebener Typen in Konstanten und #wenn"), stdlib_prüfer_modulmethoden_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generik: #wenn und #annahme rufen Methoden des Typparameters"), stdlib_prüfer_wenn_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speicherwirt: Schranke über Modulgrenzen"), stdlib_prüfer_speicherwirt_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bild: Pixel, BMP, PPM"), stdlib_prüfer_bild_prüfen, ausgabe);

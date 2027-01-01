@@ -1,0 +1,21 @@
+## Modul für t/stdlib/wenn_methoden.sss: generische Routinen, deren `#wenn` Methoden des Aufrufers ruft
+
+V || #import "modulmethoden_vertrag.sss".
+#parameter (Element | typ | V/Rang = V/Standard).
+
+Hoch || (x | ?T | V/Rang) -> Bool { #wenn T/Stufe() > 2 { ergo wahr. } sonst { ergo unwahr. } }
+
+## Mit dem Typparameter des Moduls, allein und neben dem der Routine; beide kommen vom selben Importeur
+Nur || (x | ?T) -> G32 { #wenn Element/Stufe() > 2 ∧ T != G8 { ergo 1. } sonst { ergo 2. } }
+Beide || (x | ?T | V/Rang) -> G32 { #wenn Element/Stufe() + T/Stufe() == 8 { ergo 1. } sonst { ergo 2. } }
+Innen || () -> G32 { e | Element = {}. ergo Beide(e). }
+
+## Ein Typ, der mit seinem `impl` aus diesem Modul kommt
+Eigener || schablone { a | G32. }
+GRUND || 40.
+impl V/Rang für Eigener
+{
+    Stufe || () -> G32 { ergo GRUND + 2. }
+    Farbton || () -> V/Farbe { ergo /Rot. }
+    Wert || (*ego) -> G32 { ergo ego/a. }
+}

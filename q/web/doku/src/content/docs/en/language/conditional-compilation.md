@@ -105,6 +105,8 @@ Erstes || (feld | *[?N]G32) -> G32
 }
 ```
 
+- A method of the type may decide as well: `#wenn T/Höchstens() <= 8 { … }`. It can use everything in its own
+  file, except foreign code and the very condition it is being called for. The same holds for `#annahme`.
 - A generic routine with such a condition is type-checked only per instantiation, not at its
   definition. An error in a branch shows up when something uses that branch. Other generic routines
   are checked at the definition as before.

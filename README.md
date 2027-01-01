@@ -1019,7 +1019,7 @@ sonst           { Melde || () { } }
 
 #### Generik
 
-Eine Bedingung mit Typ- oder Wertparameter wird je Ausprägung entschieden. Sie darf Typen vergleichen (`T == G32`, `T != Text`), Verträge prüfen (`T | Gleich`) und wie andere Bedingungen Routinen aufrufen (etwa `Selbst/HatFeld(T; »id«)`). Eine solche Routine wird erst je Ausprägung geprüft; `#lade` und `#import` sind in diesen Zweigen verboten.
+Eine Bedingung mit Typ- oder Wertparameter wird je Ausprägung entschieden. Sie darf Typen vergleichen (`T == G32`, `T != Text`), Verträge prüfen (`T | Gleich`) und wie andere Bedingungen Routinen aufrufen (etwa `Selbst/HatFeld(T; »id«)`), auch Methoden des Typs (`#wenn T/Höchstens() <= 8`). Eine solche Routine wird erst je Ausprägung geprüft; `#lade` und `#import` sind in diesen Zweigen verboten.
 
 ```sss
 Beschreibe || (inhalt | ?T) -> Text

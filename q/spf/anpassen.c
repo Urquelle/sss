@@ -157,6 +157,13 @@ anpassen_zone_ist_eigene(const SPF_teilprogramm_t* t, const SEM_zone_t* zone)
             return true;
         }
     }
+    for (const SEM_t* s = t->semantik->typgeber; t->mit_typgebern && s != NULL; s = s->typgeber)
+    {
+        if (sem_selbst_liegt_in(zone, s->global))
+        {
+            return true;
+        }
+    }
     return false;
 }
 

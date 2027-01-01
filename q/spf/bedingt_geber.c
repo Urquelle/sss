@@ -15,7 +15,12 @@
 // deren Konstanten wieder einen Importeur brauchen: ohne diese Auswahl und ohne `geber_werte` wüchse das mit jedem
 // Modul auf ein Vielfaches.
 //
+// Genauso geht es einem abhängigen `#wenn` in einer generischen Routine: es kennt die Typen der Ausprägung, aber nicht
+// ihre `impl`. Hier entsteht der Aufrufer neu, und seine Typen treten an die Stelle der gebundenen (BED_auftrag_t).
+//
 // Wird von bedingt.c eingebunden.
+
+static SEM_datentyp_t* anpassen_typ_übernehmen(SEM_t* semantik, const SPF_teilprogramm_t* t, SEM_datentyp_t* dt);
 
 typedef struct BED_rumpf_t
 {
@@ -29,6 +34,22 @@ typedef struct BED_rumpf_t
     n64 von;
     n64 bis;
 } BED_rumpf_t;
+
+// Wessen Typen das Teilprogramm braucht, und wohin sie kommen
+typedef struct BED_auftrag_t
+{
+    SEM_t* geber;
+    // Typen, die er einem Modul übergibt, und die Anweisungen dieses Moduls; oder NULL
+    SYN_knoten_t* argumente;
+    BIS_Feld(SYN_knoten_t*) anweisungen;
+    // Typen, mit denen er eine generische Routine ausprägt, oder NULL; in `ersetzt` stehen dafür die neuen
+    const SEM_zone_t* bindungen;
+    SEM_zone_t* ersetzt;
+    SPF_modul_speicher_t* seine_module;
+    g32 tiefe;
+    n64 behalten; // so viele Module im Speicher gehören schon einem anderen Aufbau
+    w32 leer;     // er hat zu diesen Typen nichts beizutragen
+} BED_auftrag_t;
 
 struct BED_rümpfe_t
 {
@@ -237,27 +258,99 @@ bed_rumpf_grund(BED_t* b, const BED_rumpf_t* r, const char* format, BIS_text_t w
     return sem_text_kopieren(b->speicher, puffer, (g64)(n < (int)sizeof(puffer) ? n : (int)sizeof(puffer) - 1));
 }
 
-// Was die Typen in `argumente` brauchen, mit jedem Rumpf, für den es schon alles gibt
-static w32
-bed_geber_abschluss(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* argumente)
+// Unter welchen Namen findet `geber` den Typ? Ein Typ aus einem Modul kommt mit dessen `#import`
+static void
+bed_typ_namen_sammeln(BED_t* b, const SEM_t* geber, SEM_datentyp_t* dt, BED_namen_t* namen, g32 tiefe)
 {
+    if (dt == NULL || tiefe > 32)
+    {
+        return;
+    }
+    for (g32 i = 0; dt->generik_vorlage != NULL && i < bis_feld_anzahl(dt->generik_typ_args); ++i)
+    {
+        bed_typ_namen_sammeln(
+            b, geber, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->generik_typ_args, i), namen, tiefe + 1);
+    }
+    dt = dt->generik_vorlage != NULL ? dt->generik_vorlage : dt;
+    switch (dt->art)
+    {
+        case SPF_DATENTYP_ART_ZEIGER: bed_typ_namen_sammeln(b, geber, dt->zeiger.basis, namen, tiefe + 1); return;
+        case SPF_DATENTYP_ART_FELD: bed_typ_namen_sammeln(b, geber, dt->feld.basis, namen, tiefe + 1); return;
+        case SPF_DATENTYP_ART_DYN: bed_typ_namen_sammeln(b, geber, dt->dyn.vertrag, namen, tiefe + 1); return;
+        case SPF_DATENTYP_ART_ROUTINE:
+            for (g32 i = 0; i < bis_feld_anzahl(dt->routine.parameter); ++i)
+            {
+                bed_typ_namen_sammeln(
+                    b, geber, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i), namen, tiefe + 1);
+            }
+            for (g32 i = 0; i < sem_routine_rückgaben_anzahl(dt); ++i)
+            {
+                bed_typ_namen_sammeln(b, geber, sem_routine_rückgabe(dt, i), namen, tiefe + 1);
+            }
+            return;
+        default: break;
+    }
+    if (dt->deklaration == NULL || dt->symbol == NULL)
+    {
+        bed_name_merken(b, namen, sem_typ_kurzname(b->speicher, dt), false, false); // eingebaut: seine `impl` stehen hier
+        return;
+    }
+    BIS_text_t kennung = sem_typ_modulkennung(dt);
+    w32 eigener = bis_text_ist_gleich(kennung, spf_sem_zone_modulkennung(geber->global));
+    for (g32 i = 0; i < bis_feld_anzahl(geber->global->symbole); ++i)
+    {
+        const SEM_symbol_t* s = spf_sem_zone_symbol(geber->global, i);
+        const SYN_knoten_t* dekl = s->knoten != NULL ? bed_deklaration(s->knoten) : NULL;
+        dekl = dekl != NULL ? dekl : s->knoten;
+        w32 passt = eigener ? bis_text_ist_gleich(s->name, dt->symbol->name)
+            : (s->art == SYM_MODUL && s->zone != NULL
+                && bis_text_ist_gleich(spf_sem_zone_modulkennung(s->zone), kennung))
+                || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS && dekl->deklaration->parameter_gesetzt);
+        if (passt)
+        {
+            bed_name_merken(b, namen, s->name, false, false);
+        }
+    }
+}
+
+// Was die Typen des Auftrags brauchen, mit jedem Rumpf, für den es schon alles gibt
+static w32
+bed_geber_abschluss(BED_t* b, BED_abschluss_t* a, BED_auftrag_t* auftrag)
+{
+    SYN_knoten_t* argumente = auftrag->argumente;
     const SEM_t* geber = b->rümpfe->geber;
     bis_sf_init(&a->namen);
     bis_sf_init(&a->elemente);
     bis_sf_init(&a->lokale);
-    a->datei = argumente->herkunft;
-    BIS_feld_t liste = argumente->ausdruck->kompositum.eigenschaften;
-    for (g32 i = 0; i < bis_feld_anzahl(liste); ++i)
+    BIS_Feld(SYN_knoten_t*) anweisungen = geber->asb->anweisungen;
+    if (argumente == NULL && bis_feld_anzahl(anweisungen) == 0)
     {
-        const SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(liste, i);
+        auftrag->leer = true;
+        return false;
+    }
+    SPF_auflösung_eintrag_t selbst = {
+        .knoten = argumente != NULL ? argumente : bis_feld_zgr_element(anweisungen, 0) };
+    a->datei = selbst.knoten->herkunft;
+    for (g32 i = 0; argumente != NULL && i < bis_feld_anzahl(argumente->ausdruck->kompositum.eigenschaften); ++i)
+    {
+        const SYN_ausdruck_kompositum_eigenschaft_t* e =
+            bis_feld_zgr_element(argumente->ausdruck->kompositum.eigenschaften, i);
         if (e->ist_typ)
         {
             bed_namen_sammeln(b, &a->namen, argumente->herkunft, e->glied_anfang, e->glied_ende, false);
         }
     }
-    SPF_auflösung_eintrag_t selbst = { .knoten = argumente };
+    for (g32 i = 0; auftrag->bindungen != NULL && i < bis_feld_anzahl(auftrag->bindungen->symbole); ++i)
+    {
+        bed_typ_namen_sammeln(b, geber, spf_sem_zone_symbol((SEM_zone_t*)auftrag->bindungen, i)->datentyp, &a->namen, 0);
+    }
     if (bed_abschluss_bilden(b, a, &selbst, NULL) != BED_OK || bed_wartender_name(geber, a, 0).größe > 0)
     {
+        return false;
+    }
+    if (argumente == NULL && bis_sf_anzahl(&a->elemente) == 0)
+    {
+        auftrag->leer = true;
         return false;
     }
 
@@ -465,6 +558,54 @@ bed_geber_typen_einsetzen(BED_t* b, SEM_t* geber, SYN_knoten_t* argumente, BIS_F
     }
 }
 
+// Ebenso die, mit denen er eine generische Routine ausprägt. Was er nicht kennt, etwa ein lokaler Typ, bleibt
+static void
+bed_geber_bindungen_einsetzen(BED_t* b, SEM_t* neu, const BED_auftrag_t* auftrag, SPF_modul_speicher_t* module)
+{
+    SPF_teilprogramm_t zurück = { .semantik = auftrag->geber, .module = auftrag->seine_module, .haupt = neu,
+        .haupt_module = module, .spanne = spf_spanne(), .mit_typgebern = true };
+    for (g32 i = 0; i < bis_feld_anzahl(auftrag->bindungen->symbole); ++i)
+    {
+        SEM_datentyp_t* alt = spf_sem_zone_symbol((SEM_zone_t*)auftrag->bindungen, i)->datentyp;
+        SEM_datentyp_t* typ = Datentyp_Gültig(alt) ? anpassen_typ_übernehmen(neu, &zurück, alt) : NULL;
+        if (typ == NULL || !Datentyp_Gültig(typ) || typ == alt)
+        {
+            continue;
+        }
+        if (typ->symbol != NULL)
+        {
+            sem_datentyp_abschließen(b->speicher, neu, typ->symbol, typ, false);
+        }
+        if (typ->generik_vorlage != NULL)
+        {
+            sem_impl_für_typ_instanziieren(b->speicher, neu, typ);
+        }
+        spf_sem_zone_symbol(auftrag->ersetzt, i)->datentyp = typ;
+    }
+}
+
+// Im Speicher bleiben nur die ersten `anzahl` Module, ohne die eines früheren Versuchs
+static void
+bed_module_zurücksetzen(BED_t* b, SPF_modul_speicher_t* module, n64 anzahl)
+{
+    if (anzahl == 0)
+    {
+        struct SPF_teilprogramm_t* teil = module->teilprogramm;
+        spf_modul_speicher_init(b->speicher, module);
+        module->teilprogramm = teil;
+        module->geber_werte = b->ruf->werte;
+        return;
+    }
+    BED_SF_KÜRZEN(&module->module, anzahl);
+    module->nach_pfad = bis_tabelle_erstellen(b->speicher);
+    bis_tabelle_init(b->speicher, module->nach_pfad, 32);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        SPF_modul_t* m = bis_sf_element(&module->module, i);
+        bis_tabelle_setzen(b->speicher, module->nach_pfad, m->schlüssel, m->ersatz != NULL ? m->ersatz : m);
+    }
+}
+
 // Übergibt der Importeur in diesen Anweisungen Typen?
 static w32
 bed_hat_übergebene_typen(BIS_Feld(SYN_knoten_t*) anweisungen)
@@ -480,14 +621,12 @@ bed_hat_übergebene_typen(BIS_Feld(SYN_knoten_t*) anweisungen)
     return false;
 }
 
-static SPF_modul_t* bed_geber_bauen(
-    BED_t* b, const SEM_t* nehmer, BIS_Feld(SYN_knoten_t*) anweisungen, SPF_modul_speicher_t* module);
+static SPF_modul_t* bed_geber_bauen(BED_t* b, BED_auftrag_t* auftrag, SPF_modul_speicher_t* module);
 
 // Ein Versuch; danach nennen die Meldungen von `sem`, was nicht ging
 static SPF_modul_t*
 bed_geber_versuchen(
-    BED_t* b, BED_abschluss_t* a, const SEM_t* nehmer, BIS_Feld(SYN_knoten_t*) nehmer_anweisungen,
-    SPF_modul_speicher_t* module, SEM_t** erg)
+    BED_t* b, BED_abschluss_t* a, const BED_auftrag_t* auftrag, SPF_modul_speicher_t* module, SEM_t** erg)
 {
     BIS_speicher_t* sp = b->speicher;
     const SEM_t* geber = b->rümpfe->geber;
@@ -500,14 +639,13 @@ bed_geber_versuchen(
     bed_elemente_einlesen(b, a, asb);
     bed_rümpfe_entfernen(b, asb->anweisungen);
 
-    struct SPF_teilprogramm_t* teil = module->teilprogramm;
-    spf_modul_speicher_init(sp, module); // auch ohne die Module eines früheren Versuchs
-    module->teilprogramm = teil;
-    module->geber_werte = b->ruf->werte;
+    bed_module_zurücksetzen(b, module, auftrag->behalten);
     SPF_modul_t* ober = NULL;
     if (geber->typgeber != NULL && bed_hat_übergebene_typen(asb->anweisungen))
     {
-        ober = bed_geber_bauen(b, geber, asb->anweisungen, module);
+        BED_auftrag_t darüber = { .geber = geber->typgeber, .argumente = geber->typgeber_argumente,
+            .anweisungen = asb->anweisungen, .tiefe = geber->geber_tiefe, .behalten = auftrag->behalten };
+        ober = bed_geber_bauen(b, &darüber, module);
         if (ober == NULL)
         {
             return NULL;
@@ -522,7 +660,7 @@ bed_geber_versuchen(
     sem->ist_modul = true;
     sem->ist_teilprogramm = true;
     sem->bedingt_tiefe = geber->bedingt_tiefe + 1;
-    sem->geber_tiefe = nehmer->geber_tiefe + 1;
+    sem->geber_tiefe = auftrag->tiefe + 1;
     sem->urbild = geber->urbild;
     if (ober != NULL)
     {
@@ -545,7 +683,7 @@ bed_geber_versuchen(
 
     SPF_modul_t* modul = bis_sf_anfügen(sp, &module->module);
     *modul = (SPF_modul_t){
-        .schlüssel = sem_texte_verbinden(sp, bis_text("<importeur>"), geber->asb->dateiname),
+        .schlüssel = sem_texte_verbinden(sp, bis_text(auftrag->behalten > 0 ? "<aufrufer>" : "<importeur>"), geber->asb->dateiname),
         .angaben = bis_text(""),
         .pfad = geber->modul != NULL ? geber->modul->pfad : geber->asb->dateiname,
         .dateiname = geber->asb->dateiname,
@@ -555,7 +693,14 @@ bed_geber_versuchen(
     };
     sem_starten(b->schöpfer, sem, false);
     sem->zone = sem->global;
-    bed_geber_typen_einsetzen(b, sem, nehmer->typgeber_argumente, nehmer_anweisungen);
+    if (auftrag->argumente != NULL)
+    {
+        bed_geber_typen_einsetzen(b, sem, auftrag->argumente, auftrag->anweisungen);
+    }
+    if (auftrag->bindungen != NULL)
+    {
+        bed_geber_bindungen_einsetzen(b, sem, auftrag, module);
+    }
     if (ober != NULL)
     {
         sem_import_impls_übernehmen(sp, sem, ober);
@@ -574,14 +719,15 @@ bed_geber_versuchen(
     return modul;
 }
 
-// Baut den Importeur von `nehmer` in `module` auf und setzt seine Typen in `anweisungen` ein. NULL: es geht nicht
+// Baut den Importeur oder Aufrufer in `module` auf und setzt seine Typen ein. NULL: es geht nicht
 static SPF_modul_t*
-bed_geber_bauen(BED_t* b, const SEM_t* nehmer, BIS_Feld(SYN_knoten_t*) anweisungen, SPF_modul_speicher_t* module)
+bed_geber_bauen(BED_t* b, BED_auftrag_t* auftrag, SPF_modul_speicher_t* module)
 {
     BIS_speicher_t* sp = b->speicher;
-    SEM_t* geber = nehmer->typgeber;
-    SYN_knoten_t* argumente = nehmer->typgeber_argumente;
-    if (geber == NULL || argumente == NULL || argumente->herkunft == NULL || nehmer->geber_tiefe >= 8)
+    SEM_t* geber = auftrag->geber;
+    SYN_knoten_t* argumente = auftrag->argumente;
+    if (geber == NULL || (argumente == NULL && auftrag->bindungen == NULL)
+        || (argumente != NULL && argumente->herkunft == NULL) || auftrag->tiefe >= 8)
     {
         return NULL;
     }
@@ -589,7 +735,8 @@ bed_geber_bauen(BED_t* b, const SEM_t* nehmer, BIS_Feld(SYN_knoten_t*) anweisung
     // Ein Teilprogramm und ein Aufbau enthalten nur, was sie selbst brauchen: gelesen wird aus dem vollständigen
     // Importeur, dessen Bedingungen und Konstanten feststehen. Welche Importe gerade laufen, weiß nur `geber`
     SEM_t* quelle = geber->urbild != NULL ? geber->urbild : geber;
-    SPF_auflösung_t* auflösung = quelle->asb->auflösung != NULL ? quelle->asb->auflösung : argumente->herkunft->auflösung;
+    SPF_auflösung_t* auflösung = quelle->asb->auflösung != NULL ? quelle->asb->auflösung
+        : argumente != NULL ? argumente->herkunft->auflösung : NULL;
     SEM_t sicht = *quelle;
     sicht.diagnostik = spf_diagnostik(sp);
     sicht.urbild = quelle;
@@ -611,14 +758,22 @@ bed_geber_bauen(BED_t* b, const SEM_t* nehmer, BIS_Feld(SYN_knoten_t*) anweisung
     for (;;)
     {
         BED_abschluss_t a = {0};
-        if (!bed_geber_abschluss(&g, &a, argumente))
+        if (!bed_geber_abschluss(&g, &a, auftrag))
         {
             return NULL;
         }
         SEM_t* sem = NULL;
-        SPF_modul_t* erg = bed_geber_versuchen(&g, &a, nehmer, anweisungen, module, &sem);
+        SPF_modul_t* erg = bed_geber_versuchen(&g, &a, auftrag, module, &sem);
         if (erg != NULL || sem == NULL || !bed_fehlerhafte_rümpfe_merken(&g, &a, sem->diagnostik))
         {
+            for (n64 i = 0; i < bis_sf_anzahl(&rümpfe.liste); ++i)
+            {
+                BIS_text_t grund = bis_sf_element(&rümpfe.liste, i)->grund;
+                if (grund.größe > 0)
+                {
+                    bis_sf_hinzufügen(sp, &b->ruf->gründe, grund);
+                }
+            }
             return erg;
         }
     }
@@ -639,11 +794,11 @@ bed_geber_schlüssel(BED_t* b, const SYN_knoten_t* ziel, const SEM_zone_t* bindu
 {
     BIS_speicher_t* sp = b->speicher;
     const SEM_t* sem = b->semantik;
-    if (sem->modul == NULL || sem->typgeber_argumente == NULL || b->anpassung != NULL)
+    if ((sem->typgeber_argumente == NULL && bindungen == NULL) || b->anpassung != NULL)
     {
         return bis_text("");
     }
-    const SEM_t* wurzel = sem;
+    const SEM_t* wurzel = b->aufrufer != NULL ? b->aufrufer : sem;
     while (wurzel->typgeber != NULL)
     {
         wurzel = wurzel->typgeber;
@@ -654,11 +809,13 @@ bed_geber_schlüssel(BED_t* b, const SYN_knoten_t* ziel, const SEM_zone_t* bindu
     int n = snprintf(puffer, sizeof(puffer), "|%d-%d|%p|",
         (int)ziel->spanne.von.versatz, (int)ziel->spanne.bis.versatz, (const void*)wurzel);
     BIS_text_t erg = sem_texte_verbinden(sp, ziel->spanne.von.quelldatei, sem_text_kopieren(sp, puffer, (g64)n));
-    erg = sem_texte_verbinden(sp, erg, sem->modul->schlüssel);
-    BIS_feld_t liste = sem->typgeber_argumente->ausdruck->kompositum.eigenschaften;
-    for (g32 i = 0; i < bis_feld_anzahl(liste); ++i)
+    erg = sem_texte_verbinden(sp, erg, spf_sem_zone_modulkennung(sem->global));
+    erg = sem_texte_verbinden(sp, erg, sem->modul != NULL ? sem->modul->schlüssel : bis_text(""));
+    for (g32 i = 0; sem->typgeber_argumente != NULL
+            && i < bis_feld_anzahl(sem->typgeber_argumente->ausdruck->kompositum.eigenschaften); ++i)
     {
-        const SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(liste, i);
+        const SYN_ausdruck_kompositum_eigenschaft_t* e =
+            bis_feld_zgr_element(sem->typgeber_argumente->ausdruck->kompositum.eigenschaften, i);
         if (e->ist_typ)
         {
             if (e->typ == NULL)
@@ -694,7 +851,8 @@ bed_geber_fehlschlüssel(BED_t* b, BIS_text_t schlüssel)
         return schlüssel;
     }
     BIS_text_t erg = sem_texte_verbinden(b->speicher, schlüssel, bis_text("|läuft"));
-    for (const SEM_t* s = b->semantik->typgeber; s != NULL; s = s->typgeber)
+    const SEM_t* erster = b->semantik->typgeber != NULL ? b->semantik->typgeber : b->aufrufer;
+    for (const SEM_t* s = erster; s != NULL; s = s->typgeber)
     {
         for (n64 i = 0; i < bis_sf_anzahl(&s->späte_importe); ++i)
         {
@@ -729,6 +887,58 @@ bed_geber_wert_merken(BED_t* b, BIS_text_t schlüssel, const SYN_knoten_t* ziel,
         bis_feld_zgr_hinzufügen(b->speicher, &merken->meldungen, bis_feld_zgr_element(alle, i));
     }
     bis_tabelle_setzen(b->speicher, werte, schlüssel, merken);
+}
+
+// Solange der zweite Lauf einer Bedingung nicht fertig ist, darf ihn nichts darin noch einmal beginnen. Was darum
+// scheitert, gehört zu demselben Kreis und scheitert auch sonst: auch das darf gemerkt werden
+static void
+bed_geber_lauf_merken(BED_t* b, BIS_text_t schlüssel, w32 läuft)
+{
+    static g32 zeichen;
+    BIS_tabelle_t* werte = b->schöpfer->module->geber_werte;
+    if (schlüssel.größe > 0 && werte != NULL)
+    {
+        bis_tabelle_setzen(b->speicher, werte,
+            sem_texte_verbinden(b->speicher, schlüssel, bis_text("|jetzt")), läuft ? (void*)&zeichen : NULL);
+    }
+}
+
+static w32
+bed_geber_läuft(BED_t* b, BIS_text_t schlüssel)
+{
+    BIS_tabelle_t* werte = b->schöpfer->module->geber_werte;
+    return schlüssel.größe > 0 && werte != NULL
+        && bis_tabelle_suchen(werte, sem_texte_verbinden(b->speicher, schlüssel, bis_text("|jetzt"))) != NULL;
+}
+
+static SEM_zone_t*
+bed_bindungen_kopieren(BED_t* b, const SEM_zone_t* bindungen)
+{
+    SEM_zone_t* erg = spf_sem_zone(b->speicher, bindungen->name, NULL);
+    for (g32 i = 0; i < bis_feld_anzahl(bindungen->symbole); ++i)
+    {
+        SEM_symbol_t kopie = *spf_sem_zone_symbol((SEM_zone_t*)bindungen, i);
+        spf_sem_zone_symbol_registrieren(b->speicher, erg, kopie.name, &kopie);
+    }
+    return erg;
+}
+
+// Steht in den Meldungen ab `ab`, warum es den Rumpf einer gerufenen Methode nicht gibt?
+static w32
+bed_nennt_grund(BED_ruf_t* ruf, const BIS_feld_t* meldungen, g32 ab)
+{
+    for (g32 i = ab; i < bis_feld_anzahl(*meldungen); ++i)
+    {
+        const SPF_meldung_t* m = bis_feld_zgr_element(*meldungen, i);
+        for (n64 k = 0; m->fehler != NULL && k < bis_sf_anzahl(&ruf->gründe); ++k)
+        {
+            if (strstr(m->fehler->text.daten, bis_sf_wert(&ruf->gründe, k).daten) != NULL)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // Die Kennung hinter `SENKER_MELDUNG_OHNE_RUMPF` in den Meldungen ab `ab`, sonst leer

@@ -63,6 +63,20 @@ MaßOderNull || (inhalt | *?T) -> G32
     sonst { ergo 0. }
 }
 
+## Auch eine Methode des Typs darf entscheiden; sie kann benutzen, was in ihrer Datei steht
+Sparsam || vertrag { Höchstens || () -> N64. }
+Notiz || schablone { text | Text. }
+Seite || schablone { text | Text. }
+ZEILEN || 40.
+impl Sparsam für Notiz { Höchstens || () -> N64 { ergo 3. } }
+impl Sparsam für Seite { Höchstens || () -> N64 { ergo ZEILEN * 2. } }
+
+Ablage || (inhalt | ?T | Sparsam) -> Text
+{
+    #wenn T/Höchstens() <= 8 { ergo »auf dem Stapel«. }
+    sonst { ergo »auf der Halde«. }
+}
+
 ## Wertparameter: `#fehler` greift erst bei der Ausprägung, die ihn trifft
 Erstes || (feld | *[?N]G32) -> G32
 {
@@ -103,6 +117,11 @@ Ausführen || () -> G32
     zahl | G32 = 3.
     #ausgabe MaßOderNull(&strecke)
     #ausgabe MaßOderNull(&zahl)
+
+    notiz | Notiz = { /text = »kurz« }.
+    seite | Seite = { /text = »lang« }.
+    #ausgabe Ablage(notiz)
+    #ausgabe Ablage(seite)
 
     feld | [3]G32.
     feld[0] = 5.

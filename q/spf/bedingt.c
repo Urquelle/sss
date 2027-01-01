@@ -70,6 +70,7 @@ typedef struct BED_ruf_t
 {
     BED_texte_t namen;    // alles hinter '/'
     BED_texte_t verlangt; // Rümpfe, an denen ein Anlauf hielt
+    BED_texte_t gründe;   // warum es Rümpfe nicht gibt: Meldungen, die mehr sagen als die des ersten Laufs
     BIS_tabelle_t* werte;
 } BED_ruf_t;
 
@@ -87,6 +88,7 @@ typedef struct BED_t
     w32 fehlt_eigenschaft;      // dort fehlte eine Methode oder ein Feld (E0023)
     w32 einfügen;               // gerade entsteht der Text eines `#einfügen`
     // Methoden übergebener Typen (bedingt_geber.c)
+    SEM_t* aufrufer;            // abhängiges `#wenn`: wer die Routine ausprägt
     w32 fehlt_rumpf;            // das letzte Teilprogramm rief eine, deren Rumpf noch ungeprüft ist
     w32 passt_nicht;            // dort passten zwei Typen oder Typ und Schranke nicht zusammen
     w32 mit_geber;              // das nächste bekommt den Importeur samt Rümpfen
@@ -2606,6 +2608,7 @@ bed_teilprogramm_lauf(
     }
 
     SPF_modul_t* geber = NULL;
+    SPF_modul_t* aufrufer = NULL;
     if (b->mit_geber)
     {
         BED_texte_t stapel = {0};
@@ -2623,10 +2626,31 @@ bed_teilprogramm_lauf(
             const SYN_knoten_t* k = bis_sf_wert(&a->elemente, i);
             bed_gerufene_merken(b, k->herkunft, k->glied_anfang, k->glied_ende);
         }
-        geber = bed_geber_bauen(b, b->semantik, asb->anweisungen, module);
+        SEM_t* importeur = b->semantik->typgeber;
+        BED_auftrag_t auftrag = { .geber = importeur, .argumente = b->semantik->typgeber_argumente,
+            .anweisungen = asb->anweisungen, .seine_module = vorher_module, .tiefe = b->semantik->geber_tiefe };
+        w32 gelungen = true;
+        w32 mit_importeur = importeur != NULL && (bindungen == NULL || bed_hat_übergebene_typen(asb->anweisungen));
+        const SEM_zone_t* gebunden = bindungen;
+        bindungen = gebunden != NULL ? bed_bindungen_kopieren(b, gebunden) : NULL;
+        if (mit_importeur)
+        {
+            auftrag.bindungen = importeur == b->aufrufer ? gebunden : NULL;
+            auftrag.ersetzt = bindungen;
+            geber = bed_geber_bauen(b, &auftrag, module);
+            gelungen = geber != NULL;
+        }
+        if (gelungen && gebunden != NULL && auftrag.bindungen == NULL)
+        {
+            BED_auftrag_t zweiter = { .geber = b->aufrufer, .bindungen = gebunden, .ersetzt = bindungen,
+                .seine_module = vorher_module, .tiefe = b->semantik->geber_tiefe, .behalten = bis_sf_anzahl(&module->module) };
+            aufrufer = bed_geber_bauen(b, &zweiter, module);
+            gelungen = aufrufer != NULL || (zweiter.leer && geber != NULL);
+        }
+        geber = geber != NULL ? geber : aufrufer;
         bed_stapel_setzen(b, module, bis_sf_anzahl(&stapel));
         b->stapel = NULL;
-        if (geber == NULL)
+        if (!gelungen)
         {
             sch->empfänger.stamm = vorher_empfänger;
             sch->module = vorher_module;
@@ -2642,10 +2666,11 @@ bed_teilprogramm_lauf(
     sem->typgeber = b->semantik->typgeber;
     sem->typgeber_argumente = b->semantik->typgeber_argumente;
     sem->urbild = b->semantik->urbild != NULL ? b->semantik->urbild : b->semantik;
+    w32 ist_importeur = geber != NULL && geber != aufrufer;
     sem->geber_tiefe = b->semantik->geber_tiefe + (geber != NULL ? 1 : 0);
     if (geber != NULL)
     {
-        sem->typgeber = geber->semantik;
+        sem->typgeber = ist_importeur ? geber->semantik : sem->typgeber;
         sem->monomorph_typen_cache = geber->semantik->monomorph_typen_cache;
         sem->umgebung_plan = geber->semantik->umgebung_plan;
     }
@@ -2666,6 +2691,9 @@ bed_teilprogramm_lauf(
     {
         bindungen->über = sem->global;
         sem->zone = bindungen;
+        // Die Bedingung ruft Methoden der gebundenen Typen, die nichts sonst im Teilprogramm nennt
+        sem_import_impls_übernehmen(sp, sem, geber);
+        sem_import_impls_übernehmen(sp, sem, aufrufer);
     }
     SEM_datentyp_t* typ = NULL;
     if (spezifizierung != NULL)
@@ -2974,7 +3002,8 @@ bed_teilprogramm_ausführen(
     SYN_knoten_t* spezifizierung,
     SEM_zone_t* bindungen)
 {
-    if (b->semantik->typgeber == NULL)
+    w32 mit_bindungen = bindungen != NULL && b->aufrufer != NULL && bis_feld_anzahl(bindungen->symbole) > 0;
+    if (b->semantik->typgeber == NULL && !mit_bindungen)
     {
         return bed_teilprogramm_mit_modulen(b, a, selbst, eigentümer, ziel, spezifizierung, bindungen);
     }
@@ -2999,6 +3028,11 @@ bed_teilprogramm_ausführen(
         }
         return BED_FEHLER;
     }
+    if (bed_geber_läuft(b, schlüssel))
+    {
+        bed_melden(b, ziel->spanne, "Diese Bedingung braucht ihr eigenes Ergebnis.%.*s", bis_text(""));
+        return BED_FEHLER;
+    }
     g32 gemeldet = bis_feld_anzahl(*meldungen);
     SYN_knoten_t knoten = *ziel;
     SYN_knoten_t* ausdruck = syn_knoten_klonen(b->speicher, ziel->ausdruck->ausführen.ausdruck);
@@ -3007,11 +3041,15 @@ bed_teilprogramm_ausführen(
 
     b->fehlt_rumpf = false;
     b->passt_nicht = false;
+    b->fehlt_eigenschaft = false;
     BED_ergebnis_e erg = bed_teilprogramm_mit_modulen(b, a, selbst, eigentümer, ziel, spezifizierung, bindungen);
     w32 fehlt_rumpf = b->fehlt_rumpf;
-    if (erg != BED_FEHLER || (!fehlt_rumpf && !b->passt_nicht))
+    w32 fehlte_eigenschaft = mit_bindungen && b->fehlt_eigenschaft;
+    w32 zweiter = fehlt_rumpf || b->passt_nicht || fehlte_eigenschaft;
+    // Ohne Schlüssel fällt ein Kreis nicht auf, dann endet er an der Tiefe
+    if (erg != BED_FEHLER || !zweiter || (schlüssel.größe == 0 && b->semantik->geber_tiefe >= 3))
     {
-        if (erg == BED_OK)
+        if (erg == BED_OK && b->semantik->typgeber != NULL)
         {
             bed_geber_wert_merken(b, schlüssel, ziel, bis_feld_anzahl(*meldungen));
         }
@@ -3026,7 +3064,9 @@ bed_teilprogramm_ausführen(
     BED_ruf_t ruf = {0};
     bis_sf_init(&ruf.namen);
     bis_sf_init(&ruf.verlangt);
+    bis_sf_init(&ruf.gründe);
     b->ruf = &ruf;
+    bed_geber_lauf_merken(b, schlüssel, true);
     b->mit_geber = true;
     for (;;)
     {
@@ -3047,11 +3087,15 @@ bed_teilprogramm_ausführen(
     }
     b->mit_geber = false;
     b->ruf = NULL;
+    bed_geber_lauf_merken(b, schlüssel, false);
+    // Fand er die Methode, die zuerst fehlte, liegt es an etwas anderem, etwa an fremdem Code darin
+    w32 sagt_mehr = fehlt_rumpf || bed_nennt_grund(&ruf, meldungen, gemeldet)
+        || (fehlte_eigenschaft && !b->fehlt_eigenschaft && !b->passt_nicht);
     if (erg == BED_OK)
     {
         bed_geber_wert_merken(b, schlüssel, ziel, bis_feld_anzahl(*meldungen));
     }
-    if (erg == BED_OK || (erg == BED_FEHLER && fehlt_rumpf))
+    if (erg == BED_OK || (erg == BED_FEHLER && sagt_mehr))
     {
         if (erg == BED_FEHLER)
         {
@@ -4242,6 +4286,22 @@ bed_einfügungen_im_baum(BED_t* b, SEM_t* semantik, SYN_knoten_t* knoten, BED_na
     return true;
 }
 
+// Die Semantik des Moduls mit dieser Dateiebene
+static SEM_t*
+bed_semantik_zu_zone(SEM_t* semantik, const SEM_zone_t* zone)
+{
+    const SPF_modul_speicher_t* ms = semantik->schöpfer->module;
+    for (n64 i = 0; zone != semantik->global && ms != NULL && i < bis_sf_anzahl(&ms->module); ++i)
+    {
+        const SPF_modul_t* m = bis_sf_element(&ms->module, i);
+        if (m->zone == zone && m->semantik != NULL)
+        {
+            return m->semantik;
+        }
+    }
+    return semantik;
+}
+
 static SYN_knoten_t*
 spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
 {
@@ -4261,12 +4321,18 @@ spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
     SEM_t sicht = *semantik;
     sicht.asb = asb;
     sicht.global = modul;
+    // Die Typparameter des Moduls kommen von dessen Importeur, nicht von dem, der die Routine ausprägt
+    SEM_t* seine = bed_semantik_zu_zone(semantik, modul);
+    sicht.urbild = seine->urbild != NULL ? seine->urbild : seine;
+    sicht.modul = seine->modul;
+    sicht.typgeber = seine->typgeber;
+    sicht.typgeber_argumente = seine->typgeber_argumente;
 
     SPF_auflösung_t auflösung = {0};
     bis_sf_init(&auflösung.konstanten);
     bis_sf_init(&auflösung.bedingte);
     bis_sf_init(&auflösung.importe);
-    BED_t b = { .schöpfer = sch, .speicher = sp, .semantik = &sicht, .auflösung = &auflösung };
+    BED_t b = { .schöpfer = sch, .speicher = sp, .semantik = &sicht, .auflösung = &auflösung, .aufrufer = semantik };
     b.einfügen = wenn->anweisung->bedingt.einfügung != NULL;
     bis_sf_init(&b.benutzt);
 
