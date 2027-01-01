@@ -19,7 +19,7 @@ final v/Freigeben().
 v/SetzeFrist(frist).
 ```
 
-Go additionally runs its goroutines on few threads and parks them while they wait. SSS has no such fibers yet; they are a separate epic (`sss-sfsk`). Code written against `std/netz` and `std/http` must not have to change when they arrive. Until then the limit is one thread per connection: hundreds of connections, not tens of thousands.
+Go additionally runs its goroutines on few threads and parks them while they wait. SSS has no such fibers yet; they are designed in [fibers.md](fibers.md) (`sss-sfsk`). Code written against `std/netz` and `std/http` must not have to change when they arrive. Until then the limit is one thread per connection: hundreds of connections, not tens of thousands.
 
 ### 1.1 Stages
 

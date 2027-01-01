@@ -7,7 +7,7 @@
 
 ## 1. Overview & Scope
 
-Threads and synchronisation as basic building blocks. They are a **library** without new statement syntax. The Ersteller does **not** prevent data races; the programmer is responsible, consistent with the stance of `k/memory-safety-and-context.md`. The VM can find them while the program runs (section 6.2). Higher-level constructs (pools, parallel loops, tasks) can be built on top later.
+Threads and synchronisation as basic building blocks. They are a **library** without new statement syntax. The Ersteller does **not** prevent data races; the programmer is responsible, consistent with the stance of `k/memory-safety-and-context.md`. The VM can find them while the program runs (section 6.2). Higher-level constructs (pools, parallel loops, tasks) can be built on top later. Light threads that share the locks and channels described here are designed in [fibers.md](fibers.md) (`sss-sfsk`).
 
 ```sss
 Parallel || #import "std/parallel.sss".

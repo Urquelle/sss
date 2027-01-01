@@ -148,4 +148,4 @@ Suchbar || vertrag
 
 ### 2.4 Forward Compatibility with Concurrency (`sss-e92`)
 
-Following Zig's `std.Io` direction, blocking vs. event-loop/thread-pool I/O execution will be designed as a composable execution context alongside the Concurrency concept (`sss-e92`, #18) without breaking `Leser`/`Schreiber`/`Suchbar`.
+Following Zig's `std.Io` direction, blocking vs. event-loop/thread-pool I/O execution will be designed as a composable execution context alongside the Concurrency concept (`sss-e92`, #18) without breaking `Leser`/`Schreiber`/`Suchbar`. Decided on 2027-01-01: there is no such context; calls simply wait, and in a fiber they park it ([fibers.md](fibers.md)).

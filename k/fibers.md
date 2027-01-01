@@ -1,0 +1,173 @@
+# Concept: Fibers (`std/faser`)
+
+**Status:** Designed (grilled on 2027-01-01), not implemented  
+**Related Issues:** `sss-sfsk` (epic), `sss-sfsk.1` to `sss-sfsk.6` (stages, section 10), `sss-o31t` (arena of threads committed on demand)  
+**Depends On:** [parallel-programming.md](parallel-programming.md), [netzwerk.md](netzwerk.md), [memory-safety-and-context.md](memory-safety-and-context.md), [ffi.md](ffi.md)
+
+Sections 1 to 8 are decided. Section 9 is the intended implementation; what it marks as open is settled in the stage that needs it.
+
+---
+
+## 1. Goal
+
+A fiber (`Faser`) is a light thread: code that simply waits, many of them on few operating system threads, after the model of Go.
+
+- **100,000 waiting fibers** in one process, each occupying at most about 20 KB.
+- Code written against `std/netz` and `std/http` does not change when it runs in fibers.
+
+What threads can do today (native, measured on 2027-01-01):
+
+| | Windows | Linux (WSL) |
+|---|---|---|
+| 10,000 waiting threads | works, 23 KB resident each, 10.4 GB committed | starting fails at 4,906, probably a limit of the system |
+| Starting one | 30 µs | 62 µs |
+
+Most of the committed memory is the arena of each thread, requested as a whole. That is a separate issue (`sss-o31t`) and helps without fibers.
+
+Rejected: one million fibers (a stack occupies at least one page, and `std/http` keeps buffers of 8 KB in its frames, so `std/http` and `std/tls` would have to be rebuilt); making threads cheaper and leaving it at that.
+
+---
+
+## 2. Starting and ending
+
+```sss
+Faser || #import "std/faser.sss".
+
+Faser/Starten(Bediene; &verbindung) oder_ergo.
+```
+
+- `Starten(routine | (*T); daten | *T; stapel | N64 = 1048576) -> Fehler`. It may be called from a thread or from a fiber.
+- **Start and forget**, as in Go: there is no handle, no `Warten` and no `Loslösen`. Whoever needs a result or the end of a fiber uses a `Semaphor` or a `Kanal`.
+- When `Ausführen` returns, running fibers stop in the middle of their work; their `final` does not run. This is the rule for detached threads.
+- The data must live as long as the fiber: global variables, allocator memory, or local variables of a routine that waits for the fiber.
+- A panic in a fiber ends the whole program.
+- `Parallel/Starten` still creates an operating system thread. `Ausführen` itself runs in the main thread, not in a fiber.
+- `Faser/Nachgeben()` lets others run. In a thread it does nothing.
+
+Rejected: turning `Parallel/Starten` into fibers (every existing program would change its behaviour); a switch on `Parallel/Starten`; the rules of threads with exactly one `Warten`.
+
+## 3. Scheduling
+
+- There are as many **worker threads** (Arbeiterfäden) as processor cores. They start with the first fiber.
+- Fibers **move** between worker threads.
+- A fiber that computes for more than about 10 ms is **interrupted** when others are waiting. Natively this uses signals, as Go has done since 1.14 (section 9.4). The VM switches where it counts its steps.
+
+Rejected: switching only while waiting; fibers fixed to one worker; a single worker. For interrupting: a check in every loop (measured in C: 0.42 instead of 0.22 ns per round of a tiny loop, nothing in a loop that waits for a multiplication); a check only at the start of routines.
+
+### 3.1 Keeping C calls together
+
+A fiber may continue on another thread after an interruption. C libraries with state per thread do not survive that between two calls. An example is `std/tls` on Linux: `ERR_clear_error`, the OpenSSL call, `SSL_get_error`.
+
+```sss
+Faser/Zusammenhalten().
+final Faser/Freigeben().
+```
+
+- In between the fiber is not interrupted. The calls can be nested; in a thread they do nothing.
+- Waiting in between is a runtime error.
+- The modules in `std` do this themselves. Bindings written by the program must think of it.
+- `GetLastError` and `errno` belong to the fiber; the switch saves them.
+
+Rejected: protecting every routine with several C calls automatically (a main loop with C calls would never be interrupted, and calls spread over several routines would still be unprotected); only documenting it.
+
+### 3.2 No binding to a thread
+
+There is no counterpart to Go's `LockOSThread`. Code that needs one fixed thread (COM, OpenGL, windows) uses `Parallel/Starten` and talks to fibers through a `Kanal`.
+
+## 4. Waiting
+
+`Sperre`, `LeseSchreibSperre`, `Bedingung`, `Semaphor`, `Kanal`, `Wähle`, `Parallel/Schlafen` and every waiting call in `std/netz` notice whether they run in a fiber. If so they park the fiber and the worker thread takes the next one. Threads and fibers may share the same lock or channel.
+
+Deadlocks are not detected, as with threads.
+
+## 5. Blocking C calls
+
+A call that blocks in C (reading a file, `getaddrinfo`, a library of the program) also holds its worker thread. A **monitor thread** (Überwacher) notices a worker that stays in C too long and gives its waiting fibers to a replacement thread. When the call returns and there are enough workers, the fiber queues up again.
+
+Nothing has to be announced. Programs still pay for one thread per call that is blocked at the same time.
+
+Rejected: an explicit `Faser/Blockierend(…)`; doing nothing.
+
+## 6. Stacks
+
+Natively a fiber has what a thread has: an arena (1 MiB by default, parameter `stapel`) and a system stack (twice that, at least 256 KiB more than the arena). Both are only reserved and occupied on use, so code that runs in a thread has enough room in a fiber too. Copying stacks as Go does is impossible, because `&x` yields a raw pointer into the frame.
+
+Guard pages stay: overflowing a stack is reported and never damages the neighbour.
+
+Measured with 100,000 reserved stacks:
+
+| | occupied per fiber | remark |
+|---|---|---|
+| Windows, 12 KB used | 17 KB (33 KB committed) | `CreateFiberEx`, 8 µs to create, 48 ns to switch there and back |
+| Linux, 16 KB touched | 16 KB and 4 KB of page tables | the stack (downwards) and the arena (upwards) begin at the same place |
+
+**Limit on Linux:** each guard page costs the kernel an additional mapping. With `vm.max_map_count = 65530`, the default of many systems, about 32,000 fibers fit. `MADV_GUARD_INSTALL` has no such cost but needs Linux 6.13. Otherwise `Starten` reports an error, and the documentation names the setting.
+
+Rejected: 64 KiB (saves address space only, and deep calls that work in a thread would fail); no guard pages.
+
+## 7. `umgebung`
+
+A fiber receives a copy of `umgebung` from the moment it is started, with the default `temp_speicherwirt`, like a thread.
+
+`thread_index` is the next number of the sequence that threads use too. It stays the same when the fiber moves. After `N32/MAX` the sequence starts again at 1; 0 remains the main thread.
+
+## 8. `std/http`
+
+If a `HttpAuftragnehmer` runs in a fiber, it serves its connections (and the requests of HTTP/2) in fibers, otherwise in threads as today. There is no switch for it.
+
+Rejected: always fibers (existing handlers would suddenly run on changing threads); a parameter.
+
+---
+
+## 9. Implementation
+
+### 9.1 Runtime
+
+- The scheduler is C and is shared by the native runtime (`q/rt`) and the VM. A file of its own that `q/rt/sss_rt.c` includes must also enter the name of the cached object file and be embedded (`x64_laufzeit_objekt_pfad` in `q/spf/x64.c`).
+- State per thread in `sss_rt.c` (arena, its fill level, `umgebung`, results of multiple returns, the `umgebung` remembered for callbacks) is only reached through functions. A switch exchanges it. C code must not keep the address of a thread-local variable across a switch.
+- On Windows the fibers of the operating system carry the switch (`CreateFiberEx`, `SwitchToFiber`). They maintain the stack limits in the TEB and grow the stack at its guard page. On Linux the switch is a few lines of assembly.
+- The arena does not grow by itself on Windows; `sss_rt_alloka` commits it in steps.
+
+### 9.2 Locks
+
+`SRWLOCK` and `pthread_mutex_t` belong to the thread that took them, so a fiber that moves cannot hold one. Programs that use `std/faser` get locks of our own: a word in the lock and a waiting list in the runtime that holds threads as well as fibers. All other programs keep the functions of the operating system and their speed. `std/parallel.sss` reaches both through `#eingebaut` routines, because a module does not know whether the program uses fibers; the Ersteller does.
+
+### 9.3 Network
+
+- **Linux:** `epoll`, one registration per socket.
+- **Windows:** a completion port. A socket bound to it stays bound, but threads may use it too: if the lowest bit of the event in `OVERLAPPED` is set, no completion is queued for that call.
+- **Open (stage 3):** sending over TCP on Windows. Today it does not use overlapped calls, because a cancelled `WSASend` reports 0 bytes although its data arrives (`netzwerk.md` 2.4). Fibers need a way to wait for `FD_WRITE` without one thread per call, or the count after an expired deadline becomes inexact.
+- Deadlines and `Schlafen` share one ordered list of points in time.
+
+### 9.4 Interrupting
+
+- The monitor thread sends a signal (Linux) or stops the thread and changes its context (Windows). The thread continues in an entry that saves all registers, including flags and the upper halves of the YMM registers, and then enters the scheduler like a fiber that yields.
+- This happens only if the instruction pointer lies in code generated from SSS and the fiber is not inside `Zusammenhalten`. In C, in the runtime and in the scheduler nothing is interrupted; the monitor tries again later.
+- SSS has no garbage collection, so every instruction in generated code is a possible place. That code never writes below `RSP` (checked in `q/spf/x64.c`).
+- On Windows the original instruction pointer goes into a slot of the worker, not onto the stack of the fiber: the monitor must not touch a guard page that belongs to another thread.
+- On Linux the handler needs a signal stack per worker. System calls that are interrupted report `EINTR` or restart (`SA_RESTART`).
+- `std/c_fehler.sss` dereferences the address that `_errno` returns. It must read and write in one step of the runtime, otherwise an interruption in between reaches the `errno` of another thread.
+
+### 9.5 VM
+
+- A switch exchanges the register stack, the frame stack and the position in the program. Callbacks from C into SSS nest calls of the interpreter, so a fiber needs a C stack of its own there as well.
+- Today a VM thread reserves 65,536 registers and a region in the 64 MiB for thread stacks. Fibers need a larger region that is committed on use. The aim is several thousand fibers, not 100,000.
+- Fibers need the same permission as threads: `--ohne-fremd` forbids them, and in `#!` starting one is an error.
+- WebAssembly: `Starten` reports an error. The VM could switch fibers there without threads; that is not part of this epic.
+
+---
+
+## 10. Stages
+
+Each stage is usable by itself.
+
+| Stage | Issue | Content |
+|---|---|---|
+| 1 | `sss-sfsk.1` | Native, Windows and Linux: `std/faser.sss`, switch, stacks, scheduler, locks, channels, `Schlafen` |
+| 2 | `sss-sfsk.2` | VM, JIT and REPL |
+| 3 | `sss-sfsk.3` | Network polling, `std/netz`, `std/tls`, `std/http`; 100,000 waiting connections |
+| 4 | `sss-sfsk.4` | Replacement threads for blocking C calls |
+| 5 | `sss-sfsk.5` | Interrupting with signals, `Zusammenhalten` |
+| 6 | `sss-sfsk.6` | Tools: `--datenrennen`, ASan, Inspektor (waiting fibers too), profile of the VM |
+
+Until stage 4 a blocking C call holds its worker thread, and until stage 5 a computing fiber does. ASan needs to know about every switch of a stack from stage 1 on, because the test suite in the CI runs with it; the annotations are part of stage 1, the rest of stage 6 is the tools for users.
