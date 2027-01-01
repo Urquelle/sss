@@ -32,6 +32,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland: Animationen im Takt des Bildschirms (`sss-fxst.15`):** Unter Windows laufen sie auf einem Bildschirm mit 144 Hz mit rund 144 statt 60 Einzelbildern je Sekunde. Unter Linux und im Browser bleibt es bei 60. `Fenster/Bildrate()` nennt die Rate (0: unbekannt).
 
 ### Geändert
+- **Fäden belegen ihren Speicher erst bei Bedarf (`std/parallel.sss`, `sss-o31t`):** Native Programme forderten den Platz für lokale Variablen, in der Vorgabe 1 MiB je Faden, bisher sofort ganz an. Unter Windows sagen 10.000 wartende Fäden jetzt 356 MB zu statt 10,4 GB, unter Linux belegen sie 87 statt 127 MB. Start und Ende eines Fadens dauern nicht länger.
 - **Schrift und Sprites auf der `Softwaregrafikeinheit` schneller (`sss-14xj`):** Nativ mit `--modus schnell` braucht ein Bild voller Text mit `Zeichner2D` rund 9 statt 14 ms, in doppelter Größe 6,6 statt 12 ms, 300 Sprites 15 statt 17 ms. Die Pixel bleiben dieselben.
 - **Der Ersteller braucht weniger Speicher (`sss-blry`):** Ein Wieland-Programm prüft er mit höchstens 977 statt 1126 MB und rund 5 % schneller. Dateiname und Quelltext stehen dafür nur noch einmal je Datei im Speicher statt in jedem Glied und jedem Knoten.
 - **Quelltext wird schneller eingelesen (`sss-aq5`):** Lexer und Parser brauchen nur noch gut die Hälfte der Zeit. Ein Wieland-Programm prüft der Ersteller dadurch in 0,94 statt 1,13 s, auch weil Dateipfade unter Windows weniger kosten.

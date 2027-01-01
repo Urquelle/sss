@@ -219,7 +219,8 @@ sss_rt_init(
     sss_rt_sp = sss_rt_ausrichten(umg_adr + umg_gr, 16);
 }
 
-// Die Arena einer Faser ist unter Windows nur reserviert; jede andere ist von Anfang an ganz benutzbar
+// Die Arena eines Fadens oder einer Faser ist unter Windows nur reserviert; die des Hauptfadens und fremder Fäden ist von
+// Anfang an ganz benutzbar
 __attribute__((noinline)) static void
 sss_rt_arena_erweitern(uint64_t bis)
 {
@@ -999,6 +1000,7 @@ typedef int pthread_key_t;
 #define pthread_setspecific(schlüssel, wert) ((void)(wert))
 #else
 #include <pthread.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #endif
 typedef pthread_t sss_faden_os_kennung_t;
@@ -1059,12 +1061,41 @@ sss_rt_faden_vorbereiten(int64_t umgebung_größe)
     sss_umgebung_größe = umgebung_größe > 0 ? (uint64_t)umgebung_größe : 64;
 }
 
+// Genullter Speicher, der erst etwas kostet, wenn jemand ihn benutzt. Unter Windows ist er nur reserviert, und
+// sss_rt_arena_erweitern sagt ihn zu; überall sonst ist er sofort benutzbar. NULL, wenn das Betriebssystem nichts hergibt
+static uint8_t*
+sss_faden_arena_holen(uint64_t größe)
+{
+#if defined(_WIN32) || defined(WIN32)
+    return (uint8_t*)VirtualAlloc(NULL, (SIZE_T)größe, MEM_RESERVE, PAGE_READWRITE);
+#elif defined(__wasm__)
+    return (uint8_t*)calloc(1, (size_t)größe);
+#else
+    void* arena = mmap(NULL, (size_t)größe, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    return arena != MAP_FAILED ? (uint8_t*)arena : NULL;
+#endif
+}
+
+static void
+sss_faden_arena_freigeben(uint8_t* arena, uint64_t größe)
+{
+    (void)größe;
+    if (arena == NULL) return;
+#if defined(_WIN32) || defined(WIN32)
+    VirtualFree(arena, 0, MEM_RELEASE);
+#elif defined(__wasm__)
+    free(arena);
+#else
+    munmap(arena, (size_t)größe);
+#endif
+}
+
 // Unter `sss_faden_sperre`. Der Eintrag selbst bleibt, damit späteres Warten auffällt.
 static void
 sss_faden_abräumen(sss_faden_t* faden)
 {
     faden->zustand = SSS_FADEN_BEENDET;
-    free(faden->stapel);
+    sss_faden_arena_freigeben(faden->stapel, faden->stapel_größe);
     free(faden->umgebung);
     faden->stapel = NULL;
     faden->umgebung = NULL;
@@ -1076,7 +1107,11 @@ sss_faden_laufen(sss_faden_t* faden)
     sss_eigene_kennung = faden->kennung;
     sss_rt_arena = faden->stapel;
     sss_rt_arena_kap = faden->stapel_größe;
+#if defined(_WIN32) || defined(WIN32)
+    sss_rt_arena_zugesagt = 0;
+#else
     sss_rt_arena_zugesagt = faden->stapel_größe;
+#endif
     sss_rt_sp = 16;
     sss_rt_umgebung = faden->umgebung;
     sss_faden_schale(faden->routine, faden->daten, faden->umgebung);
@@ -1139,7 +1174,7 @@ sss_rt_faden_starten(void* routine, void* daten, uint64_t stapel_größe, const 
     faden->routine = routine;
     faden->daten = daten;
     faden->stapel_größe = größe;
-    faden->stapel = größe <= (uint64_t)INT32_MAX ? (uint8_t*)calloc(1, (size_t)größe) : NULL;
+    faden->stapel = größe <= (uint64_t)INT32_MAX ? sss_faden_arena_holen(größe) : NULL;
     faden->umgebung = (uint8_t*)calloc(1, (size_t)sss_umgebung_größe);
 
     int64_t kennung = 0;
@@ -1173,7 +1208,7 @@ sss_rt_faden_starten(void* routine, void* daten, uint64_t stapel_größe, const 
 
     if (kennung == 0)
     {
-        free(faden->stapel);
+        sss_faden_arena_freigeben(faden->stapel, größe);
         free(faden->umgebung);
         free(faden);
     }
