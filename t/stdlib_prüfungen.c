@@ -31,10 +31,15 @@ struct QS_stdlib_variante_t
     BIS_speicher_t speicher; // eigene Arena, damit die Varianten nebeneinander laufen können
     SPF_ir_modul_t* modul;
     SPF_opt_stufe_e stufe;
+    n64 max_schritte; // der VM
     w32 nativ_zuerst; // sonst zerlegt die VM breite Bündel, bevor der native Ersteller sie sieht
     char exe[64];
     Prüfung_Ergebnis erg;
 };
+
+// Endlich, damit eine Endlosschleife auffällt; das Rastern braucht mehr als die 10 Mio. der VM
+#define QS_STDLIB_MAX_SCHRITTE        200000000ULL
+#define QS_STDLIB_MAX_SCHRITTE_FASERN 4000000000ULL // rechnen auf allen Kernen zugleich
 
 static Prüfung_Ergebnis
 qs_stdlib_variante_vm_prüfen(QS_stdlib_variante_t* v)
@@ -47,8 +52,7 @@ qs_stdlib_variante_vm_prüfen(QS_stdlib_variante_t* v)
     SPF_ausgabe_puffer_t puffer;
     bis_sf_init(&puffer);
     // »fremd«: der Standardwirt ruft das Betriebssystem
-    // Endlich, damit eine Endlosschleife auffällt; das Rastern braucht mehr als die 10 Mio. der VM
-    SPF_backend_optionen_t opt = {.max_schritte = 200000000ULL, .ausgabe_puffer = &puffer, .fremd = spf_fremd_erstellen(sp)};
+    SPF_backend_optionen_t opt = {.max_schritte = v->max_schritte, .ausgabe_puffer = &puffer, .fremd = spf_fremd_erstellen(sp)};
     SPF_backend_ergebnis_t erg = backend.Ausführen(sp, art, bis_text("Ausführen"), opt);
     spf_fremd_freigeben(opt.fremd);
     if (!erg.erfolgreich)
@@ -61,6 +65,7 @@ qs_stdlib_variante_vm_prüfen(QS_stdlib_variante_t* v)
         fprintf(stderr, "%.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
     }
     TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+    TEST_ANNAHME(erg.rückgabe_ganz == 0, "Programm muss auch in der VM mit 0 enden");
     TEST_ANNAHME(bis_sf_anzahl(&puffer) > 0, "VM-Ausgabe fehlt");
     return prüfung_ergebnis_erfolg();
 }
@@ -109,7 +114,7 @@ qs_stdlib_variante_faden(void* kontext)
 // Übersetzt das Programm einmal bis zur Semantik und senkt es je Variante. `nebeneinander`: jede Variante
 // bekommt einen Faden; das geht nur, wenn sich mehrere Läufe des Programms nicht stören.
 static Prüfung_Ergebnis
-qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuerst)
+qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuerst, n64 max_schritte)
 {
     static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; const char* name; } läufe[] = {
         { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, "o0" },
@@ -132,6 +137,7 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuers
         v->speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
         v->stufe = läufe[i].stufe;
         v->nativ_zuerst = nativ_zuerst;
+        v->max_schritte = max_schritte;
         qs_stdlib_exe(v->exe, sizeof(v->exe), läufe[i].name);
         v->modul = qs_x64_senken(&v->speicher, &frontend, läufe[i].modus);
         TEST_ANNAHME(v->modul != NULL, "IR fehlt");
@@ -174,14 +180,14 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuers
 static Prüfung_Ergebnis
 qs_stdlib_programm_prüfen(const char* pfad)
 {
-    return qs_stdlib_varianten_prüfen(pfad, true, false);
+    return qs_stdlib_varianten_prüfen(pfad, true, false, QS_STDLIB_MAX_SCHRITTE);
 }
 
 // Für Programme mit Zustand außerhalb ihres Prozesses (Fenster, Zwischenablage, Dateien, D3D12-Prüfschicht)
 static Prüfung_Ergebnis
 qs_stdlib_programm_nacheinander_prüfen(const char* pfad)
 {
-    return qs_stdlib_varianten_prüfen(pfad, false, false);
+    return qs_stdlib_varianten_prüfen(pfad, false, false, QS_STDLIB_MAX_SCHRITTE);
 }
 
 Prüfung_Ergebnis
@@ -214,6 +220,17 @@ stdlib_prüfer_diff_syntax_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
     (void)schöpfer;
     (void)prüfer;
     return qs_stdlib_programm_prüfen("t/stdlib/diff_syntax.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    Prüfung_Ergebnis erg = qs_stdlib_varianten_prüfen("t/stdlib/faser.sss", true, false, QS_STDLIB_MAX_SCHRITTE_FASERN);
+    return erg.erfolg
+        ? qs_stdlib_varianten_prüfen("t/stdlib/faser_stapel.sss", true, false, QS_STDLIB_MAX_SCHRITTE_FASERN)
+        : erg;
 }
 
 Prüfung_Ergebnis
@@ -1883,7 +1900,7 @@ stdlib_prüfer_bündel_breit_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer*
 {
     (void)schöpfer;
     (void)prüfer;
-    return qs_stdlib_varianten_prüfen("t/stdlib/bündel_breit.sss", true, true);
+    return qs_stdlib_varianten_prüfen("t/stdlib/bündel_breit.sss", true, true, QS_STDLIB_MAX_SCHRITTE);
 }
 
 // Text, Bilder, Mischen und Mat4 rechnen mit Bündeln dasselbe wie mit einzelnen Zahlen
@@ -2307,6 +2324,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bidi: Gemischte Schreibrichtungen und arabische Buchstabenformen"), stdlib_prüfer_bidi_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/akzente: Zerlegte Akzente zusammensetzen, auch in Wieland"), stdlib_prüfer_akzente_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/diff & std/syntax: Eigenständige Module (Myers-Diff, Syntax-Tokenizer)"), stdlib_prüfer_diff_syntax_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/faser: Fasern in VM und nativ"), stdlib_prüfer_fasern_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/ea, std/datei: mehrere Fäden, Schließen beim Lesen"), stdlib_prüfer_ausgabe_fäden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/datei, pfad, zeit, system und Standardfehler"), stdlib_prüfer_system_modul_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Programmargumente in der VM"), stdlib_prüfer_argumente_prüfen, ausgabe);

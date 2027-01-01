@@ -50,6 +50,8 @@ typedef struct SPF_vm_jit_zustand_t
     SPF_vm_rahmen_t* rahmen_ende;
     n64 sp;
     n64 sp_grenze;
+    n64 faser_abstand; // 0 minus die Adresse der lokalen Variablen dieser Faser; nur, wenn das Programm Fasern startet
+    n64 faser_belegt; // so viele Bytes davon gibt es schon, 0 im Faden
     n64 min_adresse; // nur ohne Speichergrenze: Adressen darunter prüft der Interpreter
     const SPF_vm_bereiche_t* bereiche;
     const n64* profil_offen; // SPF_vm_profil_faden_t.offen_ns; NULL ohne Profil
@@ -60,7 +62,7 @@ typedef struct SPF_vm_jit_zustand_t
 
 struct SPF_vm_jit_t
 {
-    g32 leer;
+    w32 mit_fasern;
 };
 
 static void
@@ -135,6 +137,7 @@ struct SPF_vm_jit_t
     n8* mem;
     n64 mem_größe;
     w32 ohne_grenze;
+    w32 mit_fasern; // setzt vm_lauf_erstellen
     w32 überlauf_prüfung;
     w32 mit_fäden;
     w32 mit_sse42; // Bündel in Registern
@@ -1593,8 +1596,24 @@ jit_stelle(JIT_t* j, g32 v, n64 größe, SPF_x64_reg_e zwischen)
             // R13 = mem + 1: Versatz 0 läuft über und fällt mit heraus
             spf_x64_mov_rr(&j->kod, JIT_C, reg);
             spf_x64_sub_rr_breite(&j->kod, 64, JIT_C, JIT_MEM);
+            g32 gut = jit->mit_fasern ? spf_x64_kod_marke_neu(&j->kod) : -1;
             spf_x64_alu_ri32(&j->kod, true, SPF_X64_ALU_CMP, JIT_C, (g32)(g64)(jit->mem_größe - größe - 1));
+            if (jit->mit_fasern)
+            {
+                // Lokale Variablen von Fasern liegen hinter diesem Speicher. Die der anderen prüft der Interpreter
+                spf_x64_jcc_marke(&j->kod, SPF_X64_BED_BE, gut);
+                spf_x64_mov_rm64(&j->kod, JIT_C, JIT_Z, JIT_Z_FELD(faser_abstand));
+                spf_x64_add_rr_breite(&j->kod, 64, JIT_C, reg);
+                spf_x64_cmp_rm64(&j->kod, JIT_C, JIT_Z, JIT_Z_FELD(faser_belegt));
+                spf_x64_jcc_marke(&j->kod, SPF_X64_BED_A, jit_ausstieg(j, false));
+                spf_x64_lea_rm(&j->kod, JIT_C, JIT_C, (g32)größe);
+                spf_x64_cmp_rm64(&j->kod, JIT_C, JIT_Z, JIT_Z_FELD(faser_belegt));
+            }
             spf_x64_jcc_marke(&j->kod, SPF_X64_BED_A, jit_ausstieg(j, false));
+            if (jit->mit_fasern)
+            {
+                spf_x64_kod_marke_setzen(&j->kod, gut);
+            }
         }
     }
     return (JIT_stelle_t){ reg, 0 };

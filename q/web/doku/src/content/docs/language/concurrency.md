@@ -215,16 +215,20 @@ Ausführen || () -> G32
   läuft nicht.
 - **Gemeinsam mit Fäden:** Alle Sperren, `Kanal`, `Wähle` und `Parallel/Schlafen` halten in einer Faser nur die Faser an.
   Fäden und Fasern dürfen sich dieselbe Sperre und denselben Kanal teilen.
-- `Faser/Nachgeben()` lässt andere Fasern an die Reihe. Das braucht eine Faser, die lange rechnet.
+- `Faser/Nachgeben()` lässt andere Fasern an die Reihe. Das braucht in nativen Programmen eine Faser, die lange rechnet; die
+  VM wechselt dann von selbst.
 - **Sie wechseln den Faden:** Nach jedem Warten kann eine Faser auf einem anderen Faden weiterlaufen. C-Bibliotheken, die an
   einem Faden hängen, etwa Fenster, COM oder OpenGL, gehören in einen echten Faden.
-- **Speicher:** Eine wartende Faser belegt rund 10 KB. `Starten(routine; daten; stapel)` ändert den Platz für lokale
+- **Speicher:** Eine wartende Faser belegt nativ rund 10 KB, in der VM rund 30 KB. `Starten(routine; daten; stapel)` ändert den Platz für lokale
   Variablen, ohne Angabe 1 MiB; belegt wird nur, was sie benutzt.
 - **Viele Fasern unter Linux:** Bei `vm.max_map_count = 65530`, der Vorgabe vieler Systeme, reicht es für rund 32.000. Danach
   liefert `Starten` `/FadenFehler`. Mehr erlaubt `sysctl vm.max_map_count=1000000`.
 
-Bisher gibt es Fasern nur in nativen Programmen (`--backend x64`), die VM meldet sie als Fehler. Was in C wartet, hält seinen
-Arbeiterfaden auf: Dateien, `std/netz`, `std/http` und auch `Parallel/Warten`.
+Fasern laufen nativ, in der VM und in der REPL und brauchen dort dieselbe Erlaubnis wie Fäden. In `#!` sind sie verboten, und
+im Playground liefert `Starten` `/FadenFehler`. In der VM ist Platz für rund 16.000 Fasern zugleich, mit kleinerem `stapel` für
+mehr. `--datenrennen` und der Inspektor kennen Fasern noch nicht.
+
+Was in C wartet, hält bisher seinen Arbeiterfaden auf: Dateien, `std/netz`, `std/http` und auch `Parallel/Warten`.
 
 ## Einen Speicherwirt teilen
 

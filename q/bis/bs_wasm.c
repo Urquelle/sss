@@ -286,6 +286,28 @@ bis_bs_code_bereich_freigeben(void* bereich, g64 größe)
     (void)größe;
 }
 
+void*
+bis_bs_bereich_reservieren(n64 größe)
+{
+    (void)größe;
+    return NULL;
+}
+
+w32
+bis_bs_bereich_belegen(void* anfang, n64 größe)
+{
+    (void)anfang;
+    (void)größe;
+    return false;
+}
+
+void
+bis_bs_bereich_freigeben(void* bereich, n64 größe)
+{
+    (void)bereich;
+    (void)größe;
+}
+
 w32
 bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe)
 {

@@ -20,6 +20,7 @@ const ohneWasm = {
     lsp_inaktive_zweige: /Plattform nicht unterstützt/,
     datenrennen: fäden,
     faeden_vm: fäden,
+    faser: fremd, // seine Kanäle brauchen die Sperren des Betriebssystems
     fremd,
     fremd_bereich: fremd,
     fremd_callback: fremd,
@@ -73,9 +74,9 @@ const andersAlsNativ = {
     wuerfel: ohneFenster,
 };
 // Baut eine ausführbare Datei und braucht dafür den Linker des Rechners; ersteller_statistik gibt gemessene Zeiten
-// aus, die sich von Lauf zu Lauf unterscheiden; ein Profil gibt es in WebAssembly nicht; Fasern laufen bisher nur nativ; erweiterung, eigene_syntax, code_eigene_syntax, eingriffe, fast_gleich und
+// aus, die sich von Lauf zu Lauf unterscheiden; ein Profil gibt es in WebAssembly nicht; erweiterung, eigene_syntax, code_eigene_syntax, eingriffe, fast_gleich und
 // frontend brauchen gebaute Bibliotheken
-const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik', 'ersteller_profil', 'faser', 'erweiterung', 'eigene_syntax', 'code_eigene_syntax', 'eingriffe', 'fast_gleich', 'frontend']);
+const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik', 'ersteller_profil', 'erweiterung', 'eigene_syntax', 'code_eigene_syntax', 'eingriffe', 'fast_gleich', 'frontend']);
 // Hier steht jeder fremde Aufruf in `annahme` und entfällt mit »--modus schnell«
 const schnellOhneFremd = new Set(['bedingte_generik', 'fremd_bereich']);
 
@@ -119,6 +120,9 @@ prüfe('std/netz ohne Sockel', netz.code === 0 && netz.aus.includes('\n1618\n'),
 
 const http = await wasm(['t/stdlib/web_http.sss']);
 prüfe('std/http ohne Sockel', http.code === 0 && http.aus.includes('\n1618\n'), `Code ${http.code}\n${http.aus}${http.fehler}`);
+
+const faser = await wasm(['t/stdlib/web_faser.sss']);
+prüfe('std/faser ohne Fäden', faser.code === 0 && faser.aus.includes('\n1618\n'), `Code ${faser.code}\n${faser.aus}${faser.fehler}`);
 
 const ws = await wasm(['t/stdlib/web_websocket.sss']);
 prüfe('std/websocket ohne Sockel', ws.code === 0 && ws.aus.includes('\n1618\n'), `Code ${ws.code}\n${ws.aus}${ws.fehler}`);

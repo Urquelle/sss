@@ -4,6 +4,7 @@
 #include "spf/backend.h"
 #include "spf/fehler.h"
 #include "spf/symbol.h"
+#include "bis/bs.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -1471,7 +1472,8 @@ spf_ir_erreichbar(
             for (n64 ai = 0; ai < a_anz; ++ai)
             {
                 SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
-                if (fäden && (a->op == SPF_IR_OP_FADEN_STARTEN || a->op == SPF_IR_OP_FASER_STARTEN))
+                // Wo es keine Fäden gibt, meldet `Faser/Starten` selbst einen Fehler, den das Programm behandeln kann
+                if (fäden && (a->op == SPF_IR_OP_FADEN_STARTEN || (a->op == SPF_IR_OP_FASER_STARTEN && bis_bs_hat_fäden())))
                 {
                     return r;
                 }

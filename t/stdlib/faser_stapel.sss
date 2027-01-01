@@ -1,0 +1,91 @@
+## Prüfprogramm für Fasern auf ihren Stapeln: Wechsel mitten in einem Callback aus C, tiefe Aufrufe auf Stapeln, die erst beim
+## Gebrauch entstehen, die `umgebung` je Faser und zusammenhängende Ausgabe. Zählt Verstöße wie t/stdlib/faser.sss.
+
+#import "std/kern.sss".
+#import "std/c.sss".
+#import "std/ea.sss".
+P || #import "std/parallel.sss".
+F || #import "std/faser.sss".
+A || #import "std/atomar.sss".
+
+#umgebung merker | N64 = 0.
+verstöße | N64.
+fertig | P/Semaphor.
+VIELE || 2000.
+
+Soll || (b | Bool) { wenn ¬b { A/Addieren(&verstöße; 1). } }
+
+C || fremd »c« { qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*G32; *G32) -> CGanz). }
+
+## Wechselt mitten im Callback, auf dem C-Stapel von qsort
+Vergleiche || (a | *G32; b | *G32) -> CGanz
+{
+    F/Nachgeben().
+    wenn *a % 7 == 0 { P/Schlafen(1). }
+    wenn *a < *b { ergo -1. }
+    wenn *a > *b { ergo 1. }
+    ergo 0.
+}
+Sortiere || (d | *N64)
+{
+    z | [20]G32.
+    für i | 0..20 { z[i] = G32((i * 13 + 5) % 20). }
+    C/qsort(z/daten; 20; 4; Vergleiche).
+    für i | 0..20 { Soll(z[i] == G32(i)). }
+    fertig/Abgeben().
+}
+
+## Die Stapel wachsen erst beim Gebrauch, im Interpreter wie im Maschinencode
+Tief || (n | N64; x | *N64) -> N64
+{
+    lokal | [40]N64.
+    für i | 0..40 { lokal[i] = n + N64(i). }
+    unter | N64 = 0.
+    wenn n > 0 { unter = Tief(n - 1; &lokal[39]). }
+    sonst { F/Nachgeben(). }
+    Soll(lokal[0] == n ∧ lokal[39] == n + 39).
+    ergo unter + lokal[1] - n.
+}
+Steige || (d | *N64)
+{
+    für r | 0..3 { Soll(Tief(400; d) == 401). }
+    fertig/Abgeben().
+}
+
+indizes | [VIELE]N32.
+nummern | [VIELE]N64.
+Merke || (n | *N64)
+{
+    mit umgebung/merker = *n
+    {
+        vorher |= umgebung/thread_index.
+        F/Nachgeben().
+        P/Schlafen(1).
+        Soll(umgebung/merker == *n ∧ umgebung/thread_index == vorher ∧ vorher != 0).
+        indizes[*n] = vorher.
+    }
+    fertig/Abgeben().
+}
+
+Zeile || (d | *N64)
+{
+    AusgabeZeile("eine Zeile, {}, die zusammenbleibt"; *d)
+    fertig/Abgeben().
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe 1618
+    x | N64 = 7.
+    für i | 0..60 { Soll(F/Starten(Sortiere; &x)/IstIo()). }
+    für i | 0..60 { fertig/Nehmen(). }
+    für i | 0..60 { Soll(F/Starten(Steige; &x)/IstIo()). }
+    für i | 0..60 { fertig/Nehmen(). }
+    für i | 0..VIELE { nummern[i] = N64(i). Soll(F/Starten(Merke; &nummern[i])/IstIo()). }
+    für i | 0..VIELE { fertig/Nehmen(). }
+    für i | 0..VIELE { für k | 0..i { Soll(indizes[i] != indizes[k]). } }
+    für i | 0..200 { Soll(F/Starten(Zeile; &x)/IstIo()). }
+    für i | 0..200 { fertig/Nehmen(). }
+    wenn verstöße != 0 { ergo 1. }
+    ergo 0.
+}

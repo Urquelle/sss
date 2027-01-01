@@ -61,7 +61,7 @@ Tabelle zeigt für jedes Modul die übliche Form; bei jedem gehen beide.
 | `std/bündel.sss` | `#import` | `Bündel[T; N]` und `Maske[T; N]`: mehrere Zahlen je Befehl, `D32x4`, `N8x16`, … | [Bündel (SIMD)](../bundles/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomares `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Fäden und Atomares](../../language/concurrency/) |
 | `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Loslösen`, `Sperre`, `LeseSchreibSperre`, `Bedingung`, `Semaphor`, `Kanal[T]`, `Wähle`, `WähleBis`, `Sperrwirt`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Fäden und Atomares](../../language/concurrency/) |
-| `std/faser.sss` | `Faser \|\| #import` | `Starten`, `Nachgeben`: leichte Fäden, bisher nur nativ | [Fasern](../../language/concurrency/#fasern) |
+| `std/faser.sss` | `Faser \|\| #import` | `Starten`, `Nachgeben`: leichte Fäden | [Fasern](../../language/concurrency/#fasern) |
 | `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` und die Metadaten von Typen und Routinen, `Beliebig` für Werte jedes Typs | [Selbstwahrnehmung](../../language/introspection/) |
 | `std/ersteller.sss` | `Ersteller \|\| #import` | Aufrufe in den Ersteller: `Werkbank` (`Werkbank/Neu`), `Einstellungen`, `Ereignis` | [Werkbänke](../../language/workbench/) |
 | `std/ersteller_statistik.sss` | `#import` | ein Bericht über einen Bau in einer Werkbank: `Statistik` | [Werkbänke](../../language/workbench/#statistik) |

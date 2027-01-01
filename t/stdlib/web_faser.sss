@@ -1,0 +1,17 @@
+## Prüfprogramm für std/faser.sss im Erkunder, wo es keine Fäden gibt: `Starten` liefert einen Fehler, und `Nachgeben` schadet
+## nicht. Nur für s/wasm_prüfen.mjs.
+
+#import "std/kern.sss".
+Faser || #import "std/faser.sss".
+
+Arbeite || (ziel | *N64) { *ziel = 1. }
+
+Ausführen || () -> G32
+{
+    ziel | N64 = 0.
+    fehler |= Faser/Starten(Arbeite; &ziel).
+    Faser/Nachgeben().
+    annahme(fehler == Fehler/FadenFehler ∧ ziel == 0).
+    #ausgabe 1618
+    ergo 0.
+}

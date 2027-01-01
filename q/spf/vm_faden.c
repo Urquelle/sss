@@ -11,6 +11,17 @@
 #define SPF_VM_KONTINGENT        1000ULL
 #define SPF_VM_KONTINGENT_GROSS  100000ULL // solange das Budget praktisch unbegrenzt ist
 #define SPF_VM_AUFGEBEN_NS       2000000000ULL
+#define SPF_VM_KENNUNG_FASER     UINT64_MAX // in `kennung` und `starter`; Fasern stehen nicht in `fäden`
+
+// Ein Stück des Faserbereichs: umgebung und lokale Variablen einer Faser. Beendete geben es an die nächste weiter
+typedef struct SPF_vm_faserblock_t SPF_vm_faserblock_t;
+struct SPF_vm_faserblock_t
+{
+    SPF_vm_faserblock_t* danach; // im Vorrat des Laufs
+    n64 versatz; // im VM-Speicher
+    n64 größe;
+    n64 belegt;
+};
 
 typedef enum SPF_vm_faden_zustand_e
 {
@@ -43,6 +54,16 @@ struct SPF_vm_faden_t
     SPF_vm_wert_t* reg_stapel;
     SPF_vm_rahmen_t* rahmen_stapel;
     SPF_vm_profil_faden_t* profil; // NULL: nicht messen; gehört dem Einstieg des Fadens
+    // Nur Fasern (vm_faser.c). `sp_grenze` ist bei ihnen das Ende dessen, was belegt ist
+    w32 ist_faser;
+    w32 wechsel_fällig; // hat ihre Zeit verbraucht und gibt beim nächsten Sprung nach
+    SPF_vm_wert_t* reg_ende; // so weit sind die Stapel belegt
+    SPF_vm_rahmen_t* rahmen_ende;
+    n64 reg_belegt; // in Bytes
+    n64 rahmen_belegt;
+    SPF_vm_faserblock_t* faserblock;
+    SPF_vm_faden_t* davor; // in `lauf->fasern`
+    SPF_vm_faden_t* danach;
 };
 
 struct SPF_vm_lauf_t
@@ -51,6 +72,8 @@ struct SPF_vm_lauf_t
     SPF_vm_programm_t* prog;
     n8* roh;
     n8* mem;
+    n64 roh_größe;
+    w32 roh_reserviert; // mit bis_bs_bereich_reservieren
     n64 mem_größe;      // samt Fadenbereich
     n64 bereich_anfang; // Beginn des Fadenbereichs = Ende des Hauptfaden-Speichers
     SPF_backend_optionen_t opt;
@@ -71,12 +94,27 @@ struct SPF_vm_lauf_t
     SPF_vm_jit_t jit;
     struct SPF_vm_rennen_t* rennen; // NULL: Datenrennen werden nicht geprüft
     SPF_vm_profil_t* profil; // NULL: nicht messen
+    n32 index_folge;  // letzter vergebener `thread_index`, für Fäden und Fasern
+    w32 mit_fasern;   // das Programm kann welche starten, und jemand kann an einer Adresse warten
+    SPF_vm_bereiche_t faserbereich; // hinter `mem_größe`; leer, wenn es den Adressraum dafür nicht gibt
+    n64 faser_frei;   // Versatz im VM-Speicher: ab hier ist er noch nie benutzt worden
+    n64 faser_ende;
+    SPF_vm_faserblock_t* faserblöcke; // Vorrat
+    SPF_vm_faden_t* fasern; // alle, die leben
+    n64 fasern_anzahl;
 };
 
 static n64
 vm_faden_kennung(const SPF_vm_faden_t* faden)
 {
     return faden != NULL ? faden->kennung : 0;
+}
+
+// Speicher, der außer dem des Laufs zu seinen Zugriffen gehört
+static SPF_vm_bereiche_t*
+vm_faden_bereiche(SPF_vm_faden_t* faden)
+{
+    return faden != NULL && faden->lauf->faserbereich.fasern != NULL ? &faden->lauf->faserbereich : NULL;
 }
 
 static w32
@@ -132,7 +170,16 @@ vm_lauf_anfordern(n64 größe)
     return erg;
 }
 
+// Nach dem letzten fängt die Folge wieder bei 1 an, 0 bleibt der Hauptfaden (unter `sperre`)
+static n32
+vm_lauf_index_neu(SPF_vm_lauf_t* lauf)
+{
+    lauf->index_folge = lauf->index_folge == UINT32_MAX ? 1 : lauf->index_folge + 1;
+    return lauf->index_folge;
+}
+
 #include "spf/vm_datenrennen.c"
+#include "spf/vm_faser.c"
 
 // Erster Fehler gewinnt. Alle Fäden sehen das Abbruchzeichen beim nächsten Befehl.
 static void
@@ -149,8 +196,12 @@ vm_lauf_fehler(SPF_vm_lauf_t* lauf, BIS_text_t meldung, SPF_backend_stelle_t ste
         __atomic_store_n(&lauf->abbruch, 1, __ATOMIC_RELEASE);
         bis_bs_bedingung_wecken_alle(&lauf->geändert);
     }
-    w32 beenden = erster && lauf->opt.beende_prozess && lauf->anzahl > 0;
+    w32 beenden = erster && lauf->opt.beende_prozess && (lauf->anzahl > 0 || lauf->fasern_anzahl > 0);
     bis_bs_sperre_entsperren(&lauf->sperre);
+    if (erster && !beenden)
+    {
+        vm_fasern_wecken(lauf);
+    }
 
     if (beenden)
     {
@@ -182,6 +233,7 @@ vm_lauf_kontingent(SPF_vm_faden_t* faden)
     lauf->rest_schritte -= portion;
     bis_bs_sperre_entsperren(&lauf->sperre);
     faden->kontingent = portion;
+    faden->wechsel_fällig = faden->ist_faser;
     return portion > 0;
 }
 
@@ -254,7 +306,8 @@ vm_faden_abräumen(SPF_vm_faden_t* faden)
     vm_faden_stapel_freigeben(faden);
 }
 
-// Ob er selbst oder einer der Fäden, von denen er abstammt, losgelöst ist und noch läuft (unter `sperre`)
+// Ob er selbst oder einer der Fäden, von denen er abstammt, losgelöst ist und noch läuft oder ob ihn eine Faser gestartet
+// hat (unter `sperre`)
 static w32
 vm_faden_gehört_losgelöstem(const SPF_vm_lauf_t* lauf, const SPF_vm_faden_t* faden)
 {
@@ -263,6 +316,10 @@ vm_faden_gehört_losgelöstem(const SPF_vm_lauf_t* lauf, const SPF_vm_faden_t* f
         if (faden->starter == 0)
         {
             return false;
+        }
+        if (faden->starter == SPF_VM_KENNUNG_FASER)
+        {
+            return true;
         }
         faden = lauf->fäden[faden->starter - 1];
     }
@@ -321,7 +378,7 @@ vm_faden_starten(
     n64 block_größe = umg_platz + vm_ausrichten(größe, 16);
 
     const n8* umg_quelle = vm_bereich(lauf->mem, lauf->opt.fremd != NULL ? SPF_VM_OHNE_GRENZE : lauf->mem_größe,
-        NULL, umgebung_adr, umg_größe);
+        vm_faden_bereiche(aufrufer), umgebung_adr, umg_größe);
     if (umg_quelle == NULL)
     {
         return "VM: Ungültige umgebung beim Start eines Fadens";
@@ -376,7 +433,7 @@ vm_faden_starten(
         // Kopie der umgebung vom Startzeitpunkt: eigener thread_index, den Rest wie beim Aufrufer
         n8* umg = lauf->mem + block;
         memcpy(umg, umg_quelle, (size_t)umg_größe);
-        n32 index = (n32)faden->kennung;
+        n32 index = vm_lauf_index_neu(lauf);
         memcpy(umg, &index, sizeof(index));
 
         vm_rennen_vergessen(lauf->rennen, vm_adresse(lauf->mem, block), block_größe);
@@ -481,11 +538,45 @@ vm_faden_loslösen(SPF_vm_lauf_t* lauf, n64 kennung)
     return fehler;
 }
 
+// Speicher für `größe` Bytes und die Ausrichtung, dahinter SPF_VM_FASER_BEREICH, wenn `mit_fasern` und wenn es den Adressraum
+// dafür gibt; `reserviert` sagt das. Genullt
+static n8*
+vm_speicher_mit_fasern(n64 größe, w32 mit_fasern, w32* reserviert, n64* roh_größe)
+{
+    n64 vorn = vm_ausrichten(größe + SPF_VM_AUSRICHTUNG, SPF_VM_AUSRICHTUNG);
+    *reserviert = false;
+    *roh_größe = vorn + SPF_VM_FASER_BEREICH;
+    n8* erg = mit_fasern ? (n8*)bis_bs_bereich_reservieren(*roh_größe) : NULL;
+    if (erg != NULL && bis_bs_bereich_belegen(erg, vorn))
+    {
+        *reserviert = true;
+        return erg;
+    }
+    bis_bs_bereich_freigeben(erg, *roh_größe);
+    *roh_größe = vorn;
+    return (n8*)bis_betriebssystem_speicher_anfordern((g64)vorn);
+}
+
+static void
+vm_speicher_mit_fasern_freigeben(n8* roh, n64 roh_größe, w32 reserviert)
+{
+    if (reserviert)
+    {
+        bis_bs_bereich_freigeben(roh, roh_größe);
+    }
+    else
+    {
+        bis_betriebssystem_speicher_freigeben(roh);
+    }
+}
+
 static SPF_vm_lauf_t*
 vm_lauf_erstellen(
     BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_backend_optionen_t optionen,
     n8* mem, // NULL: eigener Speicher, sonst der einer Sitzung, schon belegt und mit Platz für SPF_VM_FADEN_BEREICH dahinter
-    n64 haupt_größe, n64 max_schritte)
+    n64 haupt_größe, n64 max_schritte,
+    w32 mit_fasern,
+    w32 faserbereich) // nur mit `mem`: Dahinter ist auch SPF_VM_FASER_BEREICH reserviert
 {
     SPF_vm_lauf_t* lauf = (SPF_vm_lauf_t*)vm_lauf_anfordern(sizeof(SPF_vm_lauf_t));
     if (lauf == NULL)
@@ -497,18 +588,31 @@ vm_lauf_erstellen(
     lauf->opt = optionen;
     lauf->bereich_anfang = vm_ausrichten(haupt_größe, 16);
     lauf->mem_größe = lauf->bereich_anfang + SPF_VM_FADEN_BEREICH;
+    lauf->mit_fasern = mit_fasern;
     lauf->rest_schritte = max_schritte;
     // Das Betriebssystem liefert genullten Speicher; im Fadenbereich nullt ALLOKA, was ein Faden benutzt
     lauf->mem = mem;
     if (mem == NULL)
     {
-        lauf->roh = (n8*)bis_betriebssystem_speicher_anfordern((g64)(lauf->mem_größe + SPF_VM_AUSRICHTUNG));
+        lauf->roh = vm_speicher_mit_fasern(lauf->mem_größe, mit_fasern, &faserbereich, &lauf->roh_größe);
+        lauf->roh_reserviert = faserbereich;
         if (lauf->roh == NULL)
         {
             bis_betriebssystem_speicher_freigeben(lauf);
             return NULL;
         }
         lauf->mem = lauf->roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)lauf->roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
+    }
+    if (mit_fasern && faserbereich)
+    {
+        lauf->faserbereich.faser_seiten = (const n8*)vm_lauf_anfordern(SPF_VM_FASER_BEREICH / SPF_VM_FASER_SEITE);
+    }
+    if (lauf->faserbereich.faser_seiten != NULL)
+    {
+        lauf->faser_frei = vm_ausrichten(lauf->mem_größe, SPF_VM_FASER_SEITE);
+        lauf->faser_ende = lauf->faser_frei + SPF_VM_FASER_BEREICH - SPF_VM_FASER_SEITE;
+        lauf->faserbereich.fasern = lauf->mem + lauf->faser_frei;
+        lauf->faserbereich.faser_größe = lauf->faser_ende - lauf->faser_frei;
     }
     bis_bs_sperre_init(&lauf->sperre);
     bis_bs_sperre_init(&lauf->ausgabe_sperre);
@@ -519,7 +623,8 @@ vm_lauf_erstellen(
             prog, optionen.warnung_ausgabe != NULL ? optionen.warnung_ausgabe : stderr);
         if (lauf->rennen == NULL)
         {
-            bis_betriebssystem_speicher_freigeben(lauf->roh);
+            vm_speicher_mit_fasern_freigeben(lauf->roh, lauf->roh_größe, lauf->roh_reserviert);
+            bis_betriebssystem_speicher_freigeben((void*)(uintptr_t)lauf->faserbereich.faser_seiten);
             bis_betriebssystem_speicher_freigeben(lauf);
             return NULL;
         }
@@ -529,6 +634,7 @@ vm_lauf_erstellen(
     {
         vm_jit_init(&lauf->jit, prog, lauf->mem, lauf->mem_größe, &optionen, true);
         lauf->opt.jit = &lauf->jit;
+        lauf->jit.mit_fasern = mit_fasern;
     }
     return lauf;
 }
@@ -583,6 +689,9 @@ vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
         vm_faden_stapel_freigeben(faden);
     }
 
+    // Auch wenn schon ein Faden hängt: So viele wie möglich sollen ihren Arbeiterfaden hergeben
+    aufgegeben = !vm_fasern_abfangen(lauf, frist) || aufgegeben;
+
     if (aufgegeben)
     {
         spf_fremd_behalten(lauf->opt.fremd);
@@ -606,7 +715,14 @@ vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
     bis_bs_bedingung_zerstören(&lauf->geändert);
     bis_bs_sperre_zerstören(&lauf->ausgabe_sperre);
     bis_bs_sperre_zerstören(&lauf->sperre);
-    bis_betriebssystem_speicher_freigeben(lauf->roh);
+    for (SPF_vm_faserblock_t* b = lauf->faserblöcke; b != NULL;)
+    {
+        SPF_vm_faserblock_t* danach = b->danach;
+        free(b);
+        b = danach;
+    }
+    bis_betriebssystem_speicher_freigeben((void*)(uintptr_t)lauf->faserbereich.faser_seiten);
+    vm_speicher_mit_fasern_freigeben(lauf->roh, lauf->roh_größe, lauf->roh_reserviert);
     bis_betriebssystem_speicher_freigeben(lauf);
 }
 
@@ -659,7 +775,7 @@ vm_haupt_einstieg(void* kontext)
         // Beim Ende von `Ausführen` muss auf jeden Faden gewartet worden sein, außer er ist losgelöst
         bis_bs_sperre_sperren(&lauf->sperre);
         w32 offen = false;
-        w32 losgelöst = false;
+        w32 losgelöst = lauf->fasern_anzahl > 0; // auf Fasern wartet niemand
         for (n64 i = 0; i < lauf->anzahl; ++i)
         {
             const SPF_vm_faden_t* f = lauf->fäden[i];
@@ -674,6 +790,10 @@ vm_haupt_einstieg(void* kontext)
             bis_bs_bedingung_wecken_alle(&lauf->geändert);
         }
         bis_bs_sperre_entsperren(&lauf->sperre);
+        if (lauf->regulär)
+        {
+            vm_fasern_wecken(lauf);
+        }
         if (offen)
         {
             vm_lauf_fehler(lauf, bis_text("VM: Das Programm endet, ohne auf alle Fäden gewartet zu haben"),

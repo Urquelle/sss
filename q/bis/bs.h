@@ -188,6 +188,12 @@ void* bis_bs_code_bereich_anlegen(g64 größe);
 w32 bis_bs_code_bereich_schreiben(void* bereich, g64 versatz, const n8* code, g64 größe);
 void bis_bs_code_bereich_freigeben(void* bereich, g64 größe);
 
+// Adressraum, von dem nur kostet, was benutzt wird; NULL, wenn es keinen gibt. Vor dem ersten Zugriff belegen: dann ist er
+// genullt. Was schon belegt ist, behält dabei seinen Inhalt
+void* bis_bs_bereich_reservieren(n64 größe);
+w32 bis_bs_bereich_belegen(void* anfang, n64 größe);
+void bis_bs_bereich_freigeben(void* bereich, n64 größe);
+
 // Fähigkeiten der Plattform; unter WebAssembly fehlen beide
 w32 bis_bs_hat_fäden(void);
 // Versteht die Ausgabe Terminal-Verknüpfungen (OSC 8)?

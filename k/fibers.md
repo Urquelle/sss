@@ -1,6 +1,6 @@
 # Concept: Fibers (`std/faser`)
 
-**Status:** Designed (grilled on 2027-01-01); stage 1 (native) implemented, stages 2 to 6 open  
+**Status:** Designed (grilled on 2027-01-01); stages 1 (native) and 2 (VM, JIT, REPL) implemented, stages 3 to 6 open  
 **Related Issues:** `sss-sfsk` (epic), `sss-sfsk.1` to `sss-sfsk.6` (stages, section 10), `sss-o31t` (arena of threads committed on demand)  
 **Depends On:** [parallel-programming.md](parallel-programming.md), [netzwerk.md](netzwerk.md), [memory-safety-and-context.md](memory-safety-and-context.md), [ffi.md](ffi.md)
 
@@ -175,9 +175,22 @@ Measured with 100,000 waiting fibers in `--modus schnell`, each waiting at a `Se
 ### 9.5 VM
 
 - A switch exchanges the register stack, the frame stack and the position in the program. Callbacks from C into SSS nest calls of the interpreter, so a fiber needs a C stack of its own there as well.
-- Today a VM thread reserves 65,536 registers and a region in the 64 MiB for thread stacks. Fibers need a larger region that is committed on use. The aim is several thousand fibers, not 100,000.
 - Fibers need the same permission as threads: `--ohne-fremd` forbids them, and in `#!` starting one is an error.
 - WebAssembly: `Starten` reports an error. The VM could switch fibers there without threads; that is not part of this epic.
+
+As built in stage 2 (`q/spf/vm_faser.c`):
+
+- The VM includes `q/rt/sss_faser.h` too. Worker threads and the lists of waiting fibers belong to the process, not to the run, because REPL and library execute many runs one after another. A fiber that stays in C after its run has ended keeps its worker until the call returns; stage 4 supplies replacements.
+- **Stacks:** registers (65,536) and frames (1,024) have the same limits as in a thread, but only what is used is committed. The end of the committed part counts as the end of the stack for the JIT, which hands over to the interpreter there, and the interpreter commits the next piece.
+- **Local variables** lie in a region of 16 GiB of address space behind the memory of the run, enough for about 16,000 fibers of 1 MiB. In programs without foreign code, where accesses are checked, a table knows which pages of it exist; anything else is an error and never a crash. The JIT checks the block of its own fiber inline and leaves those of other fibers to the interpreter.
+- **Switching while computing:** when a fiber has used up its portion of steps (100,000), it yields at the next jump, call or return. Between two instructions without a jump nothing is interrupted, so the address that `_errno` returns is still valid when it is used. `Zusammenhalten` (stage 5) has to hold here too.
+- **`#ausgabe`:** its lock belongs to an operating system thread. A fiber that holds it is not switched, and it gives the lock back while it waits at an address.
+- **End of the run:** whoever waits at an address names the abort flag of the run, and setting the flag wakes all of them. Fibers then end at the next instruction; those in C are abandoned.
+- **WebAssembly:** `FasernImProgramm()` is false there, so locks and `Schlafen` stay as they are without fibers.
+- `--datenrennen` and the Inspektor report fibers as an error, and the profile leaves them out, until stage 6.
+- Windows with ASan: the handler for stack overflows is registered last, because ASan commits its shadow memory in a handler of its own, and a deleted stack is unpoisoned first.
+
+Measured in the VM on Windows (`--modus schnell`, 10,000 waiting fibers): 29 KB occupied and 90 KB committed per fiber, 0.12 s to start all, 1.6 µs for two fibers there and back through two semaphores.
 
 ---
 

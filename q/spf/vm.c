@@ -468,7 +468,32 @@ typedef struct SPF_vm_bereiche_t
     BIS_speicher_t* speicher;
     BIS_SegmentFeld(SPF_vm_bereich_t) blöcke;
     w32 hat_zerstörte;
+    // Läufe mit Fasern (vm_faser.c): ihre lokalen Variablen. Werkbank-Bereiche gibt es dort nicht, `speicher` ist NULL
+    n8* fasern; // NULL: keine
+    n64 faser_größe;
+    const n8* faser_seiten; // je Seite atomar: 1, sobald sie belegt ist
 } SPF_vm_bereiche_t;
+
+#define SPF_VM_FASER_SEITE 4096ULL
+
+static n8*
+vm_faserbereich(const SPF_vm_bereiche_t* bereiche, n64 adr, n64 größe)
+{
+    n64 versatz = adr - (n64)(uintptr_t)bereiche->fasern;
+    if (größe > bereiche->faser_größe || versatz > bereiche->faser_größe - größe)
+    {
+        return NULL;
+    }
+    n64 letzte = größe > 0 ? (versatz + größe - 1) / SPF_VM_FASER_SEITE : 0;
+    for (n64 s = versatz / SPF_VM_FASER_SEITE; größe > 0 && s <= letzte; ++s)
+    {
+        if (!__atomic_load_n(&bereiche->faser_seiten[s], __ATOMIC_ACQUIRE))
+        {
+            return NULL;
+        }
+    }
+    return bereiche->fasern + versatz;
+}
 
 // Alles, was ein Lauf braucht, um nach einem wartenden fremden Aufruf weiterzumachen: im Erkunder gibt die VM
 // die Kontrolle ab, statt zu blockieren (k/ffi.md 5.8)
@@ -548,6 +573,10 @@ vm_bereich(n8* mem, n64 mem_größe, const SPF_vm_bereiche_t* bereiche, n64 adr,
     if (versatz != 0 && größe <= mem_größe && versatz <= mem_größe - größe)
     {
         return mem + versatz;
+    }
+    if (bereiche != NULL && bereiche->fasern != NULL)
+    {
+        return vm_faserbereich(bereiche, adr, größe);
     }
     if (bereiche != NULL)
     {
@@ -1529,6 +1558,23 @@ spf_vm_fehler_ausgeben(BIS_text_t text, SPF_backend_stelle_t stelle, FILE* ausga
 // ohne diesen Kontext (ein fremder Faden) beendet das Programm.
 static _Thread_local vm_rückruf_kontext_t* vm_rückruf_kontext = NULL;
 
+// Nie einbetten: Der Übersetzer merkt sich sonst die Adresse über einen Aufruf hinweg, und danach läuft eine Faser
+// vielleicht auf einem anderen Faden (k/fibers.md, 9.1)
+__attribute__((noinline)) static vm_rückruf_kontext_t*
+vm_rückruf_kontext_lesen(void)
+{
+    vm_rückruf_kontext_t* erg = vm_rückruf_kontext;
+    __asm__ volatile("" : "+r"(erg) : : "memory");
+    return erg;
+}
+
+__attribute__((noinline)) static void
+vm_rückruf_kontext_setzen(vm_rückruf_kontext_t* kontext)
+{
+    vm_rückruf_kontext = kontext;
+    __asm__ volatile("" : : : "memory");
+}
+
 static void vm_faden_im_fremden(SPF_vm_faden_t* faden, g32 wert);
 static w32 vm_faden_abgebrochen(const SPF_vm_faden_t* faden);
 
@@ -1568,7 +1614,7 @@ vm_rückruf_beenden(BIS_text_t text, SPF_backend_stelle_t stelle, FILE* ausgabe)
 static void
 vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
 {
-    vm_rückruf_kontext_t* k = vm_rückruf_kontext;
+    vm_rückruf_kontext_t* k = vm_rückruf_kontext_lesen();
     if (k == NULL)
     {
         vm_rückruf_beenden(
@@ -1731,7 +1777,7 @@ vm_sicht_bereich_anfordern(
 {
     vm_sicht_t* v = sicht->vm;
     SPF_vm_bereiche_t* bereiche = v->kontext.bereiche;
-    if (bereiche == NULL)
+    if (bereiche == NULL || bereiche->speicher == NULL)
     {
         return false;
     }
@@ -1790,7 +1836,7 @@ vm_sicht_bereich_freigeben(SPF_vm_sicht_t* sicht, n64 eigentümer)
 {
     vm_sicht_t* v = sicht->vm;
     SPF_vm_bereiche_t* bereiche = v->kontext.bereiche;
-    if (bereiche == NULL)
+    if (bereiche == NULL || bereiche->speicher == NULL)
     {
         return;
     }
@@ -2346,6 +2392,15 @@ vm_fremd_ausführen(
     return true;
 }
 
+#define SPF_VM_MELDUNG_FASER_STAPEL "VM: Kein Speicher für den Stapel einer Faser"
+
+static n32
+vm_nanos_in_ms(g64 nanos)
+{
+    n64 ms = ((n64)nanos + 999999ULL) / 1000000ULL;
+    return ms > INT32_MAX ? INT32_MAX : (n32)ms;
+}
+
 // Der Interpreter. `reg_kapazität` und `rahmen_kapazität` sind die Plätze ab `reg_stapel` und `rahmen_stapel`: ein
 // Callback betritt ihn erneut hinter dem Stand des Aufrufers, mit mehreren Argumenten. Mit `halt` darf ein
 // fremder Aufruf den Lauf anhalten: der Stand steht dann darin, und derselbe Aufruf mit `halt->wartet` macht weiter.
@@ -2387,6 +2442,13 @@ vm_routine_ausführen_kern(
     {
         erg.erfolgreich = false;
         erg.fehler_text = bis_text("VM: Register-Stapelüberlauf");
+        return erg;
+    }
+    // Ein Rahmen mehr als gebraucht: Nach dem Maschinencode liest der Interpreter auch den über dem obersten
+    if (!vm_faser_reicht(faden, reg_stapel + start_r->register_anzahl + argument_anzahl + 1, rahmen_stapel + 2))
+    {
+        erg.erfolgreich = false;
+        erg.fehler_text = bis_text(SPF_VM_MELDUNG_FASER_STAPEL);
         return erg;
     }
 
@@ -2511,9 +2573,18 @@ vm_routine_ausführen_kern(
             erg.fehler_text = bis_text("VM: Maximale Schrittanzahl (Fuel) überschritten");
             goto ende;
         }
+        // Nur nach einem Sprung, Aufruf oder Rücksprung: Was zwischen zwei Befehlen ohne Sprung an den Faden gebunden ist, etwa
+        // die Adresse von `errno`, gilt so bis zu seiner Benutzung
+        if (faden != NULL && faden->wechsel_fällig && jit_prüfen)
+        {
+            faden->wechsel_fällig = false;
+            vm_faser_nachgeben(faden);
+            continue;
+        }
 
         SPF_vm_rahmen_t* rahmen = &rahmen_stapel[tiefe];
-        if (jit != NULL && (jit_prüfen || jit_folgt) && !jit_auslassen)
+        // Steht ein Wechsel an, bringt der Interpreter die Faser bis zum nächsten Sprung
+        if (jit != NULL && (jit_prüfen || jit_folgt) && !jit_auslassen && (faden == NULL || !faden->wechsel_fällig))
         {
             jit_prüfen = false;
             void* code = vm_jit_eintritt(jit, rahmen, &jit_folgt);
@@ -2524,6 +2595,16 @@ vm_routine_ausführen_kern(
                 zustand.regs = reg_stapel + rahmen->reg_basis;
                 zustand.rahmen = rahmen;
                 zustand.sp = *sp_zgr;
+                if (faden != NULL && faden->ist_faser)
+                {
+                    zustand.reg_ende = reg_stapel + reg_kapazität < faden->reg_ende
+                        ? reg_stapel + reg_kapazität : faden->reg_ende;
+                    zustand.rahmen_ende = rahmen_stapel + rahmen_kapazität < faden->rahmen_ende - 1
+                        ? rahmen_stapel + rahmen_kapazität : faden->rahmen_ende - 1;
+                    zustand.sp_grenze = faden->sp_grenze;
+                    zustand.faser_abstand = 0 - vm_adresse(mem, faden->faserblock->versatz);
+                    zustand.faser_belegt = faden->faserblock->belegt;
+                }
                 zustand.min_adresse = bereiche != NULL && bereiche->hat_zerstörte ? UINT64_MAX : SPF_VM_NULLSEITE;
                 SPF_vm_jit_grund_e grund = vm_jit_laufen(jit, &zustand, code);
 
@@ -2553,6 +2634,7 @@ vm_routine_ausführen_kern(
             }
         }
         jit_auslassen = false;
+        jit_prüfen = false;
 
         if (inspektion != NULL)
         {
@@ -2901,6 +2983,10 @@ vm_routine_ausführen_kern(
             {
                 n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 8;
                 n64 adr = vm_ausrichten(*sp_zgr, 8);
+                if (adr + größe > sp_grenze && vm_faser_sp_reicht(faden, adr + größe))
+                {
+                    sp_grenze = faden->sp_grenze;
+                }
                 if (adr + größe > sp_grenze)
                 {
                     erg.erfolgreich = false;
@@ -3190,15 +3276,70 @@ vm_routine_ausführen_kern(
             } break;
 
             case SPF_IR_OP_FASER_STARTEN:
-            case SPF_IR_OP_ADRESSE_WARTEN:
-                // Auch #! landet hier; sss-sfsk.2 bringt Fasern in die VM
-                erg.erfolgreich = false;
-                erg.schritte_ausgeführt = *schritte_zgr;
-                erg.fehler_text = bis_text("VM: Fasern (std/faser) laufen bisher nur in nativen Programmen: »--backend x64«");
-                goto ende;
+            {
+                const char* fehler = NULL;
+                n64 gestartet = 0;
+                if (faden != NULL)
+                {
+                    n64 stapel = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)].n;
+                    fehler = vm_faser_starten(
+                        faden, regs[bef->a].n, regs[bef->b].n, stapel, rahmen->umgebung_adr, &gestartet);
+                }
+                else if (opt->fäden_verboten)
+                {
+                    fehler = "VM: Fasern sind in der Erstellungszeit-Ausführung (#!) nicht erlaubt";
+                }
+                else if (bis_bs_hat_fäden())
+                {
+                    fehler = "VM: Fasern brauchen dieselbe Erlaubnis wie fremder Code (»--ohne-fremd« verbietet sie)";
+                }
+                if (fehler != NULL)
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text((char*)fehler);
+                    goto ende;
+                }
+                regs[bef->ziel].n = gestartet; // in WebAssembly immer 0: Dort meldet `Starten` einen Fehler
+            } break;
 
-            case SPF_IR_OP_FASER_NACHGEBEN: // ohne Fasern ist niemand da, der an die Reihe käme …
-            case SPF_IR_OP_ADRESSE_WECKEN:  // … oder wartet
+            case SPF_IR_OP_FASER_NACHGEBEN: vm_faser_nachgeben(faden); break;
+
+            case SPF_IR_OP_ADRESSE_WARTEN:
+            {
+                n64 erwartet = regs[bef->b].n;
+                g64 nanos = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)].g;
+                SPF_vm_wert_t leer = {0};
+                SPF_vm_wert_t steht = {0};
+                w32 gut = vm_atomar(mem, prüf_größe, bereiche, SPF_IR_OP_ATOMAR_LADEN, SPF_IR_TYP_N64, regs[bef->a].n,
+                    leer, leer, &steht);
+                w32 wartet = gut && steht.n == erwartet && nanos != 0;
+                if (!gut || (wartet && faden == NULL && nanos < 0))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text(gut
+                        ? "VM: Warten ohne einen anderen Faden, der wecken könnte"
+                        : "VM: Ungültiger Speicherzugriff beim Warten an einer Adresse");
+                    goto ende;
+                }
+                n64 wert = steht.n != erwartet;
+                if (wartet && faden != NULL)
+                {
+                    wert = vm_adresse_warten(faden, regs[bef->a].n, erwartet, nanos);
+                }
+                else if (wartet)
+                {
+                    bis_bs_schlafen_ms(vm_nanos_in_ms(nanos)); // allein ändert niemand den Wert
+                }
+                regs[bef->ziel].n = wert;
+            } break;
+
+            case SPF_IR_OP_ADRESSE_WECKEN:
+                if (faden != NULL)
+                {
+                    vm_adresse_wecken(regs[bef->a].n, regs[bef->b].n);
+                }
                 break;
 
             case SPF_IR_OP_ATOMAR_LADEN:
@@ -3478,12 +3619,13 @@ vm_routine_ausführen_kern(
                         .reg_kapazität = reg_kapazität - nächster_reg_platz,
                         .rahmen_kapazität = rahmen_kapazität - (tiefe + 1),
                         .max_schritte = max_schritte, .schritte_zgr = schritte_zgr, .opt = opt, .faden = faden,
-                        .bereiche = bereiche, .umgebung_adr = rahmen->umgebung_adr, .vorheriger = vm_rückruf_kontext,
+                        .bereiche = bereiche, .umgebung_adr = rahmen->umgebung_adr,
+                        .vorheriger = vm_rückruf_kontext_lesen(),
                     };
-                    vm_rückruf_kontext = &kontext;
+                    vm_rückruf_kontext_setzen(&kontext);
                     w32 anhalten = false;
                     w32 gelungen = vm_fremd_ausführen(prog, ziel_r, bef, regs, opt, &ergebnis, &meldung, faden, &anhalten);
-                    vm_rückruf_kontext = kontext.vorheriger;
+                    vm_rückruf_kontext_setzen(kontext.vorheriger);
                     if (faden != NULL && vm_lauf_abgebrochen(faden->lauf))
                     {
                         // Nichts mehr anfassen: der Aufrufer ist vielleicht schon fort
@@ -3528,6 +3670,13 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Register-Stapelüberlauf bei Aufruf");
+                    goto ende;
+                }
+                if (!vm_faser_reicht(faden, reg_stapel + neu_reg_basis + ziel_r->register_anzahl + 1, rahmen_stapel + tiefe + 3))
+                {
+                    erg.erfolgreich = false;
+                    erg.schritte_ausgeführt = *schritte_zgr;
+                    erg.fehler_text = bis_text(SPF_VM_MELDUNG_FASER_STAPEL);
                     goto ende;
                 }
 
@@ -3713,7 +3862,8 @@ vm_routine_ausführen_kern(
         SPF_vm_routine_t* ziel_r = bis_sf_element(&prog->routinen, (n64)bef->panik_routine - 1);
         g32 param_basis = nächster_reg_platz;
         g32 neu_reg_basis = param_basis + 1;
-        if (tiefe + 1 >= rahmen_kapazität || neu_reg_basis + ziel_r->register_anzahl >= reg_kapazität)
+        if (tiefe + 1 >= rahmen_kapazität || neu_reg_basis + ziel_r->register_anzahl >= reg_kapazität ||
+            !vm_faser_reicht(faden, reg_stapel + neu_reg_basis + ziel_r->register_anzahl + 1, rahmen_stapel + tiefe + 3))
         {
             erg.erfolgreich = false;
             erg.schritte_ausgeführt = *schritte_zgr;
@@ -3839,18 +3989,20 @@ vm_halt_ausführen(SPF_vm_halt_t* halt)
     return erg;
 }
 
+// `fasern`: ob das Programm auch Fasern starten kann
 static w32
-vm_hat_fäden(SPF_vm_programm_t* prog)
+vm_hat_fäden(SPF_vm_programm_t* prog, w32* fasern)
 {
+    w32 erg = false;
+    *fasern = false;
     for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle); ++i)
     {
         SPF_ir_op_e op = ((SPF_vm_befehl_t*)bis_sf_element(&prog->befehle, i))->op;
-        if (op == SPF_IR_OP_FADEN_STARTEN || op == SPF_IR_OP_FADEN_WARTEN || op == SPF_IR_OP_FADEN_LOSLÖSEN)
-        {
-            return true;
-        }
+        *fasern = *fasern || op == SPF_IR_OP_FASER_STARTEN;
+        erg = erg || op == SPF_IR_OP_FADEN_STARTEN || op == SPF_IR_OP_FADEN_WARTEN || op == SPF_IR_OP_FADEN_LOSLÖSEN ||
+            op == SPF_IR_OP_FASER_STARTEN;
     }
-    return false;
+    return erg;
 }
 
 // Führt `__init` und die Startroutine im fertig belegten Speicher aus, ohne Fäden
@@ -3966,7 +4118,9 @@ spf_vm_ausführen(
 
     // Nur wer wirklich einen Faden starten kann, bekommt einen Lauf mit Fäden: std/system.sss bringt über std/datei.sss
     // welche mit, und eine Werkbank geht darin nicht
-    w32 mit_fäden = optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden() && vm_hat_fäden(prog) &&
+    w32 mit_fasern = false;
+    w32 mit_fäden = optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden() &&
+        vm_hat_fäden(prog, &mit_fasern) &&
         spf_ir_fäden_erreichbar(speicher, prog->modul, start_id);
 
     // Ohne erreichbaren fremden Aufruf bleibt es beim geprüften Lauf
@@ -3993,7 +4147,7 @@ spf_vm_ausführen(
     n8* mem = NULL;
     if (mit_fäden)
     {
-        lauf = vm_lauf_erstellen(speicher, prog, optionen, NULL, mem_größe, max_schritte);
+        lauf = vm_lauf_erstellen(speicher, prog, optionen, NULL, mem_größe, max_schritte, mit_fasern, false);
         if (lauf == NULL)
         {
             erg.erfolgreich = false;
@@ -4109,7 +4263,7 @@ vm_routine_ausführen_intern(
 {
     return vm_routine_ausführen_kern(
         speicher, prog, start_routine_id, mem, mem_größe, sp_zgr, standard_umgebung_adr, reg_stapel,
-        rahmen_stapel, max_schritte, schritte_zgr, opt, faden, NULL, argument, argument != NULL ? 1 : 0,
+        rahmen_stapel, max_schritte, schritte_zgr, opt, faden, vm_faden_bereiche(faden), argument, argument != NULL ? 1 : 0,
         SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
 }
 

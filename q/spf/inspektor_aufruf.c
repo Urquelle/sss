@@ -115,7 +115,8 @@ ins_wache_vor_befehl(void* kontext, SPF_vm_ebene_t* ebene)
     }
     const SPF_vm_befehl_t* b = bis_sf_element(&ebene->prog->befehle, (n64)pc);
     const char* grund =
-        b->op == SPF_IR_OP_FADEN_STARTEN || b->op == SPF_IR_OP_FADEN_WARTEN || b->op == SPF_IR_OP_FADEN_LOSLÖSEN
+        b->op == SPF_IR_OP_FADEN_STARTEN || b->op == SPF_IR_OP_FADEN_WARTEN || b->op == SPF_IR_OP_FADEN_LOSLÖSEN ||
+                b->op == SPF_IR_OP_FASER_STARTEN
             ? "Solange das Programm steht, laufen keine anderen Fäden; der Aufruf ist abgebrochen"
         : ins_ruf_wartet(ebene, b)
             ? "Der Aufruf müsste auf einen anderen Faden warten, und die stehen alle"

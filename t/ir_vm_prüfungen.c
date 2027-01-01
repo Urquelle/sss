@@ -455,6 +455,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Aufruf ohne Ergebnis als Argument"), ir_vm_prüfer_einheit_als_argument_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("REPL: Fasern in mehreren Eingaben"), ir_vm_prüfer_repl_fasern_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Zustand bleibt, Altes läuft nicht noch einmal"), ir_vm_prüfer_repl_zustand_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL: Module bleiben zwischen Eingaben analysiert"), ir_vm_prüfer_repl_vorspann_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variante Tagged Union, weiche-Ausdruck, wert & @Escape"), ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen, ausgabe);
@@ -1371,6 +1372,58 @@ ir_vm_prüfer_repl_vorspann_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
     TEST_ANNAHME(repl->vorspann == NULL, "Freigeben verwirft den Vorspann");
     bis_speicher_arena_zerstören(&flüchtig);
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_repl_fasern_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t dauer = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t flüchtig = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_repl_t* repl = spf_repl_erstellen(&dauer);
+    spf_repl_init(&dauer, &flüchtig, bis_bs(), repl);
+    repl->fremd = spf_fremd_erstellen(&dauer);
+
+    // `ausgabe`: NULL, wenn die Eingabe scheitern soll
+    static const struct { const char* zeile; const char* ausgabe; } schritte[] = {
+        { "#import \"std/kern.sss\".", "" },
+        { "#import \"std/parallel.sss\".", "" },
+        { "s | Sperre = {}.", "" },
+        { "s/Sperren()", "nichts\n" }, // noch ohne Fasern im Programm
+        { "s/Entsperren()", "nichts\n" },
+        { "Faser || #import \"std/faser.sss\".", "" },
+        { "fertig | Semaphor = {}.", "" },
+        { "zahl | N64 = 0.", "" },
+        { "Zähle || (x | *N64) { Schlafen(1). s/Sperren(). *x += 1. s/Entsperren(). fertig/Abgeben(). }", "" },
+        { "Viele || () -> N64 { für i | 0..300 { f |= Faser/Starten(Zähle; &zahl). annahme(f/IstIo()). } "
+          "für i | 0..300 { fertig/Nehmen(). } ergo zahl. }", "" },
+        { "Viele()", "300\n" },
+        { "Viele()", "600\n" },
+        { "Ewig || (x | *N64) { solange wahr { Schlafen(1). } }", "" },
+        { "Lass || () { für i | 0..50 { f |= Faser/Starten(Ewig; &zahl). } }", "" },
+        { "Lass()", "nichts\n" }, // enden mit der Eingabe
+        { "Panisch || (x | *N64) { annahme(*x == 7). }", "" },
+        { "Scheitere || () { f |= Faser/Starten(Panisch; &zahl). Schlafen(20000). }", "" },
+        { "Scheitere()", NULL },
+        { "Viele()", "900\n" },
+    };
+    for (size_t i = 0; i < sizeof(schritte) / sizeof(schritte[0]); ++i)
+    {
+        SPF_ausgabe_puffer_t puffer = {0};
+        bis_sf_init(&puffer);
+        SPF_repl_ergebnis_t erg = spf_repl_zeile_ausführen(repl, bis_text((char*)schritte[i].zeile), NULL, &puffer);
+        TEST_ANNAHME_GL_G32(schritte[i].ausgabe != NULL, erg.erfolgreich, (char*)schritte[i].zeile);
+        if (schritte[i].ausgabe != NULL)
+        {
+            bis_sf_hinzufügen(&dauer, &puffer, '\0');
+            TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puffer, 0), schritte[i].ausgabe), (char*)schritte[i].zeile);
+        }
+    }
+    spf_fremd_freigeben(repl->fremd);
+    bis_speicher_arena_zerstören(&flüchtig);
+    bis_speicher_arena_zerstören(&dauer);
     return prüfung_ergebnis_erfolg();
 }
 

@@ -596,7 +596,7 @@ n8* spf_ir_laufzeit_routinen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g3
 typedef w32 (*SPF_ir_vorhanden_fn)(const struct SPF_ir_bibliothek_t* bibliothek, BIS_text_t symbol);
 SPF_ir_routine_t* spf_ir_fremd_fehlend(
     BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, SPF_ir_vorhanden_fn vorhanden);
-// Ob von dort ein Fadenstart statisch erreichbar ist
+// Ob von dort der Start eines Fadens oder, wo es Fäden gibt, einer Faser statisch erreichbar ist
 w32 spf_ir_fäden_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 
 void spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe);

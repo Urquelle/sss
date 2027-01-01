@@ -824,6 +824,43 @@ bis_bs_code_bereich_freigeben(void* bereich, g64 größe)
     }
 }
 
+#if !defined(MAP_NORESERVE)
+#define MAP_NORESERVE 0
+#endif
+
+void*
+bis_bs_bereich_reservieren(n64 größe)
+{
+    void* erg = mmap(
+        NULL, (size_t)größe, PROT_READ | PROT_WRITE, MAP_PRIVATE | BIS_POSIX_MAP_ANON | MAP_NORESERVE, -1, 0);
+    if (erg == MAP_FAILED)
+    {
+        return NULL;
+    }
+#if defined(MADV_NOHUGEPAGE)
+    // Eine große Seite belegte 2 MiB für jeden, der ein paar Bytes davon benutzt
+    (void)madvise(erg, (size_t)größe, MADV_NOHUGEPAGE);
+#endif
+    return erg;
+}
+
+w32
+bis_bs_bereich_belegen(void* anfang, n64 größe)
+{
+    (void)anfang;
+    (void)größe;
+    return true;
+}
+
+void
+bis_bs_bereich_freigeben(void* bereich, n64 größe)
+{
+    if (bereich != NULL)
+    {
+        munmap(bereich, (size_t)größe);
+    }
+}
+
 w32
 bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe)
 {

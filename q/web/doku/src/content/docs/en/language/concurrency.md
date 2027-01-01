@@ -216,16 +216,20 @@ Ausführen || () -> G32
   `Ausführen` returns, running fibers are stopped mid-work and their `final` does not run.
 - **Together with threads:** In a fiber, all locks, `Kanal`, `Wähle` and `Parallel/Schlafen` pause only the fiber. Threads
   and fibers may share the same lock and the same channel.
-- `Faser/Nachgeben()` lets other fibers run. A fiber that computes for a long time needs it.
+- `Faser/Nachgeben()` lets other fibers run. In native programs a fiber that computes for a long time needs it; the VM
+  switches by itself.
 - **They change threads:** After every wait a fiber may continue on another thread. C libraries that are tied to one thread,
   such as windows, COM or OpenGL, belong in a real thread.
-- **Memory:** A waiting fiber occupies about 10 KB. `Starten(routine; daten; stapel)` changes the room for local variables,
+- **Memory:** A waiting fiber occupies about 10 KB natively and about 30 KB in the VM. `Starten(routine; daten; stapel)` changes the room for local variables,
   1 MiB by default; only what the fiber uses is occupied.
 - **Many fibers on Linux:** `vm.max_map_count = 65530`, the default of many systems, is enough for about 32,000. After that
   `Starten` returns `/FadenFehler`. `sysctl vm.max_map_count=1000000` allows more.
 
-So far fibers exist only in native programs (`--backend x64`); the VM reports them as an error. Whatever waits in C holds its
-worker thread: files, `std/netz`, `std/http` and also `Parallel/Warten`.
+Fibers run natively, in the VM and in the REPL, where they need the same permission as threads. They are forbidden in `#!`, and
+in the playground `Starten` returns `/FadenFehler`. The VM has room for about 16,000 fibers at a time, and for more with a
+smaller `stapel`. `--datenrennen` and the inspector do not know fibers yet.
+
+Whatever waits in C still holds its worker thread: files, `std/netz`, `std/http` and also `Parallel/Warten`.
 
 ## Sharing an allocator
 

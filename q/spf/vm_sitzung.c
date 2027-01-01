@@ -37,11 +37,14 @@ struct SPF_vm_sitzung_t
     BIS_tabelle_t* texte;
     BIS_SegmentFeld(SPF_vm_sitzung_neu_t) neu; // Namen aus dem letzten Stück
     n8* roh;
-    n8* mem; // Daten, `umgebung`, Code, Stapel, Fäden
+    n8* mem; // Daten, `umgebung`, Code, Stapel, Fäden, Fasern
+    n64 roh_größe;
+    w32 faserbereich; // der Platz für Fasern ist reserviert
     n64 frei;
     n64 stück;
     w32 fremd_erreicht; // im Speicher können Adressen aus C stehen: die Grenzprüfung bleibt aus
     w32 hat_fäden;
+    w32 hat_fasern;
     w32 aufgegeben;     // ein hängender Faden benutzt Speicher und Programm weiter
 };
 
@@ -89,7 +92,7 @@ spf_vm_sitzung_freigeben(SPF_vm_sitzung_t* sitzung)
     {
         return;
     }
-    bis_betriebssystem_speicher_freigeben(sitzung->roh);
+    vm_speicher_mit_fasern_freigeben(sitzung->roh, sitzung->roh_größe, sitzung->faserbereich);
     BIS_speicher_t arena = sitzung->speicher;
     bis_speicher_arena_zerstören(&arena);
 }
@@ -538,7 +541,7 @@ vm_sitzung_speicher_anlegen(SPF_vm_sitzung_t* s)
     }
     n64 größe = SPF_VM_SITZUNG_STAPEL + SPF_VM_STANDARD_SPEICHER_GRÖSSE;
     größe += bis_bs_hat_fäden() ? SPF_VM_FADEN_BEREICH + 16 : 0;
-    s->roh = (n8*)bis_betriebssystem_speicher_anfordern((g64)(größe + SPF_VM_AUSRICHTUNG));
+    s->roh = vm_speicher_mit_fasern(größe, bis_bs_hat_fäden(), &s->faserbereich, &s->roh_größe);
     if (s->roh == NULL)
     {
         return false;
@@ -612,7 +615,9 @@ spf_vm_sitzung_ausführen(
     }
 
     // Einmal erreicht, immer erreichbar: über Routinenwerte und Adressen in Variablen
-    s->hat_fäden = s->hat_fäden || vm_hat_fäden(stück);
+    w32 fasern = false;
+    s->hat_fäden = vm_hat_fäden(stück, &fasern) || s->hat_fäden;
+    s->hat_fasern = s->hat_fasern || fasern;
     s->fremd_erreicht = s->fremd_erreicht ||
         (optionen.fremd != NULL && spf_ir_fremd_erreichbar(speicher, stück->modul, start_id) != NULL);
     w32 mit_fäden = s->hat_fäden && optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden();
@@ -632,7 +637,8 @@ spf_vm_sitzung_ausführen(
     n64 mem_größe = sp + SPF_VM_STANDARD_SPEICHER_GRÖSSE;
     if (mit_fäden)
     {
-        SPF_vm_lauf_t* lauf = vm_lauf_erstellen(speicher, prog, optionen, s->mem, mem_größe, max_schritte);
+        SPF_vm_lauf_t* lauf = vm_lauf_erstellen(
+            speicher, prog, optionen, s->mem, mem_größe, max_schritte, s->hat_fasern, s->faserbereich);
         if (lauf == NULL)
         {
             erg.fehler_text = bis_text("VM: Kein Speicher für Fäden");

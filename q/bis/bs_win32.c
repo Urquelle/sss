@@ -1529,6 +1529,25 @@ bis_bs_code_bereich_freigeben(void* bereich, g64 größe)
     bis_betriebssystem_speicher_freigeben(bereich);
 }
 
+void*
+bis_bs_bereich_reservieren(n64 größe)
+{
+    return VirtualAlloc(NULL, (SIZE_T)größe, MEM_RESERVE, PAGE_READWRITE);
+}
+
+w32
+bis_bs_bereich_belegen(void* anfang, n64 größe)
+{
+    return VirtualAlloc(anfang, (SIZE_T)größe, MEM_COMMIT, PAGE_READWRITE) != NULL;
+}
+
+void
+bis_bs_bereich_freigeben(void* bereich, n64 größe)
+{
+    (void)größe;
+    bis_betriebssystem_speicher_freigeben(bereich);
+}
+
 w32
 bis_bs_hat_fäden(void)
 {

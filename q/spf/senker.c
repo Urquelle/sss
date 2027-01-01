@@ -7915,7 +7915,9 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
             if (bis_text_ist_gleich(kurz_name, bis_text("FaserNachgeben")) &&
                 spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
             {
+#if !defined(__wasm__) // im Erkunder lässt sich keine Faser starten; dort bleiben die Sperren und `Schlafen`, wie sie sind
                 s->hat_fasern = true;
+#endif
             }
 
             if (senker_selbst_ist_aufruf(kurz_name) && spf_syn_pfad_ist_mitgeliefert(spf_stelle_datei(&dekl->spanne.von)))
