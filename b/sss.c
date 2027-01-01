@@ -106,7 +106,7 @@ sss_hilfe_ausgeben(void)
         "                        Keine Erweiterung laden; eine Datei, die eine braucht, ist dann ein Fehler\n"
         "      --ohne-sw         Keine Selbstwahrnehmung zur Laufzeit (»Selbst/Info« nur noch in »#!«)\n"
         "      --ohne-jit        Die VM nur interpretieren lassen (ohne Maschinencode für häufige Routinen)\n"
-        "      --datenrennen     Die VM sucht Datenrennen zwischen Fäden und meldet beide Stellen (viel langsamer);\n"
+        "      --datenrennen     Die VM sucht Datenrennen zwischen Fäden und Fasern und meldet beide Stellen (viel langsamer);\n"
         "                        findet sie eines, ist der Rückgabewert 1\n"
         "      --inspektion      Ohne Optimierung übersetzen: jede Variable behält ihren Platz (für den Inspektor)\n"
         "                        Mit --backend x64 zusätzlich Zeilen, Variablen und Typen für Visual Studio, gdb und lldb\n"
@@ -897,6 +897,11 @@ main(int argc, char* argv[])
                     {
                         fprintf(stdout, "Der Speicher reichte nicht, um bis zum Ende zu prüfen.\n");
                         rückgabe_code = 1;
+                    }
+                    if (lauf.datenrennen_geteilt)
+                    {
+                        fprintf(stdout, "Mehr als 1000 Fäden und Fasern liefen zugleich: "
+                            "Datenrennen zwischen einigen davon können fehlen.\n");
                     }
                 }
             } break;

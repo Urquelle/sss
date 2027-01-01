@@ -88,7 +88,7 @@ e/sss --syntax json -o syntax.json          # die Syntax als strukturiertes JSON
 | `--ohne-fremd` | nie fremden Code ausführen |
 | `--erweiterungen <Ordner>` | auch in diesem Ordner nach [Erweiterungen](../../reference/extensions/) suchen; mehrfach erlaubt |
 | `--ohne-erweiterungen` | keine Erweiterungen laden; eine Datei, die eine braucht, ist ein Fehler, auch eine mit anderer Endung als `.sss` |
-| `--datenrennen` | die VM sucht nach Datenrennen zwischen Fäden; Rückgabewert 1, wenn sie eines findet, siehe [Fäden und Atomares](../../language/concurrency/#datenrennen-finden) |
+| `--datenrennen` | die VM sucht nach Datenrennen zwischen Fäden und Fasern; Rückgabewert 1, wenn sie eines findet, siehe [Fäden und Atomares](../../language/concurrency/#datenrennen-finden) |
 | `--ohne-jit` | die VM interpretiert nur, siehe [Modi und Backends](../../reference/modes-backends/#jit) |
 | `--ohne-sw` | keine Metadaten zur Laufzeit, siehe [Selbstwahrnehmung](../../language/introspection/) |
 | `--ereignisse` | die Ereignisse der Pipeline mit Zeitstempeln protokollieren; Code empfängt sie über eine [Werkbank](../../language/workbench/) |

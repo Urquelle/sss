@@ -6,20 +6,33 @@
 // Bytes Speicher merkt sich ein Schatten die letzten vier Zugriffe; ein älterer kann dabei verloren gehen, ein
 // gemeldetes Rennen ist aber immer eines.
 //
-// Eine einzige Sperre schützt alles hier. Sie wird höchstens unter `lauf->sperre` genommen, nie umgekehrt.
+// `kennung` ist hier immer der Platz einer Uhr, nicht die Nummer des Fadens: 0 gehört dem Hauptfaden, jeder andere Faden und
+// jede Faser bekommt beim Start einen. Eine Uhr kennt den Stand aller Plätze, viele Fasern dürfen also nicht viele Plätze
+// brauchen. Erst wenn alle vergeben sind, geht der am längsten freie weiter, und ist keiner frei, teilen sich mehrere einen.
+// Wer denselben Platz hat, gilt als geordnet: Rennen können dadurch fehlen, falsche entstehen nie.
+//
+// Die Sperren: `sperre` schützt Uhren, Treffpunkte und Plätze, `meldesperre` die Meldungen, und der Schatten ist auf Fächer
+// mit je einer verteilt, damit sich nicht alle Fäden bei jedem Zugriff in die Quere kommen. Genommen werden sie nur in der
+// Reihenfolge `lauf->sperre`, `sperre`, Fach, `meldesperre`. Seine eigene Uhr liest ein Faden ohne Sperre, denn außer ihm
+// ändert sie nur, wer sich den Platz mit ihm teilt; dann ist sie vielleicht schon weiter.
 // Der Speicher kommt vom Betriebssystem, denn aufgegebene Fäden rufen noch an.
 
 #define RENNEN_SEITE       4096ULL
 #define RENNEN_ZELLEN      4
 #define RENNEN_BLOCK       (1024ULL * 1024ULL)
+#define RENNEN_FACH_BITS   6
+#define RENNEN_FÄCHER      (1 << RENNEN_FACH_BITS)
+#define RENNEN_FACH_BLOCK  (256ULL * 1024ULL)
 #define RENNEN_MELDUNGEN   20
+#define RENNEN_ANFANG      64 // Plätze eines neuen Verzeichnisses
+#define RENNEN_PLÄTZE      1024
 
 enum { RENNEN_SCHREIBT = 1, RENNEN_ATOMAR = 2 };
 
 typedef struct RENNEN_zelle_t
 {
     n32 zeit;
-    n32 faden; // Kennung + 1; 0: leer
+    n32 faden; // Platz der Uhr + 1; 0: leer
     g32 pc;    // Befehl des Zugriffs
     n8 maske;  // welche der acht Bytes
     n8 art;
@@ -32,9 +45,28 @@ typedef struct RENNEN_schatten_t
 
 typedef struct RENNEN_uhr_t
 {
-    n32* stände; // Index: Kennung des Fadens
+    n32* stände; // Index: Platz der Uhr
     n64 anzahl;
 } RENNEN_uhr_t;
+
+// Wem ein Platz ab einem Stand seiner Uhr gehörte, für die Meldung
+typedef struct RENNEN_besitzer_t RENNEN_besitzer_t;
+struct RENNEN_besitzer_t
+{
+    RENNEN_besitzer_t* vorher;
+    n32 ab;
+    n32 index; // `thread_index`
+    w32 ist_faser;
+    w32 geteilt; // noch jemand benutzt den Platz: Wer es war, ist nicht zu sagen
+};
+
+typedef struct RENNEN_platz_t
+{
+    RENNEN_uhr_t uhr;
+    RENNEN_besitzer_t* besitzer; // der letzte zuerst; NULL: Hauptfaden
+    n32 lebende;
+    n32 nächster_freier; // 0: keiner
+} RENNEN_platz_t;
 
 // Sperre, atomare Variable oder anderes, worüber Fäden sich ordnen
 typedef struct RENNEN_treffpunkt_t
@@ -59,44 +91,87 @@ struct RENNEN_stück_t
     n64 belegt;
 };
 
+typedef struct RENNEN_vorrat_t
+{
+    RENNEN_stück_t* stück;
+    n64 block;
+} RENNEN_vorrat_t;
+
+// Die Seiten, deren Nummer hierher gestreut wird
+typedef struct RENNEN_fach_t
+{
+    BIS_sperre_t sperre;
+    RENNEN_vorrat_t vorrat;
+    RENNEN_verzeichnis_t seiten; // Seitennummer -> RENNEN_schatten_t
+    n64 verdrängen; // reihum
+    n8 abstand[64]; // zwei Sperren sollen nicht in derselben Cachezeile liegen
+} RENNEN_fach_t;
+
 typedef struct SPF_vm_rennen_t
 {
     BIS_sperre_t sperre;
     const SPF_vm_programm_t* prog;
     FILE* ausgabe;
-    RENNEN_stück_t* stück;
-    RENNEN_verzeichnis_t seiten;      // Seitennummer -> RENNEN_schatten_t
+    RENNEN_vorrat_t vorrat;
+    RENNEN_fach_t fächer[RENNEN_FÄCHER];
     RENNEN_verzeichnis_t treffpunkte; // Adresse oder Kennung -> RENNEN_treffpunkt_t
-    RENNEN_uhr_t* uhren;              // Index: Kennung des Fadens
-    n64 uhren_platz;
-    n64 verdrängen; // reihum
+    RENNEN_platz_t plätze[RENNEN_PLÄTZE];
+    n64 plätze_benutzt; // ohne den des Hauptfadens; die dahinter waren noch nie vergeben
+    n32 erster_freier;  // 0: keiner
+    n32 letzter_freier;
+    n64 teilen;         // reihum
+    w32 geteilt;        // es lebten einmal mehr, als es Plätze gibt
     w32 mehrere;    // ab dem ersten gestarteten Faden; vorher kann nichts rennen
-    w32 kein_speicher;
+    w32 kein_speicher; // atomar
+    BIS_sperre_t meldesperre;
     n64 anzahl;
     SPF_ir_ort_t gemeldet[RENNEN_MELDUNGEN][2];
 } SPF_vm_rennen_t;
 
+static w32
+rennen_voll(const SPF_vm_rennen_t* r)
+{
+    return __atomic_load_n(&r->kein_speicher, __ATOMIC_RELAXED);
+}
+
 static void*
-rennen_anfordern(SPF_vm_rennen_t* r, n64 größe)
+rennen_anfordern(SPF_vm_rennen_t* r, RENNEN_vorrat_t* v, n64 größe)
 {
     größe = vm_ausrichten(größe, 16);
     n64 kopf = vm_ausrichten(sizeof(RENNEN_stück_t), 16);
-    if (r->stück == NULL || r->stück->belegt + größe > RENNEN_BLOCK)
+    if (v->stück == NULL || v->stück->belegt + größe > v->block)
     {
-        n64 gesamt = kopf + größe > RENNEN_BLOCK ? kopf + größe : RENNEN_BLOCK;
+        n64 gesamt = kopf + größe > v->block ? kopf + größe : v->block;
         RENNEN_stück_t* neu = (RENNEN_stück_t*)vm_lauf_anfordern(gesamt);
         if (neu == NULL)
         {
-            r->kein_speicher = true;
+            __atomic_store_n(&r->kein_speicher, true, __ATOMIC_RELAXED);
             return NULL;
         }
-        neu->vorher = r->stück;
+        neu->vorher = v->stück;
         neu->belegt = kopf;
-        r->stück = neu;
+        v->stück = neu;
     }
-    void* erg = (n8*)r->stück + r->stück->belegt;
-    r->stück->belegt += größe;
+    void* erg = (n8*)v->stück + v->stück->belegt;
+    v->stück->belegt += größe;
     return erg;
+}
+
+static void
+rennen_vorrat_freigeben(RENNEN_vorrat_t* v)
+{
+    while (v->stück != NULL)
+    {
+        RENNEN_stück_t* vorher = v->stück->vorher;
+        bis_betriebssystem_speicher_freigeben(v->stück);
+        v->stück = vorher;
+    }
+}
+
+static RENNEN_fach_t*
+rennen_fach(SPF_vm_rennen_t* r, n64 seite)
+{
+    return &r->fächer[(seite * 0x9E3779B97F4A7C15ULL) >> (64 - RENNEN_FACH_BITS)];
 }
 
 static n64
@@ -118,7 +193,7 @@ rennen_nachschlagen(const RENNEN_verzeichnis_t* v, n64 schlüssel)
 
 // Der Eintrag zu `schlüssel`, notfalls ein genullter der Größe `größe`; NULL: kein Speicher
 static void*
-rennen_eintrag(SPF_vm_rennen_t* r, RENNEN_verzeichnis_t* v, n64 schlüssel, n64 größe)
+rennen_eintrag(SPF_vm_rennen_t* r, RENNEN_vorrat_t* vorrat, RENNEN_verzeichnis_t* v, n64 schlüssel, n64 größe)
 {
     void* erg = rennen_nachschlagen(v, schlüssel);
     if (erg != NULL)
@@ -127,9 +202,9 @@ rennen_eintrag(SPF_vm_rennen_t* r, RENNEN_verzeichnis_t* v, n64 schlüssel, n64 
     }
     if ((v->anzahl + 1) * 2 > v->platz)
     {
-        RENNEN_verzeichnis_t neu = { .platz = v->platz > 0 ? v->platz * 2 : 1024, .anzahl = v->anzahl };
-        neu.schlüssel = (n64*)rennen_anfordern(r, neu.platz * sizeof(n64));
-        neu.werte = (void**)rennen_anfordern(r, neu.platz * sizeof(void*));
+        RENNEN_verzeichnis_t neu = { .platz = v->platz > 0 ? v->platz * 2 : RENNEN_ANFANG, .anzahl = v->anzahl };
+        neu.schlüssel = (n64*)rennen_anfordern(r, vorrat, neu.platz * sizeof(n64));
+        neu.werte = (void**)rennen_anfordern(r, vorrat, neu.platz * sizeof(void*));
         if (neu.schlüssel == NULL || neu.werte == NULL)
         {
             return NULL;
@@ -145,7 +220,7 @@ rennen_eintrag(SPF_vm_rennen_t* r, RENNEN_verzeichnis_t* v, n64 schlüssel, n64 
         }
         *v = neu;
     }
-    erg = rennen_anfordern(r, größe);
+    erg = rennen_anfordern(r, vorrat, größe);
     if (erg != NULL)
     {
         n64 stelle = rennen_stelle(v, schlüssel);
@@ -167,7 +242,7 @@ rennen_uhr_platz(SPF_vm_rennen_t* r, RENNEN_uhr_t* uhr, n64 anzahl)
         {
             platz *= 2;
         }
-        n32* neu = (n32*)rennen_anfordern(r, platz * sizeof(n32));
+        n32* neu = (n32*)rennen_anfordern(r, &r->vorrat, platz * sizeof(n32));
         if (neu == NULL)
         {
             return false;
@@ -176,8 +251,9 @@ rennen_uhr_platz(SPF_vm_rennen_t* r, RENNEN_uhr_t* uhr, n64 anzahl)
         {
             memcpy(neu, uhr->stände, (size_t)uhr->anzahl * sizeof(n32));
         }
-        uhr->stände = neu;
-        uhr->anzahl = platz;
+        // In dieser Reihenfolge, denn der Besitzer liest ohne Sperre; die alten Stände bleiben lesbar
+        __atomic_store_n(&uhr->stände, neu, __ATOMIC_RELEASE);
+        __atomic_store_n(&uhr->anzahl, platz, __ATOMIC_RELEASE);
     }
     return true;
 }
@@ -199,27 +275,11 @@ rennen_uhr_verbinden(SPF_vm_rennen_t* r, RENNEN_uhr_t* ziel, const RENNEN_uhr_t*
     }
 }
 
-// Die Uhr eines Fadens; NULL: kein Speicher
+// Die Uhr eines Platzes; NULL: kein Speicher
 static RENNEN_uhr_t*
 rennen_uhr(SPF_vm_rennen_t* r, n64 kennung)
 {
-    if (kennung >= r->uhren_platz)
-    {
-        n64 platz = r->uhren_platz > 0 ? r->uhren_platz * 2 : 16;
-        platz = platz <= kennung ? kennung + 1 : platz;
-        RENNEN_uhr_t* neu = (RENNEN_uhr_t*)rennen_anfordern(r, platz * sizeof(RENNEN_uhr_t));
-        if (neu == NULL)
-        {
-            return NULL;
-        }
-        if (r->uhren_platz > 0)
-        {
-            memcpy(neu, r->uhren, (size_t)r->uhren_platz * sizeof(RENNEN_uhr_t));
-        }
-        r->uhren = neu;
-        r->uhren_platz = platz;
-    }
-    RENNEN_uhr_t* uhr = &r->uhren[kennung];
+    RENNEN_uhr_t* uhr = &r->plätze[kennung].uhr;
     if (!rennen_uhr_platz(r, uhr, kennung + 1))
     {
         return NULL;
@@ -239,7 +299,14 @@ vm_rennen_erstellen(const SPF_vm_programm_t* prog, FILE* ausgabe)
     {
         r->prog = prog;
         r->ausgabe = ausgabe;
+        r->vorrat.block = RENNEN_BLOCK;
         bis_bs_sperre_init(&r->sperre);
+        bis_bs_sperre_init(&r->meldesperre);
+        for (g32 i = 0; i < RENNEN_FÄCHER; ++i)
+        {
+            r->fächer[i].vorrat.block = RENNEN_FACH_BLOCK;
+            bis_bs_sperre_init(&r->fächer[i].sperre);
+        }
     }
     return r;
 }
@@ -251,27 +318,57 @@ vm_rennen_freigeben(SPF_vm_rennen_t* r)
     {
         return;
     }
-    while (r->stück != NULL)
+    for (g32 i = 0; i < RENNEN_FÄCHER; ++i)
     {
-        RENNEN_stück_t* vorher = r->stück->vorher;
-        bis_betriebssystem_speicher_freigeben(r->stück);
-        r->stück = vorher;
+        rennen_vorrat_freigeben(&r->fächer[i].vorrat);
+        bis_bs_sperre_zerstören(&r->fächer[i].sperre);
     }
+    rennen_vorrat_freigeben(&r->vorrat);
+    bis_bs_sperre_zerstören(&r->meldesperre);
     bis_bs_sperre_zerstören(&r->sperre);
     bis_betriebssystem_speicher_freigeben(r);
 }
 
+// Ein aufgegebener Faden prüft vielleicht noch
 static void
-rennen_seite_ausgeben(SPF_vm_rennen_t* r, const char* anfang, n64 kennung, n8 art, g32 pc)
+vm_rennen_ergebnis(SPF_vm_rennen_t* r, SPF_backend_ergebnis_t* erg)
+{
+    bis_bs_sperre_sperren(&r->sperre);
+    erg->datenrennen_geteilt = r->geteilt;
+    bis_bs_sperre_entsperren(&r->sperre);
+    bis_bs_sperre_sperren(&r->meldesperre);
+    erg->datenrennen = r->anzahl;
+    bis_bs_sperre_entsperren(&r->meldesperre);
+    erg->datenrennen_unvollständig = rennen_voll(r);
+}
+
+// Wem der Platz gehörte, als seine Uhr auf `zeit` stand; NULL: dem Hauptfaden
+static const RENNEN_besitzer_t*
+rennen_besitzer(const SPF_vm_rennen_t* r, n64 kennung, n32 zeit)
+{
+    const RENNEN_besitzer_t* b = __atomic_load_n(&r->plätze[kennung].besitzer, __ATOMIC_ACQUIRE);
+    while (b != NULL && b->ab > zeit)
+    {
+        b = b->vorher;
+    }
+    return b;
+}
+
+static void
+rennen_seite_ausgeben(SPF_vm_rennen_t* r, const char* anfang, const RENNEN_besitzer_t* wer, n8 art, g32 pc)
 {
     fprintf(r->ausgabe, "  %s ", anfang);
-    if (kennung == 0)
+    if (wer == NULL)
     {
         fprintf(r->ausgabe, "der Hauptfaden ");
     }
+    else if (wer->geteilt)
+    {
+        fprintf(r->ausgabe, "%s ", wer->ist_faser ? "eine Faser" : "ein Faden");
+    }
     else
     {
-        fprintf(r->ausgabe, "Faden %llu ", (unsigned long long)kennung);
+        fprintf(r->ausgabe, "%s %u ", wer->ist_faser ? "Faser" : "Faden", (unsigned)wer->index);
     }
     fprintf(r->ausgabe, "%s%s", (art & RENNEN_SCHREIBT) != 0 ? "schreibt" : "liest",
         (art & RENNEN_ATOMAR) != 0 ? " (atomar)" : "");
@@ -296,9 +393,9 @@ rennen_ort_gleich(SPF_ir_ort_t a, SPF_ir_ort_t b)
     return a.quelle == b.quelle && a.versatz == b.versatz;
 }
 
-// Meldet ein Rennen einmal je Paar von Quellstellen: `x += 1` liest und schreibt, ist aber ein Fehler
+// Meldet ein Rennen einmal je Paar von Quellstellen: `x += 1` liest und schreibt, ist aber ein Fehler. Unter `meldesperre`
 static void
-rennen_melden(SPF_vm_rennen_t* r, const RENNEN_zelle_t* früher, n64 kennung, n8 art, g32 pc)
+rennen_melden_gesperrt(SPF_vm_rennen_t* r, const RENNEN_zelle_t* früher, n64 kennung, n32 zeit, n8 art, g32 pc)
 {
     SPF_ir_ort_t hier = rennen_ort(r, pc);
     SPF_ir_ort_t davor = rennen_ort(r, früher->pc);
@@ -321,9 +418,13 @@ rennen_melden(SPF_vm_rennen_t* r, const RENNEN_zelle_t* früher, n64 kennung, n8
     r->anzahl += 1;
 
     fflush(stdout);
-    fprintf(r->ausgabe, "Datenrennen: Zwei Fäden greifen ohne Ordnung auf denselben Speicher zu.\n");
-    rennen_seite_ausgeben(r, "Hier: ", kennung, art, pc);
-    rennen_seite_ausgeben(r, "Davor:", (n64)früher->faden - 1, früher->art, früher->pc);
+    const RENNEN_besitzer_t* wer = rennen_besitzer(r, kennung, zeit);
+    const RENNEN_besitzer_t* vorher = rennen_besitzer(r, (n64)früher->faden - 1, früher->zeit);
+    g32 fasern = (wer != NULL && wer->ist_faser) + (vorher != NULL && vorher->ist_faser);
+    fprintf(r->ausgabe, "Datenrennen: %s greifen ohne Ordnung auf denselben Speicher zu.\n",
+        fasern == 2 ? "Zwei Fasern" : fasern == 1 ? "Ein Faden und eine Faser" : "Zwei Fäden");
+    rennen_seite_ausgeben(r, "Hier: ", wer, art, pc);
+    rennen_seite_ausgeben(r, "Davor:", vorher, früher->art, früher->pc);
     if (r->anzahl == RENNEN_MELDUNGEN)
     {
         fprintf(r->ausgabe, "Weitere Datenrennen werden nicht mehr gemeldet.\n");
@@ -331,29 +432,29 @@ rennen_melden(SPF_vm_rennen_t* r, const RENNEN_zelle_t* früher, n64 kennung, n8
     fflush(r->ausgabe);
 }
 
-// Unter `sperre`
 static void
-rennen_zugriff(SPF_vm_rennen_t* r, n64 kennung, n64 adr, n64 größe, n8 art, g32 pc)
+rennen_melden(SPF_vm_rennen_t* r, const RENNEN_zelle_t* früher, n64 kennung, n32 zeit, n8 art, g32 pc)
 {
-    RENNEN_uhr_t* uhr = rennen_uhr(r, kennung);
-    if (uhr == NULL)
+    bis_bs_sperre_sperren(&r->meldesperre);
+    rennen_melden_gesperrt(r, früher, kennung, zeit, art, pc);
+    bis_bs_sperre_entsperren(&r->meldesperre);
+}
+
+// Der Teil eines Zugriffs, der in einer Seite liegt; unter der Sperre ihres Fachs
+static void
+rennen_seite_zugriff(
+    SPF_vm_rennen_t* r, RENNEN_fach_t* fach, RENNEN_schatten_t* schatten, n64 kennung, n64 adr, n64 ende, n8 art, g32 pc)
+{
+    const RENNEN_uhr_t* uhr = &r->plätze[kennung].uhr;
+    n64 uhr_anzahl = __atomic_load_n(&uhr->anzahl, __ATOMIC_ACQUIRE);
+    const n32* stände = __atomic_load_n(&uhr->stände, __ATOMIC_ACQUIRE);
+    if (uhr_anzahl <= kennung)
     {
-        return;
+        return; // beim Start fehlte der Speicher
     }
-    n64 ende = adr + größe;
-    RENNEN_schatten_t* schatten = NULL;
-    n64 seite = 0;
+    n32 zeit = stände[kennung];
     for (n64 korn = adr & ~7ULL; korn < ende; korn += 8)
     {
-        if (schatten == NULL || korn / RENNEN_SEITE != seite)
-        {
-            seite = korn / RENNEN_SEITE;
-            schatten = (RENNEN_schatten_t*)rennen_eintrag(r, &r->seiten, seite, sizeof(RENNEN_schatten_t));
-            if (schatten == NULL)
-            {
-                return;
-            }
-        }
         n8 maske = 0xFF;
         if (korn < adr) maske = (n8)(maske & (0xFF << (adr - korn)));
         if (korn + 8 > ende) maske = (n8)(maske & (0xFF >> (korn + 8 - ende)));
@@ -369,7 +470,7 @@ rennen_zugriff(SPF_vm_rennen_t* r, n64 kennung, n64 adr, n64 größe, n8 art, g3
                 continue;
             }
             n64 anderer = (n64)z->faden - 1;
-            w32 davor = anderer == kennung || (anderer < uhr->anzahl && z->zeit <= uhr->stände[anderer]);
+            w32 davor = anderer == kennung || (anderer < uhr_anzahl && z->zeit <= stände[anderer]);
             if (davor)
             {
                 // Der neue Zugriff ersetzt ihn, wenn er mindestens so viele spätere Rennen aufdeckt
@@ -390,15 +491,36 @@ rennen_zugriff(SPF_vm_rennen_t* r, n64 kennung, n64 adr, n64 größe, n8 art, g3
             else if ((z->maske & maske) != 0 && ((z->art | art) & RENNEN_SCHREIBT) != 0 &&
                      (z->art & art & RENNEN_ATOMAR) == 0)
             {
-                rennen_melden(r, z, kennung, art, pc);
+                rennen_melden(r, z, kennung, zeit, art, pc);
             }
         }
         if (ziel == NULL)
         {
-            ziel = &zellen[r->verdrängen++ % RENNEN_ZELLEN];
+            ziel = &zellen[fach->verdrängen++ % RENNEN_ZELLEN];
         }
         *ziel = (RENNEN_zelle_t){
-            .zeit = uhr->stände[kennung], .faden = (n32)kennung + 1, .pc = pc, .maske = maske, .art = art };
+            .zeit = zeit, .faden = (n32)kennung + 1, .pc = pc, .maske = maske, .art = art };
+    }
+}
+
+static void
+rennen_zugriff(SPF_vm_rennen_t* r, n64 kennung, n64 adr, n64 größe, n8 art, g32 pc)
+{
+    n64 ende = adr + größe;
+    while (adr < ende && !rennen_voll(r))
+    {
+        n64 seite = adr / RENNEN_SEITE;
+        n64 bis = (seite + 1) * RENNEN_SEITE < ende ? (seite + 1) * RENNEN_SEITE : ende;
+        RENNEN_fach_t* fach = rennen_fach(r, seite);
+        bis_bs_sperre_sperren(&fach->sperre);
+        RENNEN_schatten_t* schatten =
+            (RENNEN_schatten_t*)rennen_eintrag(r, &fach->vorrat, &fach->seiten, seite, sizeof(RENNEN_schatten_t));
+        if (schatten != NULL)
+        {
+            rennen_seite_zugriff(r, fach, schatten, kennung, adr, bis, art, pc);
+        }
+        bis_bs_sperre_entsperren(&fach->sperre);
+        adr = bis;
     }
 }
 
@@ -416,12 +538,7 @@ vm_rennen_zugriff(SPF_vm_rennen_t* r, n64 kennung, n64 adr, n64 größe, n8 art,
     {
         return;
     }
-    bis_bs_sperre_sperren(&r->sperre);
-    if (!r->kein_speicher)
-    {
-        rennen_zugriff(r, kennung, adr, größe, art, pc);
-    }
-    bis_bs_sperre_entsperren(&r->sperre);
+    rennen_zugriff(r, kennung, adr, größe, art, pc);
 }
 
 // Der Speicher gehört ab jetzt etwas Neuem: Frühere Zugriffe zählen nicht mehr
@@ -433,48 +550,113 @@ vm_rennen_vergessen(SPF_vm_rennen_t* r, n64 adr, n64 größe)
         return;
     }
     n64 ende = vm_ausrichten(adr + größe, 8);
-    bis_bs_sperre_sperren(&r->sperre);
     for (n64 a = adr & ~7ULL; a < ende;)
     {
         n64 seitenende = (a / RENNEN_SEITE + 1) * RENNEN_SEITE;
         n64 bis = seitenende < ende ? seitenende : ende;
-        RENNEN_schatten_t* schatten = (RENNEN_schatten_t*)rennen_nachschlagen(&r->seiten, a / RENNEN_SEITE);
+        RENNEN_fach_t* fach = rennen_fach(r, a / RENNEN_SEITE);
+        bis_bs_sperre_sperren(&fach->sperre);
+        RENNEN_schatten_t* schatten = (RENNEN_schatten_t*)rennen_nachschlagen(&fach->seiten, a / RENNEN_SEITE);
         if (schatten != NULL)
         {
             memset(schatten->zellen[(a % RENNEN_SEITE) / 8], 0, (size_t)((bis - a) / 8) * sizeof(schatten->zellen[0]));
         }
+        bis_bs_sperre_entsperren(&fach->sperre);
         a = bis;
     }
-    bis_bs_sperre_entsperren(&r->sperre);
 }
 
 static void
 rennen_weiterzählen(RENNEN_uhr_t* uhr, n64 kennung)
 {
-    uhr->stände[kennung] += 1;
+    __atomic_store_n(&uhr->stände[kennung], uhr->stände[kennung] + 1, __ATOMIC_RELAXED);
 }
 
-// Der neue Faden kennt alles, was bisher im startenden geschah
+// Unter `sperre`: ein noch nie benutzter Platz, sonst der am längsten freie, sonst einer, den schon jemand hat
+static n64
+rennen_platz_wählen(SPF_vm_rennen_t* r)
+{
+    if (r->plätze_benutzt < RENNEN_PLÄTZE - 1)
+    {
+        return ++r->plätze_benutzt;
+    }
+    n64 erg = r->erster_freier;
+    if (erg == 0)
+    {
+        r->geteilt = true;
+        return r->teilen++ % (RENNEN_PLÄTZE - 1) + 1;
+    }
+    r->erster_freier = r->plätze[erg].nächster_freier;
+    r->letzter_freier = r->erster_freier != 0 ? r->letzter_freier : 0;
+    r->plätze[erg].nächster_freier = 0;
+    return erg;
+}
+
+// Liefert den Platz für einen neuen Faden oder eine neue Faser; sie kennen alles, was bisher im startenden geschah
+static n64
+vm_rennen_starten(SPF_vm_rennen_t* r, n64 starter, n32 index, w32 ist_faser)
+{
+    if (r == NULL)
+    {
+        return 0;
+    }
+    bis_bs_sperre_sperren(&r->sperre);
+    __atomic_store_n(&r->mehrere, true, __ATOMIC_RELEASE);
+    n64 neu = rennen_platz_wählen(r);
+    RENNEN_platz_t* platz = &r->plätze[neu];
+    platz->lebende += 1;
+    RENNEN_uhr_t* ziel = rennen_uhr(r, neu);
+    RENNEN_uhr_t* quelle = rennen_uhr(r, starter);
+    RENNEN_besitzer_t* besitzer = (RENNEN_besitzer_t*)rennen_anfordern(r, &r->vorrat, sizeof(RENNEN_besitzer_t));
+    if (ziel != NULL && quelle != NULL && besitzer != NULL)
+    {
+        if (platz->lebende == 1)
+        {
+            // Was der vorige Besitzer von anderen wusste, weiß der neue nicht
+            n32 stand = ziel->stände[neu];
+            memset(ziel->stände, 0, (size_t)ziel->anzahl * sizeof(n32));
+            ziel->stände[neu] = stand;
+        }
+        rennen_uhr_verbinden(r, ziel, quelle);
+        rennen_weiterzählen(ziel, neu);
+        rennen_weiterzählen(quelle, starter);
+        *besitzer = (RENNEN_besitzer_t){ .vorher = platz->besitzer, .ab = ziel->stände[neu], .index = index,
+            .ist_faser = ist_faser, .geteilt = platz->lebende > 1 };
+        __atomic_store_n(&platz->besitzer, besitzer, __ATOMIC_RELEASE);
+    }
+    bis_bs_sperre_entsperren(&r->sperre);
+    return neu;
+}
+
+// Unter `sperre`
 static void
-vm_rennen_starten(SPF_vm_rennen_t* r, n64 starter, n64 neu)
+rennen_platz_freigeben(SPF_vm_rennen_t* r, n64 kennung)
+{
+    RENNEN_platz_t* platz = &r->plätze[kennung];
+    platz->lebende -= 1;
+    if (platz->lebende > 0)
+    {
+        return;
+    }
+    if (r->letzter_freier != 0) r->plätze[r->letzter_freier].nächster_freier = (n32)kennung;
+    else r->erster_freier = (n32)kennung;
+    r->letzter_freier = (n32)kennung;
+}
+
+// Der Faden oder die Faser auf diesem Platz ist zu Ende, und niemand wartet darauf
+static void
+vm_rennen_beenden(SPF_vm_rennen_t* r, n64 kennung)
 {
     if (r == NULL)
     {
         return;
     }
     bis_bs_sperre_sperren(&r->sperre);
-    __atomic_store_n(&r->mehrere, true, __ATOMIC_RELEASE);
-    RENNEN_uhr_t* ziel = rennen_uhr(r, neu);
-    RENNEN_uhr_t* quelle = rennen_uhr(r, starter); // kann `uhren` umziehen
-    ziel = ziel != NULL ? rennen_uhr(r, neu) : NULL;
-    if (ziel != NULL && quelle != NULL)
-    {
-        rennen_uhr_verbinden(r, ziel, quelle);
-        rennen_weiterzählen(quelle, starter);
-    }
+    rennen_platz_freigeben(r, kennung);
     bis_bs_sperre_entsperren(&r->sperre);
 }
 
+// Wer gewartet hat, kennt danach alles aus dem beendeten Faden
 static void
 vm_rennen_warten(SPF_vm_rennen_t* r, n64 wartender, n64 beendeter)
 {
@@ -484,10 +666,11 @@ vm_rennen_warten(SPF_vm_rennen_t* r, n64 wartender, n64 beendeter)
     }
     bis_bs_sperre_sperren(&r->sperre);
     RENNEN_uhr_t* ziel = rennen_uhr(r, wartender);
-    if (ziel != NULL && beendeter < r->uhren_platz)
+    if (ziel != NULL)
     {
-        rennen_uhr_verbinden(r, ziel, &r->uhren[beendeter]);
+        rennen_uhr_verbinden(r, ziel, &r->plätze[beendeter].uhr);
     }
+    rennen_platz_freigeben(r, beendeter);
     bis_bs_sperre_entsperren(&r->sperre);
 }
 
@@ -506,7 +689,7 @@ rennen_treffen(SPF_vm_rennen_t* r, n64 kennung, n64 schlüssel, RENNEN_ereignis_
 {
     RENNEN_uhr_t* uhr = rennen_uhr(r, kennung);
     RENNEN_treffpunkt_t* t = schlüssel == 0 || uhr == NULL ? NULL
-        : (RENNEN_treffpunkt_t*)rennen_eintrag(r, &r->treffpunkte, schlüssel, sizeof(RENNEN_treffpunkt_t));
+        : (RENNEN_treffpunkt_t*)rennen_eintrag(r, &r->vorrat, &r->treffpunkte, schlüssel, sizeof(RENNEN_treffpunkt_t));
     if (t == NULL)
     {
         return;
@@ -793,19 +976,67 @@ vm_rennen_nach_fremd(
     }
 }
 
-// Die Zähler der Speicherwirte sind Statistik: Zwei Fäden, die Speicher anfordern, ordnen sich dadurch nicht
 static w32
-rennen_ist_zähler(const SPF_vm_rennen_t* r, g32 pc)
+rennen_steht_in(const SPF_vm_rennen_t* r, g32 pc, const char* ende)
 {
-    static const char ende[] = "std/speicher.sss";
     SPF_ir_ort_t ort = rennen_ort(r, pc);
     if (ort.quelle <= 0)
     {
         return false;
     }
     BIS_text_t name = ((SPF_ir_quelle_t*)bis_sf_element(&r->prog->modul->quellen, (n64)ort.quelle - 1))->name;
-    g64 länge = (g64)sizeof(ende) - 1;
+    g64 länge = (g64)strlen(ende);
     return name.größe >= länge && memcmp(name.daten + name.größe - länge, ende, (size_t)länge) == 0;
+}
+
+// Was eine gelungene atomare Operation vor und nach sich ordnet, -1: nichts
+typedef struct RENNEN_ordnung_t
+{
+    g8 vorher;
+    g8 nachher;
+} RENNEN_ordnung_t;
+
+#define RENNEN_WORT_SCHREIBT 1073741824ULL // LESER_SCHREIBT in d/std/parallel.sss
+
+// Die Sperren in Programmen mit Fasern bestehen aus atomaren Operationen (»Wort…« in d/std/parallel.sss). Ordneten die wie alle
+// anderen, stünde auch ein Leser nach dem vorigen, und wer unter der Lesesperre schreibt, fiele nicht auf. Also gilt hier
+// dasselbe wie für die Sperren des Betriebssystems: Nehmen gibt nichts weiter, und Leser ordnen nur gegen Schreiber.
+static RENNEN_ordnung_t
+rennen_wort_ordnung(SPF_ir_op_e op, n64 wert, n64 neu, w32 schreibt)
+{
+    RENNEN_ordnung_t erg = { .vorher = RENNEN_LESEN_SPERREN, .nachher = -1 };
+    switch (op)
+    {
+        case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN:
+            if (schreibt && neu == RENNEN_WORT_SCHREIBT) erg.vorher = RENNEN_SPERREN;
+            else if (schreibt && neu == 0) erg.nachher = RENNEN_LESEN_ENTSPERREN; // der letzte Leser, und jemand wartet
+            break;
+        case SPF_IR_OP_ATOMAR_ADDIEREN:
+            erg.nachher = wert == UINT64_MAX ? RENNEN_LESEN_ENTSPERREN : RENNEN_ENTSPERREN; // ein Leser geht, oder es weckt jemand
+            break;
+        case SPF_IR_OP_ATOMAR_TAUSCHEN:
+            erg.nachher = wert == 0 ? RENNEN_ENTSPERREN : -1;
+            break;
+        default:
+            break;
+    }
+    return erg;
+}
+
+static RENNEN_ordnung_t
+rennen_ordnung(const SPF_vm_rennen_t* r, g32 pc, SPF_ir_op_e op, n64 wert, n64 neu, w32 schreibt)
+{
+    // Die Zähler der Speicherwirte sind Statistik: Zwei Fäden, die Speicher anfordern, ordnen sich dadurch nicht
+    if (rennen_steht_in(r, pc, "std/speicher.sss"))
+    {
+        return (RENNEN_ordnung_t){ .vorher = -1, .nachher = -1 };
+    }
+    if (rennen_steht_in(r, pc, "std/parallel.sss"))
+    {
+        return rennen_wort_ordnung(op, wert, neu, schreibt);
+    }
+    return (RENNEN_ordnung_t){ .vorher = op != SPF_IR_OP_ATOMAR_SPEICHERN ? RENNEN_LESEN_SPERREN : -1,
+        .nachher = schreibt ? RENNEN_ENTSPERREN : -1 };
 }
 
 // Führt die Operation unter der Sperre aus, damit ihre Reihenfolge und die der Uhren übereinstimmen
@@ -816,7 +1047,7 @@ vm_rennen_atomar(
 {
     bis_bs_sperre_sperren(&r->sperre);
     w32 gut = vm_atomar(mem, prüf_größe, bereiche, op, typ, adr, wert, neu, alt);
-    if (gut && !r->kein_speicher)
+    if (gut && !rennen_voll(r))
     {
         g64 größe = spf_ir_typ_byte_größe(typ);
         w32 schreibt = op != SPF_IR_OP_ATOMAR_LADEN;
@@ -824,15 +1055,15 @@ vm_rennen_atomar(
         {
             schreibt = größe == 4 ? (n32)alt->n == (n32)wert.n : alt->n == wert.n;
         }
-        w32 ordnet = !rennen_ist_zähler(r, pc);
-        if (ordnet && op != SPF_IR_OP_ATOMAR_SPEICHERN)
+        RENNEN_ordnung_t ordnung = rennen_ordnung(r, pc, op, wert.n, neu.n, schreibt);
+        if (ordnung.vorher >= 0)
         {
-            rennen_treffen(r, kennung, adr, RENNEN_LESEN_SPERREN);
+            rennen_treffen(r, kennung, adr, (RENNEN_ereignis_e)ordnung.vorher);
         }
         rennen_zugriff(r, kennung, adr, (n64)größe, (n8)(RENNEN_ATOMAR | (schreibt ? RENNEN_SCHREIBT : 0)), pc);
-        if (ordnet && schreibt)
+        if (ordnung.nachher >= 0)
         {
-            rennen_treffen(r, kennung, adr, RENNEN_ENTSPERREN);
+            rennen_treffen(r, kennung, adr, (RENNEN_ereignis_e)ordnung.nachher);
         }
     }
     bis_bs_sperre_entsperren(&r->sperre);

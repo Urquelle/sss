@@ -1,0 +1,80 @@
+## Beispielprogramm: Werkzeuge für Fasern (k/fibers.md Abschnitt 9.7)
+## Ausführen:      e/sss d/beispiel_faser_werkzeuge.sss
+##
+## Datenrennen:    e/sss --datenrennen d/beispiel_faser_werkzeuge.sss
+##                 meldet genau eines, das Erhöhen von `ungeschützt`, und endet mit dem Rückgabewert 1
+## Profil:         e/sss --profil --modus schnell d/beispiel_faser_werkzeuge.sss
+##                 nennt `Rechne` weit oben; die Zeit, in der eine Faser wartet, zählt nicht
+## Inspektor:      Haltepunkt auf die Zeile mit `gerechnet/Abgeben()`, dann F5 in VS Code
+##                 Die Liste der Fäden nennt auch die Fasern, die in `Warte` auf `start` warten
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+Atomar   || #import "std/atomar.sss".
+Faser    || #import "std/faser.sss".
+Parallel || #import "std/parallel.sss".
+
+WARTENDE  || 20.
+RECHNENDE || 4.
+RUNDEN    || 20000.
+
+Zähler || schablone
+{
+    ungeschützt | N64.
+    gesperrt    | N64.
+    atomar      | N64.
+    sperre      | Parallel/Sperre.
+}
+
+## Auf Fasern lässt sich nicht warten: Was sie benutzen, ist hier global
+zähler    | Zähler.
+start     | Parallel/Semaphor.
+gerechnet | Parallel/Semaphor.
+fertig    | Parallel/Semaphor.
+summen    | [RECHNENDE]N64.
+
+Warte || (z | *Zähler)
+{
+    start/Nehmen(). ## hier steht sie, bis alle gerechnet haben
+
+    z/ungeschützt += 1. ## Datenrennen: mehrere Fasern lesen und schreiben zugleich
+
+    z/sperre/Sperren().
+    z/gesperrt += 1.
+    z/sperre/Entsperren().
+
+    Atomar/Addieren(&z/atomar; 1).
+    fertig/Abgeben().
+}
+
+Rechne || (summe | *N64)
+{
+    zahl | N64 = 1.
+    für i | 0..RUNDEN { zahl = (zahl *% 31) +% N64(i). }
+    *summe = zahl.
+    gerechnet/Abgeben().
+}
+
+Ausführen || () -> G32
+{
+    für i | 0..WARTENDE
+    {
+        fehler |= Faser/Starten(Warte; &zähler).
+        wenn ¬fehler/IstIo() { ergo 1. }
+    }
+    für i | 0..RECHNENDE
+    {
+        fehler |= Faser/Starten(Rechne; &summen[i]).
+        wenn ¬fehler/IstIo() { ergo 1. }
+    }
+
+    für i | 0..RECHNENDE { gerechnet/Nehmen(). }
+    für i | 0..WARTENDE { start/Abgeben(). }
+    für i | 0..WARTENDE { fertig/Nehmen(). }
+
+    ## Der Semaphor ordnet: Was die Fasern vor `Abgeben` schrieben, darf man nach `Nehmen` lesen
+    annahme(zähler/gesperrt == WARTENDE ∧ zähler/atomar == WARTENDE).
+    annahme(summen[0] == summen[RECHNENDE - 1]).
+    AusgabeZeile("{} Fasern gezählt, Summe {}"; zähler/gesperrt; summen[0]).
+    ergo 0.
+}

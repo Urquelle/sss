@@ -90,7 +90,7 @@ The call is aborted with a message, and the program stays where it stopped, if:
 - a run-time error occurs in it
 - it reaches a breakpoint. Log messages inside the call are skipped.
 - it runs for longer than five seconds. Time spent inside foreign code cannot be interrupted.
-- it starts a thread or waits for one, since all threads are stopped
+- it starts a thread or fiber or waits for others, since all of them are stopped
 
 An aborted call does not undo what it already did, and its `final` blocks do not run. For example, a
 lock it took stays locked.
@@ -117,12 +117,17 @@ the end. Ending the session also ends the input.
 If a routine you call from the console reads input itself, wait a second before you type the line.
 Until then the console takes it as the next expression.
 
-## Threads and foreign code
+## Threads, fibers and foreign code
 
 When one thread stops, all threads stop. A step applies to the thread you step in; the others run
 meanwhile. Routines called back from C appear in the call stack below the C routine. The inspector
 does not see into foreign code: a program waiting in a foreign call, for example for input, stops only
-after it returns.
+after it returns. A program in which all threads and fibers are waiting for each other also stops only when
+one of them continues.
+
+[Fibers](../../language/concurrency/#fibers) appear in the list of threads, waiting ones included, each with its
+call stack and variables. That shows where a fiber is stuck. Beyond 200 fibers the list contains only some of them,
+and always the stopped one.
 
 ## Good to know
 

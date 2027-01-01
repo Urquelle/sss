@@ -10,6 +10,7 @@
 #define SPF_VM_FASER_BEREICH (16ULL * 1024ULL * 1024ULL * 1024ULL) // nur reserviert, für die lokalen Variablen aller Fasern
 #define SPF_VM_FASER_SCHRITT (16ULL * 1024ULL)
 #define SPF_VM_FASER_SYSTEM  (1024ULL * 1024ULL) // C-Stapel: Interpreter, Callbacks und fremder Code
+#define SPF_VM_FASER_SYSTEM_INSPEKTION (8ULL * 1024ULL * 1024ULL) // dort übersetzt der Inspektor auch Aufrufe in Ausdrücken
 
 // So liegt eine Faser in der `arena`, die ihr der Zeitplaner mitgibt: SPF_vm_faden_t, Rahmen, Register
 #define SPF_VM_FASER_RAHMEN_GRÖSSE \
@@ -157,6 +158,25 @@ vm_faser_sp_reicht(SPF_vm_faden_t* faden, n64 bis)
     return gut;
 }
 
+// Die Uhr des Profils geht nur für die Faser, die gerade läuft. Was ihr bis hierher gutgeschrieben ist, bucht sie danach
+static void
+vm_faser_profil_anhalten(SPF_vm_faden_t* faden)
+{
+    if (faden->ist_faser && faden->profil != NULL)
+    {
+        vm_profil_abmelden(faden->profil);
+    }
+}
+
+static void
+vm_faser_profil_fortsetzen(SPF_vm_faden_t* faden)
+{
+    if (faden->ist_faser && faden->profil != NULL)
+    {
+        vm_profil_anmelden(faden->profil->profil, faden->profil, faden->profil->anfang);
+    }
+}
+
 // Lässt andere Fasern an die Reihe; in einem Faden und zusammengehalten ohne Wirkung. Mitten in einem mehrteiligen `#ausgabe` bleibt sie dran,
 // denn die Sperre dafür gehört dem Arbeiterfaden
 static void
@@ -164,7 +184,9 @@ vm_faser_nachgeben(SPF_vm_faden_t* faden)
 {
     if (faden != NULL && faden->ist_faser && !faden->ausgabe_gesperrt && faden->zusammengehalten == 0)
     {
+        vm_faser_profil_anhalten(faden);
         sss_faser_anhalten(sss_faser_diese(), SSS_FASER_GIBT_NACH);
+        vm_faser_profil_fortsetzen(faden);
     }
 }
 
@@ -199,8 +221,10 @@ vm_adresse_warten(SPF_vm_faden_t* faden, n64 adresse, n64 erwartet, g64 nanos)
 {
     w32 ausgabe = faden->ausgabe_gesperrt;
     vm_lauf_ausgabe_freigeben(faden);
+    vm_faser_profil_anhalten(faden);
     n64 erg = (n64)sss_adresse_warten((const int64_t*)(uintptr_t)adresse, (int64_t)erwartet, nanos,
         (const int32_t*)&faden->lauf->abbruch);
+    vm_faser_profil_fortsetzen(faden);
     if (ausgabe && !vm_lauf_abgebrochen(faden->lauf))
     {
         vm_lauf_ausgabe_sperren(faden);
@@ -221,7 +245,17 @@ vm_faser_dienst(SPF_vm_faden_t* faden, n64 welcher, n64 argument, n64* ergebnis)
     *ergebnis = 0;
     if (welcher != SSS_FASER_DIENST_ZUSAMMENHALTEN && welcher != SSS_FASER_DIENST_LOSLASSEN)
     {
+        // Ein Netzpunkt geht von einer Faser an die nächste, wie unter einer Sperre
+        SPF_vm_rennen_t* rennen = faden->lauf->rennen;
+        if (welcher == SSS_FASER_DIENST_PUNKT_ABGEBEN && rennen_prüft(rennen))
+        {
+            vm_rennen_treffen(rennen, faden->renn_platz, argument, RENNEN_ENTSPERREN);
+        }
         *ergebnis = (n64)sss_faser_dienst((int64_t)welcher, (int64_t)argument);
+        if (welcher == SSS_FASER_DIENST_PUNKT_NEHMEN && rennen_prüft(rennen))
+        {
+            vm_rennen_treffen(rennen, faden->renn_platz, *ergebnis, RENNEN_SPERREN);
+        }
         return NULL;
     }
     if (!faden->ist_faser)
@@ -298,12 +332,23 @@ vm_faser_ausführen(SPF_vm_faden_t* faden)
     SPF_vm_lauf_t* lauf = faden->lauf;
     SPF_vm_wert_t argument = { .n = faden->daten };
     SPF_backend_ergebnis_t erg = { .erfolgreich = true };
+    SPF_vm_profil_faden_t profil = {0};
     // Kommt sie erst nach dem Ende des Laufs an die Reihe, ist `prog` vielleicht schon fort
     if (!vm_lauf_abgebrochen(lauf))
     {
+        if (lauf->profil != NULL)
+        {
+            faden->profil = &profil;
+            vm_profil_anmelden(lauf->profil, faden->profil, faden->rahmen_stapel);
+        }
         erg = vm_routine_ausführen_intern(
             lauf->speicher, lauf->prog, faden->routine_id, lauf->mem, lauf->mem_größe, &faden->sp, faden->umgebung_adr,
             faden->reg_stapel, faden->rahmen_stapel, 0, &faden->schritte, &lauf->opt, faden, &argument);
+        if (faden->profil != NULL)
+        {
+            vm_profil_abmelden(faden->profil);
+            faden->profil = NULL;
+        }
     }
     vm_lauf_ausgabe_freigeben(faden);
     if (!erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
@@ -314,6 +359,7 @@ vm_faser_ausführen(SPF_vm_faden_t* faden)
     bis_bs_sperre_sperren(&lauf->sperre);
     lauf->verbraucht += faden->schritte;
     lauf->rest_schritte += faden->kontingent;
+    vm_rennen_beenden(lauf->rennen, faden->renn_platz);
     vm_faserblock_zurücklegen(lauf, faden->faserblock);
     if (faden->davor != NULL) faden->davor->danach = faden->danach; else lauf->fasern = faden->danach;
     if (faden->danach != NULL) faden->danach->davor = faden->davor;
@@ -337,14 +383,6 @@ vm_faser_starten(
     {
         return "VM: Ungültige Routine für eine Faser";
     }
-    if (lauf->rennen != NULL)
-    {
-        return "VM: »--datenrennen« kennt noch keine Fasern (std/faser)";
-    }
-    if (lauf->opt.inspektion != NULL)
-    {
-        return "VM: Der Inspektor kennt noch keine Fasern (std/faser)";
-    }
 
     n64 umg_größe = lauf->prog->umgebung_größe > 0 ? (n64)lauf->prog->umgebung_größe : 64;
     n64 umg_platz = vm_ausrichten(umg_größe, 16);
@@ -360,7 +398,8 @@ vm_faser_starten(
     }
     n64 block_größe = vm_ausrichten(umg_platz + (stapel_größe < 4096 ? 4096 : stapel_größe), SPF_VM_FASER_SEITE);
 
-    sss_faser_t* f = sss_faser_holen(SPF_VM_FASER_ARENA, SPF_VM_FASER_SYSTEM);
+    sss_faser_t* f = sss_faser_holen(
+        SPF_VM_FASER_ARENA, lauf->opt.inspektion != NULL ? SPF_VM_FASER_SYSTEM_INSPEKTION : SPF_VM_FASER_SYSTEM);
     if (f == NULL)
     {
         return NULL;
@@ -396,8 +435,10 @@ vm_faser_starten(
             faden->sp = b->versatz + umg_platz;
             n8* umg = lauf->mem + b->versatz;
             memcpy(umg, umg_quelle, (size_t)umg_größe);
-            n32 index = vm_lauf_index_neu(lauf);
-            memcpy(umg, &index, sizeof(index));
+            faden->index = vm_lauf_index_neu(lauf);
+            memcpy(umg, &faden->index, sizeof(faden->index));
+            vm_rennen_vergessen(lauf->rennen, faden->umgebung_adr, b->belegt);
+            faden->renn_platz = vm_rennen_starten(lauf->rennen, aufrufer->renn_platz, faden->index, true);
 
             faden->danach = lauf->fasern;
             if (lauf->fasern != NULL) lauf->fasern->davor = faden;

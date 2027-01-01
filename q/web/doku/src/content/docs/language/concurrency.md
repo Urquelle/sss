@@ -226,7 +226,8 @@ Ausführen || () -> G32
 
 Fasern laufen nativ, in der VM und in der REPL und brauchen dort dieselbe Erlaubnis wie Fäden. In `#!` sind sie verboten, und
 im Playground liefert `Starten` `/FadenFehler`. In der VM ist Platz für rund 16.000 Fasern zugleich, mit kleinerem `stapel` für
-mehr. `--datenrennen` und der Inspektor kennen Fasern noch nicht.
+mehr. [`--datenrennen`](#datenrennen-finden), der [Inspektor](../../start/inspector/#fäden-fasern-und-fremder-code) und
+[`--profil`](../../reference/modes-backends/#profil) kennen Fasern auch.
 
 ### Netz in Fasern
 
@@ -279,8 +280,8 @@ mit umgebung/speicherwirt = &gemeinsam { … }   ## gilt auch für Fäden, die h
 e/sss --datenrennen programm.sss
 ```
 
-Die VM beobachtet dann jeden Zugriff auf den Speicher und meldet zwei Fäden, die denselben Speicher benutzen, ohne dass
-etwas sie ordnet:
+Die VM beobachtet dann jeden Zugriff auf den Speicher und meldet zwei Fäden oder Fasern, die denselben Speicher benutzen,
+ohne dass etwas sie ordnet:
 
 ```
 Datenrennen: Zwei Fäden greifen ohne Ordnung auf denselben Speicher zu.
@@ -290,6 +291,10 @@ Datenrennen: Zwei Fäden greifen ohne Ordnung auf denselben Speicher zu.
 
 Findet sie ein Datenrennen, ist der Rückgabewert 1. Sie beurteilt nur, was wirklich gelaufen ist, kann eines übersehen und
 sieht Zugriffe aus C-Code nicht. Der Lauf ist viel langsamer, weil der JIT aus ist.
+
+Fasern haben eigene Nummern: »Faser 3« ist die dritte, die das Programm gestartet hat. Zwei Fasern sind nicht dadurch
+geordnet, dass sie nacheinander auf demselben Faden liefen. Leben mehr als etwa 1000 Fäden und Fasern zugleich, kann die Prüfung
+Datenrennen zwischen einigen davon übersehen und sagt das am Ende. Beispiel: `d/beispiel_faser_werkzeuge.sss`.
 
 ## Arbeiterpool
 

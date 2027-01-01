@@ -1,6 +1,6 @@
 # Concept: Fibers (`std/faser`)
 
-**Status:** Designed (grilled on 2027-01-01); stages 1 (native), 2 (VM, JIT, REPL), 3 (network), 4 (blocking C calls) and 5 (interrupting) implemented, stage 6 open  
+**Status:** Designed (grilled on 2027-01-01); all six stages implemented: native, VM with JIT and REPL, network, blocking C calls, interrupting, tools  
 **Related Issues:** `sss-sfsk` (epic), `sss-sfsk.1` to `sss-sfsk.6` (stages, section 10), `sss-o31t` (arena of threads committed on demand)  
 **Depends On:** [parallel-programming.md](parallel-programming.md), [netzwerk.md](netzwerk.md), [memory-safety-and-context.md](memory-safety-and-context.md), [ffi.md](ffi.md)
 
@@ -230,7 +230,7 @@ As built in stage 2 (`q/spf/vm_faser.c`):
 - **`#ausgabe`:** its lock belongs to an operating system thread. A fiber that holds it is not switched, and it gives the lock back while it waits at an address.
 - **End of the run:** whoever waits at an address names the abort flag of the run, and setting the flag wakes all of them. Fibers then end at the next instruction; those in C are abandoned.
 - **WebAssembly:** `FasernImProgramm()` is false there, so locks and `Schlafen` stay as they are without fibers.
-- `--datenrennen` and the Inspektor report fibers as an error, and the profile leaves them out, until stage 6.
+- `--datenrennen`, the Inspektor and the profile: 9.7.
 - Windows with ASan: the handler for stack overflows is registered last, because ASan commits its shadow memory in a handler of its own, and a deleted stack is unpoisoned first.
 
 Measured in the VM on Windows (`--modus schnell`, 10,000 waiting fibers): 29 KB occupied and 90 KB committed per fiber, 0.12 s to start all, 1.6 µs for two fibers there and back through two semaphores.
@@ -250,6 +250,17 @@ As built in stage 4 (`q/rt/sss_faser.h`):
 
 Measured on Windows, native, `--modus schnell`: an empty C call (`llabs` in a loop) takes 1.53 ns instead of 1.07 ns, `malloc` and `free` together 26.9 ns instead of 25.4 ns. 1,000 waiting fibers use no CPU time. Two fibers there and back through two semaphores still take 0.42 µs. After 300 fibers were blocked at once, four times in a row, 99 threads remain on 32 cores.
 
+### 9.7 Tools
+
+As built in stage 6:
+
+- **`--datenrennen`** (`q/spf/vm_datenrennen.c`): a fiber has its own vector clock, like a thread. Starting one orders it after its starter; nobody waits for its end, so only locks, atomics and network readiness order what it did. Sharing a worker thread orders nothing. `errno` belongs to that thread, so its history is forgotten whenever a program asks for its address.
+- **1024 clocks:** one clock per fiber would need memory that grows with the square of their number. Threads and fibers take a free place, the one free for longest first, and share one if none is free. Two that share a place look like one, so a race between them can be missed, but none is invented. The run says so at the end (`datenrennen_geteilt`).
+- **Inspektor:** a fiber is an entry in the list of threads, named "Faser N", with the stack of its interpreter levels, no matter whether it runs, waits or stands in C. The list contains at most 200 fibers and always the stopped one. A call from an expression does not switch the fiber, and one that would have to wait for another fiber is aborted.
+- **Limit:** requests are read between two instructions. If every thread and fiber waits, nobody reads them, so pausing has no effect until one continues. That is the same with threads alone.
+- **Profile:** the account of a fiber is stopped when it leaves its worker and continued when it is back, so its waiting does not count. The main thread's waiting does.
+- **ASan:** the annotations exist since stage 1. The CI runs the whole suite with it, so the checks of all stages are covered there.
+
 ---
 
 ## 10. Stages
@@ -265,4 +276,4 @@ Each stage is usable by itself.
 | 5 | `sss-sfsk.5` | Interrupting with signals |
 | 6 | `sss-sfsk.6` | Tools: `--datenrennen`, ASan, Inspektor (waiting fibers too), profile of the VM |
 
-ASan needs to know about every switch of a stack from stage 1 on, because the test suite in the CI runs with it; the annotations are part of stage 1, the rest of stage 6 is the tools for users.
+ASan needs to know about every switch of a stack from stage 1 on, because the test suite in the CI runs with it; the annotations are part of stage 1, the rest of stage 6 is the tools for users (9.7).

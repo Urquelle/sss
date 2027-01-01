@@ -2588,6 +2588,10 @@ opt_aufruf_einbetten(
             {
                 a.ganz_hoch = 0; // der Aufrufer hat schon geprüft
             }
+            if (a.ort.quelle == 0 && a.op >= SPF_IR_OP_ATOMAR_LADEN && a.op <= SPF_IR_OP_ATOMAR_TAUSCHEN_WENN)
+            {
+                a.ort = aufruf.ort; // für die Suche nach Datenrennen: Der Rumpf von `#eingebaut` hat keinen Quelltext
+            }
 
             if (modul->profil)
             {

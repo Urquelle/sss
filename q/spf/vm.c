@@ -60,9 +60,15 @@ typedef struct SPF_vm_ebene_t SPF_vm_ebene_t;
 struct SPF_vm_ebene_t
 {
     SPF_vm_ebene_t* darunter;
+    SPF_vm_ebene_t* unterste; // desselben Fadens
+    // Nur in der untersten; führt, wer zusieht
+    SPF_vm_ebene_t* oberste;
+    SPF_vm_ebene_t* davor;
+    SPF_vm_ebene_t* danach;
     g32 rahmen_darunter; // so viele Rahmen haben die Ebenen darunter
     g32 tiefe;           // oberster Rahmen in `rahmen_stapel`
-    n64 faden;           // Kennung, 0: Hauptfaden
+    n64 faden;           // `thread_index`, 0: Hauptfaden
+    w32 ist_faser;
     const SPF_vm_programm_t* prog;
     const n8* mem;
     const SPF_vm_wert_t* reg_stapel;
@@ -2324,7 +2330,7 @@ vm_fremd_ausführen(
     n64 gleit = 0;
     SPF_ir_typ_e rückgabe = ziel->rückgabe_typ;
     SPF_vm_rennen_t* rennen = faden != NULL && !ziel->ist_c_zeiger ? faden->lauf->rennen : NULL;
-    vm_rennen_vor_fremd(rennen, vm_faden_kennung(faden), ziel->fremd_symbol, werte, anzahl);
+    vm_rennen_vor_fremd(rennen, vm_faden_renn_platz(faden), ziel->fremd_symbol, werte, anzahl);
     vm_faden_im_fremden(faden, 1);
     w32 gerufen = spf_fremd_aufrufen(opt->fremd, adresse, werte, ist_gleit, zwang, anzahl, &reg, meldung);
     vm_faden_im_fremden(faden, 0);
@@ -2344,7 +2350,12 @@ vm_fremd_ausführen(
     {
         return false;
     }
-    vm_rennen_nach_fremd(rennen, vm_faden_kennung(faden), ziel->fremd_symbol, werte, anzahl, ganz);
+    vm_rennen_nach_fremd(rennen, vm_faden_renn_platz(faden), ziel->fremd_symbol, werte, anzahl, ganz);
+    if (rennen_prüft(rennen) && ziel->liefert_fehlerstelle)
+    {
+        // `errno` teilen sich alle Fasern, die nacheinander auf diesem Faden laufen, und jede fragt vorher nach der Adresse
+        vm_rennen_vergessen(rennen, ganz, sizeof(int));
+    }
 
     if (ziel->rückgabe_anzahl > 0)
     {
@@ -2400,6 +2411,15 @@ vm_nanos_in_ms(g64 nanos)
 {
     n64 ms = ((n64)nanos + 999999ULL) / 1000000ULL;
     return ms > INT32_MAX ? INT32_MAX : (n32)ms;
+}
+
+// Wo der Zugriff des laufenden Befehls steht. Atomare Operationen stehen im Rumpf einer Routine mit `#eingebaut`. Der hat keinen
+// Quelltext, also zählt, wo sie gerufen wird; eingebettet trägt der Befehl diesen Ort schon selbst.
+static g32
+vm_rennen_atomar_pc(const SPF_vm_rennen_t* r, const SPF_vm_rahmen_t* rahmen, g32 tiefe)
+{
+    g32 pc = rahmen->pc - 1;
+    return tiefe > 0 && rennen_ort(r, pc).quelle == 0 ? rahmen[-1].pc - 1 : pc;
 }
 
 // Der Interpreter. `reg_kapazität` und `rahmen_kapazität` sind die Plätze ab `reg_stapel` und `rahmen_stapel`: ein
@@ -2534,7 +2554,9 @@ vm_routine_ausführen_kern(
         ebene = (SPF_vm_ebene_t){
             .darunter = opt->ebene,
             .rahmen_darunter = opt->ebene != NULL ? opt->ebene->rahmen_darunter + opt->ebene->tiefe + 1 : 0,
-            .faden = vm_faden_kennung(faden),
+            .unterste = opt->ebene != NULL ? opt->ebene->unterste : &ebene,
+            .faden = faden != NULL ? faden->index : 0,
+            .ist_faser = faden != NULL && faden->ist_faser,
             .prog = prog,
             .mem = mem,
             .reg_stapel = reg_stapel,
@@ -2670,7 +2692,7 @@ vm_routine_ausführen_kern(
         if (rennen_prüft(rennen))
         {
             vm_rennen_vor_befehl(
-                rennen, vm_faden_kennung(faden), rahmen->pc - 1, mem, prüf_größe, bereiche, bef, regs, *sp_zgr);
+                rennen, vm_faden_renn_platz(faden), rahmen->pc - 1, mem, prüf_größe, bereiche, bef, regs, *sp_zgr);
         }
 
         // 128-Bit-Zahlen und Bündel (Vergleiche tragen den Operandentyp in imm_ganz)
@@ -3324,8 +3346,9 @@ vm_routine_ausführen_kern(
                 w32 gut = vm_atomar(mem, prüf_größe, bereiche, SPF_IR_OP_ATOMAR_LADEN, SPF_IR_TYP_N64, regs[bef->a].n,
                     leer, leer, &steht);
                 w32 wartet = gut && steht.n == erwartet && nanos != 0;
-                const char* verboten = wartet && faden != NULL ? vm_faser_darf_warten(faden, nanos) : NULL;
-                if (!gut || verboten != NULL || (wartet && faden == NULL && nanos < 0))
+                w32 allein = faden == NULL || faden->ausgabe_geliehen; // spf_vm_ebene_rufen: Alle anderen stehen
+                const char* verboten = wartet && !allein ? vm_faser_darf_warten(faden, nanos) : NULL;
+                if (!gut || verboten != NULL || (wartet && allein && nanos < 0))
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -3335,7 +3358,7 @@ vm_routine_ausführen_kern(
                     goto ende;
                 }
                 n64 wert = steht.n != erwartet;
-                if (wartet && faden != NULL)
+                if (wartet && !allein)
                 {
                     wert = vm_adresse_warten(faden, regs[bef->a].n, erwartet, nanos);
                 }
@@ -3383,7 +3406,7 @@ vm_routine_ausführen_kern(
                 SPF_vm_wert_t alt = {0};
                 SPF_vm_wert_t wert = bef->op == SPF_IR_OP_ATOMAR_LADEN ? alt : regs[bef->b];
                 w32 gut = rennen_prüft(rennen)
-                    ? vm_rennen_atomar(rennen, vm_faden_kennung(faden), rahmen->pc - 1, mem, prüf_größe, bereiche,
+                    ? vm_rennen_atomar(rennen, vm_faden_renn_platz(faden), vm_rennen_atomar_pc(rennen, rahmen, tiefe), mem, prüf_größe, bereiche,
                           bef->op, bef->typ, regs[bef->a].n, wert, neu, &alt)
                     : vm_atomar(mem, prüf_größe, bereiche, bef->op, bef->typ, regs[bef->a].n, wert, neu, &alt);
                 if (!gut)
@@ -3985,6 +4008,7 @@ spf_vm_ebene_rufen(BIS_speicher_t* speicher, const SPF_vm_ebene_t* ebene, const 
         ausgabe_vorher = k->faden->ausgabe_gesperrt;
         k->faden->ausgabe_gesperrt = true;
         k->faden->ausgabe_geliehen = true;
+        k->faden->zusammengehalten += 1; // wer zusieht, hält eine Sperre dieses Fadens
     }
     n64 sp_vorher = *k->sp_zgr;
     n64 schritte = 0;
@@ -3998,6 +4022,7 @@ spf_vm_ebene_rufen(BIS_speicher_t* speicher, const SPF_vm_ebene_t* ebene, const 
     {
         k->faden->ausgabe_gesperrt = ausgabe_vorher;
         k->faden->ausgabe_geliehen = false;
+        k->faden->zusammengehalten -= 1;
     }
     return erg;
 }

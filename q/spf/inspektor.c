@@ -18,6 +18,7 @@
 #include "spf/inspektor_werte.c"
 
 #define INS_POST_TAKT 4096 // so viele Befehle laufen zwischen zwei Blicken in die Post
+#define INS_FASERN_HÖCHSTENS 200 // so viele nennt er dem Editor; der fragt zu jeder nach dem Aufrufstapel
 
 // Was der Inspektor zu jedem Befehl der VM weiß
 #define INS_MARKE_ANWEISUNG  1 // hier darf er nach einem Schritt stehen bleiben
@@ -61,12 +62,6 @@ typedef struct INS_rahmen_t
     const SPF_vm_rahmen_t* rahmen;
     g32 pc; // der Befehl, der ansteht oder gerade läuft
 } INS_rahmen_t;
-
-typedef struct INS_faden_t
-{
-    n64 kennung;
-    const SPF_vm_ebene_t* ebene; // oberste; NULL: beendet
-} INS_faden_t;
 
 typedef struct SPF_inspektor_t SPF_inspektor_t;
 
@@ -115,7 +110,9 @@ struct SPF_inspektor_t
     BIS_SegmentFeld(INS_haltepunkt_t) haltepunkte;
     g32 nächste_kennung;
 
-    BIS_SegmentFeld(INS_faden_t) fäden; // unter `anschluss->sperre`
+    // Unter `anschluss->sperre`: die unterste Ebene jedes Fadens und jeder Faser, die älteste zuerst
+    SPF_vm_ebene_t* erster_faden;
+    SPF_vm_ebene_t* letzter_faden;
     g32 takt;
 
     INS_schritt_e schritt;
@@ -133,6 +130,7 @@ struct SPF_inspektor_t
     const SPF_vm_ebene_t* ebene;
     w32 fehler_steht;    // wegen eines Laufzeitfehlers
     w32 fehler_gemeldet;
+    w32 fasern_gemeldet; // dass die Liste nicht alle nennt
     BIS_SegmentFeld(INS_rahmen_t) rahmen;
     BIS_SegmentFeld(INS_verweis_t) verweise;
 };
@@ -662,6 +660,7 @@ ins_anhalten(SPF_inspektor_t* i, const SPF_vm_ebene_t* ebene, const char* grund,
     i->ebene = ebene;
     i->phase = INS_PHASE_STEHT;
     i->schritt = INS_SCHRITT_KEINER;
+    i->fasern_gemeldet = false;
     if (i->leitung->programm_ausgabe != NULL)
     {
         fflush(i->leitung->programm_ausgabe);
@@ -867,39 +866,55 @@ ins_fehler(void* kontext, SPF_vm_ebene_t* ebene, BIS_text_t text)
 }
 
 static void
-ins_faden_ebene_setzen(void* kontext, n64 kennung, const SPF_vm_ebene_t* ebene)
+ins_betreten(void* kontext, SPF_vm_ebene_t* ebene)
 {
     SPF_inspektor_t* i = ins_anruf_beginnen(kontext);
     if (i == NULL)
     {
         return;
     }
-    INS_faden_t* faden = NULL;
-    for (n64 n = 0; n < bis_sf_anzahl(&i->fäden) && faden == NULL; ++n)
+    ebene->unterste->oberste = ebene;
+    if (ebene->darunter == NULL)
     {
-        INS_faden_t* f = bis_sf_element(&i->fäden, n);
-        faden = f->kennung == kennung ? f : NULL;
+        ebene->davor = i->letzter_faden;
+        if (ebene->davor != NULL) ebene->davor->danach = ebene;
+        else i->erster_faden = ebene;
+        i->letzter_faden = ebene;
     }
-    if (faden == NULL)
-    {
-        INS_faden_t neu = { .kennung = kennung };
-        bis_sf_hinzufügen(&i->dauer, &i->fäden, neu);
-        faden = bis_sf_letztes(&i->fäden);
-    }
-    faden->ebene = ebene;
     ins_anruf_beenden(i);
-}
-
-static void
-ins_betreten(void* kontext, SPF_vm_ebene_t* ebene)
-{
-    ins_faden_ebene_setzen(kontext, ebene->faden, ebene);
 }
 
 static void
 ins_verlassen(void* kontext, SPF_vm_ebene_t* ebene)
 {
-    ins_faden_ebene_setzen(kontext, ebene->faden, ebene->darunter);
+    SPF_inspektor_t* i = ins_anruf_beginnen(kontext);
+    if (i == NULL)
+    {
+        return;
+    }
+    ebene->unterste->oberste = ebene->darunter;
+    if (ebene->darunter == NULL)
+    {
+        if (ebene->davor != NULL) ebene->davor->danach = ebene->danach;
+        else i->erster_faden = ebene->danach;
+        if (ebene->danach != NULL) ebene->danach->davor = ebene->davor;
+        else i->letzter_faden = ebene->davor;
+    }
+    ins_anruf_beenden(i);
+}
+
+// Die oberste Ebene des Fadens oder der Faser; NULL: gibt es nicht oder nicht mehr
+static const SPF_vm_ebene_t*
+ins_faden_suchen(const SPF_inspektor_t* i, g64 kennung)
+{
+    for (const SPF_vm_ebene_t* e = i->erster_faden; e != NULL; e = e->danach)
+    {
+        if ((g64)e->faden == kennung)
+        {
+            return e->oberste;
+        }
+    }
+    return NULL;
 }
 
 // --- Haltepunkte ---
@@ -1277,15 +1292,34 @@ ins_fähigkeiten_schreiben(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage)
 static void
 ins_fäden_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage)
 {
+    // Die Faser, die angehalten hat, ist immer dabei, sonst fände der Editor sie nicht
+    n64 fasern = 0;
+    n64 platz = INS_FASERN_HÖCHSTENS - (i->ebene != NULL && i->ebene->ist_faser ? 1 : 0);
+    for (const SPF_vm_ebene_t* e = i->erster_faden; e != NULL; e = e->danach)
+    {
+        fasern += e->ist_faser ? 1 : 0;
+    }
+    if (fasern > INS_FASERN_HÖCHSTENS && i->phase == INS_PHASE_STEHT && !i->fasern_gemeldet)
+    {
+        i->fasern_gemeldet = true;
+        char text[160];
+        snprintf(text, sizeof(text), "Es gibt gerade %llu Fasern, die Liste nennt %d davon\n",
+            (unsigned long long)fasern, INS_FASERN_HÖCHSTENS);
+        ins_ausgabe_senden(i, "console", bis_text(text));
+    }
+
     BIS_json_schreiber_t* z = ins_antwort_anfang(i, anfrage);
     bis_json_schreiber_cstr(z, "\"threads\":[{\"id\":1,\"name\":\"Hauptfaden\"}");
-    for (n64 n = 0; n < bis_sf_anzahl(&i->fäden); ++n)
+    for (const SPF_vm_ebene_t* e = i->erster_faden; e != NULL; e = e->danach)
     {
-        const INS_faden_t* f = bis_sf_element(&i->fäden, n);
-        if (f->kennung != 0 && f->ebene != NULL)
+        w32 steht_hier = i->ebene != NULL && i->ebene->unterste == e;
+        if (e->faden == 0 || (e->ist_faser && !steht_hier && platz == 0))
         {
-            ins_format(z, ",{\"id\":%lld,\"name\":\"Faden %lld\"}", (long long)f->kennung + 1, (long long)f->kennung);
+            continue;
         }
+        platz -= e->ist_faser && !steht_hier ? 1 : 0;
+        ins_format(z, ",{\"id\":%lld,\"name\":\"%s %lld\"}", (long long)e->faden + 1,
+            e->ist_faser ? "Faser" : "Faden", (long long)e->faden);
     }
     bis_json_schreiber_zeichen(z, ']');
     ins_antwort_ende(i);
@@ -1297,12 +1331,7 @@ ins_stapel_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, const B
     g64 kennung = bis_json_ganz_wert(bis_json_objekt_feld(argumente, "threadId"), 1) - 1;
     g64 start = bis_json_ganz_wert(bis_json_objekt_feld(argumente, "startFrame"), 0);
     g64 anzahl = bis_json_ganz_wert(bis_json_objekt_feld(argumente, "levels"), 0);
-    const SPF_vm_ebene_t* ebene = NULL;
-    for (n64 n = 0; n < bis_sf_anzahl(&i->fäden); ++n)
-    {
-        const INS_faden_t* f = bis_sf_element(&i->fäden, n);
-        ebene = (g64)f->kennung == kennung ? f->ebene : ebene;
-    }
+    const SPF_vm_ebene_t* ebene = ins_faden_suchen(i, kennung);
 
     BIS_json_schreiber_t* z = ins_antwort_anfang(i, anfrage);
     bis_json_schreiber_cstr(z, "\"stackFrames\":[");
@@ -1455,12 +1484,8 @@ ins_weiter_behandeln(
 {
     // Ein Schritt gilt dem genannten Faden; die anderen laufen derweil weiter
     g64 kennung = bis_json_ganz_wert(bis_json_objekt_feld(argumente, "threadId"), (g64)i->ebene->faden + 1) - 1;
-    const SPF_vm_ebene_t* ebene = i->ebene;
-    for (n64 n = 0; n < bis_sf_anzahl(&i->fäden); ++n)
-    {
-        const INS_faden_t* f = bis_sf_element(&i->fäden, n);
-        ebene = (g64)f->kennung == kennung && f->ebene != NULL ? f->ebene : ebene;
-    }
+    const SPF_vm_ebene_t* ebene = ins_faden_suchen(i, kennung);
+    ebene = ebene != NULL ? ebene : i->ebene;
     g32 pc = ins_rahmen_bilden(i, ebene, ebene->tiefe).pc;
     i->schritt = schritt;
     i->schritt_faden = ebene->faden;
@@ -1657,7 +1682,6 @@ spf_inspektor_ausführen(
     bis_json_schreiber_init(&i.antwort, bs);
     bis_bs_sperre_init(&anschluss->sperre);
     bis_sf_init(&i.haltepunkte);
-    bis_sf_init(&i.fäden);
     bis_sf_init(&i.rahmen);
     bis_sf_init(&i.verweise);
 

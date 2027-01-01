@@ -17,7 +17,40 @@ const KOPF = `#import "std/ea.sss".
 #import "std/kern.sss".
 #import "std/text.sss".
 `;
+// `Warte` steht in ihrer Faser in Zeile 9, bis der Hauptfaden abgibt; Zeile 17 läuft in einer anderen Faser
+const fasern = (anzahl) => `${KOPF}P || #import "std/parallel.sss".
+F || #import "std/faser.sss".
+tor | P/Semaphor. da | P/Semaphor. fertig | P/Semaphor. sperre | P/Sperre. zahlen | [${anzahl}]N64.
+Warte || (zahl | *N64)
+{
+    eigene | N64 = *zahl + 100. da/Abgeben(). tor/Nehmen(). *zahl = eigene. fertig/Abgeben().
+}
+Verdopple || (x | N64) -> N64 { P/Schlafen(5). ergo x * 2. }
+Sperrt || () { sperre/Sperren(). sperre/Entsperren(). }
+Halte || (zahl | *N64)
+{
+    P/Schlafen(200). sperre/Sperren(). ## bis dahin warten die übrigen wirklich
+    lokal | N64 = *zahl + 7.
+    lokal += 1.
+    sperre/Entsperren().
+    fertig/Abgeben().
+}
+Ausführen || () -> G32
+{
+    für i | 0..${anzahl} { zahlen[i] = N64(i). f |= F/Starten(Warte; &zahlen[i]). annahme(f/IstIo()). }
+    für i | 0..${anzahl} { da/Nehmen(). }
+    f |= F/Starten(Halte; &zahlen[0]). annahme(f/IstIo()).
+    fertig/Nehmen().
+    tor/Abgeben(${anzahl}).
+    für i | 0..${anzahl} { fertig/Nehmen(). }
+    AusgabeZeile(»fertig {}«; zahlen[${anzahl} - 1]).
+    ergo 0.
+}
+`;
+const FASERN_HALT = 17;
 const programme = {
+    fasern: fasern(3),
+    'viele fasern': fasern(1000),
     // Zeile 13 begrüßt, Zeile 15 meldet das Ende
     echo: `${KOPF}Ausführen || () -> G32
 {
@@ -228,6 +261,41 @@ const fälle = {
         gleich((await s.tippen('abc')).body.result, '→ Eingabe', 'Eingabe im Aufruf');
         gleich((await s.antwort(ruf)).body.result, '4', 'Ergebnis des Aufrufs');
         gleich((await s.antwort(gleichDanach)).body.result, '1', 'Ausdruck hinter dem Aufruf');
+    },
+    async 'Wartende Fasern stehen mit Aufrufstapel und Variablen in der Liste'(s) {
+        await s.starten('fasern', {}, FASERN_HALT);
+        const halt = (await s.ereignis('stopped')).body;
+        const liste = (await s.fragen('threads')).body.threads;
+        gleich(liste.map((f) => f.name).sort().join(), 'Faser 1,Faser 2,Faser 3,Faser 4,Hauptfaden', 'Liste');
+        gleich(liste.find((f) => f.id === halt.threadId).name, 'Faser 4', 'angehaltene Faser');
+        for (let n = 1; n <= 3; n += 1) {
+            const { stackFrames } = (await s.fragen('stackTrace', { threadId: liste.find((f) => f.name === `Faser ${n}`).id })).body;
+            const unten = stackFrames.at(-1);
+            gleich(`${unten.name}:${unten.line}`, 'Warte:9', `unterster Aufruf von Faser ${n}`);
+            if (!stackFrames.some((r) => r.name.includes('Nehmen'))) throw new Error(`Faser ${n} wartet nicht in Nehmen`);
+            gleich((await s.fragen('evaluate', { expression: 'eigene', frameId: unten.id })).body.result, `${99 + n}`, 'ihre Variable');
+        }
+        // Aufrufe laufen in der angehaltenen Faser. Schlafen geht, auf die anderen zu warten nicht
+        gleich((await s.tippen('Verdopple(*zahl + 4)')).body.result, '8', 'Aufruf in einer Faser');
+        const sperrt = await s.tippen('Sperrt()');
+        if (sperrt.success || !sperrt.message.includes('auf einen anderen Faden warten')) throw new Error(`Sperrt: ${JSON.stringify(sperrt)}`);
+        s.senden('next', { threadId: halt.threadId });
+        const schritt = (await s.ereignis('stopped', 2)).body;
+        gleich(schritt.threadId, halt.threadId, 'Faser nach dem Schritt');
+        gleich((await s.tippen('lokal')).body.result, '8', 'nach dem Schritt');
+        s.senden('continue', { threadId: halt.threadId });
+        gleich((await s.ereignis('exited')).body.exitCode, 0, 'Rückgabewert');
+        gleich(s.ausgabe, 'fertig 102\n', 'Ausgabe');
+    },
+    async 'Von sehr vielen Fasern nennt er nur einen Teil, aber immer die angehaltene'(s) {
+        await s.starten('viele fasern', {}, FASERN_HALT);
+        const halt = (await s.ereignis('stopped')).body;
+        const liste = (await s.fragen('threads')).body.threads;
+        gleich(liste.length, 201, 'Hauptfaden und 200 Fasern');
+        gleich(liste.filter((f) => f.id === halt.threadId).length, 1, 'die angehaltene');
+        await s.bis('Hinweis', () => s.nachrichten.some((n) => n.event === 'output' && n.body.output.includes('1001 Fasern')));
+        s.senden('continue', { threadId: halt.threadId });
+        gleich((await s.ereignis('exited')).body.exitCode, 0, 'Rückgabewert');
     },
     async 'Verschwindet der Editor, endet auch ein wartendes Programm'(s) {
         await s.starten('echo');

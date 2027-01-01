@@ -124,7 +124,8 @@ Ausführungszeit je Routine (129,3 ms in 109 Proben, die 20 längsten nach Eigen
   100 ms they vary a lot, and rare routines are missing. The profile does not tell how often a routine was called.
 - A routine that the optimizer placed into its caller still appears under its own name.
 - The profile measures elapsed time, not processor time: waiting and sleeping count. Every thread counts
-  on its own, so the sum can be longer than the run.
+  on its own, so the sum can be longer than the run. Only for fibers waiting does not count, because their
+  thread runs others meanwhile.
 - Time spent in C belongs to the C routine, which is marked `(fremd)`.
 - Only the VM has a profile: not `--backend x64`, not together with `--datenrennen`, and not in the browser.
   If the program ends the process itself, or fails in a run with threads, no profile is printed.

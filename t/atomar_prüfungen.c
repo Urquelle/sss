@@ -353,6 +353,8 @@ atomar_prüfer_modul_typen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
 
 // Baut `quelle` nativ und führt sie aus; `code` erhält den Exit-Code. `name` unterscheidet die Prüfungen, denn
 // sie laufen nebeneinander
+static char qs_faden_ausgabe[1024]; // was das letzte Programm von `qs_faden_nativ` gedruckt hat
+
 static w32
 qs_faden_nativ(
     const char* name, const char* quelle, SPF_sicherheits_modus_e modus, SPF_opt_stufe_e stufe, g32* code)
@@ -365,11 +367,11 @@ qs_faden_nativ(
 #else
     snprintf(exe, sizeof(exe), "e/qs_atomar_faden_%s", name);
 #endif
-    char ausgabe[1024] = {0};
+    memset(qs_faden_ausgabe, 0, sizeof(qs_faden_ausgabe));
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
         &sp, bs, bis_text("e/qs_atomar_faden.sss"), bis_text((char*)quelle), modus, stufe);
     w32 erg = modul != NULL &&
-        qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, code, ausgabe, (g64)sizeof(ausgabe));
+        qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, code, qs_faden_ausgabe, (g64)sizeof(qs_faden_ausgabe));
     bis_speicher_arena_zerstören(&sp);
     return erg;
 }
@@ -583,6 +585,10 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
         {
             g32 code = -1;
             TEST_ANNAHME(qs_faden_nativ("lauf", datei.inhalt.daten, läufe[i].modus, läufe[i].stufe, &code), "Bauen");
+            if (code != 0)
+            {
+                fprintf(stderr, "\n  %s, Lauf %d: »%s«\n", beispiele[b], (int)i, qs_faden_ausgabe);
+            }
             TEST_ANNAHME_GL_G32(0, code, "Programm mit Fäden muss mit 0 enden");
         }
     }
@@ -966,6 +972,11 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
         { "d/beispiel_websocket.sss", 0 },
         { "t/stdlib/websocket_warten.sss", 0 },
         { "t/stdlib/ausgabe_faeden.sss", 0 },
+        { "d/beispiel_faser_werkzeuge.sss", 1 },
+        { "d/beispiel_faser.sss", 0 },
+        { "d/beispiel_faser_c.sss", 0 },
+        { "t/stdlib/faser_blockiert.sss", 0 },
+        { "t/stdlib/fasern/netz_warten.sss", 0 },
     };
     for (size_t i = 0; i < sizeof(beispiele) / sizeof(beispiele[0]); ++i)
     {
@@ -992,6 +1003,12 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
     QS_P "F || (s | *S) { " eins " }\nG || (s | *S) { " zwei " }\n" \
     "Ausführen || () -> G32 { s | S. f; e |= P/Starten(F; &s). g; h |= P/Starten(G; &s). " \
     "P/Warten(&f). P/Warten(&g). ergo 0. }\n"
+#define QS_F \
+    "P || #import \"std/parallel.sss\". Fa || #import \"std/faser.sss\". #import \"std/kern.sss\".\n" \
+    "S || schablone { n | N64. sperre | P/Sperre. rw | P/LeseSchreibSperre. ende | P/Semaphor. }\ns | S.\n"
+#define QS_ZWEI_FASERN(eins, zwei) \
+    QS_F "F || (s | *S) { " eins " s/ende/Abgeben(). }\nG || (s | *S) { " zwei " s/ende/Abgeben(). }\n" \
+    "Ausführen || () -> G32 { f |= Fa/Starten(F; &s). g |= Fa/Starten(G; &s). s/ende/Nehmen(). s/ende/Nehmen(). ergo 0. }\n"
     static const struct { const char* quelle; w32 rennen; } fälle[] = {
         { QS_ZWEI("s/n = 1.", "s/n = 2."), true },
         { QS_ZWEI("s/n = 1.", "x |= s/n."), true },
@@ -1023,6 +1040,36 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
         { QS_P "F || (s | *S) { x | N64 = 3. z |= &x. *z += 1. }\n"
                "Ausführen || () -> G32 { s | S. für i | 0..20 { f; e |= P/Starten(F; &s). P/Warten(&f). } ergo 0. }\n",
           false },
+
+        // Dasselbe mit Fasern: eigene Sperren, und niemand wartet auf ihr Ende
+        { QS_ZWEI_FASERN("s/n = 1.", "s/n = 2."), true },
+        { QS_ZWEI_FASERN("s/n = 1.", "x |= s/n."), true },
+        { QS_ZWEI_FASERN("x |= s/n.", "x |= s/n."), false },
+        { QS_ZWEI_FASERN("s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren().",
+              "s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren()."), false },
+        { QS_ZWEI_FASERN("s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren().", "s/n += 1."), true },
+        { QS_ZWEI_FASERN("s/rw/LesenSperren(). s/n = 1. s/rw/LesenEntsperren().",
+              "s/rw/LesenSperren(). s/n = 2. s/rw/LesenEntsperren()."), true },
+        { QS_ZWEI_FASERN("s/rw/LesenSperren(). x |= s/n. s/rw/LesenEntsperren().",
+              "s/rw/SchreibenSperren(). s/n = 2. s/rw/SchreibenEntsperren()."), false },
+        // Eine beendete Faser gibt ihren Stapel weiter, ihre Zugriffe zählen trotzdem noch
+        { QS_F "F || (s | *S) { s/n += 1. s/ende/Abgeben(). }\n"
+               "Ausführen || () -> G32 { für i | 0..20 { f |= Fa/Starten(F; &s). P/Schlafen(2). } "
+               "für i | 0..20 { s/ende/Nehmen(). } ergo 0. }\n", true },
+        { QS_F "F || (s | *S) { x | N64 = 3. z |= &x. *z += 1. s/ende/Abgeben(). }\n"
+               "Ausführen || () -> G32 { für i | 0..20 { f |= Fa/Starten(F; &s). s/ende/Nehmen(). } ergo 0. }\n", false },
+        // `errno` gehört dem Faden, auf dem die Fasern nacheinander laufen
+        { "#import \"std/c.sss\". " QS_F "F || (s | *S) { CFehlerkennungSetzen(3). x |= CFehlerkennung(). s/ende/Abgeben(). }\n"
+               "Ausführen || () -> G32 { für i | 0..200 { f |= Fa/Starten(F; &s). } für i | 0..200 { s/ende/Nehmen(). } ergo 0. }\n",
+          false },
+        // ein Faden und eine Faser
+        { QS_F "F || (s | *S) { s/n += 1. }\n"
+               "Ausführen || () -> G32 { f |= Fa/Starten(F; &s). g; h |= P/Starten(F; &s). P/Warten(&g). P/Schlafen(50). "
+               "ergo 0. }\n", true },
+        // Mehr nacheinander, als es Uhren gibt: Ein Platz geht von einer Faser an die nächste
+        { QS_F "F || (s | *S) { s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren(). s/ende/Abgeben(). }\n"
+               "Ausführen || () -> G32 { für i | 0..1500 { f |= Fa/Starten(F; &s). s/ende/Nehmen(). } s/n += 1. ergo 0. }\n",
+          false },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
@@ -1035,6 +1082,29 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
         TEST_ANNAHME(erg.erfolgreich, "Lauf mit Prüfung");
         TEST_ANNAHME((erg.datenrennen > 0) == fälle[i].rennen, "Datenrennen erkannt oder zu Recht nicht gemeldet");
     }
+
+    // Leben mehr zugleich, als es Uhren gibt, teilen sich manche eine. Das darf nie ein falsches Rennen ergeben
+    SPF_backend_ergebnis_t viele = qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss",
+        QS_F "F || (s | *S) { P/Schlafen(100). s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren(). s/ende/Abgeben(). }\n"
+             "Ausführen || () -> G32 { für i | 0..3000 { f |= Fa/Starten(F; &s). annahme(f/IstIo()). } "
+             "für i | 0..3000 { s/ende/Nehmen(). } annahme(s/n == 3000). ergo 0. }\n", true, ausgabe);
+    TEST_ANNAHME(viele.erfolgreich && viele.datenrennen == 0 && viele.datenrennen_geteilt, "Sehr viele Fasern zugleich");
+
+    static char mitschrift[64 * 1024];
+    rewind(ausgabe);
+    gelesen = fread(mitschrift, 1, sizeof(mitschrift) - 1, ausgabe);
+    mitschrift[gelesen] = '\0';
+    static const char* const meldungen[] = {
+        "Zwei Fasern greifen", "Ein Faden und eine Faser greifen", "Davor: Faser",
+        // Der Rumpf einer atomaren Operation hat keinen Quelltext: Die Meldung nennt, wo sie gerufen wird
+        "schreibt (atomar) bei e/qs_atomar_faden.sss:",
+    };
+    for (size_t i = 0; i < sizeof(meldungen) / sizeof(meldungen[0]); ++i)
+    {
+        TEST_ANNAHME(strstr(mitschrift, meldungen[i]) != NULL, (char*)(uintptr_t)meldungen[i]);
+    }
+#undef QS_ZWEI_FASERN
+#undef QS_F
 #undef QS_ZWEI
 #undef QS_P
 

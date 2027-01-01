@@ -726,7 +726,7 @@ sss_faser_holen(uint64_t arena_größe, uint64_t system_größe)
 {
     SSS_FASER_SPERREN(&sss_vorrat_sperre);
     sss_faser_t* f = sss_vorrat;
-    if (f != NULL && f->arena_größe == arena_größe)
+    if (f != NULL && f->arena_größe == arena_größe && f->system_größe == system_größe)
     {
         sss_vorrat = f->danach;
         sss_vorrat_anzahl -= 1;

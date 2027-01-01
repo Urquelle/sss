@@ -53,7 +53,7 @@ ins_mit_stelle(SPF_inspektor_t* i, const char* davor, BIS_text_t text, const SPF
     return ins_verbinden(i, davor, text, stelle);
 }
 
-// Würde dieser Ruf an das Betriebssystem auf einen Faden warten? Es stehen alle
+// Würde dieser Befehl auf einen anderen Faden warten? Es stehen alle
 static w32
 ins_ruf_wartet(const SPF_vm_ebene_t* ebene, const SPF_vm_befehl_t* b)
 {
@@ -65,6 +65,15 @@ ins_ruf_wartet(const SPF_vm_ebene_t* ebene, const SPF_vm_befehl_t* b)
         { "pthread_cond_wait", 0 }, { "pthread_cond_timedwait", 0 },
         { "pthread_cond_clockwait", 0 },
     };
+    n64 basis = ebene->rahmen_stapel[ebene->tiefe].reg_basis;
+    if (b->op == SPF_IR_OP_ADRESSE_WARTEN) // die Sperren in Programmen mit Fasern; mit Frist ist es Schlafen
+    {
+        g32 nanos = bis_sf_wert(&ebene->prog->aufruf_argumente, (n64)b->arg_start);
+        g64 stand = 0;
+        return ebene->reg_stapel[basis + (n64)nanos].g < 0 &&
+            ins_zahl_lesen(ebene->reg_stapel[basis + (n64)b->a].n, (g32)sizeof(stand), true, &stand) &&
+            (n64)stand == ebene->reg_stapel[basis + (n64)b->b].n;
+    }
     if (b->op != SPF_IR_OP_AUFRUF || b->arg_anzahl < 1 || (n64)b->imm_ganz >= bis_sf_anzahl(&ebene->prog->routinen))
     {
         return false;
@@ -77,7 +86,7 @@ ins_ruf_wartet(const SPF_vm_ebene_t* ebene, const SPF_vm_befehl_t* b)
             continue;
         }
         g32 reg = bis_sf_wert(&ebene->prog->aufruf_argumente, (n64)b->arg_start);
-        n64 sperre = ebene->reg_stapel[ebene->rahmen_stapel[ebene->tiefe].reg_basis + reg].n;
+        n64 sperre = ebene->reg_stapel[basis + (n64)reg].n;
         g64 stand = 0;
         return rufe[n].größe == 0 || (ins_zahl_lesen(sperre, rufe[n].größe, true, &stand) && stand != 0);
     }

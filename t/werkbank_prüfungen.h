@@ -26,6 +26,7 @@ Prüfung_Ergebnis werkbank_prüfer_statistik_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_fäden_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_profil_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_profil_fäden_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis werkbank_prüfer_profil_fasern_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_profil_ereignisse_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_einspeisen_prüfen(BIS_betriebssystem_t* bs);

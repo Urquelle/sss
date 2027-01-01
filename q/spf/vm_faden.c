@@ -38,6 +38,8 @@ struct SPF_vm_faden_t
     SPF_vm_lauf_t* lauf;
     n64 kennung; // 0: Hauptfaden
     n64 starter; // Kennung des Fadens, der ihn gestartet hat
+    n32 index;   // `thread_index`: So heißt er in Meldungen und im Inspektor, auch als Faser
+    n64 renn_platz; // seine Uhr in vm_datenrennen.c, 0: Hauptfaden
     SPF_vm_faden_zustand_e zustand;
     g32 im_fremden; // atomar: führt gerade C aus, danach prüft er zuerst das Abbruchzeichen
     g32 fertig; // die Fadenroutine ist zurückgekehrt (unter `lauf->sperre`)
@@ -108,9 +110,9 @@ struct SPF_vm_lauf_t
 };
 
 static n64
-vm_faden_kennung(const SPF_vm_faden_t* faden)
+vm_faden_renn_platz(const SPF_vm_faden_t* faden)
 {
-    return faden != NULL ? faden->kennung : 0;
+    return faden != NULL ? faden->renn_platz : 0;
 }
 
 // Speicher, der außer dem des Laufs zu seinen Zugriffen gehört
@@ -311,6 +313,7 @@ vm_faden_abräumen(SPF_vm_faden_t* faden)
 {
     bis_bs_faden_warten(&faden->os);
     faden->zustand = SPF_VM_FADEN_BEENDET;
+    vm_rennen_beenden(faden->lauf->rennen, faden->renn_platz);
     vm_faden_stapel_freigeben(faden);
 }
 
@@ -441,17 +444,18 @@ vm_faden_starten(
         // Kopie der umgebung vom Startzeitpunkt: eigener thread_index, den Rest wie beim Aufrufer
         n8* umg = lauf->mem + block;
         memcpy(umg, umg_quelle, (size_t)umg_größe);
-        n32 index = vm_lauf_index_neu(lauf);
-        memcpy(umg, &index, sizeof(index));
+        faden->index = vm_lauf_index_neu(lauf);
+        memcpy(umg, &faden->index, sizeof(faden->index));
 
         vm_rennen_vergessen(lauf->rennen, vm_adresse(lauf->mem, block), block_größe);
-        vm_rennen_starten(lauf->rennen, aufrufer->kennung, faden->kennung);
+        faden->renn_platz = vm_rennen_starten(lauf->rennen, aufrufer->renn_platz, faden->index, false);
 
         // Vor dem Start eintragen: der neue Faden sieht sich selbst
         lauf->fäden[lauf->anzahl++] = faden;
         gestartet = bis_bs_faden_starten(&faden->os, vm_faden_einstieg, faden);
         if (!gestartet)
         {
+            vm_rennen_beenden(lauf->rennen, faden->renn_platz);
             lauf->anzahl -= 1;
         }
     }
@@ -510,7 +514,7 @@ vm_faden_warten(SPF_vm_faden_t* aufrufer, n64 kennung)
     if (fertig)
     {
         bis_bs_faden_warten(&faden->os);
-        vm_rennen_warten(lauf->rennen, aufrufer->kennung, faden->kennung);
+        vm_rennen_warten(lauf->rennen, aufrufer->renn_platz, faden->renn_platz);
         bis_bs_sperre_sperren(&lauf->sperre);
         faden->zustand = SPF_VM_FADEN_BEENDET;
         bis_bs_sperre_entsperren(&lauf->sperre);
@@ -887,10 +891,7 @@ vm_lauf_ausführen(SPF_vm_lauf_t* lauf, g32 start_id, n64 sp, n64 umgebung_adr)
     erg.jit_routinen = vm_jit_anzahl(lauf->opt.jit);
     if (lauf->rennen != NULL)
     {
-        bis_bs_sperre_sperren(&lauf->rennen->sperre);
-        erg.datenrennen = lauf->rennen->anzahl;
-        erg.datenrennen_unvollständig = lauf->rennen->kein_speicher;
-        bis_bs_sperre_entsperren(&lauf->rennen->sperre);
+        vm_rennen_ergebnis(lauf->rennen, &erg);
     }
 
     if (!aufgegeben)

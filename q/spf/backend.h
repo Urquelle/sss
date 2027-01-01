@@ -224,6 +224,7 @@ struct SPF_backend_ergebnis_t
     n64 vm_speicher_größe; // 0: ohne Grenze (fremder Code war erlaubt)
     n64 datenrennen; // so viele verschiedene Datenrennen hat der Lauf gemeldet
     w32 datenrennen_unvollständig; // der Speicher reichte nicht, um bis zum Ende zu prüfen
+    w32 datenrennen_geteilt; // so viele Fäden und Fasern lebten zugleich, dass die Prüfung manche für eine hielt
     n64 jit_routinen; // so viele Routinen hat der Lauf in Maschinencode übersetzt
 };
 

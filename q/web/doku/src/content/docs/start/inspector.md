@@ -89,7 +89,7 @@ Der Aufruf bricht mit einer Meldung ab, und das Programm bleibt stehen, wo es st
 - darin ein Laufzeitfehler auftritt
 - er einen Haltepunkt erreicht. Meldungen im Aufruf werden übergangen.
 - er länger als fünf Sekunden läuft. Zeit in fremdem Code lässt sich nicht unterbrechen.
-- er einen Faden startet oder auf einen wartet, denn alle Fäden stehen
+- er einen Faden oder eine Faser startet oder auf andere wartet, denn alle stehen
 
 Ein abgebrochener Aufruf macht nicht rückgängig, was er schon getan hat, und seine `final`-Blöcke laufen nicht. Eine
 Sperre, die er genommen hat, bleibt zum Beispiel gesperrt.
@@ -115,11 +115,15 @@ Mit der Sitzung endet auch die Eingabe.
 Liest eine Routine, die man aus der Konsole ruft, selbst eine Eingabe, eine Sekunde warten, bevor man die Zeile tippt.
 Bis dahin hält die Konsole sie für den nächsten Ausdruck.
 
-## Fäden und fremder Code
+## Fäden, Fasern und fremder Code
 
 Hält ein Faden an, halten alle an. Ein Schritt gilt für den Faden, in dem man ihn macht; die anderen laufen derweil.
 Routinen, die C zurückruft, stehen im Aufrufstapel unter der C-Routine. In fremden Code sieht der Inspektor nicht
-hinein: Ein Programm, das in einem fremden Aufruf wartet, etwa auf eine Eingabe, hält erst, wenn er zurückkehrt.
+hinein: Ein Programm, das in einem fremden Aufruf wartet, etwa auf eine Eingabe, hält erst, wenn er zurückkehrt. Auch ein
+Programm, in dem gerade alle Fäden und Fasern aufeinander warten, hält erst, wenn einer davon weiterläuft.
+
+[Fasern](../../language/concurrency/#fasern) stehen mit in der Liste der Fäden, auch die wartenden, jede mit Aufrufstapel und
+Variablen. So sieht man, wo eine Faser hängt. Ab 200 Fasern nennt die Liste nur einen Teil, die angehaltene ist immer dabei.
 
 ## Gut zu wissen
 

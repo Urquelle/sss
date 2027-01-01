@@ -227,7 +227,9 @@ Ausführen || () -> G32
 
 Fibers run natively, in the VM and in the REPL, where they need the same permission as threads. They are forbidden in `#!`, and
 in the playground `Starten` returns `/FadenFehler`. The VM has room for about 16,000 fibers at a time, and for more with a
-smaller `stapel`. `--datenrennen` and the inspector do not know fibers yet.
+smaller `stapel`. [`--datenrennen`](#finding-data-races), the
+[inspector](../../start/inspector/#threads-fibers-and-foreign-code) and
+[`--profil`](../../reference/modes-backends/#profile) know fibers too.
 
 ### Network in fibers
 
@@ -278,7 +280,7 @@ mit umgebung/speicherwirt = &gemeinsam { … }   ## also applies to threads star
 e/sss --datenrennen program.sss
 ```
 
-The VM then watches every memory access and reports two threads using the same memory without
+The VM then watches every memory access and reports two threads or fibers using the same memory without
 anything that orders them:
 
 ```
@@ -289,6 +291,11 @@ Datenrennen: Zwei Fäden greifen ohne Ordnung auf denselben Speicher zu.
 
 If it finds a race, the exit code is 1. It only judges what actually ran, may miss a race, and does not
 see accesses made by C code. The run is much slower because the JIT is off.
+
+Fibers have numbers of their own: "Faser 3" is the third one the program started. Two fibers are not ordered
+just because they ran on the same thread one after the other. If more than about 1000 threads and fibers are
+alive at once, races between some of them may be missed, and a note at the end says so. Example:
+`d/beispiel_faser_werkzeuge.sss`.
 
 ## Worker pool
 

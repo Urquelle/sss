@@ -159,7 +159,7 @@ Programme mit `std/fenster` und `std/wieland` öffnen ihr Fenster im Reiter »Fe
 e/sss d/beispiel_variante_weiche.sss          # Kompilieren und auf der Bytecode-VM ausführen
 e/sss --zeit --ohne-jit d/beispiel_jit.sss    # VM ohne JIT, nur interpretiert (sonst laufen häufige Routinen als Maschinencode)
 e/sss --profil --modus schnell d/beispiel_jit.sss # VM: die Routinen mit der längsten Ausführungszeit
-e/sss --datenrennen d/beispiel_datenrennen.sss # VM sucht Datenrennen zwischen Fäden (Rückgabewert 1, wenn sie eines findet)
+e/sss --datenrennen d/beispiel_datenrennen.sss # VM sucht Datenrennen zwischen Fäden und Fasern (Rückgabewert 1, wenn sie eines findet)
 e/sss --ir --inspektion d/beispiel_inspektion.sss  # Ohne Optimierung: Quellstelle je Anweisung, Variablen mit Platz und Gültigkeit
 e/sss --backend x64 -o e/programm d/beispiel_natives_backend.sss       # Nativ nach x86-64 kompilieren & verknüpfen
 e/sss --backend x64 -c -o e/programm.o d/beispiel_natives_backend.sss  # Nur relokierbare Objektdatei (.obj/.o) erzeugen
@@ -1291,6 +1291,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_faser.sss`](d/beispiel_faser.sss) | 10.000 Fasern auf wenigen Fäden, Ergebnisse durch einen Kanal | `e/sss --backend x64 -o e/faser.exe d/beispiel_faser.sss` |
 | [`d/beispiel_faser_c.sss`](d/beispiel_faser_c.sss) | 200 Fasern stecken zugleich in C fest, `Zusammenhalten` | `e/sss d/beispiel_faser_c.sss` |
 | [`d/beispiel_faser_rechnen.sss`](d/beispiel_faser_rechnen.sss) | 200 Fasern rechnen ohne Ende, andere kommen trotzdem an die Reihe | `e/sss --backend x64 --modus schnell -o e/faser_rechnen.exe d/beispiel_faser_rechnen.sss` |
+| [`d/beispiel_faser_werkzeuge.sss`](d/beispiel_faser_werkzeuge.sss) | Fasern mit `--datenrennen`, `--profil` und im Inspektor untersuchen | `e/sss --datenrennen d/beispiel_faser_werkzeuge.sss` |
 | [`d/beispiel_faser_http.sss`](d/beispiel_faser_http.sss) | `std/http.sss` in Fasern: Auftragnehmer und 200 Anfragen zugleich | `e/sss d/beispiel_faser_http.sss` |
 | [`d/beispiel_kanal.sss`](d/beispiel_kanal.sss) | `Kanal[T]`: Werte zwischen Fäden weiterreichen | `e/sss d/beispiel_kanal.sss` |
 | [`d/beispiel_auswahl.sss`](d/beispiel_auswahl.sss) | `Wähle`: auf mehrere Kanäle zugleich warten, auch mit Zeitgrenze | `e/sss d/beispiel_auswahl.sss` |

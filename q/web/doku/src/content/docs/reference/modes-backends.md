@@ -122,7 +122,7 @@ Ausführungszeit je Routine (129,3 ms in 109 Proben, die 20 längsten nach Eigen
   Routinen fehlen. Wie oft eine Routine gerufen wurde, sagt das Profil nicht.
 - Setzt der Optimierer eine Routine in ihren Aufrufer ein, steht sie trotzdem unter ihrem eigenen Namen.
 - Gemessen wird die vergangene Zeit, nicht die des Prozessors: Warten und Schlafen zählen mit. Jeder Faden zählt für sich, die
-  Summe kann also länger sein als der Lauf.
+  Summe kann also länger sein als der Lauf. Nur bei Fasern zählt das Warten nicht, denn ihr Faden führt derweil andere aus.
 - Zeit in C gehört der C-Routine; sie ist mit `(fremd)` markiert.
 - Ein Profil gibt es nur in der VM, nicht mit `--backend x64`, nicht zusammen mit `--datenrennen` und nicht im Erkunder. Beendet das
   Programm den Prozess selbst oder scheitert es in einem Lauf mit Fäden, erscheint keins.

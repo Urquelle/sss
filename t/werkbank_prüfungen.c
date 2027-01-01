@@ -1876,6 +1876,40 @@ werkbank_prüfer_profil_fäden_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+// Zeit bekommt nur die Faser, die gerade läuft: 100 wartende zählten sonst zusammen 50 s
+Prüfung_Ergebnis
+werkbank_prüfer_profil_fasern_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const char programm[] =
+        "#import \"std/kern.sss\".\n"
+        "Parallel || #import \"std/parallel.sss\". Faser || #import \"std/faser.sss\".\n"
+        "fertig | Parallel/Semaphor. zahlen | [4]N64.\n"
+        "Rechne || (x | *N64)\n"
+        "{ s | N64 = 1. i | N64 = 0. solange i < 80000000 { s = (s *% 31) +% i. i += 1. } *x = s. fertig/Abgeben(). }\n"
+        "Warte || (x | *N64) { Parallel/Schlafen(500). fertig/Abgeben(). }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  für i | 0..100 { f |= Faser/Starten(Warte; &zahlen[0]). annahme(f/IstIo()). }\n"
+        "  für i | 0..4 { f |= Faser/Starten(Rechne; &zahlen[i]). annahme(f/IstIo()). }\n"
+        "  für i | 0..104 { fertig/Nehmen(). }\n"
+        "  ergo 0.\n"
+        "}\n";
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_profil_faser.sss", programm), "Programm schreiben");
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    const char* args[] = { "--profil", "--modus", "schnell", "e/qs_wb_profil_faser.sss" };
+    g32 code = -1;
+    TEST_ANNAHME(qs_wb_lauf(bs, args, 4, &code, ausgabe), "Ersteller starten");
+    d64 rechnen = 0, warten = 0, gesamt = 0;
+    w32 gefunden = code == 0 && qs_wb_profil_zeile(ausgabe, "Rechne", &rechnen, &gesamt);
+    (void)qs_wb_profil_zeile(ausgabe, "Warte", &gesamt, &warten); // läuft vielleicht zu kurz
+    if (!gefunden || rechnen < 10.0 || warten > 50.0)
+    {
+        printf("\n%s\n", ausgabe);
+        TEST_ANNAHME(false, "Profil mit Fasern");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 // Die Ereignisse kommen nach »Ausführung« und vor »Fertig«, die längste Eigenzeit zuerst, und nur auf Wunsch
 Prüfung_Ergebnis
 werkbank_prüfer_profil_ereignisse_prüfen(BIS_betriebssystem_t* bs)
@@ -1966,6 +2000,7 @@ werkbank_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Werkbank_P
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: std/system und Fäden (sss-psbp)"), werkbank_prüfer_fäden_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Profil je Routine (sss-bth)"), werkbank_prüfer_profil_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Profil mit Fäden und C-Aufruf (sss-bth)"), werkbank_prüfer_profil_fäden_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Profil mit Fasern (sss-sfsk.6)"), werkbank_prüfer_profil_fasern_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Ereignisse des Profils (sss-bth)"), werkbank_prüfer_profil_ereignisse_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Deklarationen, Module und Lebensdauer"), werkbank_prüfer_deklarationen_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Quelltext hinzufügen und einspeisen"), werkbank_prüfer_einspeisen_prüfen, ausgabe);
