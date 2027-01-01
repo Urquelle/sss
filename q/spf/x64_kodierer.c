@@ -1166,7 +1166,7 @@ x64_u32_relok(SPF_x64_kodierer_t* kod, SPF_x64_relok_art_e art, BIS_text_t symbo
 }
 
 void
-spf_x64_fadenlokal_holen(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_t symbol, SPF_x64_reg_e hilf)
+spf_x64_fadenlokal_holen(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_t symbol)
 {
     if (ziel != SPF_X64_ZIEL_WIN64)
     {
@@ -1177,51 +1177,35 @@ spf_x64_fadenlokal_holen(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_
         x64_u32_relok(kod, SPF_X64_RELOK_FADENLOKAL, symbol, 0);
         return;
     }
-    // mov r10d, [rip + _tls_index]
+    // mov r10d, [rip + symbol]
     x64_u8(kod, 0x44);
     x64_u8(kod, 0x8B);
     x64_u8(kod, 0x15);
-    x64_u32_relok(kod, SPF_X64_RELOK_DATA_REL32, bis_text("_tls_index"), 0);
-    // mov hilf, gs:[0x58], die Bereiche des Fadens
-    x64_u8(kod, 0x65);
-    x64_rex(kod, true, (g32)hilf, 0, 0, false);
-    x64_u8(kod, 0x8B);
-    x64_u8(kod, (n8)((((g32)hilf & 7) << 3) | 4));
-    x64_u8(kod, 0x25);
-    x64_u32(kod, 0x58);
-    // mov r10, [hilf + r10 * 8]; als Basis ohne Abstand gehen weder RBP noch R13
-    x64_rex(kod, true, (g32)SPF_X64_R10, (g32)SPF_X64_R10, (g32)hilf, false);
-    x64_u8(kod, 0x8B);
-    x64_u8(kod, (n8)((((g32)SPF_X64_R10 & 7) << 3) | 4));
-    x64_u8(kod, (n8)(0xC0 | (((g32)SPF_X64_R10 & 7) << 3) | ((g32)hilf & 7)));
+    x64_u32_relok(kod, SPF_X64_RELOK_DATA_REL32, symbol, 0);
 }
 
-// Der Speicheroperand hinter spf_x64_fadenlokal_holen: fs:[r10 + versatz] bzw. [r10 + Lage im Bereich + versatz]
+// Der Speicheroperand dahinter: fs:[r10 + versatz] bzw. gs:[r10 + versatz]
 static void
-x64_fadenlokal_operand(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_t symbol, n8 befehl, g32 reg, g32 versatz)
+x64_fadenlokal_operand(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, n8 befehl, g32 reg, g32 versatz)
 {
-    if (ziel != SPF_X64_ZIEL_WIN64)
-    {
-        x64_u8(kod, 0x64);
-    }
+    x64_u8(kod, ziel == SPF_X64_ZIEL_WIN64 ? 0x65 : 0x64);
     x64_u8(kod, 0x41);
     x64_u8(kod, befehl);
     x64_u8(kod, (n8)(0x80 | (reg << 3) | ((g32)SPF_X64_R10 & 7)));
-    if (ziel == SPF_X64_ZIEL_WIN64) x64_u32_relok(kod, SPF_X64_RELOK_ABSCHNITT32, symbol, (n32)versatz);
-    else                            x64_u32(kod, (n32)versatz);
+    x64_u32(kod, (n32)versatz);
 }
 
 void
-spf_x64_fadenlokal_setzen(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_t symbol, g32 versatz, g32 imm)
+spf_x64_fadenlokal_setzen(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, g32 versatz, g32 imm)
 {
-    x64_fadenlokal_operand(kod, ziel, symbol, 0xC7, 0, versatz);
+    x64_fadenlokal_operand(kod, ziel, 0xC7, 0, versatz);
     x64_u32(kod, (n32)imm);
 }
 
 void
-spf_x64_fadenlokal_cmp_null(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, BIS_text_t symbol, g32 versatz)
+spf_x64_fadenlokal_cmp_null(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, g32 versatz)
 {
-    x64_fadenlokal_operand(kod, ziel, symbol, 0x83, 7, versatz);
+    x64_fadenlokal_operand(kod, ziel, 0x83, 7, versatz);
     x64_u8(kod, 0);
 }
 

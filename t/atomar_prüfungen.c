@@ -70,6 +70,7 @@ atomar_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Atomar_Pr�
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden nativ in allen Sicherheitsmodi"), atomar_prüfer_fäden_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden: Laufzeitfehler nativ & VM ohne Erlaubnis"), atomar_prüfer_faden_fehler_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fasern: Überlauf, Panik, Ende des Programms & VM"), atomar_prüfer_fasern_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fasern: Unterbrechen ändert kein Ergebnis"), atomar_prüfer_unterbrechen_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden in der VM"), atomar_prüfer_vm_fäden_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden loslösen in VM und nativ"), atomar_prüfer_loslösen_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Datenrennen in der VM finden"), atomar_prüfer_datenrennen_prüfen, ausgabe);
@@ -373,6 +374,186 @@ qs_faden_nativ(
     return erg;
 }
 
+// Zufallsprogramme: Jede Routine rechnet erst im Hauptfaden, dann in vielen Fasern, die t/faser_laufzeit.c alle 0,1 ms
+// mitten in der Rechnung anhält. Verlöre eine dabei ein Register, ein Flag oder ein halbes Bündel, käme etwas anderes heraus {{{
+#define QS_ZUFALL_ROUTINEN 12
+#define QS_ZUFALL_BEFEHLE  14
+#define QS_ZUFALL_ZEICHEN  65536
+#define QS_ZUFALL_PROGRAMME 4 // je Lauf
+
+typedef struct
+{
+    char text[QS_ZUFALL_ZEICHEN];
+    size_t länge;
+    n64 saat;
+} QS_zufall_t;
+
+static n32
+qs_zufall(QS_zufall_t* z, n32 unter)
+{
+    // xorshift64*
+    z->saat ^= z->saat >> 12;
+    z->saat ^= z->saat << 25;
+    z->saat ^= z->saat >> 27;
+    return (n32)((z->saat * 2685821657736338717ULL) >> 33) % unter;
+}
+
+static void
+qs_zufall_schreiben(QS_zufall_t* z, const char* format, ...)
+{
+    va_list liste;
+    va_start(liste, format);
+    g32 n = vsnprintf(z->text + z->länge, sizeof(z->text) - z->länge, format, liste);
+    va_end(liste);
+    z->länge += n > 0 && (size_t)n < sizeof(z->text) - z->länge ? (size_t)n : 0;
+}
+
+// Ein Befehl im Rumpf der Routine `nr`; sie ruft nur frühere. Nichts läuft über, denn im Debug-Modus wäre das ein Fehler
+static void
+qs_zufall_befehl(QS_zufall_t* z, n32 nr, n32 tiefe)
+{
+    n32 c = qs_zufall(z, 997) + 2;
+    n32 m = qs_zufall(z, 65000) + 500;
+    switch (qs_zufall(z, tiefe > 0 ? 11 : 9))
+    {
+        case 0: qs_zufall_schreiben(z, "x = (x * %u + y) %% %u. ", c, m); break;
+        case 1: qs_zufall_schreiben(z, "y = (y + x * %u + N64(i)) %% %u. ", c, m); break;
+        case 2: qs_zufall_schreiben(z, "feld[(x + N64(i)) %% 16] = y. "); break;
+        case 3: qs_zufall_schreiben(z, "y = (y + feld[(y + %u) %% 16]) %% %u. ", c, m); break;
+        case 4: qs_zufall_schreiben(z, "e = e * 0,%u + D64(x %% %u). ", qs_zufall(z, 9) + 1, c); break;
+        case 5: qs_zufall_schreiben(z, "v = v *%% N32x8/Alle(%u) +%% N32x8/Alle(N32(y)). ", c | 1); break;
+        case 6: qs_zufall_schreiben(z, "w = w * 0,%u + D64x4/Alle(e). ", qs_zufall(z, 9) + 1); break;
+        case 7: qs_zufall_schreiben(z, "x = (x + N64(v[%u])) %% %u. ", qs_zufall(z, 8), m); break;
+        case 8: qs_zufall_schreiben(z, "e = e * 0,25 + w[%u] * 0,125. ", qs_zufall(z, 4)); break;
+        case 9:
+            qs_zufall_schreiben(z, "wenn (x + y) %% %u < %u { ", qs_zufall(z, 5) + 2, qs_zufall(z, 2) + 1);
+            qs_zufall_befehl(z, nr, tiefe - 1);
+            qs_zufall_schreiben(z, "} sonst { ");
+            qs_zufall_befehl(z, nr, tiefe - 1);
+            qs_zufall_schreiben(z, "} ");
+            break;
+        default:
+            if (nr == 0) break;
+            qs_zufall_schreiben(z, "wenn i %% %u == 0 { p; q |= Z%u(x; y; e; 3). x = p. e = e * 0,5 + q * 0,25. } ",
+                qs_zufall(z, 40) + 20, qs_zufall(z, nr));
+            break;
+    }
+}
+
+static void
+qs_zufall_programm(QS_zufall_t* z)
+{
+    z->länge = 0;
+    qs_zufall_schreiben(z,
+        "#import \"std/kern.sss\". #import \"std/parallel.sss\". #import \"std/zeit.sss\". #import \"std/bündel.sss\".\n"
+        "Atomar || #import \"std/atomar.sss\". Faser || #import \"std/faser.sss\".\n"
+        "C || fremd »c« { Unterbrechungen || () -> G64 = »qs_unterbrechungen«. }\n");
+    for (n32 r = 0; r < QS_ZUFALL_ROUTINEN; ++r)
+    {
+        // Jede zweite rechnet mit ganzen YMM-Registern
+        qs_zufall_schreiben(z, "Z%u || (a, b | N64; d | D64; runden | N64) -> (erste | N64; zweite | D64)%s\n{\n"
+            "    x | N64 = a %% 1000. y | N64 = b %% 1000. e | D64 = d. feld | [16]N64.\n"
+            "    v | N32x8 = N32x8/Alle(N32(x)). v[3] = 7. w | D64x4 = D64x4/Alle(d). w[2] = 1,5.\n"
+            "    für i | 0..runden\n    {\n        ", r, r % 2 == 0 ? " #prozessor /Avx2" : "");
+        n32 anzahl = qs_zufall(z, QS_ZUFALL_BEFEHLE) + 4;
+        for (n32 i = 0; i < anzahl; ++i)
+        {
+            qs_zufall_befehl(z, r, 2);
+        }
+        qs_zufall_schreiben(z, "\n    }\n    ergo x + N64(v[3]) + feld[5]; e + w[2] + w[0].\n}\n");
+    }
+    qs_zufall_schreiben(z,
+        "ROUTINEN || %u. FASERN || 48. RUNDEN || 3000. GENUG || 3000. MINDESTENS || 100. GEDULD || 10,0.\n"
+        "soll_ganz | [ROUTINEN]N64. soll_dezimal | [ROUTINEN]D64. falsch | N64. fertig | Semaphor. leer | N64.\n"
+        "Rechne || (nr | N64) -> (erste | N64; zweite | D64)\n{\n", QS_ZUFALL_ROUTINEN);
+    for (n32 r = 0; r < QS_ZUFALL_ROUTINEN; ++r)
+    {
+        qs_zufall_schreiben(z, "    wenn nr == %u { p; q |= Z%u(%u; %u; %u,5; RUNDEN). ergo p; q. }\n", r, r,
+            qs_zufall(z, 1000), qs_zufall(z, 1000), qs_zufall(z, 50));
+    }
+    qs_zufall_schreiben(z,
+        "    ergo 0; 0,0.\n}\n"
+        "Vergleicht || (x | *N64)\n{\n    uhr |= Uhr/Starten().\n"
+        "    solange C/Unterbrechungen() < GENUG ∧ uhr/Vergangen()/AlsSekunden() < GEDULD { für i | 0..ROUTINEN\n    {\n        p; q |= Rechne(N64(i)).\n"
+        "        wenn p != soll_ganz[i] ∨ q != soll_dezimal[i] { Atomar/Addieren(&falsch; 1). }\n    } }\n    fertig/Abgeben().\n}\n"
+        "Ausführen || () -> G32\n{\n    wenn ¬Prozessor/Kann(/Avx2) { ergo 0. }\n"
+        "    für i | 0..ROUTINEN { p; q |= Rechne(N64(i)). soll_ganz[i] = p. soll_dezimal[i] = q. }\n"
+        "    für i | 0..FASERN { f |= Faser/Starten(Vergleicht; &leer). wenn ¬f/IstIo() { ergo 3. } }\n"
+        "    für i | 0..FASERN { fertig/Nehmen(). }\n    #ausgabe C/Unterbrechungen()\n"
+        "    wenn falsch != 0 { ergo 1. }\n    wenn C/Unterbrechungen() < MINDESTENS { ergo 2. }\n    ergo 0.\n}\n");
+}
+
+// Baut `quelle` mit der Laufzeit aus t/faser_laufzeit.c und führt das Programm aus
+static w32
+qs_faser_mit_laufzeit(BIS_betriebssystem_t* bs, const char* quelle, const char* modus, const char* opt, g32* code)
+{
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_faser_laufzeit.exe";
+    const char* sss = "e/sss.exe";
+#else
+    const char* exe = "e/qs_faser_laufzeit";
+    const char* sss = "e/sss";
+#endif
+    char meldungen[4096] = {0};
+    const char* bauen[] = { sss, "--backend", "x64", "--modus", modus, "--opt", opt, "-c", "-o", "e/qs_faser_programm.obj", quelle };
+    const char* linken[] = { "clang", "e/qs_faser_programm.obj", "e/qs_faser_laufzeit.obj", "-o", exe,
+#if defined(_WIN32) || defined(WIN32)
+        "-lws2_32",
+#else
+        "-lm", "-lpthread",
+#endif
+    };
+    const char* laufen[] = { exe };
+    *code = -1;
+    w32 gut = bis_bs_prozess_ausführen(bs, bauen, sizeof(bauen) / sizeof(bauen[0]), code, meldungen, (g64)sizeof(meldungen), NULL) &&
+        *code == 0 &&
+        bis_bs_prozess_ausführen(bs, linken, sizeof(linken) / sizeof(linken[0]), code, meldungen, (g64)sizeof(meldungen), NULL) &&
+        *code == 0;
+    if (gut)
+    {
+        gut = bis_bs_prozess_ausführen(bs, laufen, 1, code, meldungen, (g64)sizeof(meldungen), NULL);
+    }
+    if (!gut || *code != 0)
+    {
+        fprintf(stderr, "%s --modus %s --opt %s: Code %d\n%s\n", quelle, modus, opt, *code, meldungen);
+    }
+    return gut;
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_unterbrechen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+    const char* laufzeit[] = { "clang", "-std=c17", "-O2", "-fexec-charset=utf-8", "-D_CRT_SECURE_NO_WARNINGS", "-c",
+        "t/faser_laufzeit.c", "-o", "e/qs_faser_laufzeit.obj" };
+    g32 code = -1;
+    char meldungen[2048] = {0};
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, laufzeit, sizeof(laufzeit) / sizeof(laufzeit[0]), &code, meldungen,
+        (g64)sizeof(meldungen), NULL) && code == 0, "Laufzeit übersetzen");
+
+    static const struct { const char* modus; const char* opt; } läufe[] = { { "debug", "0" }, { "debug", "2" }, { "schnell", "2" } };
+    static QS_zufall_t z;
+    for (size_t i = 0; i < sizeof(läufe) / sizeof(läufe[0]); ++i)
+    {
+        TEST_ANNAHME(qs_faser_mit_laufzeit(&bs, "t/stdlib/faser_unterbrechen.sss", läufe[i].modus, läufe[i].opt, &code), "Bauen");
+        TEST_ANNAHME_GL_G32(0, code, "Was am Faden hängt");
+        for (n32 saat = 1; saat <= QS_ZUFALL_PROGRAMME; ++saat)
+        {
+            z.saat = saat * 0x9E3779B97F4A7C15ULL + i;
+            qs_zufall_programm(&z);
+            TEST_ANNAHME(z.länge + 1024 < sizeof(z.text), "Programm passt nicht");
+            BIS_text_t inhalt = { .daten = z.text, .größe = (g32)z.länge };
+            TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_faser_zufall.sss"), inhalt), "Programm schreiben");
+            TEST_ANNAHME(qs_faser_mit_laufzeit(&bs, "e/qs_faser_zufall.sss", läufe[i].modus, läufe[i].opt, &code), "Bauen");
+            TEST_ANNAHME_GL_G32(0, code, "Mit und ohne Unterbrechen dasselbe");
+        }
+    }
+    return prüfung_ergebnis_erfolg();
+}
+// }}}
+
 Prüfung_Ergebnis
 atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
 {
@@ -392,7 +573,7 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
         "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "d/beispiel_netz.sss", "d/beispiel_http.sss",
         "d/beispiel_http_auftragnehmer.sss", "t/stdlib/auswahl.sss", "d/beispiel_faser.sss", "t/stdlib/faser.sss",
-        "d/beispiel_faser_c.sss", "t/stdlib/faser_blockiert.sss",
+        "d/beispiel_faser_c.sss", "t/stdlib/faser_blockiert.sss", "t/stdlib/faser_rechnen.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -595,6 +776,8 @@ qs_fasern_in_vm(BIS_betriebssystem_t bs, const char* quelle, g32 code, const cha
     return gut;
 }
 
+#define QS_PANIK_LÄUFE 30 // ohne sss_rt_abbruch stürzte etwa jeder vierte ab
+
 Prüfung_Ergebnis
 atomar_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
 {
@@ -670,6 +853,28 @@ atomar_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     TEST_ANNAHME(qs_bedingt_meldet(bs, false, QS_P "R || () { P/Schlafen(1). }\n", NULL), "Windows-Zweig");
     TEST_ANNAHME(qs_bedingt_meldet(bs, true, QS_P "R || () { P/Schlafen(1). }\n", NULL), "Linux-Zweig");
 #undef QS_P
+
+    // Scheitern viele zugleich, räumt keine der anderen die C-Laufzeit unter den Füßen weg: immer 1, nie ein Absturz
+    BIS_text_t viele = bis_text("#import \"std/kern.sss\". P || #import \"std/parallel.sss\". F || #import \"std/faser.sss\".\n"
+        "ANZAHL || 300. werte | [ANZAHL]N64.\n"
+        "Bricht || (x | *N64) { P/Schlafen(1). annahme(*x > ANZAHL). }\n"
+        "Ausführen || () -> G32 { für i | 0..ANZAHL { f |= F/Starten(Bricht; &werte[i]). } P/Schlafen(20000). ergo 0. }\n");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_faser_panik.sss"), viele), "Programm schreiben");
+#if defined(_WIN32) || defined(WIN32)
+    const char* bauen[] = { "e/sss.exe", "--backend", "x64", "-o", "e/qs_faser_panik.exe", "e/qs_faser_panik.sss" };
+    const char* laufen[] = { "e/qs_faser_panik.exe" };
+#else
+    const char* bauen[] = { "e/sss", "--backend", "x64", "-o", "e/qs_faser_panik", "e/qs_faser_panik.sss" };
+    const char* laufen[] = { "e/qs_faser_panik" };
+#endif
+    static char meldungen[65536];
+    g32 code = -1;
+    TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, bauen, 6, &code, meldungen, (g64)sizeof(meldungen), NULL) && code == 0, "Bauen");
+    for (g32 i = 0; i < QS_PANIK_LÄUFE; ++i)
+    {
+        TEST_ANNAHME(bis_bs_prozess_ausführen(&bs, laufen, 1, &code, meldungen, (g64)sizeof(meldungen), NULL), "Ausführen");
+        TEST_ANNAHME_GL_G32(1, code, "Viele Laufzeitfehler zugleich");
+    }
     return prüfung_ergebnis_erfolg();
 }
 

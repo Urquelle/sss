@@ -115,7 +115,8 @@ static const char vorspann[] =
     "void sss_rt_init(G64, const char* const*, const G64*, G64); void sss_rt_modul_bereit(void);\n"
     "void* sss_rt_alloka(G64); G64 sss_rt_marke_laden(void); void sss_rt_marke_setzen(G64);\n"
     "void* sss_rt_umgebung_laden(void); void sss_rt_umgebung_merken(void*);\n"
-    "void sss_rt_fremd_anfang(void); void sss_rt_fremd_ende(void);\n"
+    "void sss_rt_fremd_anfang(void); void sss_rt_fremd_ende(void); void sss_rt_callback_verlassen(void);\n"
+    "extern G32 sss_rt_faser_bitte; void sss_rt_faser_unterbrechen(void);\n"
     "void* sss_rt_callback_betreten(void); void* sss_rt_export_betreten(const Modul*);\n"
     "void sss_rt_kopieren(void*, const void*, G64); void sss_rt_nullen(void*, const void*, G64);\n"
     "void sss_rt_speicher_setzen(void*, G64, G64); G64 sss_rt_speicher_vergleichen(const void*, const void*, G64);\n"
@@ -311,6 +312,9 @@ springen(bau_t* b, const routine_t* f, int64_t block, int64_t index, int64_t zie
     {
         schreib(b, "v%lld = t%lld; ", (long long)b->e->Blockparameter(b->lauf, f->nummer, ziel, i), (long long)i);
     }
+    // Ein Sprung zurück ist eine Schleife. Ein Signal dürfte die Faser hier nicht unterbrechen, denn Clang hält Adressen von
+    // `platz` und `erg`, und die gehören dem Faden
+    if (b->fasern && ziel <= block) schreib(b, "UNTERBRECHEN ");
     schreib(b, "goto b%lld; }", (long long)ziel);
 }
 
@@ -1149,6 +1153,7 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
             schreib(b, "    %s v%lld;\n", typ(t), (long long)w);
         }
     }
+    int ruft = 0;
     for (int64_t i = 0; i < r->blöcke; ++i)
     {
         for (int64_t k = 0; k < b->e->Befehlszahl(b->lauf, nummer, i); ++k)
@@ -1156,6 +1161,7 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
             SSS_befehl_t a;
             b->e->Befehl(b->lauf, nummer, i, k, &a);
             f.ergebnis = f.ergebnis || (a.art == SSS_BEFEHL_ERGEBNIS && a.zahl == 0);
+            ruft = ruft || a.art == SSS_BEFEHL_AUFRUF || a.art == SSS_BEFEHL_AUFRUF_INDIREKT;
             if (a.art == SSS_BEFEHL_ALLOKA)
             {
                 if (in_arena(&f, &a)) f.arena = 1;
@@ -1166,6 +1172,7 @@ routine(bau_t* b, int64_t nummer, const SSS_routine_t* r)
     if (f.arena) schreib(b, "    G64 marke = sss_rt_marke_laden();\n");
     if (f.platz && b->fasern) schreib(b, "    char* platz;\n");
     else if (f.platz) schreib(b, "    static _Thread_local _Alignas(16) char platz[%lld];\n", (long long)r->rückgabe_bytes);
+    if (ruft && b->fasern) schreib(b, "    UNTERBRECHEN\n"); // eine Rekursion rechnet auch ohne Schleife lange
     for (int64_t i = 0; i < r->blöcke; ++i)
     {
         schreib(b, "b%lld:;\n", (long long)i);
@@ -1186,7 +1193,7 @@ einstieg(bau_t* b, int64_t nummer, const SSS_routine_t* r, char art)
     kopf(b, nummer, r, art);
     schreib(b, " { Z u = (Z)%s; ", art == 'c' ? "sss_rt_callback_betreten()" : "sss_rt_export_betreten(&modul)");
     int nische = (r->merkmale & SSS_ROUTINE_RÜCKGABE_NISCHE) != 0;
-    int fasern = art == 'c' && b->fasern && b->p.ziel != SSS_ZIEL_WEB;
+    int fasern = b->fasern && b->p.ziel != SSS_ZIEL_WEB;
     if (fasern && r->rückgabe != SSS_TYP_EINHEIT) schreib(b, "__auto_type e = %sf%lld(", nische ? "AN(Z, " : "", (long long)nummer);
     else schreib(b, "%sf%lld(", r->rückgabe == SSS_TYP_EINHEIT ? "" : nische ? "return AN(Z, " : "return ", (long long)nummer);
     for (int64_t i = 0; i < r->parameter; ++i)
@@ -1195,7 +1202,7 @@ einstieg(bau_t* b, int64_t nummer, const SSS_routine_t* r, char art)
         schreib(b, "%sp%lld, ", adresse ? "(Z)&" : "", (long long)i);
     }
     schreib(b, "u)%s;", nische ? ")" : "");
-    if (fasern) schreib(b, " sss_rt_fremd_anfang();%s", r->rückgabe != SSS_TYP_EINHEIT ? " return e;" : "");
+    if (fasern) schreib(b, " sss_rt_callback_verlassen();%s", r->rückgabe != SSS_TYP_EINHEIT ? " return e;" : "");
     schreib(b, " }\n");
 }
 
@@ -1303,7 +1310,9 @@ programm(bau_t* b)
     {
         // Nach jedem Aufruf kann die Faser auf einem anderen Faden laufen. Clang merkte sich die Adresse einer fadenlokalen
         // Variable trotzdem, also holt sie jedes Mal eine Funktion, die es weder einbettet noch zusammenfasst
-        schreib(b, "#define FRISCH __attribute__((noinline)) static\n"
+        schreib(b, "#define UNTERBRECHEN if (__builtin_expect(__atomic_load_n(&sss_rt_faser_bitte, __ATOMIC_RELAXED), 0)) "
+            "sss_rt_faser_unterbrechen();\n"
+            "#define FRISCH __attribute__((noinline)) static\n"
             "FRISCH Z* erg_hier(void)\n{\n    Z* p = erg;\n    __asm__ volatile(\"\" : \"+r\"(p) : : \"memory\");\n    return p;\n}\n"
             "#define erg erg_hier()\n");
     }

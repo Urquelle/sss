@@ -365,7 +365,9 @@ Ausführen || () -> G32
 ## Fehler weiterreichen und aufräumen
 
 `oder_ergo` kehrt vorzeitig zurück, wenn das letzte Ergebnis ein Fehlerfall ist. `final`-Blöcke laufen auf jedem Weg
-hinaus, der zuletzt angemeldete zuerst. `*` verwirft einen Wert.
+hinaus, der zuletzt angemeldete zuerst. Was hinter `ergo` steht, ist dann schon ausgewertet: Nach
+`final sperre/Entsperren(). ergo liste[0].` bekommt der Aufrufer den Wert, den er unter der Sperre hatte. `*` verwirft
+einen Wert.
 
 ```sss fragment
 Rechne || (a | G32; b | G32) -> (ergebnis | G32; fehler | FehlerOpt = /Nichts)

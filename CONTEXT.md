@@ -201,7 +201,7 @@ _Avoid_: Reflexion, Introspektion, RTTI
 _Avoid_: intrinsic, extern
 
 **Faser** (`std/faser.sss`, `k/fibers.md`):
-Leichter Faden: viele Fasern laufen auf wenigen **Arbeiterfäden**. Wartet eine, **parkt** sie, und ihr Arbeiterfaden nimmt die nächste. Das gilt auch für das Netz: Meldungen des Betriebssystems zählen ein Wort im **Netzpunkt** weiter, und der **Wächter**, ein Arbeiterfaden ohne Arbeit, holt sie ab.
+Leichter Faden: viele Fasern laufen auf wenigen **Arbeiterfäden**. Wartet eine, **parkt** sie, und ihr Arbeiterfaden nimmt die nächste. Das gilt auch für das Netz: Meldungen des Betriebssystems zählen ein Wort im **Netzpunkt** weiter, und der **Wächter**, ein Arbeiterfaden ohne Arbeit, holt sie ab. Rechnet eine lange, während andere warten, **unterbricht** sie der **Überwacher**, ein eigener Faden.
 _Avoid_: Goroutine, Fiber, Koroutine, grüner Faden
 
 **Schale**:

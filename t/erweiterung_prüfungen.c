@@ -2073,6 +2073,10 @@ erweiterung_prüfer_backend_prüfen(BIS_betriebssystem_t* bs)
         "e/qs_erw_blockiert" QS_ERW_PROGRAMM, "t/stdlib/faser_blockiert.sss", NULL };
     TEST_ANNAHME(qs_erw_erwarte(bs, blockiert, 0, "Ausführbare Datei erstellt"), "Ersatzfäden mit clang bauen");
     TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_blockiert" QS_ERW_PROGRAMM, 0, "1618"), "Ersatzfäden mit clang");
+    const char* rechnen[] = { "--erweiterungen", "e", "--backend", "clang", "--modus", "schnell", "-o",
+        "e/qs_erw_rechnen" QS_ERW_PROGRAMM, "t/stdlib/faser_rechnen.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, rechnen, 0, "Ausführbare Datei erstellt"), "Rechnende Fasern mit clang bauen");
+    TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_rechnen" QS_ERW_PROGRAMM, 0, "1618"), "Rechnende Fasern mit clang");
 
     // Aus einer Werkbank
     TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_bau.sss",

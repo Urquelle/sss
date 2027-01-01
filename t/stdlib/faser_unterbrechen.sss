@@ -1,0 +1,130 @@
+## Prüfprogramm für unterbrochene Fasern, nur nativ (k/fibers.md, 9.4): Hier hält der Überwacher jede rechnende Faser rund
+## alle 0,1 ms an, auch wenn niemand wartet. Dafür kommt die Laufzeit aus t/faser_laufzeit.c. Was an einem Faden hängt, muss
+## das aushalten.
+
+#import "std/c.sss".
+#import "std/kern.sss".
+#import "std/parallel.sss".
+Atomar || #import "std/atomar.sss".
+Faser  || #import "std/faser.sss".
+
+FASERN   || 90.
+RECHNUNG || 200000.
+ABFRAGEN || 200000.
+KENNUNG  || 1618.
+
+verstöße | N64.
+fertig   | Semaphor.
+nummern  | [FASERN]N64.
+
+Soll || (bedingung | Bool) { wenn ¬bedingung { Atomar/Addieren(&verstöße; 1). } }
+
+Starte || (routine | (*N64); daten | *N64)
+{
+    fehler |= Faser/Starten(routine; daten).
+    Soll(fehler/IstIo()).
+}
+
+WarteAuf || (anzahl | N64) { für i | 0..anzahl { fertig/Nehmen(). } }
+
+## Was an einem Faden hängt {{{
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    Kern || fremd »kernel32« { FadenNummer || () -> N32 = »GetCurrentThreadId«. }
+    FadenNummer || () -> N64 { ergo N64(Kern/FadenNummer()). }
+}
+sonst
+{
+    Kern || fremd »c« { FadenNummer || () -> N64 = »pthread_self«. }
+    FadenNummer || () -> N64 { ergo Kern/FadenNummer(). }
+}
+C || fremd »c«
+{
+    Sortieren || (daten | [*]G32; anzahl, größe | N64; vergleich | (*G32; *G32) -> CGanz) = »qsort«.
+    Unterbrechungen || () -> G64 = »qs_unterbrechungen«. ## so viele gab es bisher (t/faser_laufzeit.c)
+}
+
+Rechne || (anfang | N64) -> N64
+{
+    y | N64 = anfang.
+    für i | 0..RECHNUNG { y = (y * 31 + 7) % 1009. }
+    ergo y.
+}
+
+## Eine Rechnung, die länger dauert als der Anteil
+Zusammen || (x | *N64)
+{
+    {
+        Faser/Zusammenhalten().
+        final Faser/Freigeben().
+        vorher |= FadenNummer().
+        für i | 0..10 { *x = Rechne(*x). }
+        Soll(FadenNummer() == vorher).
+    }
+    fertig/Abgeben().
+}
+
+## Unter einem Rückruf liegt ein Rahmen in C
+falsche_fäden | N64.
+Vergleiche || (a | *G32; b | *G32) -> CGanz
+{
+    vorher |= FadenNummer().
+    y |= Rechne(N64(*a)).
+    wenn FadenNummer() != vorher ∨ y > 1009 { Atomar/Addieren(&falsche_fäden; 1). }
+    wenn *a < *b { ergo -1. }
+    wenn *a > *b { ergo 1. }
+    ergo 0.
+}
+Sortiert || (x | *N64)
+{
+    feld | [12]G32.
+    für i | 0..12 { feld[i] = G32((N64(i) * 7 + *x) % 12). }
+    C/Sortieren(feld/daten; 12; 4; Vergleiche).
+    für i | 0..12 { Soll(feld[i] == G32(i)). }
+    fertig/Abgeben().
+}
+
+## Die Adresse von errno gehört dem Faden
+Fehlerkennung || (x | *N64)
+{
+    falsch | N64 = 0.
+    für i | 0..ABFRAGEN
+    {
+        CFehlerkennungSetzen(CGanz(*x % 1000)).
+        wenn CFehlerkennung() != CGanz(*x % 1000) { falsch += 1. }
+    }
+    Soll(falsch == 0).
+    fertig/Abgeben().
+}
+
+## Diese darf man überall anhalten
+Rechnet || (x | *N64)
+{
+    soll |= Rechne(*x).
+    für i | 0..20 { Soll(Rechne(*x) == soll). }
+    fertig/Abgeben().
+}
+
+PrüfeFaden || ()
+{
+    für i | 0..FASERN { nummern[i] = N64(i) + 1. }
+    für i | 0..FASERN
+    {
+        wenn i % 4 == 0 { Starte(Zusammen; &nummern[i]). }
+        sonst wenn i % 4 == 1 { Starte(Sortiert; &nummern[i]). }
+        sonst wenn i % 4 == 2 { Starte(Rechnet; &nummern[i]). }
+        sonst { Starte(Fehlerkennung; &nummern[i]). }
+    }
+    WarteAuf(FASERN).
+    Soll(C/Unterbrechungen() > 0).
+    Soll(Atomar/Laden(&falsche_fäden) == 0).
+}
+## }}}
+
+Ausführen || () -> G32
+{
+    PrüfeFaden().
+    wenn verstöße != 0 { #ausgabe verstöße. ergo 1. }
+    #ausgabe KENNUNG
+    ergo 0.
+}

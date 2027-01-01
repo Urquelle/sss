@@ -216,10 +216,10 @@ Ausführen || () -> G32
   `Ausführen` returns, running fibers are stopped mid-work and their `final` does not run.
 - **Together with threads:** In a fiber, all locks, `Kanal`, `Wähle` and `Parallel/Schlafen` pause only the fiber. Threads
   and fibers may share the same lock and the same channel.
-- `Faser/Nachgeben()` lets other fibers run. In native programs a fiber that computes for a long time needs it; the VM
-  switches by itself.
-- **They change threads:** After every wait and after every call into C a fiber may continue on another thread. C libraries
-  that are tied to one thread, such as windows, COM or OpenGL, belong in a real thread.
+- **Computing for a long time:** If other fibers are waiting, a fiber is interrupted after computing for about 10 ms, even
+  in the middle of an endless loop. The code needs nothing for that. `Faser/Nachgeben()` lets others run earlier.
+- **They change threads:** After every wait, every call into C and every interruption a fiber may continue on another
+  thread. C libraries that are tied to one thread, such as windows, COM or OpenGL, belong in a real thread.
 - **Memory:** A waiting fiber occupies about 10 KB natively and about 30 KB in the VM. `Starten(routine; daten; stapel)` changes the room for local variables,
   1 MiB by default; only what the fiber uses is occupied.
 - **Many fibers on Linux:** `vm.max_map_count = 65530`, the default of many systems, is enough for about 32,000. After that
@@ -254,9 +254,13 @@ final Faser/Freigeben().
 ## the calls that belong together go here
 ```
 
-In between the fiber must not wait, for instance for a `Sperre` or the network; that is a runtime error. The calls can be
-nested, and in a thread they do nothing. `errno` and `GetLastError` need nothing, both move with the fiber.
+In between the fiber is not interrupted. It must not wait either, for instance for a `Sperre` or the network; that is a
+runtime error. The calls can be nested, and in a thread they do nothing. `errno` and `GetLastError` need nothing, both move with the fiber.
 `d/beispiel_faser_c.sss` is a complete example.
+
+When C calls back a routine written in SSS, the fiber stays on its thread until that routine ends, unless it waits there.
+It is not interrupted there, nor in C itself: computing for a long time in a callback occupies a worker thread meanwhile. On Linux the runtime
+interrupts with the signal `SIGURG`; on rare occasions a system call in C therefore reports `EINTR`.
 
 ## Sharing an allocator
 

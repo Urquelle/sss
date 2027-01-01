@@ -1,0 +1,55 @@
+## Beispielprogramm: Fasern, die lange rechnen (std/faser.sss)
+## Ausführen (VM):  e/sss d/beispiel_faser_rechnen.sss
+## Nativ:           e/sss --backend x64 --modus schnell -o e/faser_rechnen.exe d/beispiel_faser_rechnen.sss  &&  e/faser_rechnen.exe
+
+#import "std/kern.sss".
+#import "std/zeit.sss".
+Atomar   || #import "std/atomar.sss".
+Parallel || #import "std/parallel.sss".
+Faser    || #import "std/faser.sss".
+
+RECHNER  || 200. ## mehr, als ein Prozessor Kerne hat
+ANFRAGEN || 50.
+
+genug      | N64. ## atomar: 1, sobald die Rechner aufhören sollen
+fertig     | Parallel/Semaphor.
+ergebnisse | [RECHNER]N64.
+
+## Rechnet, bis jemand `genug` setzt, und ruft dabei nichts, was wartet. `Nachgeben` ist nicht nötig: Warten andere, hält die
+## Laufzeit eine solche Faser nach 10 ms an, an welcher Stelle der Rechnung auch immer
+Rechne || (x | *N64)
+{
+    solange Atomar/Laden(&genug) == 0 { *x = (*x * 31 + 7) % 1009. }
+    fertig/Abgeben().
+}
+
+## Kommt trotzdem an die Reihe
+Antworte || (x | *N64)
+{
+    Parallel/Schlafen(1).
+    fertig/Abgeben().
+}
+
+Ausführen || () -> G32
+{
+    für i | 0..RECHNER
+    {
+        fehler |= Faser/Starten(Rechne; &ergebnisse[i]).
+        wenn ¬fehler/IstIo() { #ausgabe »Start schlug fehl«. ergo 1. }
+    }
+
+    uhr |= Uhr/Starten().
+    für i | 0..ANFRAGEN
+    {
+        fehler |= Faser/Starten(Antworte; &ergebnisse[0]).
+        wenn ¬fehler/IstIo() { #ausgabe »Start schlug fehl«. ergo 1. }
+    }
+    für i | 0..ANFRAGEN { fertig/Nehmen(). }
+    #ausgabe »50 Anfragen beantwortet, während 200 Fasern rechnen«
+    wenn uhr/Vergangen()/AlsSekunden() > 5,0 { #ausgabe »Das hat lange gedauert«. ergo 1. }
+
+    Atomar/Speichern(&genug; 1).
+    für i | 0..RECHNER { fertig/Nehmen(). }
+    #ausgabe »Alle Rechner haben aufgehört«
+    ergo 0.
+}

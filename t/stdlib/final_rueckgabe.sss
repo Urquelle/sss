@@ -1,0 +1,54 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Zurück geht der Wert von vor dem »final«, auch bei Verbunden (sss-sfsk.5)
+
+#import "std/kern.sss".
+
+Fehlschlag || variante { Keiner. Code | N64. }
+Punkt || schablone { a | N64. b | N64. }
+
+punkt  | Punkt.
+zahl   | N64.
+text   | Text.
+felder | [3]N64.
+mangel | Fehlschlag.
+option | Option[*N64].
+
+Setze  || () { punkt = { /a = 1; /b = 2 }. zahl = 3. text = »vorher«. felder = { 4; 5; 6 }. mangel = /Code(7). option = /Etwas(&zahl). }
+Ändere || () { punkt = { /a = 91; /b = 92 }. zahl = 93. text = »danach«. felder = { 94; 95; 96 }. mangel = /Code(97). option = /Nichts. }
+
+GibPunkt  || (p | *Punkt) -> Punkt { final Ändere(). ergo *p. }
+GibZahl   || () -> N64 { final Ändere(). ergo zahl. }
+GibText   || () -> Text { final Ändere(). ergo text. }
+GibFelder || () -> [3]N64 { final Ändere(). ergo felder. }
+GibOption || () -> Option[*N64] { final Ändere(). ergo option. }
+Mehrere   || (p | *Punkt) -> (x | Punkt; y | Option[*N64]; z | N64) { final Ändere(). ergo *p; option; zahl. }
+Benannt   || (p | *Punkt) -> (x | Punkt = {}; y | Text = »«) { final Ändere(). ergo y = text; x = *p. }
+## Ohne `final` auf der Ebene der Routine, aber im Block darum
+ImBlock   || (p | *Punkt) -> Punkt { wenn zahl == 3 { final Ändere(). ergo *p. } ergo {}. }
+Lokal     || () -> Punkt { p | Punkt = { /a = 8; /b = 9 }. final p = { /a = 98; /b = 99 }. ergo p. }
+
+Einfach   || () -> Fehlschlag { final Ändere(). mangel oder_ergo. ergo /Keiner. }
+MitWert   || () -> (n | N64 = 0; fehler | Fehlschlag = /Keiner) { final Ändere(). mangel oder_ergo. ergo 1. }
+Liefert   || () -> (n | N64; fehler | Fehlschlag) { ergo 1; mangel. }
+Gereicht  || () -> (n | N64 = 0; fehler | Fehlschlag = /Keiner) { final Ändere(). n |= Liefert() oder_ergo. ergo n. }
+
+Code || (f | Fehlschlag) -> N64 { ergo weiche f { /Keiner => 0. /Code(c) => c. }. }
+Wohin || (o | Option[*N64]) -> Bool { ergo weiche o { /Etwas(z) => z == &zahl. /Nichts => unwahr. }. }
+
+Ausführen || () -> G32
+{
+    Setze(). a | Punkt = GibPunkt(&punkt).   wenn a/a != 1 ∨ a/b != 2 { ergo 1. }
+    wenn punkt/a != 91 { ergo 2. }
+    Setze(). wenn GibZahl() != 3 { ergo 3. }
+    Setze(). wenn GibText() != »vorher« { ergo 4. }
+    Setze(). b | [3]N64 = GibFelder().       wenn b[0] != 4 ∨ b[2] != 6 { ergo 5. }
+    Setze(). wenn ¬Wohin(GibOption()) { ergo 6. }
+    Setze(). x; y; z |= Mehrere(&punkt).     wenn x/a != 1 ∨ x/b != 2 ∨ ¬Wohin(y) ∨ z != 3 { ergo 7. }
+    Setze(). c; d |= Benannt(&punkt).        wenn c/a != 1 ∨ d != »vorher« { ergo 8. }
+    Setze(). e | Punkt = ImBlock(&punkt).    wenn e/a != 1 ∨ e/b != 2 { ergo 9. }
+    l | Punkt = Lokal().                     wenn l/a != 8 ∨ l/b != 9 { ergo 10. }
+    Setze(). wenn Code(Einfach()) != 7 { ergo 11. }
+    Setze(). *; f |= MitWert().              wenn Code(f) != 7 { ergo 12. }
+    Setze(). *; g |= Gereicht().             wenn Code(g) != 7 { ergo 13. }
+    #ausgabe 1618
+    ergo 0.
+}

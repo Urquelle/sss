@@ -1,6 +1,6 @@
 # Concept: Fibers (`std/faser`)
 
-**Status:** Designed (grilled on 2027-01-01); stages 1 (native), 2 (VM, JIT, REPL), 3 (network) and 4 (blocking C calls) implemented, stages 5 and 6 open  
+**Status:** Designed (grilled on 2027-01-01); stages 1 (native), 2 (VM, JIT, REPL), 3 (network), 4 (blocking C calls) and 5 (interrupting) implemented, stage 6 open  
 **Related Issues:** `sss-sfsk` (epic), `sss-sfsk.1` to `sss-sfsk.6` (stages, section 10), `sss-o31t` (arena of threads committed on demand)  
 **Depends On:** [parallel-programming.md](parallel-programming.md), [netzwerk.md](netzwerk.md), [memory-safety-and-context.md](memory-safety-and-context.md), [ffi.md](ffi.md)
 
@@ -52,7 +52,7 @@ Rejected: turning `Parallel/Starten` into fibers (every existing program would c
 - Fibers **move** between worker threads.
 - A fiber that computes for more than about 10 ms is **interrupted** when others are waiting. Natively this uses signals, as Go has done since 1.14 (section 9.4). The VM switches where it counts its steps.
 
-Rejected: switching only while waiting; fibers fixed to one worker; a single worker. For interrupting: a check in every loop (measured in C: 0.42 instead of 0.22 ns per round of a tiny loop, nothing in a loop that waits for a multiplication); a check only at the start of routines.
+Rejected: switching only while waiting; fibers fixed to one worker; a single worker. For interrupting: a check in every loop (measured in C: 0.42 instead of 0.22 ns per round of a tiny loop, nothing in a loop that waits for a multiplication), which only the C of `d/erweiterungen/clang.c` uses (9.4); a check only at the start of routines.
 
 ### 3.1 Keeping C calls together
 
@@ -193,7 +193,27 @@ Linux needs `ulimit -n` and `vm.max_map_count` (two mappings per fiber) raised f
 - SSS has no garbage collection, so every instruction in generated code is a possible place. That code never writes below `RSP` (checked in `q/spf/x64.c`).
 - On Windows the original instruction pointer goes into a slot of the worker, not onto the stack of the fiber: the monitor must not touch a guard page that belongs to another thread.
 - On Linux the handler needs a signal stack per worker. System calls that are interrupted report `EINTR` or restart (`SA_RESTART`).
-- `std/c_fehler.sss` dereferences the address that `_errno` returns. It must read and write in one step of the runtime, otherwise an interruption in between reaches the `errno` of another thread.
+- `std/c_fehler.sss` dereferences the address that `_errno` returns. An interruption in between would reach the `errno` of another thread.
+
+As built in stage 5 (`q/rt/sss_faser.h`, section »Unterbrechen«):
+
+- **When:** the monitor interrupts a run of a fiber that is older than 10 ms if no worker sleeps and somebody has work. It interrupts no more fibers than there is work for.
+- **Where:** generated code names its range through `sss_rt_faser_code` before each start of a fiber. In addition the fiber must not be marked as being in C (9.6), not be inside `Zusammenhalten`, and not be inside an entry from C.
+- **Entry from C:** below a callback lies a frame of C that may hold addresses of its thread. A count per fiber (`am_faden`) therefore keeps the fiber on its thread until `sss_rt_callback_verlassen` at the end of the entry. Only if it waits there can it continue on another thread, as before this stage. The lock of `#ausgabe` uses the same count.
+- **Registers:** the entry saves the flags, all general registers and, with `XSAVE`, x87, SSE, AVX and AVX-512. Without `XSAVE` nothing is interrupted. It first reads the top of the stack, so that on Windows the guard page is hit in order.
+- **Mark on Windows:** the word that marks C calls lies in a TLS slot inside the TEB and is addressed through `gs:` in one instruction. An address of a thread-local variable in a register would belong to the wrong thread after an interruption between two instructions.
+- **`errno`, unlike the design:** `std/c_fehler.sss` stays as it is, because programs may bind `_errno` themselves. Routines that fetch the address, directly or through the wrapper the compiler generates around a foreign routine, are emitted before the range and are not inlined in programs with fibers. Such a routine is not interruptible as a whole.
+- **Clang backend, unlike the design:** Clang keeps addresses of thread-local variables in registers, so its code names no range. Generated C asks `sss_rt_faser_bitte` at backward jumps and at the start of routines that call others. This exists only in programs with fibers and prevents vectorization of the loops concerned.
+- **Priority:** on Windows the monitor runs with the highest normal priority. Otherwise it waited for a core itself when all of them compute, and every attempt took 0.7 ms instead of 0.09 ms.
+- **Runtime errors:** once threads or fibers exist, a runtime error ends the program with `_Exit(1)` after flushing. `exit` tears down the C runtime while others still write, and several fibers failing at the same moment crashed it.
+- **Tests:** `t/faser_laufzeit.c` is the same runtime with a portion of 0.1 ms, and it interrupts even if nobody waits. `t/atomar_prüfungen.c` links random programs with it, every second routine with `#prozessor /Avx2`, and compares results of fibers with those of the main thread.
+
+Limits:
+
+- A long computation inside a callback from C or inside `Zusammenhalten` is not interrupted.
+- On Linux a system call in C that `SA_RESTART` does not cover can report `EINTR`. The signal is only sent to a thread whose fiber has been computing for 10 ms, so this needs a call that begins at that moment.
+
+Measured on Windows, native, `--modus schnell`, 32 cores: with 200 endless loops, a fiber that sleeps for 1 ms is back after 9 ms on average and 39 ms at most. An empty C call takes 1.6 ns and `malloc` with `free` 25.7 ns, as in stage 4. Through the Clang backend the same loop takes 15 ms on average, and an empty C call 4.0 ns.
 
 ### 9.5 VM
 
@@ -245,4 +265,4 @@ Each stage is usable by itself.
 | 5 | `sss-sfsk.5` | Interrupting with signals |
 | 6 | `sss-sfsk.6` | Tools: `--datenrennen`, ASan, Inspektor (waiting fibers too), profile of the VM |
 
-Until stage 5 a computing fiber holds its worker thread. ASan needs to know about every switch of a stack from stage 1 on, because the test suite in the CI runs with it; the annotations are part of stage 1, the rest of stage 6 is the tools for users.
+ASan needs to know about every switch of a stack from stage 1 on, because the test suite in the CI runs with it; the annotations are part of stage 1, the rest of stage 6 is the tools for users.

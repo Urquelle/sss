@@ -1480,51 +1480,55 @@ x64_verbund_kopieren(SPF_x64_kodierer_t* kod, SPF_x64_adresse_t ziel, SPF_x64_ad
 }
 
 // sss_fremd_stand_t in rt/sss_rt.c
-#define X64_FREMD_STAND   "sss_rt_fremd_stand"
 #define X64_FREMD_IN_C    0
 #define X64_FREMD_ERSETZT 4
 
-// In Programmen mit Fasern um jeden Aufruf in C: Der Überwacher gibt den Platz eines Arbeiterfadens weg, der dort feststeckt
-// (k/fibers.md, 5). Davor sind die Argumente schon in ihren Registern, danach die Ergebnisse noch in RAX, RDX, XMM0 und XMM1
-static void
-x64_fremd_anfang(SPF_x64_modul_bau_t* mb, SPF_x64_reg_e hilf)
+static BIS_text_t
+x64_fremd_stand(SPF_x64_ziel_e ziel)
 {
-    spf_x64_fadenlokal_holen(mb->kod, mb->ziel, bis_text(X64_FREMD_STAND), hilf);
-    spf_x64_fadenlokal_setzen(mb->kod, mb->ziel, bis_text(X64_FREMD_STAND), X64_FREMD_IN_C, 1);
+    return bis_text(ziel == SPF_X64_ZIEL_WIN64 ? "sss_rt_fremd_versatz" : "sss_rt_fremd_stand");
+}
+
+// In Programmen mit Fasern um jeden Aufruf in C: Der Überwacher gibt den Platz eines Arbeiterfadens weg, der dort feststeckt
+// (k/fibers.md, 5). Davor sind die Argumente schon in ihren Registern, danach die Ergebnisse noch in RAX, RDX, XMM0 und XMM1.
+// Zwischen zwei Befehlen kann die Faser den Faden wechseln, deshalb steht in R10 nur, was in allen gleich ist
+static void
+x64_fremd_anfang(SPF_x64_modul_bau_t* mb)
+{
+    spf_x64_fadenlokal_holen(mb->kod, mb->ziel, x64_fremd_stand(mb->ziel));
+    spf_x64_fadenlokal_setzen(mb->kod, mb->ziel, X64_FREMD_IN_C, 1);
 }
 
 static void
 x64_fremd_ende(SPF_x64_modul_bau_t* mb)
 {
     SPF_x64_kodierer_t* kod = mb->kod;
-    spf_x64_fadenlokal_holen(kod, mb->ziel, bis_text(X64_FREMD_STAND), SPF_X64_R11);
-    spf_x64_fadenlokal_setzen(kod, mb->ziel, bis_text(X64_FREMD_STAND), X64_FREMD_IN_C, 0);
-    spf_x64_fadenlokal_cmp_null(kod, mb->ziel, bis_text(X64_FREMD_STAND), X64_FREMD_ERSETZT);
+    spf_x64_fadenlokal_holen(kod, mb->ziel, x64_fremd_stand(mb->ziel));
+    spf_x64_fadenlokal_setzen(kod, mb->ziel, X64_FREMD_IN_C, 0);
+    spf_x64_fadenlokal_cmp_null(kod, mb->ziel, X64_FREMD_ERSETZT);
     g32 weiter = spf_x64_kod_marke_neu(kod);
     spf_x64_jcc_marke(kod, SPF_X64_BED_E, weiter);
     spf_x64_call_relok(kod, bis_text("sss_rt_fremd_ersetzt"));
     spf_x64_kod_marke_setzen(kod, weiter);
 }
 
-static w32
-x64_startet_fasern(const SPF_ir_modul_t* modul)
+// Der Code aus SSS liegt dazwischen, ohne die Routinen, die die Adresse von errno holen, und ohne die Einstiege aus C
+#define X64_CODE_ANFANG "sss_code_von"
+#define X64_CODE_ENDE   "sss_code_bis"
+// Unter drei abgelegten Werten: 32 Byte Schattenraum, und RSP wieder durch 16 teilbar
+#define X64_FASER_CODE_PLATZ 40
+
+static void
+x64_code_marke(SPF_x64_modul_bau_t* mb, const char* name)
 {
-    for (n64 r = 0; r < bis_sf_anzahl(&modul->routinen); ++r)
-    {
-        const SPF_ir_routine_t* routine = bis_sf_element(&modul->routinen, r);
-        for (n64 b = 0; b < bis_sf_anzahl(&routine->blöcke); ++b)
-        {
-            const SPF_ir_block_t* block = bis_sf_element(&routine->blöcke, b);
-            for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
-            {
-                if (bis_sf_element(&block->anweisungen, a)->op == SPF_IR_OP_FASER_STARTEN)
-                {
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
+    SPF_x64_symbol_t sym = {
+        .name = bis_text((char*)name),
+        .sektion = SPF_X64_SEKT_TEXT,
+        .versatz = spf_x64_kod_position(mb->kod),
+        .ist_global = false,
+        .ist_funktion = false,
+    };
+    bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
 }
 
 static void
@@ -1695,7 +1699,7 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     w32 überwacht = fremd != NULL && rb->mb->startet_fasern && !spf_ir_liefert_fehlerstelle(fremd);
     if (überwacht)
     {
-        x64_fremd_anfang(rb->mb, SPF_X64_RAX);
+        x64_fremd_anfang(rb->mb);
     }
 
     // SysV: Bei C-variadischen Aufrufen enthält AL die Zahl der benutzten Vektorregister (RAX ist hier kein Argument)
@@ -3005,6 +3009,15 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_push(kod, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
             spf_x64_push(kod, SPF_X64_RAX);
+            if (ia->op == SPF_IR_OP_FASER_STARTEN)
+            {
+                // Erst jetzt: Die Operanden können in Registern gelegen haben, die der Aufruf ändern darf
+                spf_x64_sub_ri32(kod, SPF_X64_RSP, X64_FASER_CODE_PLATZ);
+                spf_x64_lea_rip_relok(kod, spf_x64_abi_int_arg_reg(ziel, 0), bis_text(X64_CODE_ANFANG), 0);
+                spf_x64_lea_rip_relok(kod, spf_x64_abi_int_arg_reg(ziel, 1), bis_text(X64_CODE_ENDE), 0);
+                spf_x64_call_relok(kod, bis_text("sss_rt_faser_code"));
+                spf_x64_add_ri32(kod, SPF_X64_RSP, X64_FASER_CODE_PLATZ);
+            }
             spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 2));
             spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 1));
             spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 0));
@@ -4484,9 +4497,14 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
         // SSS liefert die Adresse des 8-Byte-Option-Slots; C erwartet den Zeigerwert direkt
         spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RAX, 0);
     }
-    if (mb->startet_fasern && !ist_export)
+    if (mb->startet_fasern)
     {
-        x64_fremd_anfang(mb, SPF_X64_R11); // zurück in C; am Anfang hat sss_rt_callback_betreten es gelöscht
+        // Der Platz der Argumente ist wieder frei
+        spf_x64_mov_mr64(kod, SPF_X64_RSP, int_basis, SPF_X64_RAX);
+        spf_x64_movsd_mx(kod, SPF_X64_RSP, gleit_basis, SPF_X64_XMM0);
+        spf_x64_call_relok(kod, bis_text("sss_rt_callback_verlassen"));
+        spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RSP, int_basis);
+        spf_x64_movsd_xm(kod, SPF_X64_XMM0, SPF_X64_RSP, gleit_basis);
     }
 
     spf_x64_add_ri32(kod, SPF_X64_RSP, rahmen);
@@ -4604,7 +4622,7 @@ spf_x64_übersetzen_ziel(
     bis_sf_init(&mb.symbole);
     bis_sf_init(&mb.insp.routinen);
     mb.insp.voll = modul->inspektion;
-    mb.startet_fasern = x64_startet_fasern(modul);
+    mb.startet_fasern = spf_ir_startet_fasern(modul);
 
     // 1. Eindeutige ASCII-Symbolnamen für alle Routinen anlegen (sss_fn_<id>)
     n64 rout_anz = bis_sf_anzahl(&modul->routinen);
@@ -4764,10 +4782,16 @@ spf_x64_übersetzen_ziel(
     }
 
     // 5. Alle Routinen in x86-64-Maschinencode übersetzen
-    for (n64 ri = 0; ri < rout_anz; ++ri)
+    // Mit Fasern in zwei Durchgängen: zuerst die, in denen keine unterbrochen werden darf
+    for (n64 nr = 0; nr < (mb.startet_fasern ? 2 * rout_anz : rout_anz); ++nr)
     {
+        n64 ri = nr % rout_anz;
+        if (mb.startet_fasern && nr == rout_anz)
+        {
+            x64_code_marke(&mb, X64_CODE_ANFANG);
+        }
         SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
-        if (r->ist_fremd)
+        if (r->ist_fremd || (mb.startet_fasern && spf_ir_holt_fehlerstelle(modul, r) != (nr < rout_anz)))
         {
             continue;
         }
@@ -4789,6 +4813,11 @@ spf_x64_übersetzen_ziel(
             return NULL;
         }
         mb.statistik.routinen_übersetzt += 1;
+    }
+
+    if (mb.startet_fasern)
+    {
+        x64_code_marke(&mb, X64_CODE_ENDE);
     }
 
     // 6. Einstiegsroutine `sss_einstieg` und `sss_faden_schale` erzeugen

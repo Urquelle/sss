@@ -215,10 +215,10 @@ Ausführen || () -> G32
   läuft nicht.
 - **Gemeinsam mit Fäden:** Alle Sperren, `Kanal`, `Wähle` und `Parallel/Schlafen` halten in einer Faser nur die Faser an.
   Fäden und Fasern dürfen sich dieselbe Sperre und denselben Kanal teilen.
-- `Faser/Nachgeben()` lässt andere Fasern an die Reihe. Das braucht in nativen Programmen eine Faser, die lange rechnet; die
-  VM wechselt dann von selbst.
-- **Sie wechseln den Faden:** Nach jedem Warten und nach jedem Aufruf in C kann eine Faser auf einem anderen Faden
-  weiterlaufen. C-Bibliotheken, die an einem Faden hängen, etwa Fenster, COM oder OpenGL, gehören in einen echten Faden.
+- **Lange rechnen:** Warten andere Fasern, wird eine nach rund 10 ms Rechnen unterbrochen, auch mitten in einer
+  Endlosschleife. Im Code ist dafür nichts nötig. `Faser/Nachgeben()` lässt andere früher an die Reihe.
+- **Sie wechseln den Faden:** Nach jedem Warten, nach jedem Aufruf in C und nach jeder Unterbrechung kann eine Faser auf
+  einem anderen Faden weiterlaufen. C-Bibliotheken, die an einem Faden hängen, etwa Fenster, COM oder OpenGL, gehören in einen echten Faden.
 - **Speicher:** Eine wartende Faser belegt nativ rund 10 KB, in der VM rund 30 KB. `Starten(routine; daten; stapel)` ändert den Platz für lokale
   Variablen, ohne Angabe 1 MiB; belegt wird nur, was sie benutzt.
 - **Viele Fasern unter Linux:** Bei `vm.max_map_count = 65530`, der Vorgabe vieler Systeme, reicht es für rund 32.000. Danach
@@ -254,9 +254,13 @@ final Faser/Freigeben().
 ## hier die Aufrufe, die zusammengehören
 ```
 
-Dazwischen darf die Faser nicht warten, etwa an einer `Sperre` oder auf das Netz; das ist ein Laufzeitfehler. Die Aufrufe
-lassen sich schachteln, und in einem Faden bewirken sie nichts. Für `errno` und `GetLastError` ist nichts nötig, beide wandern
+Dazwischen wird die Faser nicht unterbrochen. Sie darf aber auch nicht warten, etwa an einer `Sperre` oder auf das Netz; das
+ist ein Laufzeitfehler. Die Aufrufe lassen sich schachteln, und in einem Faden bewirken sie nichts. Für `errno` und `GetLastError` ist nichts nötig, beide wandern
 mit der Faser. Ein vollständiges Beispiel ist `d/beispiel_faser_c.sss`.
+
+Ruft C eine Routine aus SSS zurück, bleibt die Faser bis zu deren Ende auf ihrem Faden, solange sie dort nicht wartet. Auch
+dort und in C selbst wird sie nicht unterbrochen: Wer lange in einem Rückruf rechnet, belegt solange einen Arbeiterfaden. Unter Linux unterbricht die
+Laufzeit mit dem Signal `SIGURG`; selten meldet ein Systemaufruf in C deshalb `EINTR`.
 
 ## Einen Speicherwirt teilen
 

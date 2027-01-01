@@ -49,10 +49,18 @@ void* sss_rt_callback_betreten(void);
 void* sss_rt_export_betreten(const sss_rt_modul_t* modul);
 
 // Startet das Programm Fasern (SSS_BEFEHL_FASER_STARTEN), gehören sie um jeden Aufruf einer fremden Routine, außer um die, die
-// die Adresse von errno holen (»_errno«, »__errno_location«), und sss_rt_fremd_anfang auch ans Ende eines Rückrufs. Nach
-// sss_rt_fremd_ende läuft die Faser vielleicht auf einem anderen Faden
+// die Adresse von errno holen (»_errno«, »__errno_location«). Nach sss_rt_fremd_ende läuft die Faser vielleicht auf einem
+// anderen Faden
 void sss_rt_fremd_anfang(void);
 void sss_rt_fremd_ende(void);
+// In Programmen mit Fasern am Ende jedes Einstiegs aus C, auch eines Exports. Bis dahin bleibt die Faser auf ihrem Faden
+void sss_rt_callback_verlassen(void);
+// Der Überwacher unterbricht Fasern, die lange rechnen. Entweder nennt das Backend vor sss_rt_faser_starten den Maschinencode,
+// in dem er sie an jedem Befehl anhalten darf: Dort steht kein Wert, der dem Faden gehört, und unter RSP liegt nichts. Oder der
+// Code ruft in Schleifen sss_rt_faser_unterbrechen, sobald sss_rt_faser_bitte nicht 0 ist
+void sss_rt_faser_code(const void* anfang, const void* ende);
+extern int32_t sss_rt_faser_bitte;
+void sss_rt_faser_unterbrechen(void);
 
 // --- Fallen und Meldungen ------------------------------------------------------------------------
 

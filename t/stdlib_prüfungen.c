@@ -257,6 +257,7 @@ stdlib_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfe
     (void)prüfer;
     static const char* const programme[] = {
         "t/stdlib/faser.sss", "t/stdlib/faser_stapel.sss", "t/stdlib/faser_blockiert.sss",
+        "t/stdlib/faser_rechnen.sss",
     };
     for (size_t i = 0; i < sizeof(programme) / sizeof(programme[0]); ++i)
     {
@@ -444,6 +445,14 @@ stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_final_rückgabe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/final_rueckgabe.sss");
 }
 
 Prüfung_Ergebnis
@@ -2407,6 +2416,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Programmargumente in der VM"), stdlib_prüfer_argumente_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»final« ändert den Rückgabewert nicht mehr"), stdlib_prüfer_final_rückgabe_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Parameter mit mehreren Namen, feste Bool-Werte"), stdlib_prüfer_parameter_namen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Signaturen mit dem eigenen Typ"), stdlib_prüfer_generik_signatur_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: impl, Vertrag, Vorgabe, Module, Einbettung"), stdlib_prüfer_generische_methoden_prüfen, ausgabe);

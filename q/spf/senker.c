@@ -1404,6 +1404,21 @@ senker_modul_symbol_suchen(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name)
     return NULL;
 }
 
+// Vor dem `final` beim Verlassen der Routine: Ein Verbund ist hier nur eine Adresse, und was dort steht, darf das `final` schon
+// ändern oder mit `Entsperren` anderen überlassen. Zurück geht der Wert von vorher, wie bei einer Zahl
+static g32
+senker_vor_final_sichern(SPF_senker_t* s, g32 wert, SEM_datentyp_t* dt)
+{
+    if (wert == SPF_IR_WERT_UNGÜLTIG || s->final_aktiv || bis_sf_anzahl(&s->final_stapel) == 0 ||
+        !senker_ist_aggregat(dt) || senker_block_abgeschlossen(s))
+    {
+        return wert;
+    }
+    g32 platz = senker_emit_alloka(s, senker_datentyp_größe(dt));
+    senker_emit_kopieren(s, platz, wert, senker_datentyp_größe(dt));
+    return platz;
+}
+
 static void
 senker_final_ausführen_bis(SPF_senker_t* s, n64 ziel_tiefe)
 {
@@ -4678,6 +4693,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     err_val = err_sicher_slot;
                 }
                 err_val = senker_oder_ergo_wandeln(s, err_val, umg_err_dt, wandle_sym, wandle_name);
+                err_val = senker_vor_final_sichern(s, err_val, umg_err_dt);
                 senker_final_ausführen_bis(s, 0);
                 if (umg_k <= 1)
                 {
@@ -4749,6 +4765,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 err_val = err_sicher_slot;
             }
             err_val = senker_oder_ergo_wandeln(s, err_val, umg_err_dt, wandle_sym, wandle_name);
+            err_val = senker_vor_final_sichern(s, err_val, umg_err_dt);
             senker_final_ausführen_bis(s, 0);
             if (umg_k <= 1)
             {
@@ -5336,6 +5353,7 @@ senker_oder_ergo_fehler_prüfen(
         s, err_val, umg_err_dt,
         oder_ergo->ausdruck->oder_ergo.wandle_sym,
         oder_ergo->ausdruck->oder_ergo.wandle_name);
+    err_val = senker_vor_final_sichern(s, err_val, umg_err_dt);
     senker_final_ausführen_bis(s, 0);
     if (umg_k <= 1)
     {
@@ -5860,7 +5878,7 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         continue;
                     }
                     SEM_datentyp_t* sdt = *(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, ziel);
-                    vals[ziel] = senker_ausdruck_mit_zieltyp_senken(s, e->ausdruck, sdt);
+                    vals[ziel] = senker_vor_final_sichern(s, senker_ausdruck_mit_zieltyp_senken(s, e->ausdruck, sdt), sdt);
                     gesetzt[ziel] = 1;
                 }
                 for (g32 r = 0; r < erw_anz; ++r)
@@ -5880,7 +5898,7 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             if (anw->res.ausdruck != NULL && syn_ausdruck_gültig(anw->res.ausdruck))
             {
                 SEM_datentyp_t* ret_dt = (r_dt != NULL) ? r_dt->routine.rückgabe : NULL;
-                wert = senker_ausdruck_mit_zieltyp_senken(s, anw->res.ausdruck, ret_dt);
+                wert = senker_vor_final_sichern(s, senker_ausdruck_mit_zieltyp_senken(s, anw->res.ausdruck, ret_dt), ret_dt);
             }
             senker_final_ausführen_bis(s, 0);
             senker_emit_rückgabe(s, wert);

@@ -59,9 +59,15 @@ void sss_rt_adresse_wecken(const int64_t* adresse, int64_t anzahl) { (void)adres
 int64_t sss_rt_faser_dienst(int64_t welcher, int64_t argument) { (void)welcher; (void)argument; return 0; }
 void sss_rt_fremd_anfang(void) { }
 void sss_rt_fremd_ende(void) { }
+void sss_rt_callback_verlassen(void) { }
+void sss_rt_faser_code(const void* anfang, const void* ende) { (void)anfang; (void)ende; }
+void sss_rt_faser_unterbrechen(void) { }
+static void sss_faser_am_faden(int dazu) { (void)dazu; }
+static void sss_faser_nicht_in_c(void) { }
 #if !defined(SSS_RT_BIBLIOTHEK)
 static int64_t sss_faser_lebende(void) { return 0; }
 #endif
+int32_t sss_rt_faser_bitte = 0;
 
 #else
 
@@ -113,6 +119,11 @@ void __sanitizer_finish_switch_fiber(void* ablage, const void** unten, size_t* g
 #define SSS_ÜBERWACHER_KURZ    250000LL   // Abstand zweier Runden in ns, nachdem jemand seinen Platz verloren hat
 #define SSS_ÜBERWACHER_LANG    10000000LL // verdoppelt sich bis hierhin
 #define SSS_ÜBERWACHER_RUHE    100        // nach so vielen Runden mit einem schlafenden Arbeiterfaden schläft auch er
+// Die beiden setzt auch t/faser_laufzeit.c, um zu prüfen
+#if !defined(SSS_FASER_ANTEIL)
+#define SSS_FASER_ANTEIL       10000000LL // so lange darf eine Faser rechnen, wenn andere warten, ns
+#define SSS_FASER_IMMER        0          // 1: auch, wenn niemand wartet
+#endif
 #define SSS_NETZ_EREIGNISSE    64 // so viele nimmt ein Arbeiterfaden auf einmal
 #define SSS_NETZ_BLOCK         64 // so viele Punkte werden auf einmal angelegt
 #define SSS_NETZ_GEDULD        1000000000LL // so lange darf ein Abbruch am Ende eines VM-Laufs dauern, ns
@@ -122,6 +133,13 @@ void __sanitizer_finish_switch_fiber(void* ablage, const void** unten, size_t* g
 #define SSS_FASER_WECHSEL 1
 #else
 #define SSS_FASER_WECHSEL 0
+#endif
+
+// Die VM wechselt selbst, wenn eine Faser zu lange rechnet (q/spf/vm_faser.c)
+#if !defined(SSS_FASER_VM) && SSS_FASER_WECHSEL && defined(__x86_64__)
+#define SSS_FASER_SIGNALE 1
+#else
+#define SSS_FASER_SIGNALE 0
 #endif
 
 #if !defined(SSS_FASER_VM)
@@ -136,6 +154,7 @@ typedef struct sss_faser_t
     struct sss_arbeiter_t* arbeiter; // der sie gerade ausführt
     sss_faser_grund_e grund;
     int zusammengehalten; // > 0: bleibt auf ihrem Arbeiterfaden (SSS_FASER_DIENST_ZUSAMMENHALTEN)
+    int am_faden; // > 0: bleibt dort, darf aber warten (sss_faser_am_faden)
     sss_faser_sperre_t* sperre; // PARKT: gibt der Arbeiterfaden nach dem Wechsel frei
 #if !defined(SSS_FASER_VM)
     void* routine;
@@ -194,6 +213,10 @@ typedef struct sss_platz_t
     // Nur der Überwacher, sobald alle angelegt sind
     struct sss_arbeiter_t* arbeiter;
     uint64_t gesehen; // `lauf`, als hier zuletzt C lief, sonst 0
+    uint64_t rechnet; // `lauf`, der seit `seit` zu sehen ist
+    int64_t seit;
+    int gebeten;      // ihn schon zu unterbrechen versucht
+    uint64_t bitte;   // atomar: diesen `lauf` soll sss_rt_faser_unterbrechen anhalten
     // Nur unter sss_schlaf_sperre
     sss_faser_bedingung_t weckruf;
     int geweckt;
@@ -207,7 +230,13 @@ typedef struct sss_arbeiter_t
     void* kontext;
     sss_faser_t* läuft;
     sss_platz_t* platz;       // NULL: keiner. Ist er verloren, steht er hier noch, bis die Faser anhält
-    sss_fremd_stand_t* stand; // atomar: seiner, NULL: noch nicht so weit
+    sss_fremd_stand_t* stand; // atomar: seiner, NULL: noch nicht so weit; `faden` gilt erst danach
+    uint64_t unterbrochen_bei; // dort geht es weiter, sobald sss_faser_unterbrochen es abgeholt hat
+#if defined(_WIN32) || defined(WIN32)
+    HANDLE faden;
+#else
+    pthread_t faden;
+#endif
     // Nur unter sss_ersatz_sperre
     sss_faser_bedingung_t weckruf;
     int neu; // wartet auf einen Platz, ohne in sss_ersatz zu stehen
@@ -265,6 +294,7 @@ static int64_t sss_schläfer_anzahl = 0; // atomar lesbar
 static int64_t sss_suchende = 0;        // atomar: Arbeiterfäden, die geweckt wurden und noch nichts gefunden haben
 static sss_faser_bedingung_t sss_überwacher_weckruf;
 static int sss_überwacher_ruht = 0; // bis niemand mehr schläft
+static int64_t sss_unterbrechungen = 0; // atomar, nur zum Prüfen
 
 static sss_faser_sperre_t sss_ersatz_sperre;
 static sss_arbeiter_t* sss_ersatz = NULL; // ohne Platz, warten auf einen
@@ -394,7 +424,11 @@ sss_faser_diese(void)
 __attribute__((noinline)) static sss_fremd_stand_t*
 sss_fremd_stand_dieser(void)
 {
+#if !defined(SSS_FASER_VM) && (defined(_WIN32) || defined(WIN32))
+    sss_fremd_stand_t* erg = (sss_fremd_stand_t*)((uint8_t*)NtCurrentTeb() + sss_rt_fremd_versatz);
+#else
     sss_fremd_stand_t* erg = &sss_rt_fremd_stand;
+#endif
     __asm__ volatile("" : "+r"(erg) : : "memory");
     return erg;
 }
@@ -493,7 +527,20 @@ __attribute__((used)) void
 sss_faser_aus_c(void)
 {
     sss_faser_t* f = sss_faser_diese();
-    if (f != NULL && f->zusammengehalten == 0) sss_faser_anhalten(f, SSS_FASER_GIBT_NACH);
+    if (f != NULL && f->zusammengehalten == 0 && f->am_faden == 0) sss_faser_anhalten(f, SSS_FASER_GIBT_NACH);
+}
+
+static void
+sss_faser_am_faden(int dazu)
+{
+    sss_faser_t* f = sss_faser_diese();
+    if (f != NULL) f->am_faden += dazu;
+}
+
+static void
+sss_faser_nicht_in_c(void)
+{
+    __atomic_store_n(&sss_fremd_stand_dieser()->in_c, 0, __ATOMIC_RELAXED);
 }
 
 #if defined(__x86_64__)
@@ -1630,6 +1677,11 @@ sss_arbeiter_laufen(sss_arbeiter_t* a)
     stack_t eigener = { .ss_sp = a->signalstapel, .ss_size = größe };
     if (eigener.ss_sp != NULL) sigaltstack(&eigener, NULL);
 #endif
+#if defined(_WIN32) || defined(WIN32)
+    a->faden = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, GetCurrentThreadId());
+#else
+    a->faden = pthread_self();
+#endif
     __atomic_store_n(&a->stand, sss_fremd_stand_dieser(), __ATOMIC_RELEASE);
     while (__atomic_load_n(&a->platz, __ATOMIC_ACQUIRE) != NULL || sss_arbeiter_ruhen(a))
     {
@@ -1640,6 +1692,7 @@ sss_arbeiter_laufen(sss_arbeiter_t* a)
     sss_arbeiter_eigener = NULL;
 #if defined(_WIN32) || defined(WIN32)
     ConvertFiberToThread();
+    if (a->faden != NULL) CloseHandle(a->faden);
 #else
     stack_t keiner = { .ss_flags = SS_DISABLE };
     sigaltstack(&keiner, NULL);
@@ -1712,10 +1765,255 @@ sss_arbeiter_starten(sss_platz_t* p)
 }
 // }}}
 
+// Unterbrechen {{{
+// Der Überwacher hält eine Faser mitten im Code aus SSS an: unter Linux mit einem Signal, unter Windows mit SuspendThread. Der
+// Faden macht dann in sss_faser_unterbrochen_einstieg weiter, und der hält die Faser an wie Nachgeben. Erlaubt ist das nur
+// zwischen sss_code_anfang und sss_code_ende: In C, in der Laufzeit und im Zeitplaner hängt etwas am Faden oder an einer Sperre.
+//
+// Erzeugtes C (d/erweiterungen/clang.c) nennt keinen Bereich, denn es behält fadenlokale Adressen. Es fragt selbst an jeder
+// Schleife nach `sss_rt_faser_bitte`.
+
+#if defined(SSS_FASER_VM)
+static
+#endif
+int32_t sss_rt_faser_bitte = 0; // atomar: Ein Arbeiterfaden soll sss_rt_faser_unterbrechen rufen
+
+#if !defined(SSS_FASER_VM)
+static uint64_t sss_code_anfang = 0;
+static uint64_t sss_code_ende = 0;
+
+// Nennt vor jeder neuen Faser den Code, in dem sie unterbrochen werden darf
+void
+sss_rt_faser_code(const void* anfang, const void* ende)
+{
+    if (__atomic_load_n(&sss_code_ende, __ATOMIC_ACQUIRE) != 0) return;
+    __atomic_store_n(&sss_code_anfang, (uint64_t)(uintptr_t)anfang, __ATOMIC_RELAXED);
+    __atomic_store_n(&sss_code_ende, (uint64_t)(uintptr_t)ende, __ATOMIC_RELEASE);
+}
+
+void
+sss_rt_faser_unterbrechen(void)
+{
+    sss_arbeiter_t* a = sss_arbeiter_dieser();
+    if (a == NULL || a->platz == NULL) return;
+    uint64_t lauf = __atomic_load_n(&a->platz->lauf, __ATOMIC_RELAXED);
+    if (__atomic_load_n(&a->platz->bitte, __ATOMIC_RELAXED) != lauf) return;
+    __atomic_fetch_add(&sss_unterbrechungen, 1, __ATOMIC_RELAXED);
+    sss_faser_aus_c();
+}
+#endif
+
+#if SSS_FASER_SIGNALE
+#define SSS_XSAVE_PLATZ 2816 // Kopf und alle Teile bis AVX-512
+#define SSS_XSAVE_TEILE 0xE7 // x87, SSE, AVX und die drei von AVX-512
+__attribute__((used)) uint32_t sss_xsave_maske = 0; // 0: Der Prozessor kann es nicht, dann wird niemand unterbrochen
+
+static void
+sss_cpuid(uint32_t blatt, uint32_t teil, uint32_t r[4])
+{
+    __asm__ volatile("cpuid" : "=a"(r[0]), "=b"(r[1]), "=c"(r[2]), "=d"(r[3]) : "a"(blatt), "c"(teil));
+}
+
+// Ob die Faser `f` an der Stelle `rip` stehen bleiben darf. Nur auf ihrem Faden oder solange er angehalten ist
+static int
+sss_unterbrechbar(const sss_arbeiter_t* a, uint64_t rip)
+{
+    const sss_faser_t* f = a->läuft;
+    return rip >= __atomic_load_n(&sss_code_anfang, __ATOMIC_RELAXED) && rip < __atomic_load_n(&sss_code_ende, __ATOMIC_ACQUIRE) &&
+        f != NULL && f->zusammengehalten == 0 && f->am_faden == 0 && __atomic_load_n(&a->stand->in_c, __ATOMIC_RELAXED) == 0;
+}
+
+__attribute__((used)) void
+sss_faser_unterbrochen(uint64_t* weiter)
+{
+    sss_arbeiter_t* a = sss_arbeiter_dieser();
+    *weiter = a->unterbrochen_bei;
+    __atomic_fetch_add(&sss_unterbrechungen, 1, __ATOMIC_RELAXED);
+    sss_faser_anhalten(a->läuft, SSS_FASER_GIBT_NACH);
+}
+
+// Sichert alle Register samt Flags und Bündeln. Der erste Befehl liest, was oben auf dem Stapel steht, bevor er schreibt: So
+// trifft er unter Windows die Schutzseite, auch wenn die Routine ihren Rahmen gerade erst angelegt und noch nicht berührt hat.
+void sss_faser_unterbrochen_einstieg(void);
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".globl sss_faser_unterbrochen_einstieg\n"
+#if defined(_WIN32) || defined(WIN32)
+    ".def sss_faser_unterbrochen_einstieg; .scl 2; .type 32; .endef\n"
+#else
+    ".hidden sss_faser_unterbrochen_einstieg\n"
+    ".hidden sss_faser_unterbrochen\n"
+    ".hidden sss_xsave_maske\n"
+    ".type sss_faser_unterbrochen_einstieg, @function\n"
+#endif
+    "sss_faser_unterbrochen_einstieg:\n"
+    "    pushq (%rsp)\n" // Platz für die Rücksprungadresse
+    "    pushfq\n"
+    "    pushq %rax\n"
+    "    pushq %rcx\n"
+    "    pushq %rdx\n"
+    "    pushq %rbx\n"
+    "    pushq %rbp\n"
+    "    pushq %rsi\n"
+    "    pushq %rdi\n"
+    "    pushq %r8\n"
+    "    pushq %r9\n"
+    "    pushq %r10\n"
+    "    pushq %r11\n"
+    "    pushq %r12\n"
+    "    pushq %r13\n"
+    "    pushq %r14\n"
+    "    pushq %r15\n"
+    "    movq %rsp, %rbp\n"
+    "    cld\n"
+    "    subq $2816, %rsp\n"
+    "    andq $-64, %rsp\n"
+    "    xorl %eax, %eax\n"
+    "    movq %rax, 512(%rsp)\n" // der Kopf muss vorher leer sein
+    "    movq %rax, 520(%rsp)\n"
+    "    movq %rax, 528(%rsp)\n"
+    "    movq %rax, 536(%rsp)\n"
+    "    movq %rax, 544(%rsp)\n"
+    "    movq %rax, 552(%rsp)\n"
+    "    movq %rax, 560(%rsp)\n"
+    "    movq %rax, 568(%rsp)\n"
+    "    movl sss_xsave_maske(%rip), %eax\n"
+    "    xorl %edx, %edx\n"
+    "    xsave64 (%rsp)\n"
+#if defined(_WIN32) || defined(WIN32)
+    "    leaq 128(%rbp), %rcx\n"
+#else
+    "    leaq 128(%rbp), %rdi\n"
+#endif
+    "    subq $64, %rsp\n" // Schattenraum
+    "    callq sss_faser_unterbrochen\n"
+    "    addq $64, %rsp\n"
+    "    movl sss_xsave_maske(%rip), %eax\n"
+    "    xorl %edx, %edx\n"
+    "    xrstor64 (%rsp)\n"
+    "    movq %rbp, %rsp\n"
+    "    popq %r15\n"
+    "    popq %r14\n"
+    "    popq %r13\n"
+    "    popq %r12\n"
+    "    popq %r11\n"
+    "    popq %r10\n"
+    "    popq %r9\n"
+    "    popq %r8\n"
+    "    popq %rdi\n"
+    "    popq %rsi\n"
+    "    popq %rbp\n"
+    "    popq %rbx\n"
+    "    popq %rdx\n"
+    "    popq %rcx\n"
+    "    popq %rax\n"
+    "    popfq\n"
+    "    retq\n"
+#if !defined(_WIN32) && !defined(WIN32)
+    ".size sss_faser_unterbrochen_einstieg, .-sss_faser_unterbrochen_einstieg\n"
+#endif
+);
+
+#if !defined(_WIN32) && !defined(WIN32)
+#define SSS_UNTERBRECHEN_SIGNAL SIGURG // wie Go: Ohne Behandlung bewirkt es nichts
+#define SSS_REG_RSP 15 // REG_RSP und REG_RIP gibt es nur mit _GNU_SOURCE
+#define SSS_REG_RIP 16
+static struct sigaction sss_unterbrechen_vorher;
+
+static void
+sss_unterbrechen_signal(int signal, siginfo_t* angaben, void* kontext)
+{
+    sss_arbeiter_t* a = sss_arbeiter_dieser();
+    if (a == NULL)
+    {
+        // Nicht von uns
+        if (sss_unterbrechen_vorher.sa_flags & SA_SIGINFO) sss_unterbrechen_vorher.sa_sigaction(signal, angaben, kontext);
+        else if (sss_unterbrechen_vorher.sa_handler != SIG_DFL && sss_unterbrechen_vorher.sa_handler != SIG_IGN)
+        {
+            sss_unterbrechen_vorher.sa_handler(signal);
+        }
+        return;
+    }
+    greg_t* register_stand = ((ucontext_t*)kontext)->uc_mcontext.gregs;
+    uint64_t rip = (uint64_t)register_stand[SSS_REG_RIP];
+    if (!sss_unterbrechbar(a, rip)) return;
+    a->unterbrochen_bei = rip;
+    register_stand[SSS_REG_RIP] = (greg_t)(uintptr_t)sss_faser_unterbrochen_einstieg;
+}
+#endif
+#endif
+
+// Einmal, bevor der erste Arbeiterfaden läuft
+static void
+sss_unterbrechen_vorbereiten(void)
+{
+#if !defined(SSS_FASER_VM) && (defined(_WIN32) || defined(WIN32))
+    DWORD platz = TlsAlloc();
+    // Nur die ersten 64 liegen im TEB selbst
+    if (platz < 64) sss_rt_fremd_versatz = 0x1480u + 8u * (uint32_t)platz;
+#endif
+#if SSS_FASER_SIGNALE
+    uint32_t r[4] = {0};
+    sss_cpuid(1, 0, r);
+    if ((r[2] & (1u << 27)) == 0) return; // OSXSAVE
+    uint32_t unten = 0;
+    uint32_t oben = 0;
+    __asm__ volatile("xgetbv" : "=a"(unten), "=d"(oben) : "c"(0));
+    uint32_t maske = unten & SSS_XSAVE_TEILE;
+    for (uint32_t i = 2; i < 8; ++i)
+    {
+        if ((maske & (1u << i)) == 0) continue;
+        sss_cpuid(0xD, i, r);
+        if (r[0] + r[1] > SSS_XSAVE_PLATZ) return;
+    }
+    sss_xsave_maske = maske;
+#if !defined(_WIN32) && !defined(WIN32)
+    struct sigaction behandlung = { .sa_sigaction = sss_unterbrechen_signal, .sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART };
+    sigemptyset(&behandlung.sa_mask);
+    sigaction(SSS_UNTERBRECHEN_SIGNAL, &behandlung, &sss_unterbrechen_vorher);
+#endif
+#endif
+}
+
+// Hält die Faser an, die auf `p` seit `lauf` rechnet, wenn sie gerade an einer erlaubten Stelle steht. Nur der Überwacher
+static void
+sss_platz_unterbrechen(sss_platz_t* p, uint64_t lauf)
+{
+    sss_arbeiter_t* a = p->arbeiter; // er hat den Platz, also gibt es ihn
+#if SSS_FASER_SIGNALE
+    if (sss_xsave_maske != 0 && __atomic_load_n(&sss_code_ende, __ATOMIC_ACQUIRE) != 0)
+    {
+#if defined(_WIN32) || defined(WIN32)
+        if (a->faden == NULL || SuspendThread(a->faden) == (DWORD)-1) return;
+        CONTEXT k;
+        k.ContextFlags = CONTEXT_CONTROL;
+        // Erst GetThreadContext wartet, bis er wirklich steht
+        if (GetThreadContext(a->faden, &k) && __atomic_load_n(&p->lauf, __ATOMIC_ACQUIRE) == lauf && sss_unterbrechbar(a, k.Rip))
+        {
+            a->unterbrochen_bei = k.Rip;
+            k.Rip = (DWORD64)(uintptr_t)sss_faser_unterbrochen_einstieg;
+            SetThreadContext(a->faden, &k);
+        }
+        ResumeThread(a->faden);
+#else
+        (void)lauf;
+        pthread_kill(a->faden, SSS_UNTERBRECHEN_SIGNAL);
+#endif
+        return;
+    }
+#endif
+    (void)a;
+    __atomic_store_n(&p->bitte, lauf, __ATOMIC_RELAXED);
+    __atomic_store_n(&sss_rt_faser_bitte, 1, __ATOMIC_RELAXED);
+}
+// }}}
+
 // Überwacher {{{
 // Ein eigener Faden. Er greift nur ein, wenn kein Arbeiterfaden schläft, denn sonst findet der die Arbeit: Er stiehlt sie dem,
-// der feststeckt, und wartet auf Fristen und Netz. Wer in zwei Runden hintereinander mit derselben Faser in C steckt, verliert
-// seinen Platz. Ob es noch derselbe Aufruf ist, spielt keine Rolle; die Faser hat den Platz dann jedenfalls lange genug.
+// der feststeckt oder rechnet, und wartet auf Fristen und Netz. Wer länger als SSS_FASER_ANTEIL rechnet, wird unterbrochen.
+// Wer in zwei Runden hintereinander mit derselben Faser in C steckt, verliert seinen Platz. Ob es noch derselbe Aufruf ist,
+// spielt keine Rolle; die Faser hat den Platz dann jedenfalls lange genug.
 
 static void
 sss_überwacher_schlafen(int64_t nanos, void* uhr)
@@ -1808,16 +2106,19 @@ sss_überwacher_laufen(void)
 #if !defined(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION)
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
 #endif
+    // Rechnen alle Kerne, müsste er sonst selbst auf einen warten. Er schläft fast immer
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     uhr = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
 #endif
     int64_t abstand = SSS_ÜBERWACHER_KURZ;
     int ruhig = 0;
     for (;;)
     {
-        sss_überwacher_schlafen(abstand, uhr);
+        sss_überwacher_schlafen(SSS_FASER_IMMER && abstand > SSS_FASER_ANTEIL ? SSS_FASER_ANTEIL : abstand, uhr);
         abstand = abstand * 2 > SSS_ÜBERWACHER_LANG ? SSS_ÜBERWACHER_LANG : abstand * 2;
 
-        if (__atomic_load_n(&sss_schläfer_anzahl, __ATOMIC_SEQ_CST) > 0)
+        __atomic_store_n(&sss_rt_faser_bitte, 0, __ATOMIC_RELAXED);
+        if (!SSS_FASER_IMMER && __atomic_load_n(&sss_schläfer_anzahl, __ATOMIC_SEQ_CST) > 0)
         {
             ruhig += 1;
             if (ruhig < SSS_ÜBERWACHER_RUHE) continue;
@@ -1834,6 +2135,7 @@ sss_überwacher_laufen(void)
         }
         ruhig = 0;
         int64_t bedarf = sss_überwacher_bedarf();
+        int64_t jetzt = sss_faser_jetzt();
         for (int i = 0; i < sss_plätze_anzahl; ++i)
         {
             sss_platz_t* p = &sss_plätze[i];
@@ -1843,6 +2145,21 @@ sss_überwacher_laufen(void)
             int in_c = lauf % 2 != 0 && stand != NULL && __atomic_load_n(&stand->in_c, __ATOMIC_RELAXED) != 0;
             int fest = in_c && p->gesehen == lauf;
             p->gesehen = in_c ? lauf : 0;
+            if (p->rechnet != lauf)
+            {
+                p->rechnet = lauf;
+                p->seit = jetzt;
+                p->gebeten = 0;
+            }
+            if (lauf % 2 != 0 && !in_c && stand != NULL && jetzt - p->seit >= SSS_FASER_ANTEIL && (bedarf > 0 || SSS_FASER_IMMER))
+            {
+                sss_platz_unterbrechen(p, lauf);
+                // Er war vielleicht gerade in der Laufzeit; beim ersten Mal gleich noch einmal nachsehen
+                if (!p->gebeten) abstand = SSS_ÜBERWACHER_KURZ;
+                p->gebeten = 1;
+                if (!SSS_FASER_IMMER) bedarf -= 1;
+                continue;
+            }
             if (!fest || bedarf <= 0) continue;
             if (!sss_platz_umbesetzen(p, lauf)) break;
             p->gesehen = 0;
@@ -1905,6 +2222,7 @@ sss_arbeiter_bereitstellen(void)
             sigemptyset(&behandlung.sa_mask);
             sigaction(SIGSEGV, &behandlung, &sss_signal_vorher);
 #endif
+            sss_unterbrechen_vorbereiten();
             for (int64_t i = 0; i < kerne; ++i)
             {
                 alle[i].zufall = (uint32_t)i * 2654435761u + 1u;
@@ -2002,6 +2320,7 @@ sss_rt_faser_starten(void* routine, void* daten, uint64_t stapel_größe, const 
     f->routine = routine;
     f->daten = daten;
     f->zusammengehalten = 0;
+    f->am_faden = 0;
     memcpy(f->umgebung, umgebung, (size_t)sss_umgebung_größe);
     uint32_t index = sss_faden_index_neu();
     memcpy(f->umgebung, &index, sizeof(index));
@@ -2027,7 +2346,8 @@ sss_rt_faser_starten(void* routine, void* daten, uint64_t stapel_größe, const 
 void
 sss_rt_faser_nachgeben(void)
 {
-    sss_faser_aus_c();
+    sss_faser_t* f = sss_faser_diese();
+    if (f != NULL && f->zusammengehalten == 0) sss_faser_anhalten(f, SSS_FASER_GIBT_NACH);
 }
 
 // Um jeden Aufruf in C, in Programmen mit Fasern: So bemerkt der Überwacher, wer dort feststeckt. Das Backend x64 schreibt
@@ -2044,6 +2364,14 @@ sss_rt_fremd_ende(void)
     sss_fremd_stand_t* stand = sss_fremd_stand_dieser();
     __atomic_store_n(&stand->in_c, 0, __ATOMIC_RELAXED);
     if (__atomic_load_n(&stand->ersetzt, __ATOMIC_RELAXED) != 0) sss_faser_aus_c();
+}
+
+// Am Ende jedes Einstiegs aus C, auch eines Exports, in Programmen mit Fasern
+void
+sss_rt_callback_verlassen(void)
+{
+    sss_faser_am_faden(-1);
+    sss_rt_fremd_anfang();
 }
 
 int64_t

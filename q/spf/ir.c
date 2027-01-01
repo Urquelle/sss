@@ -241,8 +241,6 @@ ir_nachfolger(SPF_ir_block_t* b, g32 ziele[2])
     return 0;
 }
 
-// McCabe als Entscheidungen + 1; gleich Kanten - Knoten + 2, wenn alle Ausgänge (`ergo`, Panik) in ein
-// gemeinsames Ende münden. Nur erreichbare Blöcke zählen: der Senker hinterlässt vor der Optimierung tote.
 w32
 spf_ir_liefert_fehlerstelle(const SPF_ir_routine_t* routine)
 {
@@ -251,6 +249,59 @@ spf_ir_liefert_fehlerstelle(const SPF_ir_routine_t* routine)
             bis_text_ist_gleich(routine->fremd_symbol, bis_text("_errno")));
 }
 
+static w32
+ir_ruft_fehlerstelle(const SPF_ir_modul_t* modul, const SPF_ir_routine_t* routine, w32 auch_hülle)
+{
+    for (n64 b = 0; b < bis_sf_anzahl(&routine->blöcke); ++b)
+    {
+        const SPF_ir_block_t* block = bis_sf_element(&routine->blöcke, b);
+        for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&block->anweisungen, a);
+            if (ia->op != SPF_IR_OP_AUFRUF || ia->ganz_wert < 0 || (n64)ia->ganz_wert >= bis_sf_anzahl(&modul->routinen))
+            {
+                continue;
+            }
+            const SPF_ir_routine_t* ziel = bis_sf_element(&modul->routinen, (n64)ia->ganz_wert);
+            if (spf_ir_liefert_fehlerstelle(ziel) ||
+                (auch_hülle && ziel->rückgabe_typ == SPF_IR_TYP_ZEIGER && ir_ruft_fehlerstelle(modul, ziel, false)))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+w32
+spf_ir_holt_fehlerstelle(const SPF_ir_modul_t* modul, const SPF_ir_routine_t* routine)
+{
+    return ir_ruft_fehlerstelle(modul, routine, true);
+}
+
+w32
+spf_ir_startet_fasern(const SPF_ir_modul_t* modul)
+{
+    for (n64 r = 0; r < bis_sf_anzahl(&modul->routinen); ++r)
+    {
+        const SPF_ir_routine_t* routine = bis_sf_element(&modul->routinen, r);
+        for (n64 b = 0; b < bis_sf_anzahl(&routine->blöcke); ++b)
+        {
+            const SPF_ir_block_t* block = bis_sf_element(&routine->blöcke, b);
+            for (n64 a = 0; a < bis_sf_anzahl(&block->anweisungen); ++a)
+            {
+                if (bis_sf_element(&block->anweisungen, a)->op == SPF_IR_OP_FASER_STARTEN)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// McCabe als Entscheidungen + 1; gleich Kanten - Knoten + 2, wenn alle Ausgänge (`ergo`, Panik) in ein
+// gemeinsames Ende münden. Nur erreichbare Blöcke zählen: der Senker hinterlässt vor der Optimierung tote.
 g32
 spf_ir_routine_komplexität(SPF_ir_routine_t* routine)
 {

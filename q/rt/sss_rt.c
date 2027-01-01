@@ -45,7 +45,17 @@ typedef struct
     int32_t in_c;    // führt gerade C aus
     int32_t ersetzt; // hat dabei vielleicht seinen Platz verloren; sieht nach jedem Aufruf nach
 } sss_fremd_stand_t;
+#if defined(_WIN32) || defined(WIN32)
+// Dort braucht der Weg zu einer fadenlokalen Variable mehrere Befehle, und dazwischen könnte die Faser den Faden wechseln.
+// Deshalb liegt der Stand in einem Platz von TlsAlloc: gs:[sss_rt_fremd_versatz]. Vor der ersten Faser liest ihn niemand, so
+// lange ist es ArbitraryUserPointer, den Windows den Programmen überlässt
+uint32_t sss_rt_fremd_versatz = 0x28;
+#else
 _Thread_local sss_fremd_stand_t sss_rt_fremd_stand;
+#endif
+// Zählt an der laufenden Faser, was sie an ihren Faden bindet (sss_faser.h)
+static void sss_faser_am_faden(int dazu);
+static void sss_faser_nicht_in_c(void); // am Anfang eines Einstiegs aus C
 // Textpool: nach sss_rt_init nur noch gelesen, daher gemeinsam
 static const char* const* sss_rt_texte_daten = NULL;
 static const int64_t*     sss_rt_texte_längen = NULL;
@@ -57,6 +67,8 @@ sss_rt_ausrichten(uint64_t wert, uint64_t ausrichtung)
     uint64_t rest = wert % ausrichtung;
     return rest == 0 ? wert : wert + (ausrichtung - rest);
 }
+
+static void sss_rt_abbruch(void); // nach einem Laufzeitfehler
 
 void
 sss_rt_panik_grund(int64_t grund)
@@ -74,14 +86,14 @@ sss_rt_panik_grund(int64_t grund)
     fflush(stdout); // die Ausgabe des Programms steht vor der Meldung
     fprintf(stderr, "%s\n", meldung);
     fflush(stderr);
-    exit(1);
+    sss_rt_abbruch();
 }
 
 void
 sss_rt_panik_ende(void)
 {
     fflush(stdout);
-    exit(1);
+    sss_rt_abbruch();
 }
 
 void
@@ -110,7 +122,7 @@ sss_rt_panik(int64_t text_id)
         fprintf(stderr, "Laufzeitfehler: Panik ausgelöst\n");
     }
     fflush(stderr);
-    exit(1);
+    sss_rt_abbruch();
 }
 
 // Rechnet das Programm mit Bündeln, steht der Aufruf vor allem anderen (x64_einstieg_erzeugen in q/spf/x64.c):
@@ -132,7 +144,7 @@ sss_rt_prozessor_pruefen(void)
         fflush(stdout);
         fprintf(stderr, "Laufzeitfehler: Bündel brauchen einen Prozessor mit SSE4.2 (x86-64-v2)\n");
         fflush(stderr);
-        exit(1);
+        sss_rt_abbruch();
     }
     geprüft = 1;
 #endif
@@ -279,9 +291,11 @@ sss_rt_callback_betreten(void)
         fprintf(stderr,
             "Laufzeitfehler: Callback aus einem Faden, der kein SSS ausführt (Callbacks aus fremden Fäden werden noch nicht unterstützt)\n");
         fflush(stderr);
-        exit(1);
+        sss_rt_abbruch();
     }
-    sss_rt_fremd_stand.in_c = 0;
+    // Darunter liegt ein Rahmen in C, und der rechnet damit, dass der Faden derselbe bleibt
+    sss_faser_am_faden(1);
+    sss_faser_nicht_in_c();
     return sss_rt_umgebung_gemerkt != NULL ? sss_rt_umgebung_gemerkt : sss_rt_umgebung;
 }
 
@@ -474,6 +488,7 @@ sss_rt_ausgabe_anfang(void)
 #else
     flockfile(stdout);
 #endif
+    sss_faser_am_faden(1); // die Sperre gehört dem Faden
 }
 
 void
@@ -485,6 +500,7 @@ sss_rt_ausgabe_ende(void)
 #else
     funlockfile(stdout);
 #endif
+    sss_faser_am_faden(-1);
     sss_rt_fremd_ende();
 }
 
@@ -849,7 +865,7 @@ sss_rt_panik_text(const sss_rt_text_t* text)
     fflush(stdout);
     fprintf(stderr, "Laufzeitfehler: %.*s\n", (int)text->länge, text->länge > 0 ? text->daten : "");
     fflush(stderr);
-    exit(1);
+    sss_rt_abbruch();
 }
 
 void
@@ -1022,7 +1038,7 @@ sss_faden_panik(const char* meldung)
 {
     fprintf(stderr, "Laufzeitfehler: %s\n", meldung);
     fflush(stderr);
-    exit(1);
+    sss_rt_abbruch();
 }
 
 // Läuft nach N32/MAX um; 0 bleibt der Hauptfaden
@@ -1254,7 +1270,24 @@ sss_rt_zustand_setzen(const sss_rt_zustand_t* z)
 
 #if !defined(SSS_RT_BIBLIOTHEK)
 static int64_t sss_faser_lebende(void);
+#endif
 
+static void
+sss_rt_abbruch(void)
+{
+#if !defined(SSS_RT_BIBLIOTHEK)
+    // `exit` räumt die C-Laufzeit ab, in die andere noch schreiben, etwa weil sie im selben Augenblick scheitern
+    if (__atomic_load_n(&sss_fäden_anzahl, __ATOMIC_RELAXED) > 0 || sss_faser_lebende() > 0)
+    {
+        fflush(stdout);
+        fflush(stderr);
+        _Exit(1);
+    }
+#endif
+    exit(1);
+}
+
+#if !defined(SSS_RT_BIBLIOTHEK)
 // Ob er selbst oder einer der Fäden, von denen er abstammt, losgelöst ist und noch läuft oder ob ihn eine Faser gestartet hat (unter `sss_faden_sperre`)
 static int
 sss_faden_gehört_losgelöstem(const sss_faden_t* faden)
@@ -1479,6 +1512,8 @@ sss_rt_export_betreten(const sss_rt_modul_t* modul)
 {
     if (sss_rt_arena != NULL)
     {
+        sss_faser_am_faden(1); // wie in sss_rt_callback_betreten
+        sss_faser_nicht_in_c();
         return sss_rt_umgebung;
     }
 

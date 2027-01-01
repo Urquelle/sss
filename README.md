@@ -1290,6 +1290,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_faser.sss`](d/beispiel_faser.sss) | 10.000 Fasern auf wenigen Fäden, Ergebnisse durch einen Kanal | `e/sss --backend x64 -o e/faser.exe d/beispiel_faser.sss` |
 | [`d/beispiel_faser_c.sss`](d/beispiel_faser_c.sss) | 200 Fasern stecken zugleich in C fest, `Zusammenhalten` | `e/sss d/beispiel_faser_c.sss` |
+| [`d/beispiel_faser_rechnen.sss`](d/beispiel_faser_rechnen.sss) | 200 Fasern rechnen ohne Ende, andere kommen trotzdem an die Reihe | `e/sss --backend x64 --modus schnell -o e/faser_rechnen.exe d/beispiel_faser_rechnen.sss` |
 | [`d/beispiel_faser_http.sss`](d/beispiel_faser_http.sss) | `std/http.sss` in Fasern: Auftragnehmer und 200 Anfragen zugleich | `e/sss d/beispiel_faser_http.sss` |
 | [`d/beispiel_kanal.sss`](d/beispiel_kanal.sss) | `Kanal[T]`: Werte zwischen Fäden weiterreichen | `e/sss d/beispiel_kanal.sss` |
 | [`d/beispiel_auswahl.sss`](d/beispiel_auswahl.sss) | `Wähle`: auf mehrere Kanäle zugleich warten, auch mit Zeitgrenze | `e/sss d/beispiel_auswahl.sss` |

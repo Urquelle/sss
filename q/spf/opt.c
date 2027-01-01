@@ -2769,6 +2769,7 @@ spf_opt_modul_einbetten(
     }
 
     w32 gesamt_geändert = false;
+    w32 fasern = spf_ir_startet_fasern(modul);
 
     for (n64 ri = 0; ri < rout_anz; ++ri)
     {
@@ -2801,6 +2802,12 @@ spf_opt_modul_einbetten(
                     SPF_ir_routine_t* ziel = bis_sf_element(&modul->routinen, (n64)ziel_id);
                     // Ihre Befehle gibt es im Aufrufer nur, wenn er dasselbe voraussetzt
                     if (ziel->prozessor > aufrufer->prozessor || !opt_routine_ist_einbettbar(ziel, aufrufer->id))
+                    {
+                        continue;
+                    }
+
+                    // Wo die Adresse von errno steht, wird keine Faser unterbrochen. Das soll nicht für den ganzen Aufrufer gelten
+                    if (fasern && spf_ir_holt_fehlerstelle(modul, ziel))
                     {
                         continue;
                     }

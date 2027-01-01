@@ -371,7 +371,8 @@ Ausführen || () -> G32
 ## Propagating errors and cleaning up
 
 `oder_ergo` returns early when the last result is an error variant. `final` blocks run on every
-exit, last registered first. `*` discards a value.
+exit, last registered first. By then, whatever follows `ergo` has already been evaluated: after
+`final sperre/Entsperren(). ergo liste[0].` the caller gets the value it had under the lock. `*` discards a value.
 
 ```sss fragment
 Rechne || (a | G32; b | G32) -> (ergebnis | G32; fehler | FehlerOpt = /Nichts)

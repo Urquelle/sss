@@ -11,13 +11,15 @@
 ## einer zu lange dort und haben andere zu tun, bekommen sie einen weiteren Faden. Gleichzeitig wartende Aufrufe in C kosten
 ## also je einen Faden, höchstens 10000.
 ##
-## Datenrennen verhindert der Ersteller nicht: Fasern laufen gleichzeitig, und eine kann nach jedem Warten und nach jedem
-## Aufruf in C auf einem anderen Faden weiterlaufen. Gehören mehrere Aufrufe in C zusammen, weil die Bibliothek sich je Faden
+## Datenrennen verhindert der Ersteller nicht: Fasern laufen gleichzeitig, und eine kann nach jedem Warten, nach jedem
+## Aufruf in C und nach jeder Unterbrechung auf einem anderen Faden weiterlaufen. Gehören mehrere Aufrufe in C zusammen, weil die Bibliothek sich je Faden
 ## etwas merkt, hält `Zusammenhalten` sie auf einem. C-Bibliotheken, die ganz an einem Faden hängen (Fenster, COM, OpenGL),
 ## gehören in einen echten Faden. Für GetLastError und errno ist nichts nötig, beide wandern mit.
 ##
-## Läuft nativ, in der VM und in der REPL. Die VM lässt auch andere an die Reihe, wenn eine Faser lange rechnet; in nativen
-## Programmen braucht das bisher `Nachgeben`. In »#!« und ohne die Erlaubnis für fremden Code ist `Starten` ein
+## Rechnet eine lange und warten andere, wird sie nach rund 10 ms unterbrochen, an jeder Stelle außer in C, in einem Rückruf
+## aus C und zwischen `Zusammenhalten` und `Freigeben`.
+##
+## Läuft nativ, in der VM und in der REPL. In »#!« und ohne die Erlaubnis für fremden Code ist `Starten` ein
 ## Laufzeitfehler, im Erkunder liefert es `FadenFehler`.
 
 #import "std/kern.sss".

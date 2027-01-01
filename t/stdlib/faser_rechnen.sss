@@ -1,0 +1,95 @@
+## Prüfprogramm für Fasern, die lange rechnen (k/fibers.md, 9.4): Der Überwacher unterbricht sie mitten in der Rechnung, damit
+## die übrigen an die Reihe kommen. Ohne ihn käme das Programm nie ans Ende.
+
+#import "std/kern.sss".
+#import "std/parallel.sss".
+#import "std/zeit.sss".
+Atomar || #import "std/atomar.sss".
+Faser  || #import "std/faser.sss".
+
+FASERN   || 300. ## mehr, als ein Rechner Kerne hat
+GEDULD   || 20,0. ## s
+SCHRITTE || 20.
+KENNUNG  || 1618.
+
+verstöße | N64.
+ende     | N64.
+fertig   | Semaphor.
+nummern  | [FASERN]N64.
+
+Soll || (bedingung | Bool) { wenn ¬bedingung { Atomar/Addieren(&verstöße; 1). } }
+
+Starte || (routine | (*N64); daten | *N64)
+{
+    fehler |= Faser/Starten(routine; daten).
+    Soll(fehler/IstIo()).
+}
+
+WarteAuf || (anzahl | N64)
+{
+    für i | 0..anzahl
+    {
+        ## Im Hauptfaden: Er käme auch dran, wenn alle Arbeiterfäden festhingen
+        frist |= Uhr/Starten().
+        solange ¬fertig/VersucheNehmen()
+        {
+            wenn frist/Vergangen()/AlsSekunden() > GEDULD { Soll(unwahr). ergo. }
+            Schlafen(1).
+        }
+    }
+}
+
+## Endlosschleifen ohne einen einzigen Aufruf {{{
+Dreht || (x | *N64) { solange wahr { *x = (*x * 31 + 7) % 1009. } }
+
+DrehtBisEnde || (x | *N64)
+{
+    solange Atomar/Laden(&ende) == 0 { *x = (*x * 31 + 7) % 1009. }
+    fertig/Abgeben().
+}
+
+## Rechnet ohne Schleife lange
+Fib || (n | N64) -> N64 { wenn n < 2 { ergo n. } ergo Fib(n - 1) + Fib(n - 2). }
+RechnetTief || (x | *N64)
+{
+    solange Atomar/Laden(&ende) == 0 { *x = Fib(25). }
+    fertig/Abgeben().
+}
+
+gemeinsam | Sperre.
+summe     | N64.
+Übrige || (x | *N64)
+{
+    für i | 0..SCHRITTE
+    {
+        gemeinsam/Sperren().
+        summe += 1.
+        gemeinsam/Entsperren().
+        wenn i % 10 == 0 { Schlafen(1). }
+    }
+    fertig/Abgeben().
+}
+
+PrüfeEndlos || ()
+{
+    für i | 0..FASERN
+    {
+        wenn i % 3 == 0 { Starte(Dreht; &nummern[i]). }
+        sonst wenn i % 3 == 1 { Starte(DrehtBisEnde; &nummern[i]). }
+        sonst { Starte(RechnetTief; &nummern[i]). }
+    }
+    für i | 0..SCHRITTE { Starte(Übrige; &nummern[0]). }
+    WarteAuf(SCHRITTE).
+    Soll(summe == SCHRITTE * SCHRITTE).
+    Atomar/Speichern(&ende; 1).
+    WarteAuf(FASERN : 3 * 2).
+}
+## }}}
+
+Ausführen || () -> G32
+{
+    PrüfeEndlos(). ## seine Schleifen laufen bis zum Ende des Programms
+    wenn verstöße != 0 { #ausgabe verstöße. ergo 1. }
+    #ausgabe KENNUNG
+    ergo 0.
+}
