@@ -33,6 +33,11 @@ struct SPF_opt_statistik_t
 
 SPF_opt_stufe_e spf_opt_stufe_von_modus(SPF_sicherheits_modus_e modus);
 
+// Für das x64-Backend: macht aus kurzen Verzweigungen SPF_IR_OP_WÄHLEN. Liefert `routine`, wenn es nichts zu tun gibt,
+// sonst eine Kopie
+SPF_ir_routine_t* spf_opt_routine_sprünge_ersetzen(
+    BIS_speicher_t* speicher, SPF_ir_routine_t* routine, SPF_sicherheits_modus_e modus);
+
 // Einzelpässe. Hilfstabellen kommen aus `arbeit` und gelten nur bis zum Ende des Passes, alles andere aus `speicher`
 w32 spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_opt_statistik_t* stat);
 w32 spf_opt_routine_mem2reg(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_opt_statistik_t* stat);

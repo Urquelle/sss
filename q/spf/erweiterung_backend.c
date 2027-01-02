@@ -59,6 +59,7 @@ erw_ir_befehl(SPF_ir_op_e op)
         BEFEHL(BÜNDEL_ALLE) BEFEHL(BÜNDEL_BAHN_LESEN) BEFEHL(BÜNDEL_BAHN_SETZEN) BEFEHL(BÜNDEL_WÄHLEN)
         BEFEHL(BÜNDEL_BITS) BEFEHL(BÜNDEL_ORDNEN) BEFEHL(BÜNDEL_RECHNEN) BEFEHL(BÜNDEL_FÜGEN) BEFEHL(BÜNDEL_HÄLFTE)
         BEFEHL(WERKBANK) // von einem Backend weist ihn spf/bau.c vorher ab, wenn er erreichbar ist
+        case SPF_IR_OP_WÄHLEN: // entsteht erst im x64-Backend
         case SPF_IR_OP_UNGÜLTIG: return 0;
     }
 #undef BEFEHL

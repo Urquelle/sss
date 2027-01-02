@@ -48,5 +48,6 @@ Prüfung_Ergebnis x64_prüfer_mit_block_parität_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis x64_prüfer_einbettung_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_vereinigung_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_typkonstanten_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
+Prüfung_Ergebnis x64_prüfer_wählen_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 
 #endif

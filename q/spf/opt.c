@@ -2686,6 +2686,7 @@ opt_werte_verdichten(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_ro
 
 #include "spf/opt_zerlegen.c"
 #include "spf/opt_werte.c"
+#include "spf/opt_wählen.c"
 
 // --- Pass: Funktions-Inlining ---
 

@@ -87,6 +87,9 @@ aw_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert, g32 tiefe)
             w32 einer_reicht = ia->op == SPF_IR_OP_BIT_UND && aw_vorzeichenlos(ia->typ);
             return k1 == einer_reicht ? k1 : aw_kanonisch(aw, ia->op2, tiefe - 1);
         }
+        case SPF_IR_OP_WÄHLEN:
+            return tiefe > 0 && aw_kanonisch(aw, ia->op2, tiefe - 1) &&
+                aw_kanonisch(aw, bis_sf_wert(&aw->routine->aufruf_argumente, (n64)ia->arg_start), tiefe - 1);
         default:
             return false;
     }
@@ -208,6 +211,7 @@ aw_ist_wirkungslos(SPF_ir_op_e op)
         case SPF_IR_OP_BÜNDEL_FÜGEN:
         case SPF_IR_OP_BÜNDEL_HÄLFTE:
         case SPF_IR_OP_PROZESSOR_KANN:
+        case SPF_IR_OP_WÄHLEN:
             return true;
         default:
             return aw_ist_vergleich(op);
@@ -363,6 +367,18 @@ aw_zählen(SPF_x64_auswahl_t* aw, g32 wert)
     }
 }
 
+// Ein Verbraucher in `block` liest `wert` als Bedingung. Lesen ihn mehrere Blöcke, gilt keiner davon
+static void
+aw_bedingung_merken(const SPF_x64_auswahl_t* aw, AW_nutzung_t* nutz, g32 wert, g32 block)
+{
+    if (aw_gültig(aw, wert))
+    {
+        AW_nutzung_t* n = &nutz[aw->wurzel[wert]];
+        n->bedingung_block = n->bedingung == 0 || n->bedingung_block == block ? block : -1;
+        n->bedingung += 1;
+    }
+}
+
 // Entscheidet am Ort der Berechnung; alle Benutzer sind dann schon gesehen, sonst passt die Anzahl nicht
 static void
 aw_falten(SPF_x64_auswahl_t* aw, AW_nutzung_t* nutz, const SPF_ir_anweisung_t* ia, g32 block, w32 direkt_vor_sprung)
@@ -424,16 +440,16 @@ aw_falten(SPF_x64_auswahl_t* aw, AW_nutzung_t* nutz, const SPF_ir_anweisung_t* i
         return;
     }
 
-    // Ein geladener Bool nur ohne Befehl dazwischen, der den Speicher ändern könnte
+    // Ein geladener Bool nur ohne Befehl dazwischen, der den Speicher ändern könnte. Wählen mehrere WÄHLEN nach derselben
+    // Bedingung, vergleicht jedes selbst: Das ist kürzer als ein Bool in einem Register
     w32 geladen = ia->op == SPF_IR_OP_LADEN && ia->typ == SPF_IR_TYP_BOOL && direkt_vor_sprung;
-    if ((geladen || ia->op == SPF_IR_OP_NICHT || aw_ist_vergleich(ia->op)) && gesamt == 1 && n->bedingung == 1 &&
+    if ((geladen || ia->op == SPF_IR_OP_NICHT || aw_ist_vergleich(ia->op)) && gesamt == n->bedingung &&
         n->bedingung_block == block && !spf_ir_typ_ist_128(aw_typ(aw, ia->op1)))
     {
         aw->art[v] = SPF_X64_WERT_BEDINGUNG;
-        if (ia->op == SPF_IR_OP_NICHT && aw_gültig(aw, ia->op1))
+        if (ia->op == SPF_IR_OP_NICHT)
         {
-            nutz[aw->wurzel[ia->op1]].bedingung += 1;
-            nutz[aw->wurzel[ia->op1]].bedingung_block = block;
+            aw_bedingung_merken(aw, nutz, ia->op1, block);
         }
     }
 }
@@ -1078,12 +1094,9 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
                         nutz[aw->wurzel[ia->op1]].adresse_einfach += 1;
                     }
                     break;
+                case SPF_IR_OP_WÄHLEN:
                 case SPF_IR_OP_VERZWEIGUNG:
-                    if (aw_gültig(aw, ia->op1))
-                    {
-                        nutz[aw->wurzel[ia->op1]].bedingung += 1;
-                        nutz[aw->wurzel[ia->op1]].bedingung_block = (g32)bi;
-                    }
+                    aw_bedingung_merken(aw, nutz, ia->op1, (g32)bi);
                     break;
                 default:
                     break;

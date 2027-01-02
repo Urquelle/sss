@@ -68,6 +68,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Einbettung: geerbte Verträge, Assoziiertes, Muster & »mit Farbe.« nativ vs. VM (-O0/-O2)"), x64_prüfer_einbettung_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Vereinigungen nativ vs. VM (-O0/-O2)"), x64_prüfer_vereinigung_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Typkonstanten nativ vs. VM (-O0/-O2)"), x64_prüfer_typkonstanten_parität_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kurze Verzweigungen ohne Sprung (CMOV)"), x64_prüfer_wählen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf 12 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Übersetzte Laufzeit im Zwischenspeicher"), x64_prüfer_laufzeit_zwischenspeicher_prüfen, ausgabe);
@@ -491,6 +492,16 @@ x64_prüfer_kodierer_und_marken_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer*
     TEST_ANNAHME_GL_G32(0x0F, bis_sf_wert(&kod->bytes, pos_set + 1), "setcc 0x0F");
     TEST_ANNAHME_GL_G32(0x94, bis_sf_wert(&kod->bytes, pos_set + 2), "sete = 0x94");
     TEST_ANNAHME_GL_G32(0xC6, bis_sf_wert(&kod->bytes, pos_set + 3), "ModRM für SIL = 0xC6");
+
+    // CMOV mit Registern aus beiden Hälften (cmovl r9, rax -> 4C 0F 4C C8) und eine 0, die die Flags nicht anfasst
+    n32 pos_cmov = spf_x64_kod_position(kod);
+    spf_x64_cmovcc_rr(kod, SPF_X64_BED_L, SPF_X64_R9, SPF_X64_RAX);
+    spf_x64_null_ohne_flags(kod, SPF_X64_R10);
+    static const n8 soll_cmov[] = { 0x4C, 0x0F, 0x4C, 0xC8, 0x41, 0xBA, 0, 0, 0, 0 };
+    for (n32 i = 0; i < sizeof(soll_cmov); ++i)
+    {
+        TEST_ANNAHME_GL_G32(soll_cmov[i], bis_sf_wert(&kod->bytes, pos_cmov + i), "cmovl r9, rax; mov r10d, 0");
+    }
 
     // 3. Vorwärts- und Rückwärts-Sprungmarken auflösen
     spf_x64_kod_marken_zurücksetzen(kod);
@@ -2807,5 +2818,133 @@ x64_prüfer_typkonstanten_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüf
     }
 
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+static g32
+qs_x64_zähle_wählen(SPF_ir_routine_t* r)
+{
+    g32 erg = 0;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            erg += bis_sf_element(&b->anweisungen, ai)->op == SPF_IR_OP_WÄHLEN ? 1 : 0;
+        }
+    }
+    return erg;
+}
+
+Prüfung_Ergebnis
+x64_prüfer_wählen_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Die Routinen rufen sich selbst, damit sie niemand einbettet und ihre Argumente keine Konstanten werden
+    const char* quelle =
+        "#import \"std/ea.sss\".\n"
+        "#import \"std/mathe.sss\".\n"
+        "Größer || (a, b | G64; n | G32) -> G64\n"
+        "{\n"
+        "    wenn n > 0 { ergo Größer(a; b; n - 1). }\n"
+        "    hoch | G64 = a. wenn b > hoch { hoch = b. } ergo hoch.\n"
+        "}\n"
+        "Zählt || (a | G64; n | G32) -> G64\n"
+        "{\n"
+        "    wenn n > 0 { ergo Zählt(a; n - 1). }\n"
+        "    s | G64 = 10. t | G64 = 20. wenn a < 5 { s += 1. t = 0. } ergo s * 100 + t.\n"
+        "}\n"
+        "Gleich_ || (x, y | D64; n | G32) -> G64\n"
+        "{\n"
+        "    wenn n > 0 { ergo Gleich_(x; y; n - 1). }\n"
+        "    e | G64 = 1. u | G64 = 1. k | G64 = 1. nk | G64 = 1.\n"
+        "    wenn x == y { e = 2. } wenn x != y { u = 3. } wenn x < y { k = 4. } wenn ¬(x < y) { nk = 5. }\n"
+        "    ergo e * 1000 + u * 100 + k * 10 + nk.\n"
+        "}\n"
+        "Schmal || (a | N8; n | G32) -> G64\n"
+        "{\n"
+        "    wenn n > 0 { ergo Schmal(a; n - 1). }\n"
+        "    b | N8 = a. wenn a > 100 { b = a +% 200. } ergo G64(b).\n"
+        "}\n"
+        // Hier stirbt der gewählte Wert in der Auswahl, und sein Register wird zum Ziel
+        "Nimmt || (x, y | D64; a, b | G64; n | G32) -> G64\n"
+        "{\n"
+        "    wenn n > 0 { ergo Nimmt(x; y; a; b; n - 1). }\n"
+        "    p | G64 = a +% b. q | G64 = a -% b. s | G64 = p. wenn x == y { s = q. } ergo s *% 3.\n"
+        "}\n"
+        "Lässt || (x, y | D64; a, b | G64; n | G32) -> G64\n"
+        "{\n"
+        "    wenn n > 0 { ergo Lässt(x; y; a; b; n - 1). }\n"
+        "    p | G64 = a +% b. q | G64 = a -% b. s | G64 = p. wenn x != y { s = q. } ergo s *% 3.\n"
+        "}\n"
+        "Teilt || (a, b | G64; n | G32) -> G64\n"
+        "{\n"
+        "    wenn n > 0 { ergo Teilt(a; b; n - 1). }\n"
+        "    q | G64 = 0. wenn b != 0 { q = a : b. } ergo q.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    nan | D64 = D64/NAN.\n"
+        "    AusgabeZeile(»{}:{}:{}«; Größer(3; 7; 1); Größer(7; 3; 1); Größer(-1; -2; 1)).\n"
+        "    AusgabeZeile(»{}:{}«; Zählt(4; 1); Zählt(5; 1)).\n"
+        "    AusgabeZeile(»{}:{}:{}«; Gleich_(1,0; 1,0; 1); Gleich_(1,0; 2,0; 1); Gleich_(nan; 1,0; 1)).\n"
+        "    AusgabeZeile(»{}:{}«; Schmal(100; 1); Schmal(101; 1)).\n"
+        "    AusgabeZeile(»{}:{}«; Teilt(12; 4; 1); Teilt(12; 0; 1)).\n"
+        "    AusgabeZeile(»{}:{}:{}«; Nimmt(1,0; 1,0; 11; 4; 1); Nimmt(1,0; 2,0; 11; 4; 1); Nimmt(nan; 1,0; 11; 4; 1)).\n"
+        "    AusgabeZeile(»{}:{}:{}«; Lässt(1,0; 1,0; 11; 4; 1); Lässt(1,0; 2,0; 11; 4; 1); Lässt(nan; 1,0; 11; 4; 1)).\n"
+        "    ergo 0.\n"
+        "}\n";
+    const char* soll = "7:7:-1|1100:1020|2115:1341:1315|100:45|3:0|21:45:45|45:21:21";
+    static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; } fälle[] = {
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0 },
+        { SPF_SICHERHEIT_RELEASE_SICHER, SPF_OPT_STUFE_O2 },
+        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2 },
+    };
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_x64_wählen.exe";
+#else
+    const char* exe = "e/qs_x64_wählen";
+#endif
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_x64_wählen.sss"), bis_text((char*)quelle), fälle[i].modus, fälle[i].stufe);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "Wählen: IR fehlgeschlagen");
+        g32 code = -1;
+        char aus[512] = {0};
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &code, aus, (g64)sizeof(aus)),
+            "Wählen: natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, code, "Wählen: Programm muss 0 liefern");
+        char zeile[512];
+        n64 k = 0;
+        for (const char* z = aus; *z != '\0'; ++z)
+        {
+            if (*z != '\r' && (*z != '\n' || z[1] != '\0'))
+            {
+                zeile[k++] = *z == '\n' ? '|' : *z;
+            }
+        }
+        zeile[k] = '\0';
+        TEST_ANNAHME_TXTGL((char*)soll, zeile, "Auswahl und Sprung müssen dasselbe liefern");
+
+        if (fälle[i].modus == SPF_SICHERHEIT_RELEASE_SCHNELL)
+        {
+            static const struct { const char* name; g32 wählen; } routinen[] = {
+                { "Größer", 1 }, { "Zählt", 2 }, { "Gleich_", 4 }, { "Schmal", 1 },
+                { "Nimmt", 1 }, { "Lässt", 1 },
+                { "Teilt", 0 }, // Teilen darf nicht auf Verdacht laufen
+            };
+            for (size_t j = 0; j < sizeof(routinen) / sizeof(routinen[0]); ++j)
+            {
+                SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text((char*)routinen[j].name));
+                TEST_ANNAHME_IST_NICHT_NULL(r, "Wählen: Routine fehlt");
+                SPF_ir_routine_t* neu = spf_opt_routine_sprünge_ersetzen(&sp, r, fälle[i].modus);
+                TEST_ANNAHME_GL_G32(routinen[j].wählen, qs_x64_zähle_wählen(neu), routinen[j].name);
+                TEST_ANNAHME_GL_G32(0, qs_x64_zähle_wählen(r), "Das Modul selbst bleibt unverändert");
+            }
+        }
+        bis_speicher_arena_zerstören(&sp);
+    }
     return prüfung_ergebnis_erfolg();
 }

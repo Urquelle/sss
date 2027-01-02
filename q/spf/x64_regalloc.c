@@ -1022,9 +1022,9 @@ spf_x64_regalloc_berechnen(
                     }
                 }
             }
-            else if (ia->op == SPF_IR_OP_BÜNDEL_WÄHLEN)
+            else if (ia->op == SPF_IR_OP_BÜNDEL_WÄHLEN || ia->op == SPF_IR_OP_WÄHLEN)
             {
-                // PBLENDVB überschreibt den Wert für »unwahr«
+                // PBLENDVB und CMOV überschreiben den Wert für »unwahr«
                 x64_verschmelzen_wünschen(
                     aw, intervalle, ia->ziel, bis_sf_wert(&routine->aufruf_argumente, (n64)ia->arg_start));
             }

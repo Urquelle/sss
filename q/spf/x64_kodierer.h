@@ -233,6 +233,8 @@ void spf_x64_shr_r64_imm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, n8 imm);
 void spf_x64_cmp_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e a, SPF_x64_reg_e b);
 void spf_x64_test_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e a, SPF_x64_reg_e b);
 void spf_x64_setcc_r8(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, SPF_x64_reg_e dst);
+void spf_x64_cmovcc_rr(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_null_ohne_flags(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst); // spf_x64_mov_ri64 nimmt XOR und verändert sie
 // Rechnen mit Konstante; der Wert ist zugleich die Befehlserweiterung im ModRM-Byte
 typedef enum SPF_x64_alu_e
 {

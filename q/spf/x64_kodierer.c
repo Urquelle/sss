@@ -1116,6 +1116,25 @@ spf_x64_setcc_r8(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, SPF_x64_reg_e dst)
 }
 
 void
+spf_x64_cmovcc_rr(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, SPF_x64_reg_e dst, SPF_x64_reg_e src)
+{
+    // cmovcc r64, r/m64 (0F 40+cc /r)
+    x64_rex(kod, true, (g32)dst, 0, (g32)src, false);
+    x64_u8(kod, 0x0F);
+    x64_u8(kod, (n8)(0x40 + ((g32)bed & 0xF)));
+    x64_modrm_rr(kod, (g32)dst, (g32)src);
+}
+
+void
+spf_x64_null_ohne_flags(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst)
+{
+    // mov r32, 0
+    x64_rex(kod, false, 0, 0, (g32)dst, false);
+    x64_u8(kod, (n8)(0xB8 + ((g32)dst & 7)));
+    x64_u32(kod, 0);
+}
+
+void
 spf_x64_jmp_marke(SPF_x64_kodierer_t* kod, g32 marke_id)
 {
     x64_u8(kod, 0xE9);

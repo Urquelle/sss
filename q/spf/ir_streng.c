@@ -356,6 +356,7 @@ ir_form(const SPF_ir_anweisung_t* a)
         case SPF_IR_OP_VERZWEIGUNG: return (IR_form_t){ IR_NIE, IR_IMMER, IR_NIE, -1 };
         case SPF_IR_OP_RÜCKGABE: return (IR_form_t){ IR_NIE, IR_FREI, IR_NIE, -1 };
         case SPF_IR_OP_PANIK: return (IR_form_t){ IR_NIE, IR_FREI, IR_NIE, 0 };
+        case SPF_IR_OP_WÄHLEN:
         case SPF_IR_OP_UNGÜLTIG: break;
     }
     return (IR_form_t){ IR_NIE, IR_NIE, IR_NIE, 0 };
@@ -660,6 +661,10 @@ ir_befehl_streng(IR_streng_t* p, const SPF_ir_block_t* b, const SPF_ir_anweisung
     if (a->op == SPF_IR_OP_UNGÜLTIG)
     {
         return ir_mangel(p, "ist kein Befehl");
+    }
+    if (a->op == SPF_IR_OP_WÄHLEN)
+    {
+        return ir_mangel(p, "gibt es nur im x64-Backend");
     }
     IR_form_t form = ir_form(a);
     if (!ir_bedarf(p, form.ziel, a->ziel, "braucht ein Ziel", "hat ein Ziel, liefert aber nichts") ||

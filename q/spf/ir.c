@@ -473,6 +473,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_BÜNDEL_HÄLFTE:      return "bündel.hälfte";
         case SPF_IR_OP_PROZESSOR_KANN:     return "prozessor.kann";
         case SPF_IR_OP_STAPELVERLAUF:      return "stapelverlauf";
+        case SPF_IR_OP_WÄHLEN:             return "wählen";
         default:                        return "ungültig";
     }
 }

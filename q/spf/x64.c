@@ -1,6 +1,7 @@
 #include "spf/x64.h"
 #include "spf/x64_inspektion.h"
 #include "spf/x64_vektor.h"
+#include "spf/opt.h"
 
 #define SPF_X64_MAX_BIBLIOTHEKEN 64
 #define SPF_X64_UMGEBUNG         SPF_X64_R15 // reserviert, siehe x64_regalloc.c
@@ -2470,6 +2471,49 @@ x64_sprung_wenn(SPF_x64_routine_bau_t* rb, SPF_x64_urteil_t u, g32 marke)
     spf_x64_jcc_marke(kod, u.bed, marke);
 }
 
+// Liest einen Wert, ohne die Flags eines Vergleichs davor zu verändern
+static SPF_x64_reg_e
+x64_quelle_ohne_flags(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e hilf)
+{
+    SPF_x64_platz_t p = x64_platz(rb, wert_id, 0);
+    w32 null = (p.art == SPF_X64_PLATZ_KONST && p.zahl == 0) || p.art == SPF_X64_PLATZ_KEINER;
+    if (!null)
+    {
+        return x64_quelle_gpr(rb, wert_id, hilf);
+    }
+    spf_x64_null_ohne_flags(rb->mb->kod, hilf);
+    return hilf;
+}
+
+static void
+x64_wählen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    g32 unwahr = bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start);
+    SPF_x64_urteil_t u = x64_bedingung(rb, ia->op1);
+    SPF_x64_reg_e w = x64_quelle_ohne_flags(rb, ia->op2, SPF_X64_R10);
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+    // CMOV behält den Wert, der schon im Ziel steht. »Und nicht P« lässt sich nur umgekehrt ausdrücken
+    if (u.und_np || (w == z && !u.oder_p))
+    {
+        w = x64_quelle_ohne_flags(rb, unwahr, SPF_X64_R11);
+        unwahr = ia->op2;
+        u = x64_urteil_umkehren(u);
+    }
+    SPF_x64_reg_e ab = w == z ? SPF_X64_RAX : z; // sonst ginge `w` verloren, bevor es gebraucht wird
+    SPF_x64_reg_e s = x64_quelle_ohne_flags(rb, unwahr, ab);
+    if (s != ab)
+    {
+        spf_x64_mov_rr(kod, ab, s);
+    }
+    if (u.oder_p)
+    {
+        spf_x64_cmovcc_rr(kod, SPF_X64_BED_P, ab, w);
+    }
+    spf_x64_cmovcc_rr(kod, u.bed, ab, w);
+    x64_wert_speichern_gpr(rb, ia->ziel, ab);
+}
+
 static void
 x64_verzweigung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 {
@@ -3476,6 +3520,10 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_verzweigung_ausgeben(rb, ia);
             break;
 
+        case SPF_IR_OP_WÄHLEN:
+            x64_wählen(rb, ia);
+            break;
+
         case SPF_IR_OP_RÜCKGABE:
         {
             if (ia->arg_anzahl > 0)
@@ -3717,6 +3765,10 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
 
     SPF_x64_regalloc_t* ra = spf_x64_regalloc_erstellen(mb->speicher);
+    if (!mb->insp.voll)
+    {
+        routine = spf_opt_routine_sprünge_ersetzen(mb->speicher, routine, mb->modul->sicherheits_modus);
+    }
     const SPF_x64_auswahl_t* aw = spf_x64_auswahl_berechnen(mb->speicher, mb->modul, routine, !mb->insp.voll);
     spf_x64_regalloc_berechnen(mb->speicher, ra, routine, aw, mb->ziel);
     mb->statistik.gpr_zugewiesen += (n32)ra->gpr_zugewiesen;

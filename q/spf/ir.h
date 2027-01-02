@@ -189,6 +189,9 @@ typedef enum SPF_ir_op_e
     // Schreibt die laufenden Aufrufe ab op1, je 48 Byte: Text Routine, Text Datei, N32 Zeile, N32 Spalte und 8 Byte
     // Füllung (Texte sind auf 16 ausgerichtet). op2 = Platz in Stück; liefert, wie viele es sind
     SPF_IR_OP_STAPELVERLAUF,
+    // Ohne Sprung: op1 = Bedingung, op2 = wenn sie wahr ist, Argument 0 = wenn nicht; ganze Zahlen und Bool. Entsteht
+    // erst im x64-Backend (spf_opt_routine_sprünge_ersetzen) und steht nie in einem Modul
+    SPF_IR_OP_WÄHLEN,
 } SPF_ir_op_e;
 
 // Was SPF_IR_OP_BÜNDEL_BITS über eine Maske sagt
