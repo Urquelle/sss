@@ -59,6 +59,14 @@ Normal pointers and slices are **always non-null**. Optional pointers are repres
 
 **No reinterpretation behind indirection (`sss-a6ju`).** A value converts (`G32` to `D32`, `N8` to `G16`), but elements and pointees do not: for `[]T`, `[N]T`, `*T`, `[*]T` and the signature of a routine value, both sides must have the same representation (`sem_datentypen_gleiche_darstellung`). `[]G32` is not a `[]D32`, and `[][4]T` is not a `[][]T`. `*Einheit` stays compatible with every pointer.
 
+**Pointers to different types do not alias (`sss-dt07`, decided 2027-01-02).** Like strict aliasing in C: a write through `*D64` does not change what a `*G64` points to. Optimized builds rely on it, for instance to keep the data pointer of a slice in a register while a loop writes the elements.
+
+- Excluded, i.e. assumed to alias everything: `N8`, `G8` and `Bool`; anything reached through a `vereinigung` or `variante`; pointers that come directly from `umdeuten`; block copies; calls, including foreign code.
+- `G64` and `N64` (likewise the other widths) count as the same type. All pointers count as one type.
+- Overlapping fields of a `vereinigung` must be accessed through the `vereinigung`, not through pointers to its individual fields.
+- Memory may change its type over time, since allocators hand it out again. So a store is never dropped as redundant once a store of another type came in between.
+- Implementation: the lowering marks each load and store (`senker_weg_ist_getypt`, `typ_trennt`), `spf_ir_zugriffe_getrennt` compares two of them.
+
 ### 2.4 Build Safety Modes & Runtime Checks
 
 SSS provides four Zig-style compilation safety profiles:

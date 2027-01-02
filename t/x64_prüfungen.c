@@ -954,9 +954,9 @@ x64_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
         for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
         {
             const SPF_ir_anweisung_t* ia = bis_sf_letztes(&bis_sf_element(&r->blöcke, bi)->anweisungen);
-            if (ia->op != SPF_IR_OP_SPRUNG || (n64)ia->block_dann > bi)
+            if ((ia->op != SPF_IR_OP_SPRUNG && ia->op != SPF_IR_OP_VERZWEIGUNG) || (n64)ia->block_dann > bi)
             {
-                continue;
+                continue; // führt nicht zurück an den Anfang der Schleife
             }
             SPF_ir_block_t* kopf = bis_sf_element(&r->blöcke, (n64)ia->block_dann);
             for (g32 k = 0; k < ia->arg_anzahl; ++k)

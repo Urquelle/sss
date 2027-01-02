@@ -6,7 +6,8 @@
 // wahr, eine zweite Prüfung davon fällt weg.
 //
 // Ob zwei Zugriffe denselben Speicher treffen können, entscheidet hier nur, was sicher ist: derselbe Anfang mit festem
-// Abstand, verschiedene Plätze und Globale, und Plätze, deren Adresse die Routine nicht aus der Hand gibt.
+// Abstand, verschiedene Plätze und Globale, Plätze, deren Adresse die Routine nicht aus der Hand gibt, und Zugriffe mit
+// verschiedenem Typ, wenn der Senker sie so markiert hat (`typ_trennt`).
 
 enum
 {
@@ -35,6 +36,7 @@ typedef struct OPT_änderung_t
     w32 alles;      // alles außer Plätzen, die die Routine nicht aus der Hand gibt
     OPT_ort_t ort;
     g64 bytes;      // < 0: unbekannt
+    SPF_ir_typ_e typ; // SPEICHERN mit `typ_trennt`, sonst EINHEIT
 } OPT_änderung_t;
 
 typedef struct OPT_block_änderungen_t
@@ -75,6 +77,8 @@ typedef struct OPT_ladung_t
     SPF_ir_typ_e typ;
     g32 wert;
     w32 gültig;
+    w32 typ_trennt;
+    g32 stand;      // OPT_werte_t.typ_stand, als die Ladung entstand
 } OPT_ladung_t;
 
 typedef struct OPT_werte_t
@@ -100,6 +104,9 @@ typedef struct OPT_werte_t
     g32* ungültig;          // Stapel der Ladungen, die ein Schreiben entwertet hat
     g32 ungültig_anz;
     g32 ungültig_platz;
+    // So oft blieb eine Ladung nur wegen ihres Typs gültig. Das reicht, um ein LADEN zu sparen, aber kein SPEICHERN: Gibt
+    // ein Speicherwirt den Platz für einen anderen Typ neu aus, stehen dort inzwischen andere Bytes
+    g32 typ_stand;
 
     n8* im_bereich;
     g32* bereich;
@@ -204,6 +211,7 @@ we_änderung(const OPT_werte_t* w, const SPF_ir_anweisung_t* a, OPT_änderung_t*
     {
         case SPF_IR_OP_SPEICHERN:
             ä->bytes = spf_ir_typ_byte_größe(a->typ);
+            ä->typ = a->typ_trennt ? a->typ : SPF_IR_TYP_EINHEIT;
             return true;
         case SPF_IR_OP_KOPIEREN:
         case SPF_IR_OP_NULLEN:
@@ -367,36 +375,45 @@ we_ändern(OPT_werte_t* w, const OPT_änderung_t* ä)
     for (g32 i = 0; i < w->ladung_anz; ++i)
     {
         const OPT_ladung_t* l = &w->ladungen[i];
-        if (l->gültig && we_trifft(w, ä, &l->ort, spf_ir_typ_byte_größe(l->typ)))
+        if (!l->gültig || !we_trifft(w, ä, &l->ort, spf_ir_typ_byte_größe(l->typ)))
         {
-            we_entwerten(w, i);
+            continue;
         }
+        if (l->typ_trennt && spf_ir_zugriffe_getrennt(ä->typ, l->typ))
+        {
+            w->typ_stand += 1;
+            continue;
+        }
+        we_entwerten(w, i);
     }
 }
 
+// Index der Ladung, die dasselbe liefert, sonst -1. `typ_trennt` wie an dem Befehl, der sie nutzen will: Ein Zugriff, der
+// alles treffen kann, sieht auch, was eine Ladung nur wegen ihres Typs nicht bemerkt hat
 static g32
-we_ladung_suchen(const OPT_werte_t* w, g32 adresse, SPF_ir_typ_e typ)
+we_ladung_suchen(const OPT_werte_t* w, g32 adresse, SPF_ir_typ_e typ, w32 typ_trennt)
 {
     OPT_ort_t ort = we_ort(w, adresse);
     for (g32 i = w->ladung_anz; i-- > 0;)
     {
         const OPT_ladung_t* l = &w->ladungen[i];
-        if (l->gültig && l->typ == typ && (l->adresse == adresse ||
+        if (l->gültig && l->typ == typ && (typ_trennt || l->stand == w->typ_stand) && (l->adresse == adresse ||
             (l->ort.fest && ort.fest && l->ort.basis == ort.basis && l->ort.abstand == ort.abstand)))
         {
-            return l->wert;
+            return i;
         }
     }
-    return SPF_IR_WERT_UNGÜLTIG;
+    return -1;
 }
 
 static void
-we_ladung_merken(OPT_werte_t* w, g32 adresse, SPF_ir_typ_e typ, g32 wert)
+we_ladung_merken(OPT_werte_t* w, const SPF_ir_anweisung_t* a, g32 wert)
 {
     if (w->ladung_anz < WE_MAX_LADUNGEN)
     {
         w->ladungen[w->ladung_anz++] = (OPT_ladung_t){
-            .adresse = adresse, .ort = we_ort(w, adresse), .typ = typ, .wert = wert, .gültig = true };
+            .adresse = a->op1, .ort = we_ort(w, a->op1), .typ = a->typ, .wert = wert, .gültig = true,
+            .typ_trennt = a->typ_trennt, .stand = w->typ_stand };
     }
 }
 
@@ -603,15 +620,20 @@ we_anweisung(OPT_werte_t* w, SPF_ir_anweisung_t* a)
     }
     if (a->op == SPF_IR_OP_LADEN && a->ziel >= 0)
     {
-        gleich = we_ladung_suchen(w, a->op1, a->typ);
-        if (gleich == SPF_IR_WERT_UNGÜLTIG)
+        g32 ladung = we_ladung_suchen(w, a->op1, a->typ, a->typ_trennt);
+        if (ladung >= 0)
         {
-            we_ladung_merken(w, a->op1, a->typ, a->ziel);
+            gleich = w->ladungen[ladung].wert;
+        }
+        else
+        {
+            we_ladung_merken(w, a, a->ziel);
         }
     }
     else if (a->op == SPF_IR_OP_SPEICHERN)
     {
-        if (we_ladung_suchen(w, a->op1, a->typ) == a->op2)
+        g32 ladung = we_ladung_suchen(w, a->op1, a->typ, false);
+        if (ladung >= 0 && w->ladungen[ladung].wert == a->op2)
         {
             w->gespart += 1;
             return true; // steht schon dort
@@ -621,7 +643,7 @@ we_anweisung(OPT_werte_t* w, SPF_ir_anweisung_t* a)
         we_ändern(w, &ä);
         if (bis_sf_wert(&w->r->wert_typen, (n64)a->op2) == a->typ)
         {
-            we_ladung_merken(w, a->op1, a->typ, a->op2);
+            we_ladung_merken(w, a, a->op2);
         }
     }
     else if (a->ziel >= 0 && we_ist_ausdruck(a))
@@ -729,15 +751,10 @@ we_block(OPT_werte_t* w, g32 b_id)
     }
 }
 
-w32
-spf_opt_routine_gleiche_werte(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
+// Alle Tabellen für die Routine: Orte der Adressen, entkommene Plätze und was jeder Block ändert
+static OPT_werte_t
+we_anlegen(BIS_speicher_t* arbeit, SPF_ir_routine_t* r)
 {
-    if (speicher == NULL || r == NULL || bis_sf_anzahl(&r->blöcke) == 0 || r->nächste_wert_id <= 0)
-    {
-        return false;
-    }
-    spf_ir_cfg_neu_aufbauen(speicher, r);
-
     g32 block_anz = (g32)bis_sf_anzahl(&r->blöcke);
     g32 wert_anz = r->nächste_wert_id;
     g32 eimer_anz = 64;
@@ -773,9 +790,22 @@ spf_opt_routine_gleiche_werte(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, 
         w.eimer[i] = -1;
     }
     we_vorbereiten(&w);
+    return w;
+}
+
+w32
+spf_opt_routine_gleiche_werte(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
+{
+    if (speicher == NULL || r == NULL || bis_sf_anzahl(&r->blöcke) == 0 || r->nächste_wert_id <= 0)
+    {
+        return false;
+    }
+    spf_ir_cfg_neu_aufbauen(speicher, r);
+
+    OPT_werte_t w = we_anlegen(arbeit, r);
     we_block(&w, 0);
     // Argumente auf Rückwärtskanten kannten ihren Ersatz noch nicht
-    opt_routine_alle_operanden_ersetzen(r, w.ersatz, wert_anz);
+    opt_routine_alle_operanden_ersetzen(r, w.ersatz, w.wert_anz);
     spf_ir_cfg_neu_aufbauen(speicher, r);
     if (stat != NULL)
     {

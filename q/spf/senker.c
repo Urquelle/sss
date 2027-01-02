@@ -248,6 +248,7 @@ senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel)
         anw.ganz_wert = spf_ir_ganz_kürzen(anw.ganz_wert, anw.typ); // ein Wert aus `#!` kommt als bloße Bits
     }
     anw.standard_wirt = s->senkt_standard_wirt && anw.op == SPF_IR_OP_VTABLE_ADRESSE;
+    anw.typ_trennt = s->zugriff_getypt && (anw.op == SPF_IR_OP_LADEN || anw.op == SPF_IR_OP_SPEICHERN);
     anw.ort = senker_ir_ort(s, &s->ort);
     spf_ir_anweisung_anfügen(s->speicher, s->aktuelle_routine, s->aktueller_block, anw);
     return anw.ziel;
@@ -1088,6 +1089,147 @@ senker_wert_laden(SPF_senker_t* s, g32 adresse, SEM_datentyp_t* dt)
         return senker_konst_nichts(s);
     }
     return senker_emit_laden(s, adresse, spf_ir_typ_von_datentyp(dt));
+}
+
+// Liegt neben dem Feld noch etwas anderes an derselben Stelle? Das gibt es, wenn eine Schablone eine Vereinigung mit
+// `mit` einbettet
+static w32
+senker_feld_ist_überlagert(const SEM_datentyp_t* dt, BIS_text_t name)
+{
+    const SEM_datentyp_schablone_eigenschaft_t* feld = NULL;
+    g32 anzahl = bis_feld_anzahl(dt->schablone.eigenschaften);
+    for (g32 i = 0; i < anzahl && feld == NULL; ++i)
+    {
+        const SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+        feld = e != NULL && bis_text_ist_gleich(e->name, name) ? e : NULL;
+    }
+    if (feld == NULL || feld->datentyp == NULL)
+    {
+        return true;
+    }
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        const SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+        // Eine eingebettete Schablone umfasst ihre Felder; diese stehen auch einzeln in der Liste
+        if (e != NULL && e != feld && (e->datentyp == NULL || (e->datentyp->art != SPF_DATENTYP_ART_SCHABLONE &&
+            e->versatz < feld->versatz + feld->datentyp->größe && feld->versatz < e->versatz + e->datentyp->größe)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Zeigt der Zeiger `knoten` auf das, was sein Typ sagt? Nur was hier steht, gilt; `Umdeuten` gehört nicht dazu
+static w32
+senker_zeiger_ist_getypt(const SYN_knoten_t* knoten)
+{
+    while (knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+    {
+        knoten = knoten->ausdruck->klammer.ausdruck;
+    }
+    return knoten != NULL &&
+        (knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT ||
+         knoten->art == AST_KNOTEN_AUSDRUCK_INDEX ||
+         (knoten->art == AST_KNOTEN_AUSDRUCK_AUFRUF && !knoten->ausdruck->aufruf.ist_umdeuten));
+}
+
+// Zeiger verschiedener Typen zeigen nicht auf denselben Speicher (k/memory-safety-and-context.md). Gilt das für den
+// Platz `knoten`? Nicht, wenn der Weg dorthin durch eine Vereinigung oder Variante führt
+static w32
+senker_weg_ist_getypt(const SYN_knoten_t* knoten)
+{
+    while (knoten != NULL)
+    {
+        const SYN_knoten_t* basis = NULL;
+        switch (knoten->art)
+        {
+            case AST_KNOTEN_AUSDRUCK_KLAMMER:
+                knoten = knoten->ausdruck->klammer.ausdruck;
+                continue;
+            case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
+                return true;
+            case AST_KNOTEN_AUSDRUCK_UNÄR:
+                return knoten->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_DEREF &&
+                    senker_zeiger_ist_getypt(knoten->ausdruck->unär.ausdruck);
+            case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+                basis = knoten->ausdruck->eigenschaft.basis;
+                break;
+            case AST_KNOTEN_AUSDRUCK_INDEX:
+                if (knoten->ausdruck->index.index_methode != NULL)
+                {
+                    return true; // liefert einen Zeiger auf das Element
+                }
+                basis = knoten->ausdruck->index.basis;
+                break;
+            default:
+                return false;
+        }
+        if (basis == NULL)
+        {
+            return false;
+        }
+        if (basis->symbol != NULL && basis->symbol->art == SYM_MODUL)
+        {
+            return true;
+        }
+        const SEM_datentyp_t* basis_dt = basis->datentyp;
+        w32 über_zeiger = basis_dt != NULL && basis_dt->art == SPF_DATENTYP_ART_ZEIGER;
+        if (über_zeiger && knoten->art == AST_KNOTEN_AUSDRUCK_INDEX)
+        {
+            return senker_zeiger_ist_getypt(basis);
+        }
+        basis_dt = über_zeiger ? basis_dt->zeiger.basis : basis_dt;
+        if (basis_dt == NULL)
+        {
+            return false;
+        }
+        if (basis_dt->art == SPF_DATENTYP_ART_FELD)
+        {
+            if (basis_dt->feld.anzahl == -1 && knoten->art == AST_KNOTEN_AUSDRUCK_INDEX)
+            {
+                return true; // die Elemente liegen hinter dem Zeiger der Sicht
+            }
+        }
+        else if (basis_dt->art != SPF_DATENTYP_ART_SCHABLONE || knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT ||
+            knoten->ausdruck->eigenschaft.eigenschaft == NULL ||
+            senker_feld_ist_überlagert(basis_dt, SynAusdr_Text(knoten->ausdruck->eigenschaft.eigenschaft).wert))
+        {
+            return false;
+        }
+        if (über_zeiger)
+        {
+            return senker_zeiger_ist_getypt(basis);
+        }
+        knoten = basis;
+    }
+    return false;
+}
+
+static w32
+senker_zugriff_ist_getypt(const SYN_knoten_t* knoten)
+{
+    const SEM_datentyp_t* dt = knoten != NULL ? knoten->datentyp : NULL;
+    return dt != NULL && (dt->art == SPF_DATENTYP_ART_GANZE_ZAHL || dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ||
+        dt->art == SPF_DATENTYP_ART_ZEIGER) && senker_weg_ist_getypt(knoten);
+}
+
+// Der Kopf einer Sicht []T besteht aus einem Zeiger und einer N64
+static w32
+senker_sicht_ist_getypt(const SYN_knoten_t* sicht)
+{
+    return sicht != NULL && sicht->datentyp != NULL && sicht->datentyp->art == SPF_DATENTYP_ART_FELD &&
+        sicht->datentyp->feld.anzahl == -1 && senker_weg_ist_getypt(sicht);
+}
+
+// Der Wert an `adresse`, dem Platz von `knoten`
+static g32
+senker_platz_laden(SPF_senker_t* s, g32 adresse, const SYN_knoten_t* knoten)
+{
+    s->zugriff_getypt = senker_zugriff_ist_getypt(knoten);
+    g32 erg = senker_wert_laden(s, adresse, knoten->datentyp);
+    s->zugriff_getypt = false;
+    return erg;
 }
 
 // Schablone, aus der `knoten` ein Feld liest, wenn C sie beschreiben kann (k/ffi.md 5.4), sonst NULL.
@@ -2845,7 +2987,10 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
                     if (basis_dt->feld.anzahl == -1)
                     {
                         // Slice []T: { daten: +0, länge: +8 }
+                        w32 getypt = senker_sicht_ist_getypt(basis);
+                        s->zugriff_getypt = getypt;
                         basis_adr = senker_emit_laden(s, roh_adr, SPF_IR_TYP_ZEIGER);
+                        s->zugriff_getypt = false;
                         SPF_ir_anweisung_t off8 = {
                             .op = SPF_IR_OP_ADRESSE_VERSATZ,
                             .typ = SPF_IR_TYP_ZEIGER,
@@ -2854,7 +2999,9 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
                             .ganz_wert = 8,
                         };
                         g32 len_adr = senker_emit(s, off8, true);
+                        s->zugriff_getypt = getypt;
                         länge_wert = senker_emit_laden(s, len_adr, SPF_IR_TYP_N64);
+                        s->zugriff_getypt = false;
                     }
                     else
                     {
@@ -4345,7 +4492,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 return senker_konst_ganz(s, SPF_IR_TYP_G32, 0);
             }
 
-            return senker_wert_laden(s, adr, knoten->datentyp);
+            return senker_platz_laden(s, adr, knoten);
         }
 
         case AST_KNOTEN_AUSDRUCK_UNÄR:
@@ -4404,7 +4551,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             if (op_art == AST_AUSDRUCK_UNÄR_DEREF)
             {
                 g32 zgr = senker_ausdruck_senken(s, innen);
-                return senker_wert_laden(s, zgr, knoten->datentyp);
+                return senker_platz_laden(s, zgr, knoten);
             }
 
             g32 operand = senker_ausdruck_senken(s, innen);
@@ -4518,7 +4665,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 return senker_konst_ganz(s, SPF_IR_TYP_G32, 0);
             }
-            return senker_c_zeigerfeld_prüfen(s, knoten, senker_wert_laden(s, adr, knoten->datentyp));
+            return senker_c_zeigerfeld_prüfen(s, knoten, senker_platz_laden(s, adr, knoten));
         }
 
         case AST_KNOTEN_AUSDRUCK_INDEX:
@@ -4532,7 +4679,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 return senker_konst_ganz(s, SPF_IR_TYP_G32, 0);
             }
-            return senker_c_zeigerfeld_prüfen(s, knoten, senker_wert_laden(s, adr, knoten->datentyp));
+            return senker_c_zeigerfeld_prüfen(s, knoten, senker_platz_laden(s, adr, knoten));
         }
 
         case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
@@ -5635,11 +5782,14 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 ziel_typ = senker_wert_typ(s, rechts_wert);
             }
 
+            w32 getypt = !ist_bahn && senker_zugriff_ist_getypt(links);
             if (op_art != SPF_GLIED_ZUWEISUNG)
             {
+                s->zugriff_getypt = getypt;
                 g32 alt = ist_bahn
                     ? senker_bahn_lesen(s, senker_emit_laden(s, ziel_adr, bahn.typ), &bahn)
                     : senker_emit_laden(s, ziel_adr, ziel_typ);
+                s->zugriff_getypt = false;
                 g32 rhs = senker_wert_anpassen(s, rechts_wert, ziel_typ);
                 SPF_ir_op_e ir_op = SPF_IR_OP_ADD;
                 switch (op_art)
@@ -5665,7 +5815,9 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 senker_bahn_schreiben(s, &bahn, rechts_wert);
                 break;
             }
+            s->zugriff_getypt = getypt;
             senker_emit_speichern(s, ziel_adr, rechts_wert, ziel_typ);
+            s->zugriff_getypt = false;
         } break;
 
         case AST_KNOTEN_ANWEISUNG_WENN:

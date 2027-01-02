@@ -155,6 +155,7 @@ struct SPF_senker_t
     SPF_ir_modul_t* modul;
     g32 standard_umgebung; // Global-ID + 1 der gemerkten Standard-umgebung, 0 = keine
     w32 senkt_standard_wirt; // markiert die vtable des Standard-Speicherwirts
+    w32 zugriff_getypt;      // setzt `typ_trennt` an LADEN und SPEICHERN
     g32 abschluss_routine; // Routine-ID + 1 von `StandardWirtAbschluss` aus std/speicher, 0 = keine
 
     // Zuordnungen auf Modulebene (Routinen & Globale ueber alle Module hinweg)

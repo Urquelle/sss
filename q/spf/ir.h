@@ -294,6 +294,9 @@ struct SPF_ir_anweisung_t
     g32 sonst_arg_start; // Startindex in routine->aufruf_argumente fuer VERZWEIGUNG-Sonst
     g32 sonst_arg_anzahl;// Anzahl Argumente fuer VERZWEIGUNG-Sonst
     w32 standard_wirt;   // VTABLE_ADRESSE aus dem Anfangswert von umgebung/speicherwirt
+    // LADEN, SPEICHERN: Der Speicher gehört `typ`. Ein ebenso markierter Zugriff mit einer Zahl anderer Art oder Breite
+    // trifft ihn nicht (spf_ir_zugriffe_getrennt). unwahr: Über den Typ ist nichts bekannt
+    w32 typ_trennt;
     g32 panik_routine;   // Rechnen: Routine-ID + 1, die statt der festen Falle gerufen wird (Parameter: Grund)
     // Aufrufe und Fallen, für ein Profil alle: Index in SPF_ir_modul_t.rufstellen + 1; 0: im Stapelverlauf unsichtbar
     g32 rufstelle;
@@ -465,6 +468,9 @@ g64 spf_ir_ganz_kürzen(g64 wert, SPF_ir_typ_e typ);
 g64 spf_ir_ganz_teilen(g64 a, g64 b, w32 rest, SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_128(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ);
+// Meinen zwei Zugriffe, beide mit `typ_trennt`, sicher verschiedenen Speicher? G64 und N64 teilen sich ihren, N8, G8 und
+// Bool dürfen überall hin
+w32 spf_ir_zugriffe_getrennt(SPF_ir_typ_e a, SPF_ir_typ_e b);
 w32 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_dezimal(SPF_ir_typ_e typ);
 w32 spf_ir_op_ist_terminator(SPF_ir_op_e op);

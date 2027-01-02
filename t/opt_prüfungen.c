@@ -48,6 +48,8 @@ opt_prüfer_alle_prüfungen_ausführen(
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Gleiche Werte zusammenfassen"), opt_prüfer_gleiche_werte_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Einbetten von Routinen mit eigenen Plätzen"), opt_prüfer_einbetten_mit_plätzen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Tote Ladebefehle entfernen"), opt_prüfer_tote_ladebefehle_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Zeiger verschiedener Typen"), opt_prüfer_typregel_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Schleifen umstellen und leeren"), opt_prüfer_schleifen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt E2E-Parität über alle Profile (-O0/-O1/-O2/-Os)"), opt_prüfer_e2e_parität_o0_bis_os_prüfen, ausgabe);
 }
 
@@ -763,6 +765,165 @@ opt_prüfer_tote_ladebefehle_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüf
         SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Ausführen"));
         TEST_ANNAHME_GL_G32(fälle[i].ladebefehle, qs_opt_zähle_op(r, SPF_IR_OP_LADEN),
             "Ungenutztes Laden entfällt nur ohne Prüfungen");
+        bis_speicher_scratch_zerstören(&sp);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_typregel_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+    // P liest *a, schreibt *b und liest *a noch einmal. Zweimal laden muss es nur, wenn b auf dasselbe zeigen darf.
+    // Der Aufruf von P in sich selbst verhindert das Einbetten
+    static const struct { char* typen; const char* schreiben; const char* aufruf; g32 ladebefehle; } fälle[] = {
+        { "a | *G64; b | *D64", "*b = 1,5.", "x | D64 = 0,0. s | G64 = P(&z; &x; 1).", 1 },
+        { "a | *G64; b | *G32", "*b = 7.", "x | G32 = 0. s | G64 = P(&z; &x; 1).", 1 },
+        { "a | *G64; b | *N64", "*b = 7.", "x | N64 = 0. s | G64 = P(&z; &x; 1).", 2 },
+        { "a | *G64; b | *G64", "*b = 7.", "x | G64 = 0. s | G64 = P(&z; &x; 1).", 2 },
+        { "a | *G64; b | *N8", "*b = 7.", "x | N8 = 0. s | G64 = P(&z; &x; 1).", 2 },
+        { "a | *G64; b | *V", "b/komma = 1,5.", "x | V = { /ganz = 0 }. s | G64 = P(&z; &x; 1).", 2 },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+        SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+        SPF_opt_statistik_t stat = {0};
+        char quelle[1024];
+        snprintf(quelle, sizeof(quelle),
+            "V || vereinigung { ganz | G64. komma | D64. }\n"
+            "P || (%s; t | G32) -> G64\n"
+            "{\n"
+            "    wenn t > 0 { ergo P(a; b; t - 1). }\n"
+            "    erst | G64 = *a.\n"
+            "    %s\n"
+            "    ergo erst * 10 + *a.\n"
+            "}\n"
+            "Ausführen || () -> G32 { z | G64 = 4. %s ergo G32(s). }\n",
+            fälle[i].typen, fälle[i].schreiben, fälle[i].aufruf);
+        SPF_ir_modul_t* modul = qs_opt_beide_stufen(&sp, &schöpfer, quelle, SPF_SICHERHEIT_RELEASE_SCHNELL, 44, &stat);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, fälle[i].typen);
+        SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("P"));
+        TEST_ANNAHME_IST_NICHT_NULL(r, "P muss bleiben");
+        TEST_ANNAHME_GL_G32(fälle[i].ladebefehle, qs_opt_zähle_op(r, SPF_IR_OP_LADEN), fälle[i].typen);
+        bis_speicher_scratch_zerstören(&sp);
+    }
+
+    // Ein Speicherwirt gibt denselben Speicher für einen anderen Typ aus: Das letzte Schreiben muss bleiben
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+    SPF_opt_statistik_t stat = {0};
+    SPF_ir_modul_t* modul = qs_opt_beide_stufen(&sp, &schöpfer,
+        "P || (a | *G64; b | *D64; t | G32)\n"
+        "{\n"
+        "    wenn t > 0 { P(a; b; t - 1). ergo. }\n"
+        "    *a = 5. *b = 1,5. *a = 5.\n"
+        "}\n"
+        "Ausführen || () -> G32 { z | G64 = 4. x | D64 = 0,0. P(&z; &x; 1). ergo G32(z). }\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 5, &stat);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "Ergebnis muss 5 sein");
+    TEST_ANNAHME_GL_G32(3, qs_opt_zähle_op(spf_ir_routine_suchen(modul, bis_text("P")), SPF_IR_OP_SPEICHERN),
+        "Gleiches Schreiben darf nach einem fremden Typ nicht entfallen");
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// So viele Ladebefehle stehen in Blöcken, die in einer Schleife liegen: Sie erreichen sich selbst
+static g32
+qs_opt_ladebefehle_in_schleifen(BIS_speicher_t* sp, const SPF_ir_routine_t* r)
+{
+    n64 anzahl = bis_sf_anzahl(&r->blöcke);
+    n8* gesehen = sp->Anfordern(sp, (g64)anzahl);
+    g32* offen = sp->Anfordern(sp, (g64)anzahl * (g64)sizeof(g32));
+    g32 erg = 0;
+    for (n64 start = 0; start < anzahl; ++start)
+    {
+        memset(gesehen, 0, (size_t)anzahl);
+        n64 tiefe = 0;
+        offen[tiefe++] = (g32)start;
+        while (tiefe > 0 && !gesehen[start])
+        {
+            const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)offen[--tiefe]);
+            for (n64 i = 0; i < bis_sf_anzahl(&b->nachfolger); ++i)
+            {
+                g32 nach = bis_sf_wert(&b->nachfolger, i);
+                if (!gesehen[nach])
+                {
+                    gesehen[nach] = 1;
+                    offen[tiefe++] = nach;
+                }
+            }
+        }
+        const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, start);
+        for (n64 i = 0; gesehen[start] && i < bis_sf_anzahl(&b->anweisungen); ++i)
+        {
+            erg += bis_sf_element(&b->anweisungen, i)->op == SPF_IR_OP_LADEN ? 1 : 0;
+        }
+    }
+    return erg;
+}
+
+Prüfung_Ergebnis
+opt_prüfer_schleifen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+    // Der Aufruf von P in sich selbst verhindert das Einbetten
+    static const struct { char* name; const char* rumpf; const char* aufruf; g32 soll; g32 ladebefehle; } fälle[] = {
+        { "Zeiger und Länge der Sichten bleiben gleich; k/f könnte in k/b liegen",
+            "für i | 0..k/a/länge { k/b[i] = D64(k/a[i]) * k/f. s += k/a[i]. }",
+            "s | G64 = P(&k; 1). ergo G32(s) * 10 + G32(d[3]).", 108, 2 },
+        { "Die Schleife ändert, was sie liest",
+            "für i | 0..k/a/länge { s += k/n. k/n = s. }",
+            "ergo G32(P(&k; 1)).", 24, 1 },
+        { "Der Zeiger führt auf ein Feld, das die Schleife schreibt",
+            "für i | 0..k/a/länge { s += *k/z. k/a[i] = s. }",
+            "ergo G32(P(&k; 1)).", 12, 1 },
+        { "Keine Runde: Der ungültige Zeiger wird nie gelesen",
+            "für i | 0..k/leer/länge { s += k/leer[0]. }",
+            "ergo G32(P(&k; 1)).", 0, -1 },
+        { "Erst die Frage, dann der ungültige Zeiger",
+            "für i | 0..k/a/länge { wenn k/n > 1000 { s += k/leer[0]. } s += 1. }",
+            "ergo G32(P(&k; 1)).", 4, -1 },
+        { "raus und weiter, dahinter zählt der letzte Stand",
+            "i | G64 = 0. solange i < k/n { i += 1. wenn i == 2 { weiter. } s += i. wenn s > 7 { raus. } } s = s * 10 + i.",
+            "k/n = 6. ergo G32(P(&k; 1)).", 84, 0 },
+        { "Schleife in der Schleife",
+            "für i | 0..k/a/länge { für j | 0..k/a/länge { s += k/a[j] * k/n. } }",
+            "ergo G32(P(&k; 1)).", 120, 3 },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+        SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+        SPF_opt_statistik_t stat = {0};
+        char quelle[1536];
+        snprintf(quelle, sizeof(quelle),
+            "K || schablone { a | []G64. b | []D64. leer | []G64. n | G64. f | D64. z | *G64. }\n"
+            "P || (k | *K; t | G32) -> G64\n"
+            "{\n"
+            "    wenn t > 0 { ergo P(k; t - 1). }\n"
+            "    s | G64 = 0.\n"
+            "    %s\n"
+            "    ergo s.\n"
+            "}\n"
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "    g | [4]G64. d | [4]D64. keine | []G64.\n"
+            "    für i | 0..4 { g[i] = G64(i) + 1. }\n"
+            "    k | K = { /a = g; /b = d; /leer = keine; /n = 3; /f = 2,0; /z = &g[1] }.\n"
+            "    %s\n"
+            "}\n",
+            fälle[i].rumpf, fälle[i].aufruf);
+        SPF_ir_modul_t* modul = qs_opt_beide_stufen(&sp, &schöpfer, quelle, SPF_SICHERHEIT_RELEASE_SCHNELL, fälle[i].soll, &stat);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, fälle[i].name);
+        TEST_ANNAHME(stat.schleifen_umgestellt >= 1, fälle[i].name);
+        if (fälle[i].ladebefehle >= 0)
+        {
+            SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("P"));
+            TEST_ANNAHME_GL_G32(fälle[i].ladebefehle, qs_opt_ladebefehle_in_schleifen(&sp, r), fälle[i].name);
+        }
         bis_speicher_scratch_zerstören(&sp);
     }
     return prüfung_ergebnis_erfolg();

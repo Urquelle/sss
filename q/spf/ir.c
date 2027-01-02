@@ -144,6 +144,33 @@ spf_ir_typ_byte_größe(SPF_ir_typ_e typ)
     }
 }
 
+// 0: Der Typ sagt nichts über den Speicher
+static g32
+ir_speicher_klasse(SPF_ir_typ_e typ)
+{
+    switch (typ)
+    {
+        case SPF_IR_TYP_G16:
+        case SPF_IR_TYP_N16:    return 1;
+        case SPF_IR_TYP_G32:
+        case SPF_IR_TYP_N32:    return 2;
+        case SPF_IR_TYP_G64:
+        case SPF_IR_TYP_N64:    return 3;
+        case SPF_IR_TYP_D32:    return 4;
+        case SPF_IR_TYP_D64:    return 5;
+        case SPF_IR_TYP_ZEIGER: return 6;
+        default:                return 0;
+    }
+}
+
+w32
+spf_ir_zugriffe_getrennt(SPF_ir_typ_e a, SPF_ir_typ_e b)
+{
+    g32 ka = ir_speicher_klasse(a);
+    g32 kb = ir_speicher_klasse(b);
+    return ka != 0 && kb != 0 && ka != kb;
+}
+
 g64
 spf_ir_ganz_kürzen(g64 wert, SPF_ir_typ_e typ)
 {

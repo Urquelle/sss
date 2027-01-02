@@ -3333,6 +3333,8 @@ opt_routine_aufrufe_einbetten(OPT_einbetten_t* e, SPF_ir_routine_t* aufrufer)
 
 // --- Pipeline-Orchestrierung mit Verifier nach jedem Pass & Event-System ---
 
+#include "spf/opt_schleifen.c"
+
 typedef enum OPT_routine_pass_e
 {
     OPT_PASS_MEM2REG = 0,
@@ -3340,6 +3342,7 @@ typedef enum OPT_routine_pass_e
     OPT_PASS_CFG = 2,
     OPT_PASS_DCE = 3,
     OPT_PASS_NACHBEREINIGUNG = 4,
+    OPT_PASS_SCHLEIFEN = 5,
 } OPT_routine_pass_e;
 
 // Was ein Pass an einer Routine bewirkt hat, für das Ereignis »Durchlauf« (k/workbench.md)
@@ -3390,6 +3393,7 @@ opt_statistik_addieren(SPF_opt_statistik_t* ziel, const SPF_opt_statistik_t* que
     ziel->aufrufe_eingebettet += quelle->aufrufe_eingebettet;
     ziel->verbunde_zerlegt += quelle->verbunde_zerlegt;
     ziel->gleiche_werte += quelle->gleiche_werte;
+    ziel->schleifen_umgestellt += quelle->schleifen_umgestellt;
     ziel->pässe_ausgeführt += quelle->pässe_ausgeführt;
 }
 
@@ -3434,6 +3438,16 @@ opt_routine_pass_einzeln(
             spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
             opt_werte_verdichten(speicher, arbeit, r);
             break;
+        case OPT_PASS_SCHLEIFEN:
+            if (spf_opt_routine_schleifen(speicher, arbeit, r, modul->sicherheits_modus, stat))
+            {
+                spf_opt_routine_gleiche_werte(speicher, arbeit, r, stat);
+                spf_opt_routine_konstanten_falten(speicher, arbeit, r, modul->sicherheits_modus, stat);
+                spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
+                spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
+                opt_werte_verdichten(speicher, arbeit, r);
+            }
+            break;
     }
 }
 
@@ -3447,6 +3461,7 @@ opt_pass_name(OPT_routine_pass_e pass)
         case OPT_PASS_CFG: return "cfg_vereinfachen";
         case OPT_PASS_DCE: return "toter_code";
         case OPT_PASS_NACHBEREINIGUNG: return "nachbereinigung";
+        case OPT_PASS_SCHLEIFEN: return "schleifen";
     }
     return "";
 }
@@ -3820,6 +3835,21 @@ opt_durchläufe_ausführen(
         }
         opt_messungen_melden(schöpfer, &ctx, rout_anz);
         if (!opt_pass_verifizieren(speicher, schöpfer, modul, "nachbereinigung", diagnostik, stat))
+        {
+            return false;
+        }
+    }
+
+    // 6. Schleifen, erst wenn alles eingebettet ist. Die Bedingung steht danach doppelt da, darum nicht bei -Os
+    if (stufe == SPF_OPT_STUFE_O2)
+    {
+        if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("schleifen"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+            spf_schöpfer_ist_abgebrochen(schöpfer))
+        {
+            return false;
+        }
+        opt_routinen_ausführen(speicher, arbeit, schöpfer, modul, OPT_PASS_SCHLEIFEN, stat);
+        if (!opt_pass_verifizieren(speicher, schöpfer, modul, "schleifen", diagnostik, stat))
         {
             return false;
         }
