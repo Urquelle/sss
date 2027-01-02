@@ -51,6 +51,7 @@ opt_prüfer_alle_prüfungen_ausführen(
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Zeiger verschiedener Typen"), opt_prüfer_typregel_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Schleifen umstellen und leeren"), opt_prüfer_schleifen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Grenzprüfungen streichen"), opt_prüfer_grenzprüfungen_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Plätze zusammenlegen"), opt_prüfer_plätze_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt E2E-Parität über alle Profile (-O0/-O1/-O2/-Os)"), opt_prüfer_e2e_parität_o0_bis_os_prüfen, ausgabe);
 }
 
@@ -1007,6 +1008,104 @@ opt_prüfer_grenzprüfungen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfe
         }
         // Ohne seine Prüfung hielte mancher Zugriff trotzdem an, nur später: am ungültigen Speicher
         TEST_ANNAHME(strcmp(gründe[0], gründe[1]) == 0, fälle[i].name);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_plätze_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+    enum { EGAL = -1 };
+    // `*z` ist { 1; 2; 3; 4 } und für die Routine fremder Speicher, `n` ist 7. W zählt die Felder mit Gewicht; sein
+    // veränderlicher Index verhindert, dass ein Platz in Register zerfällt.
+    // `höchstens`: so viele KOPIEREN dürfen mit -O2 in P übrig bleiben
+    static const struct { char* name; const char* rumpf; g32 soll; g32 höchstens; } fälle[] = {
+        { "Eine Kette von Kopien",
+            "a | V = *z. b | V = a. c | V = b. ergo W(&c).", 4321, 1 },
+        { "Die Quelle ändert sich dazwischen",
+            "a | V = *z. z/f[0] = 9. b | V = a. ergo W(&b) + W(z).", 8650, EGAL },
+        { "Das Ziel ändert sich, die Quelle nicht",
+            "a | V = *z. b | V = a. b/f[0] = 9. ergo W(&a) + W(&b).", 8650, EGAL },
+        { "Der Zwischenplatz wird danach noch gelesen",
+            "a | V = *z. b | V = a. a/f[n - 6] = 8. ergo W(&b) * 10 + W(&a).", 47591, EGAL },
+        { "Das Ziel stand schon vorher in Gebrauch",
+            "b | V = { /f = { 0; 0; 0; 5 } }. s | G64 = W(&b). a | V = *z. a/f[n - 5] = 0. b = a. ergo s + W(&b).", 9021, EGAL },
+        { "Nur ein Weg kopiert",
+            "a | V = *z. b | V. wenn n > 9 { b = a. } ergo W(&b) + W(&a).", 4321, EGAL },
+        { "Nur ein Weg kopiert, und den Zwischenplatz braucht danach niemand",
+            "a | V = *z. a/f[n - 6] = 7. b | V. wenn n > 9 { b = a. } ergo W(&b) + 1.", 1, EGAL },
+        { "Beide leben nach der Kopie weiter",
+            "a | V = *z. a/f[n - 6] = 7. b | V = a. a/f[n - 7] = 8. ergo W(&b) * 10 + W(&a).", 48088, EGAL },
+        { "Erst das Ziel, dann wieder der Zwischenplatz",
+            "a | V = *z. a/f[n - 6] = 7. b | V = a. b/f[n - 7] = 8. s | G64 = W(&b). ergo s * 10 + W(&a).", 48151, EGAL },
+        { "Der gemeinsame Platz genügt",
+            "a | V = *z. a/f[n - 6] = 7. b | V = a. b/f[n - 7] = 8. ergo W(&b).", 4378, 1 },
+        { "Ein Platz aus einer Schleife ist in der nächsten Runde leer",
+            "b | V. für i | 0..3 { a | V. wenn i == 1 { a/f[n - 7] = 3. } wenn i == 2 { b = a. } } ergo W(&b) + 1.", 1, EGAL },
+        { "Hin und her in einer Schleife",
+            "a | V = *z. b | V. für i | 0..3 { b = a. a/f[0] = b/f[1]. a/f[1] = b/f[0]. } ergo W(&a) * 10 + W(&b) % 10.", 43121, EGAL },
+        { "In jeder Runde ein leerer Platz",
+            "s | G64 = 0. für i | 0..3 { a | V. wenn i == 1 { a = *z. } b | V = a. s += W(&b). } ergo s.", 4321, EGAL },
+        { "Die Adresse ging vorher weiter",
+            "a | V = *z. y | *V = Merke(&a). b | V = a. y/f[0] = 6. ergo W(&b) * 10 + W(y) % 10.", 43216, EGAL },
+        { "Kopie aus einem leeren Platz",
+            "a | V. b | V = *z. b = a. ergo W(&b) + 1.", 1, 1 },
+        { "Ein Teil der Kopie",
+            "a | D = { /l = *z; /r = { /f = { 8; 0; 0; 0 } } }. b | V = a/r. c | V = a/l. ergo W(&b) + W(&c).", 4329, EGAL },
+        { "Mehrere Ergebnisse, mehrere Stellen",
+            "a; f |= Teil(z; n). b; g |= Teil(z; n - 7). ergo W(&a) + H(f) * 3 + W(&b) + H(g).", 5338, EGAL },
+        { "Ein Ergebnis wird gleich weitergereicht",
+            "a; f |= Weiter(z; n). ergo W(&a) + H(f).", 4421, EGAL },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        SPF_opt_stufe_e stufen[] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+        for (size_t k = 0; k < sizeof(stufen) / sizeof(stufen[0]); ++k)
+        {
+            BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+            SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+            char quelle[2560];
+            snprintf(quelle, sizeof(quelle),
+                "V || schablone { f | [4]G64. }\n"
+                "D || schablone { l | V. r | V. }\n"
+                "F || variante { Gut. Schlecht | G64. Platz | V. }\n"
+                "W || (v | *V) -> G64 { s | G64 = 0. für i | 0..4 { s = s * 10 + v/f[3 - i]. } ergo s. }\n"
+                "H || (f | F) -> G64 { ergo weiche f { /Gut => 0. /Schlecht(x) => x. /Platz(p) => p/f[0]. }. }\n"
+                "Merke || (v | *V) -> *V { wenn v/f[0] > 99 { ergo Merke(v). } ergo v. }\n"
+                "Teil || (z | *V; n | G64) -> (V; F)\n"
+                "{\n"
+                "    wenn n == 0 { ergo { /f = { 1; 0; 0; 1 } }; /Gut. }\n"
+                "    wenn n < 0 { ergo *z; /Platz(*z). }\n"
+                "    v | V = *z. v/f[0] = v/f[0] + 1. ergo v; /Schlecht(n - 2).\n"
+                "}\n"
+                "Weiter || (z | *V; n | G64) -> (V; F)\n"
+                "{\n"
+                "    v; f |= Teil(z; n). wenn H(f) == 0 { ergo v; f. }\n"
+                "    w | V = v. w/f[0] = 1. ergo w; /Schlecht(100).\n"
+                "}\n"
+                "P || (z | *V; n | G64; t | G32) -> G64\n"
+                "{\n"
+                "    wenn t > 0 { ergo P(z; n; t - 1). }\n"
+                "    %s\n"
+                "}\n"
+                "Ausführen || () -> G32 { v | V = { /f = { 1; 2; 3; 4 } }. ergo G32(P(&v; 7; 1)). }\n",
+                fälle[i].rumpf);
+            SPF_diagnostik_t* diag = NULL;
+            SPF_ir_modul_t* modul = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelle, SPF_SICHERHEIT_RELEASE_SCHNELL, &diag);
+            TEST_ANNAHME_IST_NICHT_NULL(modul, fälle[i].name);
+            TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul, stufen[k], diag, NULL), fälle[i].name);
+            SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, modul, diag);
+            TEST_ANNAHME(erg.erfolgreich, fälle[i].name);
+            TEST_ANNAHME_GL_G32(fälle[i].soll, (g32)erg.rückgabe_ganz, fälle[i].name);
+            if (stufen[k] == SPF_OPT_STUFE_O2 && fälle[i].höchstens != EGAL)
+            {
+                TEST_ANNAHME(qs_opt_zähle_op(spf_ir_routine_suchen(modul, bis_text("P")), SPF_IR_OP_KOPIEREN) <= fälle[i].höchstens,
+                    fälle[i].name);
+            }
+            bis_speicher_scratch_zerstören(&sp);
+        }
     }
     return prüfung_ergebnis_erfolg();
 }

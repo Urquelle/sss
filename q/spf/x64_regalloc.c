@@ -100,7 +100,7 @@ x64_anweisung_ruft_auf(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia
         case SPF_IR_OP_ALLOKA:
             return ia->ziel < 0 || ia->ziel >= aw->wert_anzahl || aw->alloka_versatz[ia->ziel] < 0;
         case SPF_IR_OP_KOPIEREN:
-            return ia->ganz_wert > SPF_X64_KOPIEREN_DIREKT && !spf_x64_auswahl_kopie_entfällt(aw, ia);
+            return !spf_x64_auswahl_kopiert_direkt(aw, ia) && !spf_x64_auswahl_kopie_entfällt(aw, ia);
         case SPF_IR_OP_NULLEN:
             return ia->ganz_wert > SPF_X64_NULLEN_DIREKT;
         case SPF_IR_OP_MATHE:
@@ -168,7 +168,7 @@ x64_überschreibt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
             {
                 stücke += (g32)(rest & 1);
             }
-            return ia->ganz_wert > SPF_X64_KOPIEREN_DIREKT || stücke < 2 ? 0 : stücke == 2 ? X64_BIT_RCX : beide;
+            return !spf_x64_auswahl_kopiert_direkt(aw, ia) || stücke < 2 ? 0 : stücke == 2 ? X64_BIT_RCX : beide;
         }
         default:
             return 0;

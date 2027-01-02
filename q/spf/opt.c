@@ -2915,28 +2915,90 @@ opt_rest_nach_aufruf(
     }
 }
 
-// Mehrere Stellen liefern einen Verbund: Sie schreiben alle in denselben Platz. Sonst flössen ihre Adressen hinter dem
-// Aufruf zusammen, und spf_opt_routine_zerlegen könnte keinen der Plätze auflösen. UNGÜLTIG: nicht nötig
-static g32
-opt_ergebnisplatz_anlegen(OPT_klon_t* k)
+enum
 {
-    if (k->ziel->rückgabe_bytes <= 0 || bis_sf_anzahl(&k->ziel->rückgabe_typen) > 1 ||
-        opt_rückgabestellen_zählen(k->ziel) <= 1)
+    EIN_MAX_ERGEBNISSE = 16,
+};
+
+typedef struct OPT_ergebnisplatz_t
+{
+    g32 wert;   // ALLOKA im Aufrufer; UNGÜLTIG: keiner nötig
+    g64 bytes;
+} OPT_ergebnisplatz_t;
+
+static g32
+opt_rückgabe_wert(const SPF_ir_routine_t* r, const SPF_ir_anweisung_t* a, g32 nummer)
+{
+    return a->arg_anzahl > nummer ? bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + nummer)) : a->op1;
+}
+
+// Wie groß ist der Verbund, den alle RÜCKGABEN als Ergebnis `nummer` liefern? 0: Es ist keiner, oder jemand liefert einen
+// Platz, den die Routine nicht selbst angelegt hat
+static g64
+opt_ergebnis_bytes(OPT_klon_t* k, g32 nummer)
+{
+    const SPF_ir_routine_t* r = k->ziel;
+    g64* größen = k->arbeit->Anfordern(k->arbeit, ((g64)r->nächste_wert_id + 1) * (g64)sizeof(g64));
+    memset(größen, 0, ((size_t)r->nächste_wert_id + 1) * sizeof(g64));
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
     {
-        return SPF_IR_WERT_UNGÜLTIG;
+        const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+            if (a->op == SPF_IR_OP_ALLOKA && a->ziel >= 0)
+            {
+                größen[a->ziel] = a->ganz_wert;
+            }
+        }
     }
-    SPF_ir_anweisung_t platz = {
-        .op = SPF_IR_OP_ALLOKA,
-        .typ = SPF_IR_TYP_ZEIGER,
-        .ziel = spf_ir_wert_neu(k->speicher, k->aufrufer, SPF_IR_TYP_ZEIGER),
-        .op1 = SPF_IR_WERT_UNGÜLTIG,
-        .op2 = SPF_IR_WERT_UNGÜLTIG,
-        .ganz_wert = k->ziel->rückgabe_bytes,
-        .rufstelle = k->aufruf.rufstelle,
-        .ort = k->aufruf.ort,
-    };
-    bis_sf_hinzufügen(k->arbeit, k->plätze, platz);
-    return platz.ziel;
+    g64 bytes = 0;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+    {
+        const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        const SPF_ir_anweisung_t* a = bis_sf_anzahl(&b->anweisungen) > 0 ? bis_sf_letztes(&b->anweisungen) : NULL;
+        if (a == NULL || a->op != SPF_IR_OP_RÜCKGABE)
+        {
+            continue;
+        }
+        g32 wert = opt_rückgabe_wert(r, a, nummer);
+        g64 hier = wert >= 0 ? größen[wert] : 0;
+        if (hier <= 0 || (bytes > 0 && hier != bytes))
+        {
+            return 0;
+        }
+        bytes = hier;
+    }
+    return bytes;
+}
+
+// Mehrere Stellen liefern einen Verbund: Sie schreiben alle in denselben Platz. Sonst flössen ihre Adressen hinter dem
+// Aufruf zusammen, und spf_opt_routine_zerlegen könnte keinen der Plätze auflösen
+static void
+opt_ergebnisplätze_anlegen(OPT_klon_t* k, OPT_ergebnisplatz_t* plätze, g32 anzahl)
+{
+    w32 nötig = opt_rückgabestellen_zählen(k->ziel) > 1;
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        g64 bytes = !nötig ? 0 : bis_sf_anzahl(&k->ziel->rückgabe_typen) > 1 ? opt_ergebnis_bytes(k, i) : k->ziel->rückgabe_bytes;
+        plätze[i] = (OPT_ergebnisplatz_t){ .wert = SPF_IR_WERT_UNGÜLTIG, .bytes = bytes };
+        if (bytes <= 0)
+        {
+            continue;
+        }
+        SPF_ir_anweisung_t platz = {
+            .op = SPF_IR_OP_ALLOKA,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .ziel = spf_ir_wert_neu(k->speicher, k->aufrufer, SPF_IR_TYP_ZEIGER),
+            .op1 = SPF_IR_WERT_UNGÜLTIG,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = bytes,
+            .rufstelle = k->aufruf.rufstelle,
+            .ort = k->aufruf.ort,
+        };
+        bis_sf_hinzufügen(k->arbeit, k->plätze, platz);
+        plätze[i].wert = platz.ziel;
+    }
 }
 
 static SPF_ir_anweisung_t
@@ -2960,15 +3022,9 @@ opt_rückgaben_lesen(const OPT_klon_t* k, const SPF_ir_anweisung_t* a, g32* erge
 {
     for (g32 i = 0; i < anzahl; ++i)
     {
-        g32 alt = a->arg_anzahl > i ? bis_sf_wert(&k->ziel->aufruf_argumente, (n64)(a->arg_start + i)) : a->op1;
-        ergebnisse[i] = k->wert_karte[alt];
+        ergebnisse[i] = k->wert_karte[opt_rückgabe_wert(k->ziel, a, i)];
     }
 }
-
-enum
-{
-    EIN_MAX_ERGEBNISSE = 16,
-};
 
 // Ersetzt den Aufruf `aufruf_idx` in Block `block_id`. Vorgänger und Nachfolger stimmen danach nicht mehr
 static void
@@ -3038,7 +3094,8 @@ opt_aufruf_einbetten(OPT_klon_t* k, g32 block_id, n64 aufruf_idx)
     {
         k->block_karte[bi] = spf_ir_block_hinzufügen(speicher, aufrufer, bis_text("inline"))->id;
     }
-    g32 ergebnisplatz = opt_ergebnisplatz_anlegen(k);
+    OPT_ergebnisplatz_t plätze[EIN_MAX_ERGEBNISSE];
+    opt_ergebnisplätze_anlegen(k, plätze, ergebnis_anz);
 
     for (n64 bi = 0; bi < z_block_anz; ++bi)
     {
@@ -3059,20 +3116,24 @@ opt_aufruf_einbetten(OPT_klon_t* k, g32 block_id, n64 aufruf_idx)
             }
             g32 geliefert[EIN_MAX_ERGEBNISSE];
             opt_rückgaben_lesen(k, &a, geliefert, ergebnis_anz);
-            if (ergebnisplatz != SPF_IR_WERT_UNGÜLTIG)
+            for (g32 i = 0; i < ergebnis_anz; ++i)
             {
+                if (plätze[i].wert == SPF_IR_WERT_UNGÜLTIG)
+                {
+                    continue;
+                }
                 SPF_ir_anweisung_t kopieren = {
                     .op = SPF_IR_OP_KOPIEREN,
                     .typ = SPF_IR_TYP_EINHEIT,
                     .ziel = SPF_IR_WERT_UNGÜLTIG,
-                    .op1 = ergebnisplatz,
-                    .op2 = geliefert[0],
-                    .ganz_wert = ziel->rückgabe_bytes,
+                    .op1 = plätze[i].wert,
+                    .op2 = geliefert[i],
+                    .ganz_wert = plätze[i].bytes,
                     .rufstelle = k->aufruf.rufstelle,
                     .ort = a.ort,
                 };
                 bis_sf_hinzufügen(speicher, nach, kopieren);
-                geliefert[0] = ergebnisplatz;
+                geliefert[i] = plätze[i].wert;
             }
             SPF_ir_anweisung_t sprung = opt_sprung(nach_block_id, a.ort);
             sprung.arg_start = (g32)bis_sf_anzahl(&aufrufer->aufruf_argumente);
@@ -3335,6 +3396,7 @@ opt_routine_aufrufe_einbetten(OPT_einbetten_t* e, SPF_ir_routine_t* aufrufer)
 
 #include "spf/opt_schleifen.c"
 #include "spf/opt_bedingungen.c"
+#include "spf/opt_plätze.c"
 
 typedef enum OPT_routine_pass_e
 {
@@ -3396,8 +3458,14 @@ opt_statistik_addieren(SPF_opt_statistik_t* ziel, const SPF_opt_statistik_t* que
     ziel->gleiche_werte += quelle->gleiche_werte;
     ziel->schleifen_umgestellt += quelle->schleifen_umgestellt;
     ziel->prüfungen_gestrichen += quelle->prüfungen_gestrichen;
+    ziel->kopien_gespart += quelle->kopien_gespart;
     ziel->pässe_ausgeführt += quelle->pässe_ausgeführt;
 }
+
+enum
+{
+    OPT_MAX_PLATZ_RUNDEN = 3,
+};
 
 static void
 opt_routine_pass_einzeln(
@@ -3429,10 +3497,24 @@ opt_routine_pass_einzeln(
                 // Erst die Blöcke verschmelzen: Sonst kämen die Adressen der Ergebnisse als Block-Parameter an
                 spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
                 spf_opt_routine_konstanten_falten(speicher, arbeit, r, modul->sicherheits_modus, stat);
+                // Kommt auf jedem Weg derselbe Platz an, braucht ihn niemand mehr als Parameter. Solange er noch an den
+                // Kanten steht, gälte er als weitergegeben
+                spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
             }
             if (spf_opt_routine_zerlegen(speicher, arbeit, r, stat) || eingebettet)
             {
                 spf_opt_routine_mem2reg(speicher, arbeit, r, stat);
+            }
+            w32 zerlegt = true;
+            for (g32 runde = 0; zerlegt && runde < OPT_MAX_PLATZ_RUNDEN &&
+                 spf_opt_routine_plätze(speicher, arbeit, r, modul->sicherheits_modus, stat); ++runde)
+            {
+                // Ein gemeinsamer Platz lässt sich oft ganz in Register zerlegen, und danach lassen sich die Teile zusammenlegen
+                zerlegt = spf_opt_routine_zerlegen(speicher, arbeit, r, stat);
+                if (zerlegt)
+                {
+                    spf_opt_routine_mem2reg(speicher, arbeit, r, stat);
+                }
             }
             spf_opt_routine_gleiche_werte(speicher, arbeit, r, stat);
             spf_opt_routine_konstanten_falten(speicher, arbeit, r, modul->sicherheits_modus, stat);

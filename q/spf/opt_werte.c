@@ -259,9 +259,9 @@ we_herkunft_merken(OPT_werte_t* w, const SPF_ir_anweisung_t* a)
     w->herkunft[a->ziel] = (OPT_herkunft_t){ .op = a->op, .op1 = a->op1, .ganz_wert = a->ganz_wert };
 }
 
-// Orte aller Werte, entkommene Plätze und was jeder Block ändert
+// Orte aller Werte und entkommene Plätze
 static void
-we_vorbereiten(OPT_werte_t* w)
+we_orte_suchen(OPT_werte_t* w)
 {
     SPF_ir_routine_t* r = w->r;
     for (g32 i = 0; i < w->wert_anz; ++i)
@@ -317,6 +317,13 @@ we_vorbereiten(OPT_werte_t* w)
             }
         }
     }
+}
+
+// Was jeder Block ändert
+static void
+we_änderungen_suchen(OPT_werte_t* w)
+{
+    SPF_ir_routine_t* r = w->r;
     OPT_änderung_t puffer[WE_MAX_ÄNDERUNGEN];
     for (g32 k = 0; k < w->dom.rpo_anzahl; ++k)
     {
@@ -751,6 +758,29 @@ we_block(OPT_werte_t* w, g32 b_id)
     }
 }
 
+// Nur Orte der Adressen und entkommene Plätze; das genügt, um einzelne Anweisungen zu beurteilen
+static OPT_werte_t
+we_orte_anlegen(BIS_speicher_t* arbeit, SPF_ir_routine_t* r, OPT_dominatoren_t dom)
+{
+    g32 wert_anz = r->nächste_wert_id;
+    OPT_werte_t w = {
+        .arbeit = arbeit,
+        .r = r,
+        .dom = dom,
+        .wert_anz = wert_anz,
+        .ersatz = arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(g32)),
+        .herkunft = arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(OPT_herkunft_t)),
+        .orte = arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(OPT_ort_t)),
+        .entkommt = arbeit->Anfordern(arbeit, (g64)wert_anz),
+    };
+    for (g32 i = 0; i < wert_anz; ++i)
+    {
+        w.ersatz[i] = SPF_IR_WERT_UNGÜLTIG;
+    }
+    we_orte_suchen(&w);
+    return w;
+}
+
 // Alle Tabellen für die Routine: Orte der Adressen, entkommene Plätze und was jeder Block ändert
 static OPT_werte_t
 we_anlegen(BIS_speicher_t* arbeit, SPF_ir_routine_t* r)
@@ -762,34 +792,21 @@ we_anlegen(BIS_speicher_t* arbeit, SPF_ir_routine_t* r)
     {
         eimer_anz *= 2;
     }
-    OPT_werte_t w = {
-        .arbeit = arbeit,
-        .r = r,
-        .dom = opt_dominatoren_berechnen(arbeit, r),
-        .wert_anz = wert_anz,
-        .ersatz = arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(g32)),
-        .herkunft = arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(OPT_herkunft_t)),
-        .orte = arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(OPT_ort_t)),
-        .entkommt = arbeit->Anfordern(arbeit, (g64)wert_anz),
-        .wissen = arbeit->Anfordern(arbeit, (g64)wert_anz),
-        .änderungen = arbeit->Anfordern(arbeit, (g64)block_anz * (g64)sizeof(OPT_block_änderungen_t)),
-        .eimer = arbeit->Anfordern(arbeit, (g64)eimer_anz * (g64)sizeof(g32)),
-        .eimer_maske = eimer_anz - 1,
-        .ausdrücke = arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(OPT_ausdruck_t)),
-        .ungültig = arbeit->Anfordern(arbeit, (g64)WE_MAX_LADUNGEN * (g64)sizeof(g32)),
-        .ungültig_platz = WE_MAX_LADUNGEN,
-        .im_bereich = arbeit->Anfordern(arbeit, (g64)block_anz),
-        .bereich = arbeit->Anfordern(arbeit, (g64)WE_MAX_BEREICH * (g64)sizeof(g32)),
-    };
-    for (g32 i = 0; i < wert_anz; ++i)
-    {
-        w.ersatz[i] = SPF_IR_WERT_UNGÜLTIG;
-    }
+    OPT_werte_t w = we_orte_anlegen(arbeit, r, opt_dominatoren_berechnen(arbeit, r));
+    w.wissen = arbeit->Anfordern(arbeit, (g64)wert_anz);
+    w.änderungen = arbeit->Anfordern(arbeit, (g64)block_anz * (g64)sizeof(OPT_block_änderungen_t));
+    w.eimer = arbeit->Anfordern(arbeit, (g64)eimer_anz * (g64)sizeof(g32));
+    w.eimer_maske = eimer_anz - 1;
+    w.ausdrücke = arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(OPT_ausdruck_t));
+    w.ungültig = arbeit->Anfordern(arbeit, (g64)WE_MAX_LADUNGEN * (g64)sizeof(g32));
+    w.ungültig_platz = WE_MAX_LADUNGEN;
+    w.im_bereich = arbeit->Anfordern(arbeit, (g64)block_anz);
+    w.bereich = arbeit->Anfordern(arbeit, (g64)WE_MAX_BEREICH * (g64)sizeof(g32));
     for (g32 i = 0; i < eimer_anz; ++i)
     {
         w.eimer[i] = -1;
     }
-    we_vorbereiten(&w);
+    we_änderungen_suchen(&w);
     return w;
 }
 

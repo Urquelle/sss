@@ -347,6 +347,29 @@ spf_x64_auswahl_kopie_entfällt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweis
            aw->rückgabe_versatz[aw->wurzel[ia->op2]] == aw->alloka_versatz[ziel->ziel];
 }
 
+static const SPF_ir_anweisung_t*
+aw_anfang_suchen(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    const SPF_ir_anweisung_t* ia = aw_gültig(aw, wert) ? aw->herkunft[wert] : NULL;
+    while (ia != NULL && (ia->op == SPF_IR_OP_ADRESSE_VERSATZ || ia->op == SPF_IR_OP_KOPIE))
+    {
+        ia = aw_gültig(aw, ia->op1) ? aw->herkunft[ia->op1] : NULL;
+    }
+    return ia;
+}
+
+w32
+spf_x64_auswahl_kopiert_direkt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
+{
+    if (ia->ganz_wert <= SPF_X64_KOPIEREN_DIREKT || ia->ganz_wert > SPF_X64_KOPIEREN_GETRENNT)
+    {
+        return ia->ganz_wert <= SPF_X64_KOPIEREN_DIREKT;
+    }
+    const SPF_ir_anweisung_t* ziel = aw_anfang_suchen(aw, ia->op1);
+    const SPF_ir_anweisung_t* quelle = aw_anfang_suchen(aw, ia->op2);
+    return ziel != quelle && ((ziel != NULL && ziel->op == SPF_IR_OP_ALLOKA) || (quelle != NULL && quelle->op == SPF_IR_OP_ALLOKA));
+}
+
 // Wie oft ein Wert auf welche Weise gelesen wird (je Wurzel)
 typedef struct AW_nutzung_t
 {
@@ -935,6 +958,241 @@ aw_muss_nullen(const SPF_x64_auswahl_t* aw, const SPF_ir_block_t* b, n64 ai)
     return spur.offen > 0;
 }
 
+// --- Nullen über Blockgrenzen hinweg ---
+//
+// Nach dem Einbetten stehen alle ALLOKA im Einstieg, beschrieben werden sie erst viel später. Hier zählt jeder Weg: Ist
+// jedes Byte beschrieben, bevor es jemand liest oder die Adresse weitergeht, braucht der Platz keine Nullen.
+
+enum
+{
+    AW_MAX_WEGE_BYTES = 64,     // ein Bit je Byte
+    AW_MAX_WEGE_SCHRITTE = 4096, // besuchte Blöcke je Platz; danach wird genullt
+};
+
+typedef struct AW_zugriff_t
+{
+    n64 bytes;
+    g32 block;
+    g32 nächster;   // Zugriff auf denselben Platz in Reihenfolge der Anweisungen, sonst -1
+    w32 schreibt;
+} AW_zugriff_t;
+
+typedef struct AW_wege_t
+{
+    const SPF_x64_auswahl_t* aw;
+    BIS_speicher_t* speicher;
+    BIS_SegmentFeld(AW_zugriff_t) zugriffe;
+    g32* erster;    // [Werte] Zugriff auf diese ALLOKA, sonst -1
+    g32* letzter;
+    g32* im_block;  // [Blöcke] erster Zugriff des untersuchten Platzes
+    n64* belegt;    // [Blöcke] am Anfang auf jedem Weg beschriebene Bytes
+    n8* besucht;
+    n8* wartet;
+    g32* offen;
+} AW_wege_t;
+
+static n64
+aw_bytes_maske(g64 von, g64 anzahl)
+{
+    n64 maske = anzahl >= AW_MAX_WEGE_BYTES ? ~0ULL : (1ULL << anzahl) - 1;
+    return maske << von;
+}
+
+// `bytes` < 0: Die Adresse geht weiter, und der Empfänger kann alles lesen
+static void
+aw_zugriff_merken(AW_wege_t* wege, g32 wert, g32 block, g64 bytes, w32 schreibt)
+{
+    const SPF_x64_auswahl_t* aw = wege->aw;
+    if (!aw_gültig(aw, wert))
+    {
+        return;
+    }
+    SPF_x64_adress_teile_t t = spf_x64_auswahl_adresse(aw, wert);
+    g32 alloka = aw_gültig(aw, t.basis) ? aw->wurzel[t.basis] : -1;
+    const SPF_ir_anweisung_t* ia = alloka >= 0 ? aw->herkunft[alloka] : NULL;
+    if (ia == NULL || ia->op != SPF_IR_OP_ALLOKA || ia->ganz_wert <= 0 || ia->ganz_wert > AW_MAX_WEGE_BYTES)
+    {
+        return;
+    }
+    w32 bekannt = bytes >= 0 && t.index == SPF_IR_WERT_UNGÜLTIG && t.disp >= 0 && t.disp + bytes <= ia->ganz_wert;
+    if (bytes == 0 || (schreibt && !bekannt))
+    {
+        return; // wohin geschrieben wird, ist offen: zählt nicht als beschrieben
+    }
+    AW_zugriff_t z = {
+        .bytes = bekannt ? aw_bytes_maske(t.disp, bytes) : aw_bytes_maske(0, ia->ganz_wert),
+        .block = block,
+        .nächster = -1,
+        .schreibt = schreibt,
+    };
+    g32 nummer = (g32)bis_sf_anzahl(&wege->zugriffe);
+    bis_sf_hinzufügen(wege->speicher, &wege->zugriffe, z);
+    if (wege->letzter[alloka] >= 0)
+    {
+        bis_sf_element(&wege->zugriffe, (n64)wege->letzter[alloka])->nächster = nummer;
+    }
+    else
+    {
+        wege->erster[alloka] = nummer;
+    }
+    wege->letzter[alloka] = nummer;
+}
+
+static void
+aw_zugriffe_sammeln(AW_wege_t* wege)
+{
+    const SPF_x64_auswahl_t* aw = wege->aw;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&aw->routine->blöcke); ++bi)
+    {
+        const SPF_ir_block_t* b = bis_sf_element(&aw->routine->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            g32 block = (g32)bi;
+            if (spf_x64_auswahl_entfällt(aw, ia) && aw->art[aw->wurzel[ia->ziel]] != SPF_X64_WERT_BEDINGUNG)
+            {
+                continue; // gefaltete Adressen zählen bei ihrem Benutzer
+            }
+            switch (ia->op)
+            {
+                case SPF_IR_OP_LADEN:
+                    aw_zugriff_merken(wege, ia->op1, block, spf_ir_typ_byte_größe(ia->typ), false);
+                    continue;
+                case SPF_IR_OP_SPEICHERN:
+                    aw_zugriff_merken(wege, ia->op2, block, -1, false);
+                    aw_zugriff_merken(wege, ia->op1, block, spf_ir_typ_byte_größe(ia->typ), true);
+                    continue;
+                case SPF_IR_OP_KOPIEREN:
+                    aw_zugriff_merken(wege, ia->op2, block, ia->ganz_wert, false);
+                    aw_zugriff_merken(wege, ia->op1, block, ia->ganz_wert, true);
+                    continue;
+                case SPF_IR_OP_NULLEN:
+                    aw_zugriff_merken(wege, ia->op1, block, ia->ganz_wert, true);
+                    continue;
+                default:
+                    break;
+            }
+            aw_zugriff_merken(wege, ia->op1, block, -1, false);
+            aw_zugriff_merken(wege, ia->op2, block, -1, false);
+            for (g32 k = 0; k < ia->arg_anzahl; ++k)
+            {
+                aw_zugriff_merken(wege, bis_sf_wert(&aw->routine->aufruf_argumente, (n64)(ia->arg_start + k)), block, -1, false);
+            }
+            for (g32 k = 0; ia->op == SPF_IR_OP_VERZWEIGUNG && k < ia->sonst_arg_anzahl; ++k)
+            {
+                aw_zugriff_merken(wege, bis_sf_wert(&aw->routine->aufruf_argumente, (n64)(ia->sonst_arg_start + k)), block, -1, false);
+            }
+        }
+    }
+}
+
+static void
+aw_wege_anlegen(BIS_speicher_t* speicher, AW_wege_t* wege, const SPF_x64_auswahl_t* aw)
+{
+    g64 blöcke = (g64)bis_sf_anzahl(&aw->routine->blöcke) + 1;
+    g64 werte = (g64)aw->wert_anzahl + 1;
+    *wege = (AW_wege_t){ .aw = aw, .speicher = speicher };
+    bis_sf_init(&wege->zugriffe);
+    wege->erster = (g32*)speicher->Anfordern(speicher, werte * (g64)sizeof(g32));
+    wege->letzter = (g32*)speicher->Anfordern(speicher, werte * (g64)sizeof(g32));
+    wege->im_block = (g32*)speicher->Anfordern(speicher, blöcke * (g64)sizeof(g32));
+    wege->belegt = (n64*)speicher->Anfordern(speicher, blöcke * (g64)sizeof(n64));
+    wege->besucht = (n8*)speicher->Anfordern(speicher, blöcke);
+    wege->wartet = (n8*)speicher->Anfordern(speicher, blöcke);
+    wege->offen = (g32*)speicher->Anfordern(speicher, blöcke * (g64)sizeof(g32));
+    memset(wege->erster, 0xFF, (size_t)werte * sizeof(g32));
+    memset(wege->letzter, 0xFF, (size_t)werte * sizeof(g32));
+    memset(wege->im_block, 0xFF, (size_t)blöcke * sizeof(g32));
+    aw_zugriffe_sammeln(wege);
+}
+
+static w32
+aw_liest_ungeschriebenes(AW_wege_t* wege, const SPF_ir_anweisung_t* alloka, g32 start)
+{
+    const SPF_ir_routine_t* r = wege->aw->routine;
+    memset(wege->besucht, 0, (size_t)bis_sf_anzahl(&r->blöcke));
+    memset(wege->wartet, 0, (size_t)bis_sf_anzahl(&r->blöcke));
+    n64 alle = aw_bytes_maske(0, alloka->ganz_wert);
+    g32 offen = 0;
+    g32 schritte = 0;
+    wege->belegt[start] = 0;
+    wege->besucht[start] = 1;
+    wege->offen[offen++] = start;
+    while (offen > 0)
+    {
+        g32 block = wege->offen[--offen];
+        wege->wartet[block] = 0;
+        if (++schritte > AW_MAX_WEGE_SCHRITTE)
+        {
+            return true;
+        }
+        n64 belegt = wege->belegt[block];
+        for (g32 i = wege->im_block[block]; i >= 0 && belegt != alle;)
+        {
+            const AW_zugriff_t* z = bis_sf_element(&wege->zugriffe, (n64)i);
+            if (z->block != block)
+            {
+                break;
+            }
+            if (!z->schreibt && (z->bytes & ~belegt) != 0)
+            {
+                return true;
+            }
+            belegt |= z->schreibt ? z->bytes : 0;
+            i = z->nächster;
+        }
+        if (belegt == alle)
+        {
+            continue; // auf diesem Weg steht ab hier überall etwas
+        }
+        const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&bis_sf_element(&r->blöcke, (n64)block)->anweisungen);
+        g32 ziele[2] = {
+            schluss->op == SPF_IR_OP_SPRUNG || schluss->op == SPF_IR_OP_VERZWEIGUNG ? schluss->block_dann : -1,
+            schluss->op == SPF_IR_OP_VERZWEIGUNG ? schluss->block_sonst : -1,
+        };
+        for (g32 k = 0; k < 2; ++k)
+        {
+            g32 nach = ziele[k];
+            if (nach < 0 || (wege->besucht[nach] && (wege->belegt[nach] & ~belegt) == 0))
+            {
+                continue;
+            }
+            wege->belegt[nach] = wege->besucht[nach] ? wege->belegt[nach] & belegt : belegt;
+            wege->besucht[nach] = 1;
+            if (!wege->wartet[nach])
+            {
+                wege->wartet[nach] = 1;
+                wege->offen[offen++] = nach;
+            }
+        }
+    }
+    return false;
+}
+
+static w32
+aw_muss_auf_einem_weg_nullen(AW_wege_t* wege, const SPF_ir_anweisung_t* alloka, g32 start)
+{
+    if (alloka->ganz_wert <= 0 || alloka->ganz_wert > AW_MAX_WEGE_BYTES)
+    {
+        return true;
+    }
+    for (g32 i = wege->erster[alloka->ziel], vorher = -1; i >= 0;)
+    {
+        const AW_zugriff_t* z = bis_sf_element(&wege->zugriffe, (n64)i);
+        if (z->block != vorher) wege->im_block[z->block] = i;
+        vorher = z->block;
+        i = z->nächster;
+    }
+    w32 erg = aw_liest_ungeschriebenes(wege, alloka, start);
+    for (g32 i = wege->erster[alloka->ziel]; i >= 0;)
+    {
+        const AW_zugriff_t* z = bis_sf_element(&wege->zugriffe, (n64)i);
+        wege->im_block[z->block] = -1;
+        i = z->nächster;
+    }
+    return erg;
+}
+
 SPF_x64_auswahl_t*
 spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_ir_routine_t* routine, w32 falten)
 {
@@ -1082,7 +1340,7 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
                     if (aw_gültig(aw, ia->op1)) nutz[aw->wurzel[ia->op1]].adresse += 1;
                     break;
                 case SPF_IR_OP_KOPIEREN:
-                    if (ia->ganz_wert <= SPF_X64_KOPIEREN_DIREKT)
+                    if (spf_x64_auswahl_kopiert_direkt(aw, ia))
                     {
                         if (aw_gültig(aw, ia->op1)) nutz[aw->wurzel[ia->op1]].adresse_einfach += 1;
                         if (aw_gültig(aw, ia->op2)) nutz[aw->wurzel[ia->op2]].adresse_einfach += 1;
@@ -1103,6 +1361,7 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
             }
         }
     }
+    AW_wege_t wege = { 0 }; // entsteht erst, wenn ein Platz sie braucht
     for (n64 bi = 0; aw->rahmen_bytes > 0 && bi < block_anz; ++bi)
     {
         SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
@@ -1111,7 +1370,13 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
             const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
             if (ia->op == SPF_IR_OP_ALLOKA && aw_gültig(aw, ia->ziel) && aw->alloka_versatz[ia->ziel] >= 0)
             {
-                aw->alloka_nullen[ia->ziel] = aw_muss_nullen(aw, b, ai) ? 1 : 0;
+                w32 nullen = aw_muss_nullen(aw, b, ai);
+                if (nullen)
+                {
+                    if (wege.aw == NULL) aw_wege_anlegen(speicher, &wege, aw);
+                    nullen = aw_muss_auf_einem_weg_nullen(&wege, ia, (g32)bi);
+                }
+                aw->alloka_nullen[ia->ziel] = nullen ? 1 : 0;
             }
         }
     }

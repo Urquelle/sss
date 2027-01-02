@@ -61,6 +61,9 @@ g32 spf_x64_auswahl_rückgabe_platz_von(const SPF_ir_routine_t* routine);
 // Ob KOPIEREN entfällt, weil der Aufruf davor schon an sein Ziel geschrieben hat
 w32 spf_x64_auswahl_kopie_entfällt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia);
 
+// Ob KOPIEREN ausgeschrieben wird statt die Laufzeit zu rufen
+w32 spf_x64_auswahl_kopiert_direkt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia);
+
 // Ob für die Anweisung selbst kein Code entsteht
 w32 spf_x64_auswahl_entfällt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia);
 
@@ -85,6 +88,8 @@ w32 spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert);
 // RAX ankommt. Größere und mehrere Rückgaben liegen in der Arena, und der Aufrufer kopiert sie nach der Rückkehr
 #define SPF_X64_RÜCKGABE_PLATZ 128
 #define SPF_X64_KOPIEREN_DIREKT 32
+// Bis hierhin auch, wenn sich Quelle und Ziel nicht teilweise überlappen können: Es kopiert dann in mehreren Stücken
+#define SPF_X64_KOPIEREN_GETRENNT 128
 #define SPF_X64_NULLEN_DIREKT   64
 
 #endif

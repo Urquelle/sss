@@ -1008,11 +1008,32 @@ x64_prüfer_rahmen_alloka_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüf
         "Zu_breit || (n | G64) -> Tafel { t | Tafel. t/w[n] = n. ergo t. }\n"
         "Zu_breit_weiter || (n | G64) -> Tafel { t | Tafel. t/w[n] = n. z | *Tafel = &t. wenn n > 5 { z = z. } ergo *z. }\n"
         "Ruft || (n | G64) -> G64 { ergo Direkt(n)/a. }\n"
+        "Halb || (n | G64) -> G64 { wenn n > 99 { ergo Halb(n - 1). } p | Paar. wenn n > 5 { p/a = 1. } sonst { p/b = 2. } ergo Nimm(&p). }\n"
+        "Ganz || (n | G64) -> G64\n"
+        "{\n"
+        "    wenn n > 99 { ergo Ganz(n - 1). }\n"
+        "    p | Paar. wenn n > 5 { p/a = n. p/b = 3. } sonst { p/b = 2. p/a = 4. } ergo Nimm(&p).\n"
+        "}\n"
+        "Teils || (n | G64) -> G64\n"
+        "{\n"
+        "    wenn n > 99 { ergo Teils(n - 1). }\n"
+        "    p | Paar. wenn n > 5 { p/a = n. } sonst { p/b = 2. } s | G64 = p/a. p/a = 1. p/b = 2. ergo s + Nimm(&p).\n"
+        "}\n"
+        "Teils_andersherum || (n | G64) -> G64\n"
+        "{\n"
+        "    wenn n > 99 { ergo Teils_andersherum(n - 1). }\n"
+        "    p | Paar. wenn n > 5 { p/b = 2. } sonst { p/a = n. } s | G64 = p/a. p/a = 1. p/b = 2. ergo s + Nimm(&p).\n"
+        "}\n"
+        "Runden || (n | G64) -> G64\n"
+        "{\n"
+        "    wenn n > 99 { ergo Runden(n - 1). }\n"
+        "    p | Paar. s | G64 = 0. für i | 0..n { p/a = 1. wenn i > 2 { s = s + Nimm(&p). } p/b = 2. } ergo s.\n"
+        "}\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "    f |= Zu_breit(2)/w[2] + Zu_breit_weiter(2)/w[2] + Ruft(1). wenn f == 0 { ergo 1. }\n"
         "    a |= Direkt(1). b |= Über_Aufruf(1). c |= Über_Zeiger(1). d; e |= Mehrere(1).\n"
-        "    ergo G32(Voll(1) + Zu_groß(1) + Schleife(1) + a/a + b/a + c/a + d/a + e).\n"
+        "    ergo G32(Teils(1) + Teils_andersherum(1) + Halb(1) + Ganz(1) + Runden(1) + Voll(1) + Zu_groß(1) + Schleife(1) + a/a + b/a + c/a + d/a + e).\n"
         "}\n";
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
         &sp, schöpfer->bs, bis_text("rahmen_test.sss"), bis_text((char*)quelle),
@@ -1031,6 +1052,30 @@ x64_prüfer_rahmen_alloka_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüf
         ohne_nullen += aw->alloka_versatz[v] >= 0 && !aw->alloka_nullen[v] ? 1 : 0;
     }
     TEST_ANNAHME(ohne_nullen > 0, "Was sofort ganz beschrieben wird, muss niemand nullen");
+
+    // Über Blockgrenzen hinweg zählt jeder Weg, auch der aus einer Schleife zurück
+    static const struct { char* name; w32 nullen; } wege[] = {
+        { "Halb", true }, { "Ganz", false }, { "Teils", true }, { "Teils_andersherum", true }, { "Runden", true },
+    };
+    SPF_ir_modul_t* schnell = qs_x64_text_zu_ir(&sp, schöpfer->bs, bis_text("rahmen_test.sss"), bis_text((char*)quelle),
+        SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2);
+    TEST_ANNAHME_IST_NICHT_NULL(schnell, "IR-Modul für das Nullen fehlgeschlagen");
+    for (size_t i = 0; i < sizeof(wege) / sizeof(wege[0]); ++i)
+    {
+        r = spf_ir_routine_suchen(schnell, bis_text(wege[i].name));
+        TEST_ANNAHME_IST_NICHT_NULL(r, wege[i].name);
+        aw = spf_x64_auswahl_berechnen(&sp, schnell, r, true);
+        g32 plätze = 0;
+        for (g32 v = 0; v < aw->wert_anzahl; ++v)
+        {
+            if (aw->alloka_versatz[v] >= 0)
+            {
+                plätze += 1;
+                TEST_ANNAHME((aw->alloka_nullen[v] != 0) == wege[i].nullen, wege[i].name);
+            }
+        }
+        TEST_ANNAHME_GL_G32(1, plätze, wege[i].name);
+    }
 
     r = spf_ir_routine_suchen(modul, bis_text("Zu_groß"));
     TEST_ANNAHME_IST_NICHT_NULL(r, "Routine Zu_groß nicht gefunden");

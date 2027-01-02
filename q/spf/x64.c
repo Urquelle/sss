@@ -2599,6 +2599,13 @@ x64_kopieren_direkt(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 
     g32 rest = (g32)ia->ganz_wert;
     g32 pos = 0;
+    for (; rest - pos > SPF_X64_KOPIEREN_DIREKT; pos += SPF_X64_KOPIEREN_DIREKT)
+    {
+        spf_x64_mem(kod, SPF_X64_MEM_MOVUPS_LADEN, SPF_X64_XMM0, x64_adresse_plus(q, pos));
+        spf_x64_mem(kod, SPF_X64_MEM_MOVUPS_LADEN, SPF_X64_XMM1, x64_adresse_plus(q, pos + 16));
+        spf_x64_mem(kod, SPF_X64_MEM_MOVUPS_SPEICHERN, SPF_X64_XMM0, x64_adresse_plus(z, pos));
+        spf_x64_mem(kod, SPF_X64_MEM_MOVUPS_SPEICHERN, SPF_X64_XMM1, x64_adresse_plus(z, pos + 16));
+    }
     struct { w32 xmm; g32 reg; g32 art; g32 pos; } stücke[8];
     g32 anzahl = 0;
     g32 xmm = 0;
@@ -3256,7 +3263,7 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             {
                 break;
             }
-            if (ia->ganz_wert > 0 && ia->ganz_wert <= SPF_X64_KOPIEREN_DIREKT)
+            if (ia->ganz_wert > 0 && spf_x64_auswahl_kopiert_direkt(rb->aw, ia))
             {
                 x64_kopieren_direkt(rb, ia);
             }
