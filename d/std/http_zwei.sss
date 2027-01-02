@@ -99,10 +99,15 @@ HTTP2_FORTSETZUNGEN  || 1024.
 ## So lange, in Millisekunden, hängt ein Schreibender höchstens fest, bevor er nachsieht, was inzwischen angekommen ist: Vielleicht
 ## liest die Gegenseite erst weiter, wenn sie selbst etwas losgeworden ist
 #lokal HTTP2_TAKT    || 100.
-## Hat eine Verbindung so viele Sekunden geruht, sieht der Nächste so viele Millisekunden nach, ob sie noch gilt. Kürzer darf es
-## nicht sein: Kommt der Faden auf einem ausgelasteten Rechner nicht gleich dran, ist die Zeit um, bevor er hingesehen hat.
+## Hat eine Verbindung so viele Sekunden geruht, sieht der Nächste so viele Millisekunden nach, ob sie noch gilt. Kommt der Faden
+## auf einem ausgelasteten Rechner nicht gleich dran, ist die Zeit um, bevor er hingesehen hat. Liegt dann noch etwas da, sieht er
+## noch einmal nach, jedes Mal doppelt so lange, zuletzt so lange wie `HTTP2_NACHSEHEN_BIS`.
 HTTP2_NACHSEHEN_AB || 1.
-#lokal HTTP2_NACHSEHEN    || 10.
+#lokal
+{
+    HTTP2_NACHSEHEN     || 10.
+    HTTP2_NACHSEHEN_BIS || 640.
+}
 
 ## Ein Strom gehört dem Faden, der die Anfrage schickt und die Antwort liest. `nummer` ist 0, bis der Kopf hinausgeht.
 Http2Strom || schablone
@@ -557,11 +562,14 @@ impl Http2Verbindung
     ## Verteilt, was schon angekommen ist, ohne auf mehr zu warten
     AllesHolen || (*ego; s | *Http2Strom)
     {
+        nachsehen | G64 = HTTP2_NACHSEHEN.
         solange ego/fehler/IstIo() ∧ ¬ego/WirdGelesen() ∧ s/Hindernis()/IstIo()
         {
             vorher | N64 = ego/angekommen.
-            ego/Einlesen(s; Frist/In(Zeitspanne/AusMillisekunden(HTTP2_NACHSEHEN))).
-            wenn ego/angekommen == vorher { raus. }
+            ego/Einlesen(s; Frist/In(Zeitspanne/AusMillisekunden(nachsehen))).
+            wenn ego/angekommen != vorher { weiter. }
+            wenn nachsehen >= HTTP2_NACHSEHEN_BIS ∨ ¬NetzLiegtVor(ego/tcp/kennung) { raus. }
+            nachsehen *= 2.
         }
         ego/Weitergeben().
     }

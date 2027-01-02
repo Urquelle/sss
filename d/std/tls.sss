@@ -340,7 +340,12 @@ impl NetzAufsatz für TlsSitzung
         ergo ego/Spüle(p).
     }
 
-    IstLeer || (*ego) -> Bool { ergo ¬ego/zu_ende ∧ TlsBsIstLeer(&ego/bs). }
+    IstLeer || (*ego) -> Bool
+    {
+        ego/rechnen/Sperren().
+        final ego/rechnen/Entsperren().
+        ergo ¬ego/zu_ende ∧ TlsBsIstLeer(&ego/bs).
+    }
 
     Protokoll || (*ego) -> Text { ergo BytesAlsText(ego/protokoll/Sicht()). }
 

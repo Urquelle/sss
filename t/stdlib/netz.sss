@@ -4,6 +4,7 @@
 #import "std/ea.sss".
 #import "std/kern.sss".
 #import "std/netz.sss".
+#import "std/parallel.sss".
 #import "std/prüf.sss".
 #import "std/sammlung/tabelle.sss".
 #import "std/text.sss".
@@ -211,6 +212,19 @@ LiesZeile || (v | *dyn Verbindung; soll | Text)
     PrüfeWahr(gefunden ∧ zeile/AlsText() == soll; soll).
 }
 
+## Nach einer abgelaufenen Frist liegt es noch da
+WartetEtwas || (v | *TcpVerbindung)
+{
+    ende | Frist = Bald().
+    solange ¬NetzLiegtVor(v/kennung) ∧ ¬ende/IstAbgelaufen() { Schlafen(1). }
+    v/SetzeLesefrist(Frist/In({})).
+    puffer | [PUFFER]N8 = {}.
+    *; fehler |= v/LeseRoh(puffer).
+    PrüfeFehler(fehler; /Zeitüberschreitung; »Frist abgelaufen«).
+    PrüfeWahr(NetzLiegtVor(v/kennung); »liegt noch da«).
+    v/SetzeLesefrist(Bald()).
+}
+
 Tcp || ()
 {
     lauscher; fehler |= TcpLauscher/Lauschen(0).
@@ -238,11 +252,15 @@ Tcp || ()
 
     hier/SetzeFrist(Bald()).
     dort/SetzeFrist(Bald()).
+    PrüfeWahr(¬NetzLiegtVor(dort/kennung); »noch nichts da«).
     hier/SchreibeZeile(»Grüße an {}«; 7).
+    WartetEtwas(&dort).
     LiesZeile(&dort; »Grüße an 7«).
+    PrüfeWahr(¬NetzLiegtVor(dort/kennung); »alles gelesen«).
 
     ## Nur eine Richtung ist zu Ende
     PrüfeFehler(hier/SchreibenBeenden(); /KeinFehler; »SchreibenBeenden«).
+    WartetEtwas(&dort).
     puffer | [PUFFER]N8 = {}.
     für i | 0..2
     {

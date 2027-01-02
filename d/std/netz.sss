@@ -996,6 +996,22 @@ NetzLese || (kennung | NetzKennung; ziel | []N8) -> (anzahl | N64; fehler | Fehl
     }
 }
 
+## Ist etwas angekommen, das noch niemand gelesen hat, oder das Ende der Verbindung? Wartet nicht und fragt nach keiner Frist.
+## Mit einem Aufsatz heißt wahr nur, dass sich Lesen lohnt: Vielleicht fehlt noch der Rest eines Satzes.
+NetzLiegtVor || (kennung | NetzKennung) -> Bool
+{
+    weiche NetzBetreten(kennung)
+    {
+        /Nichts   => { ergo unwahr. }
+        /Etwas(p) =>
+        {
+            final NetzVerlassen(p).
+            weiche NetzAufsatzVon(p) { /Etwas(a) => { wenn ¬a/IstLeer() { ergo wahr. } } /Nichts => {} }
+            ergo NetzBsLiegtVor(p/sockel).
+        }
+    }
+}
+
 NetzAufsatzVon || (p | *NetzPlatz) -> Option[*dyn NetzAufsatz]
 {
     p/sperre/Sperren().

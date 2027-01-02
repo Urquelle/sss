@@ -164,6 +164,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         FD_CONNECT                 | G32 = 16.
         FD_CLOSE                   | G32 = 32.
         FD_CONNECT_BIT             | N64 = 4.
+        POLLRDNORM                 | G16 = 256.
         FIONBIO                    | G32 = -2147195266.
         SIO_UDP_CONNRESET          | N32 = 2550136844.
         INFINITE                   | G64 = 4294967295.
@@ -224,6 +225,14 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         daten | Option[[*]N8].
     }
 
+    ## WSAPOLLFD
+    NetzBsAbfrage || schablone
+    {
+        sockel   | N64.
+        wunsch   | G16.
+        ergebnis | G16.
+    }
+
     ## WSANETWORKEVENTS
     NetzBsEreignisse || schablone
     {
@@ -273,6 +282,7 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         WSAGetOverlappedResult || (sockel | N64; überlappt | *NetzBsÜberlappt; anzahl | *N32; warten | G32; merkmale | *N32) -> G32.
         WSAEventSelect         || (sockel | N64; ereignis | N64; welche | G32) -> G32.
         WSAEnumNetworkEvents   || (sockel | N64; ereignis | N64; ziel | *NetzBsEreignisse) -> G32.
+        WSAPoll                || (abfragen | *NetzBsAbfrage; anzahl | N32; millisekunden | G32) -> G32.
         GetAddrInfoW           || (name | [*]N16; dienst | Option[*N16]; wunsch | *NetzBsNamensantwort;
                                    ziel | *Option[*NetzBsNamensantwort]) -> G32.
         FreeAddrInfoW          || (liste | *NetzBsNamensantwort).
@@ -856,6 +866,13 @@ NetzBsMillisekunden || (frist | Frist; ohne | G64; höchstens | G64) -> G64
         ergo /KeinFehler.
     }
 
+    ##* Gibt es etwas zu lesen, auch das Ende oder einen Fehler? Wartet nicht.
+    #lokal NetzBsLiegtVor || (sockel | N64) -> Bool
+    {
+        abfrage | NetzBsAbfrage = { /sockel = sockel; /wunsch = NetzWert/POLLRDNORM }.
+        ergo NetzBs/WSAPoll(&abfrage; 1; 0) != 0.
+    }
+
     ##* Macht einen Sockel aus `Verbinden` oder `Annehmen` bereit für `NetzBsSenden`
     #lokal NetzBsVerbunden || (sockel | N64) -> Fehler
     {
@@ -1424,6 +1441,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         ergo /KeinFehler.
     }
 
+    ##* Gibt es etwas zu lesen, auch das Ende oder einen Fehler? Wartet nicht.
+    #lokal NetzBsLiegtVor || (sockel | N64) -> Bool
+    {
+        abfrage | [1]NetzBsAbfrage = { { /datei = G32(sockel); /wunsch = NetzWert/POLLIN } }.
+        ergo NetzBs/poll(abfrage/daten; 1; 0) != 0.
+    }
+
     ## Nicht blockierend sind hier alle Sockel von Anfang an
     #lokal NetzBsVerbunden || (sockel | N64) -> Fehler { ergo /KeinFehler. }
 
@@ -1558,6 +1582,7 @@ sonst #wenn BETRIEBSSYSTEM == /Web
     #lokal NetzBsLauscherEinstellen || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
     #lokal NetzBsUdpEinstellen      || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
     #lokal NetzBsBinden             || (sockel | N64; adresse | *NetzBsAdresse; länge | G32) -> Fehler { ergo /NichtUnterstützt. }
+    #lokal NetzBsLiegtVor           || (sockel | N64) -> Bool { ergo unwahr. }
     #lokal NetzBsVerbunden          || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
     #lokal NetzBsLauschen           || (sockel | N64) -> Fehler { ergo /NichtUnterstützt. }
     #lokal NetzBsLokal              || (sockel | N64) -> NetzBsAdresse { ergo {}. }
