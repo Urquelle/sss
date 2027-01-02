@@ -1,0 +1,248 @@
+## Messkerne für s/kerne.mjs: kleine Schleifen, von denen jede eine andere Stärke des Optimierers braucht, dazu
+## drei Stücke echten Codes aus der Standardbibliothek (zlib, Crc32, JSON).
+## Je Kern eine Zeile: Name, kürzeste Zeit eines Aufrufs in Nanosekunden, Ergebnis.
+
+#import "std/ea.sss".
+#import "std/zeit.sss".
+#import "std/kern.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
+#import "std/zlib.sss".
+Json || #import "std/json.sss".
+
+Daten || schablone
+{
+    zahlen  | []G64.
+    klein   | []N32.
+    komma   | []D64.
+    komma2  | []D64.
+    ziel    | []D64.
+    bytes   | []N8.
+    gepackt | []N8.
+    platz   | []N8.
+    sortiert | []G64.
+    json    | Text.
+    n       | G64.   ## Kantenlänge der Matrizen und des Bilds
+}
+
+## 1 Reduktion
+Summe || (d | *Daten) -> G64
+{
+    s | G64 = 0.
+    für i | 0..d/zahlen/länge { s += d/zahlen[i]. }
+    ergo s.
+}
+
+## 2 Gleitkomma: darf ohne -ffast-math niemand vektorisieren
+Skalar || (d | *Daten) -> G64
+{
+    s | D64 = 0,0.
+    für i | 0..d/komma/länge { s += d/komma[i] * d/komma2[i]. }
+    ergo G64(s).
+}
+
+## 3 elementweise, Ziel könnte Quelle überlappen
+Axpy || (d | *Daten) -> G64
+{
+    für i | 0..d/ziel/länge { d/ziel[i] = d/komma[i] * 1,5 + d/komma2[i]. }
+    ergo G64(d/ziel[7]).
+}
+
+## 4 Teilen durch Konstanten
+Ziffern || (d | *Daten) -> G64
+{
+    s | G64 = 0.
+    für i | 0..d/klein/länge
+    {
+        x | N32 = d/klein[i].
+        solange x > 0 { s += G64(x % 10). x = x : 10. }
+    }
+    ergo s.
+}
+
+## 5 Zählen mit Bedingung
+Zählen || (d | *Daten) -> G64
+{
+    s | G64 = 0.
+    für i | 0..d/bytes/länge { wenn d/bytes[i] > 100 { s += 1. } }
+    ergo s.
+}
+
+## 6 Matrixprodukt in einem flachen Feld
+Matrix || (d | *Daten) -> G64
+{
+    n | G64 = d/n.
+    für i | 0..n
+    {
+        für j | 0..n
+        {
+            s | D64 = 0,0.
+            für k | 0..n { s += d/komma[i * n + k] * d/komma2[k * n + j]. }
+            d/ziel[i * n + j] = s.
+        }
+    }
+    ergo G64(d/ziel[5]).
+}
+
+## 7 Weichzeichner: dieselben Teilausdrücke mehrfach
+Weich || (d | *Daten) -> G64
+{
+    n | G64 = d/n.
+    für y | 1..n - 1
+    {
+        für x | 1..n - 1
+        {
+            d/ziel[y * n + x] = (d/komma[y * n + x - 1] + d/komma[y * n + x + 1]
+                + d/komma[(y - 1) * n + x] + d/komma[(y + 1) * n + x] + d/komma[y * n + x]) * 0,2.
+        }
+    }
+    ergo G64(d/ziel[n + 5]).
+}
+
+## 8 kleine Verbunde als Werte
+Vek || schablone { x | D64. y | D64. z | D64. }
+Plus || (a | Vek; b | Vek) -> Vek { ergo { /x = a/x + b/x; /y = a/y + b/y; /z = a/z + b/z }. }
+Mal || (a | Vek; f | D64) -> Vek { ergo { /x = a/x * f; /y = a/y * f; /z = a/z * f }. }
+
+Verbunde || (d | *Daten) -> G64
+{
+    ort | Vek = {}.
+    tempo | Vek = { /x = 1,0; /y = 0,5; /z = 0,25 }.
+    für i | 0..d/komma/länge
+    {
+        ort = Plus(ort; Mal(tempo; 0,01)).
+        tempo = Mal(tempo; 0,999).
+    }
+    ergo G64((ort/x + ort/y + ort/z) * 1000000,0).
+}
+
+## 9 Einfügesortieren
+Sortieren9 || (d | *Daten) -> G64
+{
+    f | []G64 = d/sortiert.
+    für i | 0..f/länge { f[i] = d/zahlen[i]. }
+    für i | 1..f/länge
+    {
+        x | G64 = f[i].
+        j | G64 = G64(i) - 1.
+        solange j >= 0
+        {
+            wenn f[j] <= x { raus. }
+            f[j + 1] = f[j].
+            j -= 1.
+        }
+        f[j + 1] = x.
+    }
+    ergo f[3].
+}
+
+## 10 Größtes und kleinstes
+Spanne10 || (d | *Daten) -> G64
+{
+    hoch | G64 = d/zahlen[0].
+    tief | G64 = d/zahlen[0].
+    für x | d/zahlen
+    {
+        wenn x > hoch { hoch = x. }
+        wenn x < tief { tief = x. }
+    }
+    ergo hoch - tief.
+}
+
+## 11 Aufrufe
+Fib || (n | G64) -> G64
+{
+    wenn n < 2 { ergo n. }
+    ergo Fib(n - 1) + Fib(n - 2).
+}
+Fibonacci || (d | *Daten) -> G64 { ergo Fib(d/n - 40). }
+
+## 12 echter Code der Standardbibliothek: viel Verzweigung, Zustand im Verbund
+Entpacken || (d | *Daten) -> G64
+{
+    n; f |= ZlibEntpacken(d/gepackt; d/platz).
+    ergo G64(n).
+}
+
+## 13 dito, Prüfsumme über eine Tafel
+Prüfsumme || (d | *Daten) -> G64 { ergo G64(Crc32(d/bytes)). }
+
+## 14 JSON lesen: Halde, Verbunde, Varianten
+JsonLesen || (d | *Daten) -> G64
+{
+    baum; fehler; stelle |= Json/JsonLese(d/json).
+    n | G64 = G64(baum/Länge()).
+    baum/Freigeben().
+    ergo n.
+}
+
+Messe || (name | Text; d | *Daten; was | (*Daten) -> G64; mal | G32)
+{
+    beste | G64 = 9000000000000000.
+    erg | G64 = 0.
+    für _ | 0..15
+    {
+        u | Uhr = Uhr/Starten().
+        für _ | 0..mal { erg = was(d). }
+        t | G64 = u/Vergangen()/AlsNanosekunden() : G64(mal).
+        wenn t < beste { beste = t. }
+    }
+    AusgabeZeile(»{} {} {}«; name; beste; erg).
+}
+
+Ausführen || () -> G32
+{
+    null | G64 = ZeitBsMonoton() : 9000000000000000000.   ## immer 0, aber das weiß kein Ersteller
+    n | N64 = N64(4096 + null).
+    zahlen | Liste[G64] = {}.  klein | Liste[N32] = {}.  komma | Liste[D64] = {}.  komma2 | Liste[D64] = {}.
+    ziel | Liste[D64] = {}.  bytes | Liste[N8] = {}.  gepackt | Liste[N8] = {}.  platz | Liste[N8] = {}.
+    sortiert | Liste[G64] = {}.
+    saat | N64 = 12345.
+    für i | 0..n
+    {
+        saat = (saat * 1103515245 + 12345) % 2147483648.
+        zahlen/Anhängen(G64(saat : 64 % 100000)).
+        klein/Anhängen(N32(saat)).
+        komma/Anhängen(D64(saat % 1000) * 0,001).
+        komma2/Anhängen(D64(saat % 777) * 0,002).
+        ziel/Anhängen(0,0).
+    }
+    für i | 0..n * 16
+    {
+        saat = (saat * 1103515245 + 12345) % 2147483648.
+        bytes/Anhängen(N8(saat : 4096 % 23 * (saat : 65536 % 11))).
+        platz/Anhängen(0).
+    }
+    für i | 0..1000 { sortiert/Anhängen(0). }
+    PrüfeZ(ZlibPacken(bytes/Sicht(); &gepackt)).
+    t | Textwirt.
+    t/AnhängenText(»[«).
+    für i | 0..500
+    {
+        wenn i > 0 { t/AnhängenText(»,«). }
+        t/AnhängenText(»{"name":"Eintrag mit etwas Text","werte":[1,22,333,4444.5],"an":true,"tief":{"a":null,"b":"x"}}«).
+    }
+    t/AnhängenText(»]«).
+    d | Daten = { /zahlen = zahlen/Sicht(); /klein = klein/Sicht(); /komma = komma/Sicht(); /komma2 = komma2/Sicht();
+        /ziel = ziel/Sicht(); /bytes = bytes/Sicht(); /gepackt = gepackt/Sicht(); /platz = platz/Sicht();
+        /sortiert = sortiert/Sicht(); /json = t/AlsText(); /n = 64 + null }.
+
+    Messe(»Summe«; &d; Summe; 200).
+    Messe(»Skalarprodukt«; &d; Skalar; 200).
+    Messe(»Axpy«; &d; Axpy; 200).
+    Messe(»Ziffern«; &d; Ziffern; 20).
+    Messe(»Zählen«; &d; Zählen; 20).
+    Messe(»Matrix«; &d; Matrix; 4).
+    Messe(»Weichzeichner«; &d; Weich; 100).
+    Messe(»Verbunde«; &d; Verbunde; 50).
+    Messe(»Sortieren«; &d; Sortieren9; 10).
+    Messe(»Spanne«; &d; Spanne10; 200).
+    Messe(»Fibonacci«; &d; Fibonacci; 10).
+    Messe(»zlib«; &d; Entpacken; 5).
+    Messe(»Crc32«; &d; Prüfsumme; 20).
+    Messe(»JSON«; &d; JsonLesen; 5).
+    ergo 0.
+}
+
+PrüfeZ || (f | Fehler) { wenn f != /KeinFehler { unerreichbar. } }

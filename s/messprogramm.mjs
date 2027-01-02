@@ -1,4 +1,4 @@
-// Gemeinsam für s/messen.mjs und s/profil.mjs: das feste Messprogramm und der Bau des Erstellers.
+// Gemeinsam für s/messen.mjs, s/kerne.mjs und s/profil.mjs: das feste Messprogramm und der Bau des Erstellers.
 //
 // Gemessen wird PROGRAMM samt Standardbibliothek im Stand PROGRAMM_STAND, damit sich zwischen zwei
 // Messungen nur der Ersteller ändert und nicht die Menge Quelltext. Versteht der Ersteller den alten Stand
@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:f
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const PROGRAMM_STAND = 'e0840a778fd615fa10c231b111e62568ad36a601';
+export const PROGRAMM_STAND = 'e9e0b35c63888cb126e4efe83322439e4b684dee';
 export const PROGRAMM = 't/stdlib/wieland_raster.sss';
 
 export const wurzel = fileURLToPath(new URL('../', import.meta.url));
@@ -55,6 +55,20 @@ export function ersteller_bauen(quelle, exe, ...zusätzlich) {
     const bau = spawnSync(process.env.CC ?? 'clang', [...flags, join(quelle, 'b', 'sss.c'), '-o', exe, ...plattform],
         { stdio: 'inherit' });
     if (bau.status !== 0) abbrechen('Bau fehlgeschlagen');
+}
+
+// Der Ersteller einer anderen jj-Revision, mit -O2 gebaut; was schon in e/messen/ liegt, wird nicht neu gebaut
+export function ersteller_von(revision) {
+    const commit = jj('log', '--no-graph', '-r', revision, '-T', 'commit_id ++ "\n"').toString('utf8').trim();
+    if (!/^[0-9a-f]+$/.test(commit)) abbrechen(`--gegen ${revision} muss genau eine Revision bezeichnen`, 2);
+    const quelle = auspacken(commit, `ersteller_${commit.slice(0, 12)}`,
+        ['b', 'q/bis', 'q/dst', 'q/erw', 'q/rt', 'q/spf']);
+    const exe = join(quelle, `sss${endung}`);
+    if (!existsSync(exe)) {
+        console.log(`Baue den Ersteller aus ${commit.slice(0, 12)} mit -O2 ...`);
+        ersteller_bauen(quelle, exe);
+    }
+    return { commit, exe };
 }
 
 // Ordner, aus dem der Ersteller das feste Messprogramm übersetzt. Der Ersteller muss dort in e/ neben d/

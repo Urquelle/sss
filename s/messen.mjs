@@ -1,17 +1,20 @@
 // Richtwert für die Geschwindigkeit des Erstellers: übersetzt ein festes Programm mehrmals
-// (nur prüfen, kein Ausführen, kein Linker) und gibt je Phase Median, Minimum und Maximum aus.
+// (nur prüfen, kein Ausführen, kein Linker) und gibt je Phase Median, Minimum und Maximum aus. Mit --nativ
+// baut er das Programm stattdessen als exe (--backend x64 --modus schnell); dann kommen Optimierung und Linken dazu.
 //
 // Nutzung: node s/messen.mjs [Optionen] [datei.sss]
 //   --läufe <N>            Anzahl Läufe je Ersteller (Standard: 10, mit --gegen 20)
 //   --ohne-bau             den Ersteller der Arbeitskopie nicht neu bauen
 //   --gegen <Revision>     A/B-Vergleich: den Ersteller dieser jj-Revision (z. B. @-) bauen und
 //                          abwechselnd mit dem der Arbeitskopie messen
+//   --nativ                den nativen Pfad messen: Optimierung, x64-Backend und Linken
 //   --speichern <datei>    Ergebnis als JSON schreiben (z. B. als Basis vor einer Änderung)
 //   --basis <datei>        mit einem gespeicherten Ergebnis vergleichen
 //
 // Ohne Datei wird das feste Messprogramm aus s/messprogramm.mjs gemessen (auch dort: was nach einer
 // Sprachänderung zu tun ist), mit Datei gilt die Standardbibliothek der Arbeitskopie.
-// Welche C-Funktionen die Zeit brauchen, zeigt s/profil.mjs.
+// Welche C-Funktionen die Zeit brauchen, zeigt s/profil.mjs. Wie schnell die erzeugten Programme laufen,
+// misst s/kerne.mjs.
 //
 // Ob eine Änderung etwas bringt, entscheidet --gegen: Beide Ersteller laufen unter denselben Bedingungen.
 // --basis vergleicht über Tage hinweg; dabei schwankt auch die Maschine (bis etwa 10 % je Phase).
@@ -20,7 +23,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import {
-    PROGRAMM, PROGRAMM_STAND, abbrechen, auspacken, endung, ersteller_bauen, jj, programm_ordner, wurzel,
+    PROGRAMM, PROGRAMM_STAND, abbrechen, endung, ersteller_bauen, ersteller_von, programm_ordner, wurzel,
 } from './messprogramm.mjs';
 
 let läufe = null;
@@ -29,12 +32,14 @@ let gegen = null;
 let speichern = null;
 let basis = null;
 let datei = null;
+let nativ = false;
 const argumente = process.argv.slice(2);
 for (let i = 0; i < argumente.length; ++i) {
     const a = argumente[i];
     const wert = () => argumente[++i] ?? abbrechen(`${a} braucht einen Wert`, 2);
     if (a === '--läufe') läufe = Number(wert());
     else if (a === '--ohne-bau') bauen = false;
+    else if (a === '--nativ') nativ = true;
     else if (a === '--gegen') gegen = wert();
     else if (a === '--speichern') speichern = wert();
     else if (a === '--basis') basis = wert();
@@ -53,19 +58,7 @@ if (bauen) {
     ersteller_bauen(wurzel, exe_neu);
 } else if (!existsSync(exe_neu)) abbrechen('e/sss_mess fehlt, bitte ohne --ohne-bau aufrufen');
 
-let exe_alt = null;
-let commit_alt = null;
-if (gegen) {
-    commit_alt = jj('log', '--no-graph', '-r', gegen, '-T', 'commit_id ++ "\n"').toString('utf8').trim();
-    if (!/^[0-9a-f]+$/.test(commit_alt)) abbrechen(`--gegen ${gegen} muss genau eine Revision bezeichnen`, 2);
-    const quelle = auspacken(commit_alt, `ersteller_${commit_alt.slice(0, 12)}`,
-        ['b', 'q/bis', 'q/dst', 'q/erw', 'q/rt', 'q/spf']);
-    exe_alt = join(quelle, `sss${endung}`);
-    if (!existsSync(exe_alt)) {
-        console.log(`Baue den Ersteller aus ${commit_alt.slice(0, 12)} mit -O2 ...`);
-        ersteller_bauen(quelle, exe_alt);
-    }
-}
+const { exe: exe_alt, commit: commit_alt } = gegen ? ersteller_von(gegen) : {};
 
 // Beide Ersteller laufen aus demselben Ordner mit gleich langem Namen
 const ordner = festes_programm ? programm_ordner() : wurzel;
@@ -84,13 +77,21 @@ const phasen = {
     'Semantik': ['SEMANTIK'],
     'Comptime': ['COMPTIME'],
     'IR': ['IR'],
+    // Ohne --nativ optimiert der Ersteller nicht (Modus debug)
+    ...(nativ && { 'Optimierung': ['OPT'] }),
     'Backend': ['BACKEND'],
+    ...(nativ && { 'Linken': ['LINKEN'] }),
 };
-const namen = [...Object.keys(phasen), 'Prozess'];
+// Das Linken macht ein fremdes Programm und überdeckt den Rest, darum mit --nativ auch die Summe ohne es
+const OHNE_LINKEN = 'Ohne Linken';
+const namen = [...Object.keys(phasen), ...(nativ ? [OHNE_LINKEN] : []), 'Prozess'];
 
 function messen(exe) {
     const start = process.hrtime.bigint();
-    const erg = spawnSync(exe, ['--check', '--ereignisse', datei], { cwd: ordner, encoding: 'utf8' });
+    const auftrag = nativ
+        ? ['--backend', 'x64', '--modus', 'schnell', '-o', join(ordner, 'e', `messprogramm${endung}`)]
+        : ['--check'];
+    const erg = spawnSync(exe, [...auftrag, '--ereignisse', datei], { cwd: ordner, encoding: 'utf8' });
     const dauer = Number(process.hrtime.bigint() - start) / 1e6;
     if (erg.status !== 0) {
         console.error(erg.stdout, erg.stderr);
@@ -113,6 +114,7 @@ function messen(exe) {
         }
         lauf[name] = abschnitte.reduce((summe, a) => summe + eigen[a], 0);
     }
+    if (nativ) lauf[OHNE_LINKEN] = dauer - lauf['Linken'];
     return lauf;
 }
 
@@ -146,6 +148,7 @@ for (let i = 0; i < läufe; ++i) {
 
 const ergebnis = {
     datei,
+    art: nativ ? 'nativ' : 'check',
     programm: festes_programm ? PROGRAMM_STAND : 'Arbeitskopie',
     läufe,
     maschine: `${process.platform} ${cpus()[0]?.model?.trim() ?? '?'} (${cpus().length} Threads)`,
@@ -157,7 +160,7 @@ const ergebnis = {
 };
 
 const stand = festes_programm ? `Stand ${PROGRAMM_STAND.slice(0, 12)}` : 'Arbeitskopie';
-console.log(`\n${datei} (${stand}), ${läufe} Läufe, ${ergebnis.maschine}`);
+console.log(`\n${datei} (${stand}${nativ ? ', nativ' : ''}), ${läufe} Läufe, ${ergebnis.maschine}`);
 
 const vergleich = basis ? JSON.parse(readFileSync(basis, 'utf8')) : null;
 console.log(`Phase        Median ms   Min ms   Max ms${vergleich ? '    Basis   Änderung' : ''}`);
@@ -167,9 +170,10 @@ for (const [name, { median: m, min, max }] of Object.entries(ergebnis.phasen)) {
     if (vorher !== undefined) zeile += ` ${z(vorher)}   ${p(((m - vorher) / vorher) * 100)}`;
     console.log(zeile);
 }
-for (const feld of ['datei', 'programm', 'maschine']) {
-    if (vergleich && vergleich[feld] !== ergebnis[feld]) {
-        console.log(`Achtung, nicht vergleichbar: ${feld} der Basis ist »${vergleich[feld] ?? 'unbekannt'}«`);
+for (const feld of ['datei', 'art', 'programm', 'maschine']) {
+    const dort = vergleich?.[feld] ?? (feld === 'art' ? 'check' : 'unbekannt');
+    if (vergleich && dort !== ergebnis[feld]) {
+        console.log(`Achtung, nicht vergleichbar: ${feld} der Basis ist »${dort}«`);
     }
 }
 
