@@ -61,6 +61,8 @@ w32 spf_opt_routine_zerlegen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, S
 w32 spf_opt_routine_schleifen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_sicherheits_modus_e modus, SPF_opt_statistik_t* stat);
 // Spart Kopien zwischen Plätzen und Schreiben in Plätze, die niemand liest. Setzt aktuelle Vorgänger und Nachfolger voraus
 w32 spf_opt_routine_plätze(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_sicherheits_modus_e modus, SPF_opt_statistik_t* stat);
+// Streicht das Schreiben von 0 in Plätze, die schon leer sind
+w32 spf_opt_routine_leere_plätze(BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_opt_statistik_t* stat);
 // Nur das Herausholen; die Schleifen müssen schon umgestellt sein
 w32 spf_opt_routine_unveränderliches(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_sicherheits_modus_e modus);
 // Streicht Vergleiche und Überlaufprüfungen, deren Ergebnis feststeht

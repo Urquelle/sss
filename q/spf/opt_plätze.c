@@ -1,4 +1,4 @@
-// Spart Kopien zwischen Plätzen (ALLOKA) und Plätze, die niemand liest. Teil von opt.c.
+// Spart Kopien zwischen Plätzen (ALLOKA), Plätze, die niemand liest, und 0 in leere Plätze. Teil von opt.c.
 //
 // Routinen mit Varianten, Option und mehreren Ergebnissen reichen dieselben Bytes oft weiter, vor allem nach dem Einbetten:
 //
@@ -639,6 +639,135 @@ pl_schreiben_streichen(BIS_speicher_t* arbeit, const OPT_werte_t* w, w32 geprüf
         sl_lücken_schließen(w->r);
     }
     return gespart;
+}
+
+// --- Nullen in leere Plätze ---
+//
+//     platz = alloka 32      speichern platz, 0 (4 Bytes)      kopieren ziel <- platz (32 Bytes)
+//
+// Der Platz ist schon leer. Das schmale Schreiben kostet mehr als einen Befehl: Liest gleich danach jemand breiter, wartet
+// der Prozessor, bis es im Zwischenspeicher steht.
+
+enum
+{
+    PL_MAX_LEER_BYTES = 64, // ein Bit je Byte
+    PL_MAX_NULLEN = 8,
+    PL_MAX_WEITE = 64,      // so viele Befehle hinter der ALLOKA
+};
+
+static n64
+pl_bytes(g64 von, g64 anzahl)
+{
+    return (anzahl >= PL_MAX_LEER_BYTES ? ~0ULL : (1ULL << anzahl) - 1) << von;
+}
+
+static w32
+pl_zeigt_auf(const OPT_werte_t* w, const SPF_ir_anweisung_t* a, g32 platz)
+{
+    w32 erg = we_ort(w, a->op1).basis == platz || we_ort(w, a->op2).basis == platz;
+    for (g32 m = 0; !erg && m < a->arg_anzahl && a->arg_start >= 0; ++m)
+    {
+        erg = we_ort(w, bis_sf_wert(&w->r->aufruf_argumente, (n64)(a->arg_start + m))).basis == platz;
+    }
+    for (g32 m = 0; !erg && a->op == SPF_IR_OP_VERZWEIGUNG && m < a->sonst_arg_anzahl && a->sonst_arg_start >= 0; ++m)
+    {
+        erg = we_ort(w, bis_sf_wert(&w->r->aufruf_argumente, (n64)(a->sonst_arg_start + m))).basis == platz;
+    }
+    return erg;
+}
+
+static w32
+pl_ist_null(const OPT_werte_t* w, const SPF_ir_anweisung_t* a)
+{
+    return spf_ir_typ_byte_größe(a->typ) <= 8 &&
+        (we_herkunft(w, a->op2, SPF_IR_OP_KONST_NICHTS) != NULL ||
+         (we_herkunft(w, a->op2, SPF_IR_OP_KONST_GANZ) != NULL && w->herkunft[a->op2].ganz_wert == 0));
+}
+
+// Die Anweisungen hinter der ALLOKA `ab`, bis jemand liest. Ist der Platz dann noch nicht ganz beschrieben, muss er
+// ohnehin genullt werden, und kein Schreiben von 0 wird gebraucht. Sonst bleibt alles: Es erspart das Nullen
+static g32
+pl_nullen_streichen(const OPT_werte_t* w, SPF_ir_block_t* b, n64 ab)
+{
+    const SPF_ir_anweisung_t* alloka = bis_sf_element(&b->anweisungen, ab);
+    g32 platz = alloka->ziel;
+    g64 größe = alloka->ganz_wert;
+    SPF_ir_anweisung_t* nullen[PL_MAX_NULLEN];
+    g32 anzahl = 0;
+    n64 beschrieben = 0;
+    w32 gelesen = false;
+    n64 ende = bis_sf_anzahl(&b->anweisungen);
+    ende = ende - ab > PL_MAX_WEITE ? ab + PL_MAX_WEITE : ende;
+    for (n64 ai = ab + 1; ai < ende && !gelesen; ++ai)
+    {
+        SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+        if (pl_ist_adressrechnung(a->op) || !pl_zeigt_auf(w, a, platz))
+        {
+            continue;
+        }
+        OPT_ort_t ort = we_ort(w, a->op1);
+        g64 bytes = a->op == SPF_IR_OP_SPEICHERN ? spf_ir_typ_byte_größe(a->typ) : a->ganz_wert;
+        w32 schreibt = (a->op == SPF_IR_OP_SPEICHERN || a->op == SPF_IR_OP_KOPIEREN || a->op == SPF_IR_OP_NULLEN) &&
+            we_ort(w, a->op2).basis != platz;
+        if (!schreibt)
+        {
+            gelesen = true;
+            break;
+        }
+        if (!ort.fest || ort.abstand < 0 || bytes <= 0 || ort.abstand + bytes > größe)
+        {
+            return 0;
+        }
+        n64 hier = pl_bytes(ort.abstand, bytes);
+        if (a->op == SPF_IR_OP_SPEICHERN && (beschrieben & hier) == 0 && anzahl < PL_MAX_NULLEN && pl_ist_null(w, a))
+        {
+            nullen[anzahl++] = a;
+        }
+        beschrieben |= hier;
+    }
+    if (!gelesen || beschrieben == pl_bytes(0, größe))
+    {
+        return 0;
+    }
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        *nullen[i] = (SPF_ir_anweisung_t){ .op = SPF_IR_OP_UNGÜLTIG, .ziel = SPF_IR_WERT_UNGÜLTIG };
+    }
+    return anzahl;
+}
+
+w32
+spf_opt_routine_leere_plätze(BIS_speicher_t* arbeit, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
+{
+    OPT_werte_t w = { 0 }; // entsteht erst, wenn ein Platz im Block noch beschrieben wird
+    g32 gespart = 0;
+    for (n64 bi = 0; r != NULL && bi < bis_sf_anzahl(&r->blöcke); ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        n64 letztes = 0; // SPEICHERN
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            letztes = bis_sf_element(&b->anweisungen, ai)->op == SPF_IR_OP_SPEICHERN ? ai : letztes;
+        }
+        for (n64 ai = 0; ai < letztes; ++ai)
+        {
+            const SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+            if (a->op == SPF_IR_OP_ALLOKA && a->ganz_wert > 0 && a->ganz_wert <= PL_MAX_LEER_BYTES)
+            {
+                if (w.r == NULL) w = we_orte_anlegen(arbeit, r, opt_dominatoren_berechnen(arbeit, r));
+                gespart += pl_nullen_streichen(&w, b, ai);
+            }
+        }
+    }
+    if (gespart > 0)
+    {
+        sl_lücken_schließen(r);
+    }
+    if (stat != NULL)
+    {
+        stat->kopien_gespart += gespart;
+    }
+    return gespart > 0;
 }
 
 w32

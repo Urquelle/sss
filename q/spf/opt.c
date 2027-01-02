@@ -3519,6 +3519,7 @@ opt_routine_pass_einzeln(
             spf_opt_routine_gleiche_werte(speicher, arbeit, r, stat);
             spf_opt_routine_konstanten_falten(speicher, arbeit, r, modul->sicherheits_modus, stat);
             spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
+            spf_opt_routine_leere_plätze(arbeit, r, stat);
             spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
             opt_werte_verdichten(speicher, arbeit, r);
             break;

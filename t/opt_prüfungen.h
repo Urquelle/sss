@@ -41,6 +41,7 @@ Prüfung_Ergebnis opt_prüfer_typregel_prüfen(SPF_schöpfer_t* schöpfer, Opt_P
 Prüfung_Ergebnis opt_prüfer_schleifen_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_grenzprüfungen_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_plätze_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
+Prüfung_Ergebnis opt_prüfer_leere_plätze_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_e2e_parität_o0_bis_os_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 
 #endif

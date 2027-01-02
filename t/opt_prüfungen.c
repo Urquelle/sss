@@ -52,6 +52,7 @@ opt_prüfer_alle_prüfungen_ausführen(
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Schleifen umstellen und leeren"), opt_prüfer_schleifen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Grenzprüfungen streichen"), opt_prüfer_grenzprüfungen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Plätze zusammenlegen"), opt_prüfer_plätze_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt 0 in leere Plätze"), opt_prüfer_leere_plätze_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt E2E-Parität über alle Profile (-O0/-O1/-O2/-Os)"), opt_prüfer_e2e_parität_o0_bis_os_prüfen, ausgabe);
 }
 
@@ -1103,6 +1104,61 @@ opt_prüfer_plätze_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüf
             {
                 TEST_ANNAHME(qs_opt_zähle_op(spf_ir_routine_suchen(modul, bis_text("P")), SPF_IR_OP_KOPIEREN) <= fälle[i].höchstens,
                     fälle[i].name);
+            }
+            bis_speicher_scratch_zerstören(&sp);
+        }
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_leere_plätze_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+    // N liest den ganzen Platz über seine Adresse: a + b * 10 + c * 100. `n` ist 7. `schreiben`: SPEICHERN in P mit -O2
+    static const struct { char* name; const char* rumpf; g32 soll; g32 schreiben; } fälle[] = {
+        { "Der Rest bleibt leer, also steht dort schon 0", "d | D. d/a = 0. d/b = n. ergo N(&d).", 70, 1 },
+        { "Ganz beschrieben: Das Nullen wäre teurer", "d | D. d/a = 0. d/b = n. d/c = 2. ergo N(&d).", 270, 3 },
+        { "Dort steht schon etwas", "d | D. d/a = n. d/a = 0. ergo N(&d).", 0, 2 },
+        { "Erst 0, dann etwas", "d | D. d/a = 0. d/a = n. ergo N(&d).", 7, 1 },
+        { "Nach dem Lesen kann dort etwas stehen", "d | D. s | G64 = N(&d). d/b = n. s += N(&d). d/b = 0. ergo s * 10 + N(&d).", 700, 2 },
+        { "Ein Platz aus der Hand", "d | D. z | *D = Setze(&d; n). d/a = 0. ergo N(z).", 70, 1 },
+        { "Wohin der Index zeigte, ist offen", "e | E. e/w[n - 7] = 5. e/w[0] = 0. e/w[1] = 2. ergo L(&e).", 20, 3 },
+        { "Nicht in fremden Speicher", "z/a = 0. z/b = n. ergo N(z).", 370, 2 },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        SPF_opt_stufe_e stufen[] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+        for (size_t k = 0; k < sizeof(stufen) / sizeof(stufen[0]); ++k)
+        {
+            BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+            SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+            char quelle[1024];
+            snprintf(quelle, sizeof(quelle),
+                "D || schablone { a | G64. b | G64. c | G64. }\n"
+                "N || (d | *D) -> G64 { wenn d/a > 99 { ergo N(d). } ergo d/a + d/b * 10 + d/c * 100. }\n"
+                "E || schablone { w | [3]G64. }\n"
+                "L || (e | *E) -> G64 { wenn e/w[0] > 99 { ergo L(e). } ergo e/w[0] + e/w[1] * 10 + e/w[2] * 100. }\n"
+                "Setze || (d | *D; n | G64) -> *D { wenn n > 99 { ergo Setze(d; n - 1). } d/a = n. d/b = n. ergo d. }\n"
+                "P || (z | *D; n | G64; t | G32) -> G64\n"
+                "{\n"
+                "    wenn t > 0 { ergo P(z; n; t - 1). }\n"
+                "    %s\n"
+                "}\n"
+                "Ausführen || () -> G32 { d | D = { /a = 1; /b = 2; /c = 3 }. ergo G32(P(&d; 7; 1)). }\n",
+                fälle[i].rumpf);
+            SPF_diagnostik_t* diag = NULL;
+            SPF_ir_modul_t* modul = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelle, SPF_SICHERHEIT_RELEASE_SCHNELL, &diag);
+            TEST_ANNAHME_IST_NICHT_NULL(modul, fälle[i].name);
+            TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul, stufen[k], diag, NULL), fälle[i].name);
+            SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, modul, diag);
+            TEST_ANNAHME(erg.erfolgreich, fälle[i].name);
+            TEST_ANNAHME_GL_G32(fälle[i].soll, (g32)erg.rückgabe_ganz, fälle[i].name);
+            if (stufen[k] == SPF_OPT_STUFE_O2)
+            {
+                TEST_ANNAHME_GL_G32(fälle[i].schreiben,
+                    qs_opt_zähle_op(spf_ir_routine_suchen(modul, bis_text("P")), SPF_IR_OP_SPEICHERN), fälle[i].name);
             }
             bis_speicher_scratch_zerstören(&sp);
         }
