@@ -184,6 +184,11 @@ qs_x64_nativ_bauen_und_ausführen(
 
     if (!spf_x64_verknüpfen(sp, bs, art, bis_text((char*)exe_pfad), diag))
     {
+        for (g32 i = 0; i < bis_feld_anzahl(diag->meldungen); ++i)
+        {
+            BIS_text_t text = ((SPF_meldung_t*)bis_feld_zgr_element(diag->meldungen, i))->fehler->text;
+            fprintf(stderr, "%s: %.*s\n", exe_pfad, (int)text.größe, text.daten);
+        }
         return false;
     }
 

@@ -200,6 +200,18 @@ static const QS_abschnitt_t qs_abschnitte[] = {
 
 #include "verteiler.c"
 
+#if defined(BIS_HAT_ASAN)
+// ASan gibt jeder Faser einen zweiten Stapel, um Zugriffe auf verlassene Rahmen zu finden. In voller Größe (2^20) belegt die
+// Prüfung von std/faser damit über 12 GiB; der CI ging der Speicher aus, und das System beendete auch mal Clang. So sind es
+// unter 1 GiB, gefunden werden die Zugriffe trotzdem
+const char* __asan_default_options(void);
+const char*
+__asan_default_options(void)
+{
+    return "max_uar_stack_size_log=16";
+}
+#endif
+
 int main(int argc, char** argv)
 {
     return qs_verteiler_starten(argc, argv);
