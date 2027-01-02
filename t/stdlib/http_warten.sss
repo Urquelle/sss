@@ -98,13 +98,17 @@ Unerreichbarer || schablone
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
-    ## Windows versucht es bei einem geschlossenen Port rund zwei Sekunden lang
+    ## Windows versucht es rund zwei Sekunden lang, wenn an einem Port niemand lauscht. Dafür dient der eigene Port einer
+    ## bestehenden Verbindung: Solange sie offen ist, bekommt ihn kein anderes Programm, das gerade einen freien sucht.
     Hinhalten || (u | *Unerreichbarer) -> Netzadresse
     {
-        lauscher; * |= TcpLauscher/Lauschen(0).
-        wo | Netzadresse = lauscher/Adresse().
-        lauscher/Freigeben().
-        ergo wo.
+        lauscher; fehler |= TcpLauscher/Lauschen(0).
+        PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
+        u/lauscher = lauscher.
+        v; status |= TcpVerbindung/Verbinden(lauscher/Adresse(); Bald()).
+        PrüfeFehler(status; /KeinFehler; »Port belegen«).
+        u/wartende[0] = v.
+        ergo v/Adresse().
     }
 }
 sonst
@@ -112,7 +116,8 @@ sonst
     ## Linux verwirft neue Verbindungen, wenn die Schlange voll ist
     Hinhalten || (u | *Unerreichbarer) -> Netzadresse
     {
-        lauscher; * |= TcpLauscher/Lauschen(0).
+        lauscher; fehler |= TcpLauscher/Lauschen(0).
+        PrüfeFehler(fehler; /KeinFehler; »Lauschen«).
         u/lauscher = lauscher.
         weiche NetzBetreten(lauscher/kennung)
         {
