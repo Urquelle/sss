@@ -3016,12 +3016,27 @@ x64_prüfer_wählen_mit_überlauf_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
         "    wenn n > 0 { ergo Davon(s; x; b; n - 1). }\n"
         "    r | G8 = s. wenn b { r = x - r. } ergo r.\n"
         "}\n"
+        "Mehr || (s | G8; b | Bool; n | G32) -> G8\n"
+        "{\n"
+        "    wenn n > 0 { ergo Mehr(s; b; n - 1). }\n"
+        "    r | G8 = s. wenn b { r = r + 1. } ergo r.\n"
+        "}\n"
+        "Weniger || (s | G8; b | Bool; n | G32) -> G8\n"
+        "{\n"
+        "    wenn n > 0 { ergo Weniger(s; b; n - 1). }\n"
+        "    r | G8 = s. wenn b { r = r - 1. } ergo r.\n"
+        "}\n"
         "Ausführen || () -> G32 { ergo G32(%s). }\n";
     enum { HÄLT_AN = -1000 };
     static const struct { char* aufruf; g32 soll; } fälle[] = {
         { "Plus(120; 7; wahr; 1) - Plus(120; 100; unwahr; 1)", 7 },
         { "Minus(-121; 7; unwahr; 1) + Minus(-121; 100; wahr; 1) * 0", -128 },
         { "Davon(1; 127; wahr; 1) - Davon(1; -128; unwahr; 1)", 125 },
+        { "Mehr(126; wahr; 1) - Mehr(100; unwahr; 1)", 27 },
+        { "Mehr(127; unwahr; 1)", 127 },
+        { "Weniger(-127; wahr; 1) + Weniger(-128; unwahr; 1) * 0", -128 },
+        { "Mehr(127; wahr; 1)", HÄLT_AN },
+        { "Weniger(-128; wahr; 1)", HÄLT_AN },
         { "Plus(120; 8; wahr; 1)", HÄLT_AN },
         { "Minus(-121; 8; unwahr; 1)", HÄLT_AN },
         { "Davon(1; -128; wahr; 1)", HÄLT_AN },
@@ -3039,7 +3054,9 @@ x64_prüfer_wählen_mit_überlauf_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
         SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, schöpfer->bs, bis_text("e2e_x64_wählen_überlauf.sss"), bis_text(quelle),
             SPF_SICHERHEIT_RELEASE_SICHER, SPF_OPT_STUFE_O2);
         TEST_ANNAHME_IST_NICHT_NULL(modul, fälle[i].aufruf);
-        static const struct { char* name; g32 wählen; } erwartet[] = { { "Plus", 1 }, { "Minus", 1 }, { "Davon", 0 } };
+        static const struct { char* name; g32 wählen; g32 sprünge; } erwartet[] = {
+            { "Plus", 1, 1 }, { "Minus", 1, 1 }, { "Davon", 0, 2 }, { "Mehr", 1, 1 }, { "Weniger", 1, 1 },
+        };
         for (size_t j = 0; j < sizeof(erwartet) / sizeof(erwartet[0]); ++j)
         {
             SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text(erwartet[j].name));
@@ -3047,6 +3064,13 @@ x64_prüfer_wählen_mit_überlauf_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
             {
                 SPF_ir_routine_t* neu = spf_opt_routine_sprünge_ersetzen(&sp, r, SPF_SICHERHEIT_RELEASE_SICHER);
                 TEST_ANNAHME_GL_G32(erwartet[j].wählen, qs_x64_zähle_wählen(neu), erwartet[j].name);
+                g32 sprünge = 0;
+                for (n64 bi = 0; bi < bis_sf_anzahl(&neu->blöcke); ++bi)
+                {
+                    const SPF_ir_block_t* b = bis_sf_element(&neu->blöcke, bi);
+                    sprünge += bis_sf_anzahl(&b->anweisungen) > 0 && bis_sf_letztes(&b->anweisungen)->op == SPF_IR_OP_VERZWEIGUNG ? 1 : 0;
+                }
+                TEST_ANNAHME_GL_G32(erwartet[j].sprünge, sprünge, erwartet[j].name);
             }
         }
         g32 code = 0;
