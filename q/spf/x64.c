@@ -2142,26 +2142,91 @@ x64_durch_minus_eins(SPF_x64_kodierer_t* kod, w32 ist_div)
     else         spf_x64_xor_r32_r32(kod, SPF_X64_RDX, SPF_X64_RDX);
 }
 
+// Teilen als Multiplikation: Der Quotient steht in den oberen 64 Bit von x * faktor, danach wird geschoben.
+// `addieren`: der Faktor hätte 65 Bit, x kommt einmal dazu (Hacker's Delight, Kapitel 10; libdivide rechnet ebenso)
+typedef struct SPF_x64_teiler_t
+{
+    n64 faktor;
+    g32 schieben;
+    w32 addieren;
+} SPF_x64_teiler_t;
+
+// `teiler` ist keine Zweierpotenz. schmal: Der Dividend passt in 32 Bit. Dann trifft der aufgerundete Kehrwert
+// 2^64 : teiler immer, denn sein Fehler bleibt auch mit dem größten Dividenden unter einem Teil des Teilers
+static SPF_x64_teiler_t
+x64_teiler_berechnen(n64 teiler, w32 vorzeichenlos, w32 schmal)
+{
+    if (schmal)
+    {
+        return (SPF_x64_teiler_t){ .faktor = ~0ULL / teiler + 1 };
+    }
+    g32 stellen = 63;
+    while ((teiler >> stellen) == 0)
+    {
+        stellen -= 1;
+    }
+    g32 hoch = vorzeichenlos ? stellen : stellen - 1;
+    sss_u128 zähler = sss_128_neu(0, 1ULL << hoch);
+    sss_u128 nenner = sss_128_neu(teiler, 0);
+    sss_u128 faktor = {0};
+    sss_u128 rest = {0};
+    sss_128_rechnen(SSS_128_DIV, &faktor, zähler, nenner, 0, 0);
+    sss_128_rechnen(SSS_128_MOD, &rest, zähler, nenner, 0, 0);
+    if (teiler - rest.lo < (1ULL << stellen))
+    {
+        return (SPF_x64_teiler_t){ .faktor = faktor.lo + 1, .schieben = hoch };
+    }
+    n64 doppelt = rest.lo * 2;
+    w32 mehr = doppelt >= teiler || doppelt < rest.lo;
+    return (SPF_x64_teiler_t){ .faktor = faktor.lo * 2 + (mehr ? 2 : 1), .schieben = stellen, .addieren = true };
+}
+
+// Behält die unteren `bits` Bit
 static void
-x64_ganz_teilen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+x64_untere_bits(SPF_x64_kodierer_t* kod, SPF_x64_reg_e reg, g32 bits)
+{
+    if (bits < 32)
+    {
+        spf_x64_and_ri32(kod, reg, (g32)((1ULL << bits) - 1));
+        return;
+    }
+    spf_x64_shl_r64_imm8(kod, reg, (n8)(64 - bits));
+    spf_x64_shr_r64_imm8(kod, reg, (n8)(64 - bits));
+}
+
+// Teilt durch eine Konstante ohne DIV. false: geht nicht, es ist noch nichts ausgegeben
+static w32
+x64_durch_konstante(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g64 teiler)
 {
     SPF_x64_kodierer_t* kod = rb->mb->kod;
     w32 ist_div = ia->op == SPF_IR_OP_DIV;
     w32 vorzeichenlos = spf_ir_typ_ist_vorzeichenlos(ia->typ);
-    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
-    g64 teiler = 0;
-    w32 konst = spf_x64_auswahl_konstante(rb->aw, ia->op2, &teiler) && teiler != 0;
-    g32 potenz = konst && teiler > 0 && teiler <= 0x40000000LL ? x64_zweierpotenz((n64)teiler) : -1;
-
-    if (potenz > 0 && vorzeichenlos)
+    w32 negativ = !vorzeichenlos && teiler < 0;
+    n64 betrag = negativ ? 0 - (n64)teiler : (n64)teiler;
+    if (negativ && (teiler == -1 || teiler == INT64_MIN))
     {
-        x64_wert_laden_gpr(rb, ia->op1, z);
-        if (ist_div) spf_x64_shr_r64_imm8(kod, z, (n8)potenz);
-        else         spf_x64_and_ri32(kod, z, (g32)teiler - 1);
+        return false;
+    }
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+    g32 potenz = x64_zweierpotenz(betrag);
+    if (potenz >= 0 && (vorzeichenlos || potenz == 0))
+    {
+        if (potenz == 0 && !ist_div)
+        {
+            spf_x64_xor_r32_r32(kod, z, z);
+        }
+        else
+        {
+            x64_wert_laden_gpr(rb, ia->op1, z);
+            if (!ist_div)        x64_untere_bits(kod, z, potenz);
+            else if (potenz > 0) spf_x64_shr_r64_imm8(kod, z, (n8)potenz);
+        }
         x64_ganzzahl_kanonisieren(kod, ia->typ, z);
         x64_wert_speichern_gpr(rb, ia->ziel, z);
-        return;
+        return true;
     }
+
+    SPF_x64_reg_e erg = SPF_X64_RAX;
     if (potenz > 0)
     {
         // Geteilt wird zur Null hin: negative Zahlen vorher um 2^k - 1 anheben
@@ -2176,11 +2241,82 @@ x64_ganz_teilen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         }
         else
         {
-            spf_x64_and_ri32(kod, SPF_X64_RAX, (g32)teiler - 1);
+            x64_untere_bits(kod, SPF_X64_RAX, potenz);
             spf_x64_alu_rr(kod, true, SPF_X64_ALU_SUB, SPF_X64_RAX, SPF_X64_RDX);
         }
-        x64_ganzzahl_zuschneiden(kod, ia->typ, z, SPF_X64_RAX);
-        x64_wert_speichern_gpr(rb, ia->ziel, z);
+    }
+    else
+    {
+        w32 schmal = x64_typ_breite_bits(ia->typ) <= 32 && spf_x64_auswahl_kanonisch(rb->aw, ia->op1);
+        SPF_x64_teiler_t t = x64_teiler_berechnen(betrag, vorzeichenlos, schmal);
+        // Die Multiplikation braucht RAX und RDX; x muss sie überleben
+        SPF_x64_reg_e x = x64_quelle_gpr(rb, ia->op1, SPF_X64_R11);
+        if (x == SPF_X64_RAX || x == SPF_X64_RDX)
+        {
+            spf_x64_mov_rr(kod, SPF_X64_R11, x);
+            x = SPF_X64_R11;
+        }
+        erg = SPF_X64_RDX;
+        spf_x64_mov_ri64(kod, SPF_X64_RAX, (g64)t.faktor);
+        if (vorzeichenlos)
+        {
+            spf_x64_mul_rax_breite(kod, 64, x);
+            if (t.addieren)
+            {
+                // (x + Quotient) : 2, ohne überzulaufen
+                spf_x64_mov_rr(kod, SPF_X64_RAX, x);
+                spf_x64_alu_rr(kod, true, SPF_X64_ALU_SUB, SPF_X64_RAX, SPF_X64_RDX);
+                spf_x64_shr_r64_imm8(kod, SPF_X64_RAX, 1);
+                spf_x64_alu_rr(kod, true, SPF_X64_ALU_ADD, SPF_X64_RDX, SPF_X64_RAX);
+            }
+            if (t.schieben > 0) spf_x64_shr_r64_imm8(kod, SPF_X64_RDX, (n8)t.schieben);
+        }
+        else
+        {
+            spf_x64_imul_rax_r64(kod, x);
+            if (t.addieren)     spf_x64_alu_rr(kod, true, SPF_X64_ALU_ADD, SPF_X64_RDX, x);
+            if (t.schieben > 0) spf_x64_sar_r64_imm8(kod, SPF_X64_RDX, (n8)t.schieben);
+            // Bis hier ist nach unten gerundet, bei negativen Zahlen fehlt 1
+            spf_x64_mov_rr(kod, SPF_X64_RAX, SPF_X64_RDX);
+            spf_x64_shr_r64_imm8(kod, SPF_X64_RAX, 63);
+            spf_x64_alu_rr(kod, true, SPF_X64_ALU_ADD, SPF_X64_RDX, SPF_X64_RAX);
+        }
+        if (!ist_div)
+        {
+            if (betrag <= INT32_MAX)
+            {
+                spf_x64_imul_rri(kod, true, SPF_X64_RDX, SPF_X64_RDX, (g32)betrag);
+            }
+            else
+            {
+                spf_x64_mov_ri64(kod, SPF_X64_RAX, (g64)betrag);
+                spf_x64_imul_rr_breite(kod, 64, SPF_X64_RDX, SPF_X64_RAX);
+            }
+            spf_x64_mov_rr(kod, SPF_X64_RAX, x);
+            spf_x64_alu_rr(kod, true, SPF_X64_ALU_SUB, SPF_X64_RAX, SPF_X64_RDX);
+            erg = SPF_X64_RAX;
+        }
+    }
+    if (negativ && ist_div)
+    {
+        spf_x64_neg_r64(kod, erg);
+    }
+    x64_ganzzahl_zuschneiden(kod, ia->typ, z, erg);
+    x64_wert_speichern_gpr(rb, ia->ziel, z);
+    return true;
+}
+
+static void
+x64_ganz_teilen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    w32 ist_div = ia->op == SPF_IR_OP_DIV;
+    w32 vorzeichenlos = spf_ir_typ_ist_vorzeichenlos(ia->typ);
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+    g64 teiler = 0;
+    w32 konst = spf_x64_auswahl_konstante(rb->aw, ia->op2, &teiler) && teiler != 0;
+    if (konst && x64_durch_konstante(rb, ia, teiler))
+    {
         return;
     }
 

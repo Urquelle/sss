@@ -27,6 +27,7 @@ Prüfung_Ergebnis x64_prüfer_schleifen_beisammen_prüfen(SPF_schöpfer_t* schö
 Prüfung_Ergebnis x64_prüfer_rahmen_alloka_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_auslagern_nach_tiefe_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_feste_register_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
+Prüfung_Ergebnis x64_prüfer_teilen_durch_konstanten_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);

@@ -212,6 +212,7 @@ void spf_x64_add_rr_breite(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_reg
 void spf_x64_sub_rr_breite(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_reg_e dst, SPF_x64_reg_e src);
 void spf_x64_imul_rr_breite(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_reg_e dst, SPF_x64_reg_e src);
 void spf_x64_imul_r8_rax(SPF_x64_kodierer_t* kod, SPF_x64_reg_e src);
+void spf_x64_imul_rax_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e src);
 void spf_x64_mul_rax_breite(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_reg_e src);
 void spf_x64_cqo(SPF_x64_kodierer_t* kod);
 void spf_x64_idiv_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor);

@@ -61,6 +61,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 N128/G128 nativ: Registerpaare, Aufrufe & Falten (-O0/-O2)"), x64_prüfer_nativ_128_bit_registerpaare_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("D32 rundet jedes Zwischenergebnis, VM und nativ (-O0/-O2)"), x64_prüfer_d32_genauigkeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 RCX & RDX: Werte neben Befehlen mit festen Registern (-O0/-O2)"), x64_prüfer_feste_register_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Teilen durch Konstanten wie mit DIV (-O0/-O2)"), x64_prüfer_teilen_durch_konstanten_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Stufe 1 & H1/H2/H3/H5 nativ vs. VM (-O0/-O2)"), x64_prüfer_stdlib_stufe1_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 mit-Block (MitRahmen) nativ vs. VM (-O0/-O2)"), x64_prüfer_mit_block_parität_prüfen, ausgabe);
@@ -2102,6 +2103,120 @@ x64_prüfer_feste_register_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prü
         TEST_ANNAHME(strstr(nat_str, "\n0\n0,0\n") != NULL, "»{}« für einen einfachen Typ ist 0");
     }
 
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+static void
+qs_x64_zahl_schreiben(FILE* f, const char* typ, n64 zahl, g32 bits, w32 vorzeichen)
+{
+    g64 wert = (g64)(zahl << (64 - bits)) >> (64 - bits);
+    if (!vorzeichen)                            fprintf(f, "%llu", (unsigned long long)zahl);
+    else if (wert == INT64_MIN >> (64 - bits))  fprintf(f, "%s/MIN", typ);
+    else                                        fprintf(f, "%lld", (long long)wert);
+}
+
+// Durch eine Konstante wird multipliziert und geschoben, durch eine Variable mit DIV geteilt: Das Programm vergleicht
+// beides für Teiler und Dividenden rund um alle Zweierpotenzen und die Ränder der Typen
+Prüfung_Ergebnis
+x64_prüfer_teilen_durch_konstanten_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    enum { TEILER_JE_ROUTINE = 16, FESTE = 12, MAX_TEILER = FESTE + 3 * 64 };
+    static const struct { const char* name; g32 bits; w32 vorzeichen; } typen[] = {
+        { "N8", 8, false }, { "N16", 16, false }, { "N32", 32, false }, { "N64", 64, false },
+        { "G8", 8, true }, { "G16", 16, true }, { "G32", 32, true }, { "G64", 64, true },
+    };
+    static const n64 feste[FESTE] = { 5, 6, 7, 10, 11, 25, 100, 641, 1000, 1000003, 1000000007, 6700417 };
+
+    const char* pfad = "e/qs_x64_teilen.sss";
+    FILE* f = fopen(pfad, "wb");
+    TEST_ANNAHME_IST_NICHT_NULL(f, "Quelltext lässt sich nicht schreiben");
+    // `null` ist immer 0, aber das weiß der Ersteller nicht
+    fprintf(f, "#import \"std/zeit.sss\".\nNull || () -> G64 { ergo ZeitBsMonoton() : 9000000000000000000. }\n");
+    for (n64 ti = 0; ti < sizeof(typen) / sizeof(typen[0]); ++ti)
+    {
+        const char* typ = typen[ti].name;
+        g32 bits = typen[ti].bits;
+        w32 vorzeichen = typen[ti].vorzeichen;
+        n64 maske = ~0ULL >> (64 - bits);
+        n64 zahlen[MAX_TEILER * 2];
+        g32 anzahl = 0;
+        for (g32 k = 0; k < FESTE + 3 * bits; ++k)
+        {
+            n64 zahl = k < FESTE ? feste[k] : (1ULL << ((k - FESTE) / 3)) + (n64)((k - FESTE) % 3) - 1;
+            zahlen[anzahl++] = zahl & maske;
+            if (vorzeichen) zahlen[anzahl++] = (0 - zahl) & maske;
+        }
+
+        for (g32 k = 0; k < anzahl; ++k)
+        {
+            if (k % TEILER_JE_ROUTINE == 0)
+            {
+                fprintf(f, "Teile%s_%d || (x | %s; null | %s) -> G32\n{\n    f | G32 = 0. t | %s = 1.\n",
+                    typ, k / TEILER_JE_ROUTINE, typ, typ, typ);
+            }
+            if (zahlen[k] != 0)
+            {
+                fprintf(f, "    t = null +%% (");
+                qs_x64_zahl_schreiben(f, typ, zahlen[k], bits, vorzeichen);
+                fprintf(f, "). wenn x : (");
+                qs_x64_zahl_schreiben(f, typ, zahlen[k], bits, vorzeichen);
+                fprintf(f, ") != x : t ∨ x %% (");
+                qs_x64_zahl_schreiben(f, typ, zahlen[k], bits, vorzeichen);
+                fprintf(f, ") != x %% t { f += 1. #ausgabe t. #ausgabe x. }\n");
+            }
+            if (k % TEILER_JE_ROUTINE == TEILER_JE_ROUTINE - 1 || k == anzahl - 1)
+            {
+                fprintf(f, "    ergo f.\n}\n");
+            }
+        }
+
+        fprintf(f, "Alle%s || (null | %s) -> G32\n{\n    f | G32 = 0.\n    w | [%d]%s = { ", typ, typ, anzahl, typ);
+        for (g32 k = 0; k < anzahl; ++k)
+        {
+            if (k > 0) fprintf(f, "; ");
+            qs_x64_zahl_schreiben(f, typ, zahlen[k], bits, vorzeichen);
+        }
+        fprintf(f, " }.\n    für i | 0..%d\n    {\n", anzahl);
+        for (g32 k = 0; k < anzahl; k += TEILER_JE_ROUTINE)
+        {
+            fprintf(f, "        f += Teile%s_%d(w[i]; null).\n", typ, k / TEILER_JE_ROUTINE);
+        }
+        fprintf(f, "    }\n    ergo f.\n}\n");
+    }
+    fprintf(f, "Ausführen || () -> G32\n{\n    null | G64 = Null().\n    f | G32 = 0.\n");
+    for (n64 ti = 0; ti < sizeof(typen) / sizeof(typen[0]); ++ti)
+    {
+        fprintf(f, "    f += Alle%s(%s(null)).\n", typen[ti].name, typen[ti].name);
+    }
+    fprintf(f, "    wenn f > 0 { ergo 1. }\n    ergo 42.\n}\n");
+    fclose(f);
+
+    BIS_datei_t datei = {0};
+    TEST_ANNAHME(schöpfer->bs.DateiEinlesen(bis_text((char*)pfad), &datei), "Quelltext lässt sich nicht lesen");
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text((char*)pfad), datei.inhalt, SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "IR fehlgeschlagen");
+        g32 nat_code = -1;
+        char nat_str[1024];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_teilen.exe";
+#else
+        const char* exe = "e/qs_x64_teilen";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_TXTGL("", nat_str, "Teiler und Dividend, bei denen Konstante und DIV verschieden rechnen");
+        TEST_ANNAHME_GL_G32(42, nat_code, "Natives Programm muss 42 liefern");
+    }
+
+    bis_bs_datei_freigeben(&schöpfer->bs, &datei);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

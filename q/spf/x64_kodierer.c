@@ -965,6 +965,15 @@ spf_x64_div_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor)
     x64_modrm_rr(kod, 6, (g32)divisor);
 }
 
+// RDX:RAX = RAX * src mit Vorzeichen
+void
+spf_x64_imul_rax_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e src)
+{
+    x64_rex(kod, true, 0, 0, (g32)src, false);
+    x64_u8(kod, 0xF7);
+    x64_modrm_rr(kod, 5, (g32)src);
+}
+
 void
 spf_x64_neg_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst)
 {
