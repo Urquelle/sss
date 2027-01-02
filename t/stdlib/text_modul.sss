@@ -253,8 +253,57 @@ LesenPrüfen || ()
     annahme(¬w ∧ f == /UngültigesFormat).
 }
 
+FehlerGleich || (f | Fehler; soll | Text)
+{
+    t | Textwirt = FormatiereText(»{}«; f).
+    final t/Freigeben().
+    annahme(t/AlsText() == soll).
+}
+
+## Dasselbe, was `#ausgabe` zeigt
+FehlerPrüfen || ()
+{
+    FehlerGleich(/KeinFehler; »/KeinFehler«).
+    FehlerGleich(/KeinSpeicher; »/KeinSpeicher«).
+    FehlerGleich(/UngültigeGröße; »/UngültigeGröße«).
+    FehlerGleich(/UngültigesArgument; »/UngültigesArgument«).
+    FehlerGleich(/NichtGefunden; »/NichtGefunden«).
+    FehlerGleich(/BereitsVorhanden; »/BereitsVorhanden«).
+    FehlerGleich(/ZugriffVerweigert; »/ZugriffVerweigert«).
+    FehlerGleich(/EndeDerDatei; »/EndeDerDatei«).
+    FehlerGleich(/UnerwartetesEnde; »/UnerwartetesEnde«).
+    FehlerGleich(/PufferVoll; »/PufferVoll«).
+    FehlerGleich(/UngültigePosition; »/UngültigePosition«).
+    FehlerGleich(/SchreibFehler; »/SchreibFehler«).
+    FehlerGleich(/LeseFehler; »/LeseFehler«).
+    FehlerGleich(/Zeitüberschreitung; »/Zeitüberschreitung«).
+    FehlerGleich(/NichtUnterstützt; »/NichtUnterstützt«).
+    FehlerGleich(/UngültigesFormat; »/UngültigesFormat«).
+    FehlerGleich(/FadenFehler; »/FadenFehler«).
+    FehlerGleich(/GrafikFehler; »/GrafikFehler«).
+    FehlerGleich(/VerbindungAbgelehnt; »/VerbindungAbgelehnt«).
+    FehlerGleich(/VerbindungGetrennt; »/VerbindungGetrennt«).
+    FehlerGleich(/NichtErreichbar; »/NichtErreichbar«).
+    FehlerGleich(/AdresseBelegt; »/AdresseBelegt«).
+    FehlerGleich(/Geschlossen; »/Geschlossen«).
+    FehlerGleich(/ZertifikatAbgelehnt(/Sonstiges); »/ZertifikatAbgelehnt(/Sonstiges)«).
+    FehlerGleich(/ZertifikatAbgelehnt(/Abgelaufen); »/ZertifikatAbgelehnt(/Abgelaufen)«).
+    FehlerGleich(/ZertifikatAbgelehnt(/FalscherName); »/ZertifikatAbgelehnt(/FalscherName)«).
+    FehlerGleich(/ZertifikatAbgelehnt(/UnbekannterAussteller); »/ZertifikatAbgelehnt(/UnbekannterAussteller)«).
+    FehlerGleich(/System(-5); »/System(-5)«).
+    punktiert | Lokalisierung = { /dezimalzeichen = »,«; /tausendertrennzeichen = ».« }.
+    mit umgebung/lokalisierung = punktiert { FehlerGleich(/System(10060); »/System(10060)«). }
+    FehlerGleich(/Nachricht(»«); "/Nachricht(»«)").
+    FehlerGleich(/Nachricht(»a\n\t\r\\ "ä" \0z«); "/Nachricht(»a\\n\\t\\r\\\\ \"ä\" \\0z«)").
+    f | Fehler = /NichtGefunden.
+    t | Textwirt = FormatiereText(»|{:>15}|{:<15}|«; f; f).
+    annahme(t/AlsText() == »| /NichtGefunden|/NichtGefunden |«).
+    t/Freigeben().
+}
+
 Ausführen || () -> G32
 {
+    FehlerPrüfen().
     SuchenPrüfen().
     TeilenPrüfen().
     BytesPrüfen().

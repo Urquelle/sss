@@ -1153,6 +1153,105 @@ impl Formatierbar für Bool
     }
 }
 
+impl Formatierbar für Zertifikatmangel
+{
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
+    {
+        name | Text = weiche *ego
+        {
+            /Sonstiges             => »/Sonstiges«.
+            /Abgelaufen            => »/Abgelaufen«.
+            /FalscherName          => »/FalscherName«.
+            /UnbekannterAussteller => »/UnbekannterAussteller«.
+        }.
+        ergo SchreibeBytes(ziel; Textbytes(name)).
+    }
+}
+
+#lokal EaZeichen || schablone { }
+impl EaZeichen
+{
+    NULL          | N8 = 0.
+    TABULATOR     | N8 = 9.
+    ZEILENUMBRUCH | N8 = 10.
+    WAGENRÜCKLAUF | N8 = 13.
+    RÜCKSTRICH    | N8 = 92.
+}
+
+## Text in »« auf einer Zeile, wie ihn `#ausgabe` in einer Schablone zeigt
+#lokal EaSchreibeMaskiert || (ziel | *dyn SchreiberQuelle; t | Text) -> Fehler
+{
+    daten | []N8 = Textbytes(t).
+    SchreibeBytes(ziel; Textbytes("»")) oder_ergo.
+    ab | N64 = 0.
+    für i | 0..daten/länge
+    {
+        ersatz | Text = weiche daten[i]
+        {
+            EaZeichen/NULL          => »\\0«.
+            EaZeichen/TABULATOR     => »\\t«.
+            EaZeichen/ZEILENUMBRUCH => »\\n«.
+            EaZeichen/WAGENRÜCKLAUF => »\\r«.
+            EaZeichen/RÜCKSTRICH    => »\\\\«.
+            sonst                   => »«.
+        }.
+        wenn ersatz/länge == 0 { weiter. }
+        SchreibeBytes(ziel; daten[ab..i]) oder_ergo.
+        SchreibeBytes(ziel; Textbytes(ersatz)) oder_ergo.
+        ab = i + 1.
+    }
+    SchreibeBytes(ziel; daten[ab..]) oder_ergo.
+    ergo SchreibeBytes(ziel; Textbytes("«")).
+}
+
+##* Der Name des Falls mit Inhalt, wie bei `#ausgabe`: `/NichtGefunden`, `/System(5)`, `/Nachricht(»…«)`
+impl Formatierbar für Fehler
+{
+    Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
+    {
+        name | Text = weiche *ego
+        {
+            /System(code) =>
+            {
+                ## Ein Kode ist keine Menge: ohne das Tausendertrennzeichen des Programms
+                ohne | Lokalisierung = {}.
+                mit umgebung/lokalisierung = ohne { ergo ziel/Schreibe(»/System({})«; code). }
+            }
+            /Nachricht(t) =>
+            {
+                SchreibeBytes(ziel; Textbytes(»/Nachricht(«)) oder_ergo.
+                EaSchreibeMaskiert(ziel; t) oder_ergo.
+                ergo SchreibeBytes(ziel; Textbytes(»)«)).
+            }
+            /ZertifikatAbgelehnt(mangel) => { ergo ziel/Schreibe(»/ZertifikatAbgelehnt({})«; mangel). }
+            /KeinFehler          => »/KeinFehler«.
+            /KeinSpeicher        => »/KeinSpeicher«.
+            /UngültigeGröße      => »/UngültigeGröße«.
+            /UngültigesArgument  => »/UngültigesArgument«.
+            /NichtGefunden       => »/NichtGefunden«.
+            /BereitsVorhanden    => »/BereitsVorhanden«.
+            /ZugriffVerweigert   => »/ZugriffVerweigert«.
+            /EndeDerDatei        => »/EndeDerDatei«.
+            /UnerwartetesEnde    => »/UnerwartetesEnde«.
+            /PufferVoll          => »/PufferVoll«.
+            /UngültigePosition   => »/UngültigePosition«.
+            /SchreibFehler       => »/SchreibFehler«.
+            /LeseFehler          => »/LeseFehler«.
+            /Zeitüberschreitung  => »/Zeitüberschreitung«.
+            /NichtUnterstützt    => »/NichtUnterstützt«.
+            /UngültigesFormat    => »/UngültigesFormat«.
+            /FadenFehler         => »/FadenFehler«.
+            /GrafikFehler        => »/GrafikFehler«.
+            /VerbindungAbgelehnt => »/VerbindungAbgelehnt«.
+            /VerbindungGetrennt  => »/VerbindungGetrennt«.
+            /NichtErreichbar     => »/NichtErreichbar«.
+            /AdresseBelegt       => »/AdresseBelegt«.
+            /Geschlossen         => »/Geschlossen«.
+        }.
+        ergo SchreibeBytes(ziel; Textbytes(name)).
+    }
+}
+
 ## ---------------------------------------------------------------------------
 ## Standardeingabe und Standardfehler
 ## ---------------------------------------------------------------------------

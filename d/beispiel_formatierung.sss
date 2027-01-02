@@ -49,7 +49,7 @@ Ausführen || (parameter | []Text)
     puffer | [32]N8.
     ziel | PufferSchreiber = PufferSchreiber/Neu(puffer).
     fehler | Fehler = ziel/Schreibe(»{:03}«; 7).
-    AusgabeZeile(»im Puffer: {} Bytes«; ziel/länge).
+    AusgabeZeile(»im Puffer: {} Bytes, Fehler: {}«; ziel/länge; fehler).
 
     Protokolliere(»Wert {}«; 99).
 }

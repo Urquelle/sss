@@ -90,7 +90,8 @@ Ausführen || () -> G32
 | `Lokalisierung` | `dezimalzeichen` und `tausendertrennzeichen` (Vorgabe: Komma, keines) |
 | `Fehler` | der Fehlertyp aller Standardmodule (`std/kern.sss`); Ein- und Ausgabe benutzen `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler`, `Geschlossen` |
 
-`Formatierbar` gibt es für `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text` und `Bool`.
+`Formatierbar` gibt es für `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text`, `Bool` und `Fehler`. Ein `Fehler` erscheint wie bei `#ausgabe`
+mit dem Namen seines Falls: `/NichtGefunden`, `/System(5)`, `/Nachricht(»…«)`.
 
 ## Routinen
 

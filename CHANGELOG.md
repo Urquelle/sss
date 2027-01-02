@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **`{}` gibt auch `Fehler` aus (`std/ea.sss`, `sss-vqqw`):** `AusgabeZeile(»Lesen: {}«; fehler)` schreibt den Namen des Falls, wie `#ausgabe`: `/NichtGefunden`, `/System(5)` oder `/Nachricht(»…«)`. Das gilt auch für `FormatiereText`, `Schreibe` und `Zertifikatmangel`. Bisher kam E0045, und nachrüsten ließ es sich nicht (E0040). Beispiel: `d/beispiel_formatierung.sss`.
+
 ### Geändert
 - **`Spüle` heißt jetzt `Durchlüften` (`std/ea.sss`, `std/http.sss`, `sss-pt9g`):** Das gilt für `Schreiber`, `Ausgabesammler` und die Antwort als Strom (`a/Durchlüften()` nach `a/Beginne(…)`). Der Zähler im `PufferSchreiber` heißt `durchlüftungen` statt `spülungen`. Programme, die den alten Namen rufen, müssen angepasst werden; sonst ändert sich nichts.
 

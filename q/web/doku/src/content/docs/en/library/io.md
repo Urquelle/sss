@@ -92,7 +92,8 @@ Ausführen || () -> G32
 | `Lokalisierung` | `dezimalzeichen` and `tausendertrennzeichen` (default: comma, none) |
 | `Fehler` | the error type of all standard modules (`std/kern.sss`); I/O uses `KeinFehler`, `EndeDerDatei`, `UnerwartetesEnde`, `PufferVoll`, `UngültigePosition`, `SchreibFehler`, `LeseFehler`, `Geschlossen` |
 
-`Formatierbar` is implemented for `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text` and `Bool`.
+`Formatierbar` is implemented for `G8`–`G128`, `N8`–`N128`, `D32`, `D64`, `Text`, `Bool` and `Fehler`. A `Fehler` prints the name of its
+case, as `#ausgabe` does: `/NichtGefunden`, `/System(5)`, `/Nachricht(»…«)`.
 
 ## Routines
 
