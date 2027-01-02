@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.69.0] - 2027-01-02
+
 ### Hinzugefügt
 - **Datenrennen, Inspektor und Profil kennen Fasern (`sss-sfsk.6`):** `--datenrennen` meldet auch Datenrennen zwischen Fasern und zwischen Faden und Faser. Im Inspektor stehen Fasern in der Liste der Fäden, auch wartende, mit Aufrufstapel und Variablen; ab 200 nur ein Teil davon. `--profil` rechnet die Zeit der Faser zu, die gerade läuft, Warten zählt dort nicht. Beispiel: `d/beispiel_faser_werkzeuge.sss`.
   - **Auch für Fäden:** Die Meldung nennt jetzt bei atomaren Zugriffen die Quellstelle. Rechnen viele Fäden zugleich, ist `--datenrennen` mehrfach schneller (32 Fäden: 0,12 statt 1,3 s).
