@@ -47,6 +47,7 @@ opt_prüfer_alle_prüfungen_ausführen(
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Verbunde zerlegen"), opt_prüfer_verbunde_zerlegen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Gleiche Werte zusammenfassen"), opt_prüfer_gleiche_werte_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Einbetten von Routinen mit eigenen Plätzen"), opt_prüfer_einbetten_mit_plätzen_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Tote Ladebefehle entfernen"), opt_prüfer_tote_ladebefehle_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt E2E-Parität über alle Profile (-O0/-O1/-O2/-Os)"), opt_prüfer_e2e_parität_o0_bis_os_prüfen, ausgabe);
 }
 
@@ -735,6 +736,35 @@ opt_prüfer_einbetten_mit_plätzen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt
         SPF_SICHERHEIT_RELEASE_SCHNELL, 10, &stat), "Gegenseitige Aufrufe müssen 10 liefern");
 
     bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_tote_ladebefehle_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+    static const struct { SPF_sicherheits_modus_e modus; g32 ladebefehle; } fälle[] = {
+        { SPF_SICHERHEIT_DEBUG, 1 },
+        { SPF_SICHERHEIT_RELEASE_SICHER, 1 },
+        { SPF_SICHERHEIT_RELEASE_SCHNELL, 0 },
+        { SPF_SICHERHEIT_RELEASE_KLEIN, 0 },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+        SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+        SPF_opt_statistik_t stat = {0};
+        SPF_ir_modul_t* modul = qs_opt_beide_stufen(&sp, &schöpfer,
+            "zahl | G32 = 5.\n"
+            "Ausführen || () -> G32 { weg | G32 = zahl. ergo 3. }\n",
+            fälle[i].modus, 3, &stat);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "Tote Ladebefehle: Ergebnis muss 3 sein");
+        SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Ausführen"));
+        TEST_ANNAHME_GL_G32(fälle[i].ladebefehle, qs_opt_zähle_op(r, SPF_IR_OP_LADEN),
+            "Ungenutztes Laden entfällt nur ohne Prüfungen");
+        bis_speicher_scratch_zerstören(&sp);
+    }
     return prüfung_ergebnis_erfolg();
 }
 

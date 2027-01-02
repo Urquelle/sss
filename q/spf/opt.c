@@ -2376,6 +2376,14 @@ opt_anweisung_ist_rein(const SPF_ir_anweisung_t* a, w32 prüfe_überlauf)
     }
 }
 
+// Darf entfallen, wenn niemand den Wert braucht. Ein Laden über einen ungültigen Zeiger stürzt nur in den geprüften
+// Modi verlässlich ab, darum bleibt es dort. Nicht zu verwechseln mit »rein«: Zwei gleiche LADEN können Verschiedenes liefern
+static w32
+opt_anweisung_ist_entbehrlich(const SPF_ir_anweisung_t* a, w32 geprüft)
+{
+    return (a->op == SPF_IR_OP_LADEN && !geprüft) || opt_anweisung_ist_rein(a, geprüft);
+}
+
 w32
 spf_opt_routine_toter_code(
     BIS_speicher_t* speicher,
@@ -2458,7 +2466,7 @@ spf_opt_routine_toter_code(
             {
                 SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
                 if (a->ziel >= 0 && a->ziel < wert_anz && nutzungen[a->ziel] == 0 &&
-                    opt_anweisung_ist_rein(a, prüfe_überlauf))
+                    opt_anweisung_ist_entbehrlich(a, prüfe_überlauf))
                 {
                     block_hat_tote = true;
                     break;
@@ -2472,7 +2480,7 @@ spf_opt_routine_toter_code(
                 {
                     SPF_ir_anweisung_t a = bis_sf_wert(&b->anweisungen, ai);
                     if (a.ziel >= 0 && a.ziel < wert_anz && nutzungen[a.ziel] == 0 &&
-                        opt_anweisung_ist_rein(&a, prüfe_überlauf))
+                        opt_anweisung_ist_entbehrlich(&a, prüfe_überlauf))
                     {
                         runde_geändert = true;
                         gesamt_geändert = true;
