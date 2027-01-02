@@ -3334,6 +3334,7 @@ opt_routine_aufrufe_einbetten(OPT_einbetten_t* e, SPF_ir_routine_t* aufrufer)
 // --- Pipeline-Orchestrierung mit Verifier nach jedem Pass & Event-System ---
 
 #include "spf/opt_schleifen.c"
+#include "spf/opt_bedingungen.c"
 
 typedef enum OPT_routine_pass_e
 {
@@ -3394,6 +3395,7 @@ opt_statistik_addieren(SPF_opt_statistik_t* ziel, const SPF_opt_statistik_t* que
     ziel->verbunde_zerlegt += quelle->verbunde_zerlegt;
     ziel->gleiche_werte += quelle->gleiche_werte;
     ziel->schleifen_umgestellt += quelle->schleifen_umgestellt;
+    ziel->prüfungen_gestrichen += quelle->prüfungen_gestrichen;
     ziel->pässe_ausgeführt += quelle->pässe_ausgeführt;
 }
 
@@ -3445,6 +3447,21 @@ opt_routine_pass_einzeln(
                 spf_opt_routine_konstanten_falten(speicher, arbeit, r, modul->sicherheits_modus, stat);
                 spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
                 spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
+                opt_werte_verdichten(speicher, arbeit, r);
+            }
+            // Ohne Prüfungen lohnt sich die Suche nicht: Was sie fände, hat der Nutzer selbst geschrieben
+            if ((modul->sicherheits_modus == SPF_SICHERHEIT_DEBUG || modul->sicherheits_modus == SPF_SICHERHEIT_RELEASE_SICHER) &&
+                spf_opt_routine_bedingungen(speicher, arbeit, r, modul->sicherheits_modus, stat))
+            {
+                // Hinter einer gestrichenen Prüfung ist mehr sicher, dass es in jeder Runde läuft
+                spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
+                spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
+                if (spf_opt_routine_unveränderliches(speicher, arbeit, r, modul->sicherheits_modus))
+                {
+                    spf_opt_routine_gleiche_werte(speicher, arbeit, r, stat);
+                    spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
+                    spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
+                }
                 opt_werte_verdichten(speicher, arbeit, r);
             }
             break;

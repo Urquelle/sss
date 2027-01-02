@@ -50,6 +50,7 @@ opt_prüfer_alle_prüfungen_ausführen(
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Tote Ladebefehle entfernen"), opt_prüfer_tote_ladebefehle_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Zeiger verschiedener Typen"), opt_prüfer_typregel_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Schleifen umstellen und leeren"), opt_prüfer_schleifen_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Grenzprüfungen streichen"), opt_prüfer_grenzprüfungen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt E2E-Parität über alle Profile (-O0/-O1/-O2/-Os)"), opt_prüfer_e2e_parität_o0_bis_os_prüfen, ausgabe);
 }
 
@@ -925,6 +926,87 @@ opt_prüfer_schleifen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* pr�
             TEST_ANNAHME_GL_G32(fälle[i].ladebefehle, qs_opt_ladebefehle_in_schleifen(&sp, r), fälle[i].name);
         }
         bis_speicher_scratch_zerstören(&sp);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// `bleiben`: so viele Prüfungen der Grenzen stehen danach noch in P. HÄLT_AN: Das Programm muss vorher und nachher anhalten
+Prüfung_Ergebnis
+opt_prüfer_grenzprüfungen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+    enum { HÄLT_AN = -1, EGAL = -1 };
+    // a = 1, 2, … 8 und g = 1, 2, … 200. Der Aufruf von P in sich selbst verhindert das Einbetten
+    static const struct { char* name; const char* rumpf; g32 soll; g32 bleiben; } fälle[] = {
+        { "Der Bereich der Schleife sichert den Zugriff",
+            "für i | 0..a/länge { s += a[i]. }", 36, 0 },
+        { "Auch die Nachbarn",
+            "für i | 1..a/länge - 1 { s += a[i - 1] + a[i + 1]. }", 54, 0 },
+        { "Festes Feld und ein Zähler mit Vorzeichen",
+            "i | G64 = 0. solange i < 8 { s += f[i]. i += 2. }", 16, 0 },
+        { "Rückwärts",
+            "i | N64 = a/länge. solange i > 0 { i -= 1. s = s * 2 + a[i]. }", 1793, 0 },
+        { "Eine eigene Bedingung genügt",
+            "j | N64 = N64(n). wenn j < a/länge { s = a[j]. }", 6, 0 },
+        { "Der Rest einer Division",
+            "für i | 0..20 { s += f[i % 8]. }", 82, 0 },
+        { "Die Länge einer anderen Sicht sagt nichts",
+            "für i | 0..a/länge { s += g[i]. }", 36, 1 },
+        { "Ein Zähler mit Vorzeichen kann unter null liegen",
+            "i | G64 = n - 5. solange i < 8 { s += f[i]. i += 1. }", 36, 1 },
+        { "Einer zu viel", "für i | 0..=a/länge { s += a[i]. }", HÄLT_AN, EGAL },
+        { "Einer zu viel dahinter", "für i | 0..a/länge { s += a[i + 1]. }", HÄLT_AN, EGAL },
+        { "Umbruch unter null", "für i | 0..a/länge { s += a[i -% 1]. }", HÄLT_AN, EGAL },
+        { "Ein schmaler Typ schneidet die Zahl ab", "für i | 0..g/länge { s += g[N64(G8(i))]. }", HÄLT_AN, EGAL },
+        { "Der Index wächst schneller als der Zähler", "x | G64 = 0. für i | 0..8 { s += a[x]. x += 2. }", HÄLT_AN, EGAL },
+        { "Der Zähler läuft unter null", "i | N64 = 8. solange i >= 0 { s += a[i - 1]. i -= 1. }", HÄLT_AN, EGAL },
+        { "Der Zähler läuft über seinen Typ", "i | N8 = 250. solange i > 0 { s += 1. i += 1. }", HÄLT_AN, EGAL },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        SPF_opt_stufe_e stufen[] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+        char gründe[2][128] = {0};
+        for (size_t k = 0; k < sizeof(stufen) / sizeof(stufen[0]); ++k)
+        {
+            BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+            SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+            char quelle[1536];
+            snprintf(quelle, sizeof(quelle),
+                "P || (a | []G64; g | []G64; n | G64; t | G32) -> G64\n"
+                "{\n"
+                "    wenn t > 0 { ergo P(a; g; n; t - 1). }\n"
+                "    f | [8]G64. für i | 0..8 { f[i] = G64(i) + 1. }\n"
+                "    s | G64 = 0.\n"
+                "    %s\n"
+                "    ergo s.\n"
+                "}\n"
+                "Ausführen || () -> G32\n"
+                "{\n"
+                "    g | [200]G64. für i | 0..200 { g[i] = G64(i) + 1. }\n"
+                "    ergo G32(P(g[0..8]; g; 5; 1)).\n"
+                "}\n",
+                fälle[i].rumpf);
+            SPF_diagnostik_t* diag = NULL;
+            SPF_ir_modul_t* modul = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelle, SPF_SICHERHEIT_RELEASE_SICHER, &diag);
+            TEST_ANNAHME_IST_NICHT_NULL(modul, fälle[i].name);
+            TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul, stufen[k], diag, NULL), fälle[i].name);
+            SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, modul, diag);
+            TEST_ANNAHME_GL_G32(fälle[i].soll != HÄLT_AN, erg.erfolgreich, fälle[i].name);
+            snprintf(gründe[k], sizeof(gründe[k]), "%.*s", (int)erg.fehler_text.länge, erg.fehler_text.daten);
+            if (fälle[i].soll != HÄLT_AN)
+            {
+                TEST_ANNAHME_GL_G32(fälle[i].soll, (g32)erg.rückgabe_ganz, fälle[i].name);
+            }
+            if (stufen[k] == SPF_OPT_STUFE_O2 && fälle[i].bleiben != EGAL)
+            {
+                TEST_ANNAHME_GL_G32(fälle[i].bleiben,
+                    qs_opt_zähle_op(spf_ir_routine_suchen(modul, bis_text("P")), SPF_IR_OP_PANIK), fälle[i].name);
+            }
+            bis_speicher_scratch_zerstören(&sp);
+        }
+        // Ohne seine Prüfung hielte mancher Zugriff trotzdem an, nur später: am ungültigen Speicher
+        TEST_ANNAHME(strcmp(gründe[0], gründe[1]) == 0, fälle[i].name);
     }
     return prüfung_ergebnis_erfolg();
 }

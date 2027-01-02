@@ -772,6 +772,14 @@ sl_unveränderliches_holen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF
 }
 
 w32
+spf_opt_routine_unveränderliches(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* r, SPF_sicherheits_modus_e modus)
+{
+    w32 geprüft = modus == SPF_SICHERHEIT_DEBUG || modus == SPF_SICHERHEIT_RELEASE_SICHER;
+    return speicher != NULL && r != NULL && bis_sf_anzahl(&r->blöcke) >= 2 &&
+        sl_unveränderliches_holen(speicher, arbeit, r, geprüft);
+}
+
+w32
 spf_opt_routine_schleifen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* r, SPF_sicherheits_modus_e modus, SPF_opt_statistik_t* stat)
 {
     if (speicher == NULL || r == NULL || bis_sf_anzahl(&r->blöcke) < 2)
@@ -804,8 +812,7 @@ spf_opt_routine_schleifen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_
             dom = opt_dominatoren_berechnen(arbeit, r);
         }
     }
-    w32 geprüft = modus == SPF_SICHERHEIT_DEBUG || modus == SPF_SICHERHEIT_RELEASE_SICHER;
-    w32 geholt = sl_unveränderliches_holen(speicher, arbeit, r, geprüft);
+    w32 geholt = spf_opt_routine_unveränderliches(speicher, arbeit, r, modus);
     if (umgestellt > 0)
     {
         sl_reihe_herstellen(speicher, arbeit, r, &reihe);

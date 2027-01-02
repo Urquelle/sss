@@ -28,6 +28,7 @@ struct SPF_opt_statistik_t
     g64 aufrufe_eingebettet;
     g64 verbunde_zerlegt;
     g64 schleifen_umgestellt;
+    g64 prüfungen_gestrichen;
     g64 gleiche_werte;      // Berechnungen, Ladebefehle und Verzweigungen, deren Ergebnis schon bekannt war
     g64 pässe_ausgeführt;
 };
@@ -57,6 +58,10 @@ w32 spf_opt_routine_toter_code(
 w32 spf_opt_routine_zerlegen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_opt_statistik_t* stat);
 // Bedingung ans Ende jeder Runde, Unveränderliches vor die Schleife. Setzt aktuelle Vorgänger und Nachfolger voraus
 w32 spf_opt_routine_schleifen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_sicherheits_modus_e modus, SPF_opt_statistik_t* stat);
+// Nur das Herausholen; die Schleifen müssen schon umgestellt sein
+w32 spf_opt_routine_unveränderliches(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_sicherheits_modus_e modus);
+// Streicht Vergleiche und Überlaufprüfungen, deren Ergebnis feststeht
+w32 spf_opt_routine_bedingungen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_sicherheits_modus_e modus, SPF_opt_statistik_t* stat);
 w32 spf_opt_routine_gleiche_werte(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* routine, SPF_opt_statistik_t* stat);
 
 // Variablen, deren Platz weggefallen ist, haben für den Inspektor keinen Ort mehr
