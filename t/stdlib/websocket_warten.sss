@@ -331,7 +331,8 @@ Gleichbleibend || (d | *Dienst; e | *Echo)
         Erwarte_text(&v; FormatiereTemp(»Nachricht {:04}«; i)).
         wenn i == RUNDEN : 2 { vorher = http_wirt/belegt. }
     }
-    PrüfeGleich(http_wirt/belegt; vorher; »Speicher während des Gesprächs«).
+    ## Weniger darf es werden: Bei `vorher` räumt die vorige Verbindung manchmal noch auf
+    PrüfeWahr(http_wirt/belegt <= vorher; »Speicher während des Gesprächs«).
     v/Freigeben().
     e/fertig/Nehmen().
 }
