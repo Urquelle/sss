@@ -33,6 +33,9 @@ Prüfung_Ergebnis opt_prüfer_mem2reg_nullen_prüfen(SPF_schöpfer_t* schöpfer,
 Prüfung_Ergebnis opt_prüfer_konstanten_falten_und_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_cfg_und_dce_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_inlining_o2_os_und_mehrfach_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
+Prüfung_Ergebnis opt_prüfer_verbunde_zerlegen_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
+Prüfung_Ergebnis opt_prüfer_gleiche_werte_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
+Prüfung_Ergebnis opt_prüfer_einbetten_mit_plätzen_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_e2e_parität_o0_bis_os_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 
 #endif

@@ -243,6 +243,10 @@ senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel)
         anw.ziel = SPF_IR_WERT_UNGÜLTIG;
     }
 
+    if (anw.op == SPF_IR_OP_KONST_GANZ)
+    {
+        anw.ganz_wert = spf_ir_ganz_kürzen(anw.ganz_wert, anw.typ); // ein Wert aus `#!` kommt als bloße Bits
+    }
     anw.standard_wirt = s->senkt_standard_wirt && anw.op == SPF_IR_OP_VTABLE_ADRESSE;
     anw.ort = senker_ir_ort(s, &s->ort);
     spf_ir_anweisung_anfügen(s->speicher, s->aktuelle_routine, s->aktueller_block, anw);

@@ -246,7 +246,8 @@ erw_befehl_innen(SSS_lauf_t* lauf, SPF_ir_routine_t* r, const SSS_befehl_t* b, c
         .op1 = (g32)b->links,
         .op2 = (g32)b->rechts,
         .breite_ergebnisse = gleich ? alt->breite_ergebnisse : 0,
-        .ganz_wert = op == SPF_IR_OP_WANDELN ? (g64)quelltyp : b->zahl,
+        .ganz_wert = op == SPF_IR_OP_WANDELN ? (g64)quelltyp
+            : op == SPF_IR_OP_KONST_GANZ ? spf_ir_ganz_kürzen(b->zahl, typ) : b->zahl,
         .ganz_hoch = b->hoch,
         .dezimal_wert = b->dezimal,
         .block_dann = (g32)b->dann_block,

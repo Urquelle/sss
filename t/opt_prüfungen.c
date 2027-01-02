@@ -44,6 +44,9 @@ opt_prüfer_alle_prüfungen_ausführen(
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Constant Folding, Zweig-Faltung & Sicherheits-Erhalt"), opt_prüfer_konstanten_falten_und_sicherheit_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt CFG-Vereinfachung & Dead Code Elimination"), opt_prüfer_cfg_und_dce_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Funktions-Inlining (-O2 vs -Os & Mehrfach-Rückgabe)"), opt_prüfer_inlining_o2_os_und_mehrfach_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Verbunde zerlegen"), opt_prüfer_verbunde_zerlegen_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Gleiche Werte zusammenfassen"), opt_prüfer_gleiche_werte_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Einbetten von Routinen mit eigenen Plätzen"), opt_prüfer_einbetten_mit_plätzen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt E2E-Parität über alle Profile (-O0/-O1/-O2/-Os)"), opt_prüfer_e2e_parität_o0_bis_os_prüfen, ausgabe);
 }
 
@@ -524,6 +527,212 @@ opt_prüfer_inlining_o2_os_und_mehrfach_prüfen(SPF_schöpfer_t* basis_schöpfer
     TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul_s, SPF_OPT_STUFE_OS, diag_s, NULL), "Os Optimierung fehlgeschlagen");
     SPF_backend_ergebnis_t erg_s = qs_opt_vm_ausführen(&sp, modul_s, diag_s);
     TEST_ANNAHME(erg_s.erfolgreich && erg_s.rückgabe_ganz == 43, "Ergebnis unter -Os muss ebenfalls 43 sein");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Übersetzt ohne und mit Optimierung; beide müssen `soll` liefern. NULL: Das war nicht so
+static SPF_ir_modul_t*
+qs_opt_beide_stufen(
+    BIS_speicher_t* sp,
+    SPF_schöpfer_t* schöpfer,
+    const char* quelltext,
+    SPF_sicherheits_modus_e modus,
+    g64 soll,
+    SPF_opt_statistik_t* stat)
+{
+    SPF_opt_stufe_e stufen[] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    SPF_ir_modul_t* modul = NULL;
+    for (g32 k = 0; k < 2; ++k)
+    {
+        SPF_diagnostik_t* diag = NULL;
+        modul = qs_opt_quelle_zu_ir(sp, schöpfer, quelltext, modus, &diag);
+        if (modul == NULL || !spf_opt_modul_ausführen(sp, schöpfer, modul, stufen[k], diag, stat))
+        {
+            return NULL;
+        }
+        SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(sp, modul, diag);
+        if (!erg.erfolgreich || erg.rückgabe_ganz != soll)
+        {
+            printf("Stufe %d liefert %lld statt %lld\n", (int)stufen[k], (long long)erg.rückgabe_ganz, (long long)soll);
+            return NULL;
+        }
+    }
+    return modul;
+}
+
+Prüfung_Ergebnis
+opt_prüfer_verbunde_zerlegen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+    SPF_opt_statistik_t stat = {0};
+
+    // Kopien zwischen Verbunden, auch verschachtelten und mit Füllbytes, werden zu Werten in Registern
+    SPF_ir_modul_t* modul = qs_opt_beide_stufen(&sp, &schöpfer,
+        "Punkt || schablone { x | G32. y | G64. z | N8. }\n"
+        "Strecke || schablone { von | Punkt. bis | Punkt. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    p | Punkt = { /x = 1; /y = 2; /z = 3 }.\n"
+        "    s | Strecke = { /von = p }.\n"
+        "    für i | 0..4\n"
+        "    {\n"
+        "        s/bis = s/von. s/bis/y += 10. q | Strecke = s. s/von = q/bis.\n"
+        "    }\n"
+        "    ergo G32(s/von/y) + s/bis/x * 100 + G32(s/von/z) * 1000.\n"
+        "}\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 3142, &stat);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "Verbunde: Ergebnis mit und ohne Optimierung muss 3142 sein");
+    TEST_ANNAHME(stat.verbunde_zerlegt >= 3, "Alle drei Verbunde müssen zerlegt werden");
+    SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Ausführen"));
+    TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(r, SPF_IR_OP_ALLOKA), "Kein Verbund darf im Speicher bleiben");
+    TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(r, SPF_IR_OP_KOPIEREN), "Keine Kopie darf bleiben");
+
+    // Wer den Platz über einen laufenden Index oder aus einer anderen Routine erreicht, muss alle Schreibzugriffe sehen
+    TEST_ANNAHME_IST_NICHT_NULL(qs_opt_beide_stufen(&sp, &schöpfer,
+        "Punkt || schablone { x | G32. y | G32. }\n"
+        "Fak || (z | *Punkt; n | G32) -> G32 { wenn n <= 0 { ergo z/x. } z/x += n. ergo Fak(z; n - 1). }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    f | [4]G32. p | Punkt. summe | G32 = 0.\n"
+        "    für i | 0..4 { f[i] = G32(i) * 3. }\n"
+        "    f[2] = 50.\n"
+        "    für i | 0..4 { summe += f[i]. }\n"
+        "    p/x = 5. q | Punkt = p. r | G32 = Fak(&p; 3).\n"
+        "    ergo summe * 1000 + p/x * 100 + q/x * 10 + r - 11.\n"
+        "}\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 62000 + 1100 + 50, &stat), "Erreichbare Plätze müssen ihren Inhalt behalten");
+
+    // In einer Variante liegen verschiedene Typen übereinander
+    TEST_ANNAHME_IST_NICHT_NULL(qs_opt_beide_stufen(&sp, &schöpfer,
+        "Form || variante(N8) { Leer = 0. Wert | G64. Paar | (G32; G32). }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    summe | G32 = 0.\n"
+        "    für i | 0..6\n"
+        "    {\n"
+        "        f | Form = /Leer.\n"
+        "        wenn i % 3 == 1 { f = /Wert(7). }\n"
+        "        wenn i % 3 == 2 { f = /Paar(G32(i); 100). }\n"
+        "        g | Form = f.\n"
+        "        summe += weiche g { /Leer => 1. /Wert(x) => G32(x). /Paar(a; b) => a + b. }.\n"
+        "    }\n"
+        "    ergo summe.\n"
+        "}\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 2 + 14 + 207, &stat), "Varianten müssen ihren Inhalt behalten");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_gleiche_werte_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+    SPF_opt_statistik_t stat = {0};
+
+    // Zweimal dieselbe Rechnung über denselben geladenen Wert
+    SPF_ir_modul_t* modul = qs_opt_beide_stufen(&sp, &schöpfer,
+        "Rechne || (z | *G32; k | G32) -> G32 { ergo *z * k + k * *z. }\n"
+        "Ausführen || () -> G32 { w | G32 = 6. ergo Rechne(&w; 7). }\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 84, &stat);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "Gleiche Rechnung: Ergebnis muss 84 sein");
+    TEST_ANNAHME(stat.gleiche_werte > 0, "Gleiche Werte müssen zusammengefasst werden");
+    SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Rechne"));
+    TEST_ANNAHME_GL_G32(1, qs_opt_zähle_op(r, SPF_IR_OP_LADEN), "Einmal laden reicht");
+    TEST_ANNAHME_GL_G32(1, qs_opt_zähle_op(r, SPF_IR_OP_MUL) + qs_opt_zähle_op(r, SPF_IR_OP_MUL_UMBRUCH), "Einmal malnehmen reicht");
+
+    // Dazwischen ändert jemand den Speicher: über einen zweiten Zeiger, in einem Zweig, in der Runde davor, in einem Aufruf
+    TEST_ANNAHME_IST_NICHT_NULL(qs_opt_beide_stufen(&sp, &schöpfer,
+        "Ruf || (z | *G32; n | G32) -> G32 { wenn n <= 0 { *z += 1. ergo 0. } ergo Ruf(z; n - 1). }\n"
+        "Alias || (a | *G32; b | *G32) -> G32 { x | G32 = *a. *b = x + 1. ergo *a * 10 + x. }\n"
+        "Zweig || (a | *G32; b | *G32; k | G32) -> G32 { x | G32 = *a. wenn k > 0 { *b = 9. } ergo *a * 10 + x. }\n"
+        "Runde || (a | *G32; b | *G32) -> G32 { x | G32 = *a. für i | 0..3 { x = x * 2 + *a. *b += 1. } ergo x. }\n"
+        "Gerufen || (a | *G32) -> G32 { x | G32 = *a. Ruf(a; 2). ergo *a * 10 + x. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    w | G32 = 1. s | G32 = Alias(&w; &w).\n"     // 21
+        "    w = 1. s = s * 100 + Zweig(&w; &w; 1).\n"      // 91
+        "    w = 1. s = s * 100 + Runde(&w; &w).\n"         // 1 -> 3 -> 8 -> 19
+        "    w = 1. s = s * 100 + Gerufen(&w).\n"           // 21
+        "    ergo s.\n"
+        "}\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 21911921, &stat), "Nach einer Änderung muss neu geladen werden");
+
+    // Dieselbe Bedingung unter sich selbst ist entschieden
+    modul = qs_opt_beide_stufen(&sp, &schöpfer,
+        "Stufe || (i | G32; n | G32) -> G32\n"
+        "{\n"
+        "    wenn i < n { wenn i < n { ergo 1. } ergo 2. }\n"
+        "    wenn i < n { ergo 3. }\n"
+        "    ergo 4.\n"
+        "}\n"
+        "Ausführen || () -> G32 { ergo Stufe(1; 2) * 10 + Stufe(2; 1). }\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 14, &stat);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "Bedingungen: Ergebnis muss 14 sein");
+    r = spf_ir_routine_suchen(modul, bis_text("Stufe"));
+    TEST_ANNAHME_GL_G32(1, qs_opt_zähle_op(r, SPF_IR_OP_VERZWEIGUNG), "Eine Verzweigung reicht");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+opt_prüfer_einbetten_mit_plätzen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+    SPF_opt_statistik_t stat = {0};
+
+    // Kette von Aufrufen mit Verbunden, einer davon mit mehreren Rückgabestellen: Alles landet im Aufrufer
+    SPF_ir_modul_t* modul = qs_opt_beide_stufen(&sp, &schöpfer,
+        "Vek || schablone { x | G32. y | G32. z | G32. }\n"
+        "Plus || (a | Vek; b | Vek) -> Vek { ergo { /x = a/x + b/x; /y = a/y + b/y; /z = a/z + b/z }. }\n"
+        "Kappe || (a | Vek; n | G32) -> Vek { wenn a/x > n { ergo { /x = n; /y = a/y }. } ergo a. }\n"
+        "Schritt || (a | Vek; b | Vek) -> Vek { ergo Kappe(Plus(a; b); 30). }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    ort | Vek. tempo | Vek = { /x = 4; /y = 2; /z = 1 }.\n"
+        "    für i | 0..10 { ort = Schritt(ort; tempo). }\n"
+        "    ergo ort/x * 10000 + ort/y * 100 + ort/z.\n"
+        "}\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 302000, &stat);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "Vektoren: Ergebnis muss 302000 sein");
+    SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Ausführen"));
+    TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(r, SPF_IR_OP_AUFRUF), "Kein Aufruf darf bleiben");
+    TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(r, SPF_IR_OP_ALLOKA), "Kein Verbund darf im Speicher bleiben");
+
+    // Ein Platz der Gerufenen ist bei jedem Aufruf wieder null, auch wenn er in der Schleife des Aufrufers liegt
+    modul = qs_opt_beide_stufen(&sp, &schöpfer,
+        "Zähle || (n | G32) -> G32 { f | [4]G32. f[n] += 1. f[3] += 1. ergo f[n] * 10 + f[3]. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    s | G32 = 0.\n"
+        "    für i | 0..4 { s = s * 7 + Zähle(i). }\n"
+        "    ergo s.\n"
+        "}\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, ((11 * 7 + 11) * 7 + 11) * 7 + 22, &stat);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "Der Platz muss bei jedem Aufruf null sein");
+    TEST_ANNAHME(stat.aufrufe_eingebettet >= 1, "Auch eine Routine mit eigenem Feld muss eingebettet werden");
+
+    // Routinen, die sich gegenseitig rufen
+    TEST_ANNAHME_IST_NICHT_NULL(qs_opt_beide_stufen(&sp, &schöpfer,
+        "Gerade || (n | G32) -> G32 { f | [2]G32. f[0] = n. wenn n == 0 { ergo 1. } ergo Ungerade(f[0] - 1). }\n"
+        "Ungerade || (n | G32) -> G32 { f | [2]G32. f[1] = n. wenn n == 0 { ergo 0. } ergo Gerade(f[1] - 1). }\n"
+        "Ausführen || () -> G32 { ergo Gerade(10) * 10 + Gerade(7). }\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, 10, &stat), "Gegenseitige Aufrufe müssen 10 liefern");
 
     bis_speicher_scratch_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

@@ -127,12 +127,50 @@ opt_null_konstante(SPF_ir_typ_e typ, g32 ziel)
 
 // --- Pass: CFG-Vereinfachung (unerreichbare Bloecke entfernen & lineare Ketten verschmelzen) ---
 
+typedef BIS_SegmentFeld(SPF_ir_anweisung_t) OPT_anweisungen_t;
+
+// Ersetzt die Anweisungen eines Blocks und nutzt dafür den Speicher der alten. `neu` darf aus dem Arbeitsspeicher kommen
+static void
+opt_anweisungen_übernehmen(BIS_speicher_t* speicher, SPF_ir_block_t* b, const OPT_anweisungen_t* neu)
+{
+    bis_sf_leeren(&b->anweisungen);
+    for (n64 i = 0; i < bis_sf_anzahl(neu); ++i)
+    {
+        bis_sf_hinzufügen(speicher, &b->anweisungen, bis_sf_wert(neu, i));
+    }
+}
+
+static void
+opt_anweisungen_kürzen(SPF_ir_block_t* b, n64 anzahl)
+{
+    while (bis_sf_anzahl(&b->anweisungen) > anzahl)
+    {
+        bis_sf_entfernen_ende(&b->anweisungen);
+    }
+}
+
+// Stellt `vorn` vor die Anweisungen des Einstiegs
+static void
+opt_einstieg_voranstellen(
+    BIS_speicher_t* speicher,
+    BIS_speicher_t* arbeit,
+    SPF_ir_routine_t* r,
+    OPT_anweisungen_t* vorn)
+{
+    SPF_ir_block_t* einstieg = bis_sf_element(&r->blöcke, 0);
+    for (n64 i = 0; i < bis_sf_anzahl(&einstieg->anweisungen); ++i)
+    {
+        bis_sf_hinzufügen(arbeit, vorn, bis_sf_wert(&einstieg->anweisungen, i));
+    }
+    opt_anweisungen_übernehmen(speicher, einstieg, vorn);
+}
+
 // Rückt an Ort und Stelle zusammen: ein Block belegt fast 1 KiB, eine Kopie bliebe bis zum Ende in der Arena
 static void
-opt_blöcke_kompaktieren(BIS_speicher_t* speicher, SPF_ir_routine_t* r, const n8* behalten)
+opt_blöcke_kompaktieren(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* r, const n8* behalten)
 {
     n64 b_anz = bis_sf_anzahl(&r->blöcke);
-    g32* alt_zu_neu = (g32*)speicher->Anfordern(speicher, (g64)(b_anz > 0 ? b_anz : 1) * (g64)sizeof(g32));
+    g32* alt_zu_neu = (g32*)arbeit->Anfordern(arbeit, (g64)(b_anz > 0 ? b_anz : 1) * (g64)sizeof(g32));
 
     g32 neu_id = 0;
     for (n64 i = 0; i < b_anz; ++i)
@@ -189,7 +227,7 @@ opt_blöcke_kompaktieren(BIS_speicher_t* speicher, SPF_ir_routine_t* r, const n8
 }
 
 w32
-spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
+spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
 {
     if (speicher == NULL || r == NULL || bis_sf_anzahl(&r->blöcke) == 0)
     {
@@ -202,8 +240,8 @@ spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, 
     // 1. Unerreichbare Bloecke per BFS ab Einstiegsblock bb_0 entfernen
     {
         n64 b_anz = bis_sf_anzahl(&r->blöcke);
-        n8* erreichbar = (n8*)speicher->Anfordern(speicher, (g64)b_anz);
-        g32* warteschlange = (g32*)speicher->Anfordern(speicher, (g64)b_anz * (g64)sizeof(g32));
+        n8* erreichbar = (n8*)arbeit->Anfordern(arbeit, (g64)b_anz);
+        g32* warteschlange = (g32*)arbeit->Anfordern(arbeit, (g64)b_anz * (g64)sizeof(g32));
         g32 kopf = 0, ende = 0;
 
         erreichbar[0] = 1;
@@ -236,7 +274,7 @@ spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, 
 
         if (entfernt > 0)
         {
-            opt_blöcke_kompaktieren(speicher, r, erreichbar);
+            opt_blöcke_kompaktieren(speicher, arbeit, r, erreichbar);
             geändert = true;
             if (stat != NULL)
             {
@@ -251,7 +289,7 @@ spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, 
     {
         n64 b_anz = bis_sf_anzahl(&r->blöcke);
         w32 runde_geändert = false;
-        n8* behalten = (n8*)speicher->Anfordern(speicher, (g64)(b_anz > 0 ? b_anz : 1));
+        n8* behalten = (n8*)arbeit->Anfordern(arbeit, (g64)(b_anz > 0 ? b_anz : 1));
         for (n64 i = 0; i < b_anz; ++i)
         {
             behalten[i] = 1;
@@ -327,36 +365,27 @@ spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, 
 
         if (runde_geändert)
         {
-            opt_blöcke_kompaktieren(speicher, r, behalten);
+            opt_blöcke_kompaktieren(speicher, arbeit, r, behalten);
         }
     }
 
     return geändert;
 }
 
-// --- Pass: Mem2Reg (Dominator-Baum, Dominanzgrenze, Block-Parameter & SSA-Umbenennung) ---
+// --- Analyse: Dominator-Baum (Cooper-Harvey-Kennedy auf umgekehrter Postorder) ---
 
-typedef BIS_SegmentFeld(g32) OPT_g32_feld_t;
-
-typedef struct OPT_mem2reg_kontext_t OPT_mem2reg_kontext_t;
-struct OPT_mem2reg_kontext_t
+// Setzt aktuelle Vorgänger und Nachfolger voraus
+typedef struct OPT_dominatoren_t
 {
-    BIS_speicher_t* speicher;
-    SPF_ir_routine_t* r;
-    g32 block_anz;
-    g32 wert_anz;
-    g32 prom_anz;
-    g32* alloka_zu_var;         // [wert_anz] -> var_idx oder -1
-    SPF_ir_typ_e* var_typen;    // [prom_anz]
-    g32* block_param_matrix;    // [block_anz * prom_anz] -> param wert_id oder UNGÜLTIG
-    g32* ersatz;                // [wert_anz]
-    g32* dom_kopf;              // [block_anz] Linked-List Kopf der Dom-Tree-Kinder
-    g32* dom_nächstes;          // [block_anz] Linked-List Naechster Geschwisterblock
-    OPT_g32_feld_t* stapel;     // [prom_anz] SSA-Umbenennungsstapel; ganz unten liegt die 0 aus dem Einstieg
-};
+    g32* rpo;       // [rpo_anzahl] erreichbare Blöcke, jeder nach seinen Dominatoren
+    g32 rpo_anzahl;
+    g32* idom;      // [Blöcke] nächster Dominator; der Einstieg hat sich selbst, Unerreichbare UNGÜLTIG
+    g32* kopf;      // [Blöcke] erstes Kind im Baum oder UNGÜLTIG
+    g32* nächstes;  // [Blöcke] nächstes Geschwister oder UNGÜLTIG
+} OPT_dominatoren_t;
 
 static void
-opt_mem2reg_dfs_rpo(
+opt_dom_dfs(
     SPF_ir_routine_t* r,
     g32 b,
     n8* besucht,
@@ -371,14 +400,14 @@ opt_mem2reg_dfs_rpo(
         g32 succ = bis_sf_wert(&blk->nachfolger, i);
         if (succ >= 0 && !besucht[succ])
         {
-            opt_mem2reg_dfs_rpo(r, succ, besucht, postorder, po_anz);
+            opt_dom_dfs(r, succ, besucht, postorder, po_anz);
         }
     }
     postorder[(*po_anz)++] = b;
 }
 
 static g32
-opt_mem2reg_dom_schnitt(const g32* idom, const g32* rpo_pos, g32 b1, g32 b2)
+opt_dom_schnitt(const g32* idom, const g32* rpo_pos, g32 b1, g32 b2)
 {
     g32 f1 = b1;
     g32 f2 = b2;
@@ -396,13 +425,227 @@ opt_mem2reg_dom_schnitt(const g32* idom, const g32* rpo_pos, g32 b1, g32 b2)
     return f1;
 }
 
+static OPT_dominatoren_t
+opt_dominatoren_berechnen(BIS_speicher_t* arbeit, SPF_ir_routine_t* r)
+{
+    g32 block_anz = (g32)bis_sf_anzahl(&r->blöcke);
+    n8* besucht = (n8*)arbeit->Anfordern(arbeit, (g64)block_anz);
+    g32* postorder = (g32*)arbeit->Anfordern(arbeit, (g64)block_anz * (g64)sizeof(g32));
+    g32 po_anz = 0;
+    opt_dom_dfs(r, 0, besucht, postorder, &po_anz);
+
+    g32* rpo = (g32*)arbeit->Anfordern(arbeit, (g64)po_anz * (g64)sizeof(g32));
+    g32* rpo_pos = (g32*)arbeit->Anfordern(arbeit, (g64)block_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < block_anz; ++i) rpo_pos[i] = block_anz;
+    for (g32 i = 0; i < po_anz; ++i)
+    {
+        rpo[i] = postorder[po_anz - 1 - i];
+        rpo_pos[rpo[i]] = i;
+    }
+
+    g32* idom = (g32*)arbeit->Anfordern(arbeit, (g64)block_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < block_anz; ++i) idom[i] = SPF_IR_BLOCK_UNGÜLTIG;
+    idom[0] = 0;
+
+    w32 dom_geändert = true;
+    while (dom_geändert)
+    {
+        dom_geändert = false;
+        for (g32 idx = 1; idx < po_anz; ++idx)
+        {
+            g32 b_id = rpo[idx];
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
+            g32 neu_idom = SPF_IR_BLOCK_UNGÜLTIG;
+            n64 p_anz = bis_sf_anzahl(&b->vorgänger);
+            for (n64 pi = 0; pi < p_anz; ++pi)
+            {
+                g32 p = bis_sf_wert(&b->vorgänger, pi);
+                if (p >= 0 && p < block_anz && idom[p] != SPF_IR_BLOCK_UNGÜLTIG)
+                {
+                    if (neu_idom == SPF_IR_BLOCK_UNGÜLTIG)
+                    {
+                        neu_idom = p;
+                    }
+                    else
+                    {
+                        neu_idom = opt_dom_schnitt(idom, rpo_pos, p, neu_idom);
+                    }
+                }
+            }
+            if (neu_idom != SPF_IR_BLOCK_UNGÜLTIG && idom[b_id] != neu_idom)
+            {
+                idom[b_id] = neu_idom;
+                dom_geändert = true;
+            }
+        }
+    }
+
+    // Dominator-Tree Kinder-Listen aufbauen
+    g32* dom_kopf = (g32*)arbeit->Anfordern(arbeit, (g64)block_anz * (g64)sizeof(g32));
+    g32* dom_nächstes = (g32*)arbeit->Anfordern(arbeit, (g64)block_anz * (g64)sizeof(g32));
+    for (g32 i = 0; i < block_anz; ++i)
+    {
+        dom_kopf[i] = SPF_IR_BLOCK_UNGÜLTIG;
+        dom_nächstes[i] = SPF_IR_BLOCK_UNGÜLTIG;
+    }
+    for (g32 b_id = 1; b_id < block_anz; ++b_id)
+    {
+        if (idom[b_id] >= 0 && idom[b_id] < block_anz)
+        {
+            dom_nächstes[b_id] = dom_kopf[idom[b_id]];
+            dom_kopf[idom[b_id]] = b_id;
+        }
+    }
+
+    return (OPT_dominatoren_t){
+        .rpo = rpo,
+        .rpo_anzahl = po_anz,
+        .idom = idom,
+        .kopf = dom_kopf,
+        .nächstes = dom_nächstes,
+    };
+}
+
+// --- Analyse: Kreise in Graphen (Tarjan) ---
+
+// Knoten, die sich gegenseitig erreichen, bekommen dieselbe Gruppe; wer nur erreicht wird, hat die kleinere Nummer.
+// Die Kanten von Knoten i stehen in kanten[kanten_ab[i] .. kanten_ab[i + 1]). Ohne Rekursion, denn Wege können lang sein
+static void
+opt_gruppen_suchen(BIS_speicher_t* arbeit, const g32* kanten_ab, const g32* kanten, g32 knoten_anz, g32* gruppe)
+{
+    g64 bytes = (g64)(knoten_anz + 1) * (g64)sizeof(g32);
+    g32* besuch = arbeit->Anfordern(arbeit, bytes);     // Reihenfolge des Besuchs ab 1, 0: noch nicht
+    g32* frühester = arbeit->Anfordern(arbeit, bytes);  // frühester Besuch, der von hier erreichbar ist
+    g32* weiter = arbeit->Anfordern(arbeit, bytes);     // nächste Kante
+    g32* weg = arbeit->Anfordern(arbeit, bytes);
+    g32* offen = arbeit->Anfordern(arbeit, bytes);      // besucht, aber noch ohne Gruppe
+    memset(besuch, 0, (size_t)bytes);
+    g32 besuche = 0;
+    g32 gruppen = 0;
+    g32 offen_anz = 0;
+    for (g32 i = 0; i < knoten_anz; ++i)
+    {
+        gruppe[i] = -1;
+    }
+    for (g32 start = 0; start < knoten_anz; ++start)
+    {
+        g32 tiefe = 0;
+        if (besuch[start] == 0)
+        {
+            weg[tiefe++] = start;
+        }
+        while (tiefe > 0)
+        {
+            g32 hier = weg[tiefe - 1];
+            if (besuch[hier] == 0)
+            {
+                besuch[hier] = frühester[hier] = ++besuche;
+                weiter[hier] = kanten_ab[hier];
+                offen[offen_anz++] = hier;
+            }
+            if (weiter[hier] < kanten_ab[hier + 1])
+            {
+                g32 ziel = kanten[weiter[hier]++];
+                if (besuch[ziel] == 0)
+                {
+                    weg[tiefe++] = ziel;
+                }
+                else if (gruppe[ziel] < 0 && besuch[ziel] < frühester[hier])
+                {
+                    frühester[hier] = besuch[ziel];
+                }
+                continue;
+            }
+            tiefe -= 1;
+            if (tiefe > 0 && frühester[hier] < frühester[weg[tiefe - 1]])
+            {
+                frühester[weg[tiefe - 1]] = frühester[hier];
+            }
+            if (frühester[hier] == besuch[hier])
+            {
+                g32 letzter = -1;
+                while (letzter != hier)
+                {
+                    letzter = offen[--offen_anz];
+                    gruppe[letzter] = gruppen;
+                }
+                gruppen += 1;
+            }
+        }
+    }
+}
+
+// Welche Blöcke können mehr als einmal laufen? Setzt aktuelle Nachfolger voraus
+static n8*
+opt_blöcke_in_schleifen(BIS_speicher_t* arbeit, const SPF_ir_routine_t* r)
+{
+    g32 block_anz = (g32)bis_sf_anzahl(&r->blöcke);
+    g32 kanten_anz = 0;
+    for (g32 i = 0; i < block_anz; ++i)
+    {
+        kanten_anz += (g32)bis_sf_anzahl(&bis_sf_element(&r->blöcke, (n64)i)->nachfolger);
+    }
+    g32* kanten_ab = arbeit->Anfordern(arbeit, (g64)(block_anz + 1) * (g64)sizeof(g32));
+    g32* kanten = arbeit->Anfordern(arbeit, (g64)(kanten_anz + 1) * (g64)sizeof(g32));
+    g32* gruppe = arbeit->Anfordern(arbeit, (g64)(block_anz + 1) * (g64)sizeof(g32));
+    g32* mitglieder = arbeit->Anfordern(arbeit, (g64)(block_anz + 1) * (g64)sizeof(g32));
+    n8* erg = arbeit->Anfordern(arbeit, (g64)block_anz + 1);
+    memset(mitglieder, 0, (size_t)(block_anz + 1) * sizeof(g32));
+    memset(erg, 0, (size_t)block_anz + 1);
+    g32 stelle = 0;
+    for (g32 i = 0; i < block_anz; ++i)
+    {
+        const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)i);
+        kanten_ab[i] = stelle;
+        for (n64 k = 0; k < bis_sf_anzahl(&b->nachfolger); ++k)
+        {
+            g32 nach = bis_sf_wert(&b->nachfolger, k);
+            kanten[stelle++] = nach;
+            erg[i] |= nach == i;
+        }
+    }
+    kanten_ab[block_anz] = stelle;
+    opt_gruppen_suchen(arbeit, kanten_ab, kanten, block_anz, gruppe);
+    for (g32 i = 0; i < block_anz; ++i)
+    {
+        mitglieder[gruppe[i]] += 1;
+    }
+    for (g32 i = 0; i < block_anz; ++i)
+    {
+        erg[i] |= mitglieder[gruppe[i]] > 1;
+    }
+    return erg;
+}
+
+// --- Pass: Mem2Reg (Dominanzgrenze, Block-Parameter & SSA-Umbenennung) ---
+
+typedef BIS_SegmentFeld(g32) OPT_g32_feld_t;
+
+typedef struct OPT_mem2reg_kontext_t OPT_mem2reg_kontext_t;
+struct OPT_mem2reg_kontext_t
+{
+    BIS_speicher_t* speicher;
+    BIS_speicher_t* arbeit;
+    SPF_ir_routine_t* r;
+    g32 block_anz;
+    g32 wert_anz;
+    g32 prom_anz;
+    g32* alloka_zu_var;         // [wert_anz] -> var_idx oder -1
+    SPF_ir_typ_e* var_typen;    // [prom_anz]
+    g32* block_param_matrix;    // [block_anz * prom_anz] -> param wert_id oder UNGÜLTIG
+    g32* ersatz;                // [wert_anz]
+    g32* dom_kopf;              // [block_anz] Linked-List Kopf der Dom-Tree-Kinder
+    g32* dom_nächstes;          // [block_anz] Linked-List Naechster Geschwisterblock
+    OPT_g32_feld_t* stapel;     // [prom_anz] SSA-Umbenennungsstapel; ganz unten liegt die 0 aus dem Einstieg
+};
+
 static void
 opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
 {
     SPF_ir_routine_t* r = ktx->r;
     SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
 
-    g32* gepusht = (g32*)ktx->speicher->Anfordern(ktx->speicher, (g64)ktx->prom_anz * (g64)sizeof(g32));
+    g32* gepusht = (g32*)ktx->arbeit->Anfordern(ktx->arbeit, (g64)ktx->prom_anz * (g64)sizeof(g32));
 
     // 1. Block-Parameter dieses Blocks auf die jeweiligen Variablen-Stapel legen
     for (g32 v = 0; v < ktx->prom_anz; ++v)
@@ -410,14 +653,13 @@ opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
         g32 pid = ktx->block_param_matrix[b_id * ktx->prom_anz + v];
         if (pid != SPF_IR_WERT_UNGÜLTIG)
         {
-            bis_sf_hinzufügen(ktx->speicher, &ktx->stapel[v], pid);
+            bis_sf_hinzufügen(ktx->arbeit, &ktx->stapel[v], pid);
             gepusht[v] += 1;
         }
     }
 
     // 2. Anweisungen umbenennen und befoerderte ALLOKA / LADEN / SPEICHERN / NULLEN entfernen
-    BIS_SegmentFeld(SPF_ir_anweisung_t) neu_anw = {0};
-    bis_sf_init(&neu_anw);
+    OPT_anweisungen_t neu_anw = {0};
 
     n64 a_anz = bis_sf_anzahl(&b->anweisungen);
     for (n64 ai = 0; ai < a_anz; ++ai)
@@ -454,7 +696,7 @@ opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
             ktx->alloka_zu_var[a.op1] >= 0)
         {
             g32 v = ktx->alloka_zu_var[a.op1];
-            bis_sf_hinzufügen(ktx->speicher, &ktx->stapel[v], a.op2);
+            bis_sf_hinzufügen(ktx->arbeit, &ktx->stapel[v], a.op2);
             gepusht[v] += 1;
             continue;
         }
@@ -464,7 +706,7 @@ opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
         {
             g32 v = ktx->alloka_zu_var[a.op1];
             g32 null_id = bis_sf_wert(&ktx->stapel[v], 0);
-            bis_sf_hinzufügen(ktx->speicher, &ktx->stapel[v], null_id);
+            bis_sf_hinzufügen(ktx->arbeit, &ktx->stapel[v], null_id);
             gepusht[v] += 1;
             continue;
         }
@@ -611,10 +853,10 @@ opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
             }
         }
 
-        bis_sf_hinzufügen(ktx->speicher, &neu_anw, a);
+        bis_sf_hinzufügen(ktx->arbeit, &neu_anw, a);
     }
 
-    b->anweisungen.basis = neu_anw.basis;
+    opt_anweisungen_übernehmen(ktx->speicher, b, &neu_anw);
 
     // 4. Rekursion ueber Dominator-Baum-Kinder
     for (g32 kind = ktx->dom_kopf[b_id]; kind != SPF_IR_BLOCK_UNGÜLTIG; kind = ktx->dom_nächstes[kind])
@@ -674,7 +916,7 @@ opt_plätze_vor_die_frage(BIS_speicher_t* speicher, SPF_ir_routine_t* r)
 }
 
 w32
-spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
+spf_opt_routine_mem2reg(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
 {
     if (speicher == NULL || r == NULL || bis_sf_anzahl(&r->blöcke) == 0 || r->nächste_wert_id <= 0)
     {
@@ -682,17 +924,17 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
     }
 
     // Sicherstellen, dass alle Bloecke erreichbar sind und CFG aktuell ist
-    spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
+    spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
     opt_plätze_vor_die_frage(speicher, r);
 
     g32 block_anz = (g32)bis_sf_anzahl(&r->blöcke);
     g32 wert_anz = r->nächste_wert_id;
 
     // 1. Befoerderbare skalare ALLOKAs im Einstiegsblock finden (nicht adressgenommen!)
-    n8* ist_kandidat = (n8*)speicher->Anfordern(speicher, (g64)wert_anz);
-    g64* alloka_größe = (g64*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(g64));
-    SPF_ir_typ_e* kand_typ = (SPF_ir_typ_e*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(SPF_ir_typ_e));
-    n8* hat_typ = (n8*)speicher->Anfordern(speicher, (g64)wert_anz);
+    n8* ist_kandidat = (n8*)arbeit->Anfordern(arbeit, (g64)wert_anz);
+    g64* alloka_größe = (g64*)arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(g64));
+    SPF_ir_typ_e* kand_typ = (SPF_ir_typ_e*)arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(SPF_ir_typ_e));
+    n8* hat_typ = (n8*)arbeit->Anfordern(arbeit, (g64)wert_anz);
 
     SPF_ir_block_t* einstieg = bis_sf_element(&r->blöcke, 0);
     n64 e_anz = bis_sf_anzahl(&einstieg->anweisungen);
@@ -799,7 +1041,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
         }
     }
 
-    g32* alloka_zu_var = (g32*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(g32));
+    g32* alloka_zu_var = (g32*)arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(g32));
     g32 prom_anz = 0;
     for (g32 w = 0; w < wert_anz; ++w)
     {
@@ -818,7 +1060,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
         return false;
     }
 
-    SPF_ir_typ_e* var_typen = (SPF_ir_typ_e*)speicher->Anfordern(speicher, (g64)prom_anz * (g64)sizeof(SPF_ir_typ_e));
+    SPF_ir_typ_e* var_typen = (SPF_ir_typ_e*)arbeit->Anfordern(arbeit, (g64)prom_anz * (g64)sizeof(SPF_ir_typ_e));
     for (g32 w = 0; w < wert_anz; ++w)
     {
         if (alloka_zu_var[w] >= 0)
@@ -827,77 +1069,12 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
         }
     }
 
-    // 2. Dominator-Baum berechnen (Cooper-Harvey-Kennedy auf RPO)
-    n8* besucht = (n8*)speicher->Anfordern(speicher, (g64)block_anz);
-    g32* postorder = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
-    g32 po_anz = 0;
-    opt_mem2reg_dfs_rpo(r, 0, besucht, postorder, &po_anz);
-
-    g32* rpo = (g32*)speicher->Anfordern(speicher, (g64)po_anz * (g64)sizeof(g32));
-    g32* rpo_pos = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
-    for (g32 i = 0; i < block_anz; ++i) rpo_pos[i] = block_anz;
-    for (g32 i = 0; i < po_anz; ++i)
-    {
-        rpo[i] = postorder[po_anz - 1 - i];
-        rpo_pos[rpo[i]] = i;
-    }
-
-    g32* idom = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
-    for (g32 i = 0; i < block_anz; ++i) idom[i] = SPF_IR_BLOCK_UNGÜLTIG;
-    idom[0] = 0;
-
-    w32 dom_geändert = true;
-    while (dom_geändert)
-    {
-        dom_geändert = false;
-        for (g32 idx = 1; idx < po_anz; ++idx)
-        {
-            g32 b_id = rpo[idx];
-            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
-            g32 neu_idom = SPF_IR_BLOCK_UNGÜLTIG;
-            n64 p_anz = bis_sf_anzahl(&b->vorgänger);
-            for (n64 pi = 0; pi < p_anz; ++pi)
-            {
-                g32 p = bis_sf_wert(&b->vorgänger, pi);
-                if (p >= 0 && p < block_anz && idom[p] != SPF_IR_BLOCK_UNGÜLTIG)
-                {
-                    if (neu_idom == SPF_IR_BLOCK_UNGÜLTIG)
-                    {
-                        neu_idom = p;
-                    }
-                    else
-                    {
-                        neu_idom = opt_mem2reg_dom_schnitt(idom, rpo_pos, p, neu_idom);
-                    }
-                }
-            }
-            if (neu_idom != SPF_IR_BLOCK_UNGÜLTIG && idom[b_id] != neu_idom)
-            {
-                idom[b_id] = neu_idom;
-                dom_geändert = true;
-            }
-        }
-    }
-
-    // Dominator-Tree Kinder-Listen aufbauen
-    g32* dom_kopf = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
-    g32* dom_nächstes = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
-    for (g32 i = 0; i < block_anz; ++i)
-    {
-        dom_kopf[i] = SPF_IR_BLOCK_UNGÜLTIG;
-        dom_nächstes[i] = SPF_IR_BLOCK_UNGÜLTIG;
-    }
-    for (g32 b_id = 1; b_id < block_anz; ++b_id)
-    {
-        if (idom[b_id] >= 0 && idom[b_id] < block_anz)
-        {
-            dom_nächstes[b_id] = dom_kopf[idom[b_id]];
-            dom_kopf[idom[b_id]] = b_id;
-        }
-    }
+    // 2. Dominator-Baum
+    OPT_dominatoren_t dom = opt_dominatoren_berechnen(arbeit, r);
+    const g32* idom = dom.idom;
 
     // 3. Dominanzgrenze (DF) berechnen
-    n8* df_matrix = (n8*)speicher->Anfordern(speicher, (g64)block_anz * (g64)block_anz);
+    n8* df_matrix = (n8*)arbeit->Anfordern(arbeit, (g64)block_anz * (g64)block_anz);
     for (g32 b_id = 0; b_id < block_anz; ++b_id)
     {
         SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
@@ -920,8 +1097,8 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
     }
 
     // 4. Iterierte Dominanzgrenze -> Block-Parameter fuer jede befoerderte Variable einfuegen
-    g32* block_param_matrix = (g32*)speicher->Anfordern(
-        speicher, (g64)block_anz * (g64)prom_anz * (g64)sizeof(g32));
+    g32* block_param_matrix = (g32*)arbeit->Anfordern(
+        arbeit, (g64)block_anz * (g64)prom_anz * (g64)sizeof(g32));
     for (g32 i = 0; i < block_anz * prom_anz; ++i)
     {
         block_param_matrix[i] = SPF_IR_WERT_UNGÜLTIG;
@@ -929,7 +1106,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
 
     // Je Block und Variable: Der Block schreibt sie (1); ihr Wert am Anfang des Blocks wird noch gelesen (2).
     // Nur dort lohnt ein Parameter, sonst reichten Schleifen Werte weiter, die niemand braucht
-    n8* zugriff = (n8*)speicher->Anfordern(speicher, (g64)block_anz * (g64)prom_anz);
+    n8* zugriff = (n8*)arbeit->Anfordern(arbeit, (g64)block_anz * (g64)prom_anz);
     for (g32 bi = 0; bi < block_anz; ++bi)
     {
         SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)bi);
@@ -948,8 +1125,8 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
         }
     }
 
-    g32* arbeitsliste = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
-    n8* in_liste = (n8*)speicher->Anfordern(speicher, (g64)block_anz);
+    g32* arbeitsliste = (g32*)arbeit->Anfordern(arbeit, (g64)block_anz * (g64)sizeof(g32));
+    n8* in_liste = (n8*)arbeit->Anfordern(arbeit, (g64)block_anz);
 
     for (g32 v = 0; v < prom_anz; ++v)
     {
@@ -1008,36 +1185,40 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
     }
 
     // 5. Null-Initialisierungskonstanten am Anfang von bb_0 fuer jede befoerderte Variable anlegen
-    BIS_SegmentFeld(SPF_ir_anweisung_t) einstieg_neu = {0};
-    bis_sf_init(&einstieg_neu);
-    OPT_g32_feld_t* stapel = (OPT_g32_feld_t*)speicher->Anfordern(
-        speicher, (g64)prom_anz * (g64)sizeof(OPT_g32_feld_t));
+    OPT_anweisungen_t einstieg_neu = {0};
+    OPT_g32_feld_t* stapel = (OPT_g32_feld_t*)arbeit->Anfordern(
+        arbeit, (g64)prom_anz * (g64)sizeof(OPT_g32_feld_t));
+    SPF_ir_ort_t* var_orte = arbeit->Anfordern(arbeit, (g64)prom_anz * (g64)sizeof(SPF_ir_ort_t));
+    const SPF_ir_block_t* erster = bis_sf_element(&r->blöcke, 0);
+    for (n64 i = 0; i < bis_sf_anzahl(&erster->anweisungen); ++i)
+    {
+        const SPF_ir_anweisung_t* a = bis_sf_element(&erster->anweisungen, i);
+        if (a->op == SPF_IR_OP_ALLOKA && a->ziel >= 0 && a->ziel < wert_anz && alloka_zu_var[a->ziel] >= 0)
+        {
+            var_orte[alloka_zu_var[a->ziel]] = a->ort;
+        }
+    }
     for (g32 v = 0; v < prom_anz; ++v)
     {
         bis_sf_init(&stapel[v]);
         g32 null_id = spf_ir_wert_neu(speicher, r, var_typen[v]);
         SPF_ir_anweisung_t nk = opt_null_konstante(var_typen[v], null_id);
-        bis_sf_hinzufügen(speicher, &einstieg_neu, nk);
-        bis_sf_hinzufügen(speicher, &stapel[v], null_id);
+        nk.ort = var_orte[v];
+        bis_sf_hinzufügen(arbeit, &einstieg_neu, nk);
+        bis_sf_hinzufügen(arbeit, &stapel[v], null_id);
     }
-    SPF_ir_block_t* e0 = bis_sf_element(&r->blöcke, 0);
-    n64 e0_anz = bis_sf_anzahl(&e0->anweisungen);
-    for (n64 i = 0; i < e0_anz; ++i)
-    {
-        bis_sf_hinzufügen(speicher, &einstieg_neu, bis_sf_wert(&e0->anweisungen, i));
-    }
-    e0->anweisungen.basis = einstieg_neu.basis;
+    opt_einstieg_voranstellen(speicher, arbeit, r, &einstieg_neu);
 
     // 6. SSA-Umbenennung entlang des Dominator-Baums
     g32 neu_wert_anz = r->nächste_wert_id;
-    g32* ersatz = (g32*)speicher->Anfordern(speicher, (g64)neu_wert_anz * (g64)sizeof(g32));
+    g32* ersatz = (g32*)arbeit->Anfordern(arbeit, (g64)neu_wert_anz * (g64)sizeof(g32));
     for (g32 i = 0; i < neu_wert_anz; ++i)
     {
         ersatz[i] = SPF_IR_WERT_UNGÜLTIG;
     }
 
     // alloka_zu_var auf neu_wert_anz erweitern (neue Werte sind keine Allokas)
-    g32* alloka_zu_var_voll = (g32*)speicher->Anfordern(speicher, (g64)neu_wert_anz * (g64)sizeof(g32));
+    g32* alloka_zu_var_voll = (g32*)arbeit->Anfordern(arbeit, (g64)neu_wert_anz * (g64)sizeof(g32));
     for (g32 i = 0; i < neu_wert_anz; ++i)
     {
         alloka_zu_var_voll[i] = i < wert_anz ? alloka_zu_var[i] : -1;
@@ -1045,6 +1226,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
 
     OPT_mem2reg_kontext_t ktx = {
         .speicher = speicher,
+        .arbeit = arbeit,
         .r = r,
         .block_anz = block_anz,
         .wert_anz = neu_wert_anz,
@@ -1053,8 +1235,8 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
         .var_typen = var_typen,
         .block_param_matrix = block_param_matrix,
         .ersatz = ersatz,
-        .dom_kopf = dom_kopf,
-        .dom_nächstes = dom_nächstes,
+        .dom_kopf = dom.kopf,
+        .dom_nächstes = dom.nächstes,
         .stapel = stapel,
     };
 
@@ -1512,6 +1694,7 @@ opt_konst_ganz_rechnen(
 w32
 spf_opt_routine_konstanten_falten(
     BIS_speicher_t* speicher,
+    BIS_speicher_t* arbeit,
     SPF_ir_routine_t* r,
     SPF_sicherheits_modus_e modus,
     SPF_opt_statistik_t* stat)
@@ -1523,9 +1706,9 @@ spf_opt_routine_konstanten_falten(
 
     w32 prüfe_überlauf = (modus == SPF_SICHERHEIT_DEBUG || modus == SPF_SICHERHEIT_RELEASE_SICHER);
     g32 wert_anz = r->nächste_wert_id;
-    OPT_konst_wert_t* konst = (OPT_konst_wert_t*)speicher->Anfordern(
-        speicher, (g64)wert_anz * (g64)sizeof(OPT_konst_wert_t));
-    g32* ersatz = (g32*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(g32));
+    OPT_konst_wert_t* konst = (OPT_konst_wert_t*)arbeit->Anfordern(
+        arbeit, (g64)wert_anz * (g64)sizeof(OPT_konst_wert_t));
+    g32* ersatz = (g32*)arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(g32));
 
     w32 gesamt_geändert = false;
 
@@ -2196,6 +2379,7 @@ opt_anweisung_ist_rein(const SPF_ir_anweisung_t* a, w32 prüfe_überlauf)
 w32
 spf_opt_routine_toter_code(
     BIS_speicher_t* speicher,
+    BIS_speicher_t* arbeit,
     SPF_ir_routine_t* r,
     SPF_sicherheits_modus_e modus,
     SPF_opt_statistik_t* stat)
@@ -2207,7 +2391,7 @@ spf_opt_routine_toter_code(
 
     w32 prüfe_überlauf = (modus == SPF_SICHERHEIT_DEBUG || modus == SPF_SICHERHEIT_RELEASE_SICHER);
     g32 wert_anz = r->nächste_wert_id;
-    g32* nutzungen = (g32*)speicher->Anfordern(speicher, (g64)wert_anz * (g64)sizeof(g32));
+    g32* nutzungen = (g32*)arbeit->Anfordern(arbeit, (g64)wert_anz * (g64)sizeof(g32));
 
     w32 gesamt_geändert = false;
 
@@ -2283,8 +2467,7 @@ spf_opt_routine_toter_code(
 
             if (block_hat_tote)
             {
-                BIS_SegmentFeld(SPF_ir_anweisung_t) neu = {0};
-                bis_sf_init(&neu);
+                n64 bleibt = 0;
                 for (n64 ai = 0; ai < a_anz; ++ai)
                 {
                     SPF_ir_anweisung_t a = bis_sf_wert(&b->anweisungen, ai);
@@ -2296,9 +2479,9 @@ spf_opt_routine_toter_code(
                         if (stat != NULL) stat->tote_anweisungen_entfernt += 1;
                         continue;
                     }
-                    bis_sf_hinzufügen(speicher, &neu, a);
+                    *bis_sf_element(&b->anweisungen, bleibt++) = a;
                 }
-                b->anweisungen.basis = neu.basis;
+                opt_anweisungen_kürzen(b, bleibt);
             }
         }
 
@@ -2327,7 +2510,7 @@ spf_opt_routine_toter_code(
                 continue;
             }
 
-            n8* behalten = (n8*)speicher->Anfordern(speicher, (g64)bp_anz);
+            n8* behalten = (n8*)arbeit->Anfordern(arbeit, (g64)bp_anz);
             BIS_SegmentFeld(g32) neu_params = {0};
             bis_sf_init(&neu_params);
             for (n64 pi = 0; pi < bp_anz; ++pi)
@@ -2405,7 +2588,110 @@ spf_opt_routine_toter_code(
     return gesamt_geändert;
 }
 
+// --- Werte neu nummerieren ---
+
+typedef struct OPT_nummern_t
+{
+    SPF_ir_routine_t* r;
+    BIS_speicher_t* arbeit;
+    g32* neu;                   // [alte Werte] neue Nummer oder UNGÜLTIG
+    BIS_SegmentFeld(SPF_ir_typ_e) typen;
+    BIS_SegmentFeld(g32) argumente;
+} OPT_nummern_t;
+
+static g32
+opt_nummer_vergeben(OPT_nummern_t* n, g32 wert)
+{
+    n->neu[wert] = (g32)bis_sf_anzahl(&n->typen);
+    bis_sf_hinzufügen(n->arbeit, &n->typen, bis_sf_wert(&n->r->wert_typen, (n64)wert));
+    return n->neu[wert];
+}
+
+static g32
+opt_argumente_umnummerieren(OPT_nummern_t* n, g32 start, g32 anzahl)
+{
+    g32 erg = (g32)bis_sf_anzahl(&n->argumente);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        bis_sf_hinzufügen(n->arbeit, &n->argumente, n->neu[bis_sf_wert(&n->r->aufruf_argumente, (n64)(start + i))]);
+    }
+    return erg;
+}
+
+// Einbetten und Zerlegen lassen viele Nummern ohne Wert zurück. Für jede legt die VM ein Register an, und jede Tabelle
+// der Backends und der Aufrufer, die diese Routine einbetten, hätte einen leeren Platz dafür
+static void
+opt_werte_verdichten(BIS_speicher_t* speicher, BIS_speicher_t* arbeit, SPF_ir_routine_t* r)
+{
+    OPT_nummern_t n = {
+        .r = r,
+        .arbeit = arbeit,
+        .neu = arbeit->Anfordern(arbeit, (g64)(r->nächste_wert_id + 1) * (g64)sizeof(g32)),
+    };
+    for (g32 i = 0; i < r->nächste_wert_id; ++i)
+    {
+        n.neu[i] = SPF_IR_WERT_UNGÜLTIG;
+    }
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        for (n64 pi = 0; pi < bis_sf_anzahl(&b->parameter); ++pi)
+        {
+            bis_sf_wert(&b->parameter, pi) = opt_nummer_vergeben(&n, bis_sf_wert(&b->parameter, pi));
+        }
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+            a->ziel = a->ziel >= 0 ? opt_nummer_vergeben(&n, a->ziel) : a->ziel;
+        }
+    }
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+            a->op1 = a->op1 >= 0 ? n.neu[a->op1] : a->op1;
+            a->op2 = a->op2 >= 0 ? n.neu[a->op2] : a->op2;
+            a->arg_start = opt_argumente_umnummerieren(&n, a->arg_start, a->arg_anzahl);
+            a->sonst_arg_start = opt_argumente_umnummerieren(&n, a->sonst_arg_start, a->sonst_arg_anzahl);
+        }
+    }
+    for (n64 vi = 0; vi < bis_sf_anzahl(&r->variablen); ++vi)
+    {
+        SPF_ir_variable_t* v = bis_sf_element(&r->variablen, vi);
+        v->adresse = v->adresse >= 0 ? n.neu[v->adresse] : v->adresse;
+    }
+
+    bis_sf_leeren(&r->wert_typen);
+    for (n64 i = 0; i < bis_sf_anzahl(&n.typen); ++i)
+    {
+        bis_sf_hinzufügen(speicher, &r->wert_typen, bis_sf_wert(&n.typen, i));
+    }
+    bis_sf_leeren(&r->aufruf_argumente);
+    for (n64 i = 0; i < bis_sf_anzahl(&n.argumente); ++i)
+    {
+        bis_sf_hinzufügen(speicher, &r->aufruf_argumente, bis_sf_wert(&n.argumente, i));
+    }
+    r->nächste_wert_id = (g32)bis_sf_anzahl(&n.typen);
+}
+
+#include "spf/opt_zerlegen.c"
+#include "spf/opt_werte.c"
+
 // --- Pass: Funktions-Inlining ---
+
+enum
+{
+    EIN_MAX_JE_ROUTINE = 16,        // so viele Aufrufe ersetzt eine Routine
+    EIN_MAX_BEFEHLE = 40,
+    EIN_MAX_BEFEHLE_EINMALIG = 80,  // wird nur an einer Stelle gerufen
+    EIN_MAX_BEFEHLE_KLEIN = 12,
+    EIN_MAX_BEFEHLE_KLEIN_EINMALIG = 32,
+    EIN_MAX_PLATZ = 512,            // Bytes an Plätzen der Gerufenen; der Aufrufer nullt sie schon beim Eintritt
+    EIN_MAX_PLATZ_JE_ROUTINE = 2048,
+    EIN_RUFT_KAUM_EIN = 3 * EIN_MAX_BEFEHLE_EINMALIG, // ab hier wartet kein Aufrufer mehr auf die fertige Routine
+};
 
 static g32
 opt_routine_anweisungen_zählen(const SPF_ir_routine_t* r)
@@ -2420,15 +2706,13 @@ opt_routine_anweisungen_zählen(const SPF_ir_routine_t* r)
     return summe;
 }
 
-static w32
-opt_routine_ist_einbettbar(const SPF_ir_routine_t* r, g32 aufrufer_id)
+// Bytes der Plätze, die beim Einbetten zum Aufrufer wandern; -1: Die Routine lässt sich nicht einbetten
+static g64
+opt_routine_einbettbare_plätze(BIS_speicher_t* arbeit, const SPF_ir_routine_t* r)
 {
+    g64 bytes = 0;
+    const n8* in_schleife = NULL;
     n64 b_anz = bis_sf_anzahl(&r->blöcke);
-    if (b_anz == 0)
-    {
-        return false;
-    }
-
     for (n64 bi = 0; bi < b_anz; ++bi)
     {
         const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
@@ -2436,415 +2720,606 @@ opt_routine_ist_einbettbar(const SPF_ir_routine_t* r, g32 aufrufer_id)
         for (n64 ai = 0; ai < a_anz; ++ai)
         {
             const SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
-            // Keine Selbst-/wechselseitige Rekursion, keine Frame-Allokas (Schleifen-Stack) und keine Umgebungsaenderung
-            if (a->op == SPF_IR_OP_ALLOKA || a->op == SPF_IR_OP_UMGEBUNG_SETZEN)
+            if (a->op == SPF_IR_OP_UMGEBUNG_SETZEN ||
+                (a->op == SPF_IR_OP_AUFRUF && a->ganz_wert == (g64)r->id))
             {
-                return false;
+                return -1;
             }
-            if (a->op == SPF_IR_OP_AUFRUF &&
-                (a->ganz_wert == (g64)r->id || a->ganz_wert == (g64)aufrufer_id))
+            if (a->op == SPF_IR_OP_ALLOKA)
             {
-                return false;
+                if (bi != 0 && in_schleife == NULL)
+                {
+                    in_schleife = opt_blöcke_in_schleifen(arbeit, r);
+                }
+                // In einer Schleife der Gerufenen bekäme jede Runde neuen Speicher
+                if ((bi != 0 && in_schleife[bi]) || a->ganz_wert <= 0 || a->ganz_wert > EIN_MAX_PLATZ - bytes)
+                {
+                    return -1;
+                }
+                bytes += a->ganz_wert;
             }
         }
     }
-    return true;
+    return b_anz > 0 ? bytes : -1;
 }
 
-static w32
-opt_aufruf_einbetten(
-    BIS_speicher_t* speicher,
-    SPF_ir_modul_t* modul,
-    SPF_ir_routine_t* aufrufer,
-    g32 block_id,
-    n64 aufruf_idx,
-    const SPF_ir_routine_t* ziel)
+static g32
+opt_rückgabestellen_zählen(const SPF_ir_routine_t* r)
 {
-    SPF_ir_block_t* b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
-    SPF_ir_anweisung_t aufruf = bis_sf_wert(&b->anweisungen, aufruf_idx);
-
-    n64 b_anw_anz = bis_sf_anzahl(&b->anweisungen);
-
-    // Argumente des Aufrufs lokal sichern
-    g32 param_anz = aufruf.arg_anzahl;
-    g32* aufruf_args = NULL;
-    if (param_anz > 0)
+    g32 anzahl = 0;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
     {
-        aufruf_args = (g32*)speicher->Anfordern(speicher, (g64)param_anz * (g64)sizeof(g32));
-        for (g32 k = 0; k < param_anz; ++k)
+        const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&b->anweisungen);
+        anzahl += schluss != NULL && schluss->op == SPF_IR_OP_RÜCKGABE ? 1 : 0;
+    }
+    return anzahl;
+}
+
+typedef struct OPT_klon_t
+{
+    BIS_speicher_t* speicher;
+    BIS_speicher_t* arbeit;
+    SPF_ir_modul_t* modul;
+    SPF_ir_routine_t* aufrufer;
+    const SPF_ir_routine_t* ziel;
+    SPF_ir_anweisung_t aufruf;
+    w32 in_schleife;            // der Aufruf kann mehrmals laufen
+    OPT_anweisungen_t* plätze;  // ALLOKA, die in den Einstieg des Aufrufers gehören; dort werden sie nur einmal genullt
+    g32* argumente;             // [aufruf.arg_anzahl]
+    g32* wert_karte;            // [Werte der Gerufenen]
+    g32* block_karte;           // [Blöcke der Gerufenen] NULL: Sie hat nur einen, und er geht im Block des Aufrufs auf
+    // Für ein Profil: Benachbarte Anweisungen haben meist dieselbe Rufstelle, dann reicht ein Eintrag
+    g32 rufstelle_innen;
+    g32 rufstelle_neu;
+} OPT_klon_t;
+
+// Kopiert Argumente der Gerufenen zu denen des Aufrufers
+static g32
+opt_argumente_klonen(OPT_klon_t* k, g32 start, g32 anzahl)
+{
+    g32 erg = (g32)bis_sf_anzahl(&k->aufrufer->aufruf_argumente);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        g32 alt = bis_sf_wert(&k->ziel->aufruf_argumente, (n64)(start + i));
+        bis_sf_hinzufügen(k->speicher, &k->aufrufer->aufruf_argumente, k->wert_karte[alt]);
+    }
+    return erg;
+}
+
+// Hängt die Anweisung der Gerufenen an `nach` an, mit den Werten und Blöcken des Aufrufers. Keine RÜCKGABE
+static void
+opt_anweisung_klonen(OPT_klon_t* k, BIS_speicher_t* speicher, OPT_anweisungen_t* nach, SPF_ir_anweisung_t a)
+{
+    if (a.op == SPF_IR_OP_PROZESSOR_KANN)
+    {
+        a.ganz_hoch = 0; // der Aufrufer hat schon geprüft
+    }
+    if (a.ort.quelle == 0 && a.op >= SPF_IR_OP_ATOMAR_LADEN && a.op <= SPF_IR_OP_ATOMAR_TAUSCHEN_WENN)
+    {
+        a.ort = k->aufruf.ort; // für die Suche nach Datenrennen: Der Rumpf von `#eingebaut` hat keinen Quelltext
+    }
+    if (k->modul->profil)
+    {
+        // 0: Diese Anweisung hat der Optimierer erzeugt, sie gehört zu der davor
+        if (a.rufstelle > 0 && a.rufstelle != k->rufstelle_innen)
         {
-            aufruf_args[k] = bis_sf_wert(&aufrufer->aufruf_argumente, (n64)(aufruf.arg_start + k));
+            k->rufstelle_innen = a.rufstelle;
+            k->rufstelle_neu = spf_ir_rufstelle_einbetten(k->speicher, k->modul, a.rufstelle, k->aufruf.rufstelle);
         }
+        a.rufstelle = k->rufstelle_neu;
     }
-
-    // Fortsetzungsblock nach dem Aufruf erzeugen (mit Block-Parametern fuer Rueckgabewerte)
-    SPF_ir_block_t* nach_block = spf_ir_block_hinzufügen(speicher, aufrufer, bis_text("inline_nach"));
-    g32 nach_block_id = nach_block->id;
-
-    n64 rtypen_anz = bis_sf_anzahl(&ziel->rückgabe_typen);
-    g32 ret_anz = 0;
-    g32 ret_params[16];
-    if (rtypen_anz > 1)
+    else if (a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT || a.op == SPF_IR_OP_STAPELVERLAUF ||
+        a.panik_routine > 0)
     {
-        ret_anz = (g32)(rtypen_anz > 16 ? 16 : rtypen_anz);
-        for (g32 k = 0; k < ret_anz; ++k)
-        {
-            SPF_ir_typ_e rt = bis_sf_wert(&ziel->rückgabe_typen, (n64)k);
-            ret_params[k] = spf_ir_block_parameter_hinzufügen(speicher, aufrufer, nach_block_id, rt);
-        }
+        a.rufstelle = spf_ir_rufstelle_einbetten(k->speicher, k->modul, a.rufstelle, k->aufruf.rufstelle);
     }
-    else if (ziel->rückgabe_typ != SPF_IR_TYP_EINHEIT)
+
+    if (a.op == SPF_IR_OP_PARAMETER && a.ganz_wert >= 0 && a.ganz_wert < k->aufruf.arg_anzahl)
     {
-        ret_anz = 1;
-        ret_params[0] = spf_ir_block_parameter_hinzufügen(speicher, aufrufer, nach_block_id, ziel->rückgabe_typ);
+        a.op = SPF_IR_OP_KOPIE;
+        a.ziel = k->wert_karte[a.ziel];
+        a.op1 = k->argumente[a.ganz_wert];
+        a.op2 = SPF_IR_WERT_UNGÜLTIG;
+        a.ganz_wert = 0;
+        bis_sf_hinzufügen(speicher, nach, a);
+        return;
     }
 
-    // Zeiger auf Bloecke nach evtl. Wachstum frisch holen
-    nach_block = bis_sf_element(&aufrufer->blöcke, (n64)nach_block_id);
-    b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
-
-    // Rueckgabewerte in urspruengliche Aufruf-/Ergebnis-SSA-Ziele kopieren
-    if (ret_anz >= 1 && aufruf.ziel != SPF_IR_WERT_UNGÜLTIG)
+    if (a.ziel != SPF_IR_WERT_UNGÜLTIG) a.ziel = k->wert_karte[a.ziel];
+    if (a.op1 != SPF_IR_WERT_UNGÜLTIG)  a.op1 = k->wert_karte[a.op1];
+    if (a.op2 != SPF_IR_WERT_UNGÜLTIG)  a.op2 = k->wert_karte[a.op2];
+    if (a.arg_anzahl > 0)
     {
-        SPF_ir_anweisung_t kop = {
-            .op = SPF_IR_OP_KOPIE,
-            .typ = bis_sf_wert(&aufrufer->wert_typen, (n64)aufruf.ziel),
-            .ziel = aufruf.ziel,
-            .op1 = ret_params[0],
-            .op2 = SPF_IR_WERT_UNGÜLTIG,
-            .ort = aufruf.ort,
-        };
-        bis_sf_hinzufügen(speicher, &nach_block->anweisungen, kop);
+        a.arg_start = opt_argumente_klonen(k, a.arg_start, a.arg_anzahl);
+    }
+    switch (a.op)
+    {
+        case SPF_IR_OP_ALLOKA:
+            bis_sf_hinzufügen(k->arbeit, k->plätze, a);
+            if (!k->in_schleife)
+            {
+                return;
+            }
+            a.op = SPF_IR_OP_NULLEN;
+            a.typ = SPF_IR_TYP_EINHEIT;
+            a.op1 = a.ziel;
+            a.ziel = SPF_IR_WERT_UNGÜLTIG;
+            break;
+        case SPF_IR_OP_VERZWEIGUNG:
+            if (a.sonst_arg_anzahl > 0)
+            {
+                a.sonst_arg_start = opt_argumente_klonen(k, a.sonst_arg_start, a.sonst_arg_anzahl);
+            }
+            a.block_dann = k->block_karte[a.block_dann];
+            a.block_sonst = k->block_karte[a.block_sonst];
+            break;
+        case SPF_IR_OP_SPRUNG:
+            a.block_dann = k->block_karte[a.block_dann];
+            break;
+        default:
+            break;
+    }
+    bis_sf_hinzufügen(speicher, nach, a);
+}
+
+// Schreibt den Rest des Blocks hinter dem Aufruf; `ergebnisse` sind die Rückgaben der Gerufenen
+static void
+opt_rest_nach_aufruf(
+    OPT_klon_t* k,
+    BIS_speicher_t* speicher,
+    OPT_anweisungen_t* nach,
+    const SPF_ir_block_t* b,
+    n64 aufruf_idx,
+    const g32* ergebnisse,
+    g32 ergebnis_anz)
+{
+    SPF_ir_anweisung_t kopie = {
+        .op = SPF_IR_OP_KOPIE,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+    };
+    if (ergebnis_anz >= 1 && k->aufruf.ziel != SPF_IR_WERT_UNGÜLTIG)
+    {
+        kopie.typ = bis_sf_wert(&k->aufrufer->wert_typen, (n64)k->aufruf.ziel);
+        kopie.ziel = k->aufruf.ziel;
+        kopie.op1 = ergebnisse[0];
+        kopie.ort = k->aufruf.ort;
+        bis_sf_hinzufügen(speicher, nach, kopie);
     }
 
-    // Restliche Anweisungen aus `b` in `nach_block` verschieben. Bis zum nächsten Aufruf liest ERGEBNIS die
-    // Rückgaben des eingebetteten; davor kann ein KOPIEREN der ersten Rückgabe stehen (Schablone als Wert).
+    // Bis zum nächsten Aufruf liest ERGEBNIS die Rückgaben des eingebetteten; davor kann ein KOPIEREN der ersten
+    // Rückgabe stehen (Schablone als Wert).
     w32 gehört_zum_aufruf = true;
-    for (n64 ai = aufruf_idx + 1; ai < b_anw_anz; ++ai)
+    for (n64 ai = aufruf_idx + 1; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
     {
         SPF_ir_anweisung_t a = bis_sf_wert(&b->anweisungen, ai);
-        if (a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT)
+        gehört_zum_aufruf = gehört_zum_aufruf && a.op != SPF_IR_OP_AUFRUF && a.op != SPF_IR_OP_AUFRUF_INDIREKT;
+        if (gehört_zum_aufruf && a.op == SPF_IR_OP_ERGEBNIS && a.ganz_wert >= 0 && a.ganz_wert < ergebnis_anz)
         {
-            gehört_zum_aufruf = false;
+            kopie.typ = bis_sf_wert(&k->aufrufer->wert_typen, (n64)a.ziel);
+            kopie.ziel = a.ziel;
+            kopie.op1 = ergebnisse[a.ganz_wert];
+            kopie.ort = a.ort;
+            a = kopie;
         }
-        if (gehört_zum_aufruf && a.op == SPF_IR_OP_ERGEBNIS && a.ganz_wert >= 0 && a.ganz_wert < ret_anz)
-        {
-            a = (SPF_ir_anweisung_t){
-                .op = SPF_IR_OP_KOPIE,
-                .typ = bis_sf_wert(&aufrufer->wert_typen, (n64)a.ziel),
-                .ziel = a.ziel,
-                .op1 = ret_params[a.ganz_wert],
-                .op2 = SPF_IR_WERT_UNGÜLTIG,
-                .ort = a.ort,
-            };
-        }
-        bis_sf_hinzufügen(speicher, &nach_block->anweisungen, a);
+        bis_sf_hinzufügen(speicher, nach, a);
     }
-    nach_block->abgeschlossen = b->abgeschlossen;
+}
 
-    // Wert-ID-Mapping und Block-ID-Mapping fuer geklonte Ziel-Routine
-    g32 z_wert_anz = ziel->nächste_wert_id;
-    g32* wert_karte = (g32*)speicher->Anfordern(
-        speicher, (g64)(z_wert_anz > 0 ? z_wert_anz : 1) * (g64)sizeof(g32));
-    for (g32 w = 0; w < z_wert_anz; ++w)
+// Mehrere Stellen liefern einen Verbund: Sie schreiben alle in denselben Platz. Sonst flössen ihre Adressen hinter dem
+// Aufruf zusammen, und spf_opt_routine_zerlegen könnte keinen der Plätze auflösen. UNGÜLTIG: nicht nötig
+static g32
+opt_ergebnisplatz_anlegen(OPT_klon_t* k)
+{
+    if (k->ziel->rückgabe_bytes <= 0 || bis_sf_anzahl(&k->ziel->rückgabe_typen) > 1 ||
+        opt_rückgabestellen_zählen(k->ziel) <= 1)
     {
-        wert_karte[w] = spf_ir_wert_neu(speicher, aufrufer, bis_sf_wert(&ziel->wert_typen, (n64)w));
+        return SPF_IR_WERT_UNGÜLTIG;
     }
+    SPF_ir_anweisung_t platz = {
+        .op = SPF_IR_OP_ALLOKA,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .ziel = spf_ir_wert_neu(k->speicher, k->aufrufer, SPF_IR_TYP_ZEIGER),
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = k->ziel->rückgabe_bytes,
+        .rufstelle = k->aufruf.rufstelle,
+        .ort = k->aufruf.ort,
+    };
+    bis_sf_hinzufügen(k->arbeit, k->plätze, platz);
+    return platz.ziel;
+}
 
-    n64 z_block_anz = bis_sf_anzahl(&ziel->blöcke);
-    g32* block_karte = (g32*)speicher->Anfordern(
-        speicher, (g64)(z_block_anz > 0 ? z_block_anz : 1) * (g64)sizeof(g32));
-    aufrufer->liest_standardwirt = aufrufer->liest_standardwirt || ziel->liest_standardwirt;
-    for (n64 bi = 0; bi < z_block_anz; ++bi)
-    {
-        SPF_ir_block_t* klon = spf_ir_block_hinzufügen(speicher, aufrufer, bis_text("inline"));
-        block_karte[bi] = klon->id;
-    }
-
-    // Für ein Profil: Benachbarte Anweisungen haben meist dieselbe Rufstelle, dann reicht ein Eintrag
-    g32 rufstelle_innen = 0;
-    g32 rufstelle_neu = 0;
-
-    // Geklonte Bloecke fuellen
-    for (n64 bi = 0; bi < z_block_anz; ++bi)
-    {
-        const SPF_ir_block_t* qb = bis_sf_element(&ziel->blöcke, bi);
-        SPF_ir_block_t* zb = bis_sf_element(&aufrufer->blöcke, (n64)block_karte[bi]);
-
-        // Block-Parameter uebernehmen
-        n64 qp_anz = bis_sf_anzahl(&qb->parameter);
-        for (n64 pi = 0; pi < qp_anz; ++pi)
-        {
-            g32 alt_pid = bis_sf_wert(&qb->parameter, pi);
-            bis_sf_hinzufügen(speicher, &zb->parameter, wert_karte[alt_pid]);
-        }
-
-        n64 qa_anz = bis_sf_anzahl(&qb->anweisungen);
-        for (n64 ai = 0; ai < qa_anz; ++ai)
-        {
-            SPF_ir_anweisung_t a = bis_sf_wert(&qb->anweisungen, ai);
-
-            if (a.op == SPF_IR_OP_PROZESSOR_KANN)
-            {
-                a.ganz_hoch = 0; // der Aufrufer hat schon geprüft
-            }
-            if (a.ort.quelle == 0 && a.op >= SPF_IR_OP_ATOMAR_LADEN && a.op <= SPF_IR_OP_ATOMAR_TAUSCHEN_WENN)
-            {
-                a.ort = aufruf.ort; // für die Suche nach Datenrennen: Der Rumpf von `#eingebaut` hat keinen Quelltext
-            }
-
-            if (modul->profil)
-            {
-                // 0: Diese Anweisung hat der Optimierer erzeugt, sie gehört zu der davor
-                if (a.rufstelle > 0 && a.rufstelle != rufstelle_innen)
-                {
-                    rufstelle_innen = a.rufstelle;
-                    rufstelle_neu = spf_ir_rufstelle_einbetten(speicher, modul, a.rufstelle, aufruf.rufstelle);
-                }
-                a.rufstelle = rufstelle_neu;
-            }
-            else if (a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT || a.op == SPF_IR_OP_STAPELVERLAUF ||
-                a.panik_routine > 0)
-            {
-                a.rufstelle = spf_ir_rufstelle_einbetten(speicher, modul, a.rufstelle, aufruf.rufstelle);
-            }
-
-            if (a.op == SPF_IR_OP_PARAMETER)
-            {
-                g32 p_idx = (g32)a.ganz_wert;
-                if (p_idx >= 0 && p_idx < param_anz)
-                {
-                    a.op = SPF_IR_OP_KOPIE;
-                    a.ziel = wert_karte[a.ziel];
-                    a.op1 = aufruf_args[p_idx];
-                    a.op2 = SPF_IR_WERT_UNGÜLTIG;
-                    a.ganz_wert = 0;
-                    bis_sf_hinzufügen(speicher, &zb->anweisungen, a);
-                    continue;
-                }
-            }
-
-            if (a.ziel != SPF_IR_WERT_UNGÜLTIG) a.ziel = wert_karte[a.ziel];
-            if (a.op1 != SPF_IR_WERT_UNGÜLTIG)  a.op1 = wert_karte[a.op1];
-            if (a.op2 != SPF_IR_WERT_UNGÜLTIG)  a.op2 = wert_karte[a.op2];
-
-            if (a.op == SPF_IR_OP_RÜCKGABE)
-            {
-                SPF_ir_anweisung_t sprung = {
-                    .op = SPF_IR_OP_SPRUNG,
-                    .typ = SPF_IR_TYP_EINHEIT,
-                    .ziel = SPF_IR_WERT_UNGÜLTIG,
-                    .op1 = SPF_IR_WERT_UNGÜLTIG,
-                    .op2 = SPF_IR_WERT_UNGÜLTIG,
-                    .block_dann = nach_block_id,
-                    .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
-                    .ort = a.ort,
-                };
-
-                if (ret_anz > 0)
-                {
-                    g32 neu_start = (g32)bis_sf_anzahl(&aufrufer->aufruf_argumente);
-                    if (a.arg_anzahl > 0)
-                    {
-                        for (g32 k = 0; k < ret_anz; ++k)
-                        {
-                            g32 alt_v = bis_sf_wert(&ziel->aufruf_argumente, (n64)(a.arg_start + k));
-                            bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, wert_karte[alt_v]);
-                        }
-                    }
-                    else if (a.op1 != SPF_IR_WERT_UNGÜLTIG)
-                    {
-                        bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, a.op1);
-                    }
-                    sprung.arg_start = neu_start;
-                    sprung.arg_anzahl = ret_anz;
-                }
-
-                bis_sf_hinzufügen(speicher, &zb->anweisungen, sprung);
-                zb->abgeschlossen = true;
-                continue;
-            }
-
-            // Argument-Slices in `aufrufer->aufruf_argumente` umkopieren
-            if (a.arg_anzahl > 0)
-            {
-                g32 alt_start = a.arg_start;
-                g32 neu_start = (g32)bis_sf_anzahl(&aufrufer->aufruf_argumente);
-                for (g32 k = 0; k < a.arg_anzahl; ++k)
-                {
-                    g32 alt_v = bis_sf_wert(&ziel->aufruf_argumente, (n64)(alt_start + k));
-                    bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, wert_karte[alt_v]);
-                }
-                a.arg_start = neu_start;
-            }
-            if (a.op == SPF_IR_OP_VERZWEIGUNG && a.sonst_arg_anzahl > 0)
-            {
-                g32 alt_start = a.sonst_arg_start;
-                g32 neu_start = (g32)bis_sf_anzahl(&aufrufer->aufruf_argumente);
-                for (g32 k = 0; k < a.sonst_arg_anzahl; ++k)
-                {
-                    g32 alt_v = bis_sf_wert(&ziel->aufruf_argumente, (n64)(alt_start + k));
-                    bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, wert_karte[alt_v]);
-                }
-                a.sonst_arg_start = neu_start;
-            }
-
-            if (a.op == SPF_IR_OP_SPRUNG)
-            {
-                a.block_dann = block_karte[a.block_dann];
-            }
-            else if (a.op == SPF_IR_OP_VERZWEIGUNG)
-            {
-                a.block_dann = block_karte[a.block_dann];
-                a.block_sonst = block_karte[a.block_sonst];
-            }
-
-            bis_sf_hinzufügen(speicher, &zb->anweisungen, a);
-        }
-        zb->abgeschlossen = qb->abgeschlossen;
-    }
-
-    // Ursprungsblock `b` vor dem Aufruf abschneiden und per SPRUNG in den geklonten Einstieg leiten
-    b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
-    BIS_SegmentFeld(SPF_ir_anweisung_t) vor_anw = {0};
-    bis_sf_init(&vor_anw);
-    for (n64 ai = 0; ai < aufruf_idx; ++ai)
-    {
-        bis_sf_hinzufügen(speicher, &vor_anw, bis_sf_wert(&b->anweisungen, ai));
-    }
-    SPF_ir_anweisung_t einstieg_sprung = {
+static SPF_ir_anweisung_t
+opt_sprung(g32 nach, SPF_ir_ort_t ort)
+{
+    return (SPF_ir_anweisung_t){
         .op = SPF_IR_OP_SPRUNG,
         .typ = SPF_IR_TYP_EINHEIT,
         .ziel = SPF_IR_WERT_UNGÜLTIG,
         .op1 = SPF_IR_WERT_UNGÜLTIG,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
-        .block_dann = block_karte[0],
+        .block_dann = nach,
         .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
-        .ort = aufruf.ort,
+        .ort = ort,
     };
-    bis_sf_hinzufügen(speicher, &vor_anw, einstieg_sprung);
-    b->anweisungen.basis = vor_anw.basis;
-    b->abgeschlossen = true;
-
-    spf_ir_cfg_neu_aufbauen(speicher, aufrufer);
-    return true;
 }
 
-w32
-spf_opt_modul_einbetten(
-    BIS_speicher_t* speicher,
-    SPF_ir_modul_t* modul,
-    SPF_opt_stufe_e stufe,
-    SPF_opt_statistik_t* stat)
+// Was die RÜCKGABE `a` der Gerufenen liefert, in Werten des Aufrufers
+static void
+opt_rückgaben_lesen(const OPT_klon_t* k, const SPF_ir_anweisung_t* a, g32* ergebnisse, g32 anzahl)
 {
-    if (speicher == NULL || modul == NULL || stufe == SPF_OPT_STUFE_O0 || stufe == SPF_OPT_STUFE_O1)
+    for (g32 i = 0; i < anzahl; ++i)
     {
-        return false;
+        g32 alt = a->arg_anzahl > i ? bis_sf_wert(&k->ziel->aufruf_argumente, (n64)(a->arg_start + i)) : a->op1;
+        ergebnisse[i] = k->wert_karte[alt];
+    }
+}
+
+enum
+{
+    EIN_MAX_ERGEBNISSE = 16,
+};
+
+// Ersetzt den Aufruf `aufruf_idx` in Block `block_id`. Vorgänger und Nachfolger stimmen danach nicht mehr
+static void
+opt_aufruf_einbetten(OPT_klon_t* k, g32 block_id, n64 aufruf_idx)
+{
+    BIS_speicher_t* speicher = k->speicher;
+    BIS_speicher_t* arbeit = k->arbeit;
+    SPF_ir_routine_t* aufrufer = k->aufrufer;
+    const SPF_ir_routine_t* ziel = k->ziel;
+    SPF_ir_block_t* b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
+    k->aufruf = bis_sf_wert(&b->anweisungen, aufruf_idx);
+    aufrufer->liest_standardwirt = aufrufer->liest_standardwirt || ziel->liest_standardwirt;
+
+    // Vor dem Klonen sichern: Das Feld der Argumente wächst dabei
+    k->argumente = arbeit->Anfordern(arbeit, (g64)(k->aufruf.arg_anzahl + 1) * (g64)sizeof(g32));
+    for (g32 i = 0; i < k->aufruf.arg_anzahl; ++i)
+    {
+        k->argumente[i] = bis_sf_wert(&aufrufer->aufruf_argumente, (n64)(k->aufruf.arg_start + i));
+    }
+    g32 z_wert_anz = ziel->nächste_wert_id;
+    k->wert_karte = arbeit->Anfordern(arbeit, (g64)(z_wert_anz + 1) * (g64)sizeof(g32));
+    for (g32 w = 0; w < z_wert_anz; ++w)
+    {
+        k->wert_karte[w] = spf_ir_wert_neu(speicher, aufrufer, bis_sf_wert(&ziel->wert_typen, (n64)w));
     }
 
-    n64 rout_anz = bis_sf_anzahl(&modul->routinen);
-    if (rout_anz <= 1)
-    {
-        return false;
-    }
+    n64 rtypen_anz = bis_sf_anzahl(&ziel->rückgabe_typen);
+    g32 ergebnis_anz = rtypen_anz > EIN_MAX_ERGEBNISSE ? EIN_MAX_ERGEBNISSE
+        : rtypen_anz > 1 ? (g32)rtypen_anz
+        : ziel->rückgabe_typ != SPF_IR_TYP_EINHEIT ? 1 : 0;
+    g32 ergebnisse[EIN_MAX_ERGEBNISSE];
 
-    g32 max_anw_allgemein = (stufe == SPF_OPT_STUFE_OS) ? 12 : 40;
-    g32 max_anw_einmalig  = (stufe == SPF_OPT_STUFE_OS) ? 32 : 80;
-
-    // Aufruf-Haeufigkeit jeder Routine im Modul zaehlen
-    g32* aufruf_zähler = (g32*)speicher->Anfordern(speicher, (g64)rout_anz * (g64)sizeof(g32));
-    for (n64 ri = 0; ri < rout_anz; ++ri)
+    // Nur ein Block: Er passt an die Stelle des Aufrufs, und der Ablauf ändert sich nicht
+    n64 z_block_anz = bis_sf_anzahl(&ziel->blöcke);
+    const SPF_ir_block_t* z_einstieg = bis_sf_element(&ziel->blöcke, 0);
+    n64 z_anw_anz = bis_sf_anzahl(&z_einstieg->anweisungen);
+    if (z_block_anz == 1 && bis_sf_wert(&z_einstieg->anweisungen, z_anw_anz - 1).op == SPF_IR_OP_RÜCKGABE)
     {
-        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
-        n64 b_anz = bis_sf_anzahl(&r->blöcke);
-        for (n64 bi = 0; bi < b_anz; ++bi)
+        OPT_anweisungen_t neu = {0};
+        for (n64 ai = 0; ai + 1 < z_anw_anz; ++ai)
         {
-            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
-            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
-            for (n64 ai = 0; ai < a_anz; ++ai)
+            opt_anweisung_klonen(k, arbeit, &neu, bis_sf_wert(&z_einstieg->anweisungen, ai));
+        }
+        opt_rückgaben_lesen(k, bis_sf_element(&z_einstieg->anweisungen, z_anw_anz - 1), ergebnisse, ergebnis_anz);
+        opt_rest_nach_aufruf(k, arbeit, &neu, b, aufruf_idx, ergebnisse, ergebnis_anz);
+        opt_anweisungen_kürzen(b, aufruf_idx);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&neu); ++ai)
+        {
+            bis_sf_hinzufügen(speicher, &b->anweisungen, bis_sf_wert(&neu, ai));
+        }
+        return;
+    }
+
+    // Sonst geht es nach der Gerufenen in einem eigenen Block weiter, der ihre Rückgaben als Parameter bekommt
+    g32 nach_block_id = spf_ir_block_hinzufügen(speicher, aufrufer, bis_text("inline_nach"))->id;
+    for (g32 i = 0; i < ergebnis_anz; ++i)
+    {
+        SPF_ir_typ_e typ = rtypen_anz > 1 ? bis_sf_wert(&ziel->rückgabe_typen, (n64)i) : ziel->rückgabe_typ;
+        ergebnisse[i] = spf_ir_block_parameter_hinzufügen(speicher, aufrufer, nach_block_id, typ);
+    }
+    SPF_ir_block_t* nach_block = bis_sf_element(&aufrufer->blöcke, (n64)nach_block_id);
+    opt_rest_nach_aufruf(k, speicher, (OPT_anweisungen_t*)&nach_block->anweisungen, b, aufruf_idx, ergebnisse, ergebnis_anz);
+    nach_block->abgeschlossen = b->abgeschlossen;
+
+    k->block_karte = arbeit->Anfordern(arbeit, (g64)z_block_anz * (g64)sizeof(g32));
+    for (n64 bi = 0; bi < z_block_anz; ++bi)
+    {
+        k->block_karte[bi] = spf_ir_block_hinzufügen(speicher, aufrufer, bis_text("inline"))->id;
+    }
+    g32 ergebnisplatz = opt_ergebnisplatz_anlegen(k);
+
+    for (n64 bi = 0; bi < z_block_anz; ++bi)
+    {
+        const SPF_ir_block_t* qb = bis_sf_element(&ziel->blöcke, bi);
+        SPF_ir_block_t* zb = bis_sf_element(&aufrufer->blöcke, (n64)k->block_karte[bi]);
+        OPT_anweisungen_t* nach = (OPT_anweisungen_t*)&zb->anweisungen;
+        for (n64 pi = 0; pi < bis_sf_anzahl(&qb->parameter); ++pi)
+        {
+            bis_sf_hinzufügen(speicher, &zb->parameter, k->wert_karte[bis_sf_wert(&qb->parameter, pi)]);
+        }
+        for (n64 ai = 0; ai < bis_sf_anzahl(&qb->anweisungen); ++ai)
+        {
+            SPF_ir_anweisung_t a = bis_sf_wert(&qb->anweisungen, ai);
+            if (a.op != SPF_IR_OP_RÜCKGABE)
             {
-                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
-                if (a->op == SPF_IR_OP_AUFRUF && a->ganz_wert >= 0 && (n64)a->ganz_wert < rout_anz)
+                opt_anweisung_klonen(k, speicher, nach, a);
+                continue;
+            }
+            g32 geliefert[EIN_MAX_ERGEBNISSE];
+            opt_rückgaben_lesen(k, &a, geliefert, ergebnis_anz);
+            if (ergebnisplatz != SPF_IR_WERT_UNGÜLTIG)
+            {
+                SPF_ir_anweisung_t kopieren = {
+                    .op = SPF_IR_OP_KOPIEREN,
+                    .typ = SPF_IR_TYP_EINHEIT,
+                    .ziel = SPF_IR_WERT_UNGÜLTIG,
+                    .op1 = ergebnisplatz,
+                    .op2 = geliefert[0],
+                    .ganz_wert = ziel->rückgabe_bytes,
+                    .rufstelle = k->aufruf.rufstelle,
+                    .ort = a.ort,
+                };
+                bis_sf_hinzufügen(speicher, nach, kopieren);
+                geliefert[0] = ergebnisplatz;
+            }
+            SPF_ir_anweisung_t sprung = opt_sprung(nach_block_id, a.ort);
+            sprung.arg_start = (g32)bis_sf_anzahl(&aufrufer->aufruf_argumente);
+            sprung.arg_anzahl = ergebnis_anz;
+            for (g32 i = 0; i < ergebnis_anz; ++i)
+            {
+                bis_sf_hinzufügen(speicher, &aufrufer->aufruf_argumente, geliefert[i]);
+            }
+            bis_sf_hinzufügen(speicher, nach, sprung);
+        }
+        zb->abgeschlossen = true;
+    }
+
+    // Der Block des Aufrufs endet nun mit dem Sprung in die Gerufene
+    b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
+    opt_anweisungen_kürzen(b, aufruf_idx);
+    bis_sf_hinzufügen(speicher, &b->anweisungen, opt_sprung(k->block_karte[0], k->aufruf.ort));
+    b->abgeschlossen = true;
+}
+
+// In welcher Reihenfolge die Routinen an der Reihe sind: Gerufene vor ihren Aufrufern, damit diese die fertige, schon
+// bereinigte Fassung einbetten. Routinen derselben Ebene rufen einander nicht und lassen sich zugleich bereinigen
+typedef struct OPT_rufordnung_t
+{
+    g32* reihenfolge;   // [Routinen] nach Ebene, darin nach Nummer
+    g32* ebenen_ab;     // [ebenen + 1] Anfang in `reihenfolge`
+    g32 ebenen;
+    g32* gruppe;        // [Routinen] gleiche Nummer: Die Routinen rufen sich gegenseitig
+    g32* aufrufe;       // [Routinen] so oft wird sie gerufen
+} OPT_rufordnung_t;
+
+static OPT_rufordnung_t
+opt_rufordnung_erstellen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
+{
+    g32 rout_anz = (g32)bis_sf_anzahl(&modul->routinen);
+    g64 bytes = (g64)(rout_anz + 1) * (g64)sizeof(g32);
+    OPT_rufordnung_t o = {
+        .reihenfolge = speicher->Anfordern(speicher, bytes),
+        .ebenen_ab = speicher->Anfordern(speicher, bytes),
+        .gruppe = speicher->Anfordern(speicher, bytes),
+        .aufrufe = speicher->Anfordern(speicher, bytes),
+    };
+    memset(o.aufrufe, 0, (size_t)bytes);
+
+    g32* kanten_ab = speicher->Anfordern(speicher, bytes);
+    w32* wartet = speicher->Anfordern(speicher, bytes);
+    for (g32 ri = 0; ri < rout_anz; ++ri)
+    {
+        g32 größe = opt_routine_anweisungen_zählen(bis_sf_element(&modul->routinen, (n64)ri));
+        wartet[ri] = größe > 0 && größe < EIN_RUFT_KAUM_EIN;
+    }
+    BIS_SegmentFeld(g32) ziele = {0};
+    for (g32 ri = 0; ri < rout_anz; ++ri)
+    {
+        const SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, (n64)ri);
+        kanten_ab[ri] = (g32)bis_sf_anzahl(&ziele);
+        for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+        {
+            const SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+            {
+                const SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (a->op != SPF_IR_OP_AUFRUF || a->ganz_wert < 0 || a->ganz_wert >= rout_anz)
                 {
-                    aufruf_zähler[a->ganz_wert] += 1;
+                    continue;
+                }
+                o.aufrufe[a->ganz_wert] += 1;
+                if (wartet[a->ganz_wert])
+                {
+                    bis_sf_hinzufügen(speicher, &ziele, (g32)a->ganz_wert);
                 }
             }
         }
     }
-
-    w32 gesamt_geändert = false;
-    w32 fasern = spf_ir_startet_fasern(modul);
-
-    for (n64 ri = 0; ri < rout_anz; ++ri)
+    g32 kanten_anz = (g32)bis_sf_anzahl(&ziele);
+    kanten_ab[rout_anz] = kanten_anz;
+    g32* kanten = speicher->Anfordern(speicher, (g64)(kanten_anz + 1) * (g64)sizeof(g32));
+    for (g32 i = 0; i < kanten_anz; ++i)
     {
-        SPF_ir_routine_t* aufrufer = bis_sf_element(&modul->routinen, ri);
-        g32 eingebettet_hier = 0;
+        kanten[i] = bis_sf_wert(&ziele, (n64)i);
+    }
+    opt_gruppen_suchen(speicher, kanten_ab, kanten, rout_anz, o.gruppe);
 
-        for (g32 versuch = 0; versuch < 16 && eingebettet_hier < 16; ++versuch)
+    // Nach Gruppen aufsteigend: Alle Gerufenen außerhalb der eigenen Gruppe haben ihre Ebene dann schon
+    g32* nach_gruppe = speicher->Anfordern(speicher, bytes);
+    g32* anfang = speicher->Anfordern(speicher, bytes);
+    g32* ebene = speicher->Anfordern(speicher, bytes); // [Gruppen]
+    memset(anfang, 0, (size_t)bytes);
+    memset(ebene, 0, (size_t)bytes);
+    for (g32 ri = 0; ri < rout_anz; ++ri)
+    {
+        anfang[o.gruppe[ri] + 1] += 1;
+    }
+    for (g32 i = 0; i < rout_anz; ++i)
+    {
+        anfang[i + 1] += anfang[i];
+    }
+    for (g32 ri = 0; ri < rout_anz; ++ri)
+    {
+        nach_gruppe[anfang[o.gruppe[ri]]++] = ri;
+    }
+    for (g32 i = 0; i < rout_anz; ++i)
+    {
+        g32 ri = nach_gruppe[i];
+        g32 eigene = o.gruppe[ri];
+        for (g32 k = kanten_ab[ri]; k < kanten_ab[ri + 1]; ++k)
         {
-            w32 gefunden = false;
-            n64 b_anz = bis_sf_anzahl(&aufrufer->blöcke);
-
-            for (n64 bi = 0; bi < b_anz && !gefunden; ++bi)
+            g32 andere = o.gruppe[kanten[k]];
+            if (andere != eigene && ebene[andere] >= ebene[eigene])
             {
-                SPF_ir_block_t* b = bis_sf_element(&aufrufer->blöcke, bi);
-                n64 a_anz = bis_sf_anzahl(&b->anweisungen);
-                for (n64 ai = 0; ai < a_anz; ++ai)
-                {
-                    SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
-                    if (a->op != SPF_IR_OP_AUFRUF || a->ganz_wert < 0 || (n64)a->ganz_wert >= rout_anz)
-                    {
-                        continue;
-                    }
-
-                    g32 ziel_id = (g32)a->ganz_wert;
-                    if (ziel_id == aufrufer->id || ziel_id == modul->init_routine_id)
-                    {
-                        continue;
-                    }
-
-                    SPF_ir_routine_t* ziel = bis_sf_element(&modul->routinen, (n64)ziel_id);
-                    // Ihre Befehle gibt es im Aufrufer nur, wenn er dasselbe voraussetzt
-                    if (ziel->prozessor > aufrufer->prozessor || !opt_routine_ist_einbettbar(ziel, aufrufer->id))
-                    {
-                        continue;
-                    }
-
-                    // Wo die Adresse von errno steht, wird keine Faser unterbrochen. Das soll nicht für den ganzen Aufrufer gelten
-                    if (fasern && spf_ir_holt_fehlerstelle(modul, ziel))
-                    {
-                        continue;
-                    }
-
-                    g32 z_größe = opt_routine_anweisungen_zählen(ziel);
-                    g32 limit = (aufruf_zähler[ziel_id] == 1) ? max_anw_einmalig : max_anw_allgemein;
-                    if (z_größe <= 0 || z_größe > limit)
-                    {
-                        continue;
-                    }
-
-                    if (opt_aufruf_einbetten(speicher, modul, aufrufer, (g32)bi, ai, ziel))
-                    {
-                        eingebettet_hier += 1;
-                        gefunden = true;
-                        gesamt_geändert = true;
-                        if (stat != NULL)
-                        {
-                            stat->aufrufe_eingebettet += 1;
-                        }
-                        break;
-                    }
-                }
-            }
-
-            if (!gefunden)
-            {
-                break;
+                ebene[eigene] = ebene[andere] + 1;
             }
         }
+        o.ebenen = ebene[eigene] + 1 > o.ebenen ? ebene[eigene] + 1 : o.ebenen;
     }
 
-    return gesamt_geändert;
+    memset(o.ebenen_ab, 0, (size_t)bytes);
+    for (g32 ri = 0; ri < rout_anz; ++ri)
+    {
+        o.ebenen_ab[ebene[o.gruppe[ri]] + 1] += 1;
+    }
+    for (g32 i = 0; i < o.ebenen; ++i)
+    {
+        o.ebenen_ab[i + 1] += o.ebenen_ab[i];
+        anfang[i] = o.ebenen_ab[i];
+    }
+    for (g32 ri = 0; ri < rout_anz; ++ri)
+    {
+        o.reihenfolge[anfang[ebene[o.gruppe[ri]]]++] = ri;
+    }
+    return o;
+}
+
+// Was über eine Gerufene zu wissen ist, damit es nicht an jeder Rufstelle neu gesucht wird
+typedef struct OPT_gerufene_t
+{
+    w32 bekannt;        // false auch, sobald sich die Routine geändert hat
+    w32 einbettbar;
+    g32 größe;
+    g64 plätze;
+} OPT_gerufene_t;
+
+typedef struct OPT_einbetten_t
+{
+    BIS_speicher_t* speicher;
+    BIS_speicher_t* arbeit;
+    SPF_ir_modul_t* modul;
+    OPT_rufordnung_t ordnung;
+    OPT_gerufene_t* gerufene; // [Routinen]
+    g32 max_befehle;
+    g32 max_befehle_einmalig;
+    w32 fasern;
+} OPT_einbetten_t;
+
+static const OPT_gerufene_t*
+opt_gerufene_ansehen(OPT_einbetten_t* e, g32 id)
+{
+    OPT_gerufene_t* g = &e->gerufene[id];
+    if (!g->bekannt)
+    {
+        const SPF_ir_routine_t* r = bis_sf_element(&e->modul->routinen, (n64)id);
+        g->bekannt = true;
+        g->größe = opt_routine_anweisungen_zählen(r);
+        g->plätze = -1;
+        if (g->größe > 0 && g->größe <= e->max_befehle_einmalig)
+        {
+            g->plätze = opt_routine_einbettbare_plätze(e->arbeit, r);
+        }
+        // Wo die Adresse von errno steht, wird keine Faser unterbrochen. Das soll nicht für den ganzen Aufrufer gelten
+        g->einbettbar = g->plätze >= 0 && !(e->fasern && spf_ir_holt_fehlerstelle(e->modul, r));
+    }
+    return g;
+}
+
+// Ersetzt Aufrufe in der Routine durch die Rümpfe der Gerufenen. Liefert, wie viele
+static g32
+opt_routine_aufrufe_einbetten(OPT_einbetten_t* e, SPF_ir_routine_t* aufrufer)
+{
+    n64 rout_anz = bis_sf_anzahl(&e->modul->routinen);
+    g64 platz = 0;
+    g32 eingebettet = 0;
+    BIS_SegmentFeld(n8) in_schleife = {0}; // [Blöcke]
+    OPT_anweisungen_t plätze = {0};
+
+    for (n64 bi = 0; bi < bis_sf_anzahl(&aufrufer->blöcke) && eingebettet < EIN_MAX_JE_ROUTINE; ++bi)
+    {
+        // Die Blöcke werden mehr, während sie läuft: Der Rest hinter einem ersetzten Aufruf kommt weiter hinten dran
+        for (n64 ai = 0; ai < bis_sf_anzahl(&bis_sf_element(&aufrufer->blöcke, bi)->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* a = bis_sf_element(&bis_sf_element(&aufrufer->blöcke, bi)->anweisungen, ai);
+            if (a->op != SPF_IR_OP_AUFRUF || a->ganz_wert < 0 || (n64)a->ganz_wert >= rout_anz)
+            {
+                continue;
+            }
+            g32 ziel_id = (g32)a->ganz_wert;
+            if (ziel_id == e->modul->init_routine_id || e->ordnung.gruppe[ziel_id] == e->ordnung.gruppe[aufrufer->id])
+            {
+                continue;
+            }
+            const OPT_gerufene_t* g = opt_gerufene_ansehen(e, ziel_id);
+            g32 max_befehle = e->ordnung.aufrufe[ziel_id] == 1 ? e->max_befehle_einmalig : e->max_befehle;
+            if (!g->einbettbar || g->größe > max_befehle || platz + g->plätze > EIN_MAX_PLATZ_JE_ROUTINE)
+            {
+                continue;
+            }
+            // Ihre Befehle gibt es im Aufrufer nur, wenn er dasselbe voraussetzt
+            const SPF_ir_routine_t* ziel = bis_sf_element(&e->modul->routinen, (n64)ziel_id);
+            if (ziel->prozessor > aufrufer->prozessor)
+            {
+                continue;
+            }
+            if (eingebettet == 0)
+            {
+                spf_ir_cfg_neu_aufbauen(e->speicher, aufrufer);
+                const n8* anfangs = opt_blöcke_in_schleifen(e->arbeit, aufrufer);
+                for (n64 i = 0; i < bis_sf_anzahl(&aufrufer->blöcke); ++i)
+                {
+                    bis_sf_hinzufügen(e->arbeit, &in_schleife, anfangs[i]);
+                }
+            }
+            w32 hier = bis_sf_wert(&in_schleife, bi) != 0;
+            OPT_klon_t k = {
+                .speicher = e->speicher,
+                .arbeit = e->arbeit,
+                .modul = e->modul,
+                .aufrufer = aufrufer,
+                .ziel = ziel,
+                .in_schleife = hier,
+                .plätze = &plätze,
+            };
+            opt_aufruf_einbetten(&k, (g32)bi, ai);
+            platz += g->plätze;
+            eingebettet += 1;
+            if (bis_sf_anzahl(&in_schleife) == bis_sf_anzahl(&aufrufer->blöcke))
+            {
+                ai -= 1; // der Rumpf steht jetzt genau hier, auch er kann Aufrufe enthalten
+                if (eingebettet == EIN_MAX_JE_ROUTINE) break;
+                continue;
+            }
+            bis_sf_hinzufügen(e->arbeit, &in_schleife, hier); // der Rest des Blocks
+            while (bis_sf_anzahl(&in_schleife) < bis_sf_anzahl(&aufrufer->blöcke))
+            {
+                bis_sf_hinzufügen(e->arbeit, &in_schleife, 1); // die Gerufene könnte selbst eine Schleife haben
+            }
+            break;
+        }
+    }
+    if (bis_sf_anzahl(&plätze) > 0)
+    {
+        opt_einstieg_voranstellen(e->speicher, e->arbeit, aufrufer, &plätze);
+    }
+    if (eingebettet > 0)
+    {
+        spf_ir_cfg_neu_aufbauen(e->speicher, aufrufer);
+    }
+    return eingebettet;
 }
 
 // --- Pipeline-Orchestrierung mit Verifier nach jedem Pass & Event-System ---
@@ -2868,13 +3343,23 @@ typedef struct OPT_messung_t
     n64 ende_ns;
 } OPT_messung_t;
 
+// Die Routinen, die ein Pass bearbeitet. `nummern` NULL: alle
+typedef struct OPT_auswahl_t
+{
+    const g32* nummern;
+    g32 anzahl;
+} OPT_auswahl_t;
+
 typedef struct OPT_parallel_kontext_t
 {
     BIS_speicher_t* speicher;
+    BIS_speicher_t* arbeit;
     SPF_ir_modul_t* modul;
     OPT_routine_pass_e pass;
+    OPT_auswahl_t auswahl;
+    const n8* eingebettet;    // [Routinen] hat Aufrufe ersetzt; nur für die Nachbereinigung
     SPF_opt_statistik_t* lokale_stats;
-    OPT_messung_t* messungen; // NULL: niemand hört zu
+    OPT_messung_t* messungen; // [Routinen] NULL: niemand hört zu
     SPF_schöpfer_t* schöpfer; // seine Uhr; während des Passes liest jeder Faden sie nur
 } OPT_parallel_kontext_t;
 
@@ -2894,35 +3379,51 @@ opt_statistik_addieren(SPF_opt_statistik_t* ziel, const SPF_opt_statistik_t* que
     ziel->tote_anweisungen_entfernt += quelle->tote_anweisungen_entfernt;
     ziel->tote_block_parameter_entfernt += quelle->tote_block_parameter_entfernt;
     ziel->aufrufe_eingebettet += quelle->aufrufe_eingebettet;
+    ziel->verbunde_zerlegt += quelle->verbunde_zerlegt;
+    ziel->gleiche_werte += quelle->gleiche_werte;
     ziel->pässe_ausgeführt += quelle->pässe_ausgeführt;
 }
 
 static void
 opt_routine_pass_einzeln(
     BIS_speicher_t* speicher,
+    BIS_speicher_t* arbeit,
     SPF_ir_modul_t* modul,
     SPF_ir_routine_t* r,
     OPT_routine_pass_e pass,
+    w32 eingebettet,
     SPF_opt_statistik_t* stat)
 {
     switch (pass)
     {
         case OPT_PASS_MEM2REG:
-            spf_opt_routine_mem2reg(speicher, r, stat);
+            spf_opt_routine_mem2reg(speicher, arbeit, r, stat);
             break;
         case OPT_PASS_KONSTANTEN:
-            spf_opt_routine_konstanten_falten(speicher, r, modul->sicherheits_modus, stat);
+            spf_opt_routine_konstanten_falten(speicher, arbeit, r, modul->sicherheits_modus, stat);
             break;
         case OPT_PASS_CFG:
-            spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
+            spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
             break;
         case OPT_PASS_DCE:
-            spf_opt_routine_toter_code(speicher, r, modul->sicherheits_modus, stat);
+            spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
             break;
         case OPT_PASS_NACHBEREINIGUNG:
-            spf_opt_routine_konstanten_falten(speicher, r, modul->sicherheits_modus, stat);
-            spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
-            spf_opt_routine_toter_code(speicher, r, modul->sicherheits_modus, stat);
+            if (eingebettet)
+            {
+                // Erst die Blöcke verschmelzen: Sonst kämen die Adressen der Ergebnisse als Block-Parameter an
+                spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
+                spf_opt_routine_konstanten_falten(speicher, arbeit, r, modul->sicherheits_modus, stat);
+            }
+            if (spf_opt_routine_zerlegen(speicher, arbeit, r, stat) || eingebettet)
+            {
+                spf_opt_routine_mem2reg(speicher, arbeit, r, stat);
+            }
+            spf_opt_routine_gleiche_werte(speicher, arbeit, r, stat);
+            spf_opt_routine_konstanten_falten(speicher, arbeit, r, modul->sicherheits_modus, stat);
+            spf_opt_routine_cfg_vereinfachen(speicher, arbeit, r, stat);
+            spf_opt_routine_toter_code(speicher, arbeit, r, modul->sicherheits_modus, stat);
+            opt_werte_verdichten(speicher, arbeit, r);
             break;
     }
 }
@@ -2945,19 +3446,28 @@ static void
 opt_routine_gemessen(OPT_parallel_kontext_t* ctx, g32 index, g32 faden, SPF_opt_statistik_t* stat)
 {
     SPF_ir_routine_t* r = bis_sf_element(&ctx->modul->routinen, (n64)index);
+    w32 eingebettet = ctx->eingebettet != NULL && ctx->eingebettet[index];
+    BIS_speicher_t* arbeit = &ctx->arbeit[faden];
+    arbeit->Zurücksetzen(arbeit);
     if (ctx->messungen == NULL)
     {
-        opt_routine_pass_einzeln(ctx->speicher, ctx->modul, r, ctx->pass, stat);
+        opt_routine_pass_einzeln(ctx->speicher, arbeit, ctx->modul, r, ctx->pass, eingebettet, stat);
         return;
     }
     OPT_messung_t* m = &ctx->messungen[index];
     m->befehle_vorher = spf_ir_routine_befehle(r);
     m->faden = faden;
     n64 anfang = spf_schöpfer_zeit_ns(ctx->schöpfer);
-    opt_routine_pass_einzeln(ctx->speicher, ctx->modul, r, ctx->pass, stat);
+    opt_routine_pass_einzeln(ctx->speicher, arbeit, ctx->modul, r, ctx->pass, eingebettet, stat);
     m->ende_ns = spf_schöpfer_zeit_ns(ctx->schöpfer);
     m->dauer_ns = m->ende_ns - anfang;
     m->befehle_nachher = spf_ir_routine_befehle(r);
+}
+
+static g32
+opt_ausgewählt(const OPT_auswahl_t* auswahl, g32 i)
+{
+    return auswahl->nummern != NULL ? auswahl->nummern[i] : i;
 }
 
 static void
@@ -2968,7 +3478,8 @@ opt_routine_parallel_aufgabe(g32 aufgabe_index, g32 arbeiter_index, void* kontex
     {
         return;
     }
-    opt_routine_gemessen(ctx, aufgabe_index, arbeiter_index, &ctx->lokale_stats[aufgabe_index]);
+    g32 index = opt_ausgewählt(&ctx->auswahl, aufgabe_index);
+    opt_routine_gemessen(ctx, index, arbeiter_index, &ctx->lokale_stats[aufgabe_index]);
 }
 
 // Erst nach dem Pass, in Routinenreihenfolge: so ist die Folge der Ereignisse unabhängig von den Fäden
@@ -3004,9 +3515,61 @@ opt_messungen_melden(SPF_schöpfer_t* schöpfer, OPT_parallel_kontext_t* ctx, n6
     }
 }
 
+static OPT_messung_t*
+opt_messungen_anlegen(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, n64 rout_anz)
+{
+    if (!spf_schöpfer_hat_empfänger(schöpfer))
+    {
+        return NULL;
+    }
+    OPT_messung_t* erg = speicher->Anfordern(speicher, (g64)(rout_anz + 1) * (g64)sizeof(OPT_messung_t));
+    memset(erg, 0, (size_t)(rout_anz + 1) * sizeof(OPT_messung_t));
+    return erg;
+}
+
+// Führt den Pass aus `ctx` für die ausgewählten Routinen aus, nach Möglichkeit mehrere zugleich
+static void
+opt_auswahl_ausführen(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, OPT_parallel_kontext_t* ctx, SPF_opt_statistik_t* stat)
+{
+    g32 anzahl = ctx->auswahl.anzahl;
+    if (schöpfer != NULL &&
+        schöpfer->pool != NULL &&
+        bis_pool_fäden_anzahl(schöpfer->pool) > 1 &&
+        anzahl > 1)
+    {
+        SPF_opt_statistik_t* lokale_stats = (SPF_opt_statistik_t*)speicher->Anfordern(
+            speicher, (g64)anzahl * (g64)sizeof(SPF_opt_statistik_t));
+        if (lokale_stats != NULL)
+        {
+            memset(lokale_stats, 0, (size_t)anzahl * sizeof(SPF_opt_statistik_t));
+
+            BIS_sperre_speicher_t sperre_sp;
+            bis_sperre_speicher_init(&sperre_sp, speicher);
+            ctx->speicher = &sperre_sp.speicher;
+            ctx->lokale_stats = lokale_stats;
+
+            bis_pool_parallel_für(schöpfer->pool, anzahl, opt_routine_parallel_aufgabe, ctx);
+            bis_sperre_speicher_zerstören(&sperre_sp);
+            ctx->speicher = speicher;
+
+            for (g32 i = 0; i < anzahl; ++i)
+            {
+                opt_statistik_addieren(stat, &lokale_stats[i]);
+            }
+            return;
+        }
+    }
+
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        opt_routine_gemessen(ctx, opt_ausgewählt(&ctx->auswahl, i), 0, stat);
+    }
+}
+
 static void
 opt_routinen_ausführen(
     BIS_speicher_t* speicher,
+    BIS_speicher_t* arbeit,
     SPF_schöpfer_t* schöpfer,
     SPF_ir_modul_t* modul,
     OPT_routine_pass_e pass,
@@ -3020,48 +3583,14 @@ opt_routinen_ausführen(
 
     OPT_parallel_kontext_t ctx = {
         .speicher = speicher,
+        .arbeit = arbeit,
         .modul = modul,
         .pass = pass,
+        .auswahl = { .anzahl = (g32)rout_anz },
+        .messungen = opt_messungen_anlegen(speicher, schöpfer, rout_anz),
         .schöpfer = schöpfer,
     };
-    if (spf_schöpfer_hat_empfänger(schöpfer))
-    {
-        ctx.messungen = speicher->Anfordern(speicher, (g64)rout_anz * (g64)sizeof(OPT_messung_t));
-        memset(ctx.messungen, 0, (size_t)rout_anz * sizeof(OPT_messung_t));
-    }
-
-    if (schöpfer != NULL &&
-        schöpfer->pool != NULL &&
-        bis_pool_fäden_anzahl(schöpfer->pool) > 1 &&
-        rout_anz > 1)
-    {
-        SPF_opt_statistik_t* lokale_stats = (SPF_opt_statistik_t*)speicher->Anfordern(
-            speicher, (g64)rout_anz * (g64)sizeof(SPF_opt_statistik_t));
-        if (lokale_stats != NULL)
-        {
-            memset(lokale_stats, 0, (size_t)rout_anz * sizeof(SPF_opt_statistik_t));
-
-            BIS_sperre_speicher_t sperre_sp;
-            bis_sperre_speicher_init(&sperre_sp, speicher);
-            ctx.speicher = &sperre_sp.speicher;
-            ctx.lokale_stats = lokale_stats;
-
-            bis_pool_parallel_für(schöpfer->pool, (g32)rout_anz, opt_routine_parallel_aufgabe, &ctx);
-            bis_sperre_speicher_zerstören(&sperre_sp);
-
-            for (n64 i = 0; i < rout_anz; ++i)
-            {
-                opt_statistik_addieren(stat, &lokale_stats[i]);
-            }
-            opt_messungen_melden(schöpfer, &ctx, rout_anz);
-            return;
-        }
-    }
-
-    for (n64 i = 0; i < rout_anz; ++i)
-    {
-        opt_routine_gemessen(&ctx, (g32)i, 0, stat);
-    }
+    opt_auswahl_ausführen(speicher, schöpfer, &ctx, stat);
     opt_messungen_melden(schöpfer, &ctx, rout_anz);
 }
 
@@ -3119,9 +3648,10 @@ spf_opt_variablen_abgleichen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
     }
 }
 
-w32
-spf_opt_modul_ausführen(
+static w32
+opt_durchläufe_ausführen(
     BIS_speicher_t* speicher,
+    BIS_speicher_t* arbeit, // einer je Faden
     SPF_schöpfer_t* schöpfer,
     SPF_ir_modul_t* modul,
     SPF_opt_stufe_e stufe,
@@ -3157,7 +3687,7 @@ spf_opt_modul_ausführen(
     {
         return false;
     }
-    opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_MEM2REG, stat);
+    opt_routinen_ausführen(speicher, arbeit, schöpfer, modul, OPT_PASS_MEM2REG, stat);
     if (!opt_pass_verifizieren(speicher, schöpfer, modul, "mem2reg", diagnostik, stat))
     {
         return false;
@@ -3169,7 +3699,7 @@ spf_opt_modul_ausführen(
     {
         return false;
     }
-    opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_KONSTANTEN, stat);
+    opt_routinen_ausführen(speicher, arbeit, schöpfer, modul, OPT_PASS_KONSTANTEN, stat);
     if (!opt_pass_verifizieren(speicher, schöpfer, modul, "konstanten_falten", diagnostik, stat))
     {
         return false;
@@ -3181,7 +3711,7 @@ spf_opt_modul_ausführen(
     {
         return false;
     }
-    opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_CFG, stat);
+    opt_routinen_ausführen(speicher, arbeit, schöpfer, modul, OPT_PASS_CFG, stat);
     if (!opt_pass_verifizieren(speicher, schöpfer, modul, "cfg_vereinfachen", diagnostik, stat))
     {
         return false;
@@ -3193,13 +3723,14 @@ spf_opt_modul_ausführen(
     {
         return false;
     }
-    opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_DCE, stat);
+    opt_routinen_ausführen(speicher, arbeit, schöpfer, modul, OPT_PASS_DCE, stat);
     if (!opt_pass_verifizieren(speicher, schöpfer, modul, "toter_code", diagnostik, stat))
     {
         return false;
     }
 
-    // 5. Inlining (bei -O2 und -Os) + Nachbereinigung (ConstFold -> CFG -> DCE, parallelisierbar)
+    // 5. Inlining und Nachbereinigung (bei -O2 und -Os), Ebene für Ebene von den Gerufenen zu den Aufrufern.
+    // Eingebettet wird der Reihe nach, bereinigt parallel. Nach außen sind es zwei Durchläufe nacheinander
     if (stufe == SPF_OPT_STUFE_O2 || stufe == SPF_OPT_STUFE_OS)
     {
         if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("einbetten"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
@@ -3207,53 +3738,111 @@ spf_opt_modul_ausführen(
         {
             return false;
         }
-        g32 befehle_vorher = 0;
-        w32 messen = spf_schöpfer_hat_empfänger(schöpfer);
-        for (n64 i = 0; messen && i < bis_sf_anzahl(&modul->routinen); ++i)
+        n64 rout_anz = bis_sf_anzahl(&modul->routinen);
+        w32 klein = stufe == SPF_OPT_STUFE_OS;
+        OPT_einbetten_t ein = {
+            .speicher = speicher,
+            .arbeit = &arbeit[0],
+            .modul = modul,
+            .ordnung = opt_rufordnung_erstellen(speicher, modul),
+            .gerufene = speicher->Anfordern(speicher, (g64)(rout_anz + 1) * (g64)sizeof(OPT_gerufene_t)),
+            .max_befehle = klein ? EIN_MAX_BEFEHLE_KLEIN : EIN_MAX_BEFEHLE,
+            .max_befehle_einmalig = klein ? EIN_MAX_BEFEHLE_KLEIN_EINMALIG : EIN_MAX_BEFEHLE_EINMALIG,
+            .fasern = spf_ir_startet_fasern(modul),
+        };
+        const OPT_rufordnung_t* ordnung = &ein.ordnung;
+        n8* eingebettet = speicher->Anfordern(speicher, (g64)rout_anz + 1);
+        memset(eingebettet, 0, (size_t)rout_anz + 1);
+        OPT_parallel_kontext_t ctx = {
+            .speicher = speicher,
+        .arbeit = arbeit,
+            .modul = modul,
+            .pass = OPT_PASS_NACHBEREINIGUNG,
+            .eingebettet = eingebettet,
+            .messungen = opt_messungen_anlegen(speicher, schöpfer, rout_anz),
+            .schöpfer = schöpfer,
+        };
+        w32 messen = ctx.messungen != NULL;
+        // Einbetten arbeitet am ganzen Modul: ein Durchlauf ohne Routinennamen
+        SPF_ereignis_t ereignis = {
+            .art = SPF_EREIGNIS_ART_DURCHLAUF,
+            .quelle = bis_text(""),
+            .routine = { .name = bis_text(""), .pass = bis_text("einbetten") },
+        };
+        for (g32 e = 0; e < ordnung->ebenen; ++e)
         {
-            befehle_vorher += spf_ir_routine_befehle(bis_sf_element(&modul->routinen, i));
+            ctx.auswahl = (OPT_auswahl_t){
+                .nummern = &ordnung->reihenfolge[ordnung->ebenen_ab[e]],
+                .anzahl = ordnung->ebenen_ab[e + 1] - ordnung->ebenen_ab[e],
+            };
+            n64 anfang = messen ? spf_schöpfer_zeit_ns(schöpfer) : 0;
+            for (g32 i = 0; i < ctx.auswahl.anzahl; ++i)
+            {
+                SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, (n64)ctx.auswahl.nummern[i]);
+                ereignis.routine.befehle_vorher += messen ? spf_ir_routine_befehle(r) : 0;
+                arbeit[0].Zurücksetzen(&arbeit[0]);
+                g32 anzahl = opt_routine_aufrufe_einbetten(&ein, r);
+                ereignis.routine.befehle += messen ? spf_ir_routine_befehle(r) : 0;
+                eingebettet[ctx.auswahl.nummern[i]] = anzahl > 0;
+                stat->aufrufe_eingebettet += anzahl;
+            }
+            ereignis.routine.dauer_ns += messen ? spf_schöpfer_zeit_ns(schöpfer) - anfang : 0;
+            opt_auswahl_ausführen(speicher, schöpfer, &ctx, stat);
+            for (g32 i = 0; i < ctx.auswahl.anzahl; ++i)
+            {
+                ein.gerufene[ctx.auswahl.nummern[i]].bekannt = false;
+            }
+            if (spf_schöpfer_ist_abgebrochen(schöpfer))
+            {
+                return false;
+            }
         }
-        n64 anfang = messen ? spf_schöpfer_zeit_ns(schöpfer) : 0;
-        w32 eingebettet = spf_opt_modul_einbetten(speicher, modul, stufe, stat);
         if (messen)
         {
-            // Einbetten arbeitet am ganzen Modul: ein Durchlauf ohne Routinennamen
-            SPF_ereignis_t ereignis = {
-                .art = SPF_EREIGNIS_ART_DURCHLAUF,
-                .quelle = bis_text(""),
-                .routine = {
-                    .name = bis_text(""),
-                    .pass = bis_text("einbetten"),
-                    .befehle_vorher = befehle_vorher,
-                    .dauer_ns = spf_schöpfer_zeit_ns(schöpfer) - anfang,
-                },
-            };
-            for (n64 i = 0; i < bis_sf_anzahl(&modul->routinen); ++i)
-            {
-                ereignis.routine.befehle += spf_ir_routine_befehle(bis_sf_element(&modul->routinen, i));
-            }
             spf_schöpfer_ereignis_melden(schöpfer, &ereignis);
         }
-        if (!opt_pass_verifizieren(speicher, schöpfer, modul, "einbetten", diagnostik, stat))
+        // Geprüft wird erst unten: Die Nachbereinigung ist hier auch schon fertig
+        stat->pässe_ausgeführt += 1;
+        spf_schöpfer_ir_optimierung_beendet(schöpfer, bis_text("<ir>"), modul, bis_text("einbetten"), diagnostik);
+        if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("nachbereinigung"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
+            spf_schöpfer_ist_abgebrochen(schöpfer))
         {
             return false;
         }
-
-        if (eingebettet)
+        opt_messungen_melden(schöpfer, &ctx, rout_anz);
+        if (!opt_pass_verifizieren(speicher, schöpfer, modul, "nachbereinigung", diagnostik, stat))
         {
-            if (spf_schöpfer_ir_optimierung_begonnen(schöpfer, bis_text("<ir>"), modul, bis_text("nachbereinigung"), diagnostik) == SPF_EREIGNIS_ANTWORT_ABBRECHEN ||
-                spf_schöpfer_ist_abgebrochen(schöpfer))
-            {
-                return false;
-            }
-            opt_routinen_ausführen(speicher, schöpfer, modul, OPT_PASS_NACHBEREINIGUNG, stat);
-            if (!opt_pass_verifizieren(speicher, schöpfer, modul, "nachbereinigung", diagnostik, stat))
-            {
-                return false;
-            }
+            return false;
         }
     }
 
     spf_opt_variablen_abgleichen(speicher, modul);
     return true;
+}
+
+w32
+spf_opt_modul_ausführen(
+    BIS_speicher_t* speicher,
+    SPF_schöpfer_t* schöpfer,
+    SPF_ir_modul_t* modul,
+    SPF_opt_stufe_e stufe,
+    SPF_diagnostik_t* diagnostik,
+    SPF_opt_statistik_t* stat_erg)
+{
+    if (speicher == NULL || modul == NULL)
+    {
+        return false;
+    }
+    g32 fäden = schöpfer != NULL && schöpfer->pool != NULL ? bis_pool_fäden_anzahl(schöpfer->pool) : 1;
+    BIS_speicher_t* arbeit = speicher->Anfordern(speicher, (g64)(fäden + 1) * (g64)sizeof(BIS_speicher_t));
+    for (g32 i = 0; i <= fäden; ++i)
+    {
+        arbeit[i] = bis_speicher_scratch_erstellen(BIS_SPEICHER_BLOCK_START_GRÖSSE);
+    }
+    w32 erg = opt_durchläufe_ausführen(speicher, arbeit, schöpfer, modul, stufe, diagnostik, stat_erg);
+    for (g32 i = 0; i <= fäden; ++i)
+    {
+        bis_speicher_scratch_zerstören(&arbeit[i]);
+    }
+    return erg;
 }
