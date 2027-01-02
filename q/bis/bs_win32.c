@@ -933,9 +933,15 @@ bis_bs_takt_zerstören(BIS_takt_t* takt)
 n32
 bis_bs_cpu_kerne(void)
 {
-    SYSTEM_INFO info;
-    GetSystemInfo(&info);
-    return info.dwNumberOfProcessors > 0 ? (n32)info.dwNumberOfProcessors : 1U;
+    // Ohne Einschränkung nennt Windows bei mehr als 64 Kernen nur die Maske einer Gruppe oder 0
+    DWORD_PTR erlaubt = 0;
+    DWORD_PTR alle = 0;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &erlaubt, &alle) && erlaubt != 0 && erlaubt != alle)
+    {
+        return (n32)__builtin_popcountll((n64)erlaubt);
+    }
+    DWORD n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    return n > 0 ? (n32)n : 1U;
 }
 
 w32

@@ -48,7 +48,7 @@ Rejected: turning `Parallel/Starten` into fibers (every existing program would c
 
 ## 3. Scheduling
 
-- There are as many **worker threads** (Arbeiterfäden) as processor cores. They start with the first fiber.
+- There are as many **worker threads** (Arbeiterfäden) as processor cores the process may use (affinity mask, `taskset`). They start with the first fiber.
 - Fibers **move** between worker threads.
 - A fiber that computes for more than about 10 ms is **interrupted** when others are waiting. Natively this uses signals, as Go has done since 1.14 (section 9.4). The VM switches where it counts its steps.
 

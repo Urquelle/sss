@@ -10,7 +10,7 @@
 // Hat kein Arbeiterfaden mehr etwas zu tun, wartet einer von ihnen als Wächter: bis zur nächsten Frist und, sobald das Programm
 // einen Sockel angemeldet hat, am Anschluss des Betriebssystems für Netzereignisse (»Netzabfrage« unten).
 //
-// Plätze und Fäden sind zweierlei: Es gibt so viele Arbeitsplätze wie Prozessorkerne, und nur ein Arbeiterfaden mit Platz
+// Plätze und Fäden sind zweierlei: Es gibt so viele Arbeitsplätze wie erlaubte Prozessorkerne, und nur ein Arbeiterfaden mit Platz
 // führt Fasern aus. Steckt er zu lange in C, nimmt ihm der Überwacher den Platz und gibt ihn einem Ersatzfaden (»Überwacher«
 // unten). Kehrt der Aufruf zurück, stellt sich die Faser wieder an.
 //
@@ -84,6 +84,7 @@ typedef CONDITION_VARIABLE sss_faser_bedingung_t;
 #include <sys/eventfd.h>
 #endif
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 typedef pthread_mutex_t sss_faser_sperre_t;
@@ -2190,6 +2191,33 @@ sss_überwacher_einstieg(void* ungenutzt)
 
 // Anlaufen und Dienste {{{
 
+// So viele Kerne darf der Prozess benutzen; mehr Arbeiterfäden nähmen einander nur die Zeit weg. Gegenstücke:
+// `bis_bs_cpu_kerne` (q/bis) und `ProzessorAnzahl` (d/std/parallel.sss)
+static int64_t
+sss_kerne(void)
+{
+    int64_t erg = 0;
+#if defined(_WIN32) || defined(WIN32)
+    DWORD_PTR erlaubt = 0;
+    DWORD_PTR alle = 0;
+    // Nur eine Einschränkung zählt: Ohne sie nennt Windows bei mehr als 64 Kernen bloß die einer Gruppe oder 0
+    if (GetProcessAffinityMask(GetCurrentProcess(), &erlaubt, &alle) && erlaubt != alle)
+    {
+        erg = __builtin_popcountll((unsigned long long)erlaubt);
+    }
+    if (erg == 0) erg = (int64_t)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+#else
+#if defined(__linux__)
+    // sched_getaffinity selbst gibt es nur mit _GNU_SOURCE. Neue Fäden erben, was für den rufenden gilt
+    unsigned long long erlaubt[128] = {0}; // 8192 Kerne, mehr kennt Linux nicht
+    long bytes = syscall(SYS_sched_getaffinity, 0, sizeof(erlaubt), erlaubt);
+    for (size_t i = 0; bytes > 0 && i < sizeof(erlaubt) / sizeof(erlaubt[0]); ++i) erg += __builtin_popcountll(erlaubt[i]);
+#endif
+    if (erg == 0) erg = (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+    return erg < 1 ? 1 : erg;
+}
+
 // Startet beim ersten Mal die Arbeiterfäden; 0, wenn nicht einer davon läuft
 static int
 sss_arbeiter_bereitstellen(void)
@@ -2199,12 +2227,7 @@ sss_arbeiter_bereitstellen(void)
     SSS_FASER_SPERREN(&sss_anlegen_sperre);
     if (sss_plätze == NULL)
     {
-#if defined(_WIN32) || defined(WIN32)
-        int64_t kerne = (int64_t)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
-#else
-        int64_t kerne = (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
-#endif
-        if (kerne < 1) kerne = 1;
+        int64_t kerne = sss_kerne();
         size_t größe = (size_t)kerne * sizeof(sss_platz_t);
 #if defined(_WIN32) || defined(WIN32)
         sss_platz_t* alle = (sss_platz_t*)_aligned_malloc(größe, _Alignof(sss_platz_t));

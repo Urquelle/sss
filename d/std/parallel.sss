@@ -163,6 +163,22 @@ Loslösen || (faden | *Faden)
 }
 ## }}}
 
+##* So viele Kerne darf das Programm benutzen, mindestens 1. Das sind weniger als eingebaut, wenn es nur auf einigen laufen darf.
+ProzessorAnzahl || () -> N32 { ergo Max(ProzessorAnzahlBs(); 1). }
+
+## Kerne in einem Wort einer Maske des Betriebssystems
+#lokal KerneInMaske || (maske | N64) -> N32
+{
+    erg  | N32 = 0.
+    rest | N64 = maske.
+    solange rest > 0
+    {
+        erg += N32(rest % 2).
+        rest = rest : 2.
+    }
+    ergo erg.
+}
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ##* Genullt sofort benutzbar (SRWLOCK_INIT, CONDITION_VARIABLE_INIT)
@@ -183,6 +199,8 @@ Loslösen || (faden | *Faden)
         WakeAllConditionVariable  || (bedingung | *Bedingung).
         Sleep                     || (millisekunden | N32).
         GetActiveProcessorCount   || (gruppe | N16) -> N32.
+        GetCurrentProcess         || () -> N64.
+        GetProcessAffinityMask    || (prozess | N64; erlaubt, alle | *N64) -> G32.
     }
 
     ## Dieselben Funktionen gelten für beide Arten von Sperren, der Name der Bindung unterscheidet sie
@@ -269,7 +287,16 @@ Loslösen || (faden | *Faden)
     }
 
     #lokal SchlafenBs || (millisekunden | N32) { System/Sleep(millisekunden). }
-    ProzessorAnzahl  || () -> N32 { ergo System/GetActiveProcessorCount(N16/MAX). } ##* alle Gruppen
+
+    #lokal ALLE_GRUPPEN      || N16/MAX. ##* ALL_PROCESSOR_GROUPS
+    #lokal ProzessorAnzahlBs || () -> N32
+    {
+        erlaubt, alle | N64.
+        gut |= System/GetProcessAffinityMask(System/GetCurrentProcess(); &erlaubt; &alle).
+        ## Ohne Einschränkung nennt Windows bei mehr als 64 Kernen nur die Maske einer Gruppe oder 0
+        wenn gut != 0 ∧ erlaubt != 0 ∧ erlaubt != alle { ergo KerneInMaske(erlaubt). }
+        ergo System/GetActiveProcessorCount(ALLE_GRUPPEN).
+    }
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 {
@@ -281,6 +308,9 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
     ##* hält, darf sie nicht noch einmal sperren, auch nicht zum Lesen. In welcher Reihenfolge Wartende dran
     ##* kommen, bestimmt das Betriebssystem.
     LeseSchreibSperre || schablone { roh | [7]N64. }
+    ## Mit Fasern gilt dieses Wort (`__pad2`), das pthread_rwlock_t nie benutzt. In der REPL kann std/faser dazukommen, nachdem eine
+    ## Sperre schon benutzt war, und in den ersten Wörtern lässt glibc nach dem Schreiben auch im freien Zustand etwas stehen.
+    #lokal EIGENES_WORT || 5.
 
     System || fremd »c«
     {
@@ -320,28 +350,28 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
     {
         LesenSperren || (*ego)
         {
-            wenn FasernImProgramm() { WortLesenSperren(&ego/roh[0]). ergo. }
+            wenn FasernImProgramm() { WortLesenSperren(&ego/roh[EIGENES_WORT]). ergo. }
             fehler |= System/pthread_rwlock_rdlock(ego).
             annahme(fehler == 0).
         }
 
         LesenEntsperren || (*ego)
         {
-            wenn FasernImProgramm() { WortLesenEntsperren(&ego/roh[0]). ergo. }
+            wenn FasernImProgramm() { WortLesenEntsperren(&ego/roh[EIGENES_WORT]). ergo. }
             fehler |= System/pthread_rwlock_unlock(ego).
             annahme(fehler == 0).
         }
 
         SchreibenSperren || (*ego)
         {
-            wenn FasernImProgramm() { WortSchreibenSperren(&ego/roh[0]). ergo. }
+            wenn FasernImProgramm() { WortSchreibenSperren(&ego/roh[EIGENES_WORT]). ergo. }
             fehler |= System/pthread_rwlock_wrlock(ego).
             annahme(fehler == 0).
         }
 
         SchreibenEntsperren || (*ego)
         {
-            wenn FasernImProgramm() { WortSchreibenEntsperren(&ego/roh[0]). ergo. }
+            wenn FasernImProgramm() { WortSchreibenEntsperren(&ego/roh[EIGENES_WORT]). ergo. }
             fehler |= System/pthread_rwlock_unlock(ego).
             annahme(fehler == 0).
         }
@@ -400,7 +430,31 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
             rest -= stück.
         }
     }
-    ProzessorAnzahl  || () -> N32 { ergo N32(System/sysconf(84)). } ##* _SC_NPROCESSORS_ONLN
+
+    #lokal SC_NPROCESSORS_ONLN || 84.
+    #wenn BETRIEBSSYSTEM == /Linux
+    {
+        #lokal KERNMASKE || 128. ##* Wörter, also 8192 Kerne; mehr kennt Linux nicht
+        #lokal SystemKerne || fremd »c«
+        {
+            sched_getaffinity || (prozess | G32; bytes | N64; maske | [*]N64) -> G32.
+        }
+        #lokal ProzessorAnzahlBs || () -> N32
+        {
+            maske | [KERNMASKE]N64 = {}.
+            erg | N32 = 0.
+            wenn SystemKerne/sched_getaffinity(0; TypGröße([KERNMASKE]N64); maske/daten) == 0
+            {
+                für wort | maske { erg += KerneInMaske(wort). }
+            }
+            wenn erg > 0 { ergo erg. }
+            ergo N32(System/sysconf(SC_NPROCESSORS_ONLN)).
+        }
+    }
+    sonst
+    {
+        #lokal ProzessorAnzahlBs || () -> N32 { ergo N32(System/sysconf(SC_NPROCESSORS_ONLN)). }
+    }
 }
 sonst
 {

@@ -15,6 +15,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <time.h>
@@ -409,6 +410,22 @@ bis_bs_takt_zerstören(BIS_takt_t* takt)
 n32
 bis_bs_cpu_kerne(void)
 {
+#if defined(__linux__)
+    // sched_getaffinity selbst gibt es nur mit _GNU_SOURCE
+    n64 erlaubt[128] = {0}; // 8192 Kerne, mehr kennt Linux nicht
+    n32 erg = 0;
+    if (syscall(SYS_sched_getaffinity, 0, sizeof(erlaubt), erlaubt) > 0)
+    {
+        for (size_t i = 0; i < sizeof(erlaubt) / sizeof(erlaubt[0]); ++i)
+        {
+            erg += (n32)__builtin_popcountll(erlaubt[i]);
+        }
+    }
+    if (erg > 0)
+    {
+        return erg;
+    }
+#endif
     long n = sysconf(_SC_NPROCESSORS_ONLN);
     return n > 0 ? (n32)n : 1U;
 }

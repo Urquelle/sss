@@ -23,6 +23,7 @@ Prüfung_Ergebnis atomar_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, A
 Prüfung_Ergebnis atomar_prüfer_annahme_warnung_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_modul_typen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
+Prüfung_Ergebnis atomar_prüfer_kerne_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_unterbrechen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);

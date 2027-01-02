@@ -68,6 +68,7 @@ atomar_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Atomar_Pr�
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Warnung: Aufruf mit Wirkung in annahme"), atomar_prüfer_annahme_warnung_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Typen und Methoden aus importierten Modulen"), atomar_prüfer_modul_typen_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden nativ in allen Sicherheitsmodi"), atomar_prüfer_fäden_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden und Fasern: nur so viele, wie der Prozess Kerne benutzen darf"), atomar_prüfer_kerne_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden: Laufzeitfehler nativ & VM ohne Erlaubnis"), atomar_prüfer_faden_fehler_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fasern: Überlauf, Panik, Ende des Programms & VM"), atomar_prüfer_fasern_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fasern: Unterbrechen ändert kein Ergebnis"), atomar_prüfer_unterbrechen_prüfen, ausgabe);
@@ -604,6 +605,95 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
+
+// Nur einige Kerne erlaubt (sss-vvic) {{{
+static SPF_backend_ergebnis_t qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis);
+
+#define QS_KERNE_ERLAUBT 2
+
+// Beschränkt diesen Prozess und die, die er startet, auf höchstens `höchstens` seiner Kerne und liefert, wie viele es sind;
+// 0, wenn das nicht geht. Mit 0 als `höchstens` gilt wieder, was vorher galt.
+#if defined(_WIN32) || defined(WIN32)
+static g32
+qs_kerne_beschränken(g32 höchstens)
+{
+    static DWORD_PTR vorher = 0;
+    if (höchstens == 0)
+    {
+        return SetProcessAffinityMask(GetCurrentProcess(), vorher) != 0;
+    }
+    DWORD_PTR alle = 0;
+    if (!GetProcessAffinityMask(GetCurrentProcess(), &vorher, &alle))
+    {
+        return 0;
+    }
+    DWORD_PTR neu = 0;
+    g32 erg = 0;
+    for (DWORD_PTR rest = vorher; rest != 0 && erg < höchstens; rest &= rest - 1)
+    {
+        neu |= rest & (~rest + 1);
+        erg += 1;
+    }
+    return neu != 0 && SetProcessAffinityMask(GetCurrentProcess(), neu) ? erg : 0;
+}
+#else
+static g32
+qs_kerne_beschränken(g32 höchstens)
+{
+    static n64 vorher[128];
+    static long bytes = 0;
+    if (höchstens == 0)
+    {
+        return bytes > 0 && syscall(SYS_sched_setaffinity, 0, (size_t)bytes, vorher) == 0;
+    }
+    bytes = syscall(SYS_sched_getaffinity, 0, sizeof(vorher), vorher);
+    n64 neu[128] = {0};
+    g32 erg = 0;
+    for (g32 i = 0; bytes > 0 && i < 128; ++i)
+    {
+        for (n64 rest = vorher[i]; rest != 0 && erg < höchstens; rest &= rest - 1)
+        {
+            neu[i] |= rest & (~rest + 1);
+            erg += 1;
+        }
+    }
+    return erg > 0 && syscall(SYS_sched_setaffinity, 0, (size_t)bytes, neu) == 0 ? erg : 0;
+}
+#endif
+
+Prüfung_Ergebnis
+atomar_prüfer_kerne_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    // Zusammengehaltene Fasern unterbricht niemand, und in C ist keine: Zugleich rechnen höchstens so viele, wie es Plätze gibt
+    static const char programm[] =
+        "#import \"std/kern.sss\". #import \"std/parallel.sss\". Atomar || #import \"std/atomar.sss\". Faser || #import \"std/faser.sss\".\n"
+        "FASERN || 100. DURCHLÄUFE || 300000.\nläuft | N64. meiste | N64. fertig | Semaphor. leer | N64.\n"
+        "Rechnet || (x | *N64)\n{\n    {\n        Faser/Zusammenhalten(). final Faser/Freigeben().\n"
+        "        jetzt |= Atomar/Addieren(&läuft; 1) + 1. bisher | N64 = Atomar/Laden(&meiste).\n"
+        "        solange jetzt > bisher { bisher = Atomar/TauschenWenn(&meiste; bisher; jetzt). wenn bisher < jetzt { bisher = Atomar/Laden(&meiste). } }\n"
+        "        y | N64 = 1. für i | 0..DURCHLÄUFE { y = (y * 31 + 7) % 1009. }\n"
+        "        Atomar/Addieren(&läuft; N64/MAX). wenn y > 1009 { Atomar/Addieren(x; 1). }\n    }\n    fertig/Abgeben().\n}\n"
+        "Ausführen || () -> G32\n{\n    für i | 0..FASERN { f |= Faser/Starten(Rechnet; &leer). annahme(f/IstIo()). }\n"
+        "    für i | 0..FASERN { fertig/Nehmen(). }\n    #ausgabe meiste\n    wenn meiste > N64(ProzessorAnzahl()) { ergo -1. }\n"
+        "    ergo G32(ProzessorAnzahl()).\n}\n";
+    g32 erlaubt = qs_kerne_beschränken(QS_KERNE_ERLAUBT);
+    TEST_ANNAHME(erlaubt > 0, "Kerne beschränken");
+    g32 im_ersteller = (g32)bis_bs_cpu_kerne();
+    g32 nativ = -1;
+    w32 gebaut = qs_faden_nativ("kerne", programm, SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &nativ);
+    SPF_backend_ergebnis_t vm = qs_faden_vm(bis_bs(), "P || #import \"std/parallel.sss\".\nAusführen || () -> G32 { ergo G32(P/ProzessorAnzahl()). }\n", true);
+    w32 zurück = qs_kerne_beschränken(0);
+    TEST_ANNAHME(zurück, "Beschränkung aufheben");
+    TEST_ANNAHME_GL_G32(erlaubt, im_ersteller, "bis_bs_cpu_kerne");
+    TEST_ANNAHME(gebaut, "Bauen");
+    TEST_ANNAHME_GL_G32(erlaubt, nativ, "ProzessorAnzahl nativ; -1: zu viele Arbeiterfäden");
+    TEST_ANNAHME(vm.erfolgreich, "ProzessorAnzahl in der VM");
+    TEST_ANNAHME_GL_G32(erlaubt, (g32)vm.rückgabe_ganz, "ProzessorAnzahl in der VM");
+    return prüfung_ergebnis_erfolg();
+}
+// }}}
 
 // Wie bei den Prüfprogrammen der Standardbibliothek
 #define QS_FADEN_MAX_SCHRITTE 200000000ULL

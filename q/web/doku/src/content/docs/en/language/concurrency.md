@@ -180,7 +180,7 @@ global variables or memory from an allocator.
 
 ## Fibers
 
-A fiber is a light thread. Many fibers run on few worker threads, as many as the processor has cores; when one waits, the
+A fiber is a light thread. Many fibers run on few worker threads, as many as the program may use processor cores; when one waits, the
 next one runs. A program can therefore use ordinary waiting code for every connection or request, even a hundred thousand
 at a time.
 

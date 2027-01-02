@@ -1393,7 +1393,14 @@ ir_vm_prüfer_repl_fasern_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr�
         { "s | Sperre = {}.", "" },
         { "s/Sperren()", "nichts\n" }, // noch ohne Fasern im Programm
         { "s/Entsperren()", "nichts\n" },
+        // Auch danach muss sie mit Fasern noch frei sein (sss-pj00). In einer Routine, weil jede Eingabe einen eigenen Faden hat
+        { "rw | LeseSchreibSperre = {}.", "" },
+        { "Hin || () { für i | 0..2 { rw/SchreibenSperren(). rw/SchreibenEntsperren(). rw/LesenSperren(). rw/LesenEntsperren(). } "
+          "rw/SchreibenSperren(). rw/SchreibenEntsperren(). }", "" },
+        { "Hin()", "nichts\n" },
         { "Faser || #import \"std/faser.sss\".", "" },
+        { "Hin()", "nichts\n" },
+        { "Hin()", "nichts\n" },
         { "fertig | Semaphor = {}.", "" },
         { "zahl | N64 = 0.", "" },
         { "Zähle || (x | *N64) { Schlafen(1). s/Sperren(). *x += 1. s/Entsperren(). fertig/Abgeben(). }", "" },

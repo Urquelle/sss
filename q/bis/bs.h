@@ -252,6 +252,7 @@ struct BIS_bedingung_t
     _Alignas(void*) n8 roh[80];
 };
 
+// So viele Kerne darf der Prozess benutzen, mindestens 1
 n32 bis_bs_cpu_kerne(void);
 void bis_bs_schlafen_ms(n32 millisekunden);
 

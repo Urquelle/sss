@@ -178,7 +178,7 @@ oder Speicher von einem Speicherwirt nehmen.
 
 ## Fasern
 
-Eine Faser ist ein leichter Faden. Viele Fasern laufen auf wenigen Arbeiterfäden, so vielen, wie der Prozessor Kerne hat;
+Eine Faser ist ein leichter Faden. Viele Fasern laufen auf wenigen Arbeiterfäden, so vielen, wie das Programm Kerne benutzen darf;
 wartet eine, kommt die nächste dran. So darf ein Programm für jede Verbindung oder Anfrage gewöhnlichen Code schreiben, der
 wartet, auch hunderttausendmal zugleich.
 

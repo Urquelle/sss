@@ -38,7 +38,7 @@ Parallel/Warten(&faden).
 
 ### 2.3 Helpers
 
-`Parallel/ProzessorAnzahl()` and `Parallel/Schlafen(milliseconds)`.
+`Parallel/ProzessorAnzahl()` and `Parallel/Schlafen(milliseconds)`. `ProzessorAnzahl` counts the cores the process may use, not all cores of the machine.
 
 ### 2.4 `Sperre` and `Bedingung`
 

@@ -2,7 +2,7 @@
 ##
 ## Einbinden mit:  Faser || #import "std/faser.sss".
 ##
-## Viele Fasern laufen auf wenigen Arbeiterfäden, so vielen, wie der Prozessor Kerne hat. Wartet eine, nimmt ihr
+## Viele Fasern laufen auf wenigen Arbeiterfäden, so vielen, wie das Programm Kerne benutzen darf. Wartet eine, nimmt ihr
 ## Arbeiterfaden die nächste. Sperre, Bedingung, Semaphor, Kanal, `Wähle` und `Schlafen` aus std/parallel.sss gelten für
 ## Fäden und Fasern gemeinsam. Auch wer in std/netz, std/tls, std/http oder std/websocket wartet, hält nur seine Faser an, und
 ## ein `HttpAuftragnehmer`, der in einer Faser bedient, nimmt je Verbindung eine.
