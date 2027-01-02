@@ -63,7 +63,7 @@ impl Schreiber
         ergo { /quelle = quelle; /puffer = puffer; /ende = 0 }.
     }
 
-    Spüle || (*ego) -> Fehler
+    Durchlüften || (*ego) -> Fehler
     {
         versatz | N64 = 0.
         solange versatz < ego/ende
@@ -93,7 +93,7 @@ impl Schreiber
     {
         wenn ego/ende >= ego/puffer/länge
         {
-            ego/Spüle() oder_ergo.
+            ego/Durchlüften() oder_ergo.
         }
         ego/puffer[ego/ende] = b.
         ego/ende += 1.
@@ -107,7 +107,7 @@ impl Schreiber
         i | N64 = 0.
         solange i < daten/länge
         {
-            wenn ego/ende >= ego/puffer/länge { ego/Spüle() oder_ergo. }
+            wenn ego/ende >= ego/puffer/länge { ego/Durchlüften() oder_ergo. }
             platz | []N8 = ego/puffer[ego/ende..].
             rest | []N8 = daten[i..].
             anzahl | N64 = Min(platz/länge; rest/länge).
@@ -217,14 +217,14 @@ PufferSchreiber || schablone
     ziel | []N8.
     pos | N64.
     länge | N64.
-    spülungen | N64.
+    durchlüftungen | N64.
 }
 
 impl PufferSchreiber
 {
     Neu || (ziel | []N8) -> PufferSchreiber
     {
-        ergo { /ziel = ziel; /pos = 0; /länge = 0; /spülungen = 0 }.
+        ergo { /ziel = ziel; /pos = 0; /länge = 0; /durchlüftungen = 0 }.
     }
 
     Inhalt || (*ego) -> []N8
@@ -237,7 +237,7 @@ impl SchreiberQuelle für PufferSchreiber
 {
     SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        ego/spülungen += 1.
+        ego/durchlüftungen += 1.
         ## Nach Springe kann pos hinter länge liegen; nichts zu schreiben ändert daran nichts
         wenn daten/länge == 0 { ergo 0; /KeinFehler. }
         wenn ego/pos >= ego/ziel/länge { ergo 0; /PufferVoll. }
@@ -413,7 +413,7 @@ Ausgabesammler || schablone
 
 impl Ausgabesammler
 {
-    Spüle || (*ego) -> Fehler
+    Durchlüften || (*ego) -> Fehler
     {
         voll | []N8 = ego/bytes[..ego/ende].
         ego/ende = 0.
@@ -427,7 +427,7 @@ impl SchreiberQuelle für Ausgabesammler
     {
         wenn daten/länge > AUSGABE_STÜCK - ego/ende
         {
-            status | Fehler = ego/Spüle().
+            status | Fehler = ego/Durchlüften().
             wenn status/IstNio() { ergo 0; status. }
             wenn daten/länge > AUSGABE_STÜCK
             {
@@ -450,7 +450,7 @@ Ausgabe || (format | Text; werte | ..*dyn Formatierbar)
     sammler/ziel = umgebung/ausgabe.
     sammler/ende = 0.
     fehler | Fehler = SchreibeFormatiert(&sammler; format; ..werte).
-    fehler = sammler/Spüle().
+    fehler = sammler/Durchlüften().
 }
 
 ##* Wie `Ausgabe`, mit einem Zeilenende dahinter
@@ -461,7 +461,7 @@ AusgabeZeile || (format | Text; werte | ..*dyn Formatierbar)
     sammler/ende = 0.
     fehler | Fehler = SchreibeFormatiert(&sammler; format; ..werte).
     fehler = SchreibeZeilenende(&sammler).
-    fehler = sammler/Spüle().
+    fehler = sammler/Durchlüften().
 }
 
 ##* Die Bytes eines Textes, ohne Kopie
@@ -1187,7 +1187,7 @@ impl SchreiberQuelle für StandardFehler
     }
 }
 
-## Der gepufferte Schreiber ist selbst ein Ausgabeziel (Spüle nicht vergessen)
+## Der gepufferte Schreiber ist selbst ein Ausgabeziel (Durchlüften nicht vergessen)
 impl SchreiberQuelle für Schreiber
 {
     SchreibeRoh || (*ego; daten | []N8) -> (anzahl | N64; fehler | Fehler)

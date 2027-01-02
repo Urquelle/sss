@@ -110,10 +110,10 @@ Ausführen || () -> G32
     e_s1 | Fehler = schreiber/SchreibeAlle(kopf).
     e_s2 | Fehler = schreiber/SchreibeN32(16909060).
     e_s3 | Fehler = schreiber/SchreibeN32(123456).
-    e_s4 | Fehler = schreiber/Spüle().
+    e_s4 | Fehler = schreiber/Durchlüften().
     weiche e_s4 { /KeinFehler => {} sonst => { unerreichbar. } }
     annahme(ziel_quelle/länge == 12).
-    annahme(ziel_quelle/spülungen == 2).
+    annahme(ziel_quelle/durchlüftungen == 2).
 
     lese_puffer | [4]N8.
     lese_quelle | PufferLeser = PufferLeser/Neu(ziel_quelle/Inhalt()).

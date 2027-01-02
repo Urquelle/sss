@@ -475,7 +475,7 @@ X11Funktionen || schablone
     nächstes          | fremd ([*]N8; *X11Ereignis) -> G32.
     spähe             | fremd ([*]N8; *X11Ereignis) -> G32.
     filtere           | fremd (*X11Ereignis; N64) -> G32.
-    spüle             | fremd ([*]N8) -> G32.
+    durchlüften       | fremd ([*]N8) -> G32.
     belegung_erneuern | fremd (*X11Ereignis) -> G32.
     taste_zeichen     | fremd (*X11Ereignis; G32) -> N64.
     taste_text        | fremd (*X11Ereignis; [*]N8; G32; *N64; Option[*N8]) -> G32.
@@ -659,7 +659,7 @@ X11Binde || (bibliothek | *N8; name | Text; ziel | []N8) -> Bool
                ∧ X11Binde(b; »XNextEvent«; ObjektAlsBytes(&f/nächstes))
                ∧ X11Binde(b; »XPeekEvent«; ObjektAlsBytes(&f/spähe))
                ∧ X11Binde(b; »XFilterEvent«; ObjektAlsBytes(&f/filtere))
-               ∧ X11Binde(b; »XFlush«; ObjektAlsBytes(&f/spüle))
+               ∧ X11Binde(b; »XFlush«; ObjektAlsBytes(&f/durchlüften))
                ∧ X11Binde(b; »XRefreshKeyboardMapping«; ObjektAlsBytes(&f/belegung_erneuern))
                ∧ X11Binde(b; »XLookupKeysym«; ObjektAlsBytes(&f/taste_zeichen))
                ∧ X11Binde(b; »XLookupString«; ObjektAlsBytes(&f/taste_text))
@@ -1297,7 +1297,7 @@ impl X11Sitzung
             /typ = art; /format = X11Wert/FORMAT_WORTE; /w0 = w0; /w1 = w1; /w2 = w2; /w3 = w3; /w4 = w4
         }.
         ego/f/sende(ego/anzeige; ziel; X11Wert/False; X11Wert/NoEventMask; &e).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     ## Ob `text/uri-list` unter den `anzahl` Atomen am Anfang von `daten` ist
@@ -1427,7 +1427,7 @@ impl X11Sitzung
         zeit | N64 = e/nachricht/w2.
         ego/f/auswahl_wandeln(ego/anzeige; ego/ablage_auswahl; ego/uri_liste; ego/ablage_eigenschaft;
                               X11FensterNummer(z); zeit).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     ## SelectionNotify auf die Anfrage von `AblageLoslassen`: die Liste der Dateien (`text/uri-list`)
@@ -1642,7 +1642,7 @@ impl X11Sitzung
             ego/zeiger[N64(form)] = ego/f/zeiger_form(ego/anzeige; form).
         }
         ego/f/zeiger_setzen(ego/anzeige; fenster; ego/zeiger[N64(form)]).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     ## Holt alles ab, was der Server geschickt hat, und verteilt es
@@ -1659,7 +1659,7 @@ impl X11Sitzung
     ## Wartet höchstens `nanos`, bis der Server etwas schickt
     Abwarten || (*ego; nanos | G64)
     {
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
         ## Xlib hat womöglich schon gelesen: dann liegt nichts mehr auf der Leitung
         wenn ego/f/anstehend(ego/anzeige) > 0 { ergo. }
         ms | G64 = (nanos + X11Wert/NANOS_JE_MS - 1) : X11Wert/NANOS_JE_MS.
@@ -1706,7 +1706,7 @@ impl X11Sitzung
             /auswahl = auswahl; /ziel = ziel; /eigenschaft = eigenschaft; /zeit = e/anfrage/zeit
         }.
         ego/f/sende(ego/anzeige; anforderer; X11Wert/False; X11Wert/NoEventMask; &antwort).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     ## Fragt den Besitzer der Zwischenablage nach seinem Text und wartet auf die Antwort
@@ -1717,7 +1717,7 @@ impl X11Sitzung
         wenn ego/f/auswahl_besitzer(ego/anzeige; ego/zwischenablage) == 0 { ergo /NichtGefunden. }
         ego/antwort = 0.
         ego/f/auswahl_wandeln(ego/anzeige; ego/zwischenablage; ego/utf8; ego/auswahl_eigenschaft; fenster; X11Wert/CurrentTime).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
         ## Wer die Zwischenablage hält, kann auch dieses Programm sein: dann kommt die Anfrage über
         ## dieselbe Verbindung, und `Sammle` beantwortet sie
         uhr | Uhr = Uhr/Starten().
@@ -1777,7 +1777,7 @@ impl X11Sitzung
             ergo /ZugriffVerweigert.
         }
         ego/besitzer = fenster.
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
         ergo /KeinFehler.
     }
 
@@ -1873,7 +1873,7 @@ impl X11Treiber für X11Sitzung
         fenster | N64 = X11FensterNummer(z).
         wenn fenster == 0 { ergo. }
         ego/TitelSetzen(fenster; name).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     ## _NET_WM_ICON: Breite, Höhe und die Pixel als ARGB, je in einem Wort
@@ -1893,7 +1893,7 @@ impl X11Treiber für X11Sitzung
             worte/Anhängen(((N64(f/a) * X11Wert/KANAL_WERTE + N64(f/r)) * X11Wert/KANAL_WERTE + N64(f/g)) * X11Wert/KANAL_WERTE + N64(f/b)).
         }
         X11SetzeWorte(ego; fenster; ego/symbol; X11Wert/XA_CARDINAL; AlsBytes(worte/Sicht())).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
         ergo /KeinFehler.
     }
 
@@ -1929,7 +1929,7 @@ impl X11Treiber für X11Sitzung
             }
         }
         X11SetzeWorte(ego; fenster; X11Wert/XA_WM_NORMAL_HINTS; X11Wert/XA_WM_SIZE_HINTS; ObjektAlsBytes(&w)).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     ## Ein sichtbares Fenster bittet den Fensterverwalter; ein verborgenes hinterlegt den Wunsch für später
@@ -1944,7 +1944,7 @@ impl X11Treiber für X11Sitzung
             bytes | []N8 = ObjektAlsBytes(&wort).
             wenn ¬z/vollbild { bytes = bytes[..0]. }
             X11SetzeWorte(ego; fenster; ego/stand; X11Wert/XA_ATOM; bytes).
-            ego/f/spüle(ego/anzeige).
+            ego/f/durchlüften(ego/anzeige).
             ergo.
         }
         an | N64 = X11Wert/STAND_WEG.
@@ -1967,7 +1967,7 @@ impl X11Treiber für X11Sitzung
             /typ = art; /format = X11Wert/FORMAT_WORTE; /w0 = w0; /w1 = w1; /w2 = w2; /w3 = quelle
         }.
         ego/f/sende(ego/anzeige; ego/wurzel; X11Wert/False; X11Wert/MASKE_VERWALTER; &e).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     Stand || (*ego; z | *FensterZustand) -> X11Stand
@@ -2018,7 +2018,7 @@ impl X11Treiber für X11Sitzung
         fenster | N64 = X11FensterNummer(z).
         wenn fenster == 0 { ergo. }
         ego/f/lege_ab(ego/anzeige; fenster; ego/schirm).
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     ## Aus der Taskleiste zurück (ICCCM: zeigen macht wieder normal; EWMH: aktivieren holt nach vorn)
@@ -2059,7 +2059,7 @@ impl X11Treiber für X11Sitzung
             ego/f/verschiebe(ego/anzeige; fenster; lage/x; lage/y).
         }
         wenn lage/maximiert ∧ z/sichtbar ∧ ¬z/feste_größe { ego/Maximiere(z; /Maximiert). }
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     ## Merkt sich nach einem Stapel Ereignisse die Lage der Fenster, die weder maximiert noch im Vollbild sind. Erst danach,
@@ -2154,7 +2154,7 @@ impl X11Treiber für X11Sitzung
         ego/f/bild_senden(ego/anzeige; fenster; stift; &bild; G32(ausschnitt/x); G32(ausschnitt/y);
                            G32(ausschnitt/x); G32(ausschnitt/y); N32(ausschnitt/breite); N32(ausschnitt/höhe)).
         wenn ganz { z/gestreckt = ¬gleich. }
-        ego/f/spüle(ego/anzeige).
+        ego/f/durchlüften(ego/anzeige).
     }
 
     Schließen || (*ego; z | *FensterZustand)
@@ -2175,7 +2175,7 @@ impl X11Treiber für X11Sitzung
         wenn fenster != 0
         {
             ego/f/zerstöre_fenster(ego/anzeige; fenster).
-            ego/f/spüle(ego/anzeige).
+            ego/f/durchlüften(ego/anzeige).
         }
         FensterAushängen(z).
     }
@@ -2269,7 +2269,7 @@ FensterBsVorhanden || () -> Bool
                 X11SetzeWorte(s; fenster; s/stand; X11Wert/XA_ATOM; ObjektAlsBytes(&maximal)).
             }
             wenn sichtbarkeit == /Sichtbar { s/f/zeige_fenster(s/anzeige; fenster). }
-            s/f/spüle(s/anzeige).
+            s/f/durchlüften(s/anzeige).
             ergo /KeinFehler.
         }
     }

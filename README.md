@@ -547,7 +547,7 @@ Ausführen || () -> G32
     ziel_quelle |= PufferSchreiber/Neu(ziel_roh).
     schreiber |= Schreiber/Neu(&ziel_quelle; schreib_puffer).
     _e1 |= schreiber/SchreibeN32(123456).
-    _e2 |= schreiber/Spüle().
+    _e2 |= schreiber/Durchlüften().
 
     lese_puffer | [4]N8.
     lese_quelle |= PufferLeser/Neu(ziel_quelle/Inhalt()).

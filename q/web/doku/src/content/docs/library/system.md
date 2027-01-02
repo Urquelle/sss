@@ -534,7 +534,7 @@ Ausführen || () -> G32
 | `a/LeseAlles(grenze)`, `a/LeseRoh(puffer)` | der Rumpf; `HttpAuftrag` ist eine `LeserQuelle` |
 | `a/SetzeAntwortkopf(name; inhalt)`, `a/ErgänzeAntwortkopf` | Kopfzeilen, vor der Antwort |
 | `a/Antworte(status)`, `a/Antworte(status; inhaltstyp; daten)` | die ganze Antwort, `[]N8` oder `Text` |
-| `a/Beginne(status; inhaltstyp)` | eine Antwort, deren Länge noch niemand weiß; liefert eine `SchreiberQuelle`, `a/Spüle()` schickt sofort |
+| `a/Beginne(status; inhaltstyp)` | eine Antwort, deren Länge noch niemand weiß; liefert eine `SchreiberQuelle`, `a/Durchlüften()` schickt sofort |
 
 `n` ist ein `HttpAuftragnehmer`, `a` ein `HttpAuftrag`.
 

@@ -90,7 +90,7 @@ Ausführen || () -> G32
 
 ## Gepflogenheiten
 
-- Typen, Routinen und Methoden beginnen groß (`Schreiber`, `Spüle`), Variablen und Parameter klein.
+- Typen, Routinen und Methoden beginnen groß (`Schreiber`, `Durchlüften`), Variablen und Parameter klein.
 - Die Bibliothek fordert nie von sich aus Speicher an. Puffer, Fäden und Pools bringt der Rufer mit; angefordert wird über einen
   `Speicherwirt`.
 - Fehler sind Werte: Alle Standardmodule benutzen die Variante `Fehler` aus `std/kern.sss`, deren erster Fall `KeinFehler` ist.

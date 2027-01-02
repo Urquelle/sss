@@ -2937,7 +2937,7 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
         "    weiche e1 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
         "    e2 |= schreiber/SchreibeByte(42).\n"
         "    weiche e2 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
-        "    e3 |= schreiber/Spüle().\n"
+        "    e3 |= schreiber/Durchlüften().\n"
         "    weiche e3 { /KeinFehler => {} sonst => { unerreichbar. } }\n"
         "    lese_q |= PufferLeser/Neu(quelle/Inhalt()).\n"
         "    l_puf | [8]N8.\n"

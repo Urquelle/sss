@@ -4076,7 +4076,7 @@ impl HttpAuftrag
     }
 
     ##* Schickt sofort, was nach `Beginne` schon geschrieben ist; sonst wartet es, bis 8 KiB beisammen sind
-    Spüle || (*ego) -> Fehler
+    Durchlüften || (*ego) -> Fehler
     {
         wenn ego/stand != /Strom { ergo /UngültigesArgument. }
         wenn ego/schreibfehler/IstNio() { ergo ego/schreibfehler. }
@@ -4132,7 +4132,7 @@ impl HttpAuftrag
             platz | N64 = HTTP_PUFFER - ego/Gesammelt().
             wenn platz == 0
             {
-                status | Fehler = ego/Spüle().
+                status | Fehler = ego/Durchlüften().
                 wenn status/IstNio() { ergo fertig; status. }
                 weiter.
             }

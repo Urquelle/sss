@@ -19,7 +19,7 @@ Ausführen || () -> G32
     ziel_quelle |= PufferSchreiber/Neu(ziel_roh).
     schreiber |= Schreiber/Neu(&ziel_quelle; schreib_puffer).
     _e1 |= schreiber/SchreibeN32(123456).
-    _e2 |= schreiber/Spüle().                    ## flush
+    _e2 |= schreiber/Durchlüften().                    ## flush
 
     lese_puffer | [4]N8.
     lese_quelle |= PufferLeser/Neu(ziel_quelle/Inhalt()).
@@ -82,7 +82,7 @@ Ausführen || () -> G32
 
 | Type | Purpose |
 |---|---|
-| `Schreiber` | buffered writer over a `SchreiberQuelle`: `Neu(quelle; puffer)`, `Spüle`, `SchreibeByte`, `SchreibeAlle`, `SchreibeN32`; itself a `SchreiberQuelle` |
+| `Schreiber` | buffered writer over a `SchreiberQuelle`: `Neu(quelle; puffer)`, `Durchlüften`, `SchreibeByte`, `SchreibeAlle`, `SchreibeN32`; itself a `SchreiberQuelle` |
 | `Leser` | buffered reader over a `LeserQuelle`: `Neu(quelle; puffer)`, `Nachfüllen`, `LeseByte`, `LeseGenau`, `LeseN32` |
 | `PufferSchreiber` | writes into a buffer you own: `Neu(ziel)`, `Inhalt()`; also `Suchbar` |
 | `PufferLeser` | reads from bytes you own: `Neu(quelle)`; also `Suchbar` |

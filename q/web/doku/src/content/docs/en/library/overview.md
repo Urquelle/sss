@@ -91,7 +91,7 @@ Ausführen || () -> G32
 
 ## Conventions
 
-- Types, routines and methods are capitalized (`Schreiber`, `Spüle`), variables and parameters are
+- Types, routines and methods are capitalized (`Schreiber`, `Durchlüften`), variables and parameters are
   lowercase.
 - The library never allocates on its own. Buffers, thread handles and pools are supplied by the
   caller; allocation goes through a `Speicherwirt`.

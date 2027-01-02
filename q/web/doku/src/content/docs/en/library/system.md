@@ -541,7 +541,7 @@ Ausführen || () -> G32
 | `a/LeseAlles(grenze)`, `a/LeseRoh(puffer)` | the body; `HttpAuftrag` is a `LeserQuelle` |
 | `a/SetzeAntwortkopf(name; inhalt)`, `a/ErgänzeAntwortkopf` | set and add headers, before the answer |
 | `a/Antworte(status)`, `a/Antworte(status; inhaltstyp; daten)` | the whole answer, `[]N8` or `Text` |
-| `a/Beginne(status; inhaltstyp)` | an answer whose length nobody knows yet; returns a `SchreiberQuelle`, `a/Spüle()` sends at once |
+| `a/Beginne(status; inhaltstyp)` | an answer whose length nobody knows yet; returns a `SchreiberQuelle`, `a/Durchlüften()` sends at once |
 
 `n` is an `HttpAuftragnehmer`, `a` an `HttpAuftrag`.
 

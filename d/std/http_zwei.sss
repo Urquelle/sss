@@ -412,7 +412,7 @@ impl Http2Verbindung
     }
 
     ## Was nebenbei anfällt, auf das niemand wartet. Kommt es nicht voran, versucht es der Lesende später noch einmal.
-    SpüleRest || (*ego)
+    RestDurchlüften || (*ego)
     {
         solange ego/StehtAn() ∧ ¬ego/schreibt ∧ ego/schreibwillige == 0
         {
@@ -426,7 +426,7 @@ impl Http2Verbindung
     }
 
     ## Bevor die Verbindung schließt: Alles soll noch hinaus, auch wenn gerade ein anderer Faden schreibt
-    SpüleAlles || (*ego; frist | Frist)
+    AllesDurchlüften || (*ego; frist | Frist)
     {
         solange ego/StehtAn() ∧ ¬frist/IstAbgelaufen()
         {
@@ -436,7 +436,7 @@ impl Http2Verbindung
     }
 
     ## Schreibt für den Strom, bis alles bis `ziel` draußen ist
-    SpüleBis || (*ego; s | *Http2Strom; ziel | N64) -> Fehler
+    DurchlüftenBis || (*ego; s | *Http2Strom; ziel | N64) -> Fehler
     {
         ego/schreibwillige += 1.
         status | Fehler = /KeinFehler.
@@ -453,7 +453,7 @@ impl Http2Verbindung
             wenn ego/hängt ∧ ¬ego/schreibt { ego/AllesHolen(s). }
         }
         ego/schreibwillige -= 1.
-        ego/SpüleRest().
+        ego/RestDurchlüften().
         ergo status.
     }
 
@@ -530,7 +530,7 @@ impl Http2Verbindung
     {
         ego/leser = /Etwas(s).
         ego/angestoßen = unwahr.
-        ego/SpüleRest().
+        ego/RestDurchlüften().
         bis | Frist = frist.
         ## Beim Wegschreiben war die Sperre offen
         wenn ego/angestoßen ∨ s/Hindernis()/IstNio() { bis = Frist/In({}). }
@@ -556,7 +556,7 @@ impl Http2Verbindung
         wenn (status/IstIo() ∧ n == 0) ∨ status == /UnerwartetesEnde { status = /VerbindungGetrennt. }
         wenn status/IstNio() ∧ status != /Zeitüberschreitung { ego/Scheitern(status). }
         ego/leser = /Nichts.
-        ego/SpüleRest().
+        ego/RestDurchlüften().
     }
 
     ## Verteilt, was schon angekommen ist, ohne auf mehr zu warten
@@ -1018,7 +1018,7 @@ impl Http2Verbindung
             ego/Zurücksetzen(s/nummer; grund).
         }
         wenn ego/IstAnnahme() { ego/Verbuchen(s). }
-        ego/SpüleRest().
+        ego/RestDurchlüften().
         ego/Weitergeben().
         ego/ruht_seit = Uhr/Starten().
         ego/ruht_bis = Frist/In(Zeitspanne/AusSekunden(HTTP_FREI_BIS)).
@@ -1039,7 +1039,7 @@ impl Http2Verbindung
         wenn letzter ∧ ego/fehler/IstIo()
         {
             ego/Verabschieden().
-            ego/SpüleRest().
+            ego/RestDurchlüften().
         }
         ego/sperre/Entsperren().
         wenn ¬letzter { ergo. }
@@ -1255,7 +1255,7 @@ impl Http2Strom
         }
         v/nächste_nummer += 2.
         wenn v/nächste_nummer >= HTTP2_NUMMERN { v/geht = wahr. }
-        ergo v/SpüleBis(ego; v/angehängt).
+        ergo v/DurchlüftenBis(ego; v/angehängt).
     }
 
     ## Legt den Kopf einer Antwort in den Ausgang; hinaus geht er mit dem, was danach kommt, oder mit `Hinaus`
@@ -1275,7 +1275,7 @@ impl Http2Strom
         v/sperre/Sperren().
         final v/sperre/Entsperren().
         ego/Voran().
-        ergo v/SpüleBis(ego; v/angehängt).
+        ergo v/DurchlüftenBis(ego; v/angehängt).
     }
 
     ## Nur unter der Sperre: Nimmt uns die Gegenseite noch etwas ab?
@@ -1323,7 +1323,7 @@ impl Http2Strom
             ego/sendefenster -= G64(n).
             v/sendefenster -= G64(n).
             rest = rest[n..].
-            v/SpüleBis(ego; v/angehängt) oder_ergo.
+            v/DurchlüftenBis(ego; v/angehängt) oder_ergo.
         }
         ergo /KeinFehler.
     }
@@ -1411,7 +1411,7 @@ impl LeserQuelle für Http2Strom
             ego/empfangsfenster += ego/verbraucht.
             ego/verbraucht = 0.
         }
-        v/SpüleRest().
+        v/RestDurchlüften().
         ergo n; /KeinFehler.
     }
 }

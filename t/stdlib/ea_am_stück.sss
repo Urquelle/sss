@@ -87,7 +87,7 @@ PufferSchreiberRänder || ()
     n4; f4 |= p/SchreibeRoh({}).
     PrüfeWahr(f4/IstIo(); »voll, nichts: kein Fehler«).
     PrüfeGleich(n4; N64(0); »voll, nichts«).
-    PrüfeGleich(p/spülungen; N64(5); »jeder Aufruf zählt«).
+    PrüfeGleich(p/durchlüftungen; N64(5); »jeder Aufruf zählt«).
 
     ## Mitten hinein: die Länge bleibt
     stelle; f5 |= p/Springe(3; /Anfang).
@@ -117,26 +117,26 @@ SchreiberRänder || ()
     ziel | PufferSchreiber = PufferSchreiber/Neu(roh).
     s | Schreiber = Schreiber/Neu(&ziel; puffer).
 
-    ## Ein voller Puffer wird erst gespült, wenn das nächste Byte kommt
+    ## Ein voller Puffer wird erst durchgelüftet, wenn das nächste Byte kommt
     PrüfeWahr(s/SchreibeAlle(bytes[..4])/IstIo(); »voll«).
-    PrüfeGleich(ziel/spülungen; N64(0); »voll: noch nicht gespült«).
+    PrüfeGleich(ziel/durchlüftungen; N64(0); »voll: noch nicht durchgelüftet«).
     PrüfeWahr(s/SchreibeAlle({})/IstIo(); »nichts«).
-    PrüfeGleich(ziel/spülungen; N64(0); »nichts: nicht gespült«).
+    PrüfeGleich(ziel/durchlüftungen; N64(0); »nichts: nicht durchgelüftet«).
     PrüfeWahr(s/SchreibeAlle(bytes[4..5])/IstIo(); »eins mehr«).
-    PrüfeGleich(ziel/spülungen; N64(1); »eins mehr: gespült«).
+    PrüfeGleich(ziel/durchlüftungen; N64(1); »eins mehr: durchgelüftet«).
     PrüfeWahr(s/SchreibeAlle(bytes[5..])/IstIo(); »über mehrere Puffer«).
-    PrüfeGleich(ziel/spülungen; N64(2); »über mehrere Puffer: gespült«).
+    PrüfeGleich(ziel/durchlüftungen; N64(2); »über mehrere Puffer: durchgelüftet«).
     PrüfeGleich(s/ende; N64(3); »Rest im Puffer«).
-    PrüfeWahr(s/Spüle()/IstIo(); »Spüle«).
+    PrüfeWahr(s/Durchlüften()/IstIo(); »Durchlüften«).
     PrüfeBytes(ziel/Inhalt(); bytes; »Schreiber: Bytes«).
 
     ## Eine Quelle, die weniger nimmt als angeboten
     zäh | Zähes = { /ziel = PufferSchreiber/Neu(roh); /stück = 3; /erlaubt = 100 }.
     s2 | Schreiber = Schreiber/Neu(&zäh; puffer).
     PrüfeWahr(s2/SchreibeAlle(bytes)/IstIo(); »zäh«).
-    PrüfeWahr(s2/Spüle()/IstIo(); »zäh: Spüle«).
+    PrüfeWahr(s2/Durchlüften()/IstIo(); »zäh: Durchlüften«).
     PrüfeBytes(zäh/ziel/Inhalt(); bytes; »zäh: Bytes«).
-    PrüfeGleich(zäh/ziel/spülungen; N64(5); »zäh: Aufrufe«).
+    PrüfeGleich(zäh/ziel/durchlüftungen; N64(5); »zäh: Aufrufe«).
 
     ## Der Fehler der Quelle kommt an, der Puffer ist danach leer
     kaputt | Zähes = { /ziel = PufferSchreiber/Neu(roh); /stück = 4; /erlaubt = 1 }.
@@ -210,7 +210,7 @@ Großes || ()
         ziel | PufferSchreiber = PufferSchreiber/Neu(großes_ziel).
         s | Schreiber = Schreiber/Neu(&ziel; großer_puffer).
         PrüfeWahr(s/SchreibeAlle(große_quelle)/IstIo(); »großes Stück: Schreiber«).
-        PrüfeWahr(s/Spüle()/IstIo(); »großes Stück: Spüle«).
+        PrüfeWahr(s/Durchlüften()/IstIo(); »großes Stück: Durchlüften«).
     }
     für i | 0..64 { PrüfeGleich(großes_ziel[i * 4096 + i]; N8(i + 1); »Schreiber: Bytes«). }
 

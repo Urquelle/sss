@@ -152,7 +152,7 @@ impl TlsSitzung
 {
     ## Schickt alles, was hinaus soll. Läuft die Frist mittendrin ab, geht es beim nächsten Mal genau dort weiter, sonst
     ## könnte die Gegenseite nichts mehr entschlüsseln.
-    Spüle || (*ego; p | *NetzPlatz) -> Fehler
+    Durchlüften || (*ego; p | *NetzPlatz) -> Fehler
     {
         solange wahr
         {
@@ -175,7 +175,7 @@ impl TlsSitzung
     }
 
     ## Beim Lesen kann etwas für die Gegenseite anfallen, etwa ein neuer Schlüssel. Schreibt gerade jemand, nimmt er es mit.
-    NebenherSpülen || (*ego; p | *NetzPlatz)
+    NebenherDurchlüften || (*ego; p | *NetzPlatz)
     {
         ego/rechnen/Sperren().
         etwas | Bool = ego/bs/ausgang/länge > 0.
@@ -187,7 +187,7 @@ impl TlsSitzung
         p/sperre/Entsperren().
         wenn ¬frei { ergo. }
         ## Scheitert es, merkt das der nächste, der schreibt
-        ego/Spüle(p).
+        ego/Durchlüften(p).
         NetzSchreibenAufhören(p).
     }
 
@@ -215,7 +215,7 @@ impl TlsSitzung
         {
             schritt; status |= TlsBsHandschlag(&ego/bs).
             ## Scheitert er, steht im Ausgang, warum
-            gesendet | Fehler = ego/Spüle(p).
+            gesendet | Fehler = ego/Durchlüften(p).
             wenn status/IstNio() { ergo status. }
             wenn gesendet/IstNio() { ergo gesendet. }
             wenn schritt == /Fertig { ergo /KeinFehler. }
@@ -292,7 +292,7 @@ impl NetzAufsatz für TlsSitzung
             ego/rechnen/Sperren().
             n; schritt; status |= TlsBsLese(&ego/bs; ziel).
             ego/rechnen/Entsperren().
-            ego/NebenherSpülen(p).
+            ego/NebenherDurchlüften(p).
             weiche schritt
             {
                 /Fertig => { ergo n; /KeinFehler. }
@@ -314,7 +314,7 @@ impl NetzAufsatz für TlsSitzung
     ## Aufruf schickt zuerst den Rest.
     Schreibe || (*ego; p | *NetzPlatz; daten | []N8) -> (anzahl | N64; fehler | Fehler)
     {
-        alt | Fehler = ego/Spüle(p).
+        alt | Fehler = ego/Durchlüften(p).
         wenn alt/IstNio() { ergo 0; alt. }
         fertig | N64 = 0.
         solange fertig < daten/länge
@@ -325,7 +325,7 @@ impl NetzAufsatz für TlsSitzung
             ego/rechnen/Entsperren().
             wenn status/IstNio() { ergo fertig; status. }
             fertig = bis.
-            status = ego/Spüle(p).
+            status = ego/Durchlüften(p).
             wenn status/IstNio() { ergo fertig; status. }
         }
         ergo fertig; /KeinFehler.
@@ -337,7 +337,7 @@ impl NetzAufsatz für TlsSitzung
         status | Fehler = TlsBsVerabschiede(&ego/bs).
         ego/rechnen/Entsperren().
         wenn status/IstNio() { ergo status. }
-        ergo ego/Spüle(p).
+        ergo ego/Durchlüften(p).
     }
 
     IstLeer || (*ego) -> Bool

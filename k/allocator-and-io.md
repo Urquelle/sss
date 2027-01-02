@@ -99,7 +99,7 @@ High-level methods on `impl Schreiber`:
 - `SchreibeByte || (*ego; b | N8) -> Option[IoFehler]`
 - `SchreibeText || (*ego; t | Text) -> Option[IoFehler]`
 - `Formatiere || (*ego; ...)` *(integrated with #22 Text Formatting)*
-- `Spüle || (*ego) -> Option[IoFehler]` *(Flush remaining buffered bytes)*
+- `Durchlüften || (*ego) -> Option[IoFehler]` *(Flush remaining buffered bytes)*
 
 ### 2.2 `Leser` (Buffered Reader)
 

@@ -18,7 +18,7 @@ Ausführen || () -> G32
     ziel_quelle |= PufferSchreiber/Neu(ziel_roh).
     schreiber |= Schreiber/Neu(&ziel_quelle; schreib_puffer).
     _e1 |= schreiber/SchreibeN32(123456).
-    _e2 |= schreiber/Spüle().                    ## den Rest hinausschreiben
+    _e2 |= schreiber/Durchlüften().                    ## den Rest hinausschreiben
 
     lese_puffer | [4]N8.
     lese_quelle |= PufferLeser/Neu(ziel_quelle/Inhalt()).
@@ -80,7 +80,7 @@ Ausführen || () -> G32
 
 | Typ | Zweck |
 |---|---|
-| `Schreiber` | gepufferter Schreiber über einer `SchreiberQuelle`: `Neu(quelle; puffer)`, `Spüle`, `SchreibeByte`, `SchreibeAlle`, `SchreibeN32`; selbst eine `SchreiberQuelle` |
+| `Schreiber` | gepufferter Schreiber über einer `SchreiberQuelle`: `Neu(quelle; puffer)`, `Durchlüften`, `SchreibeByte`, `SchreibeAlle`, `SchreibeN32`; selbst eine `SchreiberQuelle` |
 | `Leser` | gepufferter Leser über einer `LeserQuelle`: `Neu(quelle; puffer)`, `Nachfüllen`, `LeseByte`, `LeseGenau`, `LeseN32` |
 | `PufferSchreiber` | schreibt in einen eigenen Puffer: `Neu(ziel)`, `Inhalt()`; auch `Suchbar` |
 | `PufferLeser` | liest aus eigenen Bytes: `Neu(quelle)`; auch `Suchbar` |

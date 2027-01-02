@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **`Spüle` heißt jetzt `Durchlüften` (`std/ea.sss`, `std/http.sss`, `sss-pt9g`):** Das gilt für `Schreiber`, `Ausgabesammler` und die Antwort als Strom (`a/Durchlüften()` nach `a/Beginne(…)`). Der Zähler im `PufferSchreiber` heißt `durchlüftungen` statt `spülungen`. Programme, die den alten Namen rufen, müssen angepasst werden; sonst ändert sich nichts.
+
 ## [0.69.0] - 2027-01-02
 
 ### Hinzugefügt

@@ -253,7 +253,7 @@ impl Http2Verbindung
             }
             wenn ruht ∧ ¬ego/HatStröme() ∧ ego/block_nummer == 0 ∧ ego/ruht_bis/IstAbgelaufen() { ego/auslaufen = wahr. }
         }
-        ego/SpüleAlles(Frist/In(Zeitspanne/AusSekunden(HTTP_AUSKLANG))).
+        ego/AllesDurchlüften(Frist/In(Zeitspanne/AusSekunden(HTTP_AUSKLANG))).
         hört_uns | Bool = ego/grund != Http2Grund/KEINER ∨ (ego/geht ∧ ego/schreibfehler/IstIo()).
         ## Was jetzt noch läuft, erreicht niemanden mehr
         ego/Scheitern(/VerbindungGetrennt).

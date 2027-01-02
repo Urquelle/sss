@@ -319,8 +319,8 @@ Rejected: fetching requests in a loop of one's own (keep-alive would need the ne
 ### 11.2 Answering
 
 - `Antworte(status)`, or `Antworte(status; inhaltstyp; daten)` with `[]N8` or `Text`, sends everything with `Content-Length`.
-- `Beginne(status; inhaltstyp)` returns a `*dyn SchreiberQuelle`; the answer goes out chunked and buffered, `Spüle()` sends at once. The library ends it when the Steuerung returns. If the Steuerung fails in the middle, the connection is cut without the final chunk, so the other side notices. A returned `*dyn` cannot have a default value, so with an error `Beginne` returns a writer that only reports it.
-- An error while sending a stream stays: every later write and `Spüle` report it.
+- `Beginne(status; inhaltstyp)` returns a `*dyn SchreiberQuelle`; the answer goes out chunked and buffered, `Durchlüften()` sends at once. The library ends it when the Steuerung returns. If the Steuerung fails in the middle, the connection is cut without the final chunk, so the other side notices. A returned `*dyn` cannot have a default value, so with an error `Beginne` returns a writer that only reports it.
+- An error while sending a stream stays: every later write and `Durchlüften` report it.
 - `SetzeAntwortkopf` comes before both. `Content-Type` and `Date` are `UngültigesArgument` there, like the lengths and `Connection`. An error stays, too: `Antworte` and `Beginne` then report it and send nothing. A second answer reports `BereitsVorhanden`.
 - Returning without an answer is a 500, unlike the empty 200 in Go, which hides forgotten branches. An empty answer is `Antworte(204)`.
 - For `HEAD` the library leaves out the body.
