@@ -739,6 +739,120 @@ vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
     bis_betriebssystem_speicher_freigeben(lauf);
 }
 
+// --- Faden einer Sitzung -----------------------------------------------------------------------
+
+// Führt alle Eingaben einer Sitzung aus. C merkt sich manches je Faden: wer eine pthread_rwlock_t zum Schreiben gesperrt
+// hat, `errno`, unter Windows die Fenster. Mit einem eigenen Faden je Eingabe passte das in der nächsten nicht mehr.
+typedef struct SPF_vm_sitzungsfaden_t
+{
+    BIS_faden_t os;
+    BIS_sperre_t sperre;
+    BIS_bedingung_t geändert;
+    BIS_faden_fn aufgabe; // NULL: wartet auf die nächste
+    void* kontext;
+    w32 beenden; // nach der laufenden Aufgabe
+} SPF_vm_sitzungsfaden_t;
+
+static void
+vm_sitzungsfaden_einstieg(void* kontext)
+{
+    SPF_vm_sitzungsfaden_t* f = (SPF_vm_sitzungsfaden_t*)kontext;
+    bis_bs_sperre_sperren(&f->sperre);
+    for (;;)
+    {
+        while (f->aufgabe == NULL && !f->beenden)
+        {
+            bis_bs_bedingung_warten(&f->geändert, &f->sperre);
+        }
+        if (f->aufgabe == NULL)
+        {
+            break;
+        }
+        bis_bs_sperre_entsperren(&f->sperre);
+        f->aufgabe(f->kontext);
+        bis_bs_sperre_sperren(&f->sperre);
+        f->aufgabe = NULL;
+        bis_bs_bedingung_wecken_alle(&f->geändert);
+    }
+    bis_bs_sperre_entsperren(&f->sperre);
+}
+
+// NULL: Es gibt keine Fäden oder keinen mehr
+static SPF_vm_sitzungsfaden_t*
+vm_sitzungsfaden_starten(void)
+{
+    SPF_vm_sitzungsfaden_t* f = bis_bs_hat_fäden()
+        ? (SPF_vm_sitzungsfaden_t*)vm_lauf_anfordern(sizeof(SPF_vm_sitzungsfaden_t)) : NULL;
+    if (f == NULL)
+    {
+        return NULL;
+    }
+    bis_bs_sperre_init(&f->sperre);
+    bis_bs_bedingung_init(&f->geändert);
+    if (!bis_bs_faden_starten(&f->os, vm_sitzungsfaden_einstieg, f))
+    {
+        bis_bs_bedingung_zerstören(&f->geändert);
+        bis_bs_sperre_zerstören(&f->sperre);
+        bis_betriebssystem_speicher_freigeben(f);
+        return NULL;
+    }
+    return f;
+}
+
+// Die vorige Aufgabe muss fertig sein
+static void
+vm_sitzungsfaden_geben(SPF_vm_sitzungsfaden_t* f, BIS_faden_fn aufgabe, void* kontext)
+{
+    bis_bs_sperre_sperren(&f->sperre);
+    f->kontext = kontext;
+    f->aufgabe = aufgabe;
+    bis_bs_bedingung_wecken_alle(&f->geändert);
+    bis_bs_sperre_entsperren(&f->sperre);
+}
+
+static void
+vm_sitzungsfaden_warten(SPF_vm_sitzungsfaden_t* f)
+{
+    bis_bs_sperre_sperren(&f->sperre);
+    while (f->aufgabe != NULL)
+    {
+        bis_bs_bedingung_warten(&f->geändert, &f->sperre);
+    }
+    bis_bs_sperre_entsperren(&f->sperre);
+}
+
+// Steckt er noch in einer Aufgabe, endet er danach von selbst, und `f` bleibt absichtlich belegt
+static void
+vm_sitzungsfaden_beenden(SPF_vm_sitzungsfaden_t* f)
+{
+    if (f == NULL)
+    {
+        return;
+    }
+    bis_bs_sperre_sperren(&f->sperre);
+    w32 hängt = f->aufgabe != NULL;
+    f->beenden = true;
+    bis_bs_bedingung_wecken_alle(&f->geändert);
+    bis_bs_sperre_entsperren(&f->sperre);
+    if (hängt)
+    {
+        return;
+    }
+    bis_bs_faden_warten(&f->os);
+    bis_bs_bedingung_zerstören(&f->geändert);
+    bis_bs_sperre_zerstören(&f->sperre);
+    bis_betriebssystem_speicher_freigeben(f);
+}
+
+static w32
+vm_sitzungsfaden_hängt(SPF_vm_sitzungsfaden_t* f)
+{
+    bis_bs_sperre_sperren(&f->sperre);
+    w32 erg = f->aufgabe != NULL;
+    bis_bs_sperre_entsperren(&f->sperre);
+    return erg;
+}
+
 // --- Hauptfaden eines Laufs mit Fäden ----------------------------------------------------------
 
 typedef struct SPF_vm_haupt_t
@@ -827,8 +941,9 @@ vm_haupt_einstieg(void* kontext)
 
 // Führt einen fertig vorbereiteten Lauf aus und räumt ihn ab. Für REPL und Bibliothek läuft auch
 // `Ausführen` in einem eigenen Faden, damit selbst ein hängender Hauptfaden aufgegeben werden kann.
+// Mit `sitzungsfaden` in diesem; danach hängt er vielleicht.
 static SPF_backend_ergebnis_t
-vm_lauf_ausführen(SPF_vm_lauf_t* lauf, g32 start_id, n64 sp, n64 umgebung_adr)
+vm_lauf_ausführen(SPF_vm_lauf_t* lauf, g32 start_id, n64 sp, n64 umgebung_adr, SPF_vm_sitzungsfaden_t* sitzungsfaden)
 {
     SPF_backend_ergebnis_t erg = { .erfolgreich = false, .fehler_text = bis_text("VM: Kein Speicher für Fäden") };
     BIS_speicher_t* speicher = lauf->speicher;
@@ -848,8 +963,12 @@ vm_lauf_ausführen(SPF_vm_lauf_t* lauf, g32 start_id, n64 sp, n64 umgebung_adr)
     haupt->start_id = start_id;
 
     w32 aufgegeben = false;
-    if (lauf->opt.beende_prozess ||
-        !bis_bs_faden_starten(&haupt->faden.os, vm_haupt_einstieg, haupt))
+    if (sitzungsfaden != NULL)
+    {
+        vm_sitzungsfaden_geben(sitzungsfaden, vm_haupt_einstieg, haupt);
+    }
+    if (sitzungsfaden == NULL &&
+        (lauf->opt.beende_prozess || !bis_bs_faden_starten(&haupt->faden.os, vm_haupt_einstieg, haupt)))
     {
         vm_haupt_einstieg(haupt);
     }
@@ -864,7 +983,11 @@ vm_lauf_ausführen(SPF_vm_lauf_t* lauf, g32 start_id, n64 sp, n64 umgebung_adr)
 
         BIS_betriebssystem_t bs = bis_bs();
         aufgegeben = !vm_faden_abfangen(&haupt->faden, bis_bs_zeit_ns(&bs) + SPF_VM_AUFGEBEN_NS);
-        if (!aufgegeben)
+        if (!aufgegeben && sitzungsfaden != NULL)
+        {
+            vm_sitzungsfaden_warten(sitzungsfaden);
+        }
+        else if (!aufgegeben)
         {
             bis_bs_faden_warten(&haupt->faden.os);
         }

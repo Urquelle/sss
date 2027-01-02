@@ -4281,7 +4281,7 @@ spf_vm_ausführen(
     {
         lauf->profil = profil;
         lauf->aufgegeben = &aufgegeben;
-        erg = vm_lauf_ausführen(lauf, start_id, sp, standard_umg);
+        erg = vm_lauf_ausführen(lauf, start_id, sp, standard_umg, NULL);
     }
     else
     {

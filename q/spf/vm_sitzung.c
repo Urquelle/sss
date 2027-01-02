@@ -46,6 +46,7 @@ struct SPF_vm_sitzung_t
     w32 hat_fäden;
     w32 hat_fasern;
     w32 aufgegeben;     // ein hängender Faden benutzt Speicher und Programm weiter
+    SPF_vm_sitzungsfaden_t* faden; // NULL: noch kein Stück hat C erreicht
 };
 
 // Nummern des neuen Stücks -> Nummern der Sitzung
@@ -88,7 +89,13 @@ spf_vm_sitzung_speicher(SPF_vm_sitzung_t* sitzung)
 void
 spf_vm_sitzung_freigeben(SPF_vm_sitzung_t* sitzung)
 {
-    if (sitzung == NULL || sitzung->aufgegeben)
+    if (sitzung == NULL)
+    {
+        return;
+    }
+    vm_sitzungsfaden_beenden(sitzung->faden);
+    sitzung->faden = NULL;
+    if (sitzung->aufgegeben)
     {
         return;
     }
@@ -560,6 +567,27 @@ vm_sitzung_speicher_anlegen(SPF_vm_sitzung_t* s)
     return true;
 }
 
+typedef struct SPF_vm_sitzung_ruf_t
+{
+    BIS_speicher_t* speicher;
+    SPF_vm_sitzung_t* sitzung;
+    n64 mem_größe;
+    n64 sp;
+    n64 umgebung;
+    n64 max_schritte;
+    SPF_backend_optionen_t optionen;
+    SPF_backend_ergebnis_t ergebnis;
+} SPF_vm_sitzung_ruf_t;
+
+static void
+vm_sitzung_ohne_fäden(void* kontext)
+{
+    SPF_vm_sitzung_ruf_t* r = (SPF_vm_sitzung_ruf_t*)kontext;
+    SPF_vm_programm_t* prog = &r->sitzung->prog;
+    r->ergebnis = vm_ohne_fäden_ausführen(r->speicher, prog, prog->haupt_routine_id, r->sitzung->mem, r->mem_größe, r->sp,
+        r->umgebung, r->max_schritte, false, r->optionen);
+}
+
 SPF_backend_ergebnis_t
 spf_vm_sitzung_ausführen(
     BIS_speicher_t* speicher, SPF_vm_sitzung_t* s, void* artefakt, g32 start_id, SPF_backend_optionen_t optionen)
@@ -635,6 +663,12 @@ spf_vm_sitzung_ausführen(
     n64 umgebung = vm_adresse(s->mem, SPF_VM_SITZUNG_DATEN);
     n64 sp = SPF_VM_SITZUNG_STAPEL;
     n64 mem_größe = sp + SPF_VM_STANDARD_SPEICHER_GRÖSSE;
+    // Ohne C ist es gleich, welcher Faden rechnet
+    w32 im_sitzungsfaden = mit_fäden || optionen.fremd != NULL;
+    if (im_sitzungsfaden && s->faden == NULL)
+    {
+        s->faden = vm_sitzungsfaden_starten();
+    }
     if (mit_fäden)
     {
         SPF_vm_lauf_t* lauf = vm_lauf_erstellen(
@@ -647,13 +681,35 @@ spf_vm_sitzung_ausführen(
         {
             lauf->aufgegeben = &s->aufgegeben;
             spf_fremd_vorbereiten(optionen.fremd);
-            erg = vm_lauf_ausführen(lauf, prog->haupt_routine_id, sp, umgebung);
+            erg = vm_lauf_ausführen(lauf, prog->haupt_routine_id, sp, umgebung, s->faden);
         }
     }
     else
     {
-        erg = vm_ohne_fäden_ausführen(speicher, prog, prog->haupt_routine_id, s->mem, mem_größe, sp, umgebung,
-            max_schritte, false, optionen);
+        SPF_vm_sitzung_ruf_t ruf = { .speicher = speicher, .sitzung = s, .mem_größe = mem_größe, .sp = sp,
+            .umgebung = umgebung, .max_schritte = max_schritte, .optionen = optionen };
+        if (im_sitzungsfaden && s->faden != NULL)
+        {
+            vm_sitzungsfaden_geben(s->faden, vm_sitzung_ohne_fäden, &ruf);
+            vm_sitzungsfaden_warten(s->faden);
+        }
+        else
+        {
+            vm_sitzung_ohne_fäden(&ruf);
+        }
+        erg = ruf.ergebnis;
+    }
+
+    w32 ersetzen = s->faden != NULL && vm_sitzungsfaden_hängt(s->faden);
+#if defined(_WIN32)
+    // Ein abgebrochener Lauf kann einen überlappten Aufruf zurücklassen, der noch in den Speicher der Sitzung schriebe.
+    // Windows bricht ihn ab, wenn der Faden endet
+    ersetzen = ersetzen || !erg.erfolgreich;
+#endif
+    if (ersetzen)
+    {
+        vm_sitzungsfaden_beenden(s->faden);
+        s->faden = NULL;
     }
 
     // Die IR, die Bäume von Code und die Tabelle der Texte leben nur so lange wie `speicher`

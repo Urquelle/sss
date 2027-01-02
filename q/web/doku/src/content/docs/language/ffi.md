@@ -222,7 +222,9 @@ e/sss --backend x64 -c -o e/rechner.o --dekl e/rechner.h rechner.sss        # st
   hindurch zurück und beendet den Prozess sofort mit der Meldung und dem Rückgabewert 1.
 
 :::note
-In der REPL läuft jeder fremde Aufruf einmal, und Speicher von C bleibt über die Eingaben hinweg gültig.
+In der REPL läuft jeder fremde Aufruf einmal, und Speicher von C bleibt über die Eingaben hinweg gültig. Alle Eingaben
+laufen auf demselben Faden, auch was C sich je Faden merkt, gilt also weiter. Einen neuen Faden gibt es unter Windows nach
+einem Laufzeitfehler, sonst nur, wenn der alte in C hängt.
 Der [Playground](/sss/playground/) kann keine Bibliotheken laden, eigene fremde Aufrufe gibt es dort also nicht.
 Die wenigen C-Funktionen, die die Standardbibliothek braucht (Speicher, Uhr, Ausgabe), sind eingebaut.
 :::

@@ -225,7 +225,9 @@ e/sss --backend x64 -c -o e/rechner.o --dekl e/rechner.h rechner.sss        # st
   and ends the process immediately with the message and exit code 1.
 
 :::note
-In the REPL each foreign call runs once, and C memory stays valid across inputs.
+In the REPL each foreign call runs once, and C memory stays valid across inputs. All inputs run on the same thread, so
+what C keeps per thread stays valid too. A new thread is used on Windows after a runtime error, otherwise only if the
+old one hangs in C.
 In the [playground](/sss/playground/en/) no libraries can be loaded, so your own foreign calls are not available.
 The few C functions the standard library needs (memory, clock, output) are built in.
 :::

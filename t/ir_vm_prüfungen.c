@@ -456,6 +456,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("REPL: Fasern in mehreren Eingaben"), ir_vm_prüfer_repl_fasern_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("REPL: ein Faden für alle Eingaben"), ir_vm_prüfer_repl_ein_faden_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Zustand bleibt, Altes läuft nicht noch einmal"), ir_vm_prüfer_repl_zustand_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL: Module bleiben zwischen Eingaben analysiert"), ir_vm_prüfer_repl_vorspann_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variante Tagged Union, weiche-Ausdruck, wert & @Escape"), ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen, ausgabe);
@@ -1375,25 +1376,90 @@ ir_vm_prüfer_repl_vorspann_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
     return prüfung_ergebnis_erfolg();
 }
 
-Prüfung_Ergebnis
-ir_vm_prüfer_repl_fasern_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+typedef struct
 {
-    (void)schöpfer;
-    (void)prüfer;
+    const char* zeile;
+    const char* ausgabe; // NULL, wenn die Eingabe scheitern soll
+} ir_vm_repl_schritt_t;
+
+static Prüfung_Ergebnis
+ir_vm_repl_schritte_prüfen(const ir_vm_repl_schritt_t* schritte, size_t anzahl)
+{
     BIS_speicher_t dauer = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t flüchtig = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     SPF_repl_t* repl = spf_repl_erstellen(&dauer);
     spf_repl_init(&dauer, &flüchtig, bis_bs(), repl);
     repl->fremd = spf_fremd_erstellen(&dauer);
+    for (size_t i = 0; i < anzahl; ++i)
+    {
+        SPF_ausgabe_puffer_t puffer = {0};
+        bis_sf_init(&puffer);
+        SPF_repl_ergebnis_t erg = spf_repl_zeile_ausführen(repl, bis_text((char*)schritte[i].zeile), NULL, &puffer);
+        TEST_ANNAHME_GL_G32(schritte[i].ausgabe != NULL, erg.erfolgreich, (char*)schritte[i].zeile);
+        if (schritte[i].ausgabe != NULL)
+        {
+            bis_sf_hinzufügen(&dauer, &puffer, '\0');
+            TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puffer, 0), schritte[i].ausgabe), (char*)schritte[i].zeile);
+        }
+    }
+    spf_repl_freigeben(repl);
+    spf_fremd_freigeben(repl->fremd);
+    bis_speicher_arena_zerstören(&flüchtig);
+    bis_speicher_arena_zerstören(&dauer);
+    return prüfung_ergebnis_erfolg();
+}
 
-    // `ausgabe`: NULL, wenn die Eingabe scheitern soll
-    static const struct { const char* zeile; const char* ausgabe; } schritte[] = {
+// Alle Eingaben laufen auf demselben Faden (sss-nnjg): glibc erkennt den Schreiber einer pthread_rwlock_t daran
+Prüfung_Ergebnis
+ir_vm_prüfer_repl_ein_faden_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    static const ir_vm_repl_schritt_t schritte[] = {
+#if defined(_WIN32)
+        { "C || fremd \"kernel32\" { GetCurrentThreadId || () -> N32. }", "" },
+        { "Dieser || () -> N64 { ergo C/GetCurrentThreadId(). }", "" },
+#else
+        { "C || fremd \"c\" { pthread_self || () -> N64. }", "" },
+        { "Dieser || () -> N64 { ergo C/pthread_self(). }", "" },
+#endif
+        { "faden | N64 = Dieser().", "" },
+        { "Dieser() == faden", "wahr\n" },
+        { "#import \"std/kern.sss\".", "" },
+        { "#import \"std/parallel.sss\".", "" },
+        { "Dieser() == faden", "wahr\n" }, // auch, wenn erst jetzt Fäden dazukommen
+        { "rw | LeseSchreibSperre = {}.", "" },
+        { "rw/SchreibenSperren()", "nichts\n" },
+        { "rw/SchreibenEntsperren()", "nichts\n" },
+        { "rw/LesenSperren()", "nichts\n" },
+        { "rw/LesenEntsperren()", "nichts\n" },
+        { "rw/SchreibenSperren()", "nichts\n" },
+        { "annahme(faden == 0).", NULL }, // ein Laufzeitfehler dazwischen
+        { "rw/SchreibenEntsperren()", "nichts\n" },
+        { "rw/LesenSperren()", "nichts\n" },
+        { "rw/LesenEntsperren()", "nichts\n" },
+        // Hängt er in C, bekommt die Sitzung einen neuen
+        { "Panisch || (x | *N64) { annahme(*x == 0). }", "" },
+        { "Hänge || () { f |= Starten(Panisch; &faden). Schlafen(20000). }", "" },
+        { "Hänge()", NULL },
+        { "faden = Dieser().", "" },
+        { "Dieser() == faden", "wahr\n" },
+    };
+    return ir_vm_repl_schritte_prüfen(schritte, sizeof(schritte) / sizeof(schritte[0]));
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_repl_fasern_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    static const ir_vm_repl_schritt_t schritte[] = {
         { "#import \"std/kern.sss\".", "" },
         { "#import \"std/parallel.sss\".", "" },
         { "s | Sperre = {}.", "" },
         { "s/Sperren()", "nichts\n" }, // noch ohne Fasern im Programm
         { "s/Entsperren()", "nichts\n" },
-        // Auch danach muss sie mit Fasern noch frei sein (sss-pj00). In einer Routine, weil jede Eingabe einen eigenen Faden hat
+        // Auch danach muss sie mit Fasern noch frei sein (sss-pj00)
         { "rw | LeseSchreibSperre = {}.", "" },
         { "Hin || () { für i | 0..2 { rw/SchreibenSperren(). rw/SchreibenEntsperren(). rw/LesenSperren(). rw/LesenEntsperren(). } "
           "rw/SchreibenSperren(). rw/SchreibenEntsperren(). }", "" },
@@ -1416,22 +1482,7 @@ ir_vm_prüfer_repl_fasern_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr�
         { "Scheitere()", NULL },
         { "Viele()", "900\n" },
     };
-    for (size_t i = 0; i < sizeof(schritte) / sizeof(schritte[0]); ++i)
-    {
-        SPF_ausgabe_puffer_t puffer = {0};
-        bis_sf_init(&puffer);
-        SPF_repl_ergebnis_t erg = spf_repl_zeile_ausführen(repl, bis_text((char*)schritte[i].zeile), NULL, &puffer);
-        TEST_ANNAHME_GL_G32(schritte[i].ausgabe != NULL, erg.erfolgreich, (char*)schritte[i].zeile);
-        if (schritte[i].ausgabe != NULL)
-        {
-            bis_sf_hinzufügen(&dauer, &puffer, '\0');
-            TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puffer, 0), schritte[i].ausgabe), (char*)schritte[i].zeile);
-        }
-    }
-    spf_fremd_freigeben(repl->fremd);
-    bis_speicher_arena_zerstören(&flüchtig);
-    bis_speicher_arena_zerstören(&dauer);
-    return prüfung_ergebnis_erfolg();
+    return ir_vm_repl_schritte_prüfen(schritte, sizeof(schritte) / sizeof(schritte[0]));
 }
 
 Prüfung_Ergebnis

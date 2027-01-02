@@ -119,6 +119,7 @@ Addieren || (ziel | *?T; zuwachs | T) -> T #eingebaut.
 
 - Running a file from the command line, the process ends at once, as natively.
 - In the REPL and the library interface the process must survive. All threads get an abort flag which they see at their next instruction. A thread still blocked after 2 seconds (lock, operating system call) is abandoned, and its memory is deliberately not released.
+- In the REPL the main thread is the same for all inputs (`k/ffi.md` 5.2). An abandoned one is replaced.
 - Deadlocks are not detected. A deadlocked REPL has to be ended with Ctrl+C.
 
 **Memory:**
