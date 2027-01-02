@@ -545,7 +545,18 @@ Umlautname || ()
     adresse | Textwirt = g/Adresse(»/x«).
     breit | Textwirt = Ersetze(adresse/AlsText(); »//127«; »//１２７«).
     PrüfeWahr(breit/AlsText()/Enthält(»１２７«); »breite Ziffern«).
+    ## Einmal kam hier UngültigesFormat, die Ursache ist offen (sss-m9ex). Deshalb getrennt: erst nur die Adresse
+    *; gelesen |= Webadresse/Lese(breit/AlsText()).
+    wenn gelesen/IstNio() { #ausgabe breit/AlsText() }
+    PrüfeFehler(gelesen; /KeinFehler; »Umlautname: Adresse lesen«).
     antwort; fehler |= auftraggeber/Hole(breit/AlsText(); Bald()).
+    wenn fehler/IstNio()
+    {
+        ## Steht hier eine Anfrage, lag es an der Antwort
+        #ausgabe breit/AlsText()
+        #ausgabe g/annahmen
+        #ausgabe g/Anfrage(0)
+    }
     PrüfeFehler(fehler; /KeinFehler; »Umlautname«).
     InhaltIst(&antwort; »ja«; »Umlautname«).
     PrüfeGleich(antwort/Adresse(); adresse/AlsText(); »Umlautname«).
