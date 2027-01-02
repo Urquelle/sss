@@ -208,6 +208,24 @@ Ruhende || (d | *Dienst) -> N64
     ergo erg.
 }
 
+## So viele Verbindungen hat der Auftragnehmer, auch die, die nach ihrem Auftrag noch nicht ruhen
+Offene || (d | *Dienst) -> N64
+{
+    erg | N64 = 0.
+    weiche http_betriebe/Betreten(d/auftragnehmer/kennung)
+    {
+        /Nichts   => {}
+        /Etwas(b) =>
+        {
+            b/sperre/Sperren().
+            erg = b/bedienungen/länge.
+            b/sperre/Entsperren().
+            http_betriebe/Verlassen(d/auftragnehmer/kennung).
+        }
+    }
+    ergo erg.
+}
+
 ## Eine Verbindung, über die schon ein Auftrag ging und die jetzt auf den nächsten wartet
 Ruhende_Verbindung || (d | *Dienst; schon | N64) -> TcpVerbindung
 {
@@ -406,9 +424,9 @@ Voll || ()
     b/Freigeben().
     c/Freigeben().
 
-    ## Ruhen welche, macht die am längsten ruhende Platz
+    ## Ruhen welche, macht die am längsten ruhende Platz. Hätte noch eine von vorhin einen, müsste dafür schon `a` weichen
     uhr | Uhr = Uhr/Starten().
-    solange Ruhende(&d) > 0
+    solange Offene(&d) > 0
     {
         PrüfeWahr(uhr/Vergangen()/nanos < Zeitspanne/AusSekunden(GEDULD)/nanos; »alle weg«).
         Schlafen(1).

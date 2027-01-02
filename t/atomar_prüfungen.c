@@ -697,12 +697,16 @@ atomar_prüfer_kerne_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer
 
 // Wie bei den Prüfprogrammen der Standardbibliothek
 #define QS_FADEN_MAX_SCHRITTE 200000000ULL
+// Für Programme, die rechnen, bis ein anderer Faden drankommt: Rechnende Fasern verbrauchen 200 Mio. Schritte in rund 65 ms, und so
+// lange hält ein ausgelastetes System auch den Hauptfaden an. Fängt nur noch Hänger ab
+#define QS_FADEN_MAX_SCHRITTE_RECHNEND (100 * QS_FADEN_MAX_SCHRITTE)
 
 // Führt `quelle` in der VM aus, mit eigenem Speicher, der sofort wieder freigegeben wird (auch wenn
 // ein aufgegebener Faden noch läuft). Die Fehlermeldung bleibt bis zum nächsten Aufruf gültig.
 // Relative Importe gehen von `pfad` aus.
 static SPF_backend_ergebnis_t
-qs_faden_vm_mit(BIS_betriebssystem_t bs, const char* pfad, const char* quelle, w32 mit_erlaubnis, FILE* datenrennen)
+qs_faden_vm_mit(
+    BIS_betriebssystem_t bs, const char* pfad, const char* quelle, w32 mit_erlaubnis, FILE* datenrennen, n64 max_schritte)
 {
     static char meldung[512];
     // Ohne eigene Argumente sähe das Programm die von qs, und die Beispiele zu std/netz und std/http führten nichts vor
@@ -717,7 +721,7 @@ qs_faden_vm_mit(BIS_betriebssystem_t bs, const char* pfad, const char* quelle, w
     {
         SPF_fremd_t* fremd = mit_erlaubnis ? spf_fremd_erstellen(&sp) : NULL;
         SPF_backend_optionen_t opt = {
-            .max_schritte = QS_FADEN_MAX_SCHRITTE, .fremd = fremd, .datenrennen = datenrennen != NULL,
+            .max_schritte = max_schritte, .fremd = fremd, .datenrennen = datenrennen != NULL,
             .warnung_ausgabe = datenrennen,
             .argumente = {.daten = nur_name, .größe = sizeof(nur_name), .länge = sizeof(nur_name)} };
         erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
@@ -733,7 +737,7 @@ qs_faden_vm_mit(BIS_betriebssystem_t bs, const char* pfad, const char* quelle, w
 static SPF_backend_ergebnis_t
 qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis)
 {
-    return qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss", quelle, mit_erlaubnis, NULL);
+    return qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss", quelle, mit_erlaubnis, NULL, QS_FADEN_MAX_SCHRITTE);
 }
 
 Prüfung_Ergebnis
@@ -858,9 +862,9 @@ atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* 
 }
 
 static w32
-qs_fasern_in_vm(BIS_betriebssystem_t bs, const char* quelle, g32 code, const char* meldung)
+qs_fasern_in_vm(BIS_betriebssystem_t bs, const char* quelle, g32 code, const char* meldung, n64 max_schritte)
 {
-    SPF_backend_ergebnis_t erg = qs_faden_vm(bs, quelle, true);
+    SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss", quelle, true, NULL, max_schritte);
     w32 gut = meldung == NULL
         ? erg.erfolgreich && erg.rückgabe_ganz == code
         : !erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, meldung);
@@ -915,7 +919,7 @@ atomar_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
         g32 code = -1;
         TEST_ANNAHME(qs_faden_nativ("faser", fälle[i].quelle, SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
         TEST_ANNAHME_GL_G32(fälle[i].code, code, (char*)fälle[i].quelle);
-        TEST_ANNAHME(qs_fasern_in_vm(bs, fälle[i].quelle, fälle[i].code, fälle[i].meldung), "Fasern in der VM");
+        TEST_ANNAHME(qs_fasern_in_vm(bs, fälle[i].quelle, fälle[i].code, fälle[i].meldung, QS_FADEN_MAX_SCHRITTE), "Fasern in der VM");
     }
 
     // Nur die VM: Sie wechselt auch, wenn alle rechnen, und prüft Zugriffe, solange das Programm keinen fremden Code ruft
@@ -938,7 +942,8 @@ atomar_prüfer_fasern_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     };
     for (size_t i = 0; i < sizeof(nur_vm) / sizeof(nur_vm[0]); ++i)
     {
-        TEST_ANNAHME(qs_fasern_in_vm(bs, nur_vm[i].quelle, nur_vm[i].code, nur_vm[i].meldung), "Nur in der VM");
+        TEST_ANNAHME(qs_fasern_in_vm(
+            bs, nur_vm[i].quelle, nur_vm[i].code, nur_vm[i].meldung, QS_FADEN_MAX_SCHRITTE_RECHNEND), "Nur in der VM");
     }
     SPF_backend_ergebnis_t vm = qs_faden_vm(bs, QS_K "Ausführen || () -> G32 { ergo Gibt(). }\n", false);
     TEST_ANNAHME(!vm.erfolgreich && qs_fremd_text_enthält(vm.fehler_text, "--ohne-fremd"), "Fasern ohne Erlaubnis");
@@ -1072,7 +1077,7 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
     {
         BIS_datei_t datei = {0};
         TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, &bs, bis_text((char*)beispiele[i].datei), &datei), "Beispiel fehlt");
-        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, beispiele[i].datei, datei.inhalt.daten, true, ausgabe);
+        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, beispiele[i].datei, datei.inhalt.daten, true, ausgabe, QS_FADEN_MAX_SCHRITTE);
         TEST_ANNAHME(erg.erfolgreich && !erg.datenrennen_unvollständig, (char*)beispiele[i].datei);
         TEST_ANNAHME_GL_G32(0, (g32)erg.rückgabe_ganz, (char*)beispiele[i].datei);
         TEST_ANNAHME_GL_G32((g32)beispiele[i].anzahl, (g32)erg.datenrennen, (char*)beispiele[i].datei);
@@ -1163,7 +1168,7 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
-        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss", fälle[i].quelle, true, ausgabe);
+        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss", fälle[i].quelle, true, ausgabe, QS_FADEN_MAX_SCHRITTE);
         if (!erg.erfolgreich || (erg.datenrennen > 0) != fälle[i].rennen)
         {
             fprintf(stderr, "\n  Fall %d: %llu Datenrennen, »%.*s«\n", (int)i, (unsigned long long)erg.datenrennen,
@@ -1177,7 +1182,7 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
     SPF_backend_ergebnis_t viele = qs_faden_vm_mit(bs, "e/qs_atomar_faden.sss",
         QS_F "F || (s | *S) { P/Schlafen(100). s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren(). s/ende/Abgeben(). }\n"
              "Ausführen || () -> G32 { für i | 0..3000 { f |= Fa/Starten(F; &s). annahme(f/IstIo()). } "
-             "für i | 0..3000 { s/ende/Nehmen(). } annahme(s/n == 3000). ergo 0. }\n", true, ausgabe);
+             "für i | 0..3000 { s/ende/Nehmen(). } annahme(s/n == 3000). ergo 0. }\n", true, ausgabe, QS_FADEN_MAX_SCHRITTE);
     TEST_ANNAHME(viele.erfolgreich && viele.datenrennen == 0 && viele.datenrennen_geteilt, "Sehr viele Fasern zugleich");
 
     static char mitschrift[64 * 1024];
