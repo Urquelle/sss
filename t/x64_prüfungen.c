@@ -69,6 +69,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Vereinigungen nativ vs. VM (-O0/-O2)"), x64_prüfer_vereinigung_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Typkonstanten nativ vs. VM (-O0/-O2)"), x64_prüfer_typkonstanten_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kurze Verzweigungen ohne Sprung (CMOV)"), x64_prüfer_wählen_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kurze Verzweigungen mit Überlaufprüfung"), x64_prüfer_wählen_mit_überlauf_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf 12 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Übersetzte Laufzeit im Zwischenspeicher"), x64_prüfer_laufzeit_zwischenspeicher_prüfen, ausgabe);
@@ -2943,6 +2944,76 @@ x64_prüfer_wählen_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
                 TEST_ANNAHME_GL_G32(routinen[j].wählen, qs_x64_zähle_wählen(neu), routinen[j].name);
                 TEST_ANNAHME_GL_G32(0, qs_x64_zähle_wählen(r), "Das Modul selbst bleibt unverändert");
             }
+        }
+        bis_speicher_arena_zerstören(&sp);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_wählen_mit_überlauf_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // Der Aufruf in sich selbst verhindert das Einbetten. 120 + 7 = 127 passt gerade noch in G8, -121 - 7 = -128 auch
+    const char* routinen =
+        "Plus || (s, x | G8; b | Bool; n | G32) -> G8\n"
+        "{\n"
+        "    wenn n > 0 { ergo Plus(s; x; b; n - 1). }\n"
+        "    r | G8 = s. wenn b { r = r + x. } ergo r.\n"
+        "}\n"
+        "Minus || (s, x | G8; b | Bool; n | G32) -> G8\n"
+        "{\n"
+        "    wenn n > 0 { ergo Minus(s; x; b; n - 1). }\n"
+        "    r | G8 = s. wenn ¬b { r = r - x. } ergo r.\n"
+        "}\n"
+        "Davon || (s, x | G8; b | Bool; n | G32) -> G8\n" // zieht von x ab statt von s: das bleibt ein Sprung
+        "{\n"
+        "    wenn n > 0 { ergo Davon(s; x; b; n - 1). }\n"
+        "    r | G8 = s. wenn b { r = x - r. } ergo r.\n"
+        "}\n"
+        "Ausführen || () -> G32 { ergo G32(%s). }\n";
+    enum { HÄLT_AN = -1000 };
+    static const struct { char* aufruf; g32 soll; } fälle[] = {
+        { "Plus(120; 7; wahr; 1) - Plus(120; 100; unwahr; 1)", 7 },
+        { "Minus(-121; 7; unwahr; 1) + Minus(-121; 100; wahr; 1) * 0", -128 },
+        { "Davon(1; 127; wahr; 1) - Davon(1; -128; unwahr; 1)", 125 },
+        { "Plus(120; 8; wahr; 1)", HÄLT_AN },
+        { "Minus(-121; 8; unwahr; 1)", HÄLT_AN },
+        { "Davon(1; -128; wahr; 1)", HÄLT_AN },
+    };
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_x64_wählen_überlauf.exe";
+#else
+    const char* exe = "e/qs_x64_wählen_überlauf";
+#endif
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        char quelle[2048];
+        snprintf(quelle, sizeof(quelle), routinen, fälle[i].aufruf);
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, schöpfer->bs, bis_text("e2e_x64_wählen_überlauf.sss"), bis_text(quelle),
+            SPF_SICHERHEIT_RELEASE_SICHER, SPF_OPT_STUFE_O2);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, fälle[i].aufruf);
+        static const struct { char* name; g32 wählen; } erwartet[] = { { "Plus", 1 }, { "Minus", 1 }, { "Davon", 0 } };
+        for (size_t j = 0; j < sizeof(erwartet) / sizeof(erwartet[0]); ++j)
+        {
+            SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text(erwartet[j].name));
+            if (r != NULL)
+            {
+                SPF_ir_routine_t* neu = spf_opt_routine_sprünge_ersetzen(&sp, r, SPF_SICHERHEIT_RELEASE_SICHER);
+                TEST_ANNAHME_GL_G32(erwartet[j].wählen, qs_x64_zähle_wählen(neu), erwartet[j].name);
+            }
+        }
+        g32 code = 0;
+        char aus[512] = {0};
+        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &code, aus, (g64)sizeof(aus)), fälle[i].aufruf);
+        if (fälle[i].soll == HÄLT_AN)
+        {
+            TEST_ANNAHME_GL_G32(1, code, fälle[i].aufruf); // die Falle; umgebrochen wären es -128 oder 127
+        }
+        else
+        {
+            TEST_ANNAHME_GL_G32((n8)fälle[i].soll, (n8)code, fälle[i].aufruf); // Linux behält nur ein Byte
         }
         bis_speicher_arena_zerstören(&sp);
     }

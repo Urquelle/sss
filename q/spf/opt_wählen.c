@@ -4,6 +4,9 @@
 // Rechnung. Ohne Sprung rechnet der Prozessor beide Seiten und behält einen Wert (CMOV). Das lohnt nur, wenn die Seiten
 // fast nichts kosten und nichts bewirken.
 //
+// Eine Rechnung, die bei Überlauf anhält, darf nicht auf Verdacht laufen. Aus `wenn x > 100 { s = s + n. }` wird darum
+// s = s + (x > 100 ? n : 0): Die geprüfte Rechnung läuft immer, und mit 0 hält sie nie an.
+//
 // SPF_IR_OP_WÄHLEN kennt nur das x64-Backend. Es ruft den Durchlauf kurz vor der Befehlsauswahl auf und bekommt eine
 // Kopie der Routine: Dasselbe Modul kann danach noch in die VM oder an ein anderes Ziel gehen.
 
@@ -22,6 +25,7 @@ typedef struct OPT_seite_t
     g32 arg_start;
     g32 arg_anzahl;
     g32 befehle;
+    const SPF_ir_anweisung_t* geprüfte; // ihr letzter Befehl, wenn er bei Überlauf anhält, sonst NULL
 } OPT_seite_t;
 
 static w32
@@ -62,6 +66,14 @@ wä_ist_billig(const SPF_ir_routine_t* r, const SPF_ir_anweisung_t* a, w32 gepr�
     }
 }
 
+// Hält bei Überlauf an, aber nie, wenn op2 null ist
+static w32
+wä_ist_geprüfte_summe(const SPF_ir_anweisung_t* a, w32 geprüft)
+{
+    return geprüft && (a->op == SPF_IR_OP_ADD || a->op == SPF_IR_OP_SUB) && a->ziel >= 0 &&
+        spf_ir_typ_ist_ganzzahl(a->typ) && !spf_ir_typ_ist_128(a->typ);
+}
+
 static OPT_seite_t
 wä_seite(SPF_ir_routine_t* r, g32 von, g32 ziel, g32 arg_start, g32 arg_anzahl, w32 geprüft)
 {
@@ -87,12 +99,46 @@ wä_seite(SPF_ir_routine_t* r, g32 von, g32 ziel, g32 arg_start, g32 arg_anzahl,
     {
         const SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, i);
         seite.befehle += wä_ist_konstante(a->op) ? 0 : 1;
+        if (i + 2 == anzahl && seite.befehle <= WÄ_MAX_BEFEHLE && wä_ist_geprüfte_summe(a, geprüft))
+        {
+            seite.geprüfte = a;
+            break;
+        }
         if (!wä_ist_billig(r, a, geprüft) || seite.befehle > WÄ_MAX_BEFEHLE)
         {
             return direkt;
         }
     }
     return seite;
+}
+
+// Rechnet nur eine Seite geprüft, und zwar mit dem Wert, den die andere unverändert weitergibt, liefert es, was sie
+// dazuzählt oder abzieht; sonst UNGÜLTIG
+static g32
+wä_summand(SPF_ir_routine_t* r, const OPT_seite_t* dann, const OPT_seite_t* sonst)
+{
+    if ((dann->geprüfte != NULL) == (sonst->geprüfte != NULL))
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+    const SPF_ir_anweisung_t* a = dann->geprüfte != NULL ? dann->geprüfte : sonst->geprüfte;
+    for (g32 k = 0; k < dann->arg_anzahl; ++k)
+    {
+        g32 d = bis_sf_wert(&r->aufruf_argumente, (n64)(dann->arg_start + k));
+        g32 s = bis_sf_wert(&r->aufruf_argumente, (n64)(sonst->arg_start + k));
+        g32 gerechnet = dann->geprüfte != NULL ? d : s;
+        g32 bleibt = dann->geprüfte != NULL ? s : d;
+        if (d == s)
+        {
+            continue;
+        }
+        if (gerechnet != a->ziel)
+        {
+            return SPF_IR_WERT_UNGÜLTIG;
+        }
+        return a->op1 == bleibt ? a->op2 : a->op == SPF_IR_OP_ADD && a->op2 == bleibt ? a->op1 : SPF_IR_WERT_UNGÜLTIG;
+    }
+    return SPF_IR_WERT_UNGÜLTIG;
 }
 
 // Findet zu der Verzweigung am Ende von `block` beide Seiten; false: Sie bleibt ein Sprung
@@ -134,12 +180,69 @@ wä_passt(SPF_ir_routine_t* r, g32 block, w32 geprüft, OPT_seite_t* dann, OPT_s
             return false;
         }
     }
+    if (dann->geprüfte != NULL || sonst->geprüfte != NULL)
+    {
+        return werte == 1 && wä_summand(r, dann, sonst) != SPF_IR_WERT_UNGÜLTIG;
+    }
     return werte > 0 && werte <= WÄ_MAX_WERTE;
+}
+
+// Wählt nach `v` zwischen den Werten `d` und `s`; liefert den gewählten
+static g32
+wä_wahl_anfügen(
+    BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_ir_block_t* b, const SPF_ir_anweisung_t* v, g32 d, g32 s)
+{
+    SPF_ir_typ_e typ = bis_sf_wert(&r->wert_typen, (n64)d);
+    SPF_ir_anweisung_t w = {
+        .op = SPF_IR_OP_WÄHLEN,
+        .typ = typ,
+        .ziel = spf_ir_wert_neu(speicher, r, typ),
+        .op1 = v->op1,
+        .op2 = d,
+        .block_dann = SPF_IR_BLOCK_UNGÜLTIG,
+        .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
+        .arg_start = (g32)bis_sf_anzahl(&r->aufruf_argumente),
+        .arg_anzahl = 1,
+        .ort = v->ort,
+    };
+    bis_sf_hinzufügen(speicher, &r->aufruf_argumente, s);
+    bis_sf_hinzufügen(speicher, &b->anweisungen, w);
+    return w.ziel;
+}
+
+// Die geprüfte Rechnung `a` läuft ab jetzt immer, zählt aber 0 dazu, wenn ihre Seite nicht dran ist
+static void
+wä_summe_anfügen(
+    BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_ir_block_t* b, const SPF_ir_anweisung_t* v, SPF_ir_anweisung_t a,
+    g32 summand, w32 bei_wahr)
+{
+    SPF_ir_anweisung_t null = {
+        .op = SPF_IR_OP_KONST_GANZ,
+        .typ = a.typ,
+        .ziel = spf_ir_wert_neu(speicher, r, a.typ),
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .block_dann = SPF_IR_BLOCK_UNGÜLTIG,
+        .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
+        .ort = a.ort,
+    };
+    bis_sf_hinzufügen(speicher, &b->anweisungen, null);
+    a.op1 = a.op1 == summand ? a.op2 : a.op1;
+    a.op2 = bei_wahr
+        ? wä_wahl_anfügen(speicher, r, b, v, summand, null.ziel)
+        : wä_wahl_anfügen(speicher, r, b, v, null.ziel, summand);
+    bis_sf_hinzufügen(speicher, &b->anweisungen, a);
 }
 
 static void
 wä_umbauen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, g32 block, const OPT_seite_t* dann, const OPT_seite_t* sonst)
 {
+    g32 summand = wä_summand(r, dann, sonst);
+    SPF_ir_anweisung_t geprüfte = {0};
+    if (summand != SPF_IR_WERT_UNGÜLTIG)
+    {
+        geprüfte = dann->geprüfte != NULL ? *dann->geprüfte : *sonst->geprüfte;
+    }
     SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)block);
     SPF_ir_anweisung_t v = bis_sf_wert(&b->anweisungen, bis_sf_anzahl(&b->anweisungen) - 1);
     bis_sf_entfernen_ende(&b->anweisungen);
@@ -151,7 +254,8 @@ wä_umbauen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, g32 block, const OPT_
             continue;
         }
         SPF_ir_block_t* quelle = bis_sf_element(&r->blöcke, (n64)seiten[k]->block);
-        for (n64 i = 0; i + 1 < bis_sf_anzahl(&quelle->anweisungen); ++i)
+        n64 schluss = seiten[k]->geprüfte != NULL ? 2 : 1; // der Sprung, davor die geprüfte Rechnung
+        for (n64 i = 0; i + schluss < bis_sf_anzahl(&quelle->anweisungen); ++i)
         {
             bis_sf_hinzufügen(speicher, &b->anweisungen, bis_sf_wert(&quelle->anweisungen, i));
         }
@@ -167,22 +271,13 @@ wä_umbauen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, g32 block, const OPT_
         {
             continue;
         }
-        SPF_ir_typ_e typ = bis_sf_wert(&r->wert_typen, (n64)d);
-        SPF_ir_anweisung_t w = {
-            .op = SPF_IR_OP_WÄHLEN,
-            .typ = typ,
-            .ziel = spf_ir_wert_neu(speicher, r, typ),
-            .op1 = v.op1,
-            .op2 = d,
-            .block_dann = SPF_IR_BLOCK_UNGÜLTIG,
-            .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
-            .arg_start = (g32)bis_sf_anzahl(&r->aufruf_argumente),
-            .arg_anzahl = 1,
-            .ort = v.ort,
-        };
-        bis_sf_hinzufügen(speicher, &r->aufruf_argumente, s);
-        bis_sf_hinzufügen(speicher, &b->anweisungen, w);
-        gewählt[anzahl++] = w.ziel;
+        if (summand != SPF_IR_WERT_UNGÜLTIG)
+        {
+            wä_summe_anfügen(speicher, r, b, &v, geprüfte, summand, dann->geprüfte != NULL);
+            gewählt[anzahl++] = geprüfte.ziel;
+            continue;
+        }
+        gewählt[anzahl++] = wä_wahl_anfügen(speicher, r, b, &v, d, s);
     }
 
     SPF_ir_anweisung_t sprung = {
